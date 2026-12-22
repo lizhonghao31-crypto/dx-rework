@@ -1,6 +1,6 @@
 import type {FastifyInstance,FastifyRequest} from 'fastify';
 import {z} from 'zod';
-import {IeProcessingQuerySchema,QuotationResourceSchema,QuotationRowInputSchema,QuotationConfirmationSchema,SaveQuotationSchema,
+import {IeProcessingQuerySchema,QuotationResourceSchema,IePriceInputSchema,MaterialPricingUnitSchema,QuotationConfirmationSchema,
  QuotationLineReviewCommandSchema,SaveQuotationPricingDraftSchema} from '@dx-rework/contracts/digital-quotation';
 import {SecondaryCraftDecisionSchema,SecondaryCraftDraftSchema,SecondaryCraftSubmissionSchema} from '@dx-rework/contracts/secondary-craft-quotation';
 import {businessActor} from '../access/business-authority.js';
@@ -14,7 +14,6 @@ export function registerQuotationRoutes(app:FastifyInstance,deps:DigitalIdentity
  const actor=async(request:FastifyRequest)=>{const token=request.headers.cookie?.split(';').map(s=>s.trim()).find(s=>s.startsWith('dx_rework_session='))?.slice(18);return businessActor(deps.root,await deps.authenticate(token),request.id,'digital_production:view');};
  const resource=(request:FastifyRequest)=>{const p=request.params as {kind:string;id:string};if(!['orders','sources'].includes(p.kind))throw new ApplicationError('NOT_FOUND','报价来源不存在',404);return parse(QuotationResourceSchema,{kind:p.kind==='orders'?'order':'source',id:p.id});};
  const key=(r:FastifyRequest)=>typeof r.headers['idempotency-key']==='string'?r.headers['idempotency-key']:'';
- app.get('/digital-production/quotations',async request=>service.list(await actor(request)));
  app.get('/digital-production/quotations/ie-processing',async(request,reply)=>{
   const input=parse(IeProcessingQuerySchema,request.query);
   reply.header('cache-control','private, no-store');return service.ieProcessingDirectory(await actor(request),input);
@@ -112,9 +111,8 @@ export function registerQuotationRoutes(app:FastifyInstance,deps:DigitalIdentity
   'submit',parse(SecondaryCraftSubmissionSchema,request.body),key(request)));
  app.post(`${craftBase}/decision`,async request=>service.writeSecondaryCraft(await actor(request),resource(request),craftRow(request),
   'decision',parse(SecondaryCraftDecisionSchema,request.body),key(request)));
- app.get(`${base}/participants`,async request=>service.participants(await actor(request),resource(request)));
- app.put(base,async request=>service.save(await actor(request),resource(request),parse(SaveQuotationSchema,request.body),key(request)));
  app.post(`${base}/refresh-basis`,async request=>service.refreshBasis(await actor(request),resource(request),parse(z.object({quoteId:z.uuid()}).strict(),request.body).quoteId,key(request)));
- app.post(`${base}/rows/:rowId`,async request=>service.fillRow(await actor(request),resource(request),parse(z.string().uuid(),(request.params as {rowId:string}).rowId),parse(QuotationRowInputSchema,request.body),key(request)));
+ app.post(`${base}/ie-price/:rowId`,async request=>service.saveIePrice(await actor(request),resource(request),parse(z.string().uuid(),(request.params as {rowId:string}).rowId),parse(IePriceInputSchema,request.body),key(request)));
+ app.post(`${base}/pricing-unit/:rowId`,async request=>service.correctPricingUnit(await actor(request),resource(request),parse(z.string().uuid(),(request.params as {rowId:string}).rowId),parse(MaterialPricingUnitSchema,request.body),key(request)));
  app.post(`${base}/confirm`,async request=>service.confirm(await actor(request),resource(request),parse(QuotationConfirmationSchema,request.body),key(request)));
 }

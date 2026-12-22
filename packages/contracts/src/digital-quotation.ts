@@ -1,5 +1,5 @@
 import {z} from 'zod';
-import {BudgetDocumentSchema,calculateBudget,type BudgetDocument,type BudgetRow} from './digital-budget.js';
+import {calculateBudget,type BudgetDocument,type BudgetRow} from './digital-budget.js';
 
 export const QuotationDecimalSchema=z.string().regex(/^(?:0|[1-9]\d{0,9})(?:\.\d{1,6})?$/,'请输入最多六位小数的非负数字');
 export const QuotationResourceSchema=z.object({kind:z.enum(['source','order']),id:z.string().uuid()}).strict();
@@ -12,12 +12,8 @@ export type QuotationAssignment=z.infer<typeof QuotationAssignmentsSchema>[numbe
 export type QuotationMaterialPricingUnit={unit:string;sourceUnit:string;materialBasis:string;actorId:string;version:number;recordedAt:string};
 /** Stable provenance for automatic rows; prices stay in the protected document. */
 export type QuotationAssembly={schemaVersion:1;sourceVersion:number;roundNumber:number;fingerprint:string;materialPricingUnits?:Record<string,QuotationMaterialPricingUnit>;priorCraftRows?:Record<string,{row:BudgetRow;assignment:QuotationAssignment;priceSource?:{actorId:string;role:string;version:number;recordedAt:string;documentPriceHash?:string;secondaryCraftDecisionId?:string};ref:QuotationAssembly["rows"][string]}>;rows:Record<string,{kind:'material'|'ie'|'craft';sourceRef:string;basis:string;dependencyVersion?:2;assignmentVersion?:number;stage:'development'|'bulk';craftRef?:{libraryId:string;libraryVersion:number;stepId:string|null};artifactRevision?:string;priceBasis?:string}>};
-export const SaveQuotationSchema=z.object({expectedVersion:z.number().int().nonnegative(),document:BudgetDocumentSchema,assignments:QuotationAssignmentsSchema}).strict().superRefine((v,c)=>{
-  const ids=v.assignments.map(a=>a.rowId);
-  if(new Set(ids).size!==ids.length||ids.length!==v.document.rows.length||v.document.rows.some(r=>!ids.includes(r.rowId)))c.addIssue({code:'custom',message:'每条报价明细须有且仅有一条责任分工'});
-  if(v.document.imageAttachmentIds.length)c.addIssue({code:'custom',message:'报价沿用原单款图；确认依据请填写真实来源，不重复上传预算图片'});
-});
-export const QuotationRowInputSchema=z.object({expectedVersion:z.number().int().positive(),consumption:z.union([QuotationDecimalSchema,z.literal('')]).optional(),unitPrice:z.union([QuotationDecimalSchema,z.literal('')]).optional(),pricingUnit:z.string().trim().min(1,'请填写真实计价单位').max(100).optional(),artifactConsumption:z.object({id:z.string().uuid(),version:z.number().int().positive(),materialId:z.string().uuid()}).strict().optional()}).strict().refine(v=>v.consumption!==undefined||v.unitPrice!==undefined||v.artifactConsumption!==undefined||v.pricingUnit!==undefined,'请填写负责的用量、价格或计价单位').refine(v=>!(v.artifactConsumption&&v.consumption!==undefined),'采用成果时不同时提交另一份手工用量');
+export const IePriceInputSchema=z.object({expectedVersion:z.number().int().positive(),unitPrice:QuotationDecimalSchema}).strict();
+export const MaterialPricingUnitSchema=z.object({expectedVersion:z.number().int().positive(),pricingUnit:z.string().trim().min(1,'请填写真实计价单位').max(100)}).strict();
 // Validate new quotes on write. Legacy snapshots and cost quantities retain their precision.
 export const quotationPriceValid=(value:string)=>/^(?:0|[1-9]\d{0,9})(?:\.\d{1,2})?$/.test(value);
 export const QuotationPricingInputSchema=z.object({
@@ -39,7 +35,7 @@ export const QuotationConfirmationSchema=z.object({
 export type QuotationConfirmation=z.infer<typeof QuotationConfirmationSchema>&{netUnitPrice?:string};
 export type QuotationConsumptionSource={kind:'technical_manual'|'technical_artifact'|'designer_usage';actorId:string;version:number;recordedAt:string;artifactRef?:{id:string;version:number;materialId?:string}};
 export type QuotationRowPriceBasis={version:number;origin:'development_document'|'ie_price'|'approved_craft'|'responsible_price';decisionId?:string};
-export type QuotationVisibleRow=Omit<BudgetRow,'unitPrice'|'consumption'> & {secondaryCraftEntry?:boolean;priceBasis?:QuotationRowPriceBasis;craftBasis?:{stage:'development'|'bulk';libraryId:string;libraryVersion:number;stepId:string|null};unitPrice:string|null;consumption:string|null;assignment:QuotationAssignment;technicalAssigneeName?:string|null;technicalUsage?:'required'|'not_applicable'|'unknown';priceAssigneeName?:string|null;canEditConsumption:boolean;canEditPrice:boolean;canEditPricingUnit?:boolean;pricingUnitSource?:{sourceUnit:string;version:number;recordedAt:string};consumptionSource:QuotationConsumptionSource|null;technicalConsumptionIssue?:'unit_mismatch'};
+export type QuotationVisibleRow=Omit<BudgetRow,'unitPrice'|'consumption'> & {secondaryCraftEntry?:boolean;priceBasis?:QuotationRowPriceBasis;craftBasis?:{stage:'development'|'bulk';libraryId:string;libraryVersion:number;stepId:string|null};unitPrice:string|null;consumption:string|null;assignment:QuotationAssignment;technicalUsage?:'required'|'not_applicable'|'unknown';canEditPrice:boolean;canEditPricingUnit?:boolean;pricingUnitSource?:{sourceUnit:string;version:number;recordedAt:string};consumptionSource:QuotationConsumptionSource|null;technicalConsumptionIssue?:'unit_mismatch'};
 export const IeProcessingStateSchema=z.enum(['waiting','awaiting_price','priced']);
 export const IeProcessingQuerySchema=z.object({page:z.coerce.number().int().min(1).max(100_000).default(1),
  search:z.string().trim().max(100).default(''),state:z.union([z.literal('all'),IeProcessingStateSchema]).default('all')}).strict();
@@ -119,7 +115,6 @@ export type QuotationSheet={
   presentation?:{styleName:string|null;round:number|null;sourceVersion:number|null};
   designerStatus?:DesignerQuotationStatus;
   confirmedPricing?:QuotationConfirmedPricingSnapshot|null;
-  technicalConsumptionOptions?:Array<{artifactSetId:string;artifactVersion:number;materialId:string;name:string;unit:string;consumption:string}>;
   commandReceipt?:{action:string;appliedVersion:number};
   quoteId:string|null;resource:QuotationResource;productionOrderId:string|null;sourceId:string|null;
   designStyleNo:string;designerId:string;customerCode:string|null;version:number;status:'draft'|'confirmed';confirmedVersion:number|null;versions:number[];

@@ -1,6 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import {describe,it,expect} from 'vitest';
-import {calculateQuotationPricing,calculateQuotationUnitCost,compareQuotationBudget,QuotationConfirmationSchema,QuotationPricingInputSchema,QuotationRowInputSchema,quotationDraftReviewSummary,quotationRowDelta,type QuotationConfirmation} from '../../packages/contracts/src/digital-quotation.js';
+import {calculateQuotationPricing,calculateQuotationUnitCost,compareQuotationBudget,QuotationConfirmationSchema,QuotationPricingInputSchema,IePriceInputSchema,MaterialPricingUnitSchema,quotationDraftReviewSummary,quotationRowDelta,type QuotationConfirmation} from '../../packages/contracts/src/digital-quotation.js';
 import type {BudgetDocument,BudgetRow} from '../../packages/contracts/src/digital-budget.js';
 const row=(price='1'):BudgetRow=>({rowId:randomUUID(),section:'主料',category:'',name:'TEST面料',specification:'平纹',unit:'米',supplier:'TEST',consumption:'1',unitPrice:price});
 const document=(rows:BudgetRow[]):BudgetDocument=>({fabricType:'针织',productCategory:'上衣',monthSeries:'',date:'2026-11-01',currency:'人民币',rows,freight:'0',cm:'0',salePrice:'999',outsourcingScope:'车缝',outsourcingUnitPrice:'8',imageAttachmentIds:[]});
@@ -28,10 +28,13 @@ describe('PR02 confirmed customer total and reference differences',()=>{
   const a=row('5'),b=row('5'),d=document([{...a,unitPrice:'6'},{...b,unitPrice:'3'}]);expect(quotationRowDelta(d.rows[0]!,a).kind).toBe('up');expect(compareQuotationBudget(d,confirmation('10'),1).state).toBe('within_limit');
  });
  it('rejects malformed amounts, unknown fields and impossible confirmation quantity',()=>{
-  for(const value of ['Infinity','NaN','1e4','-1','0.0000001'])expect(QuotationRowInputSchema.safeParse({expectedVersion:1,consumption:value}).success).toBe(false);
-  expect(QuotationRowInputSchema.safeParse({expectedVersion:1,unitPrice:'2',canBypass:true}).success).toBe(false);
-  expect(QuotationRowInputSchema.safeParse({expectedVersion:1,pricingUnit:'米'}).success).toBe(true);
-  for(const pricingUnit of ['', ' ', 'x'.repeat(101)])expect(QuotationRowInputSchema.safeParse({expectedVersion:1,pricingUnit}).success).toBe(false);
+  for(const value of ['Infinity','NaN','1e4','-1','0.0000001'])expect(IePriceInputSchema.safeParse({expectedVersion:1,unitPrice:value}).success).toBe(false);
+  for(const extra of [{consumption:'2'},{pricingUnit:'米'},{canBypass:true},{priceAssigneeId:'x'}]){
+   expect(IePriceInputSchema.safeParse({expectedVersion:1,unitPrice:'2',...extra}).success).toBe(false);
+  }
+  expect(MaterialPricingUnitSchema.safeParse({expectedVersion:1,pricingUnit:'米',unitPrice:'20'}).success).toBe(false);
+  expect(MaterialPricingUnitSchema.safeParse({expectedVersion:1,pricingUnit:'米'}).success).toBe(true);
+  for(const pricingUnit of ['', ' ', 'x'.repeat(101)])expect(MaterialPricingUnitSchema.safeParse({expectedVersion:1,pricingUnit}).success).toBe(false);
   expect(QuotationConfirmationSchema.safeParse({...confirmation(),amountScope:'order_total',quantity:null}).success).toBe(false);
   expect(QuotationConfirmationSchema.safeParse({...confirmation(),sourceField:'cost'}).success).toBe(false);
  });

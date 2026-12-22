@@ -192,26 +192,7 @@ export function DesktopNavigation({
           pendingTodoCount={pendingTodoCount}
         />
       </div>
-      {groups.map(group => {
-        const [entry] = group.entries;
-        if (group.name !== "大货产前准备" || group.entries.length !== 1 || entry?.href !== "/ui/digital-quotation"
-            || entry.expandOnly || entry.children?.length) {
-          return <NavigationGroupMenu key={group.name} group={group} active={active} basePath={basePath} />;
-        }
-        const isActive = active === (entry.activeKey ?? entry.name);
-        return (
-          <div className="primary-navigation__entry" key={group.name}>
-            <a href={`${basePath}${entry.href}`} aria-current={isActive ? "page" : undefined}>
-              <NavigationItem icon={<NavigationIcon group={group.name} size="primary" />} active={isActive}>
-                <span className="primary-navigation__copy">
-                  <strong>{group.name}</strong>
-                  <span>{entry.label ?? entry.name}</span>
-                </span>
-              </NavigationItem>
-            </a>
-          </div>
-        );
-      })}
+      {groups.map(group => <NavigationGroupMenu key={group.name} group={group} active={active} basePath={basePath} />)}
     </nav>
   );
 }
@@ -592,7 +573,6 @@ export function Shell({
       href: "/ui/ie-processing?directory=unified",
     }] : []),
   ];
-  const preparationNavigation: NavigationEntry[] = isRoot || ["sample_designer","order_merchandiser","pattern_room_worker","ie_reviewer","embroidery_washing_merchandiser","production_management","pmc","owner_group"].some(hasRole) ? [{name:"客户报价协作",description:"按分工填写用量与价格，记录客户确认",href:"/ui/digital-quotation"}] : [];
   const factoryNavigation: NavigationEntry[] = digital ? [{ name: "裁后工艺与发厂", description: "工艺、QC与实际发厂", href: "/ui/digital-cockpit?stage=post_cutting&workspace=factory", activeKey: "digital-factory" }] : [];
   const warehouseNavigation:NavigationEntry[]=digital&&['warehouse_receiver','warehouse_supervisor'].some(hasRole)?
    [{name:'仓库中心',description:'本人收料、预缩及发厂原任务',href:'/ui/digital-production?workspace=warehouse',activeKey:'digital-warehouse'}]:[];
@@ -601,7 +581,6 @@ export function Shell({
   const navigation: NavigationEntry[] = [
     ...designerNavigation,
     ...developmentNavigation.filter(entry => !patternRoomNavigation.includes(entry)),
-    ...preparationNavigation,
     ...factoryNavigation,
     ...warehouseNavigation,
     ...qualityNavigation,
@@ -616,7 +595,6 @@ export function Shell({
   const desktopNavigationGroups: NavigationGroup[] = [
     { name: "设计开发工作台", description: "开发单与共享资料", entries: designerNavigation },
     { name: "产品开发打板", description: "开发、打板与分析", entries: developmentNavigation },
-    { name: "大货产前准备", description: "生产前置汇合", entries: preparationNavigation },
     { name: "外发定价&选厂", description: "询价、审批与执行", entries: sourcingNavigation },
     { name: "订单开裁", description: "裁床实裁", entries: cuttingNavigation },
     { name: "裁后工艺与发厂", description: "裁后办理", entries: [...factoryNavigation,...qualityNavigation] },

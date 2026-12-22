@@ -1,3 +1,4 @@
+import {quotationHistory} from '../helpers/quotation-history.js';
 import {assertAdoptedBudgetCurrent} from '../../apps/api/src/production-platform/budget-sourcing-adapter.js';
 import {randomUUID} from 'node:crypto';
 import {beforeAll,afterAll,describe,it,expect} from 'vitest';
@@ -140,7 +141,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
  it('keeps original adopted quote basis when a newer quote exists and retains ordinary publication guards',async()=>{
   const x=await setup(),quote=new DigitalQuotationService(f.db,true),resource={kind:'order' as const,id:x.orderId};
   const before=await quote.read(f.root,resource),oldBudget=(await f.db.query('SELECT * FROM digital_budget_versions WHERE production_order_id=$1 AND version=2',[x.orderId])).rows[0];
-  const saved=await quote.save(f.root,resource,{expectedVersion:before.version,document:{...before.document!,freight:'1'},assignments:before.assignments},randomUUID());
+  const saved=await quotationHistory(f.db).seed(f.root,resource,{expectedVersion:before.version,document:{...before.document!,freight:'1'},assignments:before.assignments});
   const confirmation=QuotationConfirmationSchema.parse({...before.confirmation!,expectedVersion:saved.version,customerConfirmedTotal:'200000',
    workbenchPricing:{field:'customerUnitPrice',value:'200000'},evidenceNote:'TEST later quote remains unadopted',confirmedAt:new Date().toISOString()});
   await expect(quote.confirm(f.root,resource,confirmation,randomUUID())).rejects.toMatchObject({statusCode:403});

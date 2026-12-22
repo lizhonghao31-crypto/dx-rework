@@ -328,7 +328,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    const read=tab.page.waitForResponse(response=>response.request().method()==='GET'&&response.url().includes('/development/submission-receipt?'));
    await recovery.getByRole('button',{name:'只读核对原提交结果',exact:true}).click();
    expect(await (await read).json()).toMatchObject({status:'completed',operation:'confirm',sourceId:original.sourceId});
-   await tab.page.getByRole('link',{name:'客户报价协作',exact:true}).waitFor();
+   await recovery.waitFor({state:'hidden'});expect(await tab.page.getByRole('link',{name:'客户报价协作',exact:true}).count()).toBe(0);
    expect(await recovery.count()).toBe(0);expect(attempts).toBe(1);
    expect((await h.db.query('SELECT 1 FROM digital_production_commands WHERE actor_id=$1 AND command=$2 AND key=$3',[original.actor.actorId,`confirm-source:${original.sourceId}`,key])).rowCount).toBe(1);
    expect((await h.db.query('SELECT 1 FROM digital_production_orders WHERE source_id=$1',[original.sourceId])).rowCount).toBe(1);

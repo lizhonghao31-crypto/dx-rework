@@ -451,7 +451,7 @@ async function submitCraftFromOriginalQuote(page:Page,name:string,amount:string,
   const resource={kind:'source' as const,id:created[0]!.sourceId};
   let q=await quotes.read(f.root,resource);
   const ieRow=q.rows.find(row=>row.section==='外发工序')!;
-  const ieOnly=await quotes.fillRow(f.people.ie!,resource,ieRow.rowId,{expectedVersion:q.version,unitPrice:'10'},randomUUID());
+  const ieOnly=await quotes.saveIePrice(f.people.ie!,resource,ieRow.rowId,{expectedVersion:q.version,unitPrice:'10'},randomUUID());
   expect(ieOnly.rows.map(row=>row.rowId)).toEqual([ieRow.rowId]);
   q=await quotes.read(f.root,resource);
   expect(q.rows.find(row=>row.section==='主料')).toMatchObject({consumption:'1.5',unitPrice:'20',consumptionSource:{kind:'technical_artifact'}});

@@ -220,16 +220,15 @@ describe('PMC full quotation reads preserve original row and command permissions
     const db = quotationDatabase([role]), service = new DigitalQuotationService(db.pool, true);
     const result = await service.read(actor(role), {kind: 'order', id: ORDER});
     expect(result).toMatchObject({fullCost: true, document, canStructure: false, canConfirm: false, versions: [1]});
-    expect(result.rows[0]).toMatchObject({unitPrice: '10', consumption: '1.2', canEditConsumption: false, canEditPrice: false});
-    expect(await service.list(actor(role))).toEqual({items: [{resource: {kind: 'order', id: ORDER},
-      designStyleNo: result.designStyleNo, customerCode: result.customerCode, version: 1, status: 'draft', confirmedVersion: null}]});
+    expect(result.rows[0]).toMatchObject({unitPrice: '10', consumption: '1.2', canEditPrice: false});
+    expect(result.rows[0]).not.toHaveProperty('canEditConsumption');
   });
 
   it.each([{role: 'pmc', active: []}, {role: 'quality_control', active: ['quality_control']}])(
     'denies $role without quotation read scope before loading order policy', async ({role, active}) => {
       const db = quotationDatabase(active), service = new DigitalQuotationService(db.pool, true);
       await expect(service.read(actor(role), {kind: 'order', id: ORDER})).rejects.toMatchObject({statusCode: 404});
-      await expect(service.list(actor(role))).resolves.toEqual({items: []});
+      expect(service).not.toHaveProperty('list');
       expect(db.query.mock.calls.some(([sql]) => sql === quotationPolicyQuery)).toBe(false);
     });
 
@@ -237,13 +236,13 @@ describe('PMC full quotation reads preserve original row and command permissions
     const db = quotationDatabase(['pmc', 'pattern_room_worker'], assignee);
     const result = await new DigitalQuotationService(db.pool, true).read(actor('pmc', 'pattern_room_worker'), {kind: 'order', id: ORDER});
     expect(result).toMatchObject({fullCost: true, canStructure: false, canConfirm: false});
-    expect(result.rows[0]).toMatchObject({canEditConsumption: assignee === ACTOR, canEditPrice: false});
+    expect(result.rows[0]).toMatchObject({canEditPrice: false});expect(result.rows[0]).not.toHaveProperty('canEditConsumption');
   });
 
   it('rejects pure PMC participants and write/replay entry before any command receipt or mutation', async () => {
     const db = quotationDatabase(['pmc']), service = new DigitalQuotationService(db.pool, true), pmc = actor('pmc'), resource = {kind: 'order' as const, id: ORDER};
-    await expect(service.participants(pmc, resource)).rejects.toMatchObject({statusCode: 404});
-    await expect(service.fillRow(pmc, resource, ROW, {expectedVersion: 1, consumption: '2'}, 'former-worker-command')).rejects.toMatchObject({statusCode: 404});
+    expect(service).not.toHaveProperty('participants');
+    await expect(service.saveIePrice(pmc, resource, ROW, {expectedVersion: 1, unitPrice: '2'}, 'former-worker-command')).rejects.toMatchObject({statusCode: 404});
     expect(db.query.mock.calls.some(([sql]) => sql === quotationPolicyQuery
       || sql.includes('digital_production_commands') || /^(INSERT|UPDATE|DELETE)\b/.test(sql))).toBe(false);
   });

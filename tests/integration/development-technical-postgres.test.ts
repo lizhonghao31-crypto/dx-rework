@@ -1,3 +1,4 @@
+import {quotationHistory} from '../helpers/quotation-history.js';
 import {priorSizeRequest,priorSizeResult} from '../helpers/development-technical-fixture.js';
 import {missingLinks} from '../../apps/api/src/production-platform/development-missing-pattern.js';
 import {initialTailSubmission} from '../../apps/web/src/development-tail-form.js';
@@ -472,22 +473,22 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const sourceBefore=await forms.read(f.root,p.sourceId),technicalBefore=await technical.read(p.worker,p.sourceId);
   const tasksBefore=(await execution.read(f.root,p.sourceId)).tasks.map(({taskId,state,enteredAt,dueAt,completedAt})=>({taskId,state,enteredAt,dueAt,completedAt}));
   let q=await quotes.read(p.designer,resource);const ie=q.document!.rows.find(row=>row.name==='IE加工单价')!,craft=q.document!.rows.find(row=>row.name==='印花')!;
-  q=await quotes.fillRow(person('ie'),resource,ie.rowId,{expectedVersion:q.version,unitPrice:'10'},randomUUID());
+  q=await quotes.saveIePrice(person('ie'),resource,ie.rowId,{expectedVersion:q.version,unitPrice:'10'},randomUUID());
   const approver=await bindFixtureCraftApprover(f);
   await approveFixtureCraftPrice(quotes,p.worker,approver,resource,craft.rowId,'3');
   q=await quotes.read(p.designer,resource);
-  await expect(quotes.fillRow(p.designer,resource,p.materialId,{expectedVersion:q.version,unitPrice:'22'},randomUUID())).rejects.toMatchObject({statusCode:403});
+  await expect(quotes.saveIePrice(p.designer,resource,p.materialId,{expectedVersion:q.version,unitPrice:'22'},randomUUID())).rejects.toMatchObject({statusCode:403});
   // An existing privileged correction must still survive a unit-only change.
-  await quotes.fillRow(f.root,resource,p.materialId,{expectedVersion:q.version,unitPrice:'22'},randomUUID());
+  await quotationHistory(f.db).prior(f.root,resource,p.materialId,{expectedVersion:q.version,unitPrice:'22'});
   q=await quotes.read(p.designer,resource);
   expect(q.rows.find(row=>row.rowId===p.materialId)).toMatchObject({unit:'',consumption:'',unitPrice:'22',canEditPricingUnit:true});
-  await expect(quotes.fillRow(p.worker,resource,p.materialId,{expectedVersion:q.version,pricingUnit:'米'},randomUUID())).rejects.toMatchObject({statusCode:403});
-  await expect(quotes.fillRow(p.designer,resource,craft.rowId,{expectedVersion:q.version,pricingUnit:'米'},randomUUID())).rejects.toMatchObject({statusCode:409});
+  await expect(quotes.correctPricingUnit(p.worker,resource,p.materialId,{expectedVersion:q.version,pricingUnit:'米'},randomUUID())).rejects.toMatchObject({statusCode:403});
+  await expect(quotes.correctPricingUnit(p.designer,resource,craft.rowId,{expectedVersion:q.version,pricingUnit:'米'},randomUUID())).rejects.toMatchObject({statusCode:409});
   const input={expectedVersion:q.version,pricingUnit:'米'},key=randomUUID();
-  q=await quotes.fillRow(p.designer,resource,p.materialId,input,key);expect(q.complete).toBe(true);
+  q=await quotes.correctPricingUnit(p.designer,resource,p.materialId,input,key);expect(q.complete).toBe(true);
   expect(q.rows.find(row=>row.rowId===p.materialId)).toMatchObject({unit:'米',consumption:'1.250000',unitPrice:'22',pricingUnitSource:{sourceUnit:'',version:q.version}});
-  expect(calculateBudget(q.document!).cost).toBe('40.5');expect((await quotes.fillRow(p.designer,resource,p.materialId,input,key)).version).toBe(q.version);
-  await expect(quotes.fillRow(p.designer,resource,p.materialId,{...input,pricingUnit:'码'},key)).rejects.toMatchObject({statusCode:409});
+  expect(calculateBudget(q.document!).cost).toBe('40.5');expect((await quotes.correctPricingUnit(p.designer,resource,p.materialId,input,key)).version).toBe(q.version);
+  await expect(quotes.correctPricingUnit(p.designer,resource,p.materialId,{...input,pricingUnit:'码'},key)).rejects.toMatchObject({statusCode:409});
   expect((await f.db.query("SELECT count(*)::int AS count FROM audit_events WHERE action='quotation_material_unit_corrected' AND entity_id=$1",[q.quoteId])).rows[0].count).toBe(1);
   // Optional local exact-commit probe reads this real new-format sample and
   // writes another row through the selected rollback reader/writer. CI still
@@ -496,7 +497,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    const schema=(await f.db.query('SELECT current_schema() AS schema')).rows[0].schema;
    const proof=JSON.parse(execFileSync('node_modules/.bin/tsx',[process.env.QUOTATION_UNIT_COMPAT_PROBE],{input:JSON.stringify({schema,designer:p.designer,ie:person('ie'),resource,materialId:p.materialId,ieId:ie.rowId}),encoding:'utf8',env:process.env}));
    expect(proof).toMatchObject({commit:'29bd292878db2bfd0c86cf7850bb4a43ad6fd2dd',readNewUnit:true,preservedAfterNativeDifferentRowWrite:true});console.log('QUOTATION_UNIT_ROLLBACK_PROOF='+JSON.stringify(proof));
-   q=await quotes.read(p.designer,resource);q=await quotes.fillRow(person('ie'),resource,ie.rowId,{expectedVersion:q.version,unitPrice:'10'},randomUUID());
+   q=await quotes.read(p.designer,resource);q=await quotes.saveIePrice(person('ie'),resource,ie.rowId,{expectedVersion:q.version,unitPrice:'10'},randomUUID());
   }
   const sourceAfter=await forms.read(f.root,p.sourceId);expect(sourceAfter.document).toEqual(sourceBefore.document);expect(sourceAfter.version).toBe(sourceBefore.version);
   expect((await technical.read(p.worker,p.sourceId)).artifacts).toEqual(technicalBefore.artifacts);expect((await technical.read(p.worker,p.sourceId)).effective).toEqual(technicalBefore.effective);
@@ -504,50 +505,48 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const frozen=q.version;await quotes.confirm(p.designer,resource,QuotationConfirmationSchema.parse({expectedVersion:frozen,customerCode:'PD',customerConfirmedTotal:'50',amountScope:'per_piece',quantity:null,quantityUnit:'件',currency:'人民币',taxBasis:'excludes_tax',sourceKind:'explicit_customer_confirmation',sourceField:'customerConfirmedTotal',templateVersion:'online-quotation-v1',evidenceNote:'TEST real customer confirmation separate from commercial correction',workbenchPricing:{field:'customerUnitPrice',value:'50'},confirmedAt:businessNow().toISOString()}),randomUUID());
   const order=await identity.createOrder(p.designer,DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',designStyleNo:sourceAfter.designStyleNo,temporaryStyleNo:null,orderDate:'2026-10-20',lines:[{color:'黑',sizes:[{size:'M',quantity:10}],deliveryDate:'2027-03-01'}]}),randomUUID(),p.sourceId),budgets=new DigitalBudgetService(f.db,true),budgetBefore=await budgets.read(f.root,order.productionOrderId);
   q=await quotes.read(p.designer,resource);
-  await expect(quotes.fillRow(p.designer,resource,p.materialId,{expectedVersion:q.version,pricingUnit:'码',unitPrice:'0'},randomUUID())).rejects.toMatchObject({statusCode:403});
-  q=await quotes.fillRow(f.root,resource,p.materialId,{expectedVersion:q.version,pricingUnit:'码',unitPrice:'0'},randomUUID());
-  expect(q.complete).toBe(false);expect(q.rows.find(row=>row.rowId===p.materialId)).toMatchObject({unit:'码',unitPrice:'0',consumption:''});
+  await expect(quotes.correctPricingUnit(p.designer,resource,p.materialId,{expectedVersion:q.version,pricingUnit:'码',unitPrice:'0'} as never,randomUUID())).rejects.toThrow();
+  q=await quotes.correctPricingUnit(p.designer,resource,p.materialId,{expectedVersion:q.version,pricingUnit:'码'},randomUUID());
+  expect(q.complete).toBe(false);expect(q.rows.find(row=>row.rowId===p.materialId)).toMatchObject({unit:'码',unitPrice:'22',consumption:''});
   expect(q.rows.filter(row=>row.rowId!==p.materialId).map(row=>row.unitPrice)).toEqual(['10','3']);
-  q=await quotes.fillRow(f.root,resource,p.materialId,{expectedVersion:q.version,pricingUnit:'米',unitPrice:'0',consumption:'2'},randomUUID());expect(calculateBudget(q.document!).cost).toBe('13');expect(q.rows.find(row=>row.rowId===p.materialId)?.consumption).toBe('2');
-  q=await quotes.fillRow(p.worker,resource,p.materialId,{expectedVersion:q.version,consumption:'1.5'},randomUUID());
-  q=await quotes.fillRow(p.designer,resource,p.materialId,{expectedVersion:q.version,pricingUnit:'米'},randomUUID());expect(q.rows.find(row=>row.rowId===p.materialId)?.consumption).toBe('1.5');
+  q=await quotes.correctPricingUnit(p.designer,resource,p.materialId,{expectedVersion:q.version,pricingUnit:'米'},randomUUID());
+  expect(q.rows.find(row=>row.rowId===p.materialId)).toMatchObject({unit:'米',unitPrice:'22',consumption:'1.250000'});
+  q=await quotes.correctPricingUnit(p.designer,resource,p.materialId,{expectedVersion:q.version,pricingUnit:'米'},randomUUID());expect(q.rows.find(row=>row.rowId===p.materialId)?.consumption).toBe('1.250000');
   expect((await quotes.read(p.designer,resource,undefined,frozen)).document!.rows.find(row=>row.rowId===p.materialId)).toMatchObject({unit:'米',consumption:'1.250000',unitPrice:'22'});
   expect((await budgets.read(f.root,order.productionOrderId)).document).toEqual(budgetBefore.document);
  });
 
 
- for(const hasArtifact of [false,true])it(`retains the authorized quantity submitted with a new unit without borrowing or clearing it (formal=${hasArtifact})`,async()=>{
+ for(const hasArtifact of [false,true])it(`R05C corrects only the pricing unit and adopts matching paper usage (formal=${hasArtifact})`,async()=>{
   const p=await prepare('无',{automatic:true,missingPricingUnit:true}),resource={kind:'source' as const,id:p.sourceId},quotes=new DigitalQuotationService(f.db,true),published=hasArtifact?await artifact(p):null;
   let q=await quotes.read(p.designer,resource);const ie=q.document!.rows.find(row=>row.name==='IE加工单价')!;
   const before=q.version;
-  await expect(quotes.fillRow(p.designer,resource,p.materialId,{expectedVersion:before,pricingUnit:'米',consumption:'2'},randomUUID())).rejects.toMatchObject({statusCode:403});
+  await expect(quotes.correctPricingUnit(p.designer,resource,p.materialId,{expectedVersion:before,pricingUnit:'米',consumption:'2'} as never,randomUUID())).rejects.toThrow();
   expect((await quotes.read(p.designer,resource)).version).toBe(before);
-  q=await quotes.fillRow(f.root,resource,p.materialId,{expectedVersion:before,pricingUnit:'米',consumption:'2'},randomUUID());
-  expect(q.rows.find(row=>row.rowId===p.materialId)).toMatchObject({unit:'米',unitPrice:'20',consumption:'2',consumptionSource:{kind:'technical_manual',actorId:f.root.actorId,version:q.version}});
+  q=await quotes.correctPricingUnit(p.designer,resource,p.materialId,{expectedVersion:before,pricingUnit:'米'},randomUUID());
+  expect(q.rows.find(row=>row.rowId===p.materialId)).toMatchObject({unit:'米',unitPrice:'20',consumption:published?'1.250000':''});
+  await expect(quotes.saveIePrice(person('ie'),resource,ie.rowId,{expectedVersion:before,unitPrice:'10'},randomUUID())).rejects.toMatchObject({statusCode:409});
   if(process.env.QUOTATION_UNIT_COMPAT_PROBE){
    const schema=(await f.db.query('SELECT current_schema() AS schema')).rows[0].schema;
-   const proof=JSON.parse(execFileSync('node_modules/.bin/tsx',[process.env.QUOTATION_UNIT_COMPAT_PROBE],{input:JSON.stringify({schema,designer:p.designer,ie:person('ie'),resource,materialId:p.materialId,ieId:ie.rowId,expectedConsumption:'2',expectedPrice:'20'}),encoding:'utf8',env:process.env}));
+   const proof=JSON.parse(execFileSync('node_modules/.bin/tsx',[process.env.QUOTATION_UNIT_COMPAT_PROBE],{input:JSON.stringify({schema,designer:p.designer,ie:person('ie'),resource,materialId:p.materialId,ieId:ie.rowId,expectedConsumption:published?'1.250000':'',expectedPrice:'20'}),encoding:'utf8',env:process.env}));
    expect(proof).toMatchObject({commit:'29bd292878db2bfd0c86cf7850bb4a43ad6fd2dd',readNewUnit:true,preservedAfterNativeDifferentRowWrite:true});console.log('QUOTATION_UNIT_MANUAL_ROLLBACK_PROOF='+JSON.stringify(proof));q=await quotes.read(p.designer,resource);
   }
-  q=await quotes.fillRow(f.root,resource,p.materialId,{expectedVersion:q.version,pricingUnit:'码',consumption:'3'},randomUUID());expect(q.rows.find(row=>row.rowId===p.materialId)?.consumption).toBe('3');
-  if(published){
-   q=await quotes.fillRow(f.root,resource,p.materialId,{expectedVersion:q.version,pricingUnit:'米',artifactConsumption:{id:published.artifactSetId,version:published.version,materialId:p.materialId}},randomUUID());
-   expect(q.rows.find(row=>row.rowId===p.materialId)).toMatchObject({consumption:'1.250000',consumptionSource:{kind:'technical_artifact',actorId:f.root.actorId,version:q.version}});
-   q=await quotes.fillRow(f.root,resource,p.materialId,{expectedVersion:q.version,pricingUnit:'码',consumption:'3'},randomUUID());
-  }
-  q=await quotes.fillRow(p.designer,resource,p.materialId,{expectedVersion:q.version,pricingUnit:'米'},randomUUID());
+  q=await quotes.correctPricingUnit(p.designer,resource,p.materialId,{expectedVersion:q.version,pricingUnit:'码'},randomUUID());
+  expect(q.rows.find(row=>row.rowId===p.materialId)).toMatchObject({consumption:'',consumptionSource:null});
+  await expect(quotes.correctPricingUnit(f.root,resource,p.materialId,{expectedVersion:q.version,pricingUnit:'米',consumption:'3'} as never,randomUUID())).rejects.toThrow();
+  q=await quotes.correctPricingUnit(p.designer,resource,p.materialId,{expectedVersion:q.version,pricingUnit:'米'},randomUUID());
   expect(q.rows.find(row=>row.rowId===p.materialId)?.consumption).toBe(published?'1.250000':'');
  });
 
  it('serializes commercial unit correction and denies foreign or revoked designers without adopting another unit',async()=>{
   const p=await prepare('无',{automatic:true,missingPricingUnit:true}),quotes=new DigitalQuotationService(f.db,true),resource={kind:'source' as const,id:p.sourceId};await artifact(p);
   let q=await quotes.read(p.designer,resource);const version=q.version;
-  const attempts=await Promise.allSettled(['米','码'].map(pricingUnit=>quotes.fillRow(p.designer,resource,p.materialId,{expectedVersion:version,pricingUnit},randomUUID())));
+  const attempts=await Promise.allSettled(['米','码'].map(pricingUnit=>quotes.correctPricingUnit(p.designer,resource,p.materialId,{expectedVersion:version,pricingUnit},randomUUID())));
   expect(attempts.filter(result=>result.status==='fulfilled')).toHaveLength(1);expect(attempts.find(result=>result.status==='rejected')).toMatchObject({reason:{statusCode:409}});
   q=await quotes.read(p.designer,resource);expect(q.version).toBe(version+1);
-  await expect(quotes.fillRow(person('worker-a'),resource,p.materialId,{expectedVersion:q.version,pricingUnit:'米'},randomUUID())).rejects.toMatchObject({statusCode:404});
+  await expect(quotes.correctPricingUnit(person('worker-a'),resource,p.materialId,{expectedVersion:q.version,pricingUnit:'米'},randomUUID())).rejects.toMatchObject({statusCode:404});
   await f.db.query("UPDATE identity_mappings SET employed=false WHERE user_id=$1",[p.designer.actorId]);
-  try{await expect(quotes.fillRow(p.designer,resource,p.materialId,{expectedVersion:q.version,pricingUnit:'米'},randomUUID())).rejects.toMatchObject({statusCode:404});}finally{await f.db.query('UPDATE identity_mappings SET employed=true WHERE user_id=$1',[p.designer.actorId]);}
+  try{await expect(quotes.correctPricingUnit(p.designer,resource,p.materialId,{expectedVersion:q.version,pricingUnit:'米'},randomUUID())).rejects.toMatchObject({statusCode:404});}finally{await f.db.query('UPDATE identity_mappings SET employed=true WHERE user_id=$1',[p.designer.actorId]);}
   expect((await quotes.read(p.designer,resource)).version).toBe(q.version);
  });
 
@@ -564,9 +563,9 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const adopted=(await forms.read(p.designer,p.sourceId)).document!.materials.find(row=>row.materialId===p.accessoryId)!;
   expect(adopted).toMatchObject({unitPrice:'2',auxiliaryCatalog:{referencePricing:{amount:'99',unit:'件'}}});
   expect(technicalDocument.materials.find(row=>row.materialId===p.accessoryId)?.auxiliaryCatalog).toEqual({id:adopted.auxiliaryCatalog!.id,version:adopted.auxiliaryCatalog!.version});
-  q=await quotes.fillRow(p.worker,resource,p.materialId,{expectedVersion:q.version,consumption:'1.5'},randomUUID());
-  q=await quotes.fillRow(p.worker,resource,p.accessoryId!,{expectedVersion:q.version,consumption:'1'},randomUUID());
-  q=await quotes.fillRow(person('ie'),resource,ie.rowId,{expectedVersion:q.version,unitPrice:'10'},randomUUID());
+  q=await quotationHistory(f.db).prior(p.worker,resource,p.materialId,{expectedVersion:q.version,consumption:'1.5'});
+  q=await quotationHistory(f.db).prior(p.worker,resource,p.accessoryId!,{expectedVersion:q.version,consumption:'1'});
+  q=await quotes.saveIePrice(person('ie'),resource,ie.rowId,{expectedVersion:q.version,unitPrice:'10'},randomUUID());
   const approver=await bindFixtureCraftApprover(f);
   await approveFixtureCraftPrice(quotes,p.worker,approver,resource,craft.rowId,'3');
   q=await quotes.read(p.designer,resource);expect(q.complete).toBe(true);expect(calculateBudget(q.document!).cost).toBe('45');
@@ -575,7 +574,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   expect(q.rows.find(row=>row.rowId===craft.rowId)).toMatchObject({technicalUsage:'not_applicable'});
   expect(q.rows.find(row=>row.rowId===ie.rowId)).toMatchObject({technicalUsage:'not_applicable'});
   expect(q.rows.find(row=>row.rowId===p.materialId)).toMatchObject({technicalUsage:'required'});
-  await expect(quotes.fillRow(person('ie'),resource,ie.rowId,{expectedVersion:q.version,consumption:'2'},randomUUID())).rejects.toMatchObject({statusCode:403});
+  await expect(quotes.saveIePrice(person('ie'),resource,ie.rowId,{expectedVersion:q.version,consumption:'2'} as never,randomUUID())).rejects.toThrow();
   const terms={customerCode:'PD',customerConfirmedTotal:'45',amountScope:'per_piece',quantity:null,quantityUnit:'件',currency:'人民币',taxBasis:'excludes_tax',sourceKind:'explicit_customer_confirmation',sourceField:'customerConfirmedTotal',templateVersion:'online-quotation-v1',evidenceNote:'TEST independently confirmed 45, not assumed from cost',workbenchPricing:{field:'customerUnitPrice',value:'45'},confirmedAt:businessNow().toISOString()};
   await expect(quotes.confirm(p.designer,resource,QuotationConfirmationSchema.parse({...terms,expectedVersion:q.version}),randomUUID())).rejects.toMatchObject({statusCode:409});
   const body:TechnicalArtifactBody={pltAttachmentIds:[await plot(p)],consumptionRows:[{materialId:p.materialId,unit:'米',consumption:'1.5'},{materialId:p.accessoryId!,unit:'件',consumption:'1'}],baseSizeTable:{unit:'cm',baseSize:'M',sizes:['M'],measurements:[{pointId:randomUUID(),name:'胸围',tolerance:'±1',method:'平量',values:['48']}],gradingNote:'TEST current independently published technical basis',templateRef:null},note:'TEST actual confirmed technical version',basedOnFinalComment:null};
@@ -598,7 +597,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   expect(pending.reviews.map(r=>r.rowId)).toEqual([ie.rowId]);
   expect(pending.readiness.canConfirm).toBe(false);
   await expect(quotes.confirm(p.designer,resource,QuotationConfirmationSchema.parse({...terms,expectedVersion:q.version}),randomUUID())).rejects.toMatchObject({statusCode:409});
-  await quotes.fillRow(person('ie'),resource,ie.rowId,{expectedVersion:q.version,unitPrice:'10'},randomUUID());
+  await quotes.saveIePrice(person('ie'),resource,ie.rowId,{expectedVersion:q.version,unitPrice:'10'},randomUUID());
   const active={reviewId:pending.reviews[0]!.reviewId,expectedFieldVersion:await currentIe()};
   await quotes.reviewWorkbenchLine(person('ie'),resource,{...active,action:'resubmit'},randomUUID());
   await quotes.reviewWorkbenchLine(p.designer,resource,{...active,action:'resolve'},randomUUID());
@@ -615,11 +614,11 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const budgets=new DigitalBudgetService(f.db,true),originalBudget=await budgets.read(f.root,order.productionOrderId);
   expect(originalBudget.comparison?.budgetComparableTotal).toBe('45');
   q=await quotes.read(p.designer,resource);const priceKey=randomUUID(),priceInput={expectedVersion:q.version,unitPrice:'22'};
-  await expect(quotes.fillRow(p.designer,resource,p.materialId,priceInput,priceKey)).rejects.toMatchObject({statusCode:403});
-  await expect(quotes.fillRow(p.designer,{kind:'order',id:order.productionOrderId},p.accessoryId!,priceInput,randomUUID())).rejects.toMatchObject({statusCode:403});
-  q=await quotes.fillRow(f.root,resource,p.materialId,priceInput,priceKey);
+  await expect(quotes.saveIePrice(p.designer,resource,p.materialId,priceInput,priceKey)).rejects.toMatchObject({statusCode:403});
+  await expect(quotes.saveIePrice(p.designer,{kind:'order',id:order.productionOrderId},p.accessoryId!,priceInput,randomUUID())).rejects.toMatchObject({statusCode:403});
+  q=await quotationHistory(f.db).prior(f.root,resource,p.materialId,priceInput);
   const version=q.version;expect(calculateBudget(q.document!).cost).toBe('48');
-  await quotes.fillRow(f.root,resource,p.materialId,priceInput,priceKey);expect((await quotes.read(p.designer,resource)).version).toBe(version);
+  await expect(quotes.saveIePrice(f.root,resource,p.materialId,priceInput,priceKey)).rejects.toMatchObject({statusCode:403});expect((await quotes.read(p.designer,resource)).version).toBe(version);
   await expect(quotes.confirm(p.designer,resource,{...confirmation,expectedVersion:confirmedVersion},randomUUID())).rejects.toMatchObject({statusCode:409});
   await artifact(p,{expectedVersion:originalArtifact.version,body:{...body,pltAttachmentIds:[await plot(p)],
    consumptionRows:[{materialId:p.materialId,unit:'米',consumption:'1.6'},{materialId:p.accessoryId!,unit:'件',consumption:'1'}],note:'TEST new source version'}});
@@ -647,10 +646,12 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   expect((await quotes.read(p.designer,resource)).version).toBe(price);
   await artifact(p,{expectedVersion:v1.version+1,body});q=await quotes.read(p.designer,resource);
   expect(q.document!.rows.find(r=>r.rowId===p.materialId)!.consumption).toBe('');expect(q.complete).toBe(false);
-  await expect(quotes.fillRow(p.worker,resource,p.materialId,{expectedVersion:price,consumption:'2'},randomUUID())).rejects.toMatchObject({statusCode:409});
-  await expect(quotes.fillRow(person('ie'),resource,p.materialId,{expectedVersion:q.version,unitPrice:'1'},randomUUID())).rejects.toMatchObject({statusCode:404});
+  await expect(quotes.correctPricingUnit(p.designer,resource,p.materialId,{expectedVersion:price,pricingUnit:'码'},randomUUID())).rejects.toMatchObject({statusCode:409});
+  await expect(quotes.saveIePrice(person('ie'),resource,p.materialId,{expectedVersion:q.version,unitPrice:'1'},randomUUID())).rejects.toMatchObject({statusCode:404});
+  await expect(quotes.saveIePrice(person('ie'),resource,randomUUID(),{expectedVersion:q.version,unitPrice:'1'},randomUUID())).rejects.toMatchObject({statusCode:404});
+  expect((await quotes.read(p.designer,resource)).version).toBe(q.version);
   const other=await prepare('无',{automatic:true});
-  await expect(quotes.fillRow(p.worker,resource,other.materialId,{expectedVersion:q.version,consumption:'1'},randomUUID())).rejects.toMatchObject({statusCode:404});
+  await expect(quotes.correctPricingUnit(p.designer,resource,other.materialId,{expectedVersion:q.version,pricingUnit:'码'},randomUUID())).rejects.toMatchObject({statusCode:404});
  });
 
  it('PR03 follows saved source price/reordering/withdrawal exactly once, without matching by name',async()=>{
@@ -659,11 +660,11 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const resource={kind:'source' as const,id:source.sourceId},quotes=new DigitalQuotationService(f.db,true);
   let saved=await forms.save(p.designer,source.sourceId,{expectedVersion:0,document:{...original,orderDate:null,files:[]}},randomUUID());
   let q=await quotes.read(p.designer,resource);
-  q=await quotes.save(p.designer,resource,{expectedVersion:q.version,document:q.document!,assignments:q.assignments.map(a=>a.priceRole==='ie_reviewer'?a:{...a,technicalAssigneeId:p.worker.actorId})},randomUUID());
-  q=await quotes.fillRow(p.worker,resource,p.materialId,{expectedVersion:q.version,consumption:'1.5'},randomUUID());
-  q=await quotes.fillRow(p.worker,resource,p.accessoryId!,{expectedVersion:q.version,consumption:'1'},randomUUID());
+  q=await quotationHistory(f.db).seed(p.designer,resource,{expectedVersion:q.version,document:q.document!,assignments:q.assignments.map(a=>a.priceRole==='ie_reviewer'?a:{...a,technicalAssigneeId:p.worker.actorId})});
+  q=await quotationHistory(f.db).prior(p.worker,resource,p.materialId,{expectedVersion:q.version,consumption:'1.5'});
+  q=await quotationHistory(f.db).prior(p.worker,resource,p.accessoryId!,{expectedVersion:q.version,consumption:'1'});
   const ie=q.rows.find(r=>r.assignment.priceRole==='ie_reviewer')??(await quotes.read(p.designer,resource)).rows.find(r=>r.assignment.priceRole==='ie_reviewer')!;
-  q=await quotes.fillRow(person('ie'),resource,ie.rowId,{expectedVersion:q.version,unitPrice:'10'},randomUUID());
+  q=await quotes.saveIePrice(person('ie'),resource,ie.rowId,{expectedVersion:q.version,unitPrice:'10'},randomUUID());
   const before=await quotes.read(p.designer,resource);expect(calculateBudget(before.document!).cost).toBe('42');
   const current=(await forms.read(p.designer,source.sourceId)).document!,key=randomUUID();
   const changed={expectedVersion:saved.version,document:{...current,materials:[...current.materials].reverse().map(m=>m.materialId===p.materialId?{...m,unitPrice:'22'}:m)}};
@@ -683,11 +684,11 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const resource={kind:'source' as const,id:source.sourceId},quotes=new DigitalQuotationService(f.db,true);
   let document={...original,orderDate:null,files:[]},saved=await forms.save(p.designer,source.sourceId,{expectedVersion:0,document},randomUUID());
   let q=await quotes.read(p.designer,resource);
-  q=await quotes.save(p.designer,resource,{expectedVersion:q.version,document:q.document!,assignments:q.assignments.map(a=>a.priceRole==='ie_reviewer'?a:{...a,technicalAssigneeId:p.worker.actorId})},randomUUID());
-  q=await quotes.fillRow(p.worker,resource,p.materialId,{expectedVersion:q.version,consumption:'1.5'},randomUUID());
+  q=await quotationHistory(f.db).seed(p.designer,resource,{expectedVersion:q.version,document:q.document!,assignments:q.assignments.map(a=>a.priceRole==='ie_reviewer'?a:{...a,technicalAssigneeId:p.worker.actorId})});
+  q=await quotationHistory(f.db).prior(p.worker,resource,p.materialId,{expectedVersion:q.version,consumption:'1.5'});
   q=await quotes.read(p.designer,resource);
   const ie=q.rows.find(r=>r.assignment.priceRole==='ie_reviewer')!;
-  q=await quotes.fillRow(person('ie'),resource,ie.rowId,{expectedVersion:q.version,unitPrice:'10'},randomUUID());
+  q=await quotes.saveIePrice(person('ie'),resource,ie.rowId,{expectedVersion:q.version,unitPrice:'10'},randomUUID());
   // Recreate the genuinely deployed v1 provenance, not an invented new basis.
   const row=(await f.db.query('SELECT assembly,assignments FROM digital_quotation_documents WHERE source_id=$1',[source.sourceId])).rows[0];
   const hash=(v:unknown)=>createHash('sha256').update(JSON.stringify(v)).digest('hex');
@@ -710,8 +711,8 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   saved=await forms.save(p.designer,source.sourceId,{expectedVersion:saved.version,document},randomUUID());
   q=await quotes.read(p.designer,resource);
   await expect(quotes.readSecondaryCraft(p.worker,resource,printing.rowId)).rejects.toMatchObject({statusCode:404});
-  q=await quotes.fillRow(p.worker,resource,printing.rowId,{expectedVersion:q.version,unitPrice:'5'},randomUUID());
-  q=await quotes.fillRow(p.worker,resource,p.materialId,{expectedVersion:q.version,consumption:'2'},randomUUID());
+  q=await quotationHistory(f.db).prior(p.worker,resource,printing.rowId,{expectedVersion:q.version,unitPrice:'5'});
+  q=await quotationHistory(f.db).prior(p.worker,resource,p.materialId,{expectedVersion:q.version,consumption:'2'});
   q=await quotes.read(p.designer,resource);expect(calculateBudget(q.document!).cost).toBe('55');
   expect(q.document!.rows.find(r=>r.rowId===ie.rowId)!.unitPrice).toBe('10');
   expect(q.document!.rows.find(r=>r.rowId===printing.rowId)!.unitPrice).toBe('5');
@@ -979,20 +980,21 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect((await f.db.query('SELECT entered_quality FROM digital_production_tasks WHERE task_id=$1',[id])).rows[0].entered_quality).toBe('补报未核实');
   });
  });
- it('adopts only an explicitly selected same-source same-unit technical usage; confirmation remains frozen',async()=>{
-  const p=await prepare(),published=await artifact(p),quotes=new DigitalQuotationService(f.db,true),resource={kind:'source' as const,id:p.sourceId},rowId=randomUUID();
-  const document={fabricType:'梭织',productCategory:'上衣',monthSeries:'',date:null,currency:'人民币' as const,rows:[{rowId,section:'主料' as const,category:'',name:'TEST棉布',specification:'TEST40支',unit:'米',supplier:'TEST',consumption:'',unitPrice:'10'}],freight:'0',cm:'0',salePrice:'',outsourcingScope:'',outsourcingUnitPrice:'',imageAttachmentIds:[]};
-  const saved=await quotes.save(p.designer,resource,{expectedVersion:0,document,assignments:[{rowId,technicalAssigneeId:p.worker.actorId,priceAssigneeId:p.designer.actorId,priceRole:'sample_designer'}]},randomUUID());
-  const technicalRead=await quotes.read(p.worker,resource);expect(technicalRead.fullCost).toBe(false);expect(technicalRead.technicalConsumptionOptions).toMatchObject([{materialId:p.materialId,artifactSetId:published.artifactSetId,artifactVersion:1,consumption:'1.250000'}]);
-  await expect(quotes.fillRow(p.designer,resource,rowId,{expectedVersion:saved.version,artifactConsumption:{id:published.artifactSetId,version:1,materialId:p.materialId}},randomUUID())).rejects.toMatchObject({statusCode:403});
-  const filled=await quotes.fillRow(p.worker,resource,rowId,{expectedVersion:saved.version,artifactConsumption:{id:published.artifactSetId,version:1,materialId:p.materialId}},randomUUID());
-  expect(filled.rows[0]?.consumption).toBe('1.250000');expect(filled.rows[0]?.consumptionSource?.kind).toBe('technical_artifact');
-  const old=await technical.read(p.worker,p.sourceId),body={...old.artifacts[0]!.body,consumptionRows:[{materialId:p.materialId,unit:'米',consumption:'2'}]};
-  await technical.saveArtifact(p.worker,p.sourceId,{taskId:p.paper.taskId,expectedDocumentVersion:p.documentVersion,expectedVersion:1,scopeRef:'整款',action:'publish',body},randomUUID());
-  expect((await quotes.read(p.worker,resource)).rows[0]?.consumption).toBe('1.250000');
-  await expect(quotes.fillRow(p.worker,resource,rowId,{expectedVersion:filled.version,artifactConsumption:{id:published.artifactSetId,version:1,materialId:p.materialId}},randomUUID())).rejects.toMatchObject({statusCode:409});
+ it('R05C adopts current paper evidence directly and rejects manual artifact selection, including a foreign source',async()=>{
+  const p=await prepare('无',{automatic:true}),published=await artifact(p),quotes=new DigitalQuotationService(f.db,true),resource={kind:'source' as const,id:p.sourceId};
+  const before=await quotes.read(p.designer,resource);
+  const row=before.rows.find(r=>r.rowId===p.materialId)!;
+  expect(row).toMatchObject({consumption:'1.250000',consumptionSource:{kind:'technical_artifact',artifactRef:{id:published.artifactSetId}}});
+  expect(before).not.toHaveProperty('technicalConsumptionOptions');
   const other=await prepare(),foreign=await artifact(other);
-  await expect(quotes.fillRow(p.worker,resource,rowId,{expectedVersion:filled.version,artifactConsumption:{id:foreign.artifactSetId,version:1,materialId:other.materialId}},randomUUID())).rejects.toMatchObject({statusCode:409});
+  for(const document of [published,foreign]){
+   await expect(quotes.correctPricingUnit(f.root,resource,p.materialId,{expectedVersion:before.version,pricingUnit:'米',
+    artifactConsumption:{id:document.artifactSetId,version:document.version,materialId:p.materialId}} as never,randomUUID())).rejects.toThrow();
+  }
+  expect((await quotes.read(p.designer,resource)).version).toBe(before.version);
+  const old=await technical.read(p.worker,p.sourceId),body={...old.artifacts[0]!.body,consumptionRows:[{materialId:p.materialId,unit:'米',consumption:'2'}]};
+  await technical.saveArtifact(p.worker,p.sourceId,{taskId:p.paper.taskId,expectedDocumentVersion:p.documentVersion,expectedVersion:published.version,scopeRef:'整款',action:'publish',body},randomUUID());
+  expect((await quotes.read(p.designer,resource)).rows.find(r=>r.rowId===p.materialId)?.consumption).toBe('2');
  });
  it('does not let workers approve urgency; approval keeps the publication anchor and original history',async()=>{
   const p=await prepare(),before=await technical.read(p.designer,p.sourceId);

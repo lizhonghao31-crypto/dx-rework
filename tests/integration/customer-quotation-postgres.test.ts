@@ -1,3 +1,4 @@
+import {quotationHistory} from '../helpers/quotation-history.js';
 import { releaseSqlUrl } from '../helpers/release-history.mjs';
 import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
@@ -27,7 +28,7 @@ const url=process.env.TEST_DATABASE_URL;
  const baseDocument=():BudgetDocument=>({fabricType:'针织',productCategory:'上衣',monthSeries:'',date:'2026-11-01',currency:'人民币',rows:[],freight:'0',cm:'0',salePrice:'999',outsourcingScope:'车缝',outsourcingUnitPrice:'8',imageAttachmentIds:[]});
  const order=async(sourceId?:string,designStyleNo?:string)=>{const result=await identity.createOrder(actor(),DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',designStyleNo:designStyleNo??`TEST-QUOTE-${randomUUID()}`,orderDate:'2026-10-23',lines:[{color:'黑',customerDeliveryDate:minimumInitialCustomerDate(),sizes:[{size:'M',quantity:5}]}]}),randomUUID(),sourceId??null);await database.query('UPDATE digital_production_orders SET primary_merchandiser_id=$2 WHERE production_order_id=$1',[result.productionOrderId,merch]);return result.productionOrderId;};
  const confirmation=(version:number,total='20')=>QuotationConfirmationSchema.parse({expectedVersion:version,customerCode:'PD',customerConfirmedTotal:total,amountScope:'per_piece',quantity:null,quantityUnit:'件',currency:'人民币',taxBasis:'excludes_tax',sourceKind:'explicit_customer_confirmation',sourceField:'customerConfirmedTotal',templateVersion:'online-quotation-v1',evidenceNote:'TEST 客户邮件：确认每件20元，不使用内部成本或销售价替代',confirmedAt:'2026-01-01T00:00:00Z'});
- const readyQuote=async(resource:QuotationResource,process=false,technicalAssigneeId=tech)=>{const rowId=randomUUID(),document={...baseDocument(),rows:[{rowId,section:process?'外发工序' as const:'主料' as const,category:'',name:'TEST 面料',specification:'TEST',unit:'米',supplier:'TEST',consumption:'',unitPrice:process?'':'10'}]};let sheet=await quotes.save(actor(),resource,{expectedVersion:0,document,assignments:[{rowId,technicalAssigneeId,priceAssigneeId:process?ie:designer,priceRole:process?'ie_reviewer':'sample_designer'}]},randomUUID());sheet=await quotes.fillRow(actor(technicalAssigneeId,['pattern_room_worker']),resource,rowId,{expectedVersion:sheet.version,consumption:'1'},randomUUID());if(process)sheet=await quotes.fillRow(actor(ie,['ie_reviewer']),resource,rowId,{expectedVersion:sheet.version,unitPrice:'10'},randomUUID());return {sheet,rowId};};
+ const readyQuote=async(resource:QuotationResource,process=false,technicalAssigneeId=tech)=>{const rowId=randomUUID(),document={...baseDocument(),rows:[{rowId,section:process?'外发工序' as const:'主料' as const,category:'',name:'TEST 面料',specification:'TEST',unit:'米',supplier:'TEST',consumption:'',unitPrice:process?'':'10'}]};let sheet=await quotationHistory(database).seed(actor(),resource,{expectedVersion:0,document,assignments:[{rowId,technicalAssigneeId,priceAssigneeId:process?ie:designer,priceRole:process?'ie_reviewer':'sample_designer'}]});sheet=await quotationHistory(database).prior(actor(technicalAssigneeId,['pattern_room_worker']),resource,rowId,{expectedVersion:sheet.version,consumption:'1'});if(process)sheet=await quotes.saveIePrice(actor(ie,['ie_reviewer']),resource,rowId,{expectedVersion:sheet.version,unitPrice:'10'},randomUUID());return {sheet,rowId};};
  beforeAll(async()=>{
  await createOwnedPostgresSchema(admin,schema);
     for (const name of ["0001_platform_foundation.sql", "0002_dingtalk_identity_access.sql", "0004_public_tools_foundation.sql", "0216_digital_production_order_roots.sql", "0217_digital_production_node_clocks.sql"])
@@ -153,59 +154,18 @@ const url=process.env.TEST_DATABASE_URL;
    expect((await database.query('SELECT created_budget_version FROM digital_budget_quote_conversions WHERE production_order_id=$1',[id])).rows)
      .toEqual([{created_budget_version:1}]);
  });
- it('requires real technical input and assigned prices, redacts full costs, and rejects cross-order and unauthorized fields',async()=>{
+ it('requires real technical input and authored prices, redacts full costs, and rejects cross-order and unauthorized fields',async()=>{
    const scopedTech=randomUUID(),worker=actor(scopedTech,['pattern_room_worker']);
    await database.query("INSERT INTO app_users(id,display_name,enabled) VALUES($1,'TEST scoped pattern worker',true)",[scopedTech]);
    await database.query("INSERT INTO user_role_assignments(user_id,role_code) VALUES($1,'pattern_room_worker')",[scopedTech]);
    const id=await order(),resource={kind:'order' as const,id},ready=await readyQuote(resource,true,scopedTech);
    const technical=await quotes.read(worker,resource);expect(technical.document).toBeNull();expect(technical.confirmation).toBeNull();expect(technical.rows[0]!.unitPrice).toBeNull();
-   const tracedDirectory=async()=>{
-    const before=new Map<pg.PoolClient,pg.PoolClient['query']>(),reads:Array<{sql:string;values:unknown}>=[];
-    const trace=(client:pg.PoolClient)=>{if(before.has(client))return;const query=client.query;before.set(client,query);client.query=function(this:pg.PoolClient,...args:unknown[]){if(typeof args[0]==='string')reads.push({sql:args[0],values:args[1]});return Reflect.apply(query,this,args);} as pg.PoolClient['query'];};
-    database.on('acquire',trace);
-    try{return {directory:await quotes.list(worker),reads};}
-    finally{database.removeListener('acquire',trace);for(const [client,query] of before)client.query=query;}
-   };
-   const narrow={resource,version:technical.version,status:technical.status,designStyleNo:technical.designStyleNo,customerCode:technical.customerCode,confirmedVersion:null};
-   const verifySnapshotProjection=(reads:Awaited<ReturnType<typeof tracedDirectory>>['reads'])=>{
-    const snapshotReads=reads.filter(({sql})=>sql.includes('digital_quotation_versions'));
-    expect(snapshotReads).toHaveLength(1);
-    expect(snapshotReads[0]!.sql).toContain('confirmed.version AS confirmed_snapshot_version');
-    expect(snapshotReads[0]!.sql).toContain('confirmed.quote_id=quote.quote_id AND confirmed.version=quote.confirmed_version');
-    expect(snapshotReads[0]!.sql).not.toMatch(/confirmed\.(?:confirmation|document|assignments|customer_confirmed_total)|SELECT\s+confirmed\.\*/i);
-   };
-   const unlinked=await tracedDirectory();
-   expect(unlinked.directory.items).toEqual([narrow]);
-   expect(unlinked.reads.filter(({sql})=>sql.includes('WITH candidates AS'))).toHaveLength(1);
-   verifySnapshotProjection(unlinked.reads);
-   expect(unlinked.reads.some(({sql})=>/digital_budget_documents|digital_development_documents|technical_artifact/.test(sql))).toBe(false);
-   const linkedStyle=`TEST-RUSH-QUOTE-${randomUUID()}`,linked=await identity.createSource(actor(),{developmentType:'头版',designStyleNo:linkedStyle,temporaryStyleNo:null,customerCode:'PD'},randomUUID());
-   const linkedResource={kind:'source' as const,id:linked.sourceId},linkedQuote=await readyQuote(linkedResource,false,scopedTech);
-   const client=await database.connect();try{
-    await client.query('BEGIN');
-    const task=await new DigitalProductionTaskService(database).createWithClient(client,actor(root,['root_superuser']),{resource:linkedResource,kind:'development_materials',routeId:randomUUID(),routeVersion:1,occurrence:1,assigneeId:null});
-    await client.query("INSERT INTO digital_development_documents(source_id,version,status,document,published_at,task_id,updated_by) VALUES($1,1,'published',$2,CURRENT_TIMESTAMP,$3,$4)",[linked.sourceId,JSON.stringify({rush:true}),task.taskId,designer]);
-    await client.query('COMMIT');
-   }catch(error){await client.query('ROLLBACK');throw error;}finally{client.release();}
-   const mixed=await tracedDirectory();
-   expect(mixed.directory.items).toEqual([{
-    resource:linkedResource,version:linkedQuote.sheet.version,status:'draft',designStyleNo:linkedStyle,customerCode:'PD',confirmedVersion:null,orderRush:true,
-   },narrow]);
-   verifySnapshotProjection(mixed.reads);
-   expect(mixed.reads.some(({sql})=>/digital_budget_documents|technical_artifact/.test(sql))).toBe(false);
-   const developmentReads=mixed.reads.filter(({sql})=>sql.includes('digital_development_documents'));
-   expect(developmentReads.filter(({sql})=>sql.includes('to_regclass('))).toHaveLength(1);
-   const flagProjection=developmentReads.filter(({sql})=>!sql.includes('to_regclass('));
-   expect(flagProjection).toHaveLength(1);
-   expect(flagProjection[0]!.sql).toContain('SELECT requested.kind,requested.id FROM requested');
-   expect(flagProjection[0]!.sql).toContain("d.document->'rush'");
-   expect(flagProjection[0]!.values).toEqual([[linked.sourceId],[]]);
-   expect((await quotes.list(actor(other))).items.some(item=>item.resource.id===id)).toBe(false);
+   expect(quotes).not.toHaveProperty('list');expect(quotes).not.toHaveProperty('participants');
    const price=await quotes.read(actor(ie,['ie_reviewer']),resource);expect(price.rows).toHaveLength(1);expect(price.rows[0]!.unitPrice).toBe('10');expect(price.document).toBeNull();
    await expect(quotes.read(actor(other),resource)).rejects.toMatchObject({statusCode:404});
    await expect(quotes.read(worker,{kind:'order',id:await order()})).rejects.toMatchObject({statusCode:404});
-   await expect(quotes.fillRow(worker,resource,ready.rowId,{expectedVersion:ready.sheet.version,unitPrice:'0'},randomUUID())).rejects.toMatchObject({statusCode:403});
-   await expect(quotes.fillRow(actor(ie,['ie_reviewer']),resource,ready.rowId,{expectedVersion:ready.sheet.version,consumption:'0'},randomUUID())).rejects.toMatchObject({statusCode:403});
+   await expect(quotes.saveIePrice(worker,resource,ready.rowId,{expectedVersion:ready.sheet.version,unitPrice:'0'},randomUUID())).rejects.toMatchObject({statusCode:403});
+   await expect(quotes.saveIePrice(actor(ie,['ie_reviewer']),resource,ready.rowId,{expectedVersion:ready.sheet.version,unitPrice:'10',consumption:'0'} as never,randomUUID())).rejects.toThrow();
    await expect(budget.read(worker,id)).rejects.toMatchObject({statusCode:404});
  });
  for(const [label,total,passes] of [['below','20',true],['equal','10',true],['above','9.99',false]] as const)it(`compares only frozen customer total: ${label}, no Root bypass or salePrice substitution`,async()=>{
@@ -234,9 +194,9 @@ const url=process.env.TEST_DATABASE_URL;
    }
  });
  it('uses exact unrounded 12-place budget products and order quantity, not rounded display or internal cost as quotation',async()=>{
-   const id=await order(),resource={kind:'order' as const,id},ready=await readyQuote(resource);let q=await quotes.fillRow(actor(tech,['pattern_room_worker']),resource,ready.rowId,{expectedVersion:ready.sheet.version,consumption:'0.000001'},randomUUID());
+   const id=await order(),resource={kind:'order' as const,id},ready=await readyQuote(resource);let q=await quotationHistory(database).prior(actor(tech,['pattern_room_worker']),resource,ready.rowId,{expectedVersion:ready.sheet.version,consumption:'0.000001'});
    q=await quotes.read(actor(),resource);const doc={...q.document!,rows:q.document!.rows.map(r=>({...r,unitPrice:'0.000001'}))};
-   await expect(quotes.save(actor(),resource,{expectedVersion:q.version,document:doc,assignments:q.assignments},randomUUID())).rejects.toThrow('最多两位小数');
+   await expect(quotes.saveIePrice(actor(),resource,ready.rowId,{expectedVersion:q.version,unitPrice:'0.000001'},randomUUID())).rejects.toMatchObject({statusCode:403});
    // Retain exact legacy precision when a pre-existing material price is read.
    await database.query('UPDATE digital_quotation_documents SET document=$2 WHERE quote_id=$1',[q.quoteId,JSON.stringify(doc)]);
    await quotes.confirm(actor(),resource,{...confirmation(q.version,'0'),amountScope:'order_total',quantity:5},randomUUID());
@@ -257,7 +217,7 @@ const url=process.env.TEST_DATABASE_URL;
  it('freezes quote snapshots, detects confirmed revisions, and explicitly adopts without overwriting the published budget',async()=>{
    const id=await order(),resource={kind:'order' as const,id},ready=await readyQuote(resource);await quotes.confirm(actor(),resource,confirmation(ready.sheet.version),randomUUID());
    await budget.publish(owner(),id,1,randomUUID(),ready.sheet.version);
-   let next=await quotes.fillRow(actor(tech,['pattern_room_worker']),resource,ready.rowId,{expectedVersion:ready.sheet.version,consumption:'0.9'},randomUUID());
+   let next=await quotationHistory(database).prior(actor(tech,['pattern_room_worker']),resource,ready.rowId,{expectedVersion:ready.sheet.version,consumption:'0.9'});
    next=await quotes.confirm(actor(),resource,confirmation(next.version,'21'),randomUUID());const current=await budget.read(owner(),id);
    expect(current).toMatchObject({version:1,status:'published',canAdoptQuotation:true,canSubmitSourcing:false});
    expect(current.comparison?.state).toBe('review_required');
@@ -269,7 +229,7 @@ const url=process.env.TEST_DATABASE_URL;
  it('keeps an unconfirmed revision out of the budget and requires explicit adoption after confirmation',async()=>{
    const id=await order(),resource={kind:'order' as const,id},ready=await readyQuote(resource);
    await quotes.confirm(actor(),resource,confirmation(ready.sheet.version),randomUUID());
-   const next=await quotes.fillRow(actor(tech,['pattern_room_worker']),resource,ready.rowId,{expectedVersion:ready.sheet.version,consumption:'0.9'},randomUUID());
+   const next=await quotationHistory(database).prior(actor(tech,['pattern_room_worker']),resource,ready.rowId,{expectedVersion:ready.sheet.version,consumption:'0.9'});
    const original=await budget.read(owner(),id);
    expect(original).toMatchObject({canEdit:true,canAdoptQuotation:false,comparison:{
      workbenchBasis:'valid',quoteVersion:ready.sheet.version,pendingQuotationVersion:next.version}});
@@ -312,20 +272,20 @@ const url=process.env.TEST_DATABASE_URL;
  it('rejects tax/quantity mismatches, stale quote versions, and atomic publish vs quote confirmation races',async()=>{
    const id=await order(),resource={kind:'order' as const,id},ready=await readyQuote(resource);await quotes.confirm(actor(),resource,{...confirmation(ready.sheet.version,'100'),amountScope:'order_total',quantity:6},randomUUID());
    expect((await budget.read(owner(),id)).comparison?.state).toBe('incomparable');await expect(budget.publish(owner(),id,1,randomUUID(),ready.sheet.version)).rejects.toMatchObject({statusCode:409});
-   let q=await quotes.fillRow(actor(tech,['pattern_room_worker']),resource,ready.rowId,{expectedVersion:ready.sheet.version,consumption:'1'},randomUUID());
+   let q=await quotationHistory(database).prior(actor(tech,['pattern_room_worker']),resource,ready.rowId,{expectedVersion:ready.sheet.version,consumption:'1'});
    await quotes.confirm(actor(),resource,{...confirmation(q.version),taxBasis:'includes_tax'},randomUUID());let b=await budget.adoptQuotation(owner(),id,{expectedVersion:1,sourceQuoteVersion:q.version},randomUUID());expect(b.comparison?.state).toBe('incomparable');
-   q=await quotes.fillRow(actor(tech,['pattern_room_worker']),resource,ready.rowId,{expectedVersion:q.version,consumption:'1'},randomUUID());await quotes.confirm(actor(),resource,confirmation(q.version),randomUUID());b=await budget.adoptQuotation(owner(),id,{expectedVersion:b.version,sourceQuoteVersion:q.version},randomUUID());
+   q=await quotationHistory(database).prior(actor(tech,['pattern_room_worker']),resource,ready.rowId,{expectedVersion:q.version,consumption:'1'});await quotes.confirm(actor(),resource,confirmation(q.version),randomUUID());b=await budget.adoptQuotation(owner(),id,{expectedVersion:b.version,sourceQuoteVersion:q.version},randomUUID());
    await expect(budget.publish(owner(),id,b.version,randomUUID(),q.version-1)).rejects.toMatchObject({statusCode:409});
-   const revision=await quotes.fillRow(actor(tech,['pattern_room_worker']),resource,ready.rowId,{expectedVersion:q.version,consumption:'1'},randomUUID());
+   const revision=await quotationHistory(database).prior(actor(tech,['pattern_room_worker']),resource,ready.rowId,{expectedVersion:q.version,consumption:'1'});
    const results=await Promise.allSettled([budget.publish(owner(),id,b.version,randomUUID(),q.version),quotes.confirm(actor(),resource,confirmation(revision.version,'30'),randomUUID())]);
    expect(results[1]!.status).toBe('fulfilled');if(results[0]!.status==='rejected')expect(results[0]!.reason).toMatchObject({statusCode:409});
    const after=await budget.read(owner(),id);expect(after.canSubmitSourcing).toBe(false);
  });
  it('does not replay cached full-cost bodies after reassignment or revoked employment',async()=>{
-   const id=await order(),resource={kind:'order' as const,id},ready=await readyQuote(resource),key=randomUUID(),input={expectedVersion:ready.sheet.version,consumption:'2'};
-   await quotes.fillRow(actor(tech,['pattern_room_worker']),resource,ready.rowId,input,key);
-   await database.query("UPDATE identity_mappings SET employed=false WHERE user_id=$1",[tech]);
-   try{await expect(quotes.fillRow(actor(tech,['pattern_room_worker']),resource,ready.rowId,input,key)).rejects.toMatchObject({statusCode:404});expect((await quotes.list(actor(tech,['pattern_room_worker']))).items).toEqual([]);}finally{await database.query('UPDATE identity_mappings SET employed=true WHERE user_id=$1',[tech]);}
+   const id=await order(),resource={kind:'order' as const,id},ready=await readyQuote(resource,true),key=randomUUID(),input={expectedVersion:ready.sheet.version,unitPrice:'2'};
+   await quotes.saveIePrice(actor(ie,['ie_reviewer']),resource,ready.rowId,input,key);
+   await database.query("UPDATE identity_mappings SET employed=false WHERE user_id=$1",[ie]);
+   try{await expect(quotes.saveIePrice(actor(ie,['ie_reviewer']),resource,ready.rowId,input,key)).rejects.toMatchObject({statusCode:404});}finally{await database.query('UPDATE identity_mappings SET employed=true WHERE user_id=$1',[ie]);}
  });
  it('freezes the actual customer and contributors and rejects cross-order database references',async()=>{
    const id=await order(),resource={kind:'order' as const,id},ready=await readyQuote(resource,true);
@@ -342,8 +302,16 @@ const url=process.env.TEST_DATABASE_URL;
    try{const base=`/digital-production/orders/${id}/quotation`,headers={cookie:'dx_rework_session=TEST'};
     expect((await app.inject({method:'GET',url:base})).statusCode).toBe(401);
     expect((await app.inject({method:'GET',url:base,headers})).json().document).toBeNull();
-    expect((await app.inject({method:'POST',url:base+`/rows/${ready.rowId}`,headers:{...headers,'idempotency-key':randomUUID()},payload:{expectedVersion:ready.sheet.version,unitPrice:'0'}})).statusCode).toBe(403);
-    expect((await app.inject({method:'POST',url:base+`/rows/${ready.rowId}`,headers,payload:{expectedVersion:ready.sheet.version,consumption:'2'}})).statusCode).toBe(409);
+    const oldRoutes=[['GET','/digital-production/quotations'],['GET',base+'/participants'],['PUT',base],['POST',base+'/rows/'+ready.rowId]] as const;
+    for(const [method,url] of oldRoutes){
+     expect(app.hasRoute({method,url})).toBe(false);
+     expect((await app.inject({method,url,headers})).statusCode).toBe(404);
+    }
+    expect(app.hasRoute({method:'PUT',url:'/digital-production/:kind/:id/quotation'})).toBe(false);
+    expect(app.hasRoute({method:'POST',url:'/digital-production/:kind/:id/quotation/rows/:rowId'})).toBe(false);
+    expect((await app.inject({method:'POST',url:base+'/ie-price/'+ready.rowId,headers:{...headers,'idempotency-key':randomUUID()},payload:{expectedVersion:ready.sheet.version,unitPrice:'2'}})).statusCode).toBe(403);
+    expect((await app.inject({method:'POST',url:base+'/pricing-unit/'+ready.rowId,headers,payload:{expectedVersion:ready.sheet.version,pricingUnit:'米'}})).statusCode).toBe(409);
+    expect((await quotes.read(actor(),resource)).version).toBe(ready.sheet.version);
    }finally{await app.close();}
  });
 });

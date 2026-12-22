@@ -31,7 +31,7 @@ export function QuotationCostDetail({sheet,correctUnit}: {sheet:QuotationSheet;c
       {complete.size!==sheet.rows.length&&<div><StatusBadge tone={status.tone}>{status.label}</StatusBadge></div>}</td>
      <td><details><summary>查看依据</summary>
       <p>用量：{usage?.artifactRef?`已采用技术成果 v${usage.artifactRef.version}`:usage?.kind==='designer_usage'?`设计师登记的每件用量 v${usage.version}`:usage?`技术用量记录 v${usage.version}`:row.technicalUsage==='not_applicable'?'不适用技术用量':'未登记'}</p>
-      <p>价格：{priceBasisLabel(basis)} {row.priceAssigneeName}</p>
+      <p>价格：{priceBasisLabel(basis)}</p>
       {basis?.decisionId&&<small>批准记录 {basis.decisionId}</small>}
       {correctUnit(row)}
      </details></td>

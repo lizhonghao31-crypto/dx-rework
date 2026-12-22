@@ -1,3 +1,4 @@
+import {quotationHistory} from './quotation-history.js';
 import {developmentCraftOptions} from '@dx-rework/contracts/digital-development';
 import {craftStepIdentity,craftStepLabel,type CraftStepChoice} from '@dx-rework/contracts/digital-craft';
 import {approveFixtureCraftPrice} from './secondary-craft-approval-fixture.js';
@@ -34,11 +35,11 @@ export async function customerQuotationFixture(db:Pool,root:TrustedActorContext,
  if(craft&&!procedure.length)throw Error('TEST original craft scope missing');
  const extra=procedure.map(({rowId,name})=>({rowId,section:'外发工序' as const,category:'工艺',name,specification:'',unit:'件',supplier:'',consumption:'1',unitPrice:''}));
  if(craft&&!originalIe)throw Error('TEST expected IE for the craft approval fixture');
- let quote=await service.save(root,resource,{expectedVersion:0,document:{fabricType:'TEST',productCategory:'TEST',monthSeries:'',date:'2026-01-01',
+ let quote=await quotationHistory(db).seed(root,resource,{expectedVersion:0,document:{fabricType:'TEST',productCategory:'TEST',monthSeries:'',date:'2026-01-01',
   currency:'人民币',rows:[row,...extra],freight:'0',cm:'0',salePrice:'',outsourcingScope:'TEST',outsourcingUnitPrice:originalIe?'':'1',imageAttachmentIds:[]},
-  assignments:[assignment,...procedure.map(({rowId})=>({rowId,technicalAssigneeId:null,priceAssigneeId:craft!.maker.actorId,priceRole:'pattern_room_worker' as const}))]},randomUUID());
+  assignments:[assignment,...procedure.map(({rowId})=>({rowId,technicalAssigneeId:null,priceAssigneeId:craft!.maker.actorId,priceRole:'pattern_room_worker' as const}))]});
  if(originalIe){
-  quote=await service.fillRow(originalIe.actor,resource,rowId,{expectedVersion:quote.version,unitPrice:originalIe.unitPrice},randomUUID());
+  quote=await service.saveIePrice(originalIe.actor,resource,rowId,{expectedVersion:quote.version,unitPrice:originalIe.unitPrice},randomUUID());
   const source=basis??(order.source_id?await developmentDocumentRow(db,order.source_id):null);
   if(!source||!quote.quoteId)throw Error('Fixture requires the actual numbered development and IE record');
   // The shared downstream fixture isolates warehouse behavior and seeds only
@@ -48,7 +49,7 @@ export async function customerQuotationFixture(db:Pool,root:TrustedActorContext,
   await db.query('UPDATE digital_quotation_documents SET assembly=$2 WHERE quote_id=$1 AND version=$3',[quote.quoteId,
    JSON.stringify({schemaVersion:1,sourceVersion:source.version,roundNumber:source.round_number,
     fingerprint:'TEST already assembled role bindings',rows:{[rowId]:{kind:'ie',stage:'development',sourceRef:'ie:processing'},...Object.fromEntries(procedure.map(v=>[v.rowId,v.ref]))}}),quote.version]);
- }else quote=await service.fillRow(root,resource,rowId,{expectedVersion:quote.version,consumption:'1'},randomUUID());
+ }else quote=await quotationHistory(db).prior(root,resource,rowId,{expectedVersion:quote.version,consumption:'1'});
  if(craft){
   for(const item of procedure)await approveFixtureCraftPrice(service,craft.maker,craft.approver,resource,item.rowId,'1');
   quote=await service.read(confirming,resource);

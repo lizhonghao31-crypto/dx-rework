@@ -21,7 +21,6 @@ import {productionWorkspaceDomainHref} from "./digital-detail-route.js";
 import "./digital-budget.css";
 import {quotationAmountDisplay} from './quotation-amount-display.js';
 import {compareQuotationBudget,quotationRowDelta} from '@dx-rework/contracts/digital-quotation';
-import {quotationHref} from './digital-quotation-panel.js';
 import './digital-quotation.css';
 import {BudgetWashingFeesPanel} from './budget-washing-fees.js';
 function budgetDeltaText(delta:ReturnType<typeof quotationRowDelta>){
@@ -162,12 +161,11 @@ export function DigitalBudgetPanel({ order, onClose, initialVersion:requestedVer
     <p className="budget-mobile-overview">{order.designStyleNo} · {order.customerCode} · 成本 {amount(totals?.cost)} · 利润 {amount(totals?.profit)}</p>
     {sheet&&<label>查看预算版本<select aria-label="查看预算版本" disabled={busy||embedded||uncertain} value={initialVersion??''} onChange={async event=>{const version=event.target.value?Number(event.target.value):undefined;if(writing.current||dirty&&!await confirmInApp('切换版本将丢弃未保存修改，确定继续？'))return;setInitialVersion(version);const url=new URL(window.location.href);if(version)url.searchParams.set('budgetVersion',String(version));else url.searchParams.delete('budgetVersion');window.history.replaceState(window.history.state,'',url);onVersionChange?.(version);}}>{!embedded&&<option value="">当前资料</option>}{sheet.versions?.map(version=><option key={version} value={version}>已发布版本 {version}</option>)}</select></label>}
     {previews.view}<DocumentErrors issues={issues} error={error} onLocateField={revealField}/>
-    {!embedded&&<a className="dx-button dx-button--secondary budget-controls" href={quotationHref({kind:'order',id:order.productionOrderId},window.location.pathname+window.location.search)}>客户报价协作</a>}
     {comparison&&<section aria-label="客户报价对照"><p>{comparison.policy==='legacy'?comparison.reason:`客户确认报价 ${comparison.quoteVersion?`v${comparison.quoteVersion}`:'尚未采用'} · ${dirty&&previewComparison?previewComparison.reason:comparison.reason}`}</p>{comparison.confirmedQuoteTotal!==null&&<p>{comparison.netUnitLimit?`客户含税确认 ${amount(comparison.confirmedQuoteTotal)} 元/件 · 不含税预算上限`:'客户确认上限'}：{amount(comparison.netUnitLimit??comparison.confirmedQuoteTotal)} 元（{comparison.amountScope==='order_total'?'整单':'每件'}） · 当前预算可比总额：{amount(dirty?previewComparison?.budgetComparableTotal:comparison.budgetComparableTotal,'口径待核')} 元</p>}{sheet?.canAdoptQuotation&&<Button disabled={busy||dirty||uncertain} onClick={()=>void adopt()}>明确采用最新报价并复核预算</Button>}</section>}
     {omittedQuoteRows.length>0&&<details><summary>本预算缺少的原报价明细 · {omittedQuoteRows.length} 项</summary><ul>{omittedQuoteRows.map(row=><li key={row.rowId}>{row.name} · {row.specification||'未分规格'} · 单位{row.unit} · 原用量{row.consumption} · 原单价{amount(row.unitPrice)}</li>)}</ul></details>}
     {sheet?.costSourceIssue&&<p role="alert">{sheet.costSourceIssue}，请核对后再发布。</p>}
     {sheet?.pendingCost!==undefined&&<p role="status">按最新报价测算成本（未确认）：{amount(sheet.pendingCost)} 元/件</p>}
-    {comparison?.pendingQuotationVersion&&<p>报价协作有尚未获客户确认的修改 v{comparison.pendingQuotationVersion}，请核对成本变化；当前比较仍使用已确认版，不自动改动预算或合同。</p>}
+    {comparison?.pendingQuotationVersion&&<p>报价表有尚未获客户确认的修改 v{comparison.pendingQuotationVersion}，请核对成本变化；当前比较仍使用已确认版，不自动改动预算或合同。</p>}
     {uncertain?<section aria-label="原预算提交恢复"><Button disabled={busy} onClick={()=>void retryOriginal()}>使用原内容核对预算提交</Button><Button disabled={busy} onClick={()=>void reload()}>仅核对当前预算版本</Button><p>读取当前版本不等于取得原提交回执；核对期间不会生成新请求或自动重发。</p></section>:null}
     {error&&!uncertain&&/更新|版本|冲突/.test(error)&&<Button disabled={busy} onClick={()=>void reload()}>重新载入最新版本</Button>}
     {sheet?.sourcingBlockedReason&&initialVersion===undefined&&<p role="status">{sheet.sourcingBlockedReason}</p>}

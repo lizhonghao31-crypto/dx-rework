@@ -1,3 +1,4 @@
+import {quotationHistory} from '../helpers/quotation-history.js';
 import {InitialCustomerOrderDraftSchema} from '@dx-rework/contracts/digital-production';
 import {DevelopmentTechnicalService} from '../../apps/api/src/production-platform/development-technical-service.js';
 import {accessoryReceiptFixture} from '../helpers/production-readiness-fixture.js';
@@ -211,12 +212,12 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   await prepareDevelopment(true,randomUUID(),false,false,'TEST-R04-',document=>{
    Object.assign(document.materials.at(-1)!,{quantityUnit:'粒',pricingUnit:'粒',unitPrice:'0.35',quantity:'100',samplePurpose:'车缝'});
   },undefined,id);
-  const quotes=new DigitalQuotationService(f.db,true),rowId=randomUUID();
-  const draft=await quotes.save(designer,resource,{expectedVersion:0,document:{fabricType:'针织',productCategory:'上衣',monthSeries:'',date:'2026-11-08',currency:'人民币',
+  const rowId=randomUUID();
+  const draft=await quotationHistory(f.db).seed(designer,resource,{expectedVersion:0,document:{fabricType:'针织',productCategory:'上衣',monthSeries:'',date:'2026-11-08',currency:'人民币',
    rows:[{rowId,section:'主料',category:'',name:'TEST面料',specification:'40支',unit:'米',supplier:'TEST',consumption:'',unitPrice:'8'}],
    freight:'0',cm:'0',salePrice:'',outsourcingScope:'',outsourcingUnitPrice:'0',imageAttachmentIds:[],
-  },assignments:[{rowId,technicalAssigneeId:worker.actorId,priceAssigneeId:designer.actorId,priceRole:'sample_designer'}]},randomUUID());
-  const priced=await quotes.fillRow(worker,resource,rowId,{expectedVersion:draft.version,consumption:'1'},randomUUID());
+  },assignments:[{rowId,technicalAssigneeId:worker.actorId,priceAssigneeId:designer.actorId,priceRole:'sample_designer'}]});
+  const priced=await quotationHistory(f.db).prior(worker,resource,rowId,{expectedVersion:draft.version,consumption:'1'});
   expect(priced.requiresWorkbenchPricing).toBeUndefined();
   const ctx=await browser.newContext({viewport:{width:1280,height:850}});
   try{
@@ -3648,11 +3649,11 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   expect((await view()).electronic[1]).toMatchObject({kind:'order_quantities',state:'shared',version:order.version,receipt:{recipientId:recipient.actorId,version:order.version}});
   expect((await view()).electronic[2]).toMatchObject({kind:'quotation',state:'incomplete',version:null});
   const quotes=new DigitalQuotationService(f.db,true),rowId=randomUUID();
-  const draft=await quotes.save(designer,resource,{expectedVersion:0,document:{fabricType:'针织',productCategory:'上衣',monthSeries:'',date:'2026-11-08',currency:'人民币',
+  const draft=await quotationHistory(f.db).seed(designer,resource,{expectedVersion:0,document:{fabricType:'针织',productCategory:'上衣',monthSeries:'',date:'2026-11-08',currency:'人民币',
    rows:[{rowId,section:'主料',category:'',name:'TEST面料',specification:'40支',unit:'米',supplier:'TEST',consumption:'',unitPrice:'8'}],
    freight:'0',cm:'0',salePrice:'',outsourcingScope:'',outsourcingUnitPrice:'0',imageAttachmentIds:[],
-  },assignments:[{rowId,technicalAssigneeId:worker.actorId,priceAssigneeId:designer.actorId,priceRole:'sample_designer'}]},randomUUID());
-  const priced=await quotes.fillRow(worker,resource,rowId,{expectedVersion:draft.version,consumption:'1'},randomUUID());
+  },assignments:[{rowId,technicalAssigneeId:worker.actorId,priceAssigneeId:designer.actorId,priceRole:'sample_designer'}]});
+  const priced=await quotationHistory(f.db).prior(worker,resource,rowId,{expectedVersion:draft.version,consumption:'1'});
   expect((await view()).electronic[2]).toMatchObject({kind:'quotation',state:'incomplete',version:null});
   const confirmed=await quotes.confirm(designer,resource,QuotationConfirmationSchema.parse({
    expectedVersion:priced.version,customerCode:'PD',customerConfirmedTotal:'20',amountScope:'per_piece',quantity:null,quantityUnit:'件',currency:'人民币',

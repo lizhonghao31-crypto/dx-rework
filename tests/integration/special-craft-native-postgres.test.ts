@@ -362,7 +362,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   // Hidden IE data must be indistinguishable from a nonexistent row, including on write.
   const beforeDenied=await quotes.read(f.root,resource);
   for(const denied of [ie.rowId,randomUUID()]){
-   await expect(quotes.fillRow(worker,resource,denied,{expectedVersion:quote.version,unitPrice:'99'},randomUUID()))
+   await expect(quotes.saveIePrice(worker,resource,denied,{expectedVersion:quote.version,unitPrice:'99'},randomUUID()))
     .rejects.toMatchObject({statusCode:404});
   }
   const afterDenied=await quotes.read(f.root,resource);
@@ -372,7 +372,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   // Confirmed quote provenance follows the original conversion, without folding
   // special-craft fees into the separate garment-factory contract price.
   let full=await quotes.read(f.root,resource);
-  const ieOnly=await quotes.fillRow(f.people.ie!,resource,ie.rowId,{expectedVersion:full.version,unitPrice:'10'},randomUUID());
+  const ieOnly=await quotes.saveIePrice(f.people.ie!,resource,ie.rowId,{expectedVersion:full.version,unitPrice:'10'},randomUUID());
   expect(ieOnly.rows.map(row=>row.rowId)).toEqual([ie.rowId]);
   full=await quotes.read(f.root,resource);
   expect(full.rows.find(row=>row.section==='主料')).toMatchObject({consumption:'1.5',unitPrice:'20',consumptionSource:{kind:'technical_artifact'}});
@@ -443,7 +443,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   },randomUUID())).rejects.toMatchObject({statusCode:403});
 
   expect(bulkQuote.priorCraftRows?.map(value=>[value.row.name,value.row.unitPrice])).toEqual(expect.arrayContaining([['TEST 激光','3'],['TEST 烫钻','4']]));
-  await expect(quotes.save(f.root,bulkResource,{expectedVersion:bulkQuote.version,document:bulkQuote.document!,assignments:bulkQuote.assignments.map(a=>bulkRows.some(row=>row.rowId===a.rowId)?{...a,priceAssigneeId:f.people.ie!.actorId}:a)},randomUUID())).rejects.toMatchObject({statusCode:409});
+  expect(quotes).not.toHaveProperty('save');expect(bulkQuote.rows.filter(r=>bulkRows.some(b=>b.rowId===r.rowId)).every(r=>r.assignment.priceAssigneeId===null)).toBe(true);
   const appliedDetail=await quotes.readSecondaryCraft(worker,bulkResource,inherited.rowId);
   expect(appliedDetail).toMatchObject({state:'approved',version:0,canEdit:true,canDecide:false,draft:{unitPrice:'3'}});
   expect(appliedDetail.versions).toHaveLength(1);
@@ -643,7 +643,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     const own=await quotes.read(worker,resource),foreign=await quotes.read(other,resource);
     expect(own.rows.find(row=>row.rowId===printingId)).toMatchObject({unitPrice:'5',canEditPrice:false,secondaryCraftEntry:true,assignment:{priceAssigneeId:null}});
     expect(foreign.rows.some(row=>row.rowId===printingId&&!row.canEditPrice&&row.secondaryCraftEntry)).toBe(true);
-    await expect(quotes.fillRow(other,resource,printingId,{expectedVersion:foreign.version,unitPrice:'99'},randomUUID())).rejects.toMatchObject({statusCode:409});
+    await expect(quotes.saveIePrice(other,resource,printingId,{expectedVersion:foreign.version,unitPrice:'99'},randomUUID())).rejects.toMatchObject({statusCode:409});
     const special=foreign.rows.find(row=>row.name===steps[dispatches-1]!.specialCraft!.definition.name)!;
     expect(special).toMatchObject({canEditPrice:false,secondaryCraftEntry:true});
     await approveFixtureCraftPrice(quotes,other,approver,resource,special.rowId,String(dispatches));
