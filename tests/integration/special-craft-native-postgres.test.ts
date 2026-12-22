@@ -643,6 +643,55 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   }});
   expect(dispatches).toBe(3);
  });
+ it('S09 scopes warehouse logistics and final QC to each PO after the designer cancels only unstarted work',async()=>{
+  const sequence=['printing','embroidery'] as const;
+  const ready=await f.bulkReady('印绣花',undefined,3,f.sourcing,{poQuantities:[40,60,10],poColors:['黑','白','灰'],craftSteps:sequence.map((craftKind,index)=>({craftKind,sequence:index+1}))});
+  expect((await f.contracts.getCurrent(f.root,ready.caseId)).item?.status).toBe('ready');
+  const cuts=(await f.db.query('SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1 ORDER BY sourcing_line_position',[ready.caseId])).rows;
+  const cutter={...f.people['cutting-worker']!,authorizationCapability:'cutting:records:create',authorizationCapabilities:['cutting:records:create']};
+  for(const [index,cut] of cuts.entries())await ready.cutting.record(cutter,cut.cutting_order_id,{pieceCount:1,actualCutCount:[40,60,10][index]!,attachmentIds:[await f.image(cutter)]},randomUUID());
+  const flow=new FactoryFlowService(f.db),tasks=new DigitalProductionTaskService(f.db),read=()=>flow.read(f.root,ready.id);
+  const assigned=(await f.db.query("SELECT a.task_id,a.required_role FROM digital_production_task_access a JOIN digital_production_tasks t USING(task_id) WHERE a.production_order_id=$1 AND a.task_kind IN ('process_logistics','bulk_qc')",[ready.id])).rows;
+  for(const task of assigned){const person=Object.values(f.people).find(person=>person.actorRoles.includes(task.required_role));expect(person).toBeDefined();await tasks.reassign(f.root,task.task_id,person!.actorId,randomUUID());}
+  let state=await read();expect(state.routeSchemaVersion).toBe(2);expect(state.craftSteps?.map(step=>step.craftKind)).toEqual(sequence);
+  const [first,last]=state.craftSteps!;
+  const move=async(stepRef:string,kind:'工艺发出'|'工艺回仓',extra:Record<string,unknown>={})=>{state=await read();await flow.logistics(f.root,ready.id,{expectedRevision:state.revision,stepRef,kind,occurredAt:businessNow().toISOString(),supplier:'TEST actual craft',note:'TEST',...extra} as Parameters<FactoryFlowService['logistics']>[2],randomUUID());state=await read();return state.facts.filter(fact=>fact.kind===kind&&fact.payload.stepRef===stepRef).at(-1)!.factId;};
+
+  const designer=f.people['sample-designer']!,forms=new DigitalDevelopmentService(f.db,true);
+  const cancel=async(stepKey:string,omit:number[])=>{
+   const doc=await forms.readDocument(designer,ready.sourceId,undefined,true);
+   const {lines,preview}=doc.productionChange!;
+   await forms.changeProductionCraft(designer,ready.sourceId,{action:'取消工艺',lines,preview,roundNumber:1,
+    expectedDocumentVersion:doc.version,stepKey,lineIds:omit.map(index=>lines[index]!.lineId)},randomUUID());
+   return lines;
+  };
+  const lines=await cancel('printing',[1,2]);
+  await cancel('embroidery',[0,2]);
+  state=await read();
+  const black=lines[0]!.lineId,white=lines[1]!.lineId,plain=lines[2]!.lineId;
+  expect(state.directLimits).toEqual([{lineId:plain,remaining:10}]);
+  const dispatch=async(lineId:string,quantity:number,returnFactId?:string)=>{
+   const now=await read();
+   return flow.dispatch(f.root,ready.id,{expectedRevision:now.revision,...(returnFactId?{returnFactId}:{nonCraft:true}),
+    lines:[{lineId,quantity}],supplierId:f.supplierId,note:'TEST only this PO'},randomUUID());
+  };
+  await expect(dispatch(black,1)).rejects.toMatchObject({statusCode:409});
+  await dispatch(plain,10);
+  await expect(dispatch(plain,1)).rejects.toMatchObject({statusCode:409});
+  for(const [step,lineId,quantity] of [[last!,white,60],[first!,black,40]] as const){
+   const send=await move(step.stepId,'工艺发出',{lines:[{lineId,quantity}]});
+   const ret=await move(step.stepId,'工艺回仓',{sendFactId:send,lines:[{lineId,quantity}]});
+   await expect(dispatch(lineId,1,ret)).rejects.toMatchObject({statusCode:409});
+   state=await read();
+   await flow.qc(f.root,ready.id,{expectedRevision:state.revision,stepRef:step.stepId,returnFactId:ret,note:'TEST',
+    checks:[{lineId,result:'合格',problem:'',treatment:'',attachmentIds:[]}]},randomUUID());
+   await dispatch(lineId,quantity,ret);
+  }
+  state=await read();
+  expect(state.dispatched).toBe(true);
+  expect(state.batchTotals?.map(l=>l.remaining)).toEqual([0,0,0]);
+  expect(state.facts.filter(fact=>fact.kind==='仓库实际发厂')).toHaveLength(3);
+ });
  it('keeps separate bulk clocks and permits dispatch only after the final craft return passes QC',async()=>{
   const library=new SpecialCraftLibraryService(f.db),steps:CraftStepChoice[]=[];
   for(const [index,name]of ['TEST 大货激光','TEST 大货烫钻'].entries()){

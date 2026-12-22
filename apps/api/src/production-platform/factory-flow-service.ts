@@ -1,3 +1,6 @@
+import {currentCraftRanges,checkedRange} from './production-craft-scope.js';
+import {productionLines} from './production-change-scope.js';
+import {directCraftLimits} from './factory-step-ledger.js';
 import {craftStepIdentity,type CraftStepChoice} from '@dx-rework/contracts/digital-craft';
 import {startQcTrackingFromDispatch} from './qc-production-progress-service.js';
 import {businessNow,ContextBusinessClock} from '../acceptance-clock/business-time.js';
@@ -62,12 +65,27 @@ export class FactoryFlowService{
   const dispatched=facts.find(f=>f.kind==='仓库实际发厂');
   const quantities=(await db.query(`SELECT po.line_id AS "lineId",r.actual_cut_count::int AS quantity FROM digital_production_po_lines po JOIN digital_production_child_lines l ON l.module='cutting' AND l.line_id=po.line_id JOIN current_cutting_records r ON r.cutting_order_id=l.child_id WHERE po.production_order_id=$1 ORDER BY po.position`,[id])).rows as FactoryScope[];
   const craftSteps=fixed?await fixedCraftSteps(db,route.preparation_id):[];
-  const stepLedger=craftSteps.length?factoryStepLedger(quantities,facts,checks,craftSteps):null;
+  const ranges=route&&gate.order.source_id?await currentCraftRanges(db,gate.order.source_id,id,undefined,true):new Map();
+  const keys=craftSteps.length?craftSteps.map(craftStepIdentity):
+    route?.secondary_craft==='印花'?['printing']:route?.secondary_craft==='绣花'?['embroidery']:[];
+  const applicable=keys.map(key=>ranges.get(key));
+  const stepLedger=craftSteps.length?factoryStepLedger(quantities,facts,checks,craftSteps,ranges):null;
   const batch=stepLedger??(route?.workflow_version===2?factoryBatchLedger(quantities,facts,checks,route.secondary_craft==='无'):null);
+  let direct:Array<{lineId:string;remaining:number}>=[];
+  if(batch&&applicable.some(Boolean)){
+   const ordered=await productionLines(db,id);
+   for(const range of applicable)if(range?.total)checkedRange(range,ordered);
+   direct=directCraftLimits(quantities.map(l=>({...l,quantity:Math.min(l.quantity,ordered.find(row=>row.lineId===l.lineId)?.quantity??0)})),facts,applicable);
+   if(!stepLedger&&applicable[0])for(const line of batch.totals){
+    const max=applicable[0].lines.find((l:FactoryScope)=>l.lineId===line.lineId)?.quantity??0;
+    line.craftRemaining=Math.max(0,Math.min(max,line.quantity)-(line.quantity-line.craftRemaining));
+   }
+   if(direct.length)batch.canDispatch=true;
+  }
   const production=await factoryProductionFacts(db,id);
   const revision=facts.length+checks.length+production.revision;
   const contract=gate.approval?(await db.query('SELECT status,sourcing_contract_document_id FROM sourcing_contract_documents WHERE sourcing_approval_snapshot_id=$1 ORDER BY contract_version DESC LIMIT 1',[gate.approval.sourcing_approval_snapshot_id])).rows[0]:null;
-  return {production,gate,route,facts,tasks,lines,checks,latest,craftSteps,stepLedger,allQc:batch?batch.totals.every(l=>l.sent+l.remaining===l.quantity)&&batch.totals.every(l=>l.remaining===0||route.secondary_craft==='无'||batch.batches.reduce((n,b)=>n+b.rows.filter(r=>r.lineId===l.lineId).reduce((a,r)=>a+factoryBatchReleaseAvailable(r),0),0)>=l.remaining):allQc,returned,lastMovement,dispatched:batch?(batch.complete?dispatched:undefined):dispatched,revision,contract,batch};
+  return {production,direct,gate,route,facts,tasks,lines,checks,latest,craftSteps,stepLedger,allQc:batch?batch.totals.every(l=>l.sent+l.remaining===l.quantity)&&batch.totals.every(l=>l.remaining===0||route.secondary_craft==='无'||batch.batches.reduce((n,b)=>n+b.rows.filter(r=>r.lineId===l.lineId).reduce((a,r)=>a+factoryBatchReleaseAvailable(r),0),0)>=l.remaining):allQc,returned,lastMovement,dispatched:batch?(batch.complete?dispatched:undefined):dispatched,revision,contract,batch};
  }
  async sync(db:PoolClient,actor:TrustedActorContext,id:string){
   if(!(await db.query("SELECT to_regclass('digital_factory_routes') AS relation")).rows[0]?.relation)return;
@@ -161,7 +179,7 @@ export class FactoryFlowService{
   const canWarehouse=await this.authorized(db,actor,s,'warehouse_dispatch');
   const dispatchAvailability=canWarehouse&&s.batch&&!s.dispatched?await this.readDispatchAvailability(db,id,s):null;
   const now=new Date((await new ContextBusinessClock(this.database,readOnlyClient).read({kind:'order',id})).now);
-  return {...(dispatchAvailability?{dispatchAvailability}:{}),currentProduction:currentProduction?{productionId:currentProduction.production_order_id as string,factoryDecisionId:currentProduction.factory_decision_id as string|null}:null,...(s.route?.route_schema_version===2?{routeSchemaVersion:2 as const,craftSteps:s.craftSteps,craftPermissions,craftOwners,craftSendable:s.stepLedger?.sendable??[]}:{}),returnLogistics:await factoryReturnLogistics(db,id,now),productionInspectionHistory:s.production.history,productionChecks:s.production.checks,canProductionQc:await this.authorized(db,actor,s,'factory_production_qc'),sampleAdvanceDays:sampleTargets.days,canRecordShipSample:actor.actorRoles.includes(ROOT)||s.gate.order.primary_merchandiser_id===actor.actorId&&await new DigitalProductionAccessPolicy(db).activeRole(actor.actorId,'order_merchandiser'),shipSamples:await shipSampleFacts(db,id),...(batchTiming?{batchWindows:batchTiming.windows}:{}),batchMode:Boolean(s.batch),canPartialDispatch:s.batch?.canDispatch??s.allQc,...(s.batch?{batches:s.stepLedger?s.stepLedger.steps.flatMap(step=>step.batches):s.batch.batches,batchTotals:s.batch.totals,pendingSends:s.batch.pendingSends}:{}),currentReturn:s.returned?{factId:s.returned.fact_id,occurredAt:iso(s.returned.occurred_at),recordedAt:iso(s.returned.recorded_at)!}:null,orderId:id,preparationId:s.route?.preparation_id??null,revision:s.revision,secondaryCraft:s.route?.secondary_craft??null,reasons:[...s.gate.reasons,...(s.batch?.quantityConflict?['已发数量超过当前实裁，请核对原数量更正记录']:[]),...(!s.route?['全部PO实裁尚未完成']:[]),...(s.route&&!s.dispatched&&s.contract?.status!=='ready'?['当前原合同尚未生成，发厂前请在原合同页补齐资料']:[])],allCut:Boolean(s.route),allQc:s.allQc,inTransit:s.batch?s.batch.pendingSends.some(b=>b.rows.some(l=>l.remaining>0)):s.lastMovement?.kind==='工艺发出',dispatched:Boolean(s.dispatched),supplierId:s.gate.approval?.supplier_id??null,supplierName:s.gate.approval?.supplier_name_snapshot??null,productionId:link?.child_id??null,sampleTargetDate,canManage:isDigitalLeader(actor),canLogistics:await this.authorized(db,actor,s,'process_logistics'),canQc:await this.authorized(db,actor,s,'bulk_qc'),canWarehouse,canFollowup:false,tasks,lines:s.latest.map(({line,check})=>({lineId:line.line_id,poNumber:line.po_number,color:line.color,customerDeliveryDate:line.customer_date,sampleTargetDate:sampleTargets.lines.find(l=>l.lineId===line.line_id)?.targetDate??null,result:check?.result??null,problem:check?.problem??'',treatment:check?.treatment??''})),facts:s.facts.map(f=>({factId:f.fact_id,kind:f.kind,occurredAt:iso(f.occurred_at),recordedAt:iso(f.recorded_at)!,actorName:f.actor_name,payload:f.payload})),checks:s.checks.map(c=>({checkId:c.check_id,lineId:c.line_id,returnFactId:c.return_fact_id,result:c.result,problem:c.problem,treatment:c.treatment,attachmentIds:c.attachment_ids,checkedBy:c.checker,checkedAt:iso(c.checked_at)!,...(c.quantity_scope?{quantityScope:c.quantity_scope}:{}),...(c.supersedes_check_id?{supersedesCheckId:c.supersedes_check_id}:{})}))};
+  return {...(dispatchAvailability?{dispatchAvailability}:{}),currentProduction:currentProduction?{productionId:currentProduction.production_order_id as string,factoryDecisionId:currentProduction.factory_decision_id as string|null}:null,...(s.route?.route_schema_version===2?{routeSchemaVersion:2 as const,craftSteps:s.craftSteps,craftPermissions,craftOwners,craftSendable:s.stepLedger?.sendable??[],...(s.stepLedger?.sources?{craftSources:s.stepLedger.sources}:{})}:{}),returnLogistics:await factoryReturnLogistics(db,id,now),productionInspectionHistory:s.production.history,productionChecks:s.production.checks,canProductionQc:await this.authorized(db,actor,s,'factory_production_qc'),sampleAdvanceDays:sampleTargets.days,canRecordShipSample:actor.actorRoles.includes(ROOT)||s.gate.order.primary_merchandiser_id===actor.actorId&&await new DigitalProductionAccessPolicy(db).activeRole(actor.actorId,'order_merchandiser'),shipSamples:await shipSampleFacts(db,id),...(batchTiming?{batchWindows:batchTiming.windows}:{}),batchMode:Boolean(s.batch),canPartialDispatch:s.batch?.canDispatch??s.allQc,...(s.batch?{batches:s.stepLedger?s.stepLedger.steps.flatMap(step=>step.batches):s.batch.batches,batchTotals:s.batch.totals,...(s.direct.length?{directLimits:s.direct}:{}),pendingSends:s.batch.pendingSends}:{}),currentReturn:s.returned?{factId:s.returned.fact_id,occurredAt:iso(s.returned.occurred_at),recordedAt:iso(s.returned.recorded_at)!}:null,orderId:id,preparationId:s.route?.preparation_id??null,revision:s.revision,secondaryCraft:s.route?.secondary_craft??null,reasons:[...s.gate.reasons,...(s.batch?.quantityConflict?['已发数量超过当前实裁，请核对原数量更正记录']:[]),...(!s.route?['全部PO实裁尚未完成']:[]),...(s.route&&!s.dispatched&&s.contract?.status!=='ready'?['当前原合同尚未生成，发厂前请在原合同页补齐资料']:[])],allCut:Boolean(s.route),allQc:s.allQc,inTransit:s.batch?s.batch.pendingSends.some(b=>b.rows.some(l=>l.remaining>0)):s.lastMovement?.kind==='工艺发出',dispatched:Boolean(s.dispatched),supplierId:s.gate.approval?.supplier_id??null,supplierName:s.gate.approval?.supplier_name_snapshot??null,productionId:link?.child_id??null,sampleTargetDate,canManage:isDigitalLeader(actor),canLogistics:await this.authorized(db,actor,s,'process_logistics'),canQc:await this.authorized(db,actor,s,'bulk_qc'),canWarehouse,canFollowup:false,tasks,lines:s.latest.map(({line,check})=>({lineId:line.line_id,poNumber:line.po_number,color:line.color,customerDeliveryDate:line.customer_date,sampleTargetDate:sampleTargets.lines.find(l=>l.lineId===line.line_id)?.targetDate??null,result:check?.result??null,problem:check?.problem??'',treatment:check?.treatment??''})),facts:s.facts.map(f=>({factId:f.fact_id,kind:f.kind,occurredAt:iso(f.occurred_at),recordedAt:iso(f.recorded_at)!,actorName:f.actor_name,payload:f.payload})),checks:s.checks.map(c=>({checkId:c.check_id,lineId:c.line_id,returnFactId:c.return_fact_id,result:c.result,problem:c.problem,treatment:c.treatment,attachmentIds:c.attachment_ids,checkedBy:c.checker,checkedAt:iso(c.checked_at)!,...(c.quantity_scope?{quantityScope:c.quantity_scope}:{}),...(c.supersedes_check_id?{supersedesCheckId:c.supersedes_check_id}:{})}))};
  }
  async craftRemediation(actor:TrustedActorContext,locator:CraftProblemLocator){
   const db=await this.database.connect();
@@ -213,7 +231,7 @@ export class FactoryFlowService{
      const stepLimits=s.stepLedger.sendable.find(row=>row.stepRef===step.stepId)?.lines??[];
      const prior=step.sequence>1?s.stepLedger.steps[step.sequence-2]:null;
      if(basis){
-      const sources=prior?.batches.map(batch=>({id:batch.factId,rows:batch.rows.map(row=>({lineId:row.lineId,remaining:row.releasedAvailable===undefined?
+      const sources=s.stepLedger.sources?.find(row=>row.stepRef===step.stepId)?.options??prior?.batches.map(batch=>({id:batch.factId,rows:batch.rows.map(row=>({lineId:row.lineId,remaining:row.releasedAvailable===undefined?
        Math.min(priorCraftReleasedPieces(prior,row),stepLimits.find(line=>line.lineId===row.lineId)?.remaining??0):row.available}))}))??[{id:null,rows:stepLimits}];
       for(const source of sources){
        const scope={orderId:id,preparationId,stepRef:step.stepId,sourceFactId:source.id};
@@ -319,11 +337,13 @@ export class FactoryFlowService{
    const factoryId=input.kind==='send'?approved?.supplierId:sendFact?.payload.warehouseMotion?.factoryId;
    const supplier=input.kind==='send'?approved?.supplierName:sendFact?.payload.supplier;
    if(!factoryId||!supplier)return fail('缺少本工艺批准工厂或实际发出工厂依据');
-   const predecessor=prior?.batches.find(row=>row.factId===input.sourceFactId);
-   if(input.kind==='send'&&(prior?!predecessor:input.sourceFactId!==null)||input.kind==='return'&&!send)
+   const options=s.stepLedger!.sources?.find(row=>row.stepRef===input.stepRef)?.options;
+   const source=options?.find(item=>item.id===input.sourceFactId);
+   const predecessor=options?s.stepLedger!.steps.flatMap(step=>step.batches).find(row=>row.factId===source?.id):prior?.batches.find(row=>row.factId===input.sourceFactId);
+   if(input.kind==='send'&&(options?!source:prior?!predecessor:input.sourceFactId!==null)||input.kind==='return'&&!send)
     return fail('请核对本工艺可用的实裁、前道放行批次或原发出批次');
    const stepLimits=s.stepLedger!.sendable.find(row=>row.stepRef===input.stepRef)!.lines;
-   const quantities=send?send.rows:predecessor?predecessor.rows.map(row=>({lineId:row.lineId,
+   const quantities=send?send.rows:source?source.rows:predecessor?predecessor.rows.map(row=>({lineId:row.lineId,
     remaining:row.releasedAvailable===undefined?Math.min(priorCraftReleasedPieces(prior!,row),stepLimits.find(value=>value.lineId===row.lineId)?.remaining??0):row.available})):stepLimits;
    const occurredAt=this.latestTime(s.route.cutting_completed_at,send?.occurredAt,predecessor?.occurredAt)?.toISOString();
    const occupation=await readOccupation(db,{...scope,sourceFactId:input.sourceFactId});
@@ -413,11 +433,13 @@ export class FactoryFlowService{
    if(!input.lines&&!fromReturnId&&ledger.totals.every(l=>l.craftRemaining===0))fromReturnId=ledger.batches.at(-1)?.factId;
    const prior=step&&step.step.sequence>1?s.stepLedger!.steps[step.step.sequence-2]:null;
    const own=fromReturnId?ledger.batches.find(b=>b.factId===fromReturnId):null;
-   const previous=fromReturnId?prior?.batches.find(b=>b.factId===fromReturnId):null;
+   const options=step?s.stepLedger?.sources?.find(row=>row.stepRef===step.step.stepId)?.options:undefined;
+   const source=options?.find(choice=>choice.id===(fromReturnId??null));
+   const previous=fromReturnId?(options?s.stepLedger!.steps.flatMap(st=>st.batches).find(b=>b.factId===source?.id):prior?.batches.find(b=>b.factId===fromReturnId)):null;
    const from=own??previous;if(fromReturnId&&!from)fail('来源批次不属于本单该步骤或其前一道工艺');
-   if(prior&&!own&&!previous)fail('后一道工艺须选择前一道已检查放行的真实回仓批次');
+   if(!own&&(options?!source:prior&&!previous))fail('后一道工艺须选择前一道已检查放行的真实回仓批次');
    const sendable=step?s.stepLedger!.sendable.find(row=>row.stepRef===step.step.stepId)!.lines:null;
-   lines=this.scope(input.lines,from?from.rows.map(l=>({lineId:l.lineId,remaining:previous?Math.min(priorCraftReleasedPieces(prior!,l),sendable!.find(row=>row.lineId===l.lineId)?.remaining??0):l.available})):sendable??ledger.totals.map(l=>({lineId:l.lineId,remaining:l.craftRemaining})));
+   lines=this.scope(input.lines,source?source.rows:from?from.rows.map(l=>({lineId:l.lineId,remaining:previous?Math.min(priorCraftReleasedPieces(prior!,l),sendable!.find(row=>row.lineId===l.lineId)?.remaining??0):l.available})):sendable??ledger.totals.map(l=>({lineId:l.lineId,remaining:l.craftRemaining})));
    // The pre-existing workflow is still valid for ordinary movements, but
    // must not silently surrender counted pieces reserved for original rework.
    if(!warehouseMotion&&step&&from&&this.readWarehouseCraftOccupation){
@@ -499,7 +521,7 @@ export class FactoryFlowService{
   batch:NonNullable<FactoryFlowSheet['batches']>[number],limits:ReturnType<FactoryFlowService['dispatchLimits']>,
   checked?:Awaited<ReturnType<NonNullable<WarehouseCraftOccupationReader['readReturns']>>>){
   if(!s.stepLedger||!this.readWarehouseCraftOccupation)return undefined;
-  const scope={orderId:id,preparationId:s.route.preparation_id,stepRef:s.stepLedger.terminalStepRef,sourceFactId:batch.factId};
+  const scope={orderId:id,preparationId:s.route.preparation_id,stepRef:batch.stepRef??s.stepLedger.terminalStepRef,sourceFactId:batch.factId};
   const physical=batch.rows.map(row=>({lineId:row.lineId,remaining:row.releasedAvailable===undefined?(limits.find(limit=>limit.lineId===row.lineId)?.remaining??0):row.available}));
   return availableWarehouseCraftQuantities(scope,physical,checked?checked.get(batch.factId)??null:await this.readWarehouseCraftOccupation(db,scope));
  }
@@ -510,7 +532,7 @@ export class FactoryFlowService{
   const batches:FactoryDispatchAvailability['batches']=[];
   const options=s.batch!.batches.map(batch=>({batch,limits:this.dispatchLimits(s,batch)}));
   const selected=options.filter(option=>option.limits.some(line=>line.remaining>0)).map(option=>option.batch.factId);
-  const checked=!reason&&selected.length&&s.stepLedger&&this.readWarehouseCraftOccupation?.readReturns?
+  const checked=!reason&&selected.length&&s.stepLedger&&!s.stepLedger.sources&&this.readWarehouseCraftOccupation?.readReturns?
    await this.readWarehouseCraftOccupation.readReturns(db,{orderId:id,preparationId:s.route.preparation_id,stepRef:s.stepLedger.terminalStepRef},selected):undefined;
   for(const {batch,limits} of options){
    const occupation=!reason&&limits.some(line=>line.remaining>0)?await this.dispatchOccupation(db,id,s,batch,limits,checked):undefined;
@@ -528,8 +550,10 @@ export class FactoryFlowService{
   if(s.dispatched)fail('全部应发裁片已发厂');
   if(input.supplierId!==s.gate.approval?.supplier_id)fail('请刷新确认当前批准加工厂');
   if(s.contract?.status!=='ready')fail('当前批准合同未就绪，不能发厂');
-  const batch=s.route.secondary_craft==='无'?null:s.batch!.batches.find(b=>b.factId===(input.returnFactId??s.returned?.fact_id));
-  if(s.route.secondary_craft!=='无'&&!batch)fail('请选择本单实际回仓批次');
+  const direct=input.nonCraft===true;
+  if(direct&&(!s.direct.length||input.returnFactId||!input.lines?.length))fail('请核对本单无需工艺的实际范围');
+  const batch=s.route.secondary_craft==='无'||direct?null:s.batch!.batches.find(b=>b.factId===(input.returnFactId??s.returned?.fact_id));
+  if(s.route.secondary_craft!=='无'&&!batch&&!direct)fail('请选择本单实际回仓批次');
   if(!input.lines&&!s.allQc){
    const blocked=batch?.rows.filter(row=>row.available>0&&!row.allowDispatch).map(row=>{
     const line=s.latest.find(item=>item.line.line_id===row.lineId)?.line;
@@ -537,14 +561,14 @@ export class FactoryFlowService{
    }).join('；');
    fail(`任一PO工艺QC未满足，不能整款发厂：${blocked||'其他未发批次尚未全部放行'}。请QC在本单处理，仓库随后登记实际发厂，或选择已放行批次先发。`);
   }
-  const limits=batch?this.dispatchLimits(s,batch):s.batch!.totals;
+  const limits=direct?s.direct:batch?this.dispatchLimits(s,batch):s.batch!.totals;
   const lines=this.scope(input.lines,limits);
   const available=batch?await this.dispatchOccupation(db,id,s,batch,limits):undefined;
   if(available!==undefined&&(!available||lines.some(line=>line.quantity>(available.get(line.lineId)??0))))
    fail('本批放行数量或返工占用已变，请核对原检查与复检后再实际发厂');
   if(s.tasks.find(t=>t.task_kind==='warehouse_dispatch')?.state!=='ready')fail(await this.taskBlockReason(db,actor,s,'warehouse_dispatch'));
   this.checkTime(input.occurredAt,this.latestTime(s.route.cutting_completed_at,batch?.occurredAt,...(batch?.rows.filter(l=>lines.some(x=>x.lineId===l.lineId)).map(l=>l.checkedAt)??[])));
-  const factId=await this.fact(db,actor,s.route.preparation_id,'仓库实际发厂',input.occurredAt,{supplierId:input.supplierId,note:input.note,lines,...await this.dispatchEvidence(db,id,s,lines),...(s.stepLedger?{stepRef:s.stepLedger.terminalStepRef}:{}),...(batch?{returnFactId:batch.factId,releaseCheckIds:lines.map(l=>({lineId:l.lineId,checkId:s.checks.filter(c=>c.return_fact_id===batch.factId&&c.line_id===l.lineId).at(-1)!.check_id}))}:{})});
+  const factId=await this.fact(db,actor,s.route.preparation_id,'仓库实际发厂',input.occurredAt,{supplierId:input.supplierId,note:input.note,lines,...await this.dispatchEvidence(db,id,s,lines),...(s.stepLedger?{stepRef:s.stepLedger.batches.find(b=>b.factId===batch?.factId)?.stepRef??s.stepLedger.terminalStepRef}:{}),...(direct?{nonCraft:true}:{}),...(batch?{returnFactId:batch.factId,releaseCheckIds:lines.map(l=>({lineId:l.lineId,checkId:s.checks.filter(c=>c.return_fact_id===batch.factId&&c.line_id===l.lineId).at(-1)!.check_id}))}:{})});
   await new SourcingProductionService(this.database).dispatchDigitalWithClient(db,actor,id,factId);
   await this.ensureProductionQc(db,actor,id,s.route.preparation_id);
   await startQcTrackingFromDispatch(db,actor,id,factId);

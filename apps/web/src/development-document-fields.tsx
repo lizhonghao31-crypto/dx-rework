@@ -24,6 +24,7 @@ import {materialAfterSupplierEdit,workbenchMaterialAmount} from './workbench-mat
 import { DocumentTableScroll, DocumentField, DocumentSection, DocumentSectionGroup, DocumentAddRow, focusDocumentField } from "./document-editor.js";
 type FileKind = DevelopmentDocument["files"][number]["kind"];
 type Props = {
+ styleProvided?:boolean;
  singleMaterial?:boolean;
  fixedCraft?:boolean;materialFactsReadonly?:boolean;boardRevision?:boolean;boardMakingFromRows?:boolean;document:DevelopmentDocument;edit:(patch:Partial<DevelopmentDocument>)=>void;readonly:boolean;busy:boolean;
  sizeQuantityInputs:string[];setSizeQuantityInputs:(values:string[])=>void;sectionStart?:number;basicDetailsExternal?:boolean;
@@ -44,7 +45,7 @@ const material=createDevelopmentMaterial;
 const fileKinds=["款图","局部图","菲林","工艺开发板"] as const;
 const originalFileLabels:Record<FileKind,string>={款图:"主款图",局部图:"局部图",菲林:"菲林图",工艺开发板:"工艺开发板"};
 const labels = {interlining:"朴号",placketInterlining:"门筒朴",sewingThread:"车缝线",buttonholeThread:"纽门线",stitchDensity:"针距",washingMethod:"洗水方法",ironing:"整烫方法",packaging:"包装方法",formalSizes:"正装尺码",casualSizes:"休闲尺码",mainLabelMethod:"主唛车法",instructions:"制作说明"} as const;
-export function DevelopmentDocumentFields({singleMaterial=false,fixedCraft=false,materialFactsReadonly=false,boardRevision=false,boardMakingFromRows=false,document,edit,readonly,busy,writing,quantityInput,setQuantityInput,measurementIds,successfulUploads,imageUrl,upload,fileKind:storedFileKind,setFileKind,issue,patternSection,uploadHelp,templateResetKey,attachmentPageSize,fileIdentity,metadataPath,downloadFile,legacyFileLabels=false,sizeQuantityInputs,setSizeQuantityInputs,sectionStart=1,basicDetailsExternal=false,creationView,investmentOnly,showPreorderFabricWidth=false,materialSupplierCatalog=false,designerInput=false,craftControls,craftReadOnly=false,legacyRevisionCraft,separateCraftBoards=false,locatingField}:Props){
+export function DevelopmentDocumentFields({styleProvided=false,singleMaterial=false,fixedCraft=false,materialFactsReadonly=false,boardRevision=false,boardMakingFromRows=false,document,edit,readonly,busy,writing,quantityInput,setQuantityInput,measurementIds,successfulUploads,imageUrl,upload,fileKind:storedFileKind,setFileKind,issue,patternSection,uploadHelp,templateResetKey,attachmentPageSize,fileIdentity,metadataPath,downloadFile,legacyFileLabels=false,sizeQuantityInputs,setSizeQuantityInputs,sectionStart=1,basicDetailsExternal=false,creationView,investmentOnly,showPreorderFabricWidth=false,materialSupplierCatalog=false,designerInput=false,craftControls,craftReadOnly=false,legacyRevisionCraft,separateCraftBoards=false,locatingField}:Props){
   const [materialDialog,setMaterialDialog]=useState(false),[showAllPictures,setShowAllPictures]=useState(false);
   const [largePicture,setLargePicture]=useState<string|null>(null);
   const [requestedFocus,setRequestedFocus]=useState<{id:string}|null>(null);
@@ -441,7 +442,7 @@ export function DevelopmentDocumentFields({singleMaterial=false,fixedCraft=false
 {(!workbench||boardRevision)&&labelSection}</>}
 {creationView==="sheet"&&workbench&&labelSection}
 </DocumentSectionGroup>
-{workbench&&!creationView&&document.workbenchSheet&&<WorkbenchDevelopmentSheetFields sheet={document.workbenchSheet} part={boardRevision?'board-revision':'complete'} readonly={busy||readonly} issue={issue} onChange={workbenchSheet=>edit({workbenchSheet})}/>}
+{workbench&&!creationView&&document.workbenchSheet&&<WorkbenchDevelopmentSheetFields originalFields={!styleProvided} sheet={document.workbenchSheet} part={boardRevision?'board-revision':'complete'} readonly={busy||readonly} issue={issue} onChange={workbenchSheet=>edit({workbenchSheet})}/>}
 {!requirements&&!light&&<DocumentSectionGroup chapters={creationView==="sheet"?["development-materials"]:["development-sizes","development-materials"]} title={creationView==="sheet"?"面辅料":currentInput?"面辅料与尺寸表":`${sectionStart+1} · 面辅料与尺寸表`}>
 {!creationView&&dimensions}
 <DocumentSection id="development-materials" title="面辅料" detail={`技术材料 · 共 ${document.materials.length} 行`}>

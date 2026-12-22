@@ -33,6 +33,8 @@ import {materialReadiness,materialCheckError} from "./development-material-readi
 import {developmentWorkflowVersion} from "./development-sla-enrollment.js";
 import { BulkPreparationService } from "./bulk-preparation-service.js";
 import {DevelopmentRoundService} from "./development-round-service.js";
+import {productionTrials} from './production-trials.js';
+import {completeTrial} from './production-trial-service.js';
 import {DevelopmentRouteService,type DevelopmentRouteAction} from "./development-route-service.js";
 import type {PatternRoomOrderService} from "../pattern-room/order-service.js";
 import {createHash,randomUUID} from "node:crypto";
@@ -363,12 +365,16 @@ export class DevelopmentExecutionService {
     });
   }
   async route(actor:TrustedActorContext,sourceId:string,input:DevelopmentRouteAction,key:string){
-    return this.command(actor,sourceId,"route",key,input,async db=>{await new DigitalProductionAccessPolicy(db).assert(actor,"task",input.taskId,"execute");await this.fabricReady(db,sourceId);
+    return this.command(actor,sourceId,"route",key,input,async db=>{await new DigitalProductionAccessPolicy(db).assert(actor,"task",input.taskId,"execute");
       const current=await this.task(db,sourceId,input.taskId);
+      const trial=['development_printing','development_embroidery','development_craft_clerk_receipt'].includes(current.task_kind)?
+       (await productionTrials(db,sourceId)).find(t=>t.taskId===input.taskId||t.receipt===input.taskId):undefined;
+      if(!trial)await this.fabricReady(db,sourceId);
+      if(trial&&(current.state!=='ready'||input.result!=='通过'||input.nextAssigneeId||input.craftExecution))fail('请从本人当前工艺任务办理');
       if(input.making&&(current.task_kind!=='development_tail_check'||input.result!=='退回'))fail('各码数量升级仅用于本次尾查退回；其他实际修改请从复版资料办理');
       const tailEvidence=current.task_kind==='development_tail_check'&&Boolean(await developmentWorkflowVersion(db,sourceId));
       validateTailReports(tailEvidence,input);
-      const craftEvidence=['development_printing','development_embroidery','development_print_embroidery'].includes(current.task_kind)&&Boolean(await technicalEnrollment(db,sourceId));
+      const craftEvidence=['development_printing','development_embroidery','development_print_embroidery'].includes(current.task_kind)&&Boolean(trial||await technicalEnrollment(db,sourceId));
       if(craftEvidence){
         if(!input.attachmentIds?.length)fail('请由本任务内部工艺负责人员上传实际回样照片，设计确认后才衔接车板');
         const count=(await db.query("SELECT count(*)::int AS n FROM attachments WHERE attachment_id=ANY($1::uuid[]) AND status='ready' AND mime_type IN ('image/jpeg','image/png','image/webp')",[input.attachmentIds])).rows[0].n;
@@ -387,6 +393,10 @@ export class DevelopmentExecutionService {
         // bindFiles only establishes the original technical download binding; the
         // authoritative purpose remains 车板成果 and the route fact records task/round.
         await this.forms().bindFiles(db,actor,sourceId,{...sheet.document!,files:input.attachmentIds.map(attachmentId=>({attachmentId,kind:'工艺开发板'}))});
+      }
+      if(trial){
+        await completeTrial(db,this.database,actor,sourceId,trial,input.taskId,input.attachmentIds??[],key);
+        return {taskId:input.taskId,result:input.result};
       }
       const result=await new DevelopmentRouteService(this.database,this.patternOrders).complete(db,actor,sourceId,input,key);
       if(input.result==="退回"){

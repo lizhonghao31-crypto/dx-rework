@@ -146,6 +146,47 @@ async function submitCraftFromOriginalQuote(page:Page,name:string,amount:string,
    expect(confirmed).toBe(true);
   }finally{await tab.close();}
  },90000);
+ it('S09 resumes the original independent cloth draft with its own customer and one publication',async()=>{
+  configureTimelineAdoption(h.db,'fixed_v2');
+  const {db,f}=h,designer=f.people['sample-designer']!,worker=f.people['pattern-room-worker']!;
+  const todo=new TodoProjectionService(new TodoService(db)),forms=new DigitalDevelopmentService(db,true);
+  const [parent]=await exerciseDevelopmentSlaNative(db,todo,f.root,worker.actorId,undefined,[['无','免洗']],{fixedCraftSteps:[],automaticQuotation:true,quotationAuthor:designer,currentWorkbenchSheet:true});
+  const parentSheet=await forms.read(designer,parent!.sourceId),rounds=new DevelopmentRoundService(db,true);
+  const draft=await rounds.save(designer,parent!.sourceId,{expectedDraftVersion:0,revision:{basedOnRound:1,
+   document:{...parentSheet.document!,craft:'印花',craftSteps:[{craftKind:'printing',sequence:1}]},
+   origin:'未达原要求',customerComment:'TEST 客户要核对布片颜色',internalProblem:'',explanation:'TEST 原布片单',categories:['工艺'],affectedNodes:['工艺'],outputKind:'工艺布片'}},randomUUID());
+  const {sourceId}=await rounds.publish(designer,parent!.sourceId,{expectedDraftVersion:draft.draftVersion,basedOnRound:1},randomUUID());
+  const initial=await forms.read(designer,sourceId);
+  expect(initial.revisionSource?.outputKind).toBe('工艺布片');
+  expect(initial.customerCode).toBe('PD');
+  const raw=initial.document!;
+  await expect(forms.save(designer,sourceId,{expectedVersion:initial.version,
+   document:{...raw,workbenchSheet:{...raw.workbenchSheet!,brand:'TEST-OTHER'}}},randomUUID())).rejects.toThrow('原客户');
+  expect(raw.workbenchSheet!.styleName).toBe(parentSheet.document!.workbenchSheet!.styleName);
+  const saved=await forms.save(designer,sourceId,{expectedVersion:initial.version,
+   document:{...raw,workbenchSheet:{...raw.workbenchSheet!,styleName:''}}},randomUUID());
+  await expect(forms.publish(designer,sourceId,saved.version,randomUUID())).rejects.toThrow(/品名|款名/);
+  const tab=await h.open(designer.actorId,1165,{},`/ui/digital-production?workspace=designer&section=workspace&development=${sourceId}`);
+  try{
+   const field=tab.page.getByRole('textbox',{name:/款式（品名）|款名（必填）/});
+   await field.waitFor({timeout:5500});
+   expect(await field.inputValue()).toBe('');
+   expect(await tab.page.locator('#development-workbench-brand').count()).toBe(0);
+   await field.fill('TEST 原布片品名');
+   const result=tab.page.waitForResponse(r=>r.request().method()==='POST'&&r.url().includes(sourceId)&&r.url().endsWith('/publish'),{timeout:12000});
+   await tab.page.getByRole('button',{name:'发布开发单',exact:true}).click();
+   const confirm=tab.page.getByRole('alertdialog').getByRole('button',{name:/确认|发布/}).last();
+   if(await confirm.isVisible())await confirm.click();
+   const response=await result;
+   expect(response.status(),await response.text()).toBe(200);
+  }finally{await tab.close();}
+  const persisted=await forms.read(designer,sourceId);
+  expect(persisted.status).toBe('published');
+  expect(persisted.document!.workbenchSheet!.styleName).toBe('TEST 原布片品名');
+  expect(persisted.customerCode).toBe('PD');
+  const tasks=await new DevelopmentExecutionService(db,true).read(f.root,sourceId);
+  expect(tasks.tasks.filter(t=>t.taskKind==='development_materials')).toHaveLength(1);
+ },90000);
  it.each(['原回样','替换回样'] as const)('completes the last craft cloth receipt without releasing sewing, shipping or customer approval (%s)',async(path)=>{
   configureTimelineAdoption(h.db,'fixed_v2');
   const {db,f}=h,designer=f.people['sample-designer']!,worker=f.people['pattern-room-worker']!,clerk=f.people['development-clerk']!;

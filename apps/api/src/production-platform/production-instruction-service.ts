@@ -26,6 +26,8 @@ import { isRootActor } from "../access/business-authority.js";
 import { ApplicationError } from "../platform/errors.js";
 import { DigitalProductionAccessPolicy, digitalForbidden, digitalNotFound } from "./access-policy.js";
 import { DigitalProductionIdentityService } from "./identity-service.js";
+import {currentCraftRanges} from './production-craft-scope.js';
+import {craftStepIdentity,craftStepLabel} from '@dx-rework/contracts/digital-craft';
 import {productionMaterialScopes} from "./production-change-scope.js";
 import {effectiveMaterialDocument} from "./development-current-materials.js";
 import {workbenchPreorderPublication} from "./development-source-lifecycle.js";
@@ -81,6 +83,11 @@ export class ProductionInstructionService {
     const selected=(id:string)=>order.lines.filter(line=>scopes[id]?.includes(line.lineId));
     const source=await effectiveMaterialDocument(db,order.sourceId!,exactVersion??row.version,technical?.document??design,await workbenchPreorderPublication(db,order.sourceId!));
     document.secondaryCraft=source.craft;if(source.craftSteps)document.craftSteps=source.craftSteps; document.unit = source.unit; document.process = [source.craft === "无" ? "" : source.craft, source.washing === "免洗" ? "" : source.washing].filter(Boolean).join("／");
+    const ranges=await currentCraftRanges(db,order.sourceId!,order.productionOrderId,exactVersion??row.version);
+    for(const step of source.craftSteps??[]){
+      const scope=ranges.get(craftStepIdentity(step));
+      if(scope)document.process+='／'+craftStepLabel(step)+'仅限 '+scope.lines.map(l=>[l.poNumber,l.color,l.quantity+'件'].filter(Boolean).join(' ')).join('、');
+    }
     document.comments = source.instructions;
     // A first draft is not stored yet. Both editors must see the same row
     // IDs within one source snapshot, even when two points share a name.

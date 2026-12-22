@@ -1,3 +1,4 @@
+import {ProductionTrials} from "./production-trials.js";
 import {useRef,useState} from 'react';
 import {Button} from '@dx-rework/ui';
 import {ChangeProductionMaterialSchema,isDevelopmentMaterialPlaceholder,type DevelopmentMaterial,type DevelopmentSheet} from '@dx-rework/contracts/digital-development';
@@ -45,7 +46,7 @@ export function ProductionChangePanel({sheet,changed}:{sheet:DevelopmentSheet;ch
   }catch(e){setError(e instanceof Error?e.message:'未确认保存，请重试');}
   finally{writing.current=false;setBusy(false);}
  }
- return <div className="production-amend">
+ return <><div className="production-amend">
   <h3>面辅料</h3>
   {done?<p role="status">已保存，请核对最新报价与预算。</p>:!action?<><div className="development-actions">
    {(['主布','配布','辅料'] as const).map(category=><Button key={category} type="button" onClick={()=>start('增加',undefined,category)}>增加{category}</Button>)}
@@ -74,5 +75,5 @@ export function ProductionChangePanel({sheet,changed}:{sheet:DevelopmentSheet;ch
    <div className="development-actions"><Button type="button" onClick={()=>void save()}>{busy?'保存中…':'确认'+action}</Button>
     <Button type="button" onClick={()=>start('')}>返回</Button></div>
   </fieldset>}
- </div>;
+ </div><ProductionTrials sheet={sheet} changed={changed}/></>;
 }

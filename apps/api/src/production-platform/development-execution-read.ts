@@ -14,6 +14,7 @@ import {DigitalProductionAccessPolicy,isDigitalLeader,isDigitalTechnicalManager}
 import {externalPatternRecords} from "./development-external-pattern-facts.js";
 import {fabricCases} from "./development-fabric-cases.js";
 import {readMaterialVerification} from "./development-material-verification.js";
+import {productionTrials} from './production-trials.js';
 import {readArrangement,arrangementsAvailable,plannedRecipient} from "./development-arrangement.js";
 import {materialReadiness,type MaterialReadiness} from "./development-material-readiness.js";
 import {developmentSlaPlan,savedDevelopmentRoute} from "./development-sla-enrollment.js";
@@ -52,6 +53,8 @@ type DevelopmentPatternPreparation={
 
 /** Original response shape; dates and nullable/optional historical fields are not normalized here. */
 export interface DevelopmentExecutionSnapshot{
+  trialPhotos?:Array<{taskId:string;photoIds:string[]}>;
+  trialTasks?:Array<{taskId:string;instructions:string;receipt:boolean;stopped?:boolean}>;
   technical:DevelopmentTechnicalState;
   externalPatterns:Awaited<ReturnType<typeof externalPatternRecords>>;
   canRequestExternalPattern:boolean;
@@ -169,6 +172,11 @@ export async function readDevelopmentExecutionSnapshot(
       for(const task of old)if(intact.has(task.route_version))activeCraft.add(task.task_id);
       for(const task of sampled)if(intact.has(task.routeVersion))inheritedCraftTaskIds.push(task.taskId);
     }
+    const trials=await productionTrials(db,sourceId);
+    const trialTasks=tasks.flatMap(task=>{
+      const t=trials.find(row=>row.taskId===task.taskId||row.receipt===task.taskId);
+      return t&&task.canExecute?[{taskId:task.taskId,instructions:t.instructions,receipt:t.receipt===task.taskId,stopped:Boolean(t.stopped)}]:[];
+    });
     const craftCurrent=await readDevelopmentCraftCurrent(db,sourceId,currentRound,actor.actorId,tasks,craftHandling,new Set([...activeCraft,...inheritedCraftTaskIds]));
     const craftCompletionBlocks:Array<{taskId:string;reason:string}>=[];
     for(const task of tasks)if(task.canExecute&&task.state==='ready'&&developmentPricedCraftKind(task.taskKind)){
@@ -180,6 +188,8 @@ export async function readDevelopmentExecutionSnapshot(
     const technical=await readers.readTechnical(actor,sourceId,currentRound,'整款',db);
     const cuts=tasks.filter(t=>t.taskKind==='development_cutting'&&t.state==='completed').map(t=>t.taskId);
     return {
+      ...(sheet.canEdit?{trialPhotos:trials.flatMap(t=>t.returned?[{taskId:t.taskId,photoIds:t.returned}]:[])}:{}),
+      ...(trialTasks.length?{trialTasks}:{}),
       ...(technical.enrolled?{missingPaper:await missingLinks(db,sourceId,tasks.filter(t=>t.taskKind==='development_pattern'&&t.state!=='completed'&&t.state!=='cancelled').map(t=>t.taskId))}:{}),
       ...(technical.enrolled&&cuts.length?{cuttingBasis:await completedCuttingBasis(db,sourceId,cuts)}:{}),
       ...(shippingDisplay?{shippingDisplay}:{}),

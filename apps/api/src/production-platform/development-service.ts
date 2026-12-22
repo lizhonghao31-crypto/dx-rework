@@ -38,6 +38,10 @@ import type { BusinessClock } from "@dx-rework/domain/business-clock";
 import {orderTimeAdmission,approvedOrderTimeSource,acceptsNewOrderTime} from './order-time-admission.js';
 import {automaticOrderTime} from './order-time-automatic.js';
 import {changeProductionMaterial} from "./development-production-change.js";
+import {ProductionCraftChangeSchema,type ProductionCraftChange} from '@dx-rework/contracts/digital-development';
+import {currentCraftRanges} from "./production-craft-scope.js";
+import {designerTrials} from './production-trials.js';
+import {changeProductionCraft} from './production-trial-service.js';
 import {productionImpact} from "./production-change-impact.js";
 import {productionLines,productionMaterialScopes} from "./production-change-scope.js";
 import {ChangeProductionMaterialSchema,type ChangeProductionMaterial} from "@dx-rework/contracts/digital-development";
@@ -184,6 +188,11 @@ export class DigitalDevelopmentService {
     const scope=(await db.query("SELECT state FROM digital_production_resource_lifecycle WHERE resource_kind='source' AND resource_id=$1",[sourceId])).rows[0];
     if(scope&&scope.state!=="active")conflict("本单已暂停或取消");
   }
+  async changeProductionCraft(actor:TrustedActorContext,sourceId:string,raw:ProductionCraftChange,key:string){
+    const input=ProductionCraftChangeSchema.parse(raw);
+    return this.command(actor,sourceId,'production_craft',key,input,
+      db=>changeProductionCraft(db,this.database,actor,sourceId,input),db=>this.authorizeProductionChange(db,actor,sourceId));
+  }
   async changeProductionMaterial(actor:TrustedActorContext,sourceId:string,raw:ChangeProductionMaterial,key:string){
     const input=ChangeProductionMaterialSchema.parse(raw);
     return this.command(actor,sourceId,'production_material',key,input,
@@ -289,6 +298,7 @@ export class DigitalDevelopmentService {
       const productionChange=canEditCurrent&&result.status==="published"&&(result.roundNumber??1)===(result.latestRoundNumber??1)&&
         (!result.preorderPublication||result.preorderPublication.converted)?{
         ...await productionImpact(db,sourceId,result.productionOrderId??null),
+        trials:await designerTrials(db,sourceId),craftRanges:Object.fromEntries(await currentCraftRanges(db,sourceId,result.productionOrderId??null)),
         lines:await productionLines(db,result.productionOrderId??null),scopes:await productionMaterialScopes(db,sourceId,result.productionOrderId??null)
       }:null;
       return {...result,...identity,...(productionChange?{productionChange}:{}),...(orderRush?{orderRush:true as const}:{}),
@@ -465,7 +475,16 @@ export class DigitalDevelopmentService {
         if(identity.workbench_generated_number&&await workbenchPreorderPublication(db,sourceId))conflict('已发布的预下单须沿本单补资料或确认正式订单');
       }
       if(!isRootActor(actor)&&(source.draft_reserved||usesDevelopmentMaterialPlanning(document)||usesDevelopmentMaterialPlanning(row?.document)))validateDevelopmentMaterialPlan(document,row?.document);
-      if(document.customerOrderDraft?.withOrder&&await developmentRevisionSource(db,sourceId))conflict('复版沿原开发档案的客户订单，不重复填写大货数量');
+      const orderDraft=document.customerOrderDraft,previousSheet=row?.document.workbenchSheet;
+      const revision=orderDraft||previousSheet&&previousSheet.brand!==document.workbenchSheet?.brand?
+        await developmentRevisionSource(db,sourceId):null;
+      if(orderDraft?.withOrder&&revision)conflict('复版沿原开发档案的客户订单，不重复填写大货数量');
+      if(revision?.outputKind==='工艺布片'){
+        const order=orderDraft?.order;
+        if(previousSheet&&previousSheet.brand!==document.workbenchSheet?.brand||order&&order.customerCode!==(source.customer_code??''))
+          conflict('工艺布片必须沿用原客户，请重新打开原草稿');
+        if(order&&order.designStyleNo!==source.design_style_no)conflict('工艺布片订单ID与原单不一致');
+      }
       await validateAuxiliaryReferences(db,document,row?.document);
       await validateDevelopmentMaterialSuppliers(db,document,row?.document,{catalog});
       await validateSpecialCraftChoices(db,document.craftSteps??[],row?.document?.craftSteps??[],'development');

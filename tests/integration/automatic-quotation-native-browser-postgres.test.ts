@@ -1,3 +1,4 @@
+import {taskResult} from '../helpers/development-task-result-fixture.js';
 import {CreateSupplierSchema} from '@dx-rework/contracts';
 import {calculateBudget} from '@dx-rework/contracts/digital-budget';
 import {adoptBulkWashingWithClient} from '../../apps/api/src/production-platform/bulk-washing-repository.js';
@@ -324,6 +325,204 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
    }finally{await tab.close();}
   }
  });
+ it('S09 M21 recalculates the two native prices and current budget only on adoption, preserving the original confirmed sale',async()=>{
+  const {f,db}=h,designer=f.people['sample-designer']!,ie=f.people.ie!,merch=f.people.merchandiser!;
+  const identity=new DigitalProductionIdentityService(db,true),forms=new DigitalDevelopmentService(db,true),
+   quotes=new DigitalQuotationService(db,true);
+  const style='TEST-S09-M21-'+randomUUID(),source=await identity.createSource(designer,
+   {developmentType:'头版',designStyleNo:style,temporaryStyleNo:null,customerCode:'PD'},randomUUID());
+  const resource={kind:'source' as const,id:source.sourceId};
+  const document=DevelopmentDocumentSchema.parse({...initialDevelopmentDocument(),quotationMode:'automatic_v1',template:'上衣',
+   returnDate:null,quantity:1,sizes:['M'],sampleSize:'M',sizeQuantities:[1],measurements:[{name:'胸围',values:['50']}],
+   workbenchSheet:{version:1,styleName:'TEST 同源外发核价品名',brand:'TEST',referenceNote:'',gender:'男装',boardType:'头版',processingSelected:true,sewingRows:[]},
+   materials:[],files:[{attachmentId:await f.image(designer),kind:'款图'}]});
+  const draft=await forms.save(designer,source.sourceId,{expectedVersion:0,document},randomUUID());
+  await forms.publish(designer,source.sourceId,draft.version,randomUUID());
+  const initial=await quotes.read(designer,resource),ieRow=initial.rows.find(row=>row.assignment.priceRole==='ie_reviewer')!;
+  const assigned=await quotes.save(designer,resource,{expectedVersion:initial.version,document:initial.document!,
+   assignments:initial.assignments.map(row=>row.rowId===ieRow.rowId?{...row,priceAssigneeId:ie.actorId}:row)},randomUUID());
+  const priced=await quotes.fillRow(ie,resource,ieRow.rowId,{expectedVersion:assigned.version,unitPrice:'40'},randomUUID());
+  const sale={expectedVersion:priced.version,customerCode:'PD',customerConfirmedTotal:'56.50',
+   amountScope:'per_piece',quantity:null,quantityUnit:'件',currency:'人民币',taxBasis:'includes_tax',
+   sourceKind:'explicit_customer_confirmation',sourceField:'customerConfirmedTotal',templateVersion:'online-quotation-v1',
+   evidenceNote:'TEST 09-D',workbenchPricing:{field:'multiplier',value:'125',tax:{basis:'includes_tax',rate:'13'}},
+   confirmedAt:new Date(Date.now()-1000).toISOString()} as const;
+  await expect(quotes.confirm(designer,resource,{...sale,customerConfirmedTotal:'56.51'},randomUUID())).rejects.toMatchObject({statusCode:409});
+  await quotes.saveWorkbenchPricingDraft(designer,resource,{expectedVersion:priced.version,
+   input:sale.workbenchPricing},randomUUID());
+  const confirmed=await quotes.confirm(designer,resource,sale,randomUUID());
+
+  const today=beijingCalendarDate(new Date()),delivery=minimumInitialCustomerDate(),alternate=style+'-ALT';
+  const order=await identity.createOrder(designer,DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',
+   designStyleNo:style,orderDate:today,primaryMerchandiserId:merch.actorId,
+   lines:[{formalPoNo:style+'-1',color:'黑',customerDeliveryDate:delivery,sizes:[{size:'M',quantity:40}]},
+    {temporaryStyleNo:alternate,color:'白',customerDeliveryDate:delivery,sizes:[{size:'M',quantity:60}]}]}),randomUUID(),source.sourceId);
+  expect(order.productionOrderId).toBeTruthy();
+  const worker=f.people['pattern-room-worker']!,approver=await bindFixtureCraftApprover(f),execution=new DevelopmentExecutionService(db,true);
+  const budgets=new DigitalBudgetService(db,true),id=order.productionOrderId;
+  const originalBudget=await budgets.read(merch,id);
+  const prior=await budgets.save(designer,id,{expectedVersion:originalBudget.version,document:{...originalBudget.document!,
+    fabricType:'针织',productCategory:'上衣',date:today,freight:'0',cm:'0',outsourcingScope:'成衣加工',imageAttachmentIds:[await f.image(designer)]}},randomUUID());
+  expect(prior.totals?.cost).toBe('40');
+  const sheet=await forms.readDocument(designer,source.sourceId,undefined,true);
+  const header={expectedDocumentVersion:sheet.version,roundNumber:1,lines:sheet.productionChange!.lines,preview:sheet.productionChange!.preview};
+  const start=await forms.changeProductionCraft(designer,source.sourceId,{...header,action:'发起试做',
+   workerId:worker.actorId,execution:'内部',step:{craftKind:'printing',sequence:1},instructions:'TEST M21 全单印花'},randomUUID());
+  if(!('taskId' in start))throw Error('no trial');
+  await approveFixtureCraftPrice(quotes,worker,approver,resource,start.taskId,'5');
+  const picture=await taskResult(db,execution,worker,source.sourceId,start.taskId,'工艺回样照片');
+  await execution.route(worker,source.sourceId,{taskId:start.taskId,attachmentIds:[picture],note:'TEST',result:'通过',craftExecution:null,
+    nextAssigneeId:null,sentDate:null,trackingNo:null},randomUUID());
+  const beforeAdoption=await quotes.read(designer,resource);
+  expect(beforeAdoption.version).toBe(confirmed.version);
+  expect(calculateBudget(beforeAdoption.document!).cost).toBe('40');
+  await forms.changeProductionCraft(designer,source.sourceId,{...header,taskId:start.taskId,action:'采纳'},randomUUID());
+  const current=await quotes.workbenchPreview(designer,resource);
+  expect(Number(current.unitCost)).toBe(45);
+  expect(current.recalculation?.input).toMatchObject({field:'multiplier',value:'125',tax:{rate:'13'}});
+  const preview=await budgets.read(merch,id);
+  expect(preview.pendingCost).toBe('45');
+  expect(preview.totals?.cost).toBe('40');
+  expect(preview.comparison.confirmation?.netUnitPrice).toBe('50');
+  const page=await h.open(designer.actorId,1165,{},'/ui/digital-production?workspace=designer&section=workspace&area=customer&development='+source.sourceId);
+  try{
+   await page.page.getByRole('region',{name:'对客户报价表',exact:true}).locator(':scope > summary').click();
+   const net=page.page.getByLabel('不含税价（元/件）',{exact:true});
+   await net.waitFor({timeout:10000});
+   expect(await net.inputValue()).toBe('56.25');
+   expect(await page.page.getByLabel('含税价（元/件）',{exact:true}).inputValue()).toBe('63.56');
+   expect((await quotes.read(designer,resource,db,confirmed.version)).confirmation?.customerConfirmedTotal).toBe('56.50');
+  }finally{await page.close();}
+ },90000);
+ it('S09 prices a real sample independently, preserves IE and the frozen sale, and replaces only after adoption',async()=>{
+  const {f,db}=h,designer=f.people['sample-designer']!,ie=f.people.ie!,merch=f.people.merchandiser!;
+  const identity=new DigitalProductionIdentityService(db,true),forms=new DigitalDevelopmentService(db,true),
+   quotes=new DigitalQuotationService(db,true),budgets=new DigitalBudgetService(db,true);
+  const style='TEST-S09-'+randomUUID(),alternate=style+'-ALT',source=await identity.createSource(designer,
+   {developmentType:'头版',designStyleNo:style,temporaryStyleNo:null,customerCode:'PD'},randomUUID());
+  const resource={kind:'source' as const,id:source.sourceId},today=beijingCalendarDate(new Date()),delivery=minimumInitialCustomerDate();
+  const document=DevelopmentDocumentSchema.parse({...initialDevelopmentDocument(),quotationMode:'automatic_v1',template:'上衣',
+   returnDate:null,quantity:1,sizes:['M'],sampleSize:'M',sizeQuantities:[1],measurements:[{name:'胸围',values:['50']}],
+   workbenchSheet:{version:1,styleName:'TEST 同源外发核价品名',brand:'TEST',referenceNote:'',gender:'男装',boardType:'头版',processingSelected:true,sewingRows:[]},
+   materials:[],files:[{attachmentId:await f.image(designer),kind:'款图'}]});
+  const draft=await forms.save(designer,source.sourceId,{expectedVersion:0,document},randomUUID());
+  await forms.publish(designer,source.sourceId,draft.version,randomUUID());
+  const initial=await quotes.read(designer,resource),ieRow=initial.rows.find(row=>row.assignment.priceRole==='ie_reviewer')!;
+  const assigned=await quotes.save(designer,resource,{expectedVersion:initial.version,document:initial.document!,
+   assignments:initial.assignments.map(row=>row.rowId===ieRow.rowId?{...row,priceAssigneeId:ie.actorId}:row)},randomUUID());
+  const priced=await quotes.fillRow(ie,resource,ieRow.rowId,{expectedVersion:assigned.version,unitPrice:'10'},randomUUID());
+  const sale={expectedVersion:priced.version,customerCode:'PD',customerConfirmedTotal:'56.50',
+   amountScope:'per_piece',quantity:null,quantityUnit:'件',currency:'人民币',taxBasis:'includes_tax',
+   sourceKind:'explicit_customer_confirmation',sourceField:'customerConfirmedTotal',templateVersion:'online-quotation-v1',
+   evidenceNote:'TEST 09-D',workbenchPricing:{field:'customerUnitPrice',value:'50',tax:{basis:'includes_tax',rate:'13'}},
+   confirmedAt:new Date(Date.now()-1000).toISOString()} as const;
+  await expect(quotes.confirm(designer,resource,{...sale,customerConfirmedTotal:'56.51'},randomUUID())).rejects.toMatchObject({statusCode:409});
+  const confirmed=await quotes.confirm(designer,resource,sale,randomUUID());
+  const order=await identity.createOrder(designer,DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',
+   designStyleNo:style,orderDate:today,primaryMerchandiserId:merch.actorId,
+   lines:[{formalPoNo:style+'-1',color:'黑',customerDeliveryDate:delivery,sizes:[{size:'M',quantity:40}]},
+    {temporaryStyleNo:alternate,color:'白',customerDeliveryDate:delivery,sizes:[{size:'M',quantity:60}]}]}),randomUUID(),source.sourceId);
+  const id=order.productionOrderId,prepared=await budgets.read(merch,id);
+  expect(prepared.comparison).toMatchObject({confirmedQuoteTotal:'56.50',netUnitLimit:'50',confirmation:{customerConfirmedTotal:'56.50',netUnitPrice:'50'}});
+  expect(prepared.document!.salePrice).toBe('50');
+  await expect(budgets.save(merch,id,{expectedVersion:prepared.version,document:{...prepared.document!,salePrice:'56.50'}},randomUUID()))
+   .rejects.toMatchObject({code:'BUDGET_CONFLICT'});
+  const filled={...prepared.document!,fabricType:'针织',productCategory:'上衣',date:today,freight:'37',cm:'0',
+   outsourcingScope:'成衣加工',imageAttachmentIds:[await f.image(designer)]};
+
+  const original=filled.rows.find(r=>r.rowId===ieRow.rowId)!;
+  for(const change of [{rows:[...filled.rows,{...original,rowId:randomUUID()}]},{cm:'10'}]){
+   await expect(budgets.save(designer,id,{expectedVersion:prepared.version,document:{...filled,...change}},randomUUID()))
+    .rejects.toMatchObject({code:'BUDGET_CONFLICT'});
+  }
+  const extra={...original,rowId:randomUUID(),category:'其他',name:'独立包装费'};
+  const saved=await budgets.save(designer,id,{expectedVersion:prepared.version,document:{...filled,freight:'27',rows:[...filled.rows,extra]}},randomUUID());
+  expect(saved.totals?.cost).toBe('47');
+  const version=await forms.read(designer,source.sourceId),sales=await quotes.read(designer,resource);
+  const scope=await forms.readDocument(designer,source.sourceId,undefined,true);
+  const lines=scope.productionChange!.lines;
+  expect(lines.map(l=>l.quantity)).toEqual([40,60]);
+  const worker=f.people['pattern-room-worker']!,approver=await bindFixtureCraftApprover(f),execution=new DevelopmentExecutionService(db,true);
+  const start={expectedDocumentVersion:version.version,roundNumber:1,lines,preview:scope.productionChange!.preview,action:'发起试做' as const,
+   workerId:worker.actorId,execution:'内部' as const,step:{craftKind:'printing' as const,sequence:1},instructions:'TEST 试印黑色袖口'};
+  const fresh=async()=>{
+   const s=await forms.readDocument(designer,source.sourceId,undefined,true);
+   return {expectedDocumentVersion:s.version,roundNumber:1,lines,preview:s.productionChange!.preview};
+  };
+  const returned=async(taskId:string)=>{
+   const picture=await taskResult(db,execution,worker,source.sourceId,taskId,'工艺回样照片');
+   return execution.route(worker,source.sourceId,{taskId,attachmentIds:[picture],note:'TEST',result:'通过',craftExecution:null,
+    nextAssigneeId:null,sentDate:null,trackingNo:null},randomUUID());
+  };
+  const getCost=async()=>calculateBudget((await quotes.read(designer,resource)).document!).cost;
+  const first=await forms.changeProductionCraft(designer,source.sourceId,start,randomUUID());
+  if(!('taskId' in first))throw Error('no trial');
+  const timing=async(task:string)=>(await db.query(`SELECT t.entered_at AS ready,d.entered_at,d.due_at,d.warning_at FROM digital_production_tasks t
+   JOIN digital_production_deadline_revisions d USING(task_id) WHERE t.task_id=$1 ORDER BY d.revision_id DESC LIMIT 1`,[task])).rows[0];
+  const window=await timing(first.taskId);
+  expect(window.entered_at).toEqual(window.ready);
+  expect(+window.due_at).toBeGreaterThan(+window.ready);
+  const adopt={...await fresh(),action:'采纳' as const,taskId:first.taskId};
+  await expect(forms.changeProductionCraft(merch,source.sourceId,adopt,randomUUID())).rejects.toThrow();
+  await expect(forms.changeProductionCraft(designer,source.sourceId,adopt,randomUUID())).rejects.toThrow('实际回样');
+  expect((await quotes.read(designer,resource)).version).toBe(sales.version);
+  await returned(first.taskId);
+  const key=randomUUID();
+  await forms.changeProductionCraft(designer,source.sourceId,adopt,key);
+  await forms.changeProductionCraft(designer,source.sourceId,adopt,key);
+  const pending=await quotes.read(designer,resource);
+  expect(pending.document!.rows.find(r=>r.rowId===first.taskId)?.unitPrice).toBe('');
+  expect((await budgets.read(merch,id)).canPublish).toBe(false);
+  await approveFixtureCraftPrice(quotes,worker,approver,resource,first.taskId,'2');
+  expect(await getCost()).toBe('12');
+  const current=await budgets.read(merch,id);
+  expect(current.pendingCost).toBe('49');
+  expect(current.totals?.cost).toBe('47');
+  expect(current.comparison.confirmation?.customerConfirmedTotal).toBe('56.50');
+  const second=await forms.changeProductionCraft(designer,source.sourceId,{...start,...await fresh(),replace:'printing'},randomUUID());
+  if(!('taskId' in second))throw Error('no replacement');
+  await approveFixtureCraftPrice(quotes,worker,approver,resource,second.taskId,'3');
+  expect(await getCost()).toBe('12');
+  await returned(second.taskId);
+  expect(await getCost()).toBe('12');
+  await forms.changeProductionCraft(designer,source.sourceId,{...await fresh(),taskId:second.taskId,action:'采纳'},randomUUID());
+  expect(await getCost()).toBe('13');
+  const changed=await quotes.read(designer,resource);
+  expect(changed.document!.rows.filter(r=>r.category==='工艺')).toHaveLength(1);
+  const adopted=await quotes.confirm(designer,resource,{...sale,expectedVersion:changed.version},randomUUID());
+  expect(adopted.version).toBeGreaterThan(confirmed.version);
+  expect((await budgets.read(merch,id)).totals?.cost).toBe('50');
+  await forms.changeProductionCraft(designer,source.sourceId,{...await fresh(),stepKey:'printing',action:'取消工艺'},randomUUID());
+  expect(await getCost()).toBe('10');
+  const third=await forms.changeProductionCraft(designer,source.sourceId,{...start,...await fresh()},randomUUID());
+  if(!('taskId' in third))throw Error('no third trial');
+  await forms.changeProductionCraft(designer,source.sourceId,{...await fresh(),taskId:third.taskId,action:'停止试做'},randomUUID());
+  expect((await db.query('SELECT state FROM digital_production_tasks WHERE task_id=$1',[third.taskId])).rows[0].state).toBe('cancelled');
+  expect(await getCost()).toBe('10');
+  const fourth=await forms.changeProductionCraft(designer,source.sourceId,{...start,...await fresh()},randomUUID());
+  if(!('taskId' in fourth))throw Error('no trial');
+  await returned(fourth.taskId);
+  await expect(quotes.read(worker,resource)).rejects.toMatchObject({statusCode:404});
+  await expect(quotes.readSecondaryCraft(worker,resource,third.taskId)).rejects.toThrow();
+  await approveFixtureCraftPrice(quotes,worker,approver,resource,fourth.taskId,'5');
+  const actual=await forms.readDocument(designer,source.sourceId,undefined,true);
+  expect(actual.productionChange?.trials?.find(t=>t.taskId===fourth.taskId)?.approvedPrice).toBe('5');
+  const adoptPo={...await fresh(),action:'采纳' as const,taskId:fourth.taskId};
+  await expect(forms.changeProductionCraft(designer,source.sourceId,{...adoptPo,lineIds:[randomUUID()]},randomUUID())).rejects.toThrow('适用');
+  await forms.changeProductionCraft(designer,source.sourceId,{...adoptPo,lineIds:[lines[0]!.lineId]},randomUUID());
+  expect(await getCost()).toBe('12');
+  const applied=await budgets.read(merch,id);
+  expect(applied.pendingCost).toBe('49');
+  expect(applied.totals?.cost).toBe('50');
+  const external=await forms.changeProductionCraft(designer,source.sourceId,{...start,...await fresh(),step:{craftKind:'embroidery',sequence:1},execution:'外发'},randomUUID());
+  if(!('taskId' in external))throw Error('missing external sample');
+  await forms.changeProductionCraft(designer,source.sourceId,{...await fresh(),taskId:external.taskId,action:'停止试做'},randomUUID());
+  expect(await timing(external.taskId)).toMatchObject({due_at:null,warning_at:null});
+  await returned(external.taskId);
+  await expect(forms.changeProductionCraft(designer,source.sourceId,{...await fresh(),taskId:external.taskId,action:'采纳'},randomUUID())).rejects.toThrow();
+  expect(await getCost()).toBe('12');
+  expect(applied.comparison.confirmation?.customerConfirmedTotal).toBe('56.50');
+ },120000);
  it('S08 only applies changed usage to the selected PO and protects frozen customer confirmation, IE, extras and old budget',async()=>{
   const {f,db}=h,designer=f.people['sample-designer']!,ie=f.people.ie!,merch=f.people.merchandiser!;
   const identity=new DigitalProductionIdentityService(db,true),forms=new DigitalDevelopmentService(db,true),
