@@ -25,6 +25,7 @@ function fixture(sla: "absent" | "unenrolled" | "frozen" = "absent") {
     task_kind: kind, assignee_id: assignee, required_role: role, route_instance_id: preparationId, route_version: 2, occurrence: 1,
     state: "ready", entered_at: "2026-10-06T14:00:00Z", created_at: "2026-10-06T14:00:00Z", completed_at: null,
     entered_quality: "现场登记", completed_quality: "缺失", blocked_reason: null });
+  const supplements=new Set<string>();
   const own = task("bulk_pattern", workerId, "pattern_room_worker"), foreign = task("warehouse_preshrink", warehouseId, "warehouse_receiver");
   const eligibility={managed:false,effective:true,state:'active',closed:false};
   const rows = [own, foreign];
@@ -105,11 +106,15 @@ function fixture(sla: "absent" | "unenrolled" | "frozen" = "absent") {
     }
     else if (sql.startsWith("SELECT min((CASE WHEN customer_date_version>0 THEN customer_delivery_date END)")) found = [{ day: "2026-10-20" }];
     else if (sql.startsWith("SELECT child_id FROM digital_production_child_links")) found = [];
+    else if(sql==="SELECT 1 FROM digital_production_task_events WHERE task_id=$1 AND event_kind='纸样资料补缺'"){
+      expect(params).toEqual([own.task_id]);
+      found=supplements.has(own.task_id)?[{}]:[];
+    }
     else throw new Error(`Unexpected isolated query: ${sql}`);
     return { rows: found, rowCount: found.length };
   });
   const pool = { query,connect:async()=>({query,release:vi.fn()}) } as unknown as Pool, policy = new DigitalProductionAccessPolicy(pool), service = new DigitalProductionTaskService(pool);
-  return { orderId, sourceId, preparationId, workerId, warehouseId, designerId, primaryId, own, foreign, rows, actor, activeRoles, order, source, pool, query, policy, service,eligibility,materialItems,boardBriefs };
+  return { orderId, sourceId, preparationId, workerId, warehouseId, designerId, primaryId, own, foreign, rows, actor, activeRoles, order, source, pool, query, policy, service,eligibility,materialItems,boardBriefs,supplements };
 }
 
 describe("task metadata is authorized independently from necessary order documents", () => {
@@ -194,6 +199,8 @@ describe("task metadata is authorized independently from necessary order documen
     expect(original.label).not.toBe('复版纸样');
     f.boardBriefs.push(brief(f.sourceId,2));
     expect(await f.service.read(f.actor(),f.own.task_id)).toMatchObject({routeVersion:2,label:'复版纸样',identity:original.identity});
+    f.supplements.add(f.own.task_id);
+    expect(await f.service.read(f.actor(),f.own.task_id)).toMatchObject({routeVersion:2,label:'纸样补缺',identity:original.identity});
     f.query.mockClear();
     for(const id of [f.foreign.task_id,anotherTask.task_id]){
       await expect(f.service.read(f.actor(),id)).rejects.toMatchObject({statusCode:404});
