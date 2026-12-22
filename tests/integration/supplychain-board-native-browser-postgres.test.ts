@@ -69,11 +69,20 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const {page,context}=await h.open();try{
    await page.clock.install();await page.goto(h.base+'/ui/digital-cockpit?selected='+id);await page.locator('[data-view="order"][aria-busy="false"]').waitFor();
    const dto=await page.evaluate(async selected=>{const response=await fetch('/api/digital-production/journeys/'+selected);if(!response.ok)throw Error('Real per-order read refused');return response.json();},id) as OrderJourney;
-   // Five1h source works, sheet/pattern/cut/dispatch4h, two ordered crafts+QC4h,
-   // factory/logistics/garmentQC/packing4h. FactoryQC supervision is not another
-   // independent work duration. Fabric/preshrink and sourcing are parallel.
-   expect(dto.fixedSchedule!.durationSummary.planSpanMinutes).toBe(17*60);
-   expect(await page.getByLabel('订单总用时').innerText()).toContain('17小时');
+   // The development source now declares the same two ordered crafts as bulk.
+   // The original 17h subtotal (5 + 4 + 4 + 4) excludes those two source hours.
+   // Both POs share that chain. Dispatch/return stay included in each craft.
+   const schedule=dto.fixedSchedule!;
+   expect(schedule.scopes).toHaveLength(2);
+   for(const scope of schedule.scopes){
+    const endpoints=['cutting','embroidery','printing','sewing'].map(name=>
+     Date.parse(scope.nodes.find(n=>n.id==='source:development_'+name)!.goalDelta!.targetAt!));
+    const minutes=endpoints.slice(1).map((end,index)=>(end-endpoints[index]!)/60000);
+    expect(minutes).toEqual([60,60,60]);
+    expect(schedule.durationSummary.planSpanMinutes!-minutes[0]!-minutes[1]!).toBe(17*60);
+   }
+   expect(schedule.durationSummary.planSpanMinutes).toBe(19*60);
+   expect(await page.getByLabel('订单总用时').innerText()).toContain('19小时');
    for(const stage of dto.visualProgress!.stages.filter(stage=>stage.goalDelta)){
     const group=page.locator('.cockpit-stage').nth(dto.visualProgress!.stages.indexOf(stage));
     expect(await group.locator('[aria-label^="阶段目标差"]').count()).toBe(1);

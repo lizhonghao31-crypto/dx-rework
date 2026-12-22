@@ -1554,15 +1554,12 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
   const url=(page:number,search=prefix,state='all')=>h.base+'/api/digital-production/quotations/ie-processing?'+new URLSearchParams({page:String(page),search,state});
   try{
    const originalDirectory=await ieTab.page.request.get(h.base+'/api/digital-production/quotations');
-   expect(originalDirectory.ok(),await originalDirectory.text()).toBe(true);
-   const originalItems=(await originalDirectory.json()).items;
-   expect(originalItems.find(item=>item.resource.id===source.sourceId)).toEqual({resource,designStyleNo:`${prefix}-target`,
-    customerCode:'PD',version:assigned.version,confirmedVersion:null,status:'draft',orderRush:true});
+   expect(originalDirectory.status()).toBe(404);
    const first=await ieTab.page.request.get(url(1)),second=await ieTab.page.request.get(url(2)),empty=await ieTab.page.request.get(url(3));
    expect(first.ok(),await first.text()).toBe(true);expect(second.ok(),await second.text()).toBe(true);
    const firstPage=await first.json(),secondPage=await second.json();
    expect(firstPage).toMatchObject({page:1,pageSize:15,total:16});expect(firstPage.items).toHaveLength(15);
-   expect(secondPage).toMatchObject({page:2,total:16,items:[{resource,quoteId:assigned.quoteId,rowId:original.rowId,
+   expect(secondPage).toMatchObject({page:2,total:16,items:[{resource,quoteId:assigned.quoteId,rowId:original.rowId,styleNo:`${prefix}-target`,customerCode:'PD',
     version:assigned.version,assigneeId:null,canEditPrice:true,state:'awaiting_price',orderRush:true}]});
    expect(firstPage.items.every((item:{orderRush?:true})=>item.orderRush===undefined)).toBe(true);
    expect(new Set([...firstPage.items,...secondPage.items].map(item=>item.quoteId)).size).toBe(16);

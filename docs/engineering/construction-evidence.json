@@ -1,77 +1,104 @@
 {
   "version": 1,
   "base": "91e723babea31131f2cfd0207d13814082716831",
-  "sourceFingerprint": "4e54dc508a0b076e90267c4592dcab63980caa37da93cef5786faeade7159ebb",
+  "sourceFingerprint": "249fb7c39969aaeab41222c7c8af4e046061ddfc47a911add461fd95b1f1430b",
   "risk": "full",
   "checks": [
     {
       "id": "unit",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/finance-navigation-hierarchy.test.ts tests/unit/digital-pmc-readonly-access.test.ts tests/unit/customer-quotation.test.ts tests/unit/cockpit-document-new-sources.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx5/r5c/unit.json",
-      "testedHead": "0cc593e03ff6af2137a25627eed98e8a472672f3",
-      "sourceFingerprint": "4e54dc508a0b076e90267c4592dcab63980caa37da93cef5786faeade7159ebb",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/quotation-workbench-confirmation.test.ts tests/unit/finance-navigation-hierarchy.test.ts tests/unit/digital-pmc-readonly-access.test.ts tests/unit/customer-quotation.test.ts tests/unit/cockpit-document-new-sources.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx5/r5c/unit.json",
+      "testedHead": "8cccda71260eb846abace51779b039483a4fd605",
+      "sourceFingerprint": "6f93b13939a61ae9595a2771be9015b56bf94cb26079f3ad2860fe7f74fc0022",
       "cwd": "/tmp/dx5/r5c/src",
-      "startedAt": "2026-12-22T21:49:20.000Z",
-      "endedAt": "2026-12-22T21:49:47.814Z",
+      "startedAt": "2026-12-22T22:33:32.134Z",
+      "endedAt": "2026-12-22T22:34:03.450Z",
       "exitCode": 0,
-      "passed": 101,
+      "passed": 103,
       "failed": 0,
       "skipped": 0,
       "log": "/tmp/dx5/r5c/unit.log",
-      "logSha256": "4f37815b96c81750a151108a0c6ea5dfc8852365d2d02aae17969df064bb7b03",
+      "logSha256": "cddbb662f1e705f44f8da9aea5b1660357064a8f697e20ee5f9d732b52534836",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "974c8402e14f2e9aa151d3034e1455453a0b4cefe4e7586ac26bde01f52b7eee"
+          "sha256": "b0801c45b28cdc68ef15154ba9ee7af538f53bd8a19bf1e4352472a6ed36d48b"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。角色导航、只读权限、金额计算及历史单据入口。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。角色导航、只读权限、金额计算及历史单据入口。 同一报价已有确认 v6，选 v5 时标题必须显示已确认 v5。",
+      "inputPaths": [
+        ".env.example",
+        ".gitattributes",
+        ".github",
+        ".gitignore",
+        ".node-version",
+        ".nvmrc",
+        "AGENTS.md",
+        "README.md",
+        "apps",
+        "eslint.config.js",
+        "infra",
+        "package-lock.json",
+        "package.json",
+        "packages",
+        "scripts",
+        "tests/acceptance",
+        "tests/fixtures",
+        "tests/helpers",
+        "tests/inspection-report-fixture.ts",
+        "tests/unit",
+        "tsconfig.base.json",
+        "vitest.business-chain.config.ts",
+        "vitest.config.ts",
+        "vitest.postgres-immediate.config.ts"
+      ],
+      "inputFingerprint": "bc7b9260b675c6334e3d72aaf916468ce873f035da58448c4348d5a109c67a3b"
     },
     {
       "id": "native",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/automatic-quotation-native-browser-postgres.test.ts tests/integration/customer-quotation-postgres.test.ts tests/integration/development-technical-postgres.test.ts tests/integration/special-craft-native-postgres.test.ts -t PR03\\ rejects\\ cross-source\\|assigns\\ and\\ completes\\ multiple\\ distinct\\|R05C\\ reads\\|enforces\\ scoped\\ row\\ authorization\\ through\\ HTTP\\|opens\\ exact\\ saved\\ quotation --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx5/r5c/native.json",
-      "testedHead": "0cc593e03ff6af2137a25627eed98e8a472672f3",
-      "sourceFingerprint": "4e54dc508a0b076e90267c4592dcab63980caa37da93cef5786faeade7159ebb",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/automatic-quotation-native-browser-postgres.test.ts tests/integration/development-execution-read-native-browser-postgres.test.ts tests/integration/production-readiness-postgres.test.ts tests/integration/supplychain-board-native-browser-postgres.test.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts tests/integration/customer-quotation-postgres.test.ts tests/integration/development-technical-postgres.test.ts tests/integration/special-craft-native-postgres.test.ts -t PR03\\ rejects\\ cross-source\\|assigns\\ and\\ completes\\ multiple\\ distinct\\|R05C\\ reads\\|enforces\\ scoped\\ row\\ authorization\\ through\\ HTTP\\|opens\\ exact\\ saved\\ quotation\\|paginates\\ real\\ role-priced\\ IE\\|C5\\ completes\\ the\\ formal\\ milestone\\|formal\\ designer\\ handover\\ paging\\|X2\\ does\\ not\\ hand\\ over\\ a\\ saved\\ numbered\\ preorder\\|renders\\ the\\ real\\ per-order\\ model\\|keeps\\ built-in\\ printing\\ price\\ and\\ permissions\\ when\\ different\\ artisans\\|submits\\,\\ withdraws\\ and\\ discards\\ a\\ development\\ draft\\ with\\ an\\ automatic\\ quotation --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx5/r5c/native.json",
+      "testedHead": "8cccda71260eb846abace51779b039483a4fd605",
+      "sourceFingerprint": "249fb7c39969aaeab41222c7c8af4e046061ddfc47a911add461fd95b1f1430b",
       "cwd": "/tmp/dx5/r5c/src",
-      "startedAt": "2026-12-22T21:49:47.840Z",
-      "endedAt": "2026-12-22T21:53:20.328Z",
+      "startedAt": "2026-12-22T22:50:07.345Z",
+      "endedAt": "2026-12-22T22:59:35.900Z",
       "exitCode": 0,
-      "passed": 6,
+      "passed": 14,
       "failed": 0,
-      "skipped": 125,
+      "skipped": 330,
       "log": "/tmp/dx5/r5c/native.log",
-      "logSha256": "cf157135f33e55369b27a2f2df28fc39afa072a95367bf04e9aec7c4c67f634f",
+      "logSha256": "6b20eaca9459c669e6a508288e53826b3d5a1c025ef9c5dbddef7bb0de1c13d6",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "5746a97d2dca18b885755b143277dabc7de02630ad5d2ac3b2cc1f3d077280fa"
+          "sha256": "615ce40c7c275df89c968aee570e8385ecf3b160052b1c2fa40351bcb49d8733"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。签名浏览器与 PostgreSQL，已确认报价各版本单件成本、原始预算和制单只读，设计师原资料价格，隐藏行与未知行拒绝。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。签名浏览器与 PostgreSQL，已确认报价各版本单件成本、原始预算和制单只读，设计师原资料价格，隐藏行与未知行拒绝。 真实交接 1/15/50 单、两类 C5、未发布单拒绝报价、原 IE 工作区 16 行翻页和原排程看板。 原草稿删除后从 IE 专用写入口核对 410，工艺岗跨入 IE 写入被拒 403 且原印花价格与版本均未动。"
     },
     {
       "id": "original",
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts tests/integration/fixed-timeline-native-browser-postgres.test.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts -t fixed\\\\\\ timeline\\\\\\ choices\\\\\\ through\\\\\\ the\\\\\\ original\\\\\\ production\\\\\\ App\\\\\\ and\\\\\\ AuthService\\\\\\ saves\\\\\\ the\\\\\\ actual\\\\\\ chosen\\\\\\ craft\\\\\\ order\\\\\\ as\\\\\\ a\\\\\\ native\\\\\\ draft\\\\\\ and\\\\\\ restores\\\\\\ it\\\\\\ at1165px\\|C2\\\\\\ G2\\\\\\ numbered\\\\\\ preorder\\\\\\ native\\\\\\ entry\\\\\\ resumes\\\\\\ an\\\\\\ unnumbered\\\\\\ draft\\,\\\\\\ recovers\\\\\\ preorder\\\\\\ publication\\\\\\ and\\\\\\ formally\\\\\\ confirms\\\\\\ the\\\\\\ same\\\\\\ numbered\\\\\\ source\\|preorder\\\\\\ material\\\\\\ investment\\\\\\ on\\\\\\ the\\\\\\ original\\\\\\ signed\\\\\\ App\\\\\\ converts\\\\\\ the\\\\\\ original\\\\\\ preorder\\\\\\ in\\\\\\ the\\\\\\ wizard\\\\\\ and\\\\\\ keeps\\\\\\ its\\\\\\ handover\\,\\\\\\ procurement\\,\\\\\\ attachments\\\\\\ and\\\\\\ time\\|preorder\\\\\\ material\\\\\\ investment\\\\\\ on\\\\\\ the\\\\\\ original\\\\\\ signed\\\\\\ App\\\\\\ lets\\\\\\ the\\\\\\ actual\\\\\\ merchandiser\\\\\\ enter\\\\\\ from\\\\\\ My\\\\\\ Tasks\\,\\\\\\ save\\\\\\ real\\\\\\ procurement\\\\\\ and\\\\\\ keep\\\\\\ the\\\\\\ draft\\\\\\ unpublished\\\\\\ and\\\\\\ untimed --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx5/r5c/original.json",
-      "testedHead": "0cc593e03ff6af2137a25627eed98e8a472672f3",
-      "sourceFingerprint": "4e54dc508a0b076e90267c4592dcab63980caa37da93cef5786faeade7159ebb",
+      "testedHead": "8cccda71260eb846abace51779b039483a4fd605",
+      "sourceFingerprint": "249fb7c39969aaeab41222c7c8af4e046061ddfc47a911add461fd95b1f1430b",
       "cwd": "/tmp/dx5/r5c/src",
-      "startedAt": "2026-12-22T21:53:53.715Z",
-      "endedAt": "2026-12-22T21:58:00.331Z",
+      "startedAt": "2026-12-22T22:59:36.227Z",
+      "endedAt": "2026-12-22T23:03:34.003Z",
       "exitCode": 0,
       "passed": 4,
       "failed": 0,
       "skipped": 69,
       "log": "/tmp/dx5/r5c/original.log",
-      "logSha256": "6fe7feb623fb4b69dd67abda40136f85dd7b2a49f07c62b06718a5bab1ded436",
+      "logSha256": "0d144e661fe316520386a295e9d779d5b57d946f7f885442313740f104c28d74",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "2d616eb01214be241db220dfc0e33944d03e465c5933f58e03d1fbad4efc30a0"
+          "sha256": "a5538a27b0861a1b1df5f0097089ca5bcc7a54504662b93ea8101872d7376b4c"
         }
       ],
       "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。仓库映射的受影响原入口。"
@@ -106,7 +133,9 @@
         "tests/unit/cockpit-document-new-sources.test.ts",
         "tests/unit/customer-quotation.test.ts",
         "tests/unit/digital-pmc-readonly-access.test.ts",
-        "tests/unit/finance-navigation-hierarchy.test.ts"
+        "tests/unit/finance-navigation-hierarchy.test.ts",
+        "tests/integration/production-readiness-postgres.test.ts",
+        "tests/integration/supplychain-board-native-browser-postgres.test.ts"
       ],
       "initialization": "PostgreSQL 16 隔离 schema，真实签名会话与原 App。历史报价按已保存版本建立对照，不在应用中保留通用写入通道。",
       "expectation": "旧菜单和写入路径不可用，原岗位可继续办，设计报价、冻结记录、预算、外发审批和金额保持一致，非本人或非授权字段不可写。",
@@ -143,9 +172,11 @@
         "tests/integration/development-execution-read-native-browser-postgres.test.ts",
         "tests/integration/development-technical-postgres.test.ts",
         "tests/integration/order-time-requests-browser-postgres.test.ts",
+        "tests/integration/production-readiness-postgres.test.ts",
         "tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts",
         "tests/integration/special-craft-browser-postgres.test.ts",
         "tests/integration/special-craft-native-postgres.test.ts",
+        "tests/integration/supplychain-board-native-browser-postgres.test.ts",
         "tests/unit/cockpit-document-new-sources.test.ts",
         "tests/unit/customer-quotation.test.ts",
         "tests/unit/digital-pmc-readonly-access.test.ts",
@@ -169,9 +200,11 @@
         "tests/integration/development-execution-read-native-browser-postgres.test.ts",
         "tests/integration/development-technical-postgres.test.ts",
         "tests/integration/order-time-requests-browser-postgres.test.ts",
+        "tests/integration/production-readiness-postgres.test.ts",
         "tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts",
         "tests/integration/special-craft-browser-postgres.test.ts",
         "tests/integration/special-craft-native-postgres.test.ts",
+        "tests/integration/supplychain-board-native-browser-postgres.test.ts",
         "tests/unit/cockpit-document-new-sources.test.ts",
         "tests/unit/customer-quotation.test.ts",
         "tests/unit/digital-pmc-readonly-access.test.ts",

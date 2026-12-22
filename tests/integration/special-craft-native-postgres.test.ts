@@ -643,7 +643,10 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     const own=await quotes.read(worker,resource),foreign=await quotes.read(other,resource);
     expect(own.rows.find(row=>row.rowId===printingId)).toMatchObject({unitPrice:'5',canEditPrice:false,secondaryCraftEntry:true,assignment:{priceAssigneeId:null}});
     expect(foreign.rows.some(row=>row.rowId===printingId&&!row.canEditPrice&&row.secondaryCraftEntry)).toBe(true);
-    await expect(quotes.saveIePrice(other,resource,printingId,{expectedVersion:foreign.version,unitPrice:'99'},randomUUID())).rejects.toMatchObject({statusCode:409});
+    await expect(quotes.saveIePrice(other,resource,printingId,{expectedVersion:foreign.version,unitPrice:'99'},randomUUID())).rejects.toMatchObject({statusCode:403});
+    const afterDenied=await quotes.read(other,resource);
+    expect(afterDenied.version).toBe(foreign.version);
+    expect(afterDenied.rows.find(row=>row.rowId===printingId)?.unitPrice).toBe('5');
     const special=foreign.rows.find(row=>row.name===steps[dispatches-1]!.specialCraft!.definition.name)!;
     expect(special).toMatchObject({canEditPrice:false,secondaryCraftEntry:true});
     await approveFixtureCraftPrice(quotes,other,approver,resource,special.rowId,String(dispatches));

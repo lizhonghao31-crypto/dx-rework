@@ -4686,7 +4686,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
      rows:expect.arrayContaining([expect.objectContaining({rowId:ieRow,canEditPrice:false})])});
     expect(await ieList({quoteId,rowId:ieRow})).toMatchObject({total:0,items:[]});
     expect(await ieList()).toMatchObject({total:0,items:[]});
-    const price=await ie.context.request.post(quotePath+'/rows/'+ieRow,{headers:{'idempotency-key':randomUUID()},data:{expectedVersion:2,unitPrice:'10'}});
+    const price=await ie.context.request.post(quotePath+'/ie-price/'+ieRow,{headers:{'idempotency-key':randomUUID()},data:{expectedVersion:2,unitPrice:'10'}});
     expect(price.status(),await price.text()).toBe(410);
    }finally{await ie.close();}
    expect(await before()).toEqual(original);

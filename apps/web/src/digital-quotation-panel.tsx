@@ -236,7 +236,7 @@ export function DigitalQuotationPanel({resource,onChanged,originalSnapshot,desig
    sheet.workbenchReadiness?.canConfirm?'报价资料已齐，待客户确认。':
    sheet.automatic&&sheet.complete===false?'报价资料待补齐。':null:null;
  return <Surface><section className="quotation-editor dx-doc-budget"><DocumentToolbar title={workbench?"对客户报价表":"客户报价表"} status={busy?'提交中':uncertain?'原提交结果待确认':(dirty||confirmationDirty)?'未保存修改':sheet?workbench?`v${sheet.version} · ${sheet.status==='confirmed'?'客户已确认':'报价草稿'}`:'':'读取中'}>
-  {sheet&&<QuotationVersionLabels version={sheet.version} confirmedVersion={sheet.confirmedVersion}/>}
+  {sheet&&<QuotationVersionLabels version={sheet.version} confirmedVersion={sheet.status==='confirmed'?sheet.version:sheet.confirmedVersion}/>}
  </DocumentToolbar>{pendingUpdate&&<p role="status">生产资料已更新，当前输入已保留。请核对最新报价。</p>}{error&&<p role="alert">{error}</p>}{uncertain?<><Button disabled={busy} onClick={()=>void recover()}>使用原内容核对报价提交</Button><Button disabled={busy} onClick={()=>void reload()}>仅核对当前版本</Button></>:<Button disabled={busy||refreshing} onClick={()=>void reload()}>{basisBlocked&&sheet?.canStructure?'同步并重新读取报价':'重新读取报价'}</Button>}
  {previousInputs.length>0&&<details><summary>核对上次未保存的输入</summary><p>仅供核对，不会自动覆盖当前报价。</p><ul>{previousInputs.map((value,index)=><li key={index}>{value}</li>)}</ul></details>}
  {workbench&&<div className="quotation-designer-state" aria-label="当前报价状态">
