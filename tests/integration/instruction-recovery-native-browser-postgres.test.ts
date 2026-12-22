@@ -28,18 +28,19 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
  };
  const notices=async(page:Page)=>{
   const notice=page.locator('[aria-label="站内提醒"]');
-  // Each earlier sample can enqueue more than one notice for the same
-  // actor. Keep the original 32s maximum (16 attempts x two 1s waits),
-  // but use the live queue, not the number of clicks, to decide completion.
-  const deadline=Date.now()+32_000;
-  while(await notice.isVisible()&&Date.now()<deadline){
-   // The original notification can finish its claim and detach while the
-   // button is disabled. Recheck that live state instead of waiting 12 seconds
-   // on a button whose notification has already closed by itself.
+  // Dismissing a toast clears the DOM, then claims the next one asynchronously.
+  // Check that live queue inside the original 32s limit. A new toast must be
+  // handled, even if it arrives between the previous close and the assertion.
+  await expect.poll(async()=>{
+   if(!await notice.isVisible())return false;
+   const next=page.waitForResponse(response=>
+    new URL(response.url()).pathname.endsWith('/digital-production/notifications/claim'),
+    {timeout:1000}).catch(()=>null);
    try{await notice.getByRole('button',{name:'我知道了',exact:true}).click({timeout:1000});}
    catch{if(await notice.isVisible())await notice.waitFor({state:'hidden',timeout:1000}).catch(()=>undefined);}
-  }
-  expect(await notice.isVisible()).toBe(false);
+   await next;
+   return true;
+  },{timeout:32_000,interval:50}).toBe(false);
  };
  const serveImages=async(context:BrowserContext)=>{
    const f=h.f;

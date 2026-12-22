@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "91e723babea31131f2cfd0207d13814082716831",
-  "sourceFingerprint": "249fb7c39969aaeab41222c7c8af4e046061ddfc47a911add461fd95b1f1430b",
+  "sourceFingerprint": "9c818d9538fff278c712cc03cc47e3e1f01dff963a2ef8534d73a190deaffa57",
   "risk": "full",
   "checks": [
     {
@@ -77,7 +77,43 @@
           "sha256": "615ce40c7c275df89c968aee570e8385ecf3b160052b1c2fa40351bcb49d8733"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。签名浏览器与 PostgreSQL，已确认报价各版本单件成本、原始预算和制单只读，设计师原资料价格，隐藏行与未知行拒绝。 真实交接 1/15/50 单、两类 C5、未发布单拒绝报价、原 IE 工作区 16 行翻页和原排程看板。 原草稿删除后从 IE 专用写入口核对 410，工艺岗跨入 IE 写入被拒 403 且原印花价格与版本均未动。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。签名浏览器与 PostgreSQL，已确认报价各版本单件成本、原始预算和制单只读，设计师原资料价格，隐藏行与未知行拒绝。 真实交接 1/15/50 单、两类 C5、未发布单拒绝报价、原 IE 工作区 16 行翻页和原排程看板。 原草稿删除后从 IE 专用写入口核对 410，工艺岗跨入 IE 写入被拒 403 且原印花价格与版本均未动。",
+      "inputPaths": [
+        ".env.example",
+        ".gitattributes",
+        ".github",
+        ".gitignore",
+        ".node-version",
+        ".nvmrc",
+        "AGENTS.md",
+        "README.md",
+        "apps",
+        "eslint.config.js",
+        "infra",
+        "package-lock.json",
+        "package.json",
+        "packages",
+        "scripts",
+        "tests/acceptance",
+        "tests/fixtures",
+        "tests/helpers",
+        "tests/inspection-report-fixture.ts",
+        "tests/integration/automatic-quotation-native-browser-postgres.test.ts",
+        "tests/integration/customer-quotation-postgres.test.ts",
+        "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
+        "tests/integration/development-execution-read-native-browser-postgres.test.ts",
+        "tests/integration/development-technical-postgres.test.ts",
+        "tests/integration/helpers",
+        "tests/integration/production-readiness-postgres.test.ts",
+        "tests/integration/special-craft-native-postgres.test.ts",
+        "tests/integration/supplychain-board-native-browser-postgres.test.ts",
+        "tests/unit",
+        "tsconfig.base.json",
+        "vitest.business-chain.config.ts",
+        "vitest.config.ts",
+        "vitest.postgres-immediate.config.ts"
+      ],
+      "inputFingerprint": "bff230c6322e7d5194476d1b5fd36ff99347920ea19c2c72781b976dd4f51b73"
     },
     {
       "id": "original",
@@ -101,7 +137,62 @@
           "sha256": "a5538a27b0861a1b1df5f0097089ca5bcc7a54504662b93ea8101872d7376b4c"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。仓库映射的受影响原入口。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。仓库映射的受影响原入口。",
+      "inputPaths": [
+        ".env.example",
+        ".gitattributes",
+        ".github",
+        ".gitignore",
+        ".node-version",
+        ".nvmrc",
+        "AGENTS.md",
+        "README.md",
+        "apps",
+        "eslint.config.js",
+        "infra",
+        "package-lock.json",
+        "package.json",
+        "packages",
+        "scripts",
+        "tests/acceptance",
+        "tests/fixtures",
+        "tests/helpers",
+        "tests/inspection-report-fixture.ts",
+        "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
+        "tests/integration/fixed-timeline-native-browser-postgres.test.ts",
+        "tests/integration/helpers",
+        "tests/integration/preorder-material-investment-native-browser-postgres.test.ts",
+        "tests/unit",
+        "tsconfig.base.json",
+        "vitest.business-chain.config.ts",
+        "vitest.config.ts",
+        "vitest.postgres-immediate.config.ts"
+      ],
+      "inputFingerprint": "924f6d6af27fa20e4049daa6d950001e49bb0d16d298f7deda8614a5f67a559b"
+    },
+    {
+      "id": "recovery",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/instruction-recovery-native-browser-postgres.test.ts -t 09-G1\\ keeps\\ approved\\ customer\\ PO\\ changes\\|restores\\ raw\\ unsaved\\ instruction\\ input\\|recovers\\ a\\ committed\\ PUT\\ lost --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx5/r5c/recovery.json",
+      "testedHead": "5064ac076fbdbc31655bbfeea7c42002850c6df3",
+      "sourceFingerprint": "9c818d9538fff278c712cc03cc47e3e1f01dff963a2ef8534d73a190deaffa57",
+      "cwd": "/tmp/dx5/r5c/src",
+      "startedAt": "2026-12-22T23:47:29.832Z",
+      "endedAt": "2026-12-22T23:50:26.017Z",
+      "exitCode": 0,
+      "passed": 3,
+      "failed": 0,
+      "skipped": 14,
+      "log": "/tmp/dx5/r5c/recovery.log",
+      "logSha256": "24ef6c65830619951a5ede2d415b41c93e2059c9e9e169275f1a94d83378dabf",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "754cf58c3c3fa892132554acfdec19472bb1ceb02b47489490354f66037249ce"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。真实 Chromium 与 PostgreSQL。原制单刷新恢复、禁止自动写入、显式保存和丢回执恢复，站内提醒到达后继续使用原按钮处理。"
     }
   ],
   "rules": [
@@ -135,7 +226,8 @@
         "tests/unit/digital-pmc-readonly-access.test.ts",
         "tests/unit/finance-navigation-hierarchy.test.ts",
         "tests/integration/production-readiness-postgres.test.ts",
-        "tests/integration/supplychain-board-native-browser-postgres.test.ts"
+        "tests/integration/supplychain-board-native-browser-postgres.test.ts",
+        "tests/integration/instruction-recovery-native-browser-postgres.test.ts"
       ],
       "initialization": "PostgreSQL 16 隔离 schema，真实签名会话与原 App。历史报价按已保存版本建立对照，不在应用中保留通用写入通道。",
       "expectation": "旧菜单和写入路径不可用，原岗位可继续办，设计报价、冻结记录、预算、外发审批和金额保持一致，非本人或非授权字段不可写。",
@@ -171,6 +263,7 @@
         "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
         "tests/integration/development-execution-read-native-browser-postgres.test.ts",
         "tests/integration/development-technical-postgres.test.ts",
+        "tests/integration/instruction-recovery-native-browser-postgres.test.ts",
         "tests/integration/order-time-requests-browser-postgres.test.ts",
         "tests/integration/production-readiness-postgres.test.ts",
         "tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts",
@@ -185,7 +278,8 @@
       "checks": [
         "unit",
         "native",
-        "original"
+        "original",
+        "recovery"
       ],
       "newTests": [
         "tests/acceptance/customer-quotation-browser.mjs",
@@ -199,6 +293,7 @@
         "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
         "tests/integration/development-execution-read-native-browser-postgres.test.ts",
         "tests/integration/development-technical-postgres.test.ts",
+        "tests/integration/instruction-recovery-native-browser-postgres.test.ts",
         "tests/integration/order-time-requests-browser-postgres.test.ts",
         "tests/integration/production-readiness-postgres.test.ts",
         "tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts",
