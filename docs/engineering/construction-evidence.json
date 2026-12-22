@@ -1,238 +1,63 @@
 {
   "version": 1,
-  "base": "51d0d71b0496e15d211742d4b4951bdf1047c97a",
-  "sourceFingerprint": "68f258fbcb815e66adac5b94b7c46df8159f63cf74fdf1dcdae64abdc88f5598",
+  "base": "bf7c650799e67cb3a37f1103b2021f2385c34c1f",
+  "sourceFingerprint": "080b2d749bd24461319ca4319973d0ea3d84e4db7c65cdee28de45e2c14b584c",
   "risk": "full",
   "checks": [
     {
-      "id": "unitfinal",
+      "id": "native",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/production-craft-scope.test.ts tests/unit/factory-step-ledger.test.ts tests/unit/fixed-factory-dispatch-windows.test.ts tests/unit/factory-batch-ledger.test.ts tests/unit/special-craft-steps.test.ts tests/unit/budget-po-pricing.test.ts tests/unit/digital-budget.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx3/s09/unitfinal.json",
-      "testedHead": "40b3616e84271b7dd3fdee95f13c3090780341bd",
-      "sourceFingerprint": "68f258fbcb815e66adac5b94b7c46df8159f63cf74fdf1dcdae64abdc88f5598",
-      "cwd": "/tmp/dx3/s09/src",
-      "startedAt": "2026-12-22T04:07:51.909Z",
-      "endedAt": "2026-12-22T04:07:58.675Z",
-      "exitCode": 0,
-      "passed": 33,
-      "failed": 0,
-      "skipped": 0,
-      "log": "/tmp/dx3/s09/unitfinal.log",
-      "logSha256": "aea12146b2472948e0831649ebf87e71c9f9a93276c78b371ba4bff9dd580b5b",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "573602c1526a40a9ff5fc9689022823994b5fe83282779f9e26a17cfbdf9dbdb"
-        }
-      ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。按原发出批核可撤件数、未检回仓不能发厂，金额按实际生产范围，冻结费用与工序先后保留。"
-    },
-    {
-      "id": "nativefinal",
-      "kind": "tests",
-      "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/automatic-quotation-native-browser-postgres.test.ts tests/integration/development-execution-read-native-browser-postgres.test.ts tests/integration/special-craft-browser-postgres.test.ts -t S09\\ \\|keeps\\ the\\ original\\ sample\\ handover\\ receipt --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx3/s09/nativefinal.json",
-      "testedHead": "40b3616e84271b7dd3fdee95f13c3090780341bd",
-      "sourceFingerprint": "68f258fbcb815e66adac5b94b7c46df8159f63cf74fdf1dcdae64abdc88f5598",
-      "cwd": "/tmp/dx3/s09/src",
-      "startedAt": "2026-12-22T04:07:58.682Z",
-      "endedAt": "2026-12-22T04:09:33.556Z",
-      "exitCode": 0,
-      "passed": 5,
-      "failed": 0,
-      "skipped": 95,
-      "log": "/tmp/dx3/s09/nativefinal.log",
-      "logSha256": "a63d77c4d5794f6d88e0ee382bd5915cedfd52092a0296ea1f0c70ecc089cde6",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "a08f7623e5ba5a4192ad0ea27080ce3aa1aa459eab2572a053476e0f3d12c08c"
-        }
-      ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。设计师与师傅及原文员真实浏览器、独立原稿与客户错误对照，PG 同 IE 核新旧确认、制单成本和并行任务。 另在真实交样时延迟本单原记录响应，交样完成后重新读取，A4 目录、客户评语和接收人记录可用。 延迟交样后续查询，直接核对事务回执和实际接收人。"
-    },
-    {
-      "id": "original",
-      "kind": "tests",
-      "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts tests/integration/fixed-timeline-native-browser-postgres.test.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts -t fixed\\\\\\ timeline\\\\\\ choices\\\\\\ through\\\\\\ the\\\\\\ original\\\\\\ production\\\\\\ App\\\\\\ and\\\\\\ AuthService\\\\\\ saves\\\\\\ the\\\\\\ actual\\\\\\ chosen\\\\\\ craft\\\\\\ order\\\\\\ as\\\\\\ a\\\\\\ native\\\\\\ draft\\\\\\ and\\\\\\ restores\\\\\\ it\\\\\\ at1165px\\|C2\\\\\\ G2\\\\\\ numbered\\\\\\ preorder\\\\\\ native\\\\\\ entry\\\\\\ resumes\\\\\\ an\\\\\\ unnumbered\\\\\\ draft\\,\\\\\\ recovers\\\\\\ preorder\\\\\\ publication\\\\\\ and\\\\\\ formally\\\\\\ confirms\\\\\\ the\\\\\\ same\\\\\\ numbered\\\\\\ source\\|preorder\\\\\\ material\\\\\\ investment\\\\\\ on\\\\\\ the\\\\\\ original\\\\\\ signed\\\\\\ App\\\\\\ converts\\\\\\ the\\\\\\ original\\\\\\ preorder\\\\\\ in\\\\\\ the\\\\\\ wizard\\\\\\ and\\\\\\ keeps\\\\\\ its\\\\\\ handover\\,\\\\\\ procurement\\,\\\\\\ attachments\\\\\\ and\\\\\\ time\\|preorder\\\\\\ material\\\\\\ investment\\\\\\ on\\\\\\ the\\\\\\ original\\\\\\ signed\\\\\\ App\\\\\\ lets\\\\\\ the\\\\\\ actual\\\\\\ merchandiser\\\\\\ enter\\\\\\ from\\\\\\ My\\\\\\ Tasks\\,\\\\\\ save\\\\\\ real\\\\\\ procurement\\\\\\ and\\\\\\ keep\\\\\\ the\\\\\\ draft\\\\\\ unpublished\\\\\\ and\\\\\\ untimed --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx3/s09/original.json",
-      "testedHead": "40b3616e84271b7dd3fdee95f13c3090780341bd",
-      "sourceFingerprint": "68f258fbcb815e66adac5b94b7c46df8159f63cf74fdf1dcdae64abdc88f5598",
-      "cwd": "/tmp/dx3/s09/src",
-      "startedAt": "2026-12-22T04:11:13.309Z",
-      "endedAt": "2026-12-22T04:13:20.532Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-execution-read-native-browser-postgres.test.ts -t R01\\ ships\\|records\\ the\\ real\\ sample\\ dispatch\\|keeps\\ the\\ original\\ independent\\ first-round\\ shipping\\|renders\\ the\\ real\\ shipping\\ date --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx4/r1/native.json",
+      "testedHead": "bf7c650799e67cb3a37f1103b2021f2385c34c1f",
+      "sourceFingerprint": "080b2d749bd24461319ca4319973d0ea3d84e4db7c65cdee28de45e2c14b584c",
+      "cwd": "/tmp/dx4/r1/src",
+      "startedAt": "2026-12-22T08:33:33.805Z",
+      "endedAt": "2026-12-22T08:34:40.259Z",
       "exitCode": 0,
       "passed": 4,
       "failed": 0,
-      "skipped": 69,
-      "log": "/tmp/dx3/s09/original.log",
-      "logSha256": "da2efb1667a72eb2b85962482d01375e28b554c5c43fb6b7edfb64e1293ad1a2",
+      "skipped": 54,
+      "log": "/tmp/dx4/r1/native.log",
+      "logSha256": "15e29a249c01cbf0584551c5de3633439c95a5ed233a6a88ef5b13b1ddbb6133",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "23fba0e8a9276fe3a617a59f248f1d70b9ede4ab75d40cf6e8300acaa16b12ac"
+          "sha256": "482c9e9bfc79f8bd380e77a631854b0375c863a2189c6d4695b3c8d47463b9b5"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。仓库受影响入口清单，原工作台与报价原链回归。"
-    },
-    {
-      "id": "logistics",
-      "kind": "tests",
-      "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/special-craft-native-postgres.test.ts -t S09\\ \\|keeps\\ separate\\ bulk\\ clocks --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx3/s09/logistics.json",
-      "testedHead": "40b3616e84271b7dd3fdee95f13c3090780341bd",
-      "sourceFingerprint": "68f258fbcb815e66adac5b94b7c46df8159f63cf74fdf1dcdae64abdc88f5598",
-      "cwd": "/tmp/dx3/s09/src",
-      "startedAt": "2026-12-22T04:09:33.562Z",
-      "endedAt": "2026-12-22T04:10:31.627Z",
-      "exitCode": 0,
-      "passed": 5,
-      "failed": 0,
-      "skipped": 6,
-      "log": "/tmp/dx3/s09/logistics.log",
-      "logSha256": "3d32b568e19338d0dc1b27db18a476c859ee91afa446b15822dcf49ff1ce6b23",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "4ee7bacf9b7068cd5d2f75003849f4079673d1ace8846a9842ab5a89404af993"
-        }
-      ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。PG16 真实产前和仓库。三 PO 逐步发厂，真实前置和质检。另以原下游合成单预置试做任务及请求，由原岗位回样、采纳。实裁后拦未承接的换工艺，保留报价与质检。开裁前经原制单采用、技术复核后冻结新路线，特殊工艺同总称仍核具体步骤。"
-    },
-    {
-      "id": "uifix1",
-      "kind": "tests",
-      "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/factory-supervision-instances-browser-postgres.test.ts -t S09\\ actual --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx3/s09/uifix1.json",
-      "testedHead": "40b3616e84271b7dd3fdee95f13c3090780341bd",
-      "sourceFingerprint": "68f258fbcb815e66adac5b94b7c46df8159f63cf74fdf1dcdae64abdc88f5598",
-      "cwd": "/tmp/dx3/s09/src",
-      "startedAt": "2026-12-22T04:10:31.636Z",
-      "endedAt": "2026-12-22T04:11:13.157Z",
-      "exitCode": 0,
-      "passed": 2,
-      "failed": 0,
-      "skipped": 15,
-      "log": "/tmp/dx3/s09/uifix1.log",
-      "logSha256": "59cc3b3e54fd4ec94082d669ee16d97a14c27a4627e0778ec4c471c0d4f15133",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "af78465999e7e31dfad17cb40b2b1acba7433632d95013d7b402cd823d4f6033"
-        }
-      ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。两个原入口在真实浏览器操作，设计师取消蓝色 PO 不动黑色，物流可发蓝色绣花并保留黑色印花前置。"
-    },
-    {
-      "id": "tracking",
-      "kind": "tests",
-      "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/designer-board-draft-readback.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx3/s09/tracking.json",
-      "testedHead": "40b3616e84271b7dd3fdee95f13c3090780341bd",
-      "sourceFingerprint": "68f258fbcb815e66adac5b94b7c46df8159f63cf74fdf1dcdae64abdc88f5598",
-      "cwd": "/tmp/dx3/s09/src",
-      "startedAt": "2026-12-22T04:07:39.886Z",
-      "endedAt": "2026-12-22T04:07:41.275Z",
-      "exitCode": 0,
-      "passed": 16,
-      "failed": 0,
-      "skipped": 0,
-      "log": "/tmp/dx3/s09/tracking.log",
-      "logSha256": "fce155b0ae6c557ac006b5377072c93b39050dd2fce220a7cb8d381e289d670d",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "b02ea4503b569daea935645f6a697cf20ea81df5277055ed18d043fde29fd3d5"
-        }
-      ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。同单同轮交样只重读受影响的原目录，不重复写。跨单、跨轮、会话失效、导航和原始权限拒绝不重试。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原生浏览器、真实 PG，连续两次补做和正常、旧单寄样对照。"
     }
   ],
   "rules": [
     {
-      "rule": "独立布片从实际派发开始，不借板房任务。原设计师采纳、师傅报价、原岗审批各司其职；报价与预算同源，已发生的费用与回收继续保留。",
-      "source": "钟浩批准的 V2 第三批 S09，V35–38、M11–M14、M21、M23。 同批 S13 V42 交样和 A4 原入口，Full 50958057350 的失败对照。",
+      "rule": "原寄样办理、设计师列表和详情共用同一判断。原轮补做只认最后一笔通过的尾查所关联的设计确认，退回或未确认不得寄出。",
+      "source": "Eric 批准第三批现场补正四项，R01 补做后的寄样识别本轮最后一次复查对应的设计确认。026 同轮补做后，设计师确认已经完成。修前用真实浏览器在两次退回后提交原寄样，得到 409 DEVELOPMENT_ROUTE_CONFLICT 本轮最终设计确认尚未完成。原写入用静态路线里的普通确认筛选，漏掉了补做确认。",
       "reads": [
-        "apps/api/src/production-platform/quotation-assembly.ts",
-        "apps/api/src/production-platform/secondary-craft-quotation.ts",
-        "apps/api/src/production-platform/development-service.ts",
-        "apps/api/src/production-platform/production-trial-service.ts",
-        "apps/api/src/production-platform/factory-flow-service.ts",
-        "apps/api/src/production-platform/fixed-factory-dispatch.ts",
-        "apps/web/src/designer-board-draft-readback.ts",
-        "apps/web/src/designer-order-workbench.tsx",
-        "apps/web/src/development-sample-handover.tsx"
+        "apps/api/src/production-platform/development-workbench-shipping.ts",
+        "apps/api/src/production-platform/development-route-service.ts",
+        "apps/api/src/production-platform/development-technical-service.ts",
+        "apps/api/src/production-platform/development-board-sample-gate.ts",
+        "apps/api/src/production-platform/development-legacy-shipping.ts"
       ],
       "oldTests": [
-        "tests/integration/automatic-quotation-native-browser-postgres.test.ts",
-        "tests/integration/development-execution-read-native-browser-postgres.test.ts",
-        "tests/integration/special-craft-browser-postgres.test.ts",
-        "tests/integration/special-craft-native-postgres.test.ts"
+        "tests/integration/development-execution-read-native-browser-postgres.test.ts"
       ],
-      "initialization": "隔离 PostgreSQL 16、Chromium，真实登录和原服务，合成布片和本地附件替身，不接共享站与真实外发。",
-      "expectation": "实办一条试样及文员接收，不迟滞原纸样。100件原预算4700，黑40件加5元只加200，原确认与独立费不覆盖。取消只动未做，已发实物保留。 同单交样在读目录时完成，不得让旧请求覆盖或阻断 A4 目录，不重发写入和越权请求。",
-      "dateAndPermission": "沿原业务时钟和在岗授权，保护历史轮次、岗位审批和报价凭据。原版布片可见品名，不能换客户，未增角色或迁移。",
+      "initialization": "本地隔离 PostgreSQL 16.14、已登记的结构和合成订单，原应用 Chromium 与签名岗位。不接入测试站或生产。",
+      "expectation": "两次补做后由本单设计师办理原寄样，只登记一次，原工资分段数不变。未确认拒绝。对照正常单、原独立寄样、暂停及寄出日期。",
+      "dateAndPermission": "按原岗位、订单和本轮授权，已办凭据、工资和原计时保留。只共用寄样的确认条件，不增加新版打板的派生要求。",
       "writes": [
-        "apps/api/src/production-platform/bulk-preparation-service.ts",
-        "apps/api/src/production-platform/development-execution-read.ts",
-        "apps/api/src/production-platform/development-execution-routes.ts",
-        "apps/api/src/production-platform/development-execution-service.ts",
-        "apps/api/src/production-platform/development-routes.ts",
-        "apps/api/src/production-platform/development-service.ts",
-        "apps/api/src/production-platform/development-task-timing.ts",
-        "apps/api/src/production-platform/factory-flow-service.ts",
-        "apps/api/src/production-platform/factory-step-ledger.ts",
-        "apps/api/src/production-platform/fixed-factory-dispatch.ts",
-        "apps/api/src/production-platform/fixed-factory-timing.ts",
-        "apps/api/src/production-platform/instruction-execution-scope.ts",
-        "apps/api/src/production-platform/production-change-impact.ts",
-        "apps/api/src/production-platform/production-craft-scope.ts",
-        "apps/api/src/production-platform/production-instruction-service.ts",
-        "apps/api/src/production-platform/production-trial-service.ts",
-        "apps/api/src/production-platform/production-trials.ts",
-        "apps/api/src/production-platform/quotation-assembly.ts",
-        "apps/api/src/production-platform/quotation-service.ts",
-        "apps/api/src/production-platform/secondary-craft-quotation.ts",
-        "apps/api/src/production-platform/task-service.ts",
-        "apps/web/src/designer-board-draft-readback.ts",
-        "apps/web/src/designer-order-workbench.tsx",
-        "apps/web/src/development-document-fields.tsx",
-        "apps/web/src/development-print-sheet-workspace.tsx",
-        "apps/web/src/development-production-panel.tsx",
-        "apps/web/src/development-sample-handover.tsx",
-        "apps/web/src/digital-development-create-form.tsx",
-        "apps/web/src/digital-development-execution-panel.tsx",
-        "apps/web/src/factory-batch-panel.tsx",
-        "apps/web/src/production-trials.tsx",
-        "packages/contracts/src/digital-development.ts",
-        "packages/contracts/src/factory-flow.ts",
-        "tests/helpers/business-anchor-fixture.ts",
-        "tests/integration/automatic-quotation-native-browser-postgres.test.ts",
-        "tests/integration/development-execution-read-native-browser-postgres.test.ts",
-        "tests/integration/factory-supervision-instances-browser-postgres.test.ts",
-        "tests/integration/special-craft-browser-postgres.test.ts",
-        "tests/integration/special-craft-native-postgres.test.ts",
-        "tests/unit/designer-board-draft-readback.test.ts",
-        "tests/unit/production-craft-scope.test.ts"
+        "apps/api/src/production-platform/development-route-service.ts",
+        "apps/api/src/production-platform/development-workbench-shipping.ts",
+        "tests/helpers/development-sla-native-fixture.ts",
+        "tests/integration/development-execution-read-native-browser-postgres.test.ts"
       ],
       "checks": [
-        "unitfinal",
-        "nativefinal",
-        "original",
-        "logistics",
-        "uifix1",
-        "tracking"
+        "native"
       ],
       "newTests": [
-        "tests/helpers/business-anchor-fixture.ts",
-        "tests/integration/automatic-quotation-native-browser-postgres.test.ts",
-        "tests/integration/development-execution-read-native-browser-postgres.test.ts",
-        "tests/integration/factory-supervision-instances-browser-postgres.test.ts",
-        "tests/integration/special-craft-browser-postgres.test.ts",
-        "tests/integration/special-craft-native-postgres.test.ts",
-        "tests/unit/designer-board-draft-readback.test.ts",
-        "tests/unit/production-craft-scope.test.ts"
+        "tests/helpers/development-sla-native-fixture.ts",
+        "tests/integration/development-execution-read-native-browser-postgres.test.ts"
       ]
     }
   ]

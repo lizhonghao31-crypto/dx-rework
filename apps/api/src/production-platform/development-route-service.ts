@@ -31,6 +31,7 @@ import {fixedDevelopmentCutter} from './development-fixed-cutting.js';
 import {savedDevelopmentRoute} from "./development-sla-enrollment.js";
 import {developmentNativeRoute} from './development-native-route.js';
 import {fixedTaskPosition} from './fixed-craft-steps.js';
+import {shippingConfirmationSql} from './development-workbench-shipping.js';
 import {legacyIndependentShippingSql} from './development-legacy-shipping.js';
 import {developmentDocumentRow} from './development-round-repository.js';
 const fail=(message:string):never=>{throw new ApplicationError('DEVELOPMENT_ROUTE_CONFLICT',message,409);};
@@ -254,11 +255,9 @@ export class DevelopmentRouteService {
      const sheet=await new DigitalDevelopmentService(this.database,true).read(actor,sourceId,db,task.route_version);
      const route:readonly string[]=independent.rowCount?[]:task.route_version===1&&sheet.document?await savedDevelopmentRoute(db,sourceId,sheet.document):
       (await db.query('SELECT route_nodes FROM digital_development_rounds WHERE source_id=$1 AND round_number=$2',[sourceId,task.route_version])).rows[0]?.route_nodes??[];
-     const predecessors=route.filter(kind=>kind==='development_confirmation'||kind==='development_patch_confirmation');
-     if(predecessors.length){
-       const proof=(await db.query(`SELECT 1 FROM digital_production_tasks t JOIN digital_production_task_access a USING(task_id)
-        WHERE a.source_id=$1 AND t.route_version=$2 AND a.task_kind=ANY($3::text[]) AND t.state='completed' LIMIT 1`,
-       [sourceId,task.route_version,predecessors])).rowCount;
+     if(route.some(kind=>kind==='development_confirmation'||kind==='development_patch_confirmation')){
+       const proof=(await db.query(`SELECT ${shippingConfirmationSql} AS confirmed
+        FROM (SELECT $1::uuid AS "sourceId",$2::int AS round) x`,[sourceId,task.route_version])).rows[0].confirmed;
        if(!proof)fail('本轮最终设计确认尚未完成，不能登记寄出');
      }
    }

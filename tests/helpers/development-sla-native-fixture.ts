@@ -41,7 +41,7 @@ export function acceptNativeCraftSample(execution:DevelopmentExecutionService,de
 
 /** Current enrollment, real migrated schema and original native execution/wage integration. */
 export async function exerciseDevelopmentSlaNative(db: Pool, todos: TodoProjectionService, root: TrustedActorContext, workerId: string, clock?:BusinessClock,
-  variants:readonly (readonly [DevelopmentDocument['craft'],DevelopmentDocument['washing']])[]=[["无", "免洗"], ["印花", "内洗"], ["绣花", "外洗"], ["印绣花", "内洗"]],options?:{fixedCraftSteps?:CraftStepChoice[];automaticQuotation?:boolean;quotationAuthor?:TrustedActorContext;currentWorkbenchSheet?:boolean;publishedConsumption?:string;routeActualTime?(kind:string):DevelopmentOccurrence|undefined;onRouteComplete?(sourceId:string,kind:string,taskId:string):Promise<void>;submitRoute?(step:ObserveRoute):Promise<unknown>}) {
+  variants:readonly (readonly [DevelopmentDocument['craft'],DevelopmentDocument['washing']])[]=[["无", "免洗"], ["印花", "内洗"], ["绣花", "外洗"], ["印绣花", "内洗"]],options?:{stopBeforeTail?:boolean;fixedCraftSteps?:CraftStepChoice[];automaticQuotation?:boolean;quotationAuthor?:TrustedActorContext;currentWorkbenchSheet?:boolean;publishedConsumption?:string;routeActualTime?(kind:string):DevelopmentOccurrence|undefined;onRouteComplete?(sourceId:string,kind:string,taskId:string):Promise<void>;submitRoute?(step:ObserveRoute):Promise<unknown>}) {
   const created:Array<{sourceId:string;orderId:string}>=[];
   const native = new PatternRoomOrderService(db, todos, { ordersEnabled: true });
   const forms = new DigitalDevelopmentService(db, true, native), execution = new DevelopmentExecutionService(db, true, native);
@@ -132,6 +132,7 @@ export async function exerciseDevelopmentSlaNative(db: Pool, todos: TodoProjecti
       await route("development_washing");
     } else expect(await task("development_pre_wash_check")).toBeUndefined();
     expect(await task("development_tail_check")).toMatchObject({ state: "ready", slaHours: 0.5 });
+    if(options?.stopBeforeTail)continue;
     await route("development_tail_check");
     // Development quality completion does not bypass original designer/native financial confirmation.
     expect((await native.get(root, linked.orderId)).status).toBe("pending_confirmation");
