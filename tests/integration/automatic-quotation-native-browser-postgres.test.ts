@@ -1869,6 +1869,37 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
    expect(await tab.page.getByRole('row').filter({hasText:styleName}).getByText('TEST 父单建单品名',{exact:true}).count()).toBe(0);
   }finally{await tab.close();}
  });
+ const expectFrozenCost=async(page:Page,amount:string)=>{
+   const detail=page.getByRole('region',{name:'成本明细',exact:true});
+   await detail.waitFor();
+   expect(await detail.locator('td[data-name="单件成本"] b').allTextContents()).toEqual([amount]);
+   expect(await detail.locator('strong').textContent()).toBe('¥ '+amount);
+   expect(await detail.textContent()).toContain('1 / 1 项齐全');
+  };
+ it('R05C reads the frozen costs of pre-workbench confirmations with no designer progress',async()=>{
+  const designer=h.f.people['sample-designer']!,worker=h.f.people['pattern-room-worker']!,quotes=new DigitalQuotationService(h.db,true);
+  const resource={kind:'source' as const,id:randomUUID()},rowId=randomUUID();
+  // Historical policy is set on creation. No edits to immutable order rules.
+  await h.db.query(`INSERT INTO digital_production_sources(source_id,created_by,development_type,design_style_no,customer_code,workbench_commercial_policy)
+    VALUES($1,$2,'头版',$3,'PD',NULL)`,[resource.id,designer.actorId,'TEST-ORIGINAL-'+randomUUID()]);
+  const quoteVersions:number[]=[];
+  for(let index=0;index<2;index++){
+   const old=await quotes.read(designer,resource),document:BudgetDocument={fabricType:'针织',productCategory:index?'TEST-QUOTE-NEW':'TEST-QUOTE-OLD',monthSeries:'',date:beijingCalendarDate(new Date()),currency:'人民币',freight:'0',cm:'0',salePrice:'',outsourcingScope:'车缝',outsourcingUnitPrice:'5',rows:[{rowId,section:'主料',category:'面料',name:index?'TEST-NEW-MATERIAL':'TEST-OLD-MATERIAL',specification:'40支',unit:'米',supplier:'TEST',consumption:'',unitPrice:index?'12':'10'}],imageAttachmentIds:[]};
+   const saved=await quotationHistory(h.db).seed(designer,resource,{expectedVersion:old.version,document,assignments:[{rowId,technicalAssigneeId:worker.actorId,priceAssigneeId:designer.actorId,priceRole:'sample_designer'}]});
+   const filled=await quotationHistory(h.db).prior(worker,resource,rowId,{expectedVersion:saved.version,consumption:'1'});
+   const confirmed=await quotes.confirm(designer,resource,{expectedVersion:filled.version,customerCode:'PD',customerConfirmedTotal:index?'40':'30',amountScope:'per_piece',quantity:null,quantityUnit:'件',currency:'人民币',taxBasis:'excludes_tax',sourceKind:'explicit_customer_confirmation',sourceField:'customerConfirmedTotal',templateVersion:'online-quotation-v1',evidenceNote:index?'TEST CONFIRM NEW':'TEST CONFIRM OLD',confirmedAt:new Date(Date.now()-1000).toISOString()},randomUUID());quoteVersions.push(confirmed.version);
+  }
+  const quoteId=(await quotes.read(designer,resource)).quoteId!;
+  const tab=await h.open(designer.actorId,1165,{},'/');
+  try{
+   for(const [v,cost] of [[quoteVersions[0]!, '10.00'],[quoteVersions[1]!, '12.00']] as const){
+    expect((await quotes.originalVersion(designer,resource,quoteId,v)).designerStatus).toBeUndefined();
+    await tab.page.goto(h.base+'/ui/digital-production?'+new URLSearchParams({quotationSource:resource.id,quoteId,quoteVersion:String(v)}));
+    await expectFrozenCost(tab.page,cost);
+   }
+   expect(h.requests.filter(row=>row.session===tab.session&&!['GET','HEAD','OPTIONS'].includes(row.method)&&row.path.includes('/quotation'))).toEqual([]);
+  }finally{await tab.close();}
+ },testExecutionConfig.correctnessTimeoutMs);
  it('opens exact saved quotation, budget and instruction originals through the real authorized App without writes or latest substitution',async()=>{
   const f=h.f,designer=f.people['sample-designer']!,merch=f.people.merchandiser!,worker=f.people['pattern-room-worker']!,identity=new DigitalProductionIdentityService(h.db,true),quotes=new DigitalQuotationService(h.db,true),budgets=new DigitalBudgetService(h.db,true),instructions=new ProductionInstructionService(h.db,true);
   const order=await identity.createOrder(designer,DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',designStyleNo:'TEST-ORIGINAL-COMMERCIAL-'+randomUUID(),orderDate:beijingCalendarDate(new Date()),primaryMerchandiserId:merch.actorId,lines:[{formalPoNo:'TEST-ORIGINAL-PO',color:'黑',customerDeliveryDate:minimumInitialCustomerDate(),sizes:[{size:'M',quantity:5}]}]}),randomUUID());
@@ -1923,8 +1954,14 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
   try{
    for(const [kind,versions,imageIds,field,expected] of [['budget',budgetVersions,qImages,'#budget-productCategory','TEST-BUDGET-OLD'],['instruction',instructionVersions,iImages,'#instruction-styleName','TEST-INSTRUCTION-OLD'],['quotation',quoteVersions,qImages,'#quote-confirmed-basis','TEST CONFIRM OLD']] as const){
     await tab.page.goto(h.base+path(kind,versions[0]!));const reader=tab.page.getByRole('region',{name:'完整原单只读查看',exact:true});await reader.waitFor();await expect.poll(()=>tab.page.locator(field).textContent()).toContain(expected);
-    if(kind!=='quotation'){const image=reader.locator(`img[src*="/original-versions/${versions[0]}/attachments/${imageIds[0]}"]`).first();await expect.poll(()=>image.evaluate(element=>(element as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);expect(await reader.locator(`img[src*="${imageIds[1]}"]`).count()).toBe(0);}
+    if(kind!=='quotation'){const image=reader.locator(`img[src*="/original-versions/${versions[0]}/attachments/${imageIds[0]}"]`).first();
+     // Wait for the original authorized image response before leaving the version.
+     // A failed decode must fail the test, as must a zero-width or substituted image.
+     await image.evaluate(element=>(element as HTMLImageElement).decode());
+     expect(await image.evaluate(element=>(element as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+     expect(await reader.locator(`img[src*="${imageIds[1]}"]`).count()).toBe(0);}
     else{await expect.poll(()=>tab.page.locator('#quote-confirmed-basis').textContent()).toContain('30');expect(await tab.page.getByText('TEST-OLD-MATERIAL',{exact:true}).count()).toBeGreaterThan(0);}
+    if(kind==='quotation')await expectFrozenCost(tab.page,'10.00');
     expect(await reader.locator('input[type=file]').count()).toBe(0);
     for(const name of ['保存预算','最终发布','保存草稿','发布制单','确认报价'])expect(await reader.getByRole('button',{name,exact:true}).count()).toBe(0);
     const entityId=kind==='instruction'?instructionId:id,suffix=kind==='quotation'?`?quoteId=${quoteId}`:'',api=`${h.base}/api/digital-production/orders/${entityId}/${kind}/original-versions/${versions[0]}`;
@@ -1933,6 +1970,7 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
     if(kind==='quotation')await chooser.getByLabel('搜索原单与版本',{exact:true}).fill('已确认版本 '+versions[1]);
     const label={budget:'成本预算表',instruction:'大货制单',quotation:'客户报价'}[kind]+` · ${kind==='quotation'?'已确认':'已发布'}版本 ${versions[1]}`;
     await chooser.getByRole('button',{name:label,exact:true}).click();await chooser.waitFor({state:'hidden'});await expect.poll(()=>tab.page.locator(field).textContent()).toContain(expected.replace('OLD','NEW'));
+    if(kind==='quotation')await expectFrozenCost(tab.page,'12.00');
     await tab.page.goBack();await expect.poll(()=>tab.page.locator(field).textContent()).toContain(expected);
    }
    const writes=h.requests.filter(row=>row.session===tab.session&&!['GET','HEAD','OPTIONS'].includes(row.method)&&new RegExp(`/digital-production/orders/(${id}|${instructionId})/(budget|instruction|quotation)`).test(row.path));expect(writes).toEqual([]);
