@@ -1,4 +1,5 @@
-import {useCallback,useEffect,useLayoutEffect,useRef,useState} from 'react';
+import {DesignerBoardDraftReadbackContext} from './designer-board-draft-readback.js';
+import {useCallback,useContext,useEffect,useLayoutEffect,useRef,useState} from 'react';
 import type {DevelopmentPrintBasis,DevelopmentPrintImage,DevelopmentPrintLayers,DevelopmentPrintSheet,DevelopmentPrintSheetRow} from '@dx-rework/contracts/development-print-sheets';
 import {Button} from '@dx-rework/ui';
 import {createWebUrls} from '../url-contract.js';
@@ -36,16 +37,18 @@ const position=(event:PointerEvent,el:HTMLElement):Point=>{
 
 export function DevelopmentPrintSheetDirectory({sourceId,taskId,currentBasis}:ArchiveBase&{currentBasis?:{round:number;version:number;current:boolean}}){
  const path=directoryPath({sourceId,...(taskId?{taskId}:{})});
+ const workbench=useContext(DesignerBoardDraftReadbackContext);
  const [items,setItems]=useState<DevelopmentPrintSheetRow[]|null>(null),[error,setError]=useState(''),[next,setNext]=useState<number|null>(1);
  const [active,setActive]=useState<DevelopmentPrintSheet|null>(null),[opening,setOpening]=useState(false);
  const load=useCallback(async(page:number,signal?:AbortSignal)=>{
   try{
    setError('');
-   const result=await digitalRequest<{items:DevelopmentPrintSheetRow[];nextPage:number|null}>(path+`?page=${page}`,'GET',undefined,undefined,signal?{signal}:undefined);
+   const read=()=>digitalRequest<{items:DevelopmentPrintSheetRow[];nextPage:number|null}>(path+`?page=${page}`,'GET',undefined,undefined,signal?{signal}:undefined);
+   const result=workbench&&!taskId&&signal?await workbench.read(read,signal):await read();
    if(signal?.aborted)return;
    setItems(prior=>page===1?result.items:[...prior??[],...result.items]);setNext(result.nextPage);
   }catch(reason){if(!signal?.aborted)setError(reason instanceof Error?reason.message:'保存稿目录未读取成功。');}
- },[path]);
+ },[path,workbench,taskId]);
  useEffect(()=>{const controller=new AbortController();void load(1,controller.signal);return()=>controller.abort();},[load]);
  const open=async(sheetId:string)=>{
   setOpening(true);setError('');

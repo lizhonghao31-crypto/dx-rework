@@ -3200,6 +3200,8 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    return {plans,tasks,events};
   };
   const context=await browser.newContext({viewport:{width:1165,height:747}});
+  let releaseJourney!:()=>void;
+  const holdJourney=new Promise<void>(resolve=>{releaseJourney=resolve;});
   try{
    const latest=await new DigitalDevelopmentService(f.db,true).read(designer,id);
    const body={round:latest.roundNumber!,documentVersion:latest.version,recipientId:first.actorId};
@@ -3217,11 +3219,22 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    const otherRole=await send('POST',sample,randomUUID(),body,root);expect([403,404]).toContain(otherRole.statusCode);
    await context.addCookies([{name:'dx_rework_session',value:token,url:base}]);
    const page=await context.newPage();
+   // Resolve a real in-flight directory read after the handover commits.
+   const journey=(url:URL)=>url.pathname.endsWith('/journeys/'+id);
+   const oldRead=page.waitForRequest(request=>journey(new URL(request.url())));
+   await page.route(journey,async route=>{
+    const response=await route.fetch();
+    await holdJourney;
+    await route.fulfill({response});
+   },{times:1});
    await page.goto(`${base}/ui/digital-production?workspace=designer&section=workspace&development=${id}&area=handover`);
    const panel=page.getByRole('region',{name:'样衣交接',exact:true});
    const result=page.waitForResponse(response=>response.request().method()==='POST'&&new URL(response.url()).pathname.endsWith(sample));
+   const previous=await oldRead;
    await panel.getByRole('button',{name:'确认已交样衣',exact:true}).click();
    const submitted=await result;expect(submitted.status()).toBe(200);expect(submitted.request().postDataJSON()).toEqual(body);
+   const freshRead=page.waitForResponse(response=>journey(new URL(response.url()))&&response.request().method()==='GET'&&response.request()!==previous);
+   releaseJourney();
    const key=await submitted.request().headerValue('idempotency-key');expect(key).toBeTruthy();
    const firstReceipt=(await submitted.json()).receipt;
    expect(firstReceipt).toMatchObject({...body,confirmedBy:designer.actorId});
@@ -3237,6 +3250,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect([403,404]).toContain(rejected.statusCode);
    await page.getByRole('button',{name:'已保存的开发单 A4',exact:true}).click();
    await page.getByRole('region',{name:'已保存的开发单',exact:true}).waitFor();
+   expect((await freshRead).status()).toBe(200);
    await page.getByRole('button',{name:'客户样板确认',exact:true}).click();
    await page.locator('details[open]').filter({has:page.getByRole('heading',{name:'客户评语',exact:true})}).waitFor({timeout:5000});
    const repeat=await send('POST',sample,randomUUID(),body);expect(repeat.statusCode).toBe(200);expect(repeat.json().receipt).toEqual(firstReceipt);
@@ -3274,6 +3288,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await directory.locator(`a[href*="originalMaterial=${initialHandover.recordId}"][href*="originalMaterialVersion=1"]`).waitFor();
    expect(await clockAndTasks()).toEqual(before);
   }finally{
+   releaseJourney();
    await context.close();
    if(assignmentActive)await f.access.revokeRole(f.root,assignment.assignmentId,'TEST teardown alternate handover recipient');
   }

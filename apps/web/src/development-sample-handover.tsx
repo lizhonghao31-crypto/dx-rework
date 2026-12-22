@@ -38,7 +38,10 @@ export function DevelopmentSampleHandoverPanel({sourceId,round,documentVersion,r
   writing.current=true;setBusy(true);setError('');setMessage(null);
   const save=async(input:ConfirmDevelopmentSampleHandover,key:string)=>{
    let saved:ConfirmDevelopmentSampleHandoverResult;
-   try{saved=await digitalRequest<ConfirmDevelopmentSampleHandoverResult>(path,'POST',input,key);}
+   try{
+    saved=await (draftReadback?draftReadback.confirmSample<ConfirmDevelopmentSampleHandoverResult>(sourceId,input,key)
+     :digitalRequest<ConfirmDevelopmentSampleHandoverResult>(path,'POST',input,key));
+   }
    catch(cause){if(cause instanceof DigitalRequestError&&!cause.resultUnknown)throw new SubmissionRequestError(cause.message,cause.code,cause.status??500);throw cause;}
    if(saved.handover?.sourceId!==sourceId||saved.receipt?.round!==input.round||saved.receipt?.recipientId!==input.recipientId||!saved.receipt.eventId)
     throw new Error('原样衣交接回执未确认');
