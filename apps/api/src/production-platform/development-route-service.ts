@@ -8,7 +8,7 @@ import {BulkPreparationService} from './bulk-preparation-service.js';
 import {businessNow} from '../acceptance-clock/business-time.js';
 import {developmentOccurrence} from './development-occurrence.js';
 import {developmentNativeRound,linkedDevelopmentOrder} from './development-native-round.js';
-import {technicalEnrollment,publishedTechnicalArtifact,technicalMeasurementDocument} from './development-technical-repository.js';
+import {positionApplies,technicalEnrollment,publishedTechnicalArtifact,technicalMeasurementDocument} from './development-technical-repository.js';
 import {developmentRevisionSource} from './development-revision-source.js';
 import type {DevelopmentMakingUpgrade} from '@dx-rework/contracts/digital-development';
 import {plannedRecipient,arrangementsAvailable} from "./development-arrangement.js";
@@ -239,7 +239,7 @@ export class DevelopmentRouteService {
        const artifact=await publishedTechnicalArtifact(db,sourceId,task.route_version);
        const position=(await db.query(`SELECT f.payload FROM digital_development_route_facts f JOIN digital_production_tasks t ON t.task_id=f.task_id
          WHERE f.source_id=$1 AND f.route_version=$2 AND f.kind='定位图确认' AND t.state='completed' ORDER BY f.sequence DESC LIMIT 1`,[sourceId,task.route_version])).rows[0];
-       if(!artifact||!position||position.payload.artifactSetId!==artifact.artifact.artifactSetId||position.payload.artifactVersion!==artifact.artifact.version)fail('相应裁片和当前纸样的定位图尚未形成；设计定位可与裁板并行，但发工艺前须具备有效定位');
+       if(!artifact||!await positionApplies(db,artifact.artifact,position?.payload))fail('相应裁片和当前纸样的定位图尚未形成；设计定位可与裁板并行，但发工艺前须具备有效定位');
      }
      const sheet=await new DigitalDevelopmentService(this.database,true).read(actor,sourceId,db,task.route_version);
      const saved=await developmentNativeRoute(db,sourceId,task.route_version),position=await fixedTaskPosition(db,task.task_id);

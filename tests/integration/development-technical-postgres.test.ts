@@ -254,6 +254,35 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
  });
 
 
+ it('R05A preserves the completed positioning drawing through usage-only saves until original craft dispatch',async()=>{
+  const p=await prepare('印绣花',{numberedPreorder:true,automatic:true,useClerk:true});
+  const worker=p.worker,designer=p.designer;
+  const data=()=>execution.read(f.root,p.sourceId);
+  const task=async(kind:string,round=1)=>(await data()).tasks.filter(t=>t.taskKind===kind&&t.routeVersion===round).at(-1)!;
+  expect(await developmentSlaPlan(f.db,p.sourceId)).toBeNull();
+  const oldRoute=await developmentNativeRoute(f.db,p.sourceId,1);
+  expect(oldRoute?.input.craftSteps?.map(step=>step.craftKind)).toEqual(['printing','embroidery']);
+  const published=await artifact(p);
+  await execution.complete(worker,p.sourceId,{taskId:p.paper.taskId,attachmentIds:[],
+   artifactRef:{id:published.artifactSetId,version:published.version,scopeRef:'整款'},note:'TEST PR2 原纸样'},randomUUID());
+  await execution.complete(worker,p.sourceId,{taskId:(await task('development_cutting')).taskId,attachmentIds:[],note:'TEST PR2 原裁板'},randomUUID());
+  const positioning=await task('development_positioning');
+  await technical.completePosition(designer,p.sourceId,{taskId:positioning.taskId,artifactSetId:published.artifactSetId,artifactVersion:published.version,
+   attachmentIds:[await taskResult(f.db,execution,designer,p.sourceId,positioning.taskId,'定位图')],note:'TEST PR2 原定位'},randomUUID());
+  for(const version of [1,2]){
+   const view=await technical.read(worker,p.sourceId);
+   const usage=view.patternUsage!;
+   const result=await technical.saveUsages(worker,p.sourceId,{roundNumber:1,documentVersion:p.documentVersion,
+    artifactSetId:published.artifactSetId,artifactVersion:version,taskId:usage.taskId,expectedRevision:0,
+    consumptionRows:usage.rows.map(row=>({materialId:row.materialId,unit:row.unit,consumption:version===1?'1.20':'1.15'}))},randomUUID());
+   expect(result.version).toBe(version+1);
+  }
+  expect((await data()).tasks.filter(t=>t.taskKind==='development_positioning').map(t=>t.taskId)).toEqual([positioning.taskId]);
+  await execution.route(designer,p.sourceId,{taskId:(await task('development_craft_dispatch')).taskId,result:'通过',note:'TEST 原定位图发工艺',
+   craftExecution:'内部',nextAssigneeId:null,sentDate:null,trackingNo:null},randomUUID());
+  expect((await task('development_printing')).state).toBe('ready');
+ });
+
  async function verifyBoardCraftOrder(order:'工艺先办'|'板房先发'|'重报送审后复板'|'原首报待批先复板'){
   const p=await prepare('印绣花',{numberedPreorder:true,automatic:true,useClerk:true});
   const clerk=person('development-clerk'),worker=p.worker,designer=p.designer,resource={kind:'source' as const,id:p.sourceId};

@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "a2ee1313fa4f525ed99cd637a32c3f56194002a0",
-  "sourceFingerprint": "113d199de14ff22249b681932719057d727ca8646b4aa9f61bd7ddd19f06ebc2",
+  "sourceFingerprint": "27cf686e676a27f5b6a7b8c6e810ba89ced89d5bab5af422f18f494f6fd9f552",
   "risk": "full",
   "checks": [
     {
@@ -9,21 +9,21 @@
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/instruction-source-review.test.ts tests/unit/warehouse-issue-allocation.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx5/r5a/scope.json",
-      "testedHead": "a2ee1313fa4f525ed99cd637a32c3f56194002a0",
-      "sourceFingerprint": "113d199de14ff22249b681932719057d727ca8646b4aa9f61bd7ddd19f06ebc2",
+      "testedHead": "efd0a2a1d1d0b295c08f4e86bb9137ffa0cf8258",
+      "sourceFingerprint": "27cf686e676a27f5b6a7b8c6e810ba89ced89d5bab5af422f18f494f6fd9f552",
       "cwd": "/tmp/dx5/r5a/src",
-      "startedAt": "2026-12-22T19:11:40.135Z",
-      "endedAt": "2026-12-22T19:11:43.466Z",
+      "startedAt": "2026-12-22T19:19:22.204Z",
+      "endedAt": "2026-12-22T19:19:25.301Z",
       "exitCode": 0,
       "passed": 20,
       "failed": 0,
       "skipped": 0,
       "log": "/tmp/dx5/r5a/scope.log",
-      "logSha256": "e0adba7d87a1bbabec3ac5bb4d807d6a818d2038c738560ea84afdd5a9b4e871",
+      "logSha256": "7d8fd0d2fedea201659b3291fc55a42dde345103fe80b147f62e612525d98e35",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "2be4979d94a9294b1bb25893836052e8188e9519e564acf7de434278217b9b3a"
+          "sha256": "673ba3f37e07fb491dc0d954a8882a947850321cbd78fd0b66ad9bb3d00a4d84"
         }
       ],
       "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。制单合并、适用 PO 范围、仓库需求与发料分摊。"
@@ -33,24 +33,48 @@
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-execution-read-native-browser-postgres.test.ts tests/integration/production-readiness-postgres.test.ts tests/integration/factory-supervision-instances-browser-postgres.test.ts tests/integration/instruction-recovery-native-browser-postgres.test.ts -t R05A\\|uses\\ the\\ published\\ zipper\\|S01\\ keeps\\ original\\ technical\\ sizes\\|opens\\ the\\ assigned\\ warehouse\\ list\\ by\\ PO --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx5/r5a/native.json",
-      "testedHead": "a2ee1313fa4f525ed99cd637a32c3f56194002a0",
-      "sourceFingerprint": "113d199de14ff22249b681932719057d727ca8646b4aa9f61bd7ddd19f06ebc2",
+      "testedHead": "efd0a2a1d1d0b295c08f4e86bb9137ffa0cf8258",
+      "sourceFingerprint": "27cf686e676a27f5b6a7b8c6e810ba89ced89d5bab5af422f18f494f6fd9f552",
       "cwd": "/tmp/dx5/r5a/src",
-      "startedAt": "2026-12-22T19:11:43.477Z",
-      "endedAt": "2026-12-22T19:14:20.222Z",
+      "startedAt": "2026-12-22T19:19:25.312Z",
+      "endedAt": "2026-12-22T19:22:33.099Z",
       "exitCode": 0,
       "passed": 5,
       "failed": 0,
       "skipped": 172,
       "log": "/tmp/dx5/r5a/native.log",
-      "logSha256": "13994a81ca04801c2d6ed0bcd81989af92783b0d935478ad2b233fdf65d01efd",
+      "logSha256": "efa17d133dc9428899e0b8084ce1cb8e2b12d4b7ae3d4aab0b3990dfb610593f",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "dee6331b8989e76055fc1f753e37f1a43d08aed3e3caf11f2d6c38aa7bc72fec"
+          "sha256": "da90928b981b4de58712a77a837b86f480b580bf66c22b621b0d11165fdfccbd"
         }
       ],
       "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。隔离 PostgreSQL 与签名 Chromium。原纸样办理入口补配布，验证技术及报价版本、重放与冲突、真实制单和原仓管入口。"
+    },
+    {
+      "id": "position",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-technical-postgres.test.ts -t R05A\\ preserves --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx5/r5a/position.json",
+      "testedHead": "efd0a2a1d1d0b295c08f4e86bb9137ffa0cf8258",
+      "sourceFingerprint": "27cf686e676a27f5b6a7b8c6e810ba89ced89d5bab5af422f18f494f6fd9f552",
+      "cwd": "/tmp/dx5/r5a/src",
+      "startedAt": "2026-12-22T19:18:52.182Z",
+      "endedAt": "2026-12-22T19:19:13.702Z",
+      "exitCode": 0,
+      "passed": 1,
+      "failed": 0,
+      "skipped": 66,
+      "log": "/tmp/dx5/r5a/position.log",
+      "logSha256": "1b4ba83df5e7bca51e74f3621456b8e00843b25ba08446115f3b4e8192e27998",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "a1c9de50b298395a4ce6142dedb0bdc6f5b2bb3306acf40dce1117e5c2185540"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。定位图完成后连续两次更新单件用量，实际发工艺。"
     }
   ],
   "rules": [
@@ -73,6 +97,7 @@
       "dateAndPermission": "校验原纸样任务、已启用岗位、当前轮次和技术资料版本。保留原授权、冻结单据、财务审批和计时，不新增派工。",
       "writes": [
         "apps/api/src/production-platform/development-execution-routes.ts",
+        "apps/api/src/production-platform/development-route-service.ts",
         "apps/api/src/production-platform/development-technical-repository.ts",
         "apps/api/src/production-platform/development-technical-service.ts",
         "apps/api/src/production-platform/production-instruction-service.ts",
@@ -84,14 +109,17 @@
         "apps/web/src/task-workbench-sample.tsx",
         "packages/contracts/src/digital-development-technical.ts",
         "tests/integration/development-execution-read-native-browser-postgres.test.ts",
+        "tests/integration/development-technical-postgres.test.ts",
         "tests/unit/instruction-source-review.test.ts"
       ],
       "checks": [
         "scope",
-        "native"
+        "native",
+        "position"
       ],
       "newTests": [
         "tests/integration/development-execution-read-native-browser-postgres.test.ts",
+        "tests/integration/development-technical-postgres.test.ts",
         "tests/unit/instruction-source-review.test.ts"
       ]
     }

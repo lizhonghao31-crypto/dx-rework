@@ -28,7 +28,7 @@ import {ApplicationError} from '../platform/errors.js';
 import {DigitalDevelopmentService} from './development-service.js';
 import {DigitalProductionAccessPolicy,digitalForbidden,digitalNotFound} from './access-policy.js';
 import {DigitalProductionTaskService} from './task-service.js';
-import {currentSizedPattern,effectiveTechnicalEvidence,publishedTechnicalArtifact,technicalArtifactDto,technicalDocumentFingerprint,technicalEnrollment,type TechnicalDB} from './development-technical-repository.js';
+import {positionApplies,currentSizedPattern,effectiveTechnicalEvidence,publishedTechnicalArtifact,technicalArtifactDto,technicalDocumentFingerprint,technicalEnrollment,type TechnicalDB} from './development-technical-repository.js';
 import {developmentCycleEvidence} from './development-cycle-evidence.js';
 import {DevelopmentTechnicalSettingsService} from './development-technical-settings.js';
 const conflict:(message:string)=>never=message=>{throw new ApplicationError('DEVELOPMENT_TECHNICAL_CONFLICT',message,409);};
@@ -168,7 +168,11 @@ export class DevelopmentTechnicalService {
    const draft=SaveTechnicalArtifactSchema.parse({taskId:input.taskId,scopeRef:'整款',expectedVersion:artifact.version,expectedDocumentVersion:sheet.version,body,action:'publish'});
    const head=(await db.query("SELECT * FROM digital_development_artifact_heads WHERE source_id=$1 AND round_number=$2 AND scope_ref='整款' FOR UPDATE",[sourceId,input.roundNumber])).rows[0];
    if((head?.current_version??0)!==draft.expectedVersion)conflict('已有新的纸样资料，请核对最新版本');
-   return this.storeArtifact(db,actor,sourceId,draft,head,sheet.version,technicalDocumentFingerprint(document),input.roundNumber);
+   const saved=await this.storeArtifact(db,actor,sourceId,draft,head,sheet.version,technicalDocumentFingerprint(document),input.roundNumber);
+   await db.query(`INSERT INTO audit_events(id,request_id,actor_id,action,entity_type,entity_id,before_state,after_state)
+    VALUES($1,$2,$3,'development_pattern_usages_saved','digital_development',$4,$5,$6)`,
+    [randomUUID(),actor.requestId,actor.actorId,sourceId,JSON.stringify({version:artifact.version}),JSON.stringify(saved)]);
+   return saved;
   });
  }
  async saveSizes(actor:TrustedActorContext,sourceId:string,raw:unknown,key:string){
@@ -333,7 +337,7 @@ export class DevelopmentTechnicalService {
   const existing=(await db.query(`SELECT t.task_id,t.state,f.payload FROM digital_production_tasks t JOIN digital_production_task_access a USING(task_id)
    LEFT JOIN digital_development_route_facts f ON f.task_id=t.task_id AND f.kind='定位图确认'
    WHERE a.source_id=$1 AND t.route_version=$2 AND a.task_kind='development_positioning' AND t.state<>'cancelled' ORDER BY t.created_at DESC,t.task_id LIMIT 1`,[sourceId,round])).rows[0];
-  if(existing&&(existing.state!=='completed'||existing.payload?.artifactSetId===artifact.artifact.artifactSetId&&existing.payload?.artifactVersion===artifact.artifact.version))return existing.task_id as string;
+  if(existing&&(existing.state!=='completed'||await positionApplies(db,artifact.artifact,existing.payload)))return existing.task_id as string;
   const owner=(await db.query('SELECT created_by FROM digital_production_sources WHERE source_id=$1',[sourceId])).rows[0].created_by;
   const assigneeId=await new DigitalProductionAccessPolicy(db).activeRole(owner,'sample_designer')?owner:null;
   const occurrence=(await db.query("SELECT coalesce(max(t.occurrence),0)+1 AS n FROM digital_production_tasks t JOIN digital_production_task_access a USING(task_id) WHERE a.source_id=$1 AND a.task_kind='development_positioning'",[sourceId])).rows[0].n;
