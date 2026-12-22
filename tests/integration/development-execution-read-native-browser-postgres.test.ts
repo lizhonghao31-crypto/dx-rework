@@ -3648,6 +3648,63 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   }finally{await context.close();}
  });
 
+ it('R01 ships the original task after the latest repair and its own designer confirmation',async()=>{
+  const designer=f.people['sample-designer']!,context=await browser.newContext({viewport:{width:1165,height:1000}});
+  await context.addCookies([{name:'dx_rework_session',value:await loginRole('sample-designer'),url:base}]);
+  const page=await context.newPage();page.setDefaultTimeout(12000);
+
+  const worker=f.people['pattern-room-worker']!,technical=execution.technicalEvidenceService();
+  configureTimelineAdoption(f.db,'fixed_v2');
+  try{
+   const [made]=await exerciseDevelopmentSlaNative(f.db,new RootAwareTodoProjectionService(new TodoService(f.db)),f.root,
+    worker.actorId,undefined,[['无','免洗']],{fixedCraftSteps:[],quotationAuthor:designer,stopBeforeTail:true});
+   const id=made!.sourceId;
+   const ready=async(kind:string)=>(await execution.read(f.root,id)).tasks.find(t=>t.state==='ready'&&t.taskKind===kind)!;
+   const task=await ready('development_shipping'),first=await ready('development_tail_check');
+   const photo=async(taskId:string)=>{
+    const image=await f.image(f.root);
+    await execution.recordUploadPurpose(f.root,id,image,'尾查照片',taskId);
+    return image;
+   };
+   await execution.route(f.root,id,{taskId:first.taskId,note:'',result:'退回',craftExecution:null,nextAssigneeId:null,sentDate:null,trackingNo:null,attachmentIds:[await photo(first.taskId)]},randomUUID());
+   for(const result of ['退回','通过'] as const){
+    await technical.completePatch(worker,id,{taskId:(await ready('development_patch')).taskId,note:'',attachmentIds:[]},randomUUID());
+    const tail=await ready('development_patch_tail_check'),image=await photo(tail.taskId);
+    await technical.completePatch(f.root,id,{taskId:tail.taskId,note:'',result,attachmentIds:[image],reportAttachmentIds:[image]},randomUUID());
+    const denied=await page.request.post(base+'/api/digital-production/sources/'+id+'/execution/route',{
+     data:{taskId:task.taskId,result:'通过',sentDate:beijingCalendarDate(businessNow()),trackingNo:'TEST-TOO-EARLY',note:'',craftExecution:null,nextAssigneeId:null},
+     headers:{'idempotency-key':randomUUID()},
+    });
+    expect(denied.status(),await denied.text()).toBe(409);
+   }
+   const confirm=await ready('development_patch_confirmation');
+   await technical.completePatch(designer,id,{taskId:confirm.taskId,note:'TEST 已收件',attachmentIds:[]},randomUUID());
+   const open=async(sourceId:string)=>{
+    await page.goto(base+'/ui/digital-production?workspace=designer&section=workspace&development='+sourceId);
+    return page.locator('details.designer-order-area:has(> #designer-order-shipping)');
+   };
+   const shipping=await open(made!.sourceId),date=beijingCalendarDate(businessNow()),tracking='TEST-PATCH-SHIPPING';
+   await shipping.locator('summary').getByText('待寄出',{exact:true}).waitFor();
+   await shipping.locator('summary').click();
+   await shipping.getByLabel('实际寄出日期',{exact:false}).fill(date);
+   await shipping.getByRole('textbox',{name:'快递号',exact:false}).fill(tracking);
+   await shipping.locator('summary').click();await shipping.locator('summary').click();
+   expect(await shipping.getByRole('textbox',{name:'快递号',exact:false}).inputValue()).toBe(tracking);
+   const result=page.waitForResponse(response=>response.request().method()==='POST'&&response.url().endsWith('/execution/route'));
+   await shipping.getByRole('button',{name:'记录寄出',exact:true}).click();
+   const receipt=await result;expect(receipt.status(),await receipt.text()).toBe(200);
+   await shipping.locator('summary').getByText('已寄出',{exact:true}).waitFor();
+   await shipping.getByText(tracking,{exact:true}).waitFor();
+   const completed=await execution.read(f.root,made!.sourceId);
+   const rows=completed.routeFacts.filter(fact=>fact.kind==='寄出'&&fact.taskId===task.taskId);
+   expect(rows).toMatchObject([{routeVersion:1,payload:{sentDate:date,trackingNo:tracking},shippingActor:expect.any(String)}]);
+   await page.screenshot({path:join(evidence,'r01-repair-shipping.png'),fullPage:true});
+   expect(completed.tasks.filter(t=>t.taskKind==='development_shipping').map(t=>t.taskId)).toEqual([task.taskId]);
+   expect(completed.routeFacts.filter(row=>row.kind==='寄出')).toHaveLength(1);
+   expect((await f.db.query('SELECT count(*)::int n FROM pattern_room_segments s JOIN pattern_room_rounds r USING(round_id) WHERE r.order_id=$1 AND s.wage_eligible_at IS NOT NULL',[made!.orderId])).rows[0].n).toBe(1);
+  }finally{configureTimelineAdoption(f.db,'legacy');await context.close();}
+ });
+
  it('records the real sample dispatch from the designer detail without opening a second task',async()=>{
   const designer=f.people['sample-designer']!,context=await browser.newContext({viewport:{width:1165,height:1000}});
   await context.addCookies([{name:'dx_rework_session',value:await loginRole('sample-designer'),url:base}]);
