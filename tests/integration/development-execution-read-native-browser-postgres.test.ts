@@ -1,3 +1,4 @@
+import {InitialCustomerOrderDraftSchema} from '@dx-rework/contracts/digital-production';
 import {DevelopmentTechnicalService} from '../../apps/api/src/production-platform/development-technical-service.js';
 import {accessoryReceiptFixture} from '../helpers/production-readiness-fixture.js';
 import {BOARD_REVISION_STEPS} from '../../apps/web/src/development-revision-fields.js';
@@ -2713,9 +2714,12 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
  });
  // These three regressions need a genuinely handed-over first sample before testing
  // their separate material/technical read concerns. Use the same native route.
- const preparedBoardOutput=async(accessoryId?:string,history=false,beforeCut=false)=>{
+ const preparedBoardOutput=async(accessoryId?:string,history=false,beforeCut=false,automatic=false)=>{
   const designer=f.people['sample-designer']!,worker=f.people['pattern-room-worker']!;
   const prepared=await prepareDevelopment(true,accessoryId,true,false,'TEST-S1-PUBLISHED-BOARD-',document=>{
+   if(automatic){ document.quotationMode='automatic_v1';document.materialUsageSource='published_pattern';
+    document.customerOrderDraft={withOrder:false,order:InitialCustomerOrderDraftSchema.parse({customerCode:'PD',productGroup:'男装',salesYear:2027,salesSeries:'P04',requiresColorMatching:false,designStyleNo:'',temporaryStyleNo:null,orderDate:'',contractDeliveryDate:null,lines:[{color:'',sizes:[{size:'',quantity:''}]}]})};
+    Object.assign(document.materials[0]!,{pricingUnit:'米',unitPrice:'20'});}
    Object.assign(document,{sampleSize:'M',sizes:['M'],sizeQuantities:[1],measurements:[{name:'袖长',values:[history?'65':'6']}]});
   });
   const {id}=prepared;
@@ -2749,6 +2753,71 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   expect(await boardSampleGate(f.db,id,1)).toEqual({roundNumber:1,ready:true,message:null});
   return {id,sheet:initial.sheet};
  };
+ it('R05A saves new fabric usage on the original completed pattern without another upload or quotation edit',async()=>{
+  const {id}=await preparedBoardOutput(undefined,true,false,true),worker=f.people['pattern-room-worker']!;
+  const technical=new DevelopmentTechnicalService(f.db,true);
+  const original=await execution.read(f.root,id),paper=original.tasks.find(t=>t.taskKind==='development_pattern')!;
+  const before=(await technical.read(worker,id)).artifacts[0]!;
+  await f.access.createSupplier(f.root,CreateSupplierSchema.parse({supplierCode:'TEST-RA-UI',supplierName:'TEST-RA-UI',supplierType:'fabric',changeReason:'TEST 核料'}));
+  const ctx=await browser.newContext({viewport:{width:1165,height:840}});
+  try{
+   await ctx.addCookies([{name:'dx_rework_session',value:await loginRole('sample-designer'),url:base}]);
+   const page=await ctx.newPage();page.setDefaultTimeout(8000);
+   await page.goto(base+'/ui/digital-production?workspace=designer&section=workspace&development='+id);
+   const panel=page.getByRole('region',{name:'订单生产信息增减',exact:true});
+   await panel.locator('summary').first().click();
+   await panel.getByText('增加配布',{exact:true}).click();
+   await panel.locator('input[id$="-name"]').fill('TEST 黑配布');
+   await panel.locator('input[id$="-specification"]').fill('40支');
+   await panel.locator('input[id$="-color"]').fill('黑');
+   await panel.locator('input[id$="-quantity"]').fill('100');
+   await panel.getByRole('button',{name:'配布 供应商',exact:true}).click();
+   await page.getByRole('textbox',{name:'搜索面辅料供应商'}).fill('TEST-RA-UI');
+   await page.getByRole('button',{name:'TEST-RA-UI · TEST-RA-UI'}).click();
+   await panel.locator('input[id$="-unitPrice"]').fill('8');
+   for(const [field,value] of [['weight','200'],['composition','棉'],['width','150']] as const){const input=panel.locator('input[id$="-'+field+'"]');if(await input.count())await input.fill(value);}
+   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+   const received=page.waitForResponse(r=>r.url().endsWith('/development/production-material'));
+   await panel.getByRole('button',{name:'确认增加'}).click();
+   const saved=await received;expect(saved.status(),await saved.text()).toBe(200);
+   await panel.getByText('已保存，已读取最新资料').waitFor();
+   await panel.locator('.production-amend-row').filter({hasText:'TEST 黑配布'}).waitFor();
+  }finally{await ctx.close();}
+  const read=await execution.read(f.root,id),newId=read.sheet.document!.materials.at(-1)!.materialId;
+  const maker=await browser.newContext({viewport:{width:1165,height:840}});
+  try{
+   await maker.addCookies([{name:'dx_rework_session',value:await loginRole('pattern-room-worker'),url:base}]);
+   const page=await maker.newPage();page.setDefaultTimeout(6500);
+   await page.goto(base+'/ui/digital-production?task='+paper.taskId+'&taskView=read');
+   const unit=page.getByLabel('TEST 黑配布 每件用量',{exact:true});
+   await unit.fill('0.20');
+   const taskCount=read.tasks.length;
+   expect((await technical.read(f.people['sample-designer']!,id)).patternUsage).toBeUndefined();
+   const pending=page.waitForResponse(res=>res.request().method()==='POST'&&res.url().endsWith('/technical/usages'));
+   await page.getByRole('button',{name:'保存用量',exact:true}).click();
+   const response=await pending;expect(response.status(),await response.text()).toBe(200);
+   await page.getByText('单件用量已保存并生效').waitFor();
+   const payload=response.request().postDataJSON();
+   const key=response.request().headers()['idempotency-key']!;
+   await expect(technical.saveUsages(f.people['sample-designer']!,id,payload,randomUUID())).rejects.toMatchObject({statusCode:403});
+   await expect(technical.saveUsages(worker,id,payload,key)).resolves.toMatchObject({version:before.version+1});
+   await expect(technical.saveUsages(worker,id,payload,randomUUID())).rejects.toMatchObject({statusCode:409});
+   await page.reload();await unit.waitFor();
+   expect(Number(await unit.inputValue())).toBe(0.2);
+   await page.screenshot({path:join(evidence,'r05a-paper.png'),fullPage:true});
+   const after=(await technical.read(worker,id)).artifacts[0]!;
+   expect(after.version).toBe(before.version+1);
+   expect((await execution.read(f.root,id)).tasks).toHaveLength(taskCount);
+   expect(after.body.pltAttachmentIds).toEqual(before.body.pltAttachmentIds);
+   expect(after.body.baseSizeTable).toEqual(before.body.baseSizeTable);
+   expect(after.body.consumptionRows.find(row=>row.materialId===newId)).toMatchObject({unit:'米',consumption:'0.20'});
+   const quote=(await f.db.query("SELECT * FROM digital_quotation_documents WHERE source_id=$1",[id])).rows[0];
+   expect((await technical.read(worker,id)).effective?.reasonCodes).not.toContain('TECHNICAL_SOURCE_CHANGED');
+   expect(quote.consumption_sources[newId]).toMatchObject({kind:'technical_artifact',artifactRef:{version:after.version,materialId:newId}});
+   expect(quote.document.rows.find((r:{rowId:string})=>r.rowId===newId)).toMatchObject({consumption:'0.20',unitPrice:'8'});
+   expect((await execution.read(f.root,id)).tasks.map(t=>t.taskId).sort()).toEqual(read.tasks.map(t=>t.taskId).sort());
+  }finally{await maker.close();}
+ });
  it('R03 the designer and actual paper worker save the same live size table without a review or another PLT',async()=>{
   const {id}=await preparedBoardOutput(undefined,true),designer=f.people['sample-designer']!,worker=f.people['pattern-room-worker']!;
   const original=await execution.read(f.root,id),paper=original.tasks.find(t=>t.taskKind==='development_pattern')!;

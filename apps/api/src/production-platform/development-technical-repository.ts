@@ -31,6 +31,22 @@ export async function publishedTechnicalArtifact(db:TechnicalDB,sourceId:string,
  return inherited?{row:{...inherited,document_fingerprint:inherited.adopted_document_fingerprint},artifact:{...technicalArtifactDto(inherited),inheritedFrom:{sourceId:inherited.source_id,roundNumber:inherited.round_number}}}:null;
 }
 export type PublishedPattern = Awaited<ReturnType<typeof publishedTechnicalArtifact>>;
+// Only consecutive, audited usage saves can carry a completed positioning
+// drawing forward. A PLT republication breaks this chain even for the same task.
+export async function positionApplies(db:TechnicalDB,artifact:TechnicalArtifact,position?:{artifactSetId:string;artifactVersion:number}){
+ if(position?.artifactSetId!==artifact.artifactSetId||!Number.isSafeInteger(position.artifactVersion)||position.artifactVersion<1)return false;
+ if(position.artifactVersion===artifact.version)return true;
+ if(position.artifactVersion>artifact.version)return false;
+ const result=await db.query(`SELECT count(DISTINCT v.version)::int n FROM digital_development_artifact_versions v
+   JOIN audit_events a ON a.entity_type='digital_development' AND a.entity_id=$1::uuid::text AND a.action='development_pattern_usages_saved'
+    AND a.after_state->>'artifactSetId'=v.artifact_set_id::text AND a.after_state->>'version'=v.version::text
+    AND a.before_state->>'version'=(v.version-1)::text
+   WHERE v.source_id=$1 AND v.artifact_set_id=$2 AND v.round_number=$3 AND v.scope_ref='整款'
+    AND v.status='published' AND v.version>$4 AND v.version<=$5`,
+  [artifact.sourceId,artifact.artifactSetId,artifact.roundNumber,position.artifactVersion,artifact.version]);
+ return result.rows[0]?.n===artifact.version-position.artifactVersion;
+}
+
 export function publishedMaterialUsages(pattern:PublishedPattern){
  const uses=new Map<string,TechnicalArtifact['body']['consumptionRows'][number]|null>();
  if(pattern?.artifact.status==='published'){
@@ -68,6 +84,11 @@ export async function matchesPatternSource(db:TechnicalDB,sourceId:string,round:
   ?(await db.query(round===1?'SELECT document FROM digital_development_documents WHERE source_id=$1':'SELECT document FROM digital_development_rounds WHERE source_id=$1 AND round_number=$2',round===1?[sourceId]:[sourceId,round])).rows[0]
   :await developmentDocumentSnapshot(db,sourceId,round,pattern.artifact.documentVersion);
  return !!original?.document&&expected===technicalDocumentFingerprint({...document,craft:original.document.craft,washing:original.document.washing});
+}
+
+/** Only the published technical basis can make a pattern quantity effective. */
+export async function effectivePatternUsages(db:TechnicalDB,sourceId:string,round:number,document:DevelopmentDocument,pattern:PublishedPattern){
+ return publishedMaterialUsages(pattern&&await matchesPatternSource(db,sourceId,round,document,pattern)?pattern:null);
 }
 
 /** Measurement actions use the technical table, while the original design document remains immutable. */

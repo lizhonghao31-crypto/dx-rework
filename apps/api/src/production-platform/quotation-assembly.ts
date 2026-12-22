@@ -17,7 +17,7 @@ import {isDevelopmentMaterialPlaceholder,type DevelopmentDocument} from '@dx-rew
 import type {QuotationAssignment,QuotationAssembly,QuotationConsumptionSource} from '@dx-rework/contracts/digital-quotation';
 import {developmentDocumentRow} from './development-round-repository.js';
 import {developmentDocumentSnapshot} from './development-document-snapshot.js';
-import {publishedMaterialUsages,publishedTechnicalArtifact,technicalDocumentFingerprint} from './development-technical-repository.js';
+import {publishedMaterialUsages,matchesPatternSource,publishedTechnicalArtifact,technicalDocumentFingerprint} from './development-technical-repository.js';
 import {businessNow} from '../acceptance-clock/business-time.js';
 
 export type CraftPriceOrigin={rowId:string;scopeId:string;round:number;sourceVersion:number}&
@@ -35,29 +35,6 @@ const digest=(value:unknown)=>createHash('sha256').update(JSON.stringify(value))
 function rowId(sourceId:string,key:string){const h=digest([sourceId,key]);return `${h.slice(0,8)}-${h.slice(8,12)}-5${h.slice(13,16)}-a${h.slice(17,20)}-${h.slice(20,32)}`;}
 
 const commercialFingerprint=(document:DevelopmentDocument)=>technicalDocumentFingerprint({...document,craft:'无',washing:'免洗'});
-
-/** A craft-only edit can retain a quantity already adopted from this exact artifact.
- * Manual quotation inputs never become a pattern-room source for an instruction. */
-export async function instructionPatternUsages(db:Pick<PoolClient,'query'>,sourceId:string,round:number,document:DevelopmentDocument,
- pattern:Awaited<ReturnType<typeof publishedTechnicalArtifact>>){
- const usage=publishedMaterialUsages(pattern);
- if(!pattern||pattern.row.document_fingerprint===technicalDocumentFingerprint(document))return usage;
- const quote=(await db.query('SELECT assembly,assignments,consumption_sources FROM digital_quotation_documents WHERE source_id=$1',[sourceId])).rows[0] as AssembledQuotation|undefined;
- const adopted=new Set<string>();
- if(quote?.assembly?.roundNumber===round){
-  const fingerprint=commercialFingerprint(document);
-  for(const material of document.materials){
-   const id=material.materialId,ref=quote.assembly.rows[id],consumption=quote.consumption_sources[id];
-   const worker=quote.assignments.find(item=>item.rowId===id)?.technicalAssigneeId??null;
-   const unit=material.pricingUnit??'';
-   if(ref?.kind==='material'&&ref.sourceRef===id&&ref.dependencyVersion===2
-    &&ref.basis===quotationMaterialConsumptionBasis(material,unit,fingerprint,worker)
-    &&consumption?.kind==='technical_artifact'&&consumption.artifactRef?.materialId===id
-    &&consumption.artifactRef.id===pattern.artifact.artifactSetId&&consumption.artifactRef.version===pattern.artifact.version)adopted.add(id);
-  }
- }
- return (id:string,unit:string)=>adopted.has(id)?usage(id,unit):undefined;
-}
 
 type QuotationBasisChange={kind:'unchanged'|'source_pointer'|'commercial';quote:AssembledQuotation};
 
@@ -90,7 +67,7 @@ export async function planQuotationBasis(db:PoolClient,sourceId:string,appliedVe
   return ref?.dependencyVersion===2?ref.basis===basis:Boolean(legacyDocument&&ref?.basis===legacyBasis());
  };
  const artifact=await publishedTechnicalArtifact(db,sourceId,round);
- const validArtifact=artifact?.row.document_fingerprint===technicalDocumentFingerprint(document)?artifact:null;
+ const validArtifact=artifact&&await matchesPatternSource(db,sourceId,round,document,artifact)?artifact:null;
  const materialUsage=publishedMaterialUsages(validArtifact);
  const plan=(await db.query("SELECT entries FROM digital_development_round_arrangements WHERE source_id=$1 AND round_number=$2",[sourceId,round])).rows[0]?.entries??{};
  const trials=await productionTrials(db,sourceId);
@@ -121,7 +98,7 @@ export async function planQuotationBasis(db:PoolClient,sourceId:string,appliedVe
     ||Boolean(productionEdit&&legacyDocument&&priorById.has(id)&&old?.assembly?.rows[id]?.basis===quotationMaterialConsumptionBasis(m,unit,commercialFingerprint(legacyDocument),tech));
   const sourceConsumption=materialUsage(id,unit);
   const artifactRevision=artifact?`${artifact.artifact.artifactSetId}:${artifact.artifact.version}`:'';
-  const keepManual=same&&old?.consumption_sources[id]?.kind==='technical_manual'&&old.assembly?.rows[id]?.artifactRevision===artifactRevision;
+  const keepManual=document.materialUsageSource!=='published_pattern'&&same&&old?.consumption_sources[id]?.kind==='technical_manual'&&old.assembly?.rows[id]?.artifactRevision===artifactRevision;
   let consumption='';
   if(keepManual){consumption=prior?.consumption??'';consumptions[id]=old!.consumption_sources[id]!;}
   else if(sourceConsumption&&sourceConsumption.consumption!==''&&unit){

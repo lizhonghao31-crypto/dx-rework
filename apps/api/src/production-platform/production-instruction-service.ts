@@ -3,10 +3,10 @@ import {instructionCutStarted,instructionExecution,instructionExecutionRevision}
 import {bulkAppend,productionDifferences,assertInstructionEdit,assertInstructionRelease} from './instruction-production-fields.js';
 import {annexBasis,annexView,canReadAnnexContacts} from './instruction-annex.js';
 import {instructionSaveReceipt} from './instruction-command-receipts.js';
-import {assembleQuotation,instructionPatternUsages} from './quotation-assembly.js';
+import {assembleQuotation} from './quotation-assembly.js';
 import {validateSpecialCraftChoices} from './special-craft-library.js';
 import {readInitialTimelineInput} from './fixed-timeline-initial-input.js';
-import {technicalMeasurementDocument,currentSizedPattern} from './development-technical-repository.js';
+import {technicalMeasurementDocument,currentSizedPattern,effectivePatternUsages} from './development-technical-repository.js';
 import {ProductionReadinessService} from './production-readiness-service.js';
 import {preparationAdoption} from './preparation-material-repository.js';
 import {captureInstructionCraftPriceLineage} from './secondary-craft-instruction-lineage.js';
@@ -77,7 +77,7 @@ export class ProductionInstructionService {
     const usePattern=design.materialUsageSource==='published_pattern';
     const technical=exactVersion!==undefined&&exactVersion!==row.version?null:await technicalMeasurementDocument(db,order.sourceId!,row.round_number,design);
     const pattern=technical?.pattern;
-    const materialUsage=usePattern?await instructionPatternUsages(db,order.sourceId!,row.round_number,design,pattern??null):undefined;
+    const materialUsage=usePattern?await effectivePatternUsages(db,order.sourceId!,row.round_number,design,pattern??null):undefined;
     const patternRevision=pattern?`${pattern.artifact.artifactSetId}:${pattern.artifact.version}`:null;
     const scopes=await productionMaterialScopes(db,order.sourceId!,order.productionOrderId);
     const selected=(id:string)=>order.lines.filter(line=>scopes[id]?.includes(line.lineId));
@@ -366,6 +366,7 @@ export class ProductionInstructionService {
         const inherited=originalCraftSource??await this.seed(db,order,current.sourceRound!);
         const previousTracked=current.publishedVersion?(await readWarehouseInstructionDemands(db,[id])).get(id)?.demand.tracked:undefined;
         warehouseDemand=captureWarehouseInstructionDemand({order,round:current.sourceRound!,document:current.document,inherited:inherited.document,
+         scopes:await productionMaterialScopes(db,order.sourceId!,id),
          materials:(readiness.document.document as DevelopmentDocument).materials,artifact:technical,adoptedTarget:{sourceId:order.sourceId!,round:current.sourceRound!},...(previousTracked?{previousTracked}:{})});
        }
       }
