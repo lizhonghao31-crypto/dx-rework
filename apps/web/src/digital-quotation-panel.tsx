@@ -50,6 +50,17 @@ function QuotationVersionLabels({version,confirmedVersion}:{version:number;confi
 
 export type QuotationWorkbenchHeadline={resource:QuotationResource,state:DesignerQuotationStatusCode,quoteId:string|null,version:number|null,roundNumber:number|null};
 
+export function quotationCostRows(sheet:QuotationSheet){
+ if(!sheet.fullCost||!sheet.document)return null;
+ // Older confirmations have the frozen commercial rows but no designer progress.
+ // Never infer readiness on a current draft, or look up a newer quotation.
+ const frozen=!sheet.designerStatus&&sheet.status==='confirmed';
+ const complete=new Set(frozen
+  ?sheet.document.rows.filter(row=>row.name&&row.unit&&row.consumption!==''&&row.unitPrice!=='').map(row=>row.rowId)
+  :sheet.designerStatus?.rows.filter(row=>row.state==='complete').map(row=>row.rowId));
+ return {complete,frozen};
+}
+
 export function DigitalQuotationPanel({resource,onChanged,originalSnapshot,designerWorkbench}:{resource:QuotationResource;onChanged?:()=>void;originalSnapshot?:QuotationSheet|undefined;designerWorkbench?:{actorId:string|undefined;productionRevision?:number;roundNumber?:number;onHeadline?:(value:QuotationWorkbenchHeadline)=>void}}){
  const [initialHistory]=useState<{version?:number;error?:string}>(()=>originalSnapshot?{version:originalSnapshot.version}:quotationHistoryFromSearch(window.location.search,resource));
  const [originalSheet,setSheet]=useState<QuotationSheet|null>(null),[document,setDocument]=useState<BudgetDocument>(empty);
@@ -208,6 +219,7 @@ export function DigitalQuotationPanel({resource,onChanged,originalSnapshot,desig
   [onHeadline,resource.kind,resource.id,statusCode,quoteId,quoteVersion,quoteRound]);
  const displayStatus=DESIGNER_QUOTATION_STATUS_DISPLAY[statusCode];
  const confirmedPricing=sheet?.status==='confirmed'?sheet.confirmedPricing:null;
+ const costRows=sheet?quotationCostRows(sheet):null;
  const correctUnit=(row:QuotationSheet['rows'][number])=>!history&&row.canEditPricingUnit&&sheet&&
   <details className="qp-unit"><summary>补正计价单位</summary>
    <div className="quotation-row-input">
@@ -254,7 +266,7 @@ export function DigitalQuotationPanel({resource,onChanged,originalSnapshot,desig
   <ConfirmedPrice key={sheet.quoteId+':'+sheet.version+':'+retry+':'+history} direct={direct}
   multiplier={confirmedPricing?.multiplierPercent?confirmedPricing.multiplierPercent+'%':confirmedPricing?.exactMultiplierPercent?quotationPercentageFraction(confirmedPricing.exactMultiplierPercent)+'%':'—'} disabled={busy||uncertain||dirty} sheet={sheet}
   onSave={(input,record)=>void mutate(`${base}/workbench-pricing`,'PUT',{expectedVersion:sheet.version,input,record,reviseConfirmed:true})}/></div>}
- {sheet.fullCost&&<QuotationCostDetail sheet={sheet} correctUnit={correctUnit}/>}
+ {costRows&&<QuotationCostDetail sheet={sheet} {...costRows} correctUnit={correctUnit}/>}
  {!workbenchPricing&&!workbench&&sheet.fullCost&&sheet.status==='draft'&&<DocumentSection id="quote-cost-reference" title="内部成本参考（不含税）"><p>当前明细暂计：{totals?quotationAmountDisplay(totals.cost):'输入待核'} 元／件。客户确认金额须另按真实确认记录填写，本参考不自动作为客户确认价。</p>{document.rows.some(r=>r.consumption===''||r.unitPrice==='')&&<p>仍有用量或价格待负责岗位填写；暂计金额不表示报价资料已齐。</p>}</DocumentSection>}
  {(!workbench||!sheet.automatic)&&sheet.status==='draft'&&sheet.confirmation&&<details id="quote-confirmed-basis">
    <summary>上次确认 v{sheet.confirmedVersion} · <ConfirmationAmount record={sheet.confirmation}/></summary>

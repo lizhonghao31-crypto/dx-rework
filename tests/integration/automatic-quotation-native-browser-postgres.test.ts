@@ -1,3 +1,4 @@
+import {quotationCostRows} from '../../apps/web/src/digital-quotation-panel.js';
 import {quotationHistory} from '../helpers/quotation-history.js';
 import {taskResult} from '../helpers/development-task-result-fixture.js';
 import {CreateSupplierSchema} from '@dx-rework/contracts';
@@ -1893,7 +1894,11 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
   const tab=await h.open(designer.actorId,1165,{},'/');
   try{
    for(const [v,cost] of [[quoteVersions[0]!, '10.00'],[quoteVersions[1]!, '12.00']] as const){
-    expect((await quotes.originalVersion(designer,resource,quoteId,v)).designerStatus).toBeUndefined();
+    const saved=await quotes.originalVersion(designer,resource,quoteId,v);
+    expect(saved.designerStatus).toBeUndefined();
+    expect(quotationCostRows(saved)).toEqual({frozen:true,complete:new Set([rowId])});
+    expect(quotationCostRows({...saved,fullCost:false})).toBeNull();
+    expect(quotationCostRows({...saved,status:'draft'})).toEqual({frozen:false,complete:new Set()});
     await tab.page.goto(h.base+'/ui/digital-production?'+new URLSearchParams({quotationSource:resource.id,quoteId,quoteVersion:String(v)}));
     await expectFrozenCost(tab.page,cost);
    }

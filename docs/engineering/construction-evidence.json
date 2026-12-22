@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "91e723babea31131f2cfd0207d13814082716831",
-  "sourceFingerprint": "485718f5f85a7367adc346b301d451b0209e2dd6aca524172cab3cc9eec13483",
+  "sourceFingerprint": "4e54dc508a0b076e90267c4592dcab63980caa37da93cef5786faeade7159ebb",
   "risk": "full",
   "checks": [
     {
@@ -9,21 +9,21 @@
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/finance-navigation-hierarchy.test.ts tests/unit/digital-pmc-readonly-access.test.ts tests/unit/customer-quotation.test.ts tests/unit/cockpit-document-new-sources.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx5/r5c/unit.json",
-      "testedHead": "d0954a1d015cbea6bc0243dad7c0540012f37bba",
-      "sourceFingerprint": "485718f5f85a7367adc346b301d451b0209e2dd6aca524172cab3cc9eec13483",
+      "testedHead": "0cc593e03ff6af2137a25627eed98e8a472672f3",
+      "sourceFingerprint": "4e54dc508a0b076e90267c4592dcab63980caa37da93cef5786faeade7159ebb",
       "cwd": "/tmp/dx5/r5c/src",
-      "startedAt": "2026-12-22T21:36:55.057Z",
-      "endedAt": "2026-12-22T21:37:11.194Z",
+      "startedAt": "2026-12-22T21:49:20.000Z",
+      "endedAt": "2026-12-22T21:49:47.814Z",
       "exitCode": 0,
       "passed": 101,
       "failed": 0,
       "skipped": 0,
       "log": "/tmp/dx5/r5c/unit.log",
-      "logSha256": "0f9a97b5512f44f807393aad4087d56953df301bed2eec6bee136e353d74f680",
+      "logSha256": "4f37815b96c81750a151108a0c6ea5dfc8852365d2d02aae17969df064bb7b03",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "45846ae0322f06bc2a3296cc05a906e11fdab251965098da52a52552077bc8bf"
+          "sha256": "974c8402e14f2e9aa151d3034e1455453a0b4cefe4e7586ac26bde01f52b7eee"
         }
       ],
       "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。角色导航、只读权限、金额计算及历史单据入口。"
@@ -33,21 +33,21 @@
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/automatic-quotation-native-browser-postgres.test.ts tests/integration/customer-quotation-postgres.test.ts tests/integration/development-technical-postgres.test.ts tests/integration/special-craft-native-postgres.test.ts -t PR03\\ rejects\\ cross-source\\|assigns\\ and\\ completes\\ multiple\\ distinct\\|R05C\\ reads\\|enforces\\ scoped\\ row\\ authorization\\ through\\ HTTP\\|opens\\ exact\\ saved\\ quotation --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx5/r5c/native.json",
-      "testedHead": "d0954a1d015cbea6bc0243dad7c0540012f37bba",
-      "sourceFingerprint": "485718f5f85a7367adc346b301d451b0209e2dd6aca524172cab3cc9eec13483",
+      "testedHead": "0cc593e03ff6af2137a25627eed98e8a472672f3",
+      "sourceFingerprint": "4e54dc508a0b076e90267c4592dcab63980caa37da93cef5786faeade7159ebb",
       "cwd": "/tmp/dx5/r5c/src",
-      "startedAt": "2026-12-22T21:37:11.204Z",
-      "endedAt": "2026-12-22T21:39:51.749Z",
+      "startedAt": "2026-12-22T21:49:47.840Z",
+      "endedAt": "2026-12-22T21:53:20.328Z",
       "exitCode": 0,
       "passed": 6,
       "failed": 0,
       "skipped": 125,
       "log": "/tmp/dx5/r5c/native.log",
-      "logSha256": "5480d074d2e63deb3108f28a09e9c14fcb2812fde0f4f2f56d6e72f89e93ed71",
+      "logSha256": "cf157135f33e55369b27a2f2df28fc39afa072a95367bf04e9aec7c4c67f634f",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "4a09bb5a4ed55aee4874aa9b6433bcee87e698d74b7d38a17af52f2a54c58da4"
+          "sha256": "5746a97d2dca18b885755b143277dabc7de02630ad5d2ac3b2cc1f3d077280fa"
         }
       ],
       "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。签名浏览器与 PostgreSQL，已确认报价各版本单件成本、原始预算和制单只读，设计师原资料价格，隐藏行与未知行拒绝。"
@@ -57,21 +57,21 @@
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts tests/integration/fixed-timeline-native-browser-postgres.test.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts -t fixed\\\\\\ timeline\\\\\\ choices\\\\\\ through\\\\\\ the\\\\\\ original\\\\\\ production\\\\\\ App\\\\\\ and\\\\\\ AuthService\\\\\\ saves\\\\\\ the\\\\\\ actual\\\\\\ chosen\\\\\\ craft\\\\\\ order\\\\\\ as\\\\\\ a\\\\\\ native\\\\\\ draft\\\\\\ and\\\\\\ restores\\\\\\ it\\\\\\ at1165px\\|C2\\\\\\ G2\\\\\\ numbered\\\\\\ preorder\\\\\\ native\\\\\\ entry\\\\\\ resumes\\\\\\ an\\\\\\ unnumbered\\\\\\ draft\\,\\\\\\ recovers\\\\\\ preorder\\\\\\ publication\\\\\\ and\\\\\\ formally\\\\\\ confirms\\\\\\ the\\\\\\ same\\\\\\ numbered\\\\\\ source\\|preorder\\\\\\ material\\\\\\ investment\\\\\\ on\\\\\\ the\\\\\\ original\\\\\\ signed\\\\\\ App\\\\\\ converts\\\\\\ the\\\\\\ original\\\\\\ preorder\\\\\\ in\\\\\\ the\\\\\\ wizard\\\\\\ and\\\\\\ keeps\\\\\\ its\\\\\\ handover\\,\\\\\\ procurement\\,\\\\\\ attachments\\\\\\ and\\\\\\ time\\|preorder\\\\\\ material\\\\\\ investment\\\\\\ on\\\\\\ the\\\\\\ original\\\\\\ signed\\\\\\ App\\\\\\ lets\\\\\\ the\\\\\\ actual\\\\\\ merchandiser\\\\\\ enter\\\\\\ from\\\\\\ My\\\\\\ Tasks\\,\\\\\\ save\\\\\\ real\\\\\\ procurement\\\\\\ and\\\\\\ keep\\\\\\ the\\\\\\ draft\\\\\\ unpublished\\\\\\ and\\\\\\ untimed --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx5/r5c/original.json",
-      "testedHead": "d0954a1d015cbea6bc0243dad7c0540012f37bba",
-      "sourceFingerprint": "485718f5f85a7367adc346b301d451b0209e2dd6aca524172cab3cc9eec13483",
+      "testedHead": "0cc593e03ff6af2137a25627eed98e8a472672f3",
+      "sourceFingerprint": "4e54dc508a0b076e90267c4592dcab63980caa37da93cef5786faeade7159ebb",
       "cwd": "/tmp/dx5/r5c/src",
-      "startedAt": "2026-12-22T21:39:53.136Z",
-      "endedAt": "2026-12-22T21:43:46.733Z",
+      "startedAt": "2026-12-22T21:53:53.715Z",
+      "endedAt": "2026-12-22T21:58:00.331Z",
       "exitCode": 0,
       "passed": 4,
       "failed": 0,
       "skipped": 69,
       "log": "/tmp/dx5/r5c/original.log",
-      "logSha256": "664adf49a1736cd2bc9c9148374b9ddafa14f64fd39ede8f72736bd569da2626",
+      "logSha256": "6fe7feb623fb4b69dd67abda40136f85dd7b2a49f07c62b06718a5bab1ded436",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "f622c244256787603407e0e497b06c96b977bff6969527ec257eff2f4a59a7a5"
+          "sha256": "2d616eb01214be241db220dfc0e33944d03e465c5933f58e03d1fbad4efc30a0"
         }
       ],
       "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。仓库映射的受影响原入口。"

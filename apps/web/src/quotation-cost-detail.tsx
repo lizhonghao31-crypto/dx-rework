@@ -8,15 +8,9 @@ const origins={development_document:'开发资料',ie_price:'IE 报价',approved
 export function priceBasisLabel(basis:QuotationSheet['rows'][number]['priceBasis']){
  return basis?`${origins[basis.origin]} v${basis.version}`:'未登记';
 }
-export function QuotationCostDetail({sheet,correctUnit}: {sheet:QuotationSheet;correctUnit:(row:QuotationSheet['rows'][number])=>ReactNode}){
+export function QuotationCostDetail({sheet,correctUnit,complete,frozen}: {sheet:QuotationSheet;complete:ReadonlySet<string>;frozen:boolean;correctUnit:(row:QuotationSheet['rows'][number])=>ReactNode}){
  if(!sheet.fullCost||!sheet.document)return null;
  const rows=calculateBudget(sheet.document).rows;
- // Older confirmations have the frozen commercial rows but no designer progress.
- // Never infer readiness on a current draft, or look up a newer quotation.
- const frozen=!sheet.designerStatus&&sheet.status==='confirmed';
- const complete=new Set(frozen
-  ?sheet.document.rows.filter(row=>row.name&&row.unit&&row.consumption!==''&&row.unitPrice!=='').map(row=>row.rowId)
-  :sheet.designerStatus?.rows.filter(row=>row.state==='complete').map(row=>row.rowId));
  const total=complete.size===sheet.rows.length?calculateQuotationUnitCost(sheet.document):null;
  return <section className="qp-cost" id="quote-rows" aria-label="成本明细">
   <div><h3>成本明细</h3><span>{complete.size} / {sheet.rows.length} 项齐全</span><small>单件 · 不含税 · 元</small></div>
