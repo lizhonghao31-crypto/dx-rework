@@ -389,7 +389,7 @@ const databaseUrl=process.env.TEST_DATABASE_URL;
     const source=await identity.createSource(actor(),{developmentType:"头版",designStyleNo:"TEST-MATERIAL-PLAN",temporaryStyleNo:null,customerCode:"PD"},randomUUID());
     const fileId=randomUUID(),materialId=randomUUID();
     await db.query("INSERT INTO attachments(attachment_id,object_key,original_filename,mime_type,size_bytes,sha256,uploaded_by,status,ready_at) VALUES($1,$2,'TEST-plan.png','image/png',100,$3,$4,'ready',CURRENT_TIMESTAMP)",[fileId,`TEST/plan/${fileId}`,"a".repeat(64),designer]);
-    const document=DevelopmentDocumentSchema.parse({documentFormatVersion:2,sizeQuantities:[1],template:"上衣",quantity:1,sampleSize:"M",orderDate:null,returnDate:null,unit:"cm",sizes:["M"],measurements:[{name:"胸围",values:["50"]}],interlining:"",placketInterlining:"",sewingThread:"",buttonholeThread:"",stitchDensity:"",washingIroning:"",packaging:"",formalSizes:"",casualSizes:"",mainLabel:false,mainLabelMethod:"",sizeLabel:false,careLabel:false,instructions:"",craft:"无",washing:"免洗",materials:[{materialId,category:"辅料",label:"TEST 拉链",supplier:"",name:"拉链",width:"",weight:"",composition:"",consumption:"",color:"黑",specification:"",quantity:"1",requiredThisRound:true,available:false,expectedDate:"2026-10-08"}],files:[{attachmentId:fileId,kind:"款图"}]});
+    const document=DevelopmentDocumentSchema.parse({documentFormatVersion:2,sizeQuantities:[1,0],template:"上衣",quantity:1,sampleSize:"M",orderDate:null,returnDate:null,unit:"cm",sizes:["M","L"],measurements:[{name:"胸围",values:["50","52"]}],interlining:"",placketInterlining:"",sewingThread:"",buttonholeThread:"",stitchDensity:"",washingIroning:"",packaging:"",formalSizes:"",casualSizes:"",mainLabel:false,mainLabelMethod:"",sizeLabel:false,careLabel:false,instructions:"",craft:"无",washing:"免洗",materials:[{materialId,category:"辅料",label:"TEST 拉链",supplier:"",name:"拉链",width:"",weight:"",composition:"",consumption:"",color:"黑",specification:"",quantity:"1",requiredThisRound:true,available:false,expectedDate:"2026-10-08"}],files:[{attachmentId:fileId,kind:"款图"}]});
     const mainId=randomUUID();
     document.materials.push({...document.materials[0]!,materialId:mainId,category:"主布",label:"TEST 主布",name:"主布",specification:"TEST 40支",expectedDate:null});
     const forms=new DigitalDevelopmentService(db,true);
@@ -427,9 +427,15 @@ const databaseUrl=process.env.TEST_DATABASE_URL;
     expect(await readMaterialSuccessors(db,source.sourceId,[published.taskId!,recheck.taskId])).toEqual([]);
     const mother=await identity.createOrder(actor(),{...input('MATERIAL-RECOVERED'),designStyleNo:'TEST-MATERIAL-PLAN',temporaryStyleNo:null},randomUUID(),source.sourceId);
     const instructions=new ProductionInstructionService(db,true),seed=await instructions.read(rootActor,mother.productionOrderId);
-    const instructionDocument={...seed.document,styleName:'TEST已复核物料制单',category:'上衣',date:beijingCalendarDate(new Date()),preshrink:'无需预缩' as const,
-      measurements:seed.document.measurements.map(row=>({...row,values:seed.document.sizes.map(()=>'50')}))};
-    const instruction=await instructions.save(rootActor,mother.productionOrderId,{expectedVersion:0,orderVersion:mother.version,sourceRound:seed.sourceRound,document:instructionDocument},randomUUID());
+    // Both order sizes come from the technical source. The instruction must not fill the L cell with M's value.
+    expect(seed.document.sizes).toEqual(['M','L']);
+    expect(seed.document.measurements[0]?.values).toEqual(['50','52']);
+    const instructionDocument={...seed.document,styleName:'TEST已复核物料制单',category:'上衣',date:beijingCalendarDate(new Date()),preshrink:'无需预缩' as const};
+    const save={expectedVersion:0,orderVersion:mother.version,sourceRound:seed.sourceRound,document:instructionDocument};
+    await expect(instructions.save(rootActor,mother.productionOrderId,{...save,document:{...instructionDocument,
+      measurements:seed.document.measurements.map(row=>({...row,values:seed.document.sizes.map(()=>'50')}))}},randomUUID())).rejects.toThrow('技术尺寸须沿用原单有效资料');
+    const instruction=await instructions.save(rootActor,mother.productionOrderId,save,randomUUID());
+    expect(instruction.document.measurements[0]?.values).toEqual(['50','52']);
     // Owned-schema read fixture: an already-published instruction adopts this
     // round. Current publishing requires a separate complete technical basis;
     // that command and its guards are not under test or changed here.
