@@ -1,3 +1,4 @@
+import {useDigitalDetailNavigationGuard} from './use-digital-detail-navigation-guard.js';
 import {RequestMissing,FillMissing} from './development-missing-pattern.js';
 import {CompletedCuttingBasis} from './completed-cutting-basis.js';
 import {useTodoContentRead} from './todo-content-read.js';
@@ -26,26 +27,69 @@ const activeArtifact=(technical:DevelopmentTechnicalState|undefined)=>technical?
 export function technicalInspectionDocument(doc:DevelopmentDocument|null|undefined,technical:DevelopmentTechnicalState|undefined):DevelopmentDocument|null {
  if(!doc)return null;
  const artifact=activeArtifact(technical);if(!technical?.enrolled||!artifact)return doc;
- const table=artifact.body.baseSizeTable;
+ const table=technical.currentSizes?.table??artifact.body.baseSizeTable;
  return technicalMakingDocument(doc,table);
 }
 const blankBody=(doc:DevelopmentDocument):TechnicalArtifactBody=>({pltAttachmentIds:[],consumptionRows:doc.materials.filter(m=>m.name||m.supplier).map(m=>({materialId:m.materialId,unit:'',consumption:''})),baseSizeTable:{unit:doc.unit,baseSize:doc.sampleSize,sizes:doc.sizes,measurements:doc.measurements.filter(m=>m.name).map(m=>({pointId:createClientRequestId(),name:m.name,values:m.values,tolerance:'',method:''})),gradingNote:'',templateRef:null},note:'',basedOnFinalComment:null});
 const at=(date:string)=>new Date(date).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'});
+type Sizes=TechnicalArtifactBody['baseSizeTable'];
+function SizeFields({table,setTable}:{table:Sizes;setTable:(patch:Partial<Sizes>)=>void}){
+ return <><div className="development-technical-fields"><label>尺寸单位<select aria-label="尺寸单位" value={table.unit} onChange={e=>setTable({unit:e.target.value as 'cm'|'inch'})}><option value="cm">cm</option><option value="inch">inch</option></select></label><label>尺码列（逗号或顿号分隔）<input aria-label="尺码列（逗号或顿号分隔）" value={table.sizes.join('、')} onChange={e=>{const sizes=e.target.value.split(/[,，、]/).map(s=>s.trim());setTable({sizes,measurements:table.measurements.map(row=>({...row,values:sizes.map(size=>row.values[table.sizes.indexOf(size)]??'')}))});}}/></label><label>基码<select aria-label="基码" value={table.baseSize} onChange={e=>setTable({baseSize:e.target.value})}><option value="">请选择基码</option>{table.sizes.filter(Boolean).map(size=><option key={size}>{size}</option>)}</select></label></div>
+ <div className="development-table-scroll" tabIndex={0} role="region" aria-label="技术基码尺寸表，可横向查看"><table><thead><tr><th>测量部位</th><th>公差</th><th>量法</th>{table.sizes.map((s,i)=><th key={i}>{s||'未填尺码'}</th>)}<th>操作</th></tr></thead><tbody>{table.measurements.map((row,i)=><tr key={row.pointId}>{(['name','tolerance','method'] as const).map(field=><td key={field}><input aria-label={`第${i+1}部位${field==='name'?'名称':field==='tolerance'?'公差':'量法'}`} value={row[field]} onChange={e=>setTable({measurements:table.measurements.map((r,n)=>n===i?{...r,[field]:e.target.value}:r)})}/></td>)}{row.values.map((value,j)=><td key={j}><input aria-label={`${row.name||`第${i+1}部位`} ${table.sizes[j]}`} value={value} maxLength={32} onChange={e=>setTable({measurements:table.measurements.map((r,n)=>n===i?{...r,values:r.values.map((v,k)=>k===j?e.target.value:v)}:r)})}/></td>)}<td><Button onClick={()=>setTable({measurements:table.measurements.filter((_,n)=>n!==i)})}>删除部位</Button></td></tr>)}</tbody></table></div><Button onClick={()=>setTable({measurements:[...table.measurements,{pointId:createClientRequestId(),name:'',tolerance:'',method:'',values:table.sizes.map(()=>'')}]})}>添加测量部位</Button><label>跳码规则 / 客户尺寸依据<textarea aria-label="跳码规则 / 客户尺寸依据" value={table.gradingNote} maxLength={4000} onChange={e=>setTable({gradingNote:e.target.value})}/></label></>;
+}
+
+export function CurrentSizeEditor({controller,inherited=false}:{controller:Controller;inherited?:boolean}){
+ const {state,busy,uncertainWrite,run}=controller;
+ const live=state?.technical?.currentSizes;
+ const [draft,setDraft]=useState<{revision:number;documentVersion:number;artifactSetId:string;artifactVersion:number;table:Sizes}|null>(null);
+ const [saved,setSaved]=useState(false);
+ const writing=useRef(false);
+ useDigitalDetailNavigationGuard(Boolean(draft),busy,writing,'尺寸表尚未保存，确认离开？');
+ if(!live?.canEdit||!state?.technical)return null;
+ const current={...live,documentVersion:state.sheet.version};
+ const table=draft?.table??live.table;
+ const stale=draft&&(draft.revision!==live.revision||draft.artifactVersion!==live.artifactVersion||
+  draft.artifactSetId!==live.artifactSetId||draft.documentVersion!==state.sheet.version);
+ const save=async()=>{
+  if(!draft||!state.technical||writing.current||stale)return;
+  writing.current=true;
+  try{
+   const updated=await run('technical/sizes',{roundNumber:state.technical.roundNumber,documentVersion:draft.documentVersion,
+    artifactSetId:draft.artifactSetId,artifactVersion:draft.artifactVersion,expectedRevision:draft.revision,table});
+   if(updated){setDraft(null);setSaved(true);}
+  }finally{writing.current=false;}
+ };
+ return <section aria-label="本轮尺寸表" className="development-technical-editor current-size-editor">
+  <fieldset disabled={busy||uncertainWrite}><legend>尺寸表</legend>
+   {inherited&&<p>第 {state.technical.roundNumber} 轮沿用本纸样，保存只修改第 {state.technical.roundNumber} 轮尺寸。</p>}
+   <SizeFields table={table} setTable={patch=>{setSaved(false);setDraft({...draft??current,table:{...table,...patch}});}}/>
+   <div className="development-technical-actions">
+    <Button variant="primary" disabled={!draft||Boolean(stale)} onClick={()=>void save()}>保存尺寸</Button>
+    {draft&&<Button onClick={()=>{setDraft(null);void controller.recheck();}}>放弃修改并读取最新尺寸</Button>}
+   </div>
+  </fieldset>
+  {stale?<p role="alert">本轮资料已更新，未覆盖原记录。请核对最新尺寸。</p>:saved&&<p role="status">尺寸已保存并生效</p>}
+ </section>;
+}
+
 function ArtifactEditor({controller,task,onDirty}:{controller:Controller;task:DigitalTask;onDirty?:(dirty:boolean)=>void}){
  const {state,busy,uncertainWrite,run}=controller,technical=state!.technical!,doc=state!.sheet.document!;
- const current=technical.artifacts.find(a=>!a.inheritedFrom),initial=current?.body??blankBody(doc);
+ const current=technical.artifacts.find(a=>!a.inheritedFrom),live=technical.currentSizes;
+ const active=current&&live&&current.artifactSetId===live.artifactSetId&&current.version===live.artifactVersion?live:null;
+ const initial=current?active?{...current.body,baseSizeTable:active.table}:current.body:blankBody(doc);
+ const [sizeRevision,setSizeRevision]=useState(active?.revision);
  const [body,setBody]=useState<TechnicalArtifactBody>(()=>structuredClone(initial)),[baseVersion,setBaseVersion]=useState(current?.version??0),[dirty,setDirty]=useState(false),[message,setMessage]=useState('');
  const submitted=useRef<{version:number;body:TechnicalArtifactBody}|null>(null);
- const currentVersion=current?.version??0,stale=currentVersion!==baseVersion;
+ const currentVersion=current?.version??0,stale=currentVersion!==baseVersion||sizeRevision!==active?.revision;
  useEffect(()=>{onDirty?.(dirty||controller.craftFiles.length>0);},[dirty,controller.craftFiles.length,onDirty]);
  const edit=(next:TechnicalArtifactBody)=>{setBody(next);setDirty(true);setMessage('');};
- const reload=()=>{setBody(structuredClone(current?.body??blankBody(doc)));setBaseVersion(currentVersion);setDirty(false);setMessage('已读取当前版本');};
+ const reload=()=>{setBody(structuredClone(initial));setBaseVersion(currentVersion);setSizeRevision(active?.revision);setDirty(false);setMessage('已读取当前版本');};
  useEffect(()=>{const pending=submitted.current;if(pending&&controller.writeOutcome?.path==='technical/artifacts'&&controller.writeOutcome.phase==='complete'&&current?.version===pending.version+1&&JSON.stringify(current.body)===JSON.stringify(pending.body)){setBody(structuredClone(current.body));setBaseVersion(current.version);setDirty(false);submitted.current=null;}},[controller.writeOutcome,current]);
- useEffect(()=>{if(!dirty&&currentVersion!==baseVersion){setBody(structuredClone(current?.body??blankBody(doc)));setBaseVersion(currentVersion);}},[currentVersion,dirty,baseVersion,current,doc]);
- const review=technical.reviews.find(r=>r.taskId===task.taskId),table=body.baseSizeTable;
+ useEffect(()=>{if(!dirty&&stale){setBody(structuredClone(initial));setBaseVersion(currentVersion);setSizeRevision(active?.revision);}},[currentVersion,dirty,stale,initial,active]);
+ const table=body.baseSizeTable;
  const ids=[...new Set([...body.pltAttachmentIds,...controller.craftFiles])];
  const save=async(action:'save'|'publish')=>{
-  const next={...body,pltAttachmentIds:ids,basedOnFinalComment:review?{id:review.finalCommentId,version:review.finalCommentVersion}:null};
+  const next={...body,pltAttachmentIds:ids,basedOnFinalComment:null};
   const issues=action==='publish'?technicalArtifactIssues(next):[];if(issues.length){setMessage(issues.join('；'));return;}
   submitted.current={version:baseVersion,body:structuredClone(next)};
   const updated=await run('technical/artifacts',{taskId:task.taskId,expectedDocumentVersion:state!.sheet.version,expectedVersion:baseVersion,scopeRef:technical.scopeRef,action,body:next});
@@ -53,17 +97,16 @@ function ArtifactEditor({controller,task,onDirty}:{controller:Controller;task:Di
   if(saved){submitted.current=null;setBody(structuredClone(saved.body));setBaseVersion(saved.version);setDirty(false);setMessage(action==='publish'?'本轮技术成果已发布；纸样完成仍须明确提交':'技术成果草稿已保存');}
  };
  const setTable=(patch:Partial<typeof table>)=>edit({...body,baseSizeTable:{...table,...patch}});
- return <section className="development-technical-editor" aria-label="本轮技术成果"><h4>{review?'按最终评语改版':'纸样三件套'}</h4><p>PLT原件、结构单件用量、基码尺寸表共用一个成果版本。开发创建时未填尺码，可在这里形成技术尺寸依据。</p>
+ return <section className="development-technical-editor" aria-label="本轮技术成果"><h4>纸样三件套</h4><p>PLT原件、结构单件用量、基码尺寸表共用一个成果版本。开发创建时未填尺码，可在这里形成技术尺寸依据。</p>
  {stale&&<p role="alert">其他人已保存新版本。当前输入已保留，请核对后重新读取；不能覆盖新版本。<Button disabled={busy} onClick={reload}>重新读取成果</Button></p>}
  <fieldset disabled={busy||uncertainWrite||stale}><legend>PLT纸样原件</legend><label>选择PLT文件<input aria-label="选择PLT文件" type="file" accept=".plt" multiple onChange={e=>{const files=Array.from(e.currentTarget.files??[]);e.currentTarget.value='';void controller.upload(files,'纸样成果',task.taskId);}}/></label>{controller.previews.viewFor(['纸样成果'])}<p>当前引用 {ids.length} 个原件；文件就绪后随成果保存，完成操作不重复上传。</p></fieldset>
  <fieldset disabled={busy||uncertainWrite||stale}><legend>结构单件用量</legend><div className="development-table-scroll"><table><thead><tr><th>本单物料</th><th>单位</th><th>单件用量</th><th>操作</th></tr></thead><tbody>{body.consumptionRows.map((row,index)=><tr key={row.materialId}><td>{doc.materials.find(m=>m.materialId===row.materialId)?.name||doc.materials.find(m=>m.materialId===row.materialId)?.label||'本轮物料'}</td><td><input aria-label={`第${index+1}项用量单位`} value={row.unit} maxLength={30} onChange={e=>edit({...body,consumptionRows:body.consumptionRows.map((r,i)=>i===index?{...r,unit:e.target.value}:r)})}/></td><td><input aria-label={`第${index+1}项单件用量`} inputMode="decimal" value={row.consumption} onChange={e=>edit({...body,consumptionRows:body.consumptionRows.map((r,i)=>i===index?{...r,consumption:e.target.value}:r)})}/></td><td><Button onClick={()=>edit({...body,consumptionRows:body.consumptionRows.filter((_,i)=>i!==index)})}>移除此项</Button></td></tr>)}</tbody></table></div><label>添加本单物料<select aria-label="添加本单物料" value="" onChange={e=>{if(e.target.value)edit({...body,consumptionRows:[...body.consumptionRows,{materialId:e.target.value,unit:'',consumption:''}]});}}><option value="">请选择</option>{doc.materials.filter(m=>!body.consumptionRows.some(r=>r.materialId===m.materialId)).map(m=><option key={m.materialId} value={m.materialId}>{m.name||m.label}</option>)}</select></label></fieldset>
- <DevelopmentSizeTemplateTools key={state!.sheet.sourceId} customerCode={state!.sheet.customerCode} table={table} onAdopt={value=>edit({...body,baseSizeTable:value})} disabled={busy||uncertainWrite||stale}/><fieldset disabled={busy||uncertainWrite||stale}><legend>基码尺寸与跳码依据</legend><div className="development-technical-fields"><label>尺寸单位<select aria-label="尺寸单位" value={table.unit} onChange={e=>setTable({unit:e.target.value as 'cm'|'inch'})}><option value="cm">cm</option><option value="inch">inch</option></select></label><label>尺码列（逗号或顿号分隔）<input aria-label="尺码列（逗号或顿号分隔）" value={table.sizes.join('、')} onChange={e=>{const sizes=e.target.value.split(/[,，、]/).map(s=>s.trim());setTable({sizes,measurements:table.measurements.map(row=>({...row,values:sizes.map(size=>row.values[table.sizes.indexOf(size)]??'')}))});}}/></label><label>基码<select aria-label="基码" value={table.baseSize} onChange={e=>setTable({baseSize:e.target.value})}><option value="">请选择基码</option>{table.sizes.filter(Boolean).map(size=><option key={size}>{size}</option>)}</select></label></div>
- <div className="development-table-scroll" tabIndex={0} role="region" aria-label="技术基码尺寸表，可横向查看"><table><thead><tr><th>测量部位</th><th>公差</th><th>量法</th>{table.sizes.map((s,i)=><th key={i}>{s||'未填尺码'}</th>)}<th>操作</th></tr></thead><tbody>{table.measurements.map((row,i)=><tr key={row.pointId}>{(['name','tolerance','method'] as const).map(field=><td key={field}><input aria-label={`第${i+1}部位${field==='name'?'名称':field==='tolerance'?'公差':'量法'}`} value={row[field]} onChange={e=>setTable({measurements:table.measurements.map((r,n)=>n===i?{...r,[field]:e.target.value}:r)})}/></td>)}{row.values.map((value,j)=><td key={j}><input aria-label={`${row.name||`第${i+1}部位`} ${table.sizes[j]}`} value={value} maxLength={32} onChange={e=>setTable({measurements:table.measurements.map((r,n)=>n===i?{...r,values:r.values.map((v,k)=>k===j?e.target.value:v)}:r)})}/></td>)}<td><Button onClick={()=>setTable({measurements:table.measurements.filter((_,n)=>n!==i)})}>删除部位</Button></td></tr>)}</tbody></table></div><Button onClick={()=>setTable({measurements:[...table.measurements,{pointId:createClientRequestId(),name:'',tolerance:'',method:'',values:table.sizes.map(()=>'')}]})}>添加测量部位</Button><label>跳码规则 / 客户尺寸依据<textarea aria-label="跳码规则 / 客户尺寸依据" value={table.gradingNote} maxLength={4000} onChange={e=>setTable({gradingNote:e.target.value})}/></label><label>成果说明<textarea aria-label="成果说明" value={body.note} maxLength={4000} onChange={e=>edit({...body,note:e.target.value})}/></label><div className="development-technical-actions"><Button onClick={()=>void save('save')}>保存成果草稿</Button><Button variant="primary" onClick={()=>void save('publish')}>发布技术成果</Button></div></fieldset>{message&&<p role="status">{message}</p>}
+ <DevelopmentSizeTemplateTools key={state!.sheet.sourceId} customerCode={state!.sheet.customerCode} table={table} onAdopt={value=>edit({...body,baseSizeTable:value})} disabled={busy||uncertainWrite||stale}/><fieldset disabled={busy||uncertainWrite||stale}><legend>基码尺寸与跳码依据</legend><SizeFields table={table} setTable={setTable}/><label>成果说明<textarea aria-label="成果说明" value={body.note} maxLength={4000} onChange={e=>edit({...body,note:e.target.value})}/></label><div className="development-technical-actions"><Button onClick={()=>void save('save')}>保存成果草稿</Button><Button variant="primary" onClick={()=>void save('publish')}>发布技术成果</Button></div></fieldset>{message&&<p role="status">{message}</p>}
  </section>;
 }
 export function DevelopmentTechnicalNode({controller,task}:{controller:Controller;task:DigitalTask}){
  const {state,busy,uncertainWrite,run}=controller,technical=state?.technical,artifact=activeArtifact(technical);
- const [decision,setDecision]=useState(''),[selected,setSelected]=useState<string[]>([]),[artifactDirty,setArtifactDirty]=useState(false);
+ const [selected,setSelected]=useState<string[]>([]),[artifactDirty,setArtifactDirty]=useState(false);
  if(!technical?.enrolled||!task.canExecute||task.state!=='ready')return null;
  const disabled=busy||uncertainWrite;
  if(['development_patch','development_patch_tail_check','development_patch_confirmation'].includes(task.taskKind)){
@@ -89,10 +132,7 @@ export function DevelopmentTechnicalNode({controller,task}:{controller:Controlle
  if(missing)return artifact?<FillMissing key={task.taskId} controller={controller} taskId={task.taskId} artifact={artifact} request={missing}/>:<p>未找到原纸样，待核对</p>;
  if(task.taskKind==='development_cutting'&&artifact)return <RequestMissing controller={controller} taskId={task.taskId} artifact={artifact}/>;
  if(task.taskKind==='development_pattern')return <><p role="status">{artifact?.taskId===task.taskId&&!artifactDirty?'成果已发布，完成纸样后交裁板':controller.technicalUploads['纸样成果']?.length?'PLT 已上传，补齐用量及基码后发布成果':'先上传 PLT，再发布成果，最后完成纸样交裁板'}</p><ArtifactEditor key={task.taskId} controller={controller} task={task} onDirty={setArtifactDirty}/><form onSubmit={e=>{e.preventDefault();if(artifact)void run('complete',{taskId:task.taskId,attachmentIds:[],artifactRef:{id:artifact.artifactSetId,version:artifact.version,scopeRef:technical.scopeRef},note:String(new FormData(e.currentTarget).get('note')??'')});}}><fieldset disabled={disabled||artifactDirty||!artifact||artifact.taskId!==task.taskId}><label>交出说明<textarea aria-label="交出说明" name="note" maxLength={1000}/></label><WorkbenchAction disabled={disabled||artifactDirty||!artifact||artifact.taskId!==task.taskId} type="submit" variant="primary">纸样完成，交给下一位</WorkbenchAction></fieldset></form></>;
- if(task.taskKind==='development_size_review'){
-  const review=technical.reviews.find(r=>r.taskId===task.taskId),comment=technical.comments.find(c=>c.commentId===review?.finalCommentId);if(!review)return null;
-  return <section className="development-technical-review"><h4>客户最终评语后的尺寸复核</h4><p>{comment?.text??'最终评语请在本轮记录查看'} · 记录时间 {comment?at(comment.recordedAt):'待读取'}</p><p>即使尺寸不变，也须明确确认沿用。期限以最终评语记录起算，改派不会重新计时。</p><label>复核处理<select aria-label="复核处理" value={decision} disabled={disabled} onChange={e=>setDecision(e.target.value)}><option value="">请选择</option><option value="reuse">尺寸及纸样不变，确认沿用</option><option value="revise">需要改版，发布更新后的成果</option></select></label>{decision==='revise'&&<ArtifactEditor key={task.taskId} controller={controller} task={task} onDirty={setArtifactDirty}/>}<form onSubmit={e=>{e.preventDefault();if(artifact&&decision)void run('technical/size-review',{taskId:task.taskId,expectedReviewVersion:review.version,finalCommentId:review.finalCommentId,finalCommentVersion:review.finalCommentVersion,decision,artifactSetId:artifact.artifactSetId,artifactVersion:artifact.version,note:String(new FormData(e.currentTarget).get('note'))});}}><fieldset disabled={disabled||artifactDirty||!decision||!artifact||decision==='revise'&&artifact.taskId!==task.taskId}><label>复核结论 *<textarea aria-label="复核结论" name="note" required maxLength={2000}/></label><WorkbenchAction disabled={disabled||artifactDirty||!decision||!artifact||decision==='revise'&&artifact.taskId!==task.taskId} type="submit" variant="primary">完成本次尺寸复核</WorkbenchAction></fieldset></form></section>;
- }
+ if(task.taskKind==='development_size_review')return <p>原尺寸复核已停用。需要调整时，直接在本轮尺寸表保存。</p>;
  if(task.taskKind==='development_positioning')return <form onSubmit={e=>{e.preventDefault();if(artifact)void run('technical/position',{taskId:task.taskId,artifactSetId:artifact.artifactSetId,artifactVersion:artifact.version,attachmentIds:[...new Set([...selected,...controller.technicalUploads['定位图']??[]])],note:String(new FormData(e.currentTarget).get('note')??'')});}}><fieldset disabled={disabled||!artifact}><legend>设计定位图确认</legend><p>裁板可并行；发二次工艺前须有与本轮纸样一致的有效定位依据。</p>{state?.sheet.document?.files.filter(f=>['菲林','工艺开发板','局部图'].includes(f.kind)).map((f,i)=><label key={f.attachmentId}><input type="checkbox" checked={selected.includes(f.attachmentId)} onChange={e=>setSelected(v=>e.target.checked?[...v,f.attachmentId]:v.filter(id=>id!==f.attachmentId))}/>引用原开发单{f.kind} {i+1}</label>)}<label>补充定位图<input aria-label="补充定位图" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" multiple onChange={e=>{const files=Array.from(e.currentTarget.files??[]);e.currentTarget.value='';void controller.upload(files,'定位图',task.taskId);}}/></label>{controller.previews.viewFor(['定位图'])}<label>定位说明<textarea aria-label="定位说明" name="note" maxLength={4000}/></label><WorkbenchAction disabled={disabled||!artifact} type="submit" variant="primary">确认本轮定位图</WorkbenchAction></fieldset></form>;
  return null;
 }
@@ -176,7 +216,7 @@ function WorkbenchFinalFeedback({controller,technical}:{controller:Controller;te
    <Dialog isOpen={confirm} className="dx-designer-astryx" purpose="form" aria-labelledby={titleId}
     onOpenChange={open=>setConfirm(open)} width="min(32rem, calc(100vw - 2rem))">
     <div className="development-technical-editor"><h4 id={titleId}>确认本轮最终批复</h4>
-     <p>请按客户原结论确认。最终批复将进入尺寸复核，取消不会保存。</p>
+     <p>请按客户原结论确认。尺寸有变化时，可直接修改尺寸表并保存。</p>
      <div className="development-technical-actions">
       <AstryxButton type="button" variant="secondary" label="取消" onClick={()=>setConfirm(false)}/>
       <AstryxButton type="button" variant="secondary" label="客户要求修改" isDisabled={!canSave} onClick={()=>save('changes_required')}/>
@@ -252,8 +292,8 @@ export function DevelopmentFeedbackHistory({sourceId,roundNumber,scopeRef='整�
    <p>登记：{at(item.recordedAt)} · 实际发生：{item.occurredDate??(item.occurredAt?at(item.occurredAt):'未登记')}</p>
    {currentWorkbench?<FeedbackAttachments ids={item.evidenceRefs} base={base} urlFor={urls.apiUrl}/>:
     item.evidenceRefs.map((id,index)=><p key={id}><a href={urls.apiUrl(`digital-production/${base}/attachments/${id}`)}>查看原附件 {index+1}</a></p>)}
-   {item.review?<p>原尺寸复核 · {item.review.decision==='reuse'?'已确认沿用':item.review.decision==='revise'?'已复核并采用修改':'原复核结果未登记'}</p>:
-    technical?.reviews.filter(review=>review.finalCommentId===item.commentId).map(review=><p key={review.taskId}>原尺寸复核 · {review.state==='superseded'?'已被后续批复替代':'待复核'}</p>)}
+   {item.review?<p>原尺寸复核 · {item.review.decision==='reuse'?'已确认沿用':item.review.decision==='revise'?'已复核并采用修改':'已停用，无需办理'}</p>:
+    technical?.reviews.filter(review=>review.finalCommentId===item.commentId).map(review=><p key={review.taskId}>原尺寸复核 · {review.state==='superseded'?'已被后续批复替代':'已停用，无需办理'}</p>)}
    {item.revision&&<a href={urls.pageUrl(item.revision.timeRequestId?`ui/digital-production?timeRequest=${item.revision.timeRequestId}`:
     `ui/digital-production?workspace=designer&section=workspace&area=development&development=${item.revision.sourceId}&round=${item.revision.roundNumber}`)}>
     {item.revision.status==='published'?'查看原复版结果':item.revision.timeRequestId?'查看原复版时效办理':'查看原复版草稿'}</a>}
@@ -286,5 +326,5 @@ export function DevelopmentTechnicalSummary({controller,taskId}:{controller:Cont
     const id=updated?.technical?.patches.find(row=>row.issueId===issue.issueId)?.workTaskId;
     if(id)window.location.assign(controller.urls.pageUrl('ui/digital-production')+'?task='+id);
    }}>继续原单补做</Button>}
-  </section>)}<DevelopmentTechnicalBasis key={`${controller.state!.sheet.sourceId}:${technical.roundNumber}`} controller={controller}/><p>走货技术依据：{({effective:'有效',pending_review:'待技术复核',pending_customer:'待客户最终批复',superseded:'资料变版，须重核',unknown:'依据尚不完整'} as const)[technical.effective?.state??'unknown']}</p>{cycle&&(technical.canRequestUrgent||technical.canApproveUrgent)&&cycle.completedAt===null&&!cycle.internalCompleted&&<form onSubmit={e=>{e.preventDefault();const data=new FormData(e.currentTarget);void controller.run('technical/urgent',{roundNumber:technical.roundNumber,expectedRevision:cycle.urgentRevision,action:data.get('action'),reason:data.get('reason')});}}><fieldset disabled={controller.busy||controller.uncertainWrite}><legend>板房加急</legend><p>当前：{cycle.urgentState==='requested'?'待老板或供应链总监批准':cycle.urgentState==='approved'?'已批准':cycle.urgentState==='rejected'?'已驳回':'未申请'}；始终沿用本轮原发布起点。</p><label>操作<select aria-label="操作" name="action">{technical.canRequestUrgent&&<option value="request">申请加急</option>}{technical.canApproveUrgent&&<><option value="approve">批准加急</option><option value="reject">驳回加急</option></>}</select></label><label>原因 *<input aria-label="原因" name="reason" required maxLength={1000}/></label><Button type="submit">提交加急处理</Button></fieldset></form>}</section>;
+  </section>)}<DevelopmentTechnicalBasis key={`${controller.state!.sheet.sourceId}:${technical.roundNumber}`} controller={controller}/><p>走货技术依据：{({effective:'有效',pending_review:'原复核已停用',pending_customer:'待客户最终批复',superseded:'原纸样与当前资料不一致',unknown:'依据尚不完整'} as const)[technical.effective?.state??'unknown']}</p>{cycle&&(technical.canRequestUrgent||technical.canApproveUrgent)&&cycle.completedAt===null&&!cycle.internalCompleted&&<form onSubmit={e=>{e.preventDefault();const data=new FormData(e.currentTarget);void controller.run('technical/urgent',{roundNumber:technical.roundNumber,expectedRevision:cycle.urgentRevision,action:data.get('action'),reason:data.get('reason')});}}><fieldset disabled={controller.busy||controller.uncertainWrite}><legend>板房加急</legend><p>当前：{cycle.urgentState==='requested'?'待老板或供应链总监批准':cycle.urgentState==='approved'?'已批准':cycle.urgentState==='rejected'?'已驳回':'未申请'}；始终沿用本轮原发布起点。</p><label>操作<select aria-label="操作" name="action">{technical.canRequestUrgent&&<option value="request">申请加急</option>}{technical.canApproveUrgent&&<><option value="approve">批准加急</option><option value="reject">驳回加急</option></>}</select></label><label>原因 *<input aria-label="原因" name="reason" required maxLength={1000}/></label><Button type="submit">提交加急处理</Button></fieldset></form>}</section>;
 }

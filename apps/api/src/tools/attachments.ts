@@ -249,7 +249,7 @@ export class AttachmentService {
     await new DigitalProductionAccessPolicy(this.pool).assert(actor,'task',taskId,'execute');
     const task=(await this.pool.query(`SELECT t.state,a.task_kind FROM digital_production_tasks t JOIN digital_production_task_access a USING(task_id)
       WHERE t.task_id=$1 AND a.source_id=$2`,[taskId,sourceId])).rows[0];
-    if(!task||task.state!=='ready'||!['development_pattern','development_size_review'].includes(task.task_kind)||!await technicalEnrollment(this.pool,sourceId))throw new ApplicationError('FORBIDDEN','当前任务不具备PLT原件上传权限',403);
+    if(!task||task.state!=='ready'||!['development_pattern'].includes(task.task_kind)||!await technicalEnrollment(this.pool,sourceId))throw new ApplicationError('FORBIDDEN','当前任务不具备PLT原件上传权限',403);
   }
   private async createUploadIntentCore(actor:TrustedActorContext,input:Omit<CreateUploadIntent,'mimeType'>&{mimeType:string},plot=false,beforeWrite?:AttachmentWriteGuard,recordSource?:RecordUploadSource):Promise<UploadIntentResponse>{
     const attachmentId = randomUUID();

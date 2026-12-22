@@ -6,7 +6,7 @@ import {instructionSaveReceipt} from './instruction-command-receipts.js';
 import {assembleQuotation,instructionPatternUsages} from './quotation-assembly.js';
 import {validateSpecialCraftChoices} from './special-craft-library.js';
 import {readInitialTimelineInput} from './fixed-timeline-initial-input.js';
-import {technicalMeasurementDocument,publishedTechnicalArtifact} from './development-technical-repository.js';
+import {technicalMeasurementDocument,currentSizedPattern} from './development-technical-repository.js';
 import {ProductionReadinessService} from './production-readiness-service.js';
 import {preparationAdoption} from './preparation-material-repository.js';
 import {captureInstructionCraftPriceLineage} from './secondary-craft-instruction-lineage.js';
@@ -180,7 +180,8 @@ export class ProductionInstructionService {
       if(proposed.sourceRound&&proposed.sourceVersion)sourceComparison={sourceRound:proposed.sourceRound,sourceVersion:proposed.sourceVersion,before:before.document,proposed:proposed.document,groups:[...new Set([...changedInstructionSourceGroups(before.document,proposed.document),...productionDifferences(seeded.document,proposed.document)])]};
     }
     const sourceReview:InstructionSheet["sourceReview"]=review?{sourceRound:review.after_state.sourceRound,...(typeof review.after_state.sourceVersion==='number'?{sourceVersion:review.after_state.sourceVersion}:{}),instructionVersion:review.after_state.version,decisions:review.after_state.decisions,reviewedAt:new Date(review.created_at).toISOString(),reviewedBy:review.display_name??"",...(review.after_state.priorMeasurements?{priorMeasurements:review.after_state.priorMeasurements}:{})}:undefined;
-    const technicalTable=!original&&order.sourceId&&latestSourceRound?(await publishedTechnicalArtifact(db,order.sourceId,latestSourceRound))?.artifact.body.baseSizeTable:null;
+    const activePattern=!original&&order.sourceId&&latestSourceRound?await currentSizedPattern(db,order.sourceId,latestSourceRound):null;
+    const technicalTable=activePattern?.artifact.body.baseSizeTable??null;
     // Only the editor may compare with the adopted round. Historical snapshots never receive live defaults.
     const reference=draftAccess&&!selectedVersion&&seeded.sourceRound&&seeded.sourceRound===latestSourceRound&&!sourceComparison
       ?(row?(draftSeed??await this.seed(db,order,seeded.sourceRound)).document:seeded.document):undefined;
@@ -188,7 +189,7 @@ export class ProductionInstructionService {
     // Reuse source review to repair them without touching frozen releases.
     // The designer can change production crafts within a published round.
     // Let the editor adopt that change without first saving a dummy draft.
-    if(row&&reference&&latestSourceRound&&(row.version!==published||await developmentAmendmentsAvailable(db)&&
+    if(row&&reference&&latestSourceRound&&(row.version!==published||activePattern?.sizeRevision||await developmentAmendmentsAvailable(db)&&
        (await db.query(`SELECT 1 FROM digital_development_amendments WHERE source_id=$1 AND round_number=$2
          AND changes->0->>'field'='productionCraft' LIMIT 1`,[order.sourceId,latestSourceRound])).rowCount)){
       const allowed=bulkAppend(seeded.document,reference)&&await this.hasBulkAppend(db,id,latestSourceRound,seeded.document);
@@ -359,8 +360,8 @@ export class ProductionInstructionService {
       const readiness=await productionReadiness(db,id);
       let warehouseDemand:ReturnType<typeof captureWarehouseInstructionDemand>=null;
       if(readiness.adoption){if(input.expectedReadinessRevision!==readiness.revision)fail('产前依据已变化，请刷新并核对当前有效资料');if(readiness.finalReasons.length)fail(readiness.finalReasons.join('；'));
-       const technical=(await publishedTechnicalArtifact(db,order.sourceId!,current.sourceRound!))!.artifact;
-       if(!instructionMatchesTechnicalSizes(current.document,order,technical.body.baseSizeTable))fail('制单尺寸与当前有效技术尺寸表不一致，请明确采用技术表；缺订购尺码须由技术补充复核');
+       const technical=(await currentSizedPattern(db,order.sourceId!,current.sourceRound!))!.artifact;
+       if(!instructionMatchesTechnicalSizes(current.document,order,technical.body.baseSizeTable))fail('制单尺寸与当前有效技术尺寸表不一致，请明确采用技术表；缺订购尺码请由设计师或纸样师补齐');
        if(readiness.document&&technical.artifactSetId===readiness.technical?.artifactRef?.id&&technical.version===readiness.technical.artifactRef.version){
         const inherited=originalCraftSource??await this.seed(db,order,current.sourceRound!);
         const previousTracked=current.publishedVersion?(await readWarehouseInstructionDemands(db,[id])).get(id)?.demand.tracked:undefined;

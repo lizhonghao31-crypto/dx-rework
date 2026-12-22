@@ -536,7 +536,7 @@ export class DigitalJourneyQuery {
       ${accessoryReceiptSql('t')} AS accessory_receipt,
       EXISTS(SELECT 1 FROM digital_production_task_events e WHERE e.task_id=t.task_id AND e.event_kind='material_returned') AS returned
       FROM digital_production_task_access a JOIN digital_production_tasks t USING(task_id)
-      WHERE a.task_kind<>'factory_material_count' AND (a.source_id=$1 OR a.production_order_id=$2) ORDER BY t.route_version,t.created_at,t.task_id`,[sid,oid])).rows;
+      WHERE a.task_kind<>'factory_material_count' AND (a.task_kind<>'development_size_review' OR t.state IN ('completed','cancelled')) AND (a.source_id=$1 OR a.production_order_id=$2) ORDER BY t.route_version,t.created_at,t.task_id`,[sid,oid])).rows;
     const visibleTasks: typeof tasks=[];
     for(const task of tasks) {
       if(patternKinds&&!patternKinds.includes(task.task_kind))continue;

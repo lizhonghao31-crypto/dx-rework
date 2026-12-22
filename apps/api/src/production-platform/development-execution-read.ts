@@ -107,7 +107,7 @@ export async function readDevelopmentExecutionSnapshot(
 ):Promise<DevelopmentExecutionSnapshot>{
     const sheet=await readers.readSheet(actor,sourceId,db);
     const dispatch=(await db.query<DevelopmentDispatchSnapshot>('SELECT version,pattern_worker_id AS "patternWorkerId",cutting_worker_id AS "cuttingWorkerId",sewing_worker_id AS "sewingWorkerId" FROM digital_development_dispatch WHERE source_id=$1',[sourceId])).rows[0]??null;
-    const ids=(await db.query<{task_id:string}>("SELECT task_id FROM digital_production_task_access WHERE source_id=$1 ORDER BY created_at,task_id",[sourceId])).rows;
+    const ids=(await db.query<{task_id:string}>("SELECT a.task_id FROM digital_production_task_access a JOIN digital_production_tasks t USING(task_id) WHERE a.source_id=$1 AND (a.task_kind<>'development_size_review' OR t.state IN ('completed','cancelled')) ORDER BY a.created_at,a.task_id",[sourceId])).rows;
     const tasks=await readers.readTasks(actor,ids.map(row=>row.task_id),db);
     const routeFacts=(await db.query<DevelopmentExecutionRouteFact>(`SELECT f.fact_id AS "factId",f.task_id AS "taskId",f.route_version AS "routeVersion",f.kind,f.payload,f.recorded_at AS "recordedAt",
        p.display_name AS "shippingActor" FROM digital_development_route_facts f

@@ -84,9 +84,9 @@ export class SeriesPlanService{
   if(route==='A')graph.push({id:'color',label:'对色周期',scopeRef:'whole',dependsOn:['fabric'],anchorDate:null,durationMinutes:12*1440,basis:'confirmed',targetDate:date('color_confirmation')});
   anchor('accessories','辅料实物备齐计划','accessories_ready',route==='A'?['color']:[]);anchor('label','款号唛实物备齐计划','style_label_ready');
   const task=(key:keyof SeriesPreviewInput['plannedDurations'],label:string,deps:string[],target:string|null=null,scope='whole')=>{const id=scope==='whole'?key:`${key}:${scope}`;graph.push({id,label,scopeRef:scope,dependsOn:deps,anchorDate:null,durationMinutes:input.plannedDurations[key]??estimates[key]??null,basis:input.plannedDurations[key]!==undefined?'confirmed':'estimate',targetDate:target});return id;};
-  task('fabric_inspection','验布质量核验',['fabric']);task('size_review','最终批复后尺寸复核',['approval']);
+  task('fabric_inspection','验布质量核验',['fabric']);
   graph.push({id:'instruction_draft',label:'到仓后制单草稿协同目标',scopeRef:'whole',dependsOn:['fabric'],anchorDate:null,durationMinutes:1440,basis:'confirmed'});
-  task('instruction','前提齐备后跟单正式制单',['fabric_inspection','size_review']);task('pattern_marker','纸样及唛架',['instruction']);
+  task('instruction','前提齐备后跟单正式制单',['fabric_inspection','approval']);task('pattern_marker','纸样及唛架',['instruction']);
   // Missing auxiliaries do not stop unaffected paper work. Physical labels and auxiliaries precede cutting.
   const effectivePreshrink=await readBulkPreshrinkRequirement(db,instructionRecord?.preparation_id?instructionRecord:null,instruction),preshrink=effectivePreshrink.requirement,needsPreshrink=preshrink==='需要预缩';
   if(needsPreshrink)task('fabric_preshrink','适用面料预缩',['fabric_inspection']);

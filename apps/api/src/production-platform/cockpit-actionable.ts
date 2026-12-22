@@ -4,7 +4,7 @@ import type {Pool,PoolClient} from 'pg';
 import type {CockpitActionableTodo} from '@dx-rework/contracts/digital-production-journey';
 import {instructionErrors,instructionMatchesTechnicalSizes,type InstructionDocument} from '@dx-rework/contracts/production-instruction';
 import {instructionTimeInsufficient} from '@dx-rework/contracts/order-time-requests';
-import {publishedTechnicalArtifact} from './development-technical-repository.js';
+import {currentSizedPattern} from './development-technical-repository.js';
 import {preparationSupplement} from './preparation-todos.js';
 import type {DevelopmentMaterial} from '@dx-rework/contracts/digital-development';
 import type {PreparationMaterialFact} from '@dx-rework/contracts/production-readiness';
@@ -301,7 +301,7 @@ export async function readCockpitInstructionActions(database:Pool,db:PoolClient,
    const readiness=await productionReadiness(client,row.motherId);
    if(readiness.finalReasons.length)return;
    const table=readiness.context.sourceId&&row.sourceRound
-    ?(await publishedTechnicalArtifact(client,readiness.context.sourceId,row.sourceRound))?.artifact.body.baseSizeTable:undefined;
+    ?(await currentSizedPattern(client,readiness.context.sourceId,row.sourceRound))?.artifact.body.baseSizeTable:undefined;
    if(!table){unavailable.add(row.motherId);return;}
    if(!instructionMatchesTechnicalSizes(row.document,{lines:row.lines},table))return;
    expectedReadinessRevision=readiness.revision;

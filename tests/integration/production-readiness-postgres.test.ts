@@ -1,3 +1,4 @@
+import {priorSizeRequest} from '../helpers/development-technical-fixture.js';
 import {DigitalProductionAccessService} from '../../apps/api/src/production-platform/access-service.js';
 import {originalMaterialIssueHistory} from '../../apps/api/src/production-platform/warehouse-material-issue.js';
 import type {BulkPreparationSheet} from '@dx-rework/contracts/bulk-preparation';
@@ -829,8 +830,13 @@ async function originalWarehouseReadiness(db:Pool){
   const ready=await f.bulkReady('无',undefined,2,f.sourcing,{stopBeforeCompletion:true}),technical=new DevelopmentTechnicalService(f.db,true),whole=await technical.read(f.root,ready.sourceId),po=(await identity.read(f.root,ready.id)).lines[1]!,scopeRef='po:'+po.lineId;
   expect(whole.effective?.state).toBe('effective');const final=await technical.recordComment(f.root,ready.sourceId,{roundNumber:1,scopeRef,expectedVersion:0,isFinal:true,decision:'changes_required',text:'TEST仅此PO客户最终评语要求复核',evidenceRefs:[],evidenceNote:'TEST实际PO最终评语',occurredAt:null},randomUUID());
   expect((await technical.read(f.root,ready.sourceId,1,'整款')).effective?.state).toBe('effective');expect((await technical.read(f.root,ready.sourceId,1,scopeRef)).effective?.state).not.toBe('effective');
-  const projected=await nodeMaterialsFixture(f.db,f.root,ready.id,'development_size_review',final.reviewTaskId!),row=projected.data.rows.find(r=>r.id==='technical-basis')!;
-  expect(row.state).not.toBe('effective');expect(row.scope).toContain(po.poNumber!);expect(row.scope).toContain(po.color);expect(row.owner?.id).toBe(projected.node.owner?.id);expect(row.records[0]?.id).toBe(final.reviewTaskId);
+  expect(final.reviewTaskId).toBeNull();
+  const priorId=await priorSizeRequest(f.db,f.root,final.commentId);
+  const selected=await technical.read(f.root,ready.sourceId,1,scopeRef);
+  expect(selected.reviews.find(r=>r.taskId===priorId)).toMatchObject({scopeRef,finalCommentId:final.commentId,roundNumber:1});
+  expect(selected.effective?.state).not.toBe('effective');
+  expect((await technical.read(f.root,ready.sourceId,1,'整款')).reviews.some(r=>r.taskId===priorId)).toBe(false);
+  expect((await new DigitalProductionTaskService(f.db).read(f.root,priorId))).toMatchObject({canExecute:false,canManage:false});
  });
  it('keeps preorder material work independent, reuses original receipts and bridges partial/unknown heads without fallback resurrection',async()=>{
   const p=await setup();expect(p.handover.orderId).toBeNull();
@@ -2363,7 +2369,7 @@ async function originalWarehouseReadiness(db:Pool){
      allowUse:true,note:'TEST original quality permission'},'root');
     expect(permitted.statusCode,permitted.body).toBe(200);
     expect(permitted.json().fabric.usable).toBe(true);
-    expect((await productionReadiness(h.db,orderId)).finalReasons).toContain('客户最终批复及本次技术尺寸复核尚未形成有效走货依据');
+    expect((await productionReadiness(h.db,orderId)).finalReasons).toContain('请核对客户最终批复、本轮纸样和有效尺寸表');
     const before=await window();
     const oldRequest={kind:'fabric_receipt',scopeRef:'whole',expectedVersion:0,state:'partial',occurredAt:second,note:'TEST pending, not real receipt',
      quantities:[],evidenceIds:[],sourceDocumentVersion:null,recipientId:null};

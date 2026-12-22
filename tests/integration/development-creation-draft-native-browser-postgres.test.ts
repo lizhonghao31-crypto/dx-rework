@@ -1730,7 +1730,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     const early=await tab.page.request.post(base+'/date-requests',{headers:key(),data:{orderVersion:notApproved.currentOrderVersion,reason:'TEST 未经客户认可',changes:[{lineId:po.lineId,date:newDate,expectedVersion:po.version}]}});
     expect(early.status(),await early.text()).toBe(403);
     expect((await (await rootTab.page.request.get(base)).json()).canRequestDate).toBe(true);
-    expect(await feedback(2,true,'approved')).toMatchObject({version:3,reviewTaskId:expect.any(String)});
+    expect(await feedback(2,true,'approved')).toMatchObject({version:3,reviewTaskId:null});
     const stale=await save(2,'TEST 不得覆盖旧页面');expect(stale.status(),await stale.text()).toBe(409);
     const direct=await rootTab.page.request.put(`${path}/development/designer-correction`,{headers:key(),data:{roundNumber:1,expectedDocumentVersion:published.version,styleName:'TEST Root 不得绕过',materialQuantities:[],reason:'TEST 旧入口'}});
     expect(direct.status(),await direct.text()).toBe(409);

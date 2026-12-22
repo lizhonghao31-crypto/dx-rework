@@ -1,3 +1,4 @@
+import {priorSizeRequest,priorSizeResult} from '../helpers/development-technical-fixture.js';
 import {r5RoleFixture} from '../helpers/r5-role-fixture.js';
 import {prepareTimeFrameworkConfiguration} from '@dx-rework/contracts/order-time-settings';
 import {OrderTimeRequestService} from '../../apps/api/src/production-platform/order-time-request-service.js';
@@ -355,10 +356,8 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await execution.recordUploadPurpose(s.actor,s.sourceId,finalEvidence,'客户评语依据');
    const middle=await technical.recordComment(s.actor,s.sourceId,{roundNumber:1,scopeRef:'整款',expectedVersion:0,isFinal:false,decision:'approved',text:'TEST客户中间评语',evidenceRefs:[],evidenceNote:'TEST原记录',occurredAt:null},randomUUID());
    const final=await technical.recordComment(s.actor,s.sourceId,{roundNumber:1,scopeRef:'整款',expectedVersion:1,isFinal:true,decision:'approved',text:'TEST客户最终认可',evidenceRefs:[finalEvidence],evidenceNote:'TEST原记录',occurredAt:null},randomUUID());
-   middleCommentId=middle.commentId;finalCommentId=final.commentId;reviewTaskId=final.reviewTaskId!;
-   const selected=(await technical.read(worker,s.sourceId,1)).artifacts.find(artifact=>artifact.version===2)!;
-   await technical.completeReview(worker,s.sourceId,{taskId:reviewTaskId,expectedReviewVersion:1,finalCommentId,finalCommentVersion:2,
-    decision:'reuse',artifactSetId:selected.artifactSetId,artifactVersion:2,note:'TEST 原尺寸复核确认沿用第2版'},randomUUID());
+   middleCommentId=middle.commentId;finalCommentId=final.commentId;expect(final.reviewTaskId).toBeNull();reviewTaskId=await priorSizeRequest(h.f.db,s.actor,final.commentId);
+   await priorSizeResult(h.f.db,worker,reviewTaskId,'TEST 原尺寸复核确认沿用第2版');
   });
   const tab=await h.open(h.f.root.actorId,1585,{},'/ui/digital-cockpit?scope=development&selected='+s.sourceId+'&expanded=development');
   try{
@@ -580,7 +579,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await at(9.25,async()=>{const task=(await execution.read(h.f.root,sourceId)).tasks.find(task=>task.taskKind==='development_tail_check')!,photo=await h.f.image(h.f.root);await execution.recordUploadPurpose(h.f.root,sourceId,photo,'尾查照片',task.taskId);await execution.route(h.f.root,sourceId,{taskId:task.taskId,note:'TEST真实尾查',result:'通过',craftExecution:null,nextAssigneeId:null,sentDate:null,trackingNo:null,attachmentIds:[photo],measurements:[{name:'胸围',values:['50']}]},randomUUID());});
    await at(9.5,async()=>{const task=(await execution.read(row.actor,sourceId)).tasks.find(task=>task.taskKind==='development_confirmation')!;await execution.route(row.actor,sourceId,{taskId:task.taskId,note:'TEST真实设计确认',result:'通过',craftExecution:null,nextAssigneeId:null,sentDate:null,trackingNo:null},randomUUID());});
    await at(10,async()=>{const task=(await execution.read(h.f.root,sourceId)).tasks.find(task=>task.taskKind==='development_shipping')!;await execution.route(h.f.root,sourceId,{taskId:task.taskId,note:'TEST实际寄样',result:'通过',craftExecution:null,nextAssigneeId:null,sentDate:'2026-11-20',trackingNo:'TEST-R509-'+sourceId},randomUUID());});
-   await at(10.5,async()=>{const state=await technical.read(row.actor,sourceId,1),comment=await technical.recordComment(row.actor,sourceId,{roundNumber:1,scopeRef:'整款',expectedVersion:state.comments[0]?.version??0,isFinal:true,decision:'approved',text:'TEST全链客户实际认可',evidenceRefs:[],evidenceNote:'TEST客户确认',occurredAt:businessNow().toISOString()},randomUUID());await technical.completeReview(h.f.root,sourceId,{taskId:comment.reviewTaskId!,expectedReviewVersion:1,finalCommentId:comment.commentId,finalCommentVersion:comment.version,decision:'reuse',artifactSetId:published.artifactSetId,artifactVersion:published.version,note:'TEST真实复核'},randomUUID());
+   await at(10.5,async()=>{const state=await technical.read(row.actor,sourceId,1),comment=await technical.recordComment(row.actor,sourceId,{roundNumber:1,scopeRef:'整款',expectedVersion:state.comments[0]?.version??0,isFinal:true,decision:'approved',text:'TEST全链客户实际认可',evidenceRefs:[],evidenceNote:'TEST客户确认',occurredAt:businessNow().toISOString()},randomUUID());expect(comment.reviewTaskId).toBeNull();
     const order=await new DigitalProductionIdentityService(h.db,true).createOrder(row.actor,DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',designStyleNo:style,requiresColorMatching:false,orderDate:'2026-11-20',primaryMerchandiserId:h.f.people.merchandiser!.actorId,productionPlanning:{craftSteps:[],preshrink:true},lines:[{formalPoNo:style+'-PO1',color:'黑',customerDeliveryDate:'2027-03-01',sizes:[{size:'M',quantity:10}]}]}),randomUUID(),sourceId);orderId=order.productionOrderId;lineId=order.lines[0]!.lineId;
    });
    await at(11.5,async()=>{

@@ -8,7 +8,7 @@ import {DevelopmentExecutionService} from '../../apps/api/src/production-platfor
 import {DigitalProductionTaskService} from '../../apps/api/src/production-platform/task-service.js';
 import {publishedTechnicalArtifact,technicalEnrollment} from '../../apps/api/src/production-platform/development-technical-repository.js';
 import type {DevelopmentDocument} from '@dx-rework/contracts/digital-development';
-/** Production-focused prerequisite only. Native publication/review are real; physical sample work is not claimed.
+/** Production-focused prerequisite only. Native publication and customer approval are real; physical sample work is not claimed.
  * If no private storage is supplied, ready file metadata is an explicit fixture like its existing ready image prerequisites.
  * The dedicated development-technical PostgreSQL suite exercises the actual intent/storage/finalize/download pipeline. */
 export async function publishedTechnicalFixture(db:Pool,root:TrustedActorContext,sourceId:string,document:DevelopmentDocument,documentVersion:number,workerId:string,attachments?:AttachmentService,storage?:Pick<FakeObjectStorage,'writeImmutable'>,roundNumber=1,consumptionRows?:{materialId:string;unit:string;consumption:string}[],action:'save'|'publish'='publish'){
@@ -29,7 +29,38 @@ export async function publishedTechnicalFixture(db:Pool,root:TrustedActorContext
 }
 export async function confirmedTechnicalFixture(db:Pool,root:TrustedActorContext,sourceId:string,document:DevelopmentDocument,documentVersion:number,workerId:string,attachments?:AttachmentService,storage?:Pick<FakeObjectStorage,'writeImmutable'>,roundNumber=1){
  if(!await technicalEnrollment(db,sourceId)){await new DevelopmentExecutionService(db,true).customerSample(root,sourceId,{routeVersion:roundNumber,note:'TEST historical customer confirmation'},randomUUID());return;}
- const artifact=(await publishedTechnicalFixture(db,root,sourceId,document,documentVersion,workerId,attachments,storage,roundNumber))!,technical=new DevelopmentTechnicalService(db,true),state=await technical.read(root,sourceId,roundNumber);
- const comment=await technical.recordComment(root,sourceId,{roundNumber,scopeRef:'整款',expectedVersion:state.comments[0]?.version??0,isFinal:true,decision:'approved',text:'TEST approved sample prerequisite',evidenceRefs:[],evidenceNote:'TEST fixture condition for downstream production tests',occurredAt:null},randomUUID());
- await technical.completeReview(root,sourceId,{taskId:comment.reviewTaskId!,expectedReviewVersion:1,finalCommentId:comment.commentId,finalCommentVersion:comment.version,decision:'reuse',artifactSetId:artifact.artifactSetId,artifactVersion:artifact.version,note:'TEST explicit prerequisite review'},randomUUID());
+ await publishedTechnicalFixture(db,root,sourceId,document,documentVersion,workerId,attachments,storage,roundNumber);const technical=new DevelopmentTechnicalService(db,true),state=await technical.read(root,sourceId,roundNumber);
+ await technical.recordComment(root,sourceId,{roundNumber,scopeRef:'整款',expectedVersion:state.comments[0]?.version??0,isFinal:true,decision:'approved',text:'TEST approved sample prerequisite',evidenceRefs:[],evidenceNote:'TEST fixture condition for downstream production tests',occurredAt:null},randomUUID());
+}
+
+// Reconstruct a pre-change request for original-record and timing regressions
+// only. Current business fixtures use the real comment command above.
+export async function priorSizeRequest(pool:Pool,actor:TrustedActorContext,commentId:string){
+ const db=await pool.connect(),tasks=new DigitalProductionTaskService(pool);
+ try{
+  await db.query('BEGIN');
+  const c=(await db.query('SELECT * FROM digital_development_final_comments WHERE comment_id=$1 AND is_final',[commentId])).rows[0];
+  const origin=(await db.query(`SELECT t.route_instance_id,a.assignee_id FROM digital_production_task_access a JOIN digital_production_tasks t USING(task_id)
+   WHERE a.source_id=$1 AND t.route_version=$2 AND a.task_kind='development_pattern' ORDER BY t.created_at LIMIT 1`,[c.source_id,c.round_number])).rows[0];
+  const task=await tasks.createWithClient(db,actor,{resource:{kind:'source',id:c.source_id},kind:'development_size_review',
+   routeId:origin.route_instance_id,routeVersion:c.round_number,occurrence:1,assigneeId:origin.assignee_id});
+  const artifact=await publishedTechnicalArtifact(db,c.source_id,c.round_number,c.scope_ref);
+  await db.query(`INSERT INTO digital_development_size_review_requests(review_id,task_id,source_id,round_number,scope_ref,final_comment_id,final_comment_version,requested_artifact_set_id,requested_artifact_version,requested_at)
+   VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,[randomUUID(),task.taskId,c.source_id,c.round_number,c.scope_ref,c.comment_id,c.version,artifact?.artifact.artifactSetId??null,artifact?.artifact.version??null,c.recorded_at]);
+  await tasks.refreshDevelopmentDeadlineWithClient(db,actor,task.taskId);
+  await db.query('COMMIT');return task.taskId;
+ }catch(error){await db.query('ROLLBACK');throw error;}finally{db.release();}
+}
+
+export async function priorSizeResult(pool:Pool,actor:TrustedActorContext,taskId:string,note:string){
+ const db=await pool.connect(),tasks=new DigitalProductionTaskService(pool);
+ try{
+  await db.query('BEGIN');
+  await db.query(`INSERT INTO digital_development_size_review_results(review_id,decision,artifact_set_id,artifact_version,note,reviewed_by,reviewed_at)
+   SELECT review_id,'reuse',requested_artifact_set_id,requested_artifact_version,$2,$3,requested_at
+   FROM digital_development_size_review_requests WHERE task_id=$1`,[taskId,note,actor.actorId]);
+  await tasks.setConditionWithClient(db,actor,taskId,'business_recorded',true,undefined,note);
+  await tasks.completeWithClient(db,actor,taskId,{note},randomUUID());
+  await db.query('COMMIT');
+ }catch(error){await db.query('ROLLBACK');throw error;}finally{db.release();}
 }

@@ -74,7 +74,7 @@ export function buildSlaCalculationRoute(input:CalculationRouteInput):Calculatio
   if(nodes.find(n=>!n.independent&&n.kind!=='included'))graph.startIds=[nodes.find(n=>!n.independent&&n.kind!=='included')!.id];
   if(!previous){const n=event('development_round_completion','本轮无新增完整开发路径，等待原成果采用／补做完成依据',2,'development_published');delete n.completedAt;}
   independent('development_cycle',c.developmentMode==='urgent'?'本轮批准加急内部周期':'本轮普通内部周期',(c.developmentMode==='urgent'?input.development.urgentDays:input.development.normalDays)*1440,c.developmentMode==='urgent'?'urgentDays':'normalDays','development_published');
-  independent('final_comment_review','每份最终评语后的技术复核',input.development.sizeReviewHours*60,'sizeReviewHours','final_comment_recorded').calendar='continuous';
+  if(input.observationMode==='instance')independent('final_comment_review','每份最终评语后的技术复核',input.development.sizeReviewHours*60,'sizeReviewHours','final_comment_recorded').calendar='continuous';
  }else if(input.range==='preparation'){
   graph.rangeLabel='产前纸样与面料准备分支';graph.startLabel='制单发布与主料实际到仓各自起点';graph.endLabel='准备分支汇合（不代表开裁许可）';
   add('bulk_pattern',{anchorKey:'instruction_published'});

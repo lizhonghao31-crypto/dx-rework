@@ -1,6 +1,6 @@
 import {useEffect,useState} from 'react';
 import {DevelopmentCycleValuesSchema,type DevelopmentCycleValues} from '@dx-rework/contracts/digital-development-technical';
-const rows=[['normalDays','普通开发周期','天'],['urgentDays','批准加急周期','天'],['sizeReviewHours','尺寸复核','小时'],['externalWashDays','外洗周期','天']] as const;
+const rows=[['normalDays','普通开发周期','天'],['urgentDays','批准加急周期','天'],['externalWashDays','外洗周期','天']] as const;
 export function SlaCalculationCycleInputs({value,onChange,onValidity}:{value:DevelopmentCycleValues;onChange(value:DevelopmentCycleValues):void;onValidity(valid:boolean):void}){
  const [raw,setRaw]=useState<Record<string,string>>({}),[invalid,setInvalid]=useState<Record<string,boolean>>({}),valid=DevelopmentCycleValuesSchema.safeParse(value).success&&!Object.values(invalid).some(Boolean);
  useEffect(()=>onValidity(valid),[valid,onValidity]);
