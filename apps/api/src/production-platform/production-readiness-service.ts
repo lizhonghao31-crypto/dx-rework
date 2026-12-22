@@ -31,7 +31,7 @@ import {developmentSourceLifecycle,preorderDraftOrder,workbenchPreorderPublicati
 import {DigitalProductionAccessPolicy,digitalForbidden} from './access-policy.js';
 import {currentDevelopmentMaterialRow} from './development-current-materials.js';
 import {developmentDocumentRow} from './development-round-repository.js';
-import {changedHandoverMaterials,DEVELOPMENT_HANDOVER_ENTITY,SAMPLE_HANDOVER_EVENT,designElectronicBases,designSampleHandoverHistory,readDesignElectronicHandover,readFormalDesignHandover,recordFormalDesignHandover,shareApprovedDesignVersions} from './development-electronic-handover.js';
+import {changedHandoverMaterials,DEVELOPMENT_HANDOVER_ENTITY,SAMPLE_HANDOVER_EVENT,designElectronicBases,designSampleHandoverHistory,readDesignElectronicHandover,readFormalDesignHandover,recordFormalDesignHandover,shareApprovedDesignVersions,recordDesignElectronicHandover} from './development-electronic-handover.js';
 import {formalDevelopmentHandoverEvidence,sameSample} from './development-formal-handover-evidence.js';
 import {orderTimeCreated} from './order-time-created.js';
 import {readCurrentFormalHandovers} from './development-current-handover-batch.js';
@@ -628,7 +628,7 @@ export class ProductionReadinessService{
       const preorder=d?.status==='draft'&&d.document.customerOrderDraft?.withOrder===true&&d.document.customerOrderDraft.stage==='preorder';
       if(!d||d.status!=='published'&&!preorder||d.version!==input.sourceDocumentVersion)
        conflict('设计交接须引用当前已保存投料草稿或有效发布资料版本');
-      if(a.context.orderId&&d.status==='published'&&prior?.state==='ready'&&input.scopeRef==='whole'&&
+      if(d.status==='published'&&prior?.state==='ready'&&input.scopeRef==='whole'&&
        await changedHandoverMaterials(db,a.context.sourceId,prior,d))handoverAt=businessNow().toISOString();
       if(preorder&&!d.document.materials.some((m:{category:string;name:string;quantity:string})=>m.category!=='辅料'&&m.name.trim()&&m.quantity.trim()))
        conflict('预下单交接请先保存实际面料名称和数量资料；不要求完整尺码、预算或正式单');
@@ -700,8 +700,19 @@ export class ProductionReadinessService{
       conflict('本项已有实收，不能改走采购范围、晚于首笔实收或减至已收数量以下，请先核对仓库原单');
     }
    }
-   if(resource.kind==='source'&&a.designer&&input.kind==='design_handover'&&input.scopeRef==='whole'&&input.state==='ready')
-    await shareApprovedDesignVersions(db,actor,resource.id);
+   if(resource.kind==='source'&&a.designer&&input.kind==='design_handover'&&input.scopeRef==='whole'&&input.state==='ready'){
+    if(a.context.orderId)await shareApprovedDesignVersions(db,actor,resource.id);
+    else{
+     // No PO or quotation yet. Only this explicit, authorized handover can share the new materials.
+     const document=await currentDevelopmentMaterialRow(db,resource.id);
+     if(document?.status==='published'){
+      const history=await preparationMaterialHistory(db,a.context);
+      const receipt=currentPreparationMaterials(history,a.context.orderId).find(f=>f.kind==='design_handover'&&f.scopeRef==='whole'&&f.state==='ready'&&f.valid);
+      if(receipt)await recordDesignElectronicHandover(db,actor,{sourceId:resource.id,round:document.round_number,recipientId:input.recipientId??null},
+       await designElectronicBases(db,resource.id,document,null),electronicMaterialOrigin(receipt,history));
+     }
+    }
+   }
   });
  }
  async closeMaterialInvestmentReminder(actor:TrustedActorContext,resource:PreparationResource,raw:unknown,key:string){

@@ -140,7 +140,7 @@ export async function recordFormalDesignHandover(db:PreparationDB,actor:TrustedA
 }
 
 /** The caller has just completed an authorized original handover and holds its source/order locks. */
-async function recordDesignElectronicHandover(db:PreparationDB,actor:TrustedActorContext,scope:HandoverScope,
+export async function recordDesignElectronicHandover(db:PreparationDB,actor:TrustedActorContext,scope:HandoverScope,
  bases:readonly Basis[],handover:PreparationMaterialFact|undefined){
  if(!scope.recipientId||!handover||handover.recipientId!==scope.recipientId)return;
  const current=await readDesignElectronicHandover(db,scope,bases,handover,bases.some(item=>Boolean(item.orderId))?'available':'not_applicable');

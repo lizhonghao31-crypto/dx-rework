@@ -3302,6 +3302,50 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    if(assignmentActive)await f.access.revokeRole(f.root,assignment.assignmentId,'TEST teardown alternate handover recipient');
   }
  });
+ it('R02 records changed source-only materials only on actual sharing without an order',async()=>{
+  const {id}=await prepareDevelopment(true,undefined,true),designer=f.people['sample-designer']!,recipient=f.people.merchandiser!;
+  const forms=new DigitalDevelopmentService(f.db,true),source=await forms.read(designer,id);
+  const readiness=new ProductionReadinessService(f.db),resource={kind:'source' as const,id};
+  const token=await loginRole('sample-designer'),url=`/digital-production/sources/${id}/production-readiness/sample-handover`;
+  const view=async()=>{
+   const response=await app.inject({method:'GET',url,headers:{cookie:`dx_rework_session=${token}`}});
+   expect(response.statusCode,response.body).toBe(200);
+   return response.json();
+  };
+  const events=async()=> (await f.db.query(`SELECT id,after_state FROM audit_events WHERE entity_type='digital_development_handover'
+   AND entity_id=$1 AND action='design_electronic_documents_shared' ORDER BY created_at,id`,[id])).rows;
+  await readiness.record(designer,resource,{
+   kind:'design_handover',state:'ready',scopeRef:'whole',expectedVersion:0,occurredAt:'2026-11-08T00:00:42Z',note:'TEST original design materials',
+   sourceDocumentVersion:source.version,recipientId:recipient.actorId,evidenceIds:[],quantities:[],
+  },randomUUID());
+  expect((await view()).electronic).toEqual([
+   expect.objectContaining({kind:'materials',state:'shared',version:source.version,receipt:expect.objectContaining({recipientId:recipient.actorId})}),
+   expect.objectContaining({kind:'order_quantities',state:'not_applicable'}),expect.objectContaining({kind:'quotation',state:'incomplete'}),
+  ]);
+  expect(await events()).toEqual([]);
+  const vendor=await f.access.createSupplier(f.root,CreateSupplierSchema.parse({supplierCode:'TEST-R2-S',supplierName:'TEST-R2-S',supplierType:'fabric',changeReason:'TEST 原选商'}));
+  const item={materialId:randomUUID(),name:'TEST 黑纽扣',supplier:'TEST-R2-S',category:'辅料' as const,label:'纽扣',specification:'12 mm',
+   color:'黑',consumption:'',quantity:'160',quantityUnit:'粒',pricingUnit:'粒',unitPrice:'0.35',designerUsage:'4',supplierReference:vendor,
+   width:'',weight:'',composition:'',expectedDate:null,available:false,designerHasMaterial:true,requiredThisRound:true,samplePurpose:'车缝' as const};
+  const changed=await forms.changeProductionMaterial(designer,id,{expectedDocumentVersion:source.version,roundNumber:1,lines:[],lineIds:[],action:'增加',material:item},randomUUID());
+  expect((await view()).electronic[0]).toMatchObject({state:'waiting_recipient',version:changed.version});
+  const post=async(expectedVersion:number)=>{
+   const response=await app.inject({method:'POST',url:url.replace('sample-handover','materials'),
+    headers:{cookie:`dx_rework_session=${token}`,'idempotency-key':randomUUID()},payload:{
+    kind:'design_handover',state:'ready',scopeRef:'whole',expectedVersion,occurredAt:'2026-11-08T00:00:42Z',note:'TEST 补充交接说明',
+    sourceDocumentVersion:changed.version,recipientId:recipient.actorId,evidenceIds:[],quantities:[],
+   }});
+   expect(response.statusCode,response.body).toBeLessThan(300);
+  };
+  await post(1);
+  const shared=await view();
+  expect(shared.electronic[0]).toMatchObject({state:'shared',version:changed.version,receipt:{version:changed.version,recipientId:recipient.actorId}});
+  expect(Date.parse(shared.electronic[0].receipt.at)).toBeGreaterThan(Date.parse('2026-11-08T00:00:42Z'));
+  expect(shared.electronic[1]).toMatchObject({state:'not_applicable'});
+  await post(2);
+  expect((await view()).electronic).toEqual(shared.electronic);
+  expect(await events()).toHaveLength(1);
+ });
  it('R02 keeps the original sample and independent PO time while sharing changed materials without backdating',async()=>{
   const {id}=await prepareDevelopment(true,undefined,true),designer=f.people['sample-designer']!,recipient=f.people.merchandiser!;
   const forms=new DigitalDevelopmentService(f.db,true),source=await forms.read(designer,id);

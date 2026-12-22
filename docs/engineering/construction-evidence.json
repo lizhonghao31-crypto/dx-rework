@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "2ed1b5a39dc001168e5a775966cd519d89c55e9f",
-  "sourceFingerprint": "e93cdbd2395b735720b0f11114859dfcca86ab03b844a19527b2ac167fd6895d",
+  "sourceFingerprint": "7027260d3546af4becd104ad8463876cce310e8d033169e0445b59e3e65d1e05",
   "risk": "full",
   "checks": [
     {
@@ -9,21 +9,21 @@
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-execution-read-native-browser-postgres.test.ts -t R02\\ \\|keeps\\ the\\ original\\ sample\\ handover\\|shares\\ authoritative\\ quantities\\|formal\\ handover --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx4/r2/native.json",
-      "testedHead": "2ed1b5a39dc001168e5a775966cd519d89c55e9f",
-      "sourceFingerprint": "e93cdbd2395b735720b0f11114859dfcca86ab03b844a19527b2ac167fd6895d",
+      "testedHead": "2b6675838c86a50993ae201b6de31a62a0c4fd7f",
+      "sourceFingerprint": "7027260d3546af4becd104ad8463876cce310e8d033169e0445b59e3e65d1e05",
       "cwd": "/tmp/dx4/r2/src",
-      "startedAt": "2026-12-22T08:55:33.732Z",
-      "endedAt": "2026-12-22T08:58:55.100Z",
+      "startedAt": "2026-12-22T09:03:21.382Z",
+      "endedAt": "2026-12-22T09:06:08.035Z",
       "exitCode": 0,
-      "passed": 4,
+      "passed": 5,
       "failed": 0,
       "skipped": 55,
       "log": "/tmp/dx4/r2/native.log",
-      "logSha256": "74940cd04c4497bd5d992c02d2785d705207aa86858c3baebd1232dba1f5eb36",
+      "logSha256": "ab6dac784332d048e333c8ec29c8aaa87ad1035d922bc0659c6d3e59696004b3",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "b19e7c2201ccd608d641a380c419a15687650f84412d6e1ac2f554d2265753b0"
+          "sha256": "5effaf3e39e0a49943600ed59267300c9608fa490912e9ea8e9d61da2e1927ef"
         }
       ],
       "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。Chromium 与 PG 原交接、换人、分项分享及 1/15/50 单批量读取。"
