@@ -1,124 +1,95 @@
 {
   "version": 1,
-  "base": "dc4c1f693ccea5db24659096645c1989333bbe9a",
-  "sourceFingerprint": "62b85f38420dc7f0268342aaf971b5f7c7ef4f4ccd377f1498a522ad9d81f1ae",
+  "base": "cdcc0789413ac3aabbe2e6c16ed760407e6af978",
+  "sourceFingerprint": "992ffb6345be1c74dc8a4a9a43d3f85a4a8cf321b32d323097e730c1ae3284ca",
   "risk": "full",
   "checks": [
+    {
+      "id": "unitfinal",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/development-formal-handover-evidence.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx3/s13/unitfinal.json",
+      "testedHead": "acbef48e142d92a666f660226fda36ec2c979c13",
+      "sourceFingerprint": "992ffb6345be1c74dc8a4a9a43d3f85a4a8cf321b32d323097e730c1ae3284ca",
+      "cwd": "/tmp/dx3/s13/src",
+      "startedAt": "2026-12-22T00:23:13.104Z",
+      "endedAt": "2026-12-22T00:23:13.747Z",
+      "exitCode": 0,
+      "passed": 5,
+      "failed": 0,
+      "skipped": 0,
+      "log": "/tmp/dx3/s13/unitfinal.log",
+      "logSha256": "abf4c50382c547d0419d7a4e73d5fe1a494d9c1524268be65c3fb006af91c59c",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "d63398cd0cc68282da77523d80d58e0c7556d51df442091eddcff2d6c2c9c8b2"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。实物回执只认当前接收人和本轮，电子资料独立核对。"
+    },
     {
       "id": "nativefinal",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-execution-read-native-browser-postgres.test.ts -t S12\\ sends\\ a\\ missing\\|S12\\ attaches\\ an\\ additional --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx3/s12/nativefinal.json",
-      "testedHead": "c7be10bb111967b96f7bfcd63e97025cbc2ff8c1",
-      "sourceFingerprint": "62b85f38420dc7f0268342aaf971b5f7c7ef4f4ccd377f1498a522ad9d81f1ae",
-      "cwd": "/tmp/dx3/s12/src",
-      "startedAt": "2026-12-22T00:19:43.316Z",
-      "endedAt": "2026-12-22T00:20:44.624Z",
-      "exitCode": 0,
-      "passed": 2,
-      "failed": 0,
-      "skipped": 51,
-      "log": "/tmp/dx3/s12/nativefinal.log",
-      "logSha256": "8cc05c56cf1d4966be15ce7d5fcea78b3bab0e495aa1e4e735fe76fe53237c19",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "7b7e75c24528627219c196ff19fb2d807d27c1ddd62756199001c3675186fede"
-        }
-      ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。真实 Chromium、PG16，裁板发起原 M 码补缺、原师傅单一待办和主管看板、补后版本与原任务恢复。第二单两次并发同一请求补 PLT，原上传、确认和原件同版读回。"
-    },
-    {
-      "id": "position",
-      "kind": "tests",
-      "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-technical-postgres.test.ts -t S12\\ supplements\\ a\\ paper\\|S12\\ refreshes\\ completed --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx3/s12/position.json",
-      "testedHead": "c7be10bb111967b96f7bfcd63e97025cbc2ff8c1",
-      "sourceFingerprint": "62b85f38420dc7f0268342aaf971b5f7c7ef4f4ccd377f1498a522ad9d81f1ae",
-      "cwd": "/tmp/dx3/s12/src",
-      "startedAt": "2026-12-22T00:19:07.972Z",
-      "endedAt": "2026-12-22T00:19:43.310Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-execution-read-native-browser-postgres.test.ts -t keeps\\ the\\ original\\ sample\\ handover\\ receipt\\|C5\\ completes\\ the\\ formal\\ milestone.\\*sample-last\\|prints\\ one\\ to\\ four\\ original\\ images --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx3/s13/nativefinal.json",
+      "testedHead": "acbef48e142d92a666f660226fda36ec2c979c13",
+      "sourceFingerprint": "992ffb6345be1c74dc8a4a9a43d3f85a4a8cf321b32d323097e730c1ae3284ca",
+      "cwd": "/tmp/dx3/s13/src",
+      "startedAt": "2026-12-22T00:23:13.753Z",
+      "endedAt": "2026-12-22T00:24:45.092Z",
       "exitCode": 0,
       "passed": 3,
       "failed": 0,
-      "skipped": 63,
-      "log": "/tmp/dx3/s12/position.log",
-      "logSha256": "4529ba38ab88a6af4a8e5a6779b47ce845734182339430e6a3c9f4baff8ec411",
+      "skipped": 50,
+      "log": "/tmp/dx3/s13/nativefinal.log",
+      "logSha256": "0219afb0a7b74cd13c921c3cb2f4a1a9ba7996d07f2e500f31bb2eeb685fb62e",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "ba736d11097afce8907d99ab8c20ec97f604234bac73a18ca6e4264423c22c6e"
+          "sha256": "9ce21d2e731e36621ccf973e7a414f792caa1643136499d55cbbf824c812faef"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。补缺后原定位、固定路线、旧路线第 2 轮分开复核。"
-    },
-    {
-      "id": "boundary",
-      "kind": "tests",
-      "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/digital-task-read-boundary.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx3/s12/boundary.json",
-      "testedHead": "c7be10bb111967b96f7bfcd63e97025cbc2ff8c1",
-      "sourceFingerprint": "62b85f38420dc7f0268342aaf971b5f7c7ef4f4ccd377f1498a522ad9d81f1ae",
-      "cwd": "/tmp/dx3/s12/src",
-      "startedAt": "2026-12-22T00:18:54.819Z",
-      "endedAt": "2026-12-22T00:19:07.960Z",
-      "exitCode": 0,
-      "passed": 26,
-      "failed": 0,
-      "skipped": 0,
-      "log": "/tmp/dx3/s12/boundary.log",
-      "logSha256": "62505c0a7f05dff7439c28698fc45a9e3583407b5dddd2ac0c57dba532282a65",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "61360b76d60716656da7b8794f3f547a9a49d1c6b1b113063484b15ae358d402"
-        }
-      ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原本人任务的普通纸样、复版、补缺名称与跨单隔离，保留原全部授权断言。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原页面实办交样、跟单查回执及拒绝代办，说明订正、改派与并发，已保存 A4 重新打开和客户确认入口。"
     }
   ],
   "rules": [
     {
-      "rule": "当前裁板只发起缺尺寸或缺文件，原纸样师傅只追加，不覆盖旧成果或重开计件。原裁板任务保留，仅恢复交接前置。",
-      "source": "钟浩授权原 V2 第三批 S12、V41 和易03，收发均按当前原任务、原角色执行。",
+      "rule": "同轮同接收人仅改文字保留实物交样。跟单只读原回执，标题区分主跟单、协同、未分配、受限。当前单露出已保存开发版 A4、原客户样板确认入口。",
+      "source": "Eric 批准达兴 0246 更新版 V2 整批 13 张 PR，S13、V42。电子资料是否需更新单独判。新轮或改派不自动冒领，不新建“换样衣”或“已交付”。历史稿与正式单分开。",
       "reads": [
-        "apps/api/src/production-platform/development-technical-repository.ts",
-        "apps/api/src/production-platform/development-execution-service.ts",
-        "apps/api/src/production-platform/development-cutting-basis.ts",
-        "apps/api/src/production-platform/development-material-readiness.ts"
+        "apps/api/src/production-platform/order-merchandisers.ts",
+        "apps/api/src/production-platform/access-policy.ts",
+        "apps/api/src/production-platform/development-print-sheet-service.ts",
+        "apps/api/src/production-platform/journey-search-metadata.ts"
       ],
       "oldTests": [
-        "tests/integration/development-execution-read-native-browser-postgres.test.ts"
-      ],
-      "initialization": "合成资料、真实原任务和签名岗位、隔离 PG16、私有测试存储及 Chromium。先复现原裁板页无补缺操作。",
-      "expectation": "重复请求不重派、旧页及非本岗拒绝，补缺不改变用量、工资和业务轮次。原裁板采用补后尺寸和原 PLT。补后同样复核已完成的旧定位依据。",
-      "dateAndPermission": "不替换派工或解除质量限制，原工序既有时效与工资保持，补缺不走新轮或补做。",
-      "writes": [
-        "apps/api/src/production-platform/development-cutting-basis.ts",
-        "apps/api/src/production-platform/development-execution-read.ts",
-        "apps/api/src/production-platform/development-execution-routes.ts",
-        "apps/api/src/production-platform/development-execution-service.ts",
-        "apps/api/src/production-platform/development-missing-pattern.ts",
-        "apps/api/src/production-platform/development-technical-service.ts",
-        "apps/api/src/production-platform/development-workspace-query.ts",
-        "apps/api/src/production-platform/task-service.ts",
-        "apps/web/src/development-missing-pattern.tsx",
-        "apps/web/src/development-submitted-uploads.ts",
-        "apps/web/src/development-technical-workspace.tsx",
-        "apps/web/src/digital-development-execution-panel.tsx",
         "tests/integration/development-execution-read-native-browser-postgres.test.ts",
-        "tests/integration/development-technical-postgres.test.ts",
-        "tests/unit/digital-task-read-boundary.test.ts"
+        "tests/unit/development-formal-handover-evidence.test.ts"
+      ],
+      "initialization": "隔离 PostgreSQL 16.14，按原迁移及相应历史结构准备合成数据，Chromium、原角色及原业务命令。未连接共享站和生产。",
+      "expectation": "同轮同接收人不重复交样，换人不冒领。已保存稿可继续，客户确认只保留一次。",
+      "dateAndPermission": "电子资料是否需更新单独判。新轮或改派不自动冒领，不新建“换样衣”或“已交付”。历史稿与正式单分开。 沿用原时效、授权和审计，不改已有迁移。",
+      "writes": [
+        "apps/api/src/production-platform/development-current-handover-batch.ts",
+        "apps/api/src/production-platform/development-electronic-handover.ts",
+        "apps/api/src/production-platform/development-formal-handover-evidence.ts",
+        "apps/api/src/production-platform/production-readiness-service.ts",
+        "apps/web/src/designer-order-workbench.tsx",
+        "apps/web/src/development-print-sheet-workspace.tsx",
+        "apps/web/src/digital-development-workspace.css",
+        "apps/web/src/production-readiness-panel.tsx",
+        "packages/contracts/src/production-readiness.ts",
+        "tests/integration/development-execution-read-native-browser-postgres.test.ts",
+        "tests/unit/development-formal-handover-evidence.test.ts"
       ],
       "checks": [
-        "nativefinal",
-        "position",
-        "boundary"
+        "unitfinal",
+        "nativefinal"
       ],
       "newTests": [
         "tests/integration/development-execution-read-native-browser-postgres.test.ts",
-        "tests/integration/development-technical-postgres.test.ts",
-        "tests/unit/digital-task-read-boundary.test.ts"
+        "tests/unit/development-formal-handover-evidence.test.ts"
       ]
     }
   ]

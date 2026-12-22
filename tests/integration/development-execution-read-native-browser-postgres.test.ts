@@ -934,7 +934,11 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect(foreign.status()).toBe(404);
    await page.goto(base+`/ui/digital-production?workspace=designer&section=workspace&area=records&selected=${own.id}&development=${own.id}`);
    const directory=page.getByRole('region',{name:'已保存的开发单'});
-   await directory.getByRole('button',{name:archived.fileName,exact:true}).click();
+   await page.getByRole('button',{name:'已保存的开发单 A4',exact:true}).click();
+   const savedSheet=directory.getByRole('button',{name:archived.fileName,exact:true});
+   await savedSheet.waitFor();
+   expect(await savedSheet.locator('..').innerText()).toContain('本版保存稿');
+   await savedSheet.click();
    await modal.frameLocator('iframe').last().locator('[data-print-mark]').waitFor();
    expect(await modal.frameLocator('iframe').last().locator(`[data-print-picture="${files[3]!.attachmentId}"]`).count()).toBe(0);
    await page.evaluate(()=>delete document.body.dataset.t17SavedPrint);
@@ -3019,6 +3023,17 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    const completed=panel.locator('[data-receipt="shared"]').filter({hasText:/已交样衣 ·/});
    await completed.waitFor();
    expect(await completed.innerText()).toContain(firstReceipt.recipientName??'接收跟单');
+   const recipientToken=await loginRole('merchandiser');
+   const inbox=await send('GET',endpoint,'',undefined,recipientToken);
+   expect(inbox.statusCode,inbox.body).toBe(200);
+   expect(inbox.json().sampleReceipt).toEqual({round:body.round,documentVersion:latest.version,
+    confirmedByName:firstReceipt.confirmedByName,occurredAt:firstReceipt.occurredAt});
+   const rejected=await send('POST',sample,randomUUID(),body,recipientToken);
+   expect([403,404]).toContain(rejected.statusCode);
+   await page.getByRole('button',{name:'已保存的开发单 A4',exact:true}).click();
+   await page.getByRole('region',{name:'已保存的开发单',exact:true}).waitFor();
+   await page.getByRole('button',{name:'客户样板确认',exact:true}).click();
+   await page.locator('details[open]').filter({has:page.getByRole('heading',{name:'客户评语',exact:true})}).waitFor({timeout:5000});
    const repeat=await send('POST',sample,randomUUID(),body);expect(repeat.statusCode).toBe(200);expect(repeat.json().receipt).toEqual(firstReceipt);
    const reassigned=await selectRecipient(second.actorId,1);expect(reassigned.statusCode,reassigned.body).toBe(200);
    const afterReassignment=await send('GET',sample,'');expect(afterReassignment.json()).toMatchObject({recipient:{id:second.actorId},current:null,canConfirm:true,history:[firstReceipt]});
@@ -3772,6 +3787,16 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    const final=await view();expect(simultaneous.map(r=>r.statusCode)).toEqual([200,200]);
    expect(simultaneous.map(r=>r.json().receipt.eventId)).toEqual([final.current.eventId,final.current.eventId]);
    expect(final.formal).toEqual(after.formal);expect(final.history).toHaveLength(2);
+   if(last==='sample-last'){
+    const revision=await body(await send('PUT',path+'/development/designer-correction',{
+     roundNumber:source.roundNumber!,expectedDocumentVersion:source.version,reason:'TEST S13 更正文字',referenceNote:'TEST S13 只改说明'}));
+    expect(revision.version).toBe(source.version+1);
+    const same=await view();
+    expect(same.current).toEqual(final.current);expect(same.history).toEqual(final.history);
+    expect(same.canConfirm).toBe(false);expect(same.formal).toEqual(final.formal);
+    expect((await send('POST',sample,receipt(second.actorId))).statusCode).toBe(409);
+    expect((await body(await send('POST',sample,{...receipt(second.actorId),documentVersion:revision.version}))).receipt).toEqual(final.current);
+   }
    expect((await body(await send('GET',designerList))).businessCounts.handover).toBe(1);
    expect(await record()).toEqual([original]);expect(await plan()).toEqual(beforePlan);
    await body(await send('POST',`${quote}/rows/${rowId}`,{expectedVersion:confirmed.version,unitPrice:'9'}));

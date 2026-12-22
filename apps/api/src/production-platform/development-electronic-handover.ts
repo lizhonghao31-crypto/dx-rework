@@ -9,7 +9,7 @@ import {developmentDocumentSnapshot} from './development-document-snapshot.js';
 import {currentDevelopmentMaterialRow} from './development-current-materials.js';
 import {currentPreparationMaterials,preparationAvailable,preparationContext,preparationHash,preparationMaterialHistory,type PreparationDB} from './preparation-material-repository.js';
 import {hasQuotationSchema} from './quotation-budget-basis.js';
-import {formalDevelopmentHandoverEnrollment,formalDevelopmentHandoverEvidence} from './development-formal-handover-evidence.js';
+import {formalDevelopmentHandoverEnrollment,formalDevelopmentHandoverEvidence,sameSample} from './development-formal-handover-evidence.js';
 import {orderTimeCreated} from './order-time-created.js';
 import {appendSeriesSourceEvent} from './series-plan-facts.js';
 
@@ -173,7 +173,7 @@ export async function shareApprovedDesignVersions(db:PreparationDB,actor:Trusted
  await recordDesignElectronicHandover(db,actor,scope,bases,handover);
  if(await formalDevelopmentHandoverEnrollment(db,order.id,sourceId)){
   const current=await readDesignElectronicHandover(db,scope,bases,handover,'available');
-  const sample=(await designSampleHandoverHistory(db,sourceId,scope.round)).find(row=>row.recipientId===recipientId&&row.documentVersion===document.version)??null;
+  const sample=(await designSampleHandoverHistory(db,sourceId,scope.round)).find(row=>sameSample(row,scope.round,recipientId,document.version))??null;
   await recordFormalDesignHandover(db,actor,order.id,scope,document.version,current,sample);
  }
 }

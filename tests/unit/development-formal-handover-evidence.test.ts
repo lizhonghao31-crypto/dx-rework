@@ -32,9 +32,17 @@ describe('original formal design handover evidence',()=>{
    expect(formalDevelopmentHandoverEvidence({...original,electronic:[...original.electronic,{...quote,state}]},orderStart)).toBeNull();
   expect(formalDevelopmentHandoverEvidence({...original,electronic:[...original.electronic,quote,quote]},orderStart)).toBeNull();
  });
- it('rejects the former recipient, old round, replaced sample version and an unknown event time',()=>{
+ it('S13 keeps the physical receipt for the same recipient and round after a document edit, but requires current electronic evidence',()=>{
+  const original=view();
+  original.current!.documentVersion=3;
+  expect(formalDevelopmentHandoverEvidence(original,orderStart)).toMatchObject({
+   sampleReceiptId:original.current!.eventId,documentVersion:4,satisfiedAt:date(24)});
+  original.electronic[0]!.state='waiting_share';
+  expect(formalDevelopmentHandoverEvidence(original,orderStart)).toBeNull();
+ });
+ it('rejects the former recipient, old round, impossible version and an unknown event time',()=>{
   const original=view(),current=original.current!;
-  for(const patch of [{recipientId:'TEST-old-recipient'},{round:1},{documentVersion:3},{occurredAt:'unknown'}])
+  for(const patch of [{recipientId:'TEST-old-recipient'},{round:1},{documentVersion:5},{documentVersion:0},{occurredAt:'unknown'}])
    expect(formalDevelopmentHandoverEvidence({...original,current:{...current,...patch}},orderStart)).toBeNull();
   original.electronic[0]!.receipt!.recipientId='TEST-old-recipient';
   expect(formalDevelopmentHandoverEvidence(original,orderStart)).toBeNull();

@@ -68,7 +68,9 @@ export async function readCurrentFormalHandovers(db:PoolClient,actor:TrustedActo
  JOIN digital_order_time_subjects origin ON origin.resource_kind='order' AND origin.production_order_id=fact."orderId"
  JOIN LATERAL(SELECT e.id,e.after_state,e.actor_id FROM audit_events e
   WHERE e.entity_type=$6 AND e.action=$7 AND e.entity_id=fact."sourceId"::text
-   AND e.after_state->>'round'=fact.round_number::text AND e.after_state->'documentVersion'=to_jsonb(fact.version)
+   AND e.after_state->>'round'=fact.round_number::text
+   AND jsonb_typeof(e.after_state->'documentVersion')='number'
+   AND e.after_state->'documentVersion' BETWEEN '1'::jsonb AND to_jsonb(fact.version)
    AND e.after_state->>'recipientId'=fact."recipientId"::text
   ORDER BY e.created_at DESC,e.id DESC LIMIT 1) sample ON true`,
   [JSON.stringify(allowed),leader,role('sample_designer'),actor.actorId,role('order_merchandiser'),DEVELOPMENT_HANDOVER_ENTITY,SAMPLE_HANDOVER_EVENT])).rows;

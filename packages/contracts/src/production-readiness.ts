@@ -184,6 +184,7 @@ export type ProductionReadinessState={
  warehouseReceiptPending?:{resource:PreparationResource;key:string};
  materialInvestmentReminder?:MaterialInvestmentReminder&{canClose:boolean};
  preorderApplicabilityCandidates?:PreorderMaterialApplicabilityCandidate[];
+ sampleReceipt?:{round:number;documentVersion:number;occurredAt:string;confirmedByName:string|null};
  sourceIsPreorderDraft:boolean;sourceDocumentVersion:number|null;orderInstructionVersion?:number|null;lines:Array<{lineId:string;color:string;orderQuantity:number;poNumber?:string|null}>;resource:PreparationResource;orderId:string|null;sourceId:string|null;enrolled:boolean;ruleVersion:string|null;revision:string;
  facts:PreparationMaterialFact[];history:PreparationMaterialFact[];canRecord:PreparationMaterialKind[];
  responsibility:{version:number;warehouseWorkerId:string|null;colorConfirmationWorkerId:string|null;colorConfirmationRole:string|null};canAssign:boolean;

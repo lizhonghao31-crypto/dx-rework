@@ -19,11 +19,18 @@ export async function formalDevelopmentHandoverEnrollment(db:PreparationDB,order
   WHERE production_order_id=$1 AND source_id=$2`,[orderId,sourceId])).rows[0]?.creation_event_id??null;
 }
 
+// The garment follows the source, round and named recipient. Text edits can
+// advance the document version without replacing the physical sample.
+export function sameSample(receipt:DevelopmentSampleHandover['current'],round:number,recipientId:string|undefined,documentVersion:number){
+ return Boolean(receipt&&recipientId&&receipt.round===round&&receipt.recipientId===recipientId&&
+  Number.isSafeInteger(receipt.documentVersion)&&receipt.documentVersion>0&&receipt.documentVersion<=documentVersion);
+}
+
 /** Combines already scoped, original facts. It does not confer access or start a clock. */
 export function formalDevelopmentHandoverEvidence(view:DevelopmentSampleHandover,formalOrigin:{at:string;evidence:string}|null){
  const recipientId=view.recipient?.id;
  const sample=view.current;
- if(!formalOrigin||!recipientId||!sample||sample.round!==view.round||sample.documentVersion!==view.documentVersion||sample.recipientId!==recipientId)return null;
+ if(!formalOrigin||!recipientId||!sample||!sameSample(sample,view.round,recipientId,view.documentVersion))return null;
  const electronic=electronicKinds.flatMap(kind=>{
   const matches=view.electronic.filter(value=>value.kind===kind);
   const item=matches[0];
