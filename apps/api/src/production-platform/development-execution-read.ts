@@ -130,7 +130,7 @@ export async function readDevelopmentExecutionSnapshot(
     const shippingDisplay=workbenchProjected
      ?(await readWorkbenchShipping(db,actor,[{id:sourceId,sourceId,round:currentRound}])).get(sourceId):undefined;
     const readiness=sheet.document?await materialReadiness(db,sourceId,currentRound):null;
-    const supplementTask=readiness?.sewingMissing.length?tasks.filter(task=>task.routeVersion===currentRound&&task.state==="completed"&&task.canExecute&&["development_materials","development_material_recheck"].includes(task.taskKind)).at(-1):null;
+    const supplementTask=readiness?.materials.some(m=>m.required&&!m.available)?tasks.filter(task=>task.routeVersion===currentRound&&task.state==="completed"&&task.canExecute&&["development_materials","development_material_recheck"].includes(task.taskKind)).at(-1):null;
 
     const currentRecheck=tasks.find(task=>task.routeVersion===currentRound&&task.taskKind==='development_material_recheck'&&task.state==='ready'&&task.canExecute);
     const materialVerification=sheet.document?await readMaterialVerification(db,sourceId,currentRound,sheet.document,sheet.version,currentRecheck?.taskId):null;

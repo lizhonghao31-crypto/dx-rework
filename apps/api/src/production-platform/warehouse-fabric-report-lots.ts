@@ -2,6 +2,7 @@ import type {BulkFabricBatchRef,BulkPreparationSheet} from '@dx-rework/contracts
 import type {PreparationResource} from '@dx-rework/contracts/production-readiness';
 import {currentPreparationMaterials,preparationContext,preparationHash,preparationMaterialHistory,type PreparationDB} from './preparation-material-repository.js';
 import {deriveWarehouseReceiptWork,warehouseReceiptCommonView,warehouseReceiptMovements} from './warehouse-receipt-projection.js';
+import {productionMaterialScopes} from "./production-change-scope.js";
 import {currentDevelopmentMaterialRow} from './development-current-materials.js';
 import {fabricInspectionRanges} from './warehouse-fabric-inspection-eligibility.js';
 import type {DevelopmentMaterial} from '@dx-rework/contracts/digital-development';
@@ -36,9 +37,10 @@ export async function readWarehouseFabricInspection(db:PreparationDB,orderId:str
  const sourceMaterials=(document?.document.materials??[]) as DevelopmentMaterial[];
  const materials=cutover&&(!sourceMaterials.length||handover?.orderInstructionVersion!=null)
   ?(handover?.handoverMaterials??[]):sourceMaterials;
+ const ranges=ctx.sourceId?await productionMaterialScopes(db,ctx.sourceId,orderId):{};
  const required=materials.flatMap(material=>material.materialId&&material.category!=='辅料'&&material.name.trim()?[{
   materialId:material.materialId,name:material.name,
-  poLineIds:lines.filter(line=>!material.garmentColor||line.color===material.garmentColor).map(line=>line.lineId),
+  poLineIds:lines.filter(line=>ranges[material.materialId!]?.length?ranges[material.materialId!]!.includes(line.lineId):!material.garmentColor||line.color===material.garmentColor).map(line=>line.lineId),
  }]:[]);
  const candidates=cutover?work.map(row=>({...warehouseReceiptCommonView(row,scopesCurrent),
   activeBatches:row.reconciliation?.activeBatches??[]})):work;

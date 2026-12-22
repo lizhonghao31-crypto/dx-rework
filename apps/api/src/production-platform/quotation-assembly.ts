@@ -1,6 +1,7 @@
 import {isBoardRevisionRound} from './development-board-revision-route.js';
 import {developmentSourceLifecycle} from './development-source-lifecycle.js';
 import {wholeSourceActive} from './whole-order-visibility.js';
+import {productionLines,productionMaterialScopes,productionScope} from "./production-change-scope.js";
 import {quotationMaterialConsumptionBasis,effectiveMaterialPriceBasis,quotationMaterialPricingUnit} from './quotation-material-unit.js';
 import {notifySpecialCraftQuotes} from './special-craft-quotation-todos.js';
 import {readInstructionCraftPriceLineage,readOriginalDevelopmentCraftDecisions} from './secondary-craft-instruction-lineage.js';
@@ -77,6 +78,10 @@ export async function planQuotationBasis(db:PoolClient,sourceId:string,appliedVe
  const priorMaterials=legacyDocument?.materials??(old?.assembly&&Object.values(old.assembly.rows).some(row=>row.kind==='material')
   ?(await developmentDocumentSnapshot(db,sourceId,old.assembly.roundNumber,old.assembly.sourceVersion,true))?.document.materials:undefined);
  const priorById=new Map(priorMaterials?.map(material=>[material.materialId,material]));
+ const scopes=await productionMaterialScopes(db,sourceId,source.production_order_id);
+ const lines=Object.keys(scopes).length?await productionLines(db,source.production_order_id):[];
+ const productionEdit=old?.assembly?.roundNumber===round&&legacyDocument&&legacySource.version!==saved.version&&
+   (await db.query("SELECT 1 FROM digital_development_amendments WHERE source_id=$1 AND document_version=$2 AND changes->0->>'field'='productionMaterial'",[sourceId,saved.version])).rowCount;
  const matches=(id:string,basis:string,legacyBasis:()=>string)=>{
   const ref=old?.assembly?.rows[id];
   return ref?.dependencyVersion===2?ref.basis===basis:Boolean(legacyDocument&&ref?.basis===legacyBasis());
@@ -108,7 +113,8 @@ export async function planQuotationBasis(db:PoolClient,sourceId:string,appliedVe
   if(correction)materialPricingUnits[id]=correction;
   const basis=quotationMaterialConsumptionBasis(m,unit,commercialFingerprint(document),tech);
   const prior=old?.document.rows.find(r=>r.rowId===id),same=matches(id,basis,()=>digest([old!.assembly!.roundNumber,m.materialId,m.name,m.specification,unit,technicalDocumentFingerprint(legacyDocument!),tech]))
-   &&(!legacyDocument||old?.assembly?.rows[id]?.dependencyVersion===2||commercialFingerprint(legacyDocument)===commercialFingerprint(document));
+   &&(!legacyDocument||old?.assembly?.rows[id]?.dependencyVersion===2||commercialFingerprint(legacyDocument)===commercialFingerprint(document))
+    ||Boolean(productionEdit&&legacyDocument&&priorById.has(id)&&old?.assembly?.rows[id]?.basis===quotationMaterialConsumptionBasis(m,unit,commercialFingerprint(legacyDocument),tech));
   const sourceConsumption=materialUsage(id,unit);
   const artifactRevision=artifact?`${artifact.artifact.artifactSetId}:${artifact.artifact.version}`:'';
   const keepManual=same&&old?.consumption_sources[id]?.kind==='technical_manual'&&old.assembly?.rows[id]?.artifactRevision===artifactRevision;
@@ -125,6 +131,11 @@ export async function planQuotationBasis(db:PoolClient,sourceId:string,appliedVe
    // A changed/withdrawn artifact head still requires a valid new source above.
    consumption=prior?.consumption??'';consumptions[id]=old.consumption_sources[id]!;
   }
+  if(!consumption&&m.category==="辅料"&&m.designerUsage&&unit&&unit===m.quantityUnit&&unit===m.pricingUnit){
+   consumption=m.designerUsage;
+   consumptions[id]=same&&prior?.consumption===consumption&&old?.consumption_sources[id]?.kind==="designer_usage"?old.consumption_sources[id]:
+     {kind:"designer_usage",actorId:saved.revision?.updated_by??saved.updated_by??source.created_by,version:saved.version,recordedAt:at};
+  }
   const previous=priorById.get(id),oldBasis=old?.assembly?.rows[id]?.priceBasis;
   const priceBasis=effectiveMaterialPriceBasis(m,unit,previous&&prior?{material:previous,unit:prior.unit,priceBasis:oldBasis}:undefined);
   const override=old?.price_sources[id]?.documentPriceHash===priceBasis;
@@ -134,13 +145,14 @@ export async function planQuotationBasis(db:PoolClient,sourceId:string,appliedVe
   // The old assignment is part of the commercial fingerprint. Retain its
   // stored value without granting a pricing task or changing an existing version.
   const legacyOwner=old?.assembly?.rows[id]?.kind==='material'?old.assignments.find(a=>a.rowId===id)?.priceAssigneeId:null;
-  add({rowId:id,section:m.category==='辅料'?'辅料':'主料',category:m.category,name:m.name,specification:m.specification,unit,supplier:m.supplier,consumption,unitPrice},
+  add({...productionScope(lines,scopes[id]),rowId:id,section:m.category==='辅料'?'辅料':'主料',category:m.category,name:m.name,specification:m.specification,unit,supplier:m.supplier,consumption,unitPrice},
    {rowId:id,technicalAssigneeId:tech,priceAssigneeId:legacyOwner??null,priceRole:'sample_designer'},
    {kind:'material',sourceRef:id,basis,dependencyVersion:2,stage:'development',artifactRevision,priceBasis});
  }
  const component=(key:string,name:string,kind:'ie'|'craft',worker:string|null,priceRole:QuotationAssignment['priceRole'],craftRef?:{libraryId:string;libraryVersion:number;stepId:string|null},stage:'development'|'bulk'='development',inheritedPrice?:{priceSource:PriceSource;amount:string})=>{
   const id=rowId(sourceId,key),basis=digest([key,commercialFingerprint(document),worker,...(craftRef?[craftRef.libraryId,craftRef.libraryVersion,stage]:[])]),prior=old?.document.rows.find(r=>r.rowId===id);
-  const same=matches(id,basis,()=>digest([old!.assembly!.roundNumber,key,technicalDocumentFingerprint(legacyDocument!),legacyDocument!.craftSteps??null,worker]))
+  const same=Boolean(productionEdit&&legacyDocument&&old?.assembly?.rows[id]?.basis===digest([key,commercialFingerprint(legacyDocument),worker,...(craftRef?[craftRef.libraryId,craftRef.libraryVersion,stage]:[])]))||
+   matches(id,basis,()=>digest([old!.assembly!.roundNumber,key,technicalDocumentFingerprint(legacyDocument!),legacyDocument!.craftSteps??null,worker]))
    &&(!legacyDocument||old?.assembly?.rows[id]?.dependencyVersion===2||commercialFingerprint(legacyDocument)===commercialFingerprint(document));
   const existingPrice=old?.price_sources[id];
   const approvedPrice=kind==='craft'&&old&&old.assembly?.roundNumber===round&&existingPrice?.secondaryCraftDecisionId&&!existingPrice.craftPriceOrigin
@@ -284,6 +296,6 @@ export function quotationHasPrice(q:AssembledQuotation,row:BudgetRow,assignment:
 export function quotationComplete(q:AssembledQuotation){
  return q.document.rows.length>0&&q.document.rows.every(row=>{
   const assignment=q.assignments.find(a=>a.rowId===row.rowId),material=!q.assembly||q.assembly.rows[row.rowId]?.kind==='material';
-  return Boolean(row.name&&row.unit&&row.consumption!==''&&quotationHasPrice(q,row,assignment)&&(!material||(assignment?.technicalAssigneeId&&q.consumption_sources[row.rowId])));
+  return Boolean(row.name&&row.unit&&row.consumption!==''&&quotationHasPrice(q,row,assignment)&&(!material||(q.consumption_sources[row.rowId]&&(assignment?.technicalAssigneeId||q.consumption_sources[row.rowId]?.kind==='designer_usage'&&row.section==='辅料'))));
  });
 }

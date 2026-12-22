@@ -15,12 +15,17 @@ export async function readMaterialVerification(db:DB,sourceId:string,round:numbe
  const saved=(await db.query("SELECT * FROM digital_development_material_verifications WHERE source_id=$1 AND round_number=$2",[sourceId,round])).rows[0];
  const old:Stored[]=saved?.entries??[];
  const entries=verificationRows(document,old);
+ // A historical submitted exclusion stays historical. Never promote an old clerk draft to a decision.
+ const historical=verificationRows(document,saved?.applied_entries??[]);
+ for(const entry of entries)if(entry.usage==="unused"&&!historical.some(row=>row.materialId===entry.materialId&&row.usage==="unused")){
+  entry.usage="pending";entry.confirmedWith="";entry.note="";
+ }
  if(!saved&&!(await developmentAmendmentsAvailable(db)&&(await db.query("SELECT 1 FROM digital_development_amendments WHERE source_id=$1 AND round_number=$2",[sourceId,round])).rowCount)){
   const prior=(await db.query(`SELECT f.payload FROM digital_development_execution_facts f JOIN digital_production_tasks t ON t.task_id=f.task_id
    WHERE f.source_id=$1 AND t.route_version=$2 AND f.kind IN ('核配通过','缺项退回') ORDER BY f.sequence DESC LIMIT 1`,[sourceId,round])).rows[0];
   for(const entry of entries){const reference=prior?.payload.items?.find((r:MaterialVerificationEntry)=>r.materialId===entry.materialId);if(reference){
    for(const key of ['physical','quantity','color','specification'] as const)entry[key]=reference[key]===true;
-   entry.invalidated.push("已带入同轮历史四项结果供复核；本轮使用情况仍待文员确认，保存不会自动完成核料");
+   entry.invalidated.push("已带入同轮历史四项结果供复核；四项仍须复核，保存不会自动完成核料");
   }}
  }
  const people=(await db.query("SELECT id,display_name FROM app_users WHERE id=ANY($1::uuid[])",[entries.map(e=>e.changedBy).filter(Boolean)])).rows;
@@ -35,7 +40,7 @@ export function verificationRows(document:DevelopmentDocument,old:Stored[]){
   const invalidated:string[]=[];
   const sameIdentity=prior&&["name","category","supplier","composition","width","weight","auxiliaryKind"].every(k=>prior.basis[k as keyof DevelopmentMaterial]===m[k as keyof DevelopmentMaterial]);
   const value:MaterialVerification["entries"][number]={materialId:m.materialId,usage:sameIdentity?prior.usage:"pending",physical:sameIdentity?prior.physical:false,quantity:sameIdentity?prior.quantity:false,color:sameIdentity?prior.color:false,specification:sameIdentity?prior.specification:false,note:sameIdentity?prior.note:"",confirmedWith:sameIdentity?prior.confirmedWith:"",changedBy:prior?.changedBy??null,changedAt:prior?.changedAt??null,invalidated,invalidatedChecks:[]};
-  if(prior&&!sameIdentity)invalidated.push("材料已变更，请重新确认本轮使用情况及四项核验");
+  if(prior&&!sameIdentity)invalidated.push("材料已变更，请重新完成四项核验");
   if(sameIdentity){
    for(const key of ["quantity","color","specification"] as const)if(prior.basis[key]!==m[key]){value[key]=false;value.invalidatedChecks!.push(key);invalidated.push(`${{quantity:"数量",color:"颜色",specification:"规格"}[key]}资料已变更，须重新核验`);}
    if(prior.basis.available!==m.available){value.physical=false;value.invalidatedChecks!.push('physical');invalidated.push("实物资料已变更，须重新核验");}
@@ -53,7 +58,9 @@ export async function saveMaterialVerification(db:PoolClient,actor:TrustedActorC
  const now=new Date().toISOString();
  const old=(await db.query("SELECT entries FROM digital_development_material_verifications WHERE source_id=$1 AND round_number=$2 FOR UPDATE",[sourceId,round])).rows[0]?.entries??[];
  const entries=input.entries.map(row=>{
-  if(row.usage==="unused"&&(!row.note||!row.confirmedWith))fail("本轮不使用的材料须记录与设计师确认的对象及说明");
+  const previous=current!.entries.find(item=>item.materialId===row.materialId)!;
+  if(previous.usage==="unused"?row.usage!=="unused"||row.note!==previous.note||row.confirmedWith!==previous.confirmedWith:row.usage==="unused")
+    fail("仅设计师能增减订单材料，核料只能确认实收情况");
   const prior=old.find((r:Stored)=>r.materialId===row.materialId);
   const basis=document.materials.find(m=>m.materialId===row.materialId)!;
   const unchanged=prior&&isDeepStrictEqual({...prior,basis:undefined,changedBy:undefined,changedAt:undefined},{...row,basis:undefined,changedBy:undefined,changedAt:undefined})&&isDeepStrictEqual(prior.basis,basis);

@@ -11,13 +11,14 @@ import {materialCellEligibility,materialBulkCounts,selectMaterialField,cleanMate
 import './development-material-verification.css';
 export function DevelopmentMaterialVerification({controller,task}:{controller:ReturnType<typeof useDevelopmentExecution>;task:DigitalTask}){
  const {state,busy,run}=controller,verification=state!.materialVerification!;
+ const requiredEntries=verification.entries.map(row=>row.usage==="pending"?{...row,usage:"use" as const}:row);
  const [returnIssues,setReturnIssues]=useState<DevelopmentReturnIssue[]>(verification.returnIssues??[]);
- const [entries,setEntries]=useState<MaterialVerificationEntry[]>(verification.entries),[note,setNote]=useState(verification.note),[returning,setReturning]=useState(verification.result==='缺项退回');
+ const [entries,setEntries]=useState<MaterialVerificationEntry[]>(requiredEntries),[note,setNote]=useState(verification.note),[returning,setReturning]=useState(verification.result==='缺项退回');
  const [phase,setPhase]=useState<'idle'|'saving'|'saved'|'checking'|'check-incomplete'>('idle');
  const bulk=useRef<Array<{materialId:string;field:MaterialCheckField}>>([]),submitting=useRef(false);
- useEffect(()=>{setReturnIssues(verification.returnIssues??[]);setEntries(verification.entries);setNote(verification.note);setReturning(verification.result==='缺项退回');bulk.current=[];},[verification.version,verification.documentVersion,task.taskId]);
+ useEffect(()=>{setReturnIssues(verification.returnIssues??[]);setEntries(requiredEntries);setNote(verification.note);setReturning(verification.result==='缺项退回');bulk.current=[];},[verification.version,verification.documentVersion,task.taskId]);
  const result=returning?'缺项退回':'通过';
- const dirty=JSON.stringify([cleanMaterialEntries(entries),note,result,returnIssues])!==JSON.stringify([cleanMaterialEntries(verification.entries),verification.note,verification.result,verification.returnIssues??[]]);
+ const dirty=JSON.stringify([cleanMaterialEntries(entries),note,result,returnIssues])!==JSON.stringify([cleanMaterialEntries(requiredEntries),verification.note,verification.result,verification.returnIssues??[]]);
  useDigitalDetailNavigationGuard(dirty&&!controller.uncertainWrite&&!controller.checkReceipt,busy,controller.writing,'核料输入尚未保存，确定离开？');
  const locked=busy||controller.uncertainWrite;
  const change=(id:string,patch:Partial<MaterialVerificationEntry>)=>{bulk.current=bulk.current.filter(item=>item.materialId!==id||(!('usage' in patch)&&!(item.field in patch)));setEntries(rows=>rows.map(row=>row.materialId===id?{...row,...patch}:row));};
@@ -40,7 +41,7 @@ export function DevelopmentMaterialVerification({controller,task}:{controller:Re
  };
  if(controller.checkReceipt)return <p role="status">核料已完成。{controller.navigationFailed?'委派页暂未打开，请重新打开；无需再次提交核料。':'正在打开本轮委派页…'}<a href={controller.checkReceipt.target}>打开本轮委派页</a></p>;
  return <form className="development-material-check-form development-material-verification" onSubmit={e=>{e.preventDefault();void submit();}}>
-  <header><h3>核对本轮材料</h3><p>先确认本轮使用情况，再核对四项。保存只保留输入，提交才生效。</p></header>
+  <header><h3>核对本轮材料</h3><p>按设计资料核对实物、数量、颜色和规格。保存只保留输入，提交才生效。</p></header>
   <fieldset disabled={locked}>
    <section className="material-bulk-controls" aria-label="分项全选">
     {MATERIAL_CHECK_FIELDS.map(field=>{const counts=materialBulkCounts(entries,field,verification.bulkRules,returnIssues);return <div key={field}><strong>{MATERIAL_CHECK_LABELS[field]}</strong><Button type="button" disabled={locked||!counts.selectable} aria-label={`${MATERIAL_CHECK_LABELS[field]}全选`} onClick={()=>selectAll(field)}>全选</Button><small>已勾 {counts.checked} · 可补选 {counts.selectable} · 排除 {counts.excluded}</small></div>;})}
@@ -48,12 +49,11 @@ export function DevelopmentMaterialVerification({controller,task}:{controller:Re
    <p className="material-bulk-scope">全选范围：本轮整页已确认使用且适用的材料，包含下方全部材料。每次只补选一项，不改用途、不覆盖已记录问题；各材料旁可查看排除原因。</p>
    {!verification.bulkRules&&<p role="status">批量核对依据未就绪，请重新读取本页；不会代您判定材料相符。</p>}
    <div className="material-verification-list">{state!.sheet.document!.materials.map((material,index)=>{
-    const row=entries.find(item=>item.materialId===material.materialId),saved=verification.entries.find(item=>item.materialId===material.materialId),name=material.name||material.label||'未命名材料';
-    return <section className="material-verification-card" key={material.materialId} aria-label={`${name}核对`}><header><h4>{index+1}. {name}</h4><span>{material.category}{material.auxiliaryKind?` · ${material.auxiliaryKind}`:''}</span></header>
+    const row=entries.find(item=>item.materialId===material.materialId),saved=requiredEntries.find(item=>item.materialId===material.materialId),name=material.name||material.label||'未命名材料';
+    return <section className="material-verification-card" key={material.materialId} aria-label={`${name}核对`}><header><h4>{index+1}. {name}</h4><span>{material.category}{material.samplePurpose?` · ${material.samplePurpose}`:''}</span></header>
      <dl className="material-verification-specs"><div><dt>规格</dt><dd>{material.specification||'未登记'}</dd></div><div><dt>数量</dt><dd>{material.quantity||'未登记'}</dd></div><div><dt>颜色</dt><dd>{material.color||'未登记'}</dd></div>{material.label&&material.label!==material.name&&<div><dt>材料标记</dt><dd>{material.label}</dd></div>}</dl>
      {!row?<p>未填写实际材料，仅为空白占位；不代表已确认不使用</p>:<>
-      <label className="material-usage-label">本轮使用情况<select aria-label={`${name}使用情况`} value={row.usage} onChange={e=>change(row.materialId,{usage:e.target.value as MaterialVerificationEntry['usage']})}><option value="pending">待文员确认</option><option value="use">本轮使用</option><option value="unused">本轮不使用</option></select></label>
-      {row.usage==='unused'&&<div className="material-unused-reason"><label>已向哪位设计师确认<input value={row.confirmedWith} maxLength={100} onChange={e=>change(row.materialId,{confirmedWith:e.target.value})}/></label><label>不使用确认说明<input value={row.note} maxLength={1000} onChange={e=>change(row.materialId,{note:e.target.value})}/></label></div>}
+      {row.usage==="unused"&&<p>历史核配未使用 · {row.note}</p>}
       <div className="material-verification-checks">{MATERIAL_CHECK_FIELDS.map(field=>{const rule=materialCellEligibility(row,field,verification.bulkRules,returnIssues);return <div key={field}><label><input type="checkbox" aria-label={`${name} ${MATERIAL_CHECK_LABELS[field]}`} checked={row[field]} disabled={locked||row.usage!=='use'||(rule.knownConflict&&!row[field])} onChange={e=>change(row.materialId,{[field]:e.target.checked})}/>{MATERIAL_CHECK_LABELS[field]}</label>{!rule.canSelect&&<small>{rule.reason}</small>}</div>;})}</div>
       {saved?.invalidated.map(text=><p className="material-check-warning" key={text}>{text}</p>)}
       {saved?.changedAt&&<details><summary>输入保存记录</summary><p>上次保存：{new Date(saved.changedAt).toLocaleString('zh-CN')} · 确认人 {saved.changedBy}。此记录不代表已提交核料。</p></details>}

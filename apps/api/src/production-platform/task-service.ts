@@ -1037,6 +1037,14 @@ export class DigitalProductionTaskService {
     await client.query("UPDATE digital_production_tasks SET state='cancelled',blocked_reason='原制单v3明确无需预缩，受限纠正保留原任务历史',terminal_recorded_at=CURRENT_TIMESTAMP WHERE task_id=$1",[taskId]);
     return this.event(client,actor,taskId,{kind:'order',id:orderId},'cancelled',businessNow().toISOString(),'现场登记',{reason:'scoped_preshrink_correction',preparationId,correctionId});
   }
+  async retireProductionRecheck(client:PoolClient,actor:TrustedActorContext,sourceId:string,round:number,id:string){
+    const removed=await client.query(`UPDATE digital_production_tasks t SET state='cancelled',blocked_reason='增减后已无待复核材料',terminal_recorded_at=CURRENT_TIMESTAMP
+      FROM digital_production_task_access a WHERE a.task_id=t.task_id AND t.task_id=$1 AND a.source_id=$2 AND t.route_version=$3
+      AND a.task_kind='development_material_recheck' AND t.state IN ('pending','ready','blocked')
+      AND EXISTS(SELECT 1 FROM digital_development_execution_facts f WHERE f.task_id=$1 AND f.source_id=$2 AND f.kind='补料复核'
+        AND f.payload->>'productionChange'='true')`,[id,sourceId,round]);
+    if(removed.rowCount)await this.event(client,actor,id,{kind:'source',id:sourceId},'cancelled',businessNow().toISOString(),'现场登记',{reason:'production_material_removed'});
+  }
   async supersedeBulkTasksWithClient(client:PoolClient,actor:TrustedActorContext,orderId:string){
     // Internal adapter only: the source/approval command already authorized its actor.
     const rows=(await client.query("SELECT t.task_id FROM digital_production_tasks t JOIN digital_production_task_access a USING(task_id) WHERE a.production_order_id=$1 AND a.task_kind IN ('bulk_pattern','warehouse_preshrink','bulk_cutting','bulk_cutting_external') AND t.state IN ('pending','ready','blocked') FOR UPDATE OF t",[orderId])).rows;

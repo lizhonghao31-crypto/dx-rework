@@ -297,7 +297,7 @@ export function DigitalQuotationPanel({resource,onChanged,originalSnapshot,desig
  {workbench&&<td>{(()=>{const state=rowStates.get(row.rowId);const cell=state==='complete'?{label:'已填有效',tone:'success' as const}:DESIGNER_QUOTATION_STATUS_DISPLAY[state??'unverified'];return <StatusBadge tone={cell.tone}>{cell.label}</StatusBadge>;})()}
    {sheet.fullCost&&visibleRow&&<details><summary>原依据</summary>
     <span>用量：{visibleRow.consumptionSource?.artifactRef?`已采用技术成果 v${visibleRow.consumptionSource.artifactRef.version}`:
-      visibleRow.consumptionSource?`技术用量记录 v${visibleRow.consumptionSource.version}`:visibleRow.technicalUsage==='not_applicable'?'不适用技术用量':'未登记'}</span>
+      visibleRow.consumptionSource?.kind==='designer_usage'?`设计师登记的每件用量 v${visibleRow.consumptionSource.version}`:visibleRow.consumptionSource?`技术用量记录 v${visibleRow.consumptionSource.version}`:visibleRow.technicalUsage==='not_applicable'?'不适用技术用量':'未登记'}</span>
     <span>价格：{priceBasisLabel(visibleRow.priceBasis)}</span>
     {visibleRow.priceBasis?.decisionId&&<small>批准记录 {visibleRow.priceBasis.decisionId}</small>}
    </details>}</td>}

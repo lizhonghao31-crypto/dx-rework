@@ -199,6 +199,142 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
  });
  afterAll(async()=>{await browser?.close();if(server){server.closeAllConnections();await new Promise<void>(done=>server.close(()=>done()));}await app?.close();await f?.dispose();if(output)await rm(output,{recursive:true,force:true});});
 
+ it('S08 published designer adjusts auxiliary usage and cancels on the original source, stale and cross-role commands preserve the new version',async()=>{
+  const accessory=randomUUID();
+  const own=await prepareDevelopment(true,accessory,false,false,'TEST-S08-',document=>{
+   Object.assign(document.materials.at(-1)!,{quantityUnit:'粒',pricingUnit:'粒',unitPrice:'0.35',quantity:'100',samplePurpose:'车缝'});
+  });
+  const ctx=await browser.newContext({viewport:{width:1280,height:850}});
+  try{
+   await ctx.addCookies([{name:'dx_rework_session',value:await loginRole('sample-designer'),url:base}]);
+   const page=await ctx.newPage();page.setDefaultTimeout(7000);
+   const url=base+'/ui/digital-production?workspace=designer&section=workspace&development='+own.id;
+   await page.goto(url);
+   const panel=page.getByRole('region',{name:'订单生产信息增减',exact:true});
+   const open=async()=>{
+    await panel.waitFor();if(!await panel.evaluate(el=>el.hasAttribute('open')))await panel.locator('summary').first().click();
+   };
+   const route='/api/digital-production/sources/'+own.id+'/development/production-material';
+   const forms=new DigitalDevelopmentService(f.db,true),actor=f.people['sample-designer']!;
+   const initial=await forms.read(actor,own.id);
+   await open();
+   expect(await panel.evaluate(el=>el.nextElementSibling?.querySelector('h2')?.textContent)).toBe('操作记录');
+   await panel.getByText('补每件用量',{exact:true}).click();
+   await panel.getByLabel('每件用量（粒）').fill('4');
+   const result=page.waitForResponse(r=>r.url().endsWith(route));
+   await panel.getByText('确认补每件用量',{exact:true}).click();
+   const updated=await result;expect(updated.status(),await updated.text()).toBe(200);
+   const inputs={expectedDocumentVersion:initial.version,roundNumber:1,lines:[],materialId:accessory,action:'取消' as const};
+   await expect(forms.changeProductionMaterial(actor,own.id,inputs,randomUUID())).rejects.toThrow('已变化');
+   const current=await forms.read(actor,own.id);
+   expect(current.document!.materials.at(-1)).toMatchObject({materialId:accessory,designerUsage:'4',quantity:'100'});
+   await expect(forms.changeProductionMaterial(f.people['pattern-room-worker']!,own.id,{...inputs,expectedDocumentVersion:current.version},randomUUID())).rejects.toThrow();
+   await page.reload();await open();
+   await panel.locator('.production-amend-row').filter({hasText:'TEST 必需纽扣'}).getByText('取消使用').click();
+   const receipt=page.waitForResponse(r=>r.url().endsWith(route));
+   await panel.getByText('确认取消',{exact:true}).click();
+   const removed=await receipt;expect(removed.status(),await removed.text()).toBe(200);
+   const after=await forms.read(actor,own.id);
+   expect(after.document!.materials.map(m=>m.materialId)).toEqual([own.materialId]);
+   expect(after.roundNumber).toBe(1);
+   expect((await f.db.query("SELECT count(*)::int n FROM digital_development_amendments WHERE source_id=$1 AND amendment_kind='designer_correction'",[own.id])).rows[0].n).toBe(2);
+  } finally {await ctx.close();}
+ },60000);
+ it("S08 only sewing items hold the existing assignment. A cancelled shortage releases once with no repeat clerk or wage",async()=>{
+  const designer=f.people['sample-designer']!,worker=f.people['pattern-room-worker']!;
+  const prepared=await prepareDevelopment(true,undefined,true,false,'TEST-S08-BOARD-',document=>{
+   Object.assign(document,{sampleSize:'M',sizes:['M'],sizeQuantities:[1],measurements:[{name:'袖长',values:['6']}]});
+  });
+  const {id}=prepared,client=await f.db.connect();try{
+   const event=(await client.query("SELECT id FROM audit_events WHERE entity_id=$1 AND action='digital_source_created'",[id])).rows[0]!;
+   await captureTechnicalEnrollment(client,designer.actorId,id,event.id);
+  }finally{client.release();}
+  await prepareHandling(prepared);
+  const initial=await execution.read(f.root,id);
+  const paper=initial.tasks.find(t=>t.taskKind==='development_pattern')!;
+  const artifact=await publishedTechnicalFixture(f.db,f.root,id,initial.sheet.document!,initial.sheet.version,worker.actorId,f.attachments,f.storage);
+  if(!artifact)throw Error('TEST original paper requires a published artifact');
+  await execution.complete(f.root,id,{taskId:paper.taskId,note:'TEST 原轮纸样',attachmentIds:[],artifactRef:{id:artifact.artifactSetId,version:artifact.version,scopeRef:'整款'}},randomUUID());
+  const cut=(await execution.read(f.root,id)).tasks.find(t=>t.taskKind==='development_cutting')!;
+  await execution.complete(f.root,id,{taskId:cut.taskId,note:'TEST 原轮裁板',attachmentIds:[]},randomUUID());
+  const forms=new DigitalDevelopmentService(f.db,true);
+  const read=()=>execution.read(f.root,id);
+  const sewing=(await read()).tasks.find(t=>t.taskKind==='development_sewing')!;
+  expect(sewing.state).toBe('ready');
+  const supplier=await f.access.createSupplier(f.root,CreateSupplierSchema.parse({supplierCode:'TEST-S8-W',supplierName:'TEST-S8-W',supplierType:'fabric',changeReason:'TEST 补料目录'}));
+  const add=async(samplePurpose:'吊牌'|'包装'|'车缝')=>{
+   const sheet=await forms.read(designer,id),material={...initial.sheet.document!.materials[0]!,category:'辅料' as const,materialId:randomUUID(),
+    samplePurpose,supplierReference:supplier,supplier:'TEST-S8-W',available:false,color:'黑',name:'TEST '+samplePurpose,consumption:'',requiredThisRound:true,
+    quantity:'100',quantityUnit:'粒',pricingUnit:'粒',unitPrice:'0.35',designerHasMaterial:false,expectedDate:'2027-05-20'};
+   await forms.changeProductionMaterial(designer,id,{roundNumber:1,expectedDocumentVersion:sheet.version,action:'增加',material,lineIds:[],lines:[]},randomUUID());
+   return (await forms.read(designer,id)).document!.materials.at(-1)!.materialId;
+  };
+  const added=[await add('吊牌'),await add('包装')];
+  expect((await read()).tasks.find(t=>t.taskId===sewing.taskId)?.state).toBe('ready');
+  added.push(await add('车缝'));
+  const held=await read();
+  expect(held.tasks.find(t=>t.taskId===sewing.taskId)?.state).not.toBe('ready');
+  expect(held.tasks.filter(t=>t.taskKind==='development_material_recheck'&&t.state==='ready')).toHaveLength(1);
+  for(const materialId of added.reverse()){
+   const sheet=await forms.read(designer,id);
+   const input={roundNumber:1,expectedDocumentVersion:sheet.version,action:'取消' as const,materialId,lines:[]};
+   const key=randomUUID(),result=await forms.changeProductionMaterial(designer,id,input,key);
+   expect(await forms.changeProductionMaterial(designer,id,input,key)).toEqual(result);
+   expect((await read()).tasks.filter(t=>t.taskKind==='development_sewing')).toMatchObject([{taskId:sewing.taskId,state:'ready'}]);
+  }
+  const end=await read();
+  expect(end.tasks.filter(t=>t.taskKind==='development_material_recheck'&&t.state==='ready')).toHaveLength(0);
+  expect(end.tasks.filter(t=>t.taskKind==='development_pattern'||t.taskKind==='development_cutting').every(t=>t.state==='completed')).toBe(true);
+ },60000);
+ it('S08 adds scoped auxiliary with actual supplier from the original designer panel and hands one verification to the clerk',async()=>{
+  const {id}=await prepareHandling();
+  const supplier=await f.access.createSupplier(f.root,CreateSupplierSchema.parse({supplierCode:'TEST-S8-UI',supplierName:'TEST-S8-UI',supplierType:'fabric',changeReason:'TEST 核料'}));
+  const ctx=await browser.newContext({viewport:{width:1165,height:840}});
+  try{
+   await ctx.addCookies([{name:'dx_rework_session',value:await loginRole('sample-designer'),url:base}]);
+   const page=await ctx.newPage();page.setDefaultTimeout(8000);
+   await page.goto(base+'/ui/digital-production?workspace=designer&section=workspace&development='+id);
+   const panel=page.getByRole('region',{name:'订单生产信息增减',exact:true});
+   await panel.locator('summary').first().click();
+   await panel.getByText('增加辅料',{exact:true}).click();
+   await panel.locator('input[id$="-name"]').fill('TEST 黑纽扣');
+   await panel.locator('input[id$="-specification"]').fill('12 mm');
+   await panel.locator('input[id$="-color"]').fill('黑');
+   await panel.locator('input[id$="-quantity"]').fill('100');
+   await panel.getByRole('combobox',{name:/单位/}).evaluate(el=>el.scrollIntoView({block:'center'}));
+   await panel.getByRole('combobox',{name:/单位/}).click();
+   await page.getByRole('option',{name:'粒',exact:true}).click();
+   await panel.getByRole('button',{name:'辅料 供应商',exact:true}).click();
+   await page.getByRole('textbox',{name:'搜索面辅料供应商'}).fill('TEST-S8-UI');
+   await page.getByRole('button',{name:'TEST-S8-UI · TEST-S8-UI'}).click();
+   await panel.locator('input[id$="-unitPrice"]').fill('0.35');
+   await panel.getByLabel('辅料每件用量').fill('4');
+   await panel.getByRole('combobox',{name:/已有实物/}).evaluate(el=>el.scrollIntoView({block:'center'}));
+   await panel.getByRole('combobox',{name:/已有实物/}).click();
+   await page.getByRole('option',{name:'是',exact:true}).click();
+   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+   const received=page.waitForResponse(r=>r.url().endsWith('/development/production-material'));
+   await panel.getByRole('button',{name:'确认增加'}).click();
+   const saved=await received;expect(saved.status(),await saved.text()).toBe(200);
+   await page.reload();await panel.locator('summary').first().click();
+   await panel.locator('.production-amend-row').filter({hasText:'TEST 黑纽扣'}).waitFor();
+   const read=await execution.read(f.root,id);
+   expect(read.sheet.document!.materials.at(-1)).toMatchObject({name:'TEST 黑纽扣',supplierReference:supplier,quantity:'100',designerUsage:'4',unitPrice:'0.35',available:false});
+   const checks=read.tasks.filter(t=>t.taskKind==='development_material_recheck'&&t.state==='ready');
+   expect(checks).toHaveLength(1);
+   expect(checks[0]!.assigneeId).toBe(read.tasks.find(t=>t.taskKind==='development_materials')!.assigneeId);
+   expect(read.tasks.filter(t=>t.taskKind==='development_pattern')).toMatchObject([{state:'ready'}]);
+   const clerk=await browser.newContext();
+   try{
+    await clerk.addCookies([{name:'dx_rework_session',value:await loginRole('development-clerk'),url:base}]);
+    const verification=await clerk.newPage();verification.setDefaultTimeout(7000);
+    await verification.goto(base+'/ui/digital-production?task='+checks[0]!.taskId+'&taskView=handle');
+    const card=verification.getByRole('region',{name:'TEST 黑纽扣核对'});
+    await card.waitFor();expect(await card.getByText('本轮不使用').count()).toBe(0);
+    expect(await card.getByRole('checkbox',{name:/实物已到/}).isChecked()).toBe(false);
+   }finally{await clerk.close();}
+  }finally{await ctx.close();}
+ },60000);
  it('Acceptance R3 continues existing independent revision drafts with their original comment and recovers the same result',async()=>{
   const own=await prepareDevelopment(),designer=f.people['sample-designer']!,forms=new DigitalDevelopmentService(f.db,true);
   const original=await forms.read(designer,own.id),image=await f.image(designer);
@@ -2290,7 +2426,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect(stored.payload.actualCompletedDate).toBe('2026-11-09');
   }catch(error){await page.screenshot({path:join(evidence,'occurrence-failure.png'),fullPage:true});await writeFile(join(evidence,'occurrence-failure-body.txt'),await page.locator('body').innerText());await writeFile(join(evidence,'occurrence-failure-controls.json'),JSON.stringify(await page.locator('.development-material-events select').evaluateAll(selects=>selects.map(select=>select.outerHTML))));throw error;}finally{await context.close();}
  });
- it('opens the seven approved workbench regions and returns from the authorized original task to the same order',async()=>{
+ it('opens the eight approved workbench regions and returns from the authorized original task to the same order',async()=>{
   const context=await browser.newContext({viewport:{width:1165,height:747}});
   const token=await loginRole('sample-designer');
   await context.addCookies([{name:'dx_rework_session',value:token,url:base}]);
@@ -2338,7 +2474,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect(await page.getByRole('region',{name:'当前办理',exact:true}).count()).toBe(0);
    expect(await page.getByRole('region',{name:'开发进度',exact:true}).count()).toBe(0);
    const headings=page.locator('.designer-order-area > summary > h2');
-   const later=['对客户报价表','样衣寄出','订单单据','操作记录'];
+   const later=['对客户报价表','样衣寄出','订单单据','订单生产信息增减','操作记录'];
    const ordered=['开发单资料','交资料','客户评语',...later];
    expect(await headings.allTextContents()).toEqual(ordered);
    expect(await page.locator('.designer-order-area[open] > summary > h2').allTextContents()).toEqual(['开发单资料']);
@@ -2365,7 +2501,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect(await progress.count()).toBe(0);
    const afterProgress=await measureLayout();
    assertStack(afterProgress,1165);
-   await page.screenshot({path:join(evidence,'s1-designer-seven-regions-1165.png')});
+   await page.screenshot({path:join(evidence,'s1-designer-eight-regions-1165.png')});
    await page.setViewportSize({width:390,height:747});
    await expect.poll(()=>headings.allTextContents()).toEqual(ordered);
    const mobile=await measureLayout();

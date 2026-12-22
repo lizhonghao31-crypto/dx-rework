@@ -109,13 +109,14 @@ export class DigitalBudgetService {
     const liveEditor=comparison.workbenchBasis===undefined||order.canPublish
       ||order.created_by===actor.actorId&&actor.actorRoles.includes("sample_designer")
         &&await new DigitalProductionAccessPolicy(db).activeRole(actor.actorId,"sample_designer");
+    const pendingProduction=comparison.pendingProductionChange;
     const waitingPo=Boolean(comparison.pendingQuotationVersion&&comparison.baseline?.rows.some(item=>item.poPrices));
-    const sourcingEligible=!waitingPo&&!issue&&current&&!linked&&row?.status==='published'&&active&&order.canPublish&&['legacy','within_limit'].includes(comparison.state)
+    const sourcingEligible=!pendingProduction&&!waitingPo&&!issue&&current&&!linked&&row?.status==='published'&&active&&order.canPublish&&['legacy','within_limit'].includes(comparison.state)
       &&(!ie?.required||Boolean(ie.basis)&&!ieMismatch&&Boolean(row.document.outsourcingUnitPrice));
-    const sourcingBlockedReason=waitingPo?'分 PO 费用有待确认的修改，请核对本单报价':sourcingEligible&&(ie?.basis||comparison.baseline?.rows.some(item=>item.poPrices))?await frozenBudgetSourcingCraftIssue(db,orderId,comparison.policy):null;
+    const sourcingBlockedReason=pendingProduction?'生产用料或工艺已调整，请核对最新报价后再外发':waitingPo?'分 PO 费用有待确认的修改，请核对本单报价':sourcingEligible&&(ie?.basis||comparison.baseline?.rows.some(item=>item.poPrices))?await frozenBudgetSourcingCraftIssue(db,orderId,comparison.policy):null;
     return { metadata:await documentMetadata(db,row), versions:(await db.query("SELECT version FROM digital_budget_versions WHERE production_order_id=$1 ORDER BY version DESC",[orderId])).rows.map(item=>item.version), productionOrderId: orderId, version: row?.version ?? 0, status: row?.status ?? "draft", document,
       totals: row?.status==='published'?row.totals:document?calculateBudget(document,budgetOrderSale(comparison.confirmation)):null, canEdit: order.canEdit && liveEditor && (!linked||canReviseLinked) && row?.status !== "published" && current && hasDraft && writableBasis && (Boolean(row) || this.creationEnabled),
-      canPublish: !issue && order.canPublish && (!linked||canReviseLinked) && row?.status !== "published" && current && hasDraft && writableBasis && (!ie?.required||Boolean(ie.basis)&&!ieMismatch) && (Boolean(row) || this.creationEnabled),
+      canPublish: !pendingProduction && !issue && order.canPublish && (!linked||canReviseLinked) && row?.status !== "published" && current && hasDraft && writableBasis && (!ie?.required||Boolean(ie.basis)&&!ieMismatch) && (Boolean(row) || this.creationEnabled),
       ...(pendingCost!==undefined?{pendingCost}:{}),
       ...(issue?{costSourceIssue:issue}:{}),
       ...(ie?.required?{outsourcingIeBasis:{unitPrice:ie.basis?.unitPrice??null,...(ie.basis?{rowId:ie.basis.rowId}:{}),reason:ieMismatch?'本次外发预算价与原IE加工价不一致，请明确采用当前报价':ie.reason}}:{}),
@@ -153,6 +154,7 @@ export class DigitalBudgetService {
       await assertBudgetCraftBasis(db,orderId,sheet.comparison?.policy??'legacy');
       if(action==='adopt'&&!sheet.canAdoptQuotation)conflict('当前不能切换报价依据；已关联外发的预算和合同保持原批准版本');
       if(sheet.comparison?.workbenchBasis&&action!=='adopt'&&sheet.comparison.workbenchBasis!=='valid')conflict(sheet.comparison.reason);
+      if(action==='publish'&&order.canPublish&&sheet.comparison?.pendingProductionChange)conflict('生产用料或工艺已调整，请核对最新报价及客户确认再发布');
       if(action==='publish'&&sheet.costSourceIssue&&order.canPublish)conflict(sheet.costSourceIssue);
       if (action === "publish" && !sheet.canPublish) throw new ApplicationError("FORBIDDEN","预算由本单跟单最终发布，发布后内容冻结",403);
       if (!sheet.canEdit&&action!=='adopt') conflict(sheet.comparison?.policy==='quote_v1'&&!sheet.document?'请先由本单负责岗位完成客户确认报价及正式下单，再生成预算草稿':sheet.status === "published" ? "预算已最终发布并冻结，请查看已发布版本" : sheet.sourcingCaseId ? "已进入外发审批，请通过原外发预算更正入口处理" : "预算新建尚未启用，请管理员核对当前环境设置");

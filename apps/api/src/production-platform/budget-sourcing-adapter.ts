@@ -65,6 +65,7 @@ export async function bindBudgetSourcing(db: PoolClient, pool: Pool, actor: Trus
 async function checkCurrentBudget(db:Pick<PoolClient,'query'>,orderId:string,budget:{document:BudgetDocument;quote_id?:string;quote_version?:number},correctionCaseId:boolean,lockCraftBasis:boolean){
   const document = budget.document as BudgetDocument;
   const comparison=await readBudgetQuoteComparison(db,orderId,budget);
+  if(comparison.pendingProductionChange)conflict('生产用料或工艺已调整，请先核对最新报价及预算');
   if(!['legacy','within_limit'].includes(comparison.state))conflict(`${comparison.reason}；请跟单回预算页处理，未改变原批准合同`);
   const ie=await readBudgetIeAdoption(db,orderId,budget);
   if(ie.required&&(!ie.basis||!document.outsourcingUnitPrice||

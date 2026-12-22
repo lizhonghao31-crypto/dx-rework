@@ -14,7 +14,7 @@ export function investmentRows(handover:PreparationMaterialFact,prior:Preparatio
   const id=m.materialId;
   if(!id||!handover.investmentScopeBasis?.materialIds.includes(id))return [];
   const existing=prior?.quantities.filter(row=>row.materialId===id)??[];
-  const eligible=lines.filter(l=>!m.garmentColor||l.color===m.garmentColor);
+  const eligible=lines.filter(l=>m.productionLineIds?m.productionLineIds.includes(l.lineId):!m.garmentColor||l.color===m.garmentColor);
   const demand=handover.preorderApplicability?.quantityDemand?.[id];
   const unit=demand?.unit||m.quantityUnit||existing[0]?.unit||'';
   const known=demand?.requested??(handover.investmentScopeBasis.preorder&&m.quantityUnit?m.quantity.trim():'');
@@ -24,8 +24,8 @@ export function investmentRows(handover:PreparationMaterialFact,prior:Preparatio
   const remaining=reliable&&/^\d+(?:\.\d{1,6})?$/.test(known)&&Number(known)>0&&Number(known)<=10000000?
    Math.max(0,Math.round(Number(known)*1e6)-total)/1e6:null;
   const value=values[id]??{quantity:'',unit,lineId:existing.length===1?existing[0]!.lineId??'':
-   existing.length>1?'choose':m.garmentColor&&eligible.length===1?eligible[0]!.lineId:''};
-  return [{id,m,eligible,value,remaining,unit,total:reliable?String(total/1e6)+unit:existing.map(q=>q.quantity+q.unit).join('、')||'—'}];
+   existing.length>1?'choose':m.productionLineIds&&eligible.length<lines.length?eligible.length===1?eligible[0]!.lineId:'choose':m.garmentColor&&eligible.length===1?eligible[0]!.lineId:''};
+  return [{id,m,allLines:lines.length,eligible,value,remaining,unit,total:reliable?String(total/1e6)+unit:existing.map(q=>q.quantity+q.unit).join('、')||'—'}];
  });
 }
 type Rows=ReturnType<typeof investmentRows>;
@@ -44,7 +44,7 @@ export function InvestmentGrid({rows,change,readonly}:{rows:Rows;change:(next:Pu
   {!readonly&&<div><strong>只填本次新投，没投的留空</strong>{fillable.length>0&&
    <Button type="button" variant="secondary" onClick={()=>change(Object.fromEntries(fillable.map(row=>
     [row.id,{...row.value,quantity:String(row.remaining)}])))}>填入可确认余量</Button>}</div>}
-  {rows.map(({id,m,eligible,value,unit,remaining,total})=>{
+  {rows.map(({id,m,allLines,eligible,value,unit,remaining,total})=>{
    const update=(patch:Partial<typeof value>)=>change({[id]:{...value,...patch}});
    return <div key={id} className="purchase-line">
     <div><strong>{m.name}</strong><small>{[m.specification,m.color,m.supplier].filter(Boolean).join(' · ')}</small>
@@ -52,7 +52,7 @@ export function InvestmentGrid({rows,change,readonly}:{rows:Rows;change:(next:Pu
      {!readonly&&remaining!==null&&Number(value.quantity)>remaining&&<small role="status">本批超过余量，请核对数量</small>}</div>
     {!readonly&&<>
      {eligible.length>0?<label>采购范围<select value={value.lineId} onChange={e=>update({lineId:e.target.value})}>
-      {value.lineId==='choose'&&<option value="choose">请选择 PO</option>}<option value="">共享物料</option>
+      {value.lineId==='choose'&&<option value="choose">请选择 PO</option>}{(!m.productionLineIds||m.productionLineIds.length===allLines)&&<option value="">共享物料</option>}
       {eligible.map(l=><option key={l.lineId} value={l.lineId}>{poText(l)}</option>)}</select></label>:<span>整款</span>}
      <label>{m.name} · 本次投量<input inputMode="decimal" type="number" min="0" step="any" value={value.quantity} onChange={e=>update({quantity:e.target.value})}/></label>
      {unit?<span>{unit}</span>:<label>单位<input maxLength={20} value={value.unit} onChange={e=>update({unit:e.target.value})}/></label>}

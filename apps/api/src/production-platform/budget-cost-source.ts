@@ -26,7 +26,7 @@ export function costSourceIssue(doc:BudgetDocument,source:BudgetDocument){
  if(doc.cm&&quotationExact(doc.cm)!==0n)return 'IE 加工费已计入，不能再填 CM 加工费';
  for(const item of doc.rows){
   if(original.has(item.rowId))continue;
-  if(item.poPrices||item.section==='外发工序'&&[item.category,item.name].some(value=>/^(ie|cm)(加工)?(单价|费|价)?$/.test(normalized(value)))||
+  if(item.productionScope||item.poPrices||item.section==='外发工序'&&[item.category,item.name].some(value=>/^(ie|cm)(加工)?(单价|费|价)?$/.test(normalized(value)))||
    source.rows.some(row=>sameExpense(item,row)||isWashingBudgetRow(row)&&isWashingBudgetRow(item)))
    return (item.name||item.category)+'与原报价重复，请核对这项费用';
  }

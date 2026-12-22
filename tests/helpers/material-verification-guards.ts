@@ -76,9 +76,9 @@ export async function exerciseMaterialVerification(db:Pool,execution:Development
   const restored=(await execution.read(clerk,sourceId)).materialVerification!;
   expect(restored.note).toBe('TEST颜色待复核');expect(restored.entries[0]).toMatchObject({usage:'use',physical:true,quantity:true,color:false,specification:true});
   await expect(execution.check(clerk,sourceId,{...check,taskId:recheck.taskId,expectedVerificationVersion:restored.version},randomUUID())).rejects.toThrow('当前复核任务');
-  await execution.saveMaterials(clerk,sourceId,{...input,taskId:recheck.taskId,expectedVersion:restored.version,entries:input.entries.map(row=>({...row,usage:'unused',confirmedWith:'TEST设计师',note:'TEST不能无主布通过'}))},randomUUID());
+  await expect(execution.saveMaterials(clerk,sourceId,{...input,taskId:recheck.taskId,expectedVersion:restored.version,entries:input.entries.map(row=>({...row,usage:'unused',confirmedWith:'TEST设计师',note:'TEST不能无主布通过'}))},randomUUID())).rejects.toThrow("设计师");
   saved=(await execution.read(clerk,sourceId)).materialVerification!;
-  await expect(execution.check(clerk,sourceId,{...check,taskId:recheck.taskId,expectedVerificationVersion:saved.version,items:[]},randomUUID())).rejects.toThrow('不能无主料通过');
+  await expect(execution.check(clerk,sourceId,{...check,taskId:recheck.taskId,expectedVerificationVersion:saved.version,items:[]},randomUUID())).rejects.toThrow('当前复核任务');
   expect((await materialReadiness(db,sourceId,1)).materials.every(row=>row.usage==='use')).toBe(true); // Rejected draft must not replace submitted use.
   await execution.saveMaterials(clerk,sourceId,{...input,taskId:recheck.taskId,expectedVersion:saved.version},randomUUID());
   saved=(await execution.read(clerk,sourceId)).materialVerification!;

@@ -19,14 +19,14 @@ try{
   await page.goto(url('clerk'));const form=page.locator('.development-material-check-form');await form.waitFor();
   assert.equal(await page.getByRole('button',{name:'确认面料决定',exact:true}).count(),0);
   assert.match(await page.locator('[aria-label="问题面料报告与决定"]').innerText(),/TEST 色牢度风险/);
-  assert.equal(await page.getByLabel('TEST 深蓝弹力牛仔布使用情况',{exact:true}).inputValue(),'pending');assert.match(await form.innerText(),/空白占位/);
-  await page.getByLabel('TEST 深蓝弹力牛仔布使用情况',{exact:true}).selectOption('use');
+  assert.equal(await page.getByLabel('TEST 深蓝弹力牛仔布使用情况',{exact:true}).count(),0);assert.match(await form.innerText(),/空白占位/);
+  assert.equal(await form.getByRole('option',{name:'本轮不使用'}).count(),0);
   for(const field of ['实物已到','数量相符','颜色相符','规格相符'])await page.getByRole('checkbox',{name:`TEST 深蓝弹力牛仔布 ${field}`,exact:true}).check();
-  await page.getByLabel('TEST 配布使用情况',{exact:true}).selectOption('unused');await page.getByRole('button',{name:'保存核料输入',exact:true}).click();
-  await page.getByText('本轮不使用的材料须记录与设计师确认的对象及说明',{exact:true}).waitFor();assert.equal(await page.getByText('本轮不使用的材料须记录与设计师确认的对象及说明',{exact:true}).count(),1);
-  await page.getByLabel('已向哪位设计师确认',{exact:true}).fill('TEST 王设计师');await page.getByLabel('不使用确认说明',{exact:true}).fill('TEST 已核实该配布本轮不用');await page.getByLabel('缺项 / 备注',{exact:true}).fill('TEST 保存四项与备注');
+  for(const field of ['实物已到','数量相符','颜色相符','规格相符'])await page.getByRole('checkbox',{name:`TEST 配布 ${field}`,exact:true}).check();
+  assert.equal(await page.getByLabel('不使用确认说明',{exact:true}).count(),0);
+  await page.getByLabel('缺项 / 备注',{exact:true}).fill('TEST 保存四项与备注');
   await page.getByRole('button',{name:'保存核料输入',exact:true}).click();await page.getByText('核料输入已保存，尚未完成本次核料。',{exact:true}).waitFor();
-  await page.reload();await form.waitFor();assert.equal(await page.getByLabel('TEST 配布使用情况',{exact:true}).inputValue(),'unused');assert.equal(await page.getByLabel('缺项 / 备注',{exact:true}).inputValue(),'TEST 保存四项与备注');
+  await page.reload();await form.waitFor();assert.equal(await page.getByLabel('TEST 配布使用情况',{exact:true}).count(),0);assert.equal(await page.getByLabel('缺项 / 备注',{exact:true}).inputValue(),'TEST 保存四项与备注');
   for(const field of ['实物已到','数量相符','颜色相符','规格相符'])assert.equal(await page.getByRole('checkbox',{name:`TEST 深蓝弹力牛仔布 ${field}`,exact:true}).isChecked(),true);
   await page.getByRole('button',{name:'核对完成并提交',exact:true}).click();await page.getByText('问题面料尚未允许使用，请供应链总监或 Root 在本页决定',{exact:true}).waitFor();assert.equal(await page.getByText('问题面料尚未允许使用，请供应链总监或 Root 在本页决定',{exact:true}).count(),1);
   await page.goto(url('clerk')+'&fixtureBasis=1');
@@ -53,8 +53,8 @@ try{
   assert.equal(await page.evaluate(()=>window.taskContextFixture.requests.filter(r=>r.method!=='GET').length),before);
   assert.equal(await page.getByRole('checkbox',{name:'TEST 材料1长名称 实物已到',exact:true}).isChecked(),true);
   if(count>1){
-   assert.equal(await page.getByLabel('TEST 材料2长名称使用情况',{exact:true}).inputValue(),'pending');
-   assert.equal(await page.getByLabel('TEST 材料3长名称使用情况',{exact:true}).inputValue(),'unused');
+   assert.equal(await page.getByLabel('TEST 材料2长名称使用情况',{exact:true}).count(),0);
+   assert.equal(await page.getByRole('checkbox',{name:'TEST 材料3长名称 实物已到',exact:true}).isDisabled(),true);
    assert.equal(await page.getByRole('checkbox',{name:'TEST 材料4长名称 实物已到',exact:true}).isChecked(),false);
    assert.equal(await page.getByRole('checkbox',{name:'TEST 材料5长名称 颜色相符',exact:true}).isChecked(),false);
    assert.equal(await page.getByRole('checkbox',{name:'TEST 材料6长名称 规格相符',exact:true}).isChecked(),false);
@@ -68,7 +68,7 @@ try{
   assert.match(await form.innerText(),/输入已保存，本次核料尚未取得完成回执/);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
   if(evidence)await page.screenshot({path:join(evidence,`bulk-${count}-${viewport.width}.png`),fullPage:true});
-  results.push({count,viewport,checks:['all four independent selects',...(count>1?['pending and unused preserved','known missing and mismatch protected']:[]),'no write before explicit save','whole page including final row','save reload remains draft','check rejection no navigation','portaled submit still owns form','no page overflow']});await context.close();
+  results.push({count,viewport,checks:['all four independent selects',...(count>1?['material ownership and historical exclusions preserved','known missing and mismatch protected']:[]),'no write before explicit save','whole page including final row','save reload remains draft','check rejection no navigation','portaled submit still owns form','no page overflow']});await context.close();
  }
  const legacy=await browser.newPage();await legacy.goto(`http://127.0.0.1:${server.address().port}/ui/digital-pattern-room?fixtureScenario=material-check&taskView=handle&fixtureLegacy=1`);
  await legacy.getByRole('heading',{name:'核料输入功能尚未就绪',exact:true}).waitFor();

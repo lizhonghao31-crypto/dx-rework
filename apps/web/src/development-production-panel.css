@@ -1,0 +1,7 @@
+.production-amend { display:grid; gap:12px; min-width:0; }
+.production-amend fieldset { min-width:0; margin:0; border:1px solid #d9e1eb; border-radius:8px; padding:12px; }
+.production-amend legend { font-weight:600; padding:0 6px; }
+.production-amend-row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; padding:10px 0; border-bottom:1px solid #dde5ee; }
+.production-amend-row > div { flex:1 1 200px; overflow-wrap:anywhere; }
+.production-amend-row small { color:#536479; display:block; margin-top:4px; }
+.production-amend [role=alert] { color:#a02416; }

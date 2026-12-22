@@ -1,7 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import {expect,it} from 'vitest';
 import type {PreparationMaterialFact} from '@dx-rework/contracts/production-readiness';
-import {materialBasisChanged,sourceHandoverChanged,currentPreparationMaterials} from '../../apps/api/src/production-platform/preparation-material-repository.js';
+import {validateInvestmentRows,materialBasisChanged,sourceHandoverChanged,currentPreparationMaterials} from '../../apps/api/src/production-platform/preparation-material-repository.js';
 import {deriveWarehouseReceiptWork,warehouseReceiptScope} from '../../apps/api/src/production-platform/warehouse-receipt-projection.js';
 import {freezeMaterialIssueBasis} from '../../apps/api/src/production-platform/warehouse-material-issue.js';
 import {priorPurchaseBalance,priorPurchases} from '../../apps/api/src/production-platform/preparation-prior-purchases.js';
@@ -52,4 +52,14 @@ it('does not count a purchase for another supplier with the same display name or
  expect(state(source)).toBe('ready');
  expect(state({...source,supplierId:randomUUID()})).toBe('partial');
  expect(state(Object.assign({},source,{garmentColor:'蓝'}))).toBe('partial');
+});
+
+it('S08 binds procurement to the selected PO even when two orders have the same colour',()=>{
+ const id=randomUUID(),first=randomUUID(),second=randomUUID(),third=randomUUID();
+ const lines=[first,second,third].map(line_id=>({line_id,color:'黑'}));
+ const handover={investmentScopeBasis:{materialIds:[id]},handoverMaterials:[{materialId:id,category:'辅料',garmentColor:'黑',productionLineIds:[first,third]}]} as PreparationMaterialFact;
+ const row=(lineId:string|null)=>({lineId,materialId:id,name:'扣',unit:'粒',quantity:40});
+ for(const invalid of [null,second])expect(()=>validateInvestmentRows([row(invalid)],[row(invalid)],handover,lines)).toThrow();
+ expect(validateInvestmentRows([row(first)],[row(first)],handover,lines)).toBe(false);
+ expect(validateInvestmentRows([row(first),row(third)],[row(third)],handover,lines)).toBe(true);
 });

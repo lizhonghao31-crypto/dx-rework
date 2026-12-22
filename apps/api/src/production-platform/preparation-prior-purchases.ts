@@ -11,14 +11,14 @@ type Purchase=Pick<PriorPurchase,'name'|'recordId'|'version'|'invested'>&{basis:
 
 // This is a history view only. An old purchase never makes stock available,
 // creates a warehouse action, or allocates part of a shared receipt to a PO.
-export function priorPurchases(history:PreparationMaterialFact[],current:PreparationMaterialFact){
+export function priorPurchases(history:PreparationMaterialFact[],current:PreparationMaterialFact,includeCurrent=false){
  const result=new Map<string,Purchase>();
  if(!current.valid||current.state!=='ready'||!current.investmentScopeBasis)return [];
  const handovers=history.filter(row=>row.kind==='design_handover'&&row.scopeRef===current.scopeRef);
  for(const purchase of history){
   if(purchase.kind!=='material_investment'||purchase.scopeRef!==current.scopeRef)continue;
   const scope=purchase.investmentScopeBasis;
-  if(!scope||scope.handoverRecordId===current.recordId&&scope.handoverVersion===current.version)continue;
+  if(!scope||!includeCurrent&&scope.handoverRecordId===current.recordId&&scope.handoverVersion===current.version)continue;
   const held=handovers.find(row=>row.recordId===scope.handoverRecordId&&row.version===scope.handoverVersion&&
    row.resource.id===purchase.resource.id&&row.resource.kind===purchase.resource.kind);
   for(const row of purchase.quantities){
@@ -27,7 +27,7 @@ export function priorPurchases(history:PreparationMaterialFact[],current:Prepara
    const old=held?.handoverMaterials?.find(m=>m.materialId===id);
    if(!old?.category)continue;
    const next=current.handoverMaterials?.find(m=>m.materialId===id);
-   if(next&&next.supplierId===old.supplierId&&next.quantityUnit===old.quantityUnit&&next.garmentColor===old.garmentColor&&
+   if(!includeCurrent&&next&&next.supplierId===old.supplierId&&next.quantityUnit===old.quantityUnit&&next.garmentColor===old.garmentColor&&
     current.investmentScopeBasis.materialFingerprints[id]===scope.materialFingerprints[id])continue;
    const basis:WarehouseReceiptBasis={resource:purchase.resource,scopeRef:purchase.scopeRef,materialId:id,lineId:row.lineId,
     supplierId:old.supplierId??null,unit:row.unit,adoptedRef:scope.materialFingerprints[id]??'',
@@ -67,8 +67,8 @@ export function priorPurchaseBalance(purchase:Purchase,history:PreparationMateri
   pending:balance.procurementRemaining,unissued:balance.dispatchRemaining};
 }
 
-export async function readPriorPurchases(db:PreparationDB,orderId:string,history:PreparationMaterialFact[],current:PreparationMaterialFact,asOf:string){
- const rows=priorPurchases(history,current);
+export async function readPriorPurchases(db:PreparationDB,orderId:string,history:PreparationMaterialFact[],current:PreparationMaterialFact,asOf:string,includeCurrent=false){
+ const rows=priorPurchases(history,current,includeCurrent);
  if(!rows.length)return [];
  const issues=await originalMaterialIssueHistory(db,orderId);
  const resources=[...new Map(history.map(fact=>[reconciliationResourceKey(fact.resource),fact.resource])).values()];

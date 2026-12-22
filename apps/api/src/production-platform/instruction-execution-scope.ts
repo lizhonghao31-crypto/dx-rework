@@ -12,7 +12,7 @@ type Db=Pick<PoolClient,'query'>;
 // A receipt, an issue and an approval may advance while the editable workbook
 // and its displayed factory name remain exactly the same. Only immutable keys
 // join the existing revision check. No values or prices enter the factory copy.
-export async function instructionExecutionRevision(db:Db,order:DigitalOrder){
+export async function instructionExecutionRevision(db:Db,order:Pick<DigitalOrder,'productionOrderId'|'sourceId'>){
  const {rows}=await db.query(`SELECT
   ARRAY(SELECT a.sourcing_approval_snapshot_id FROM sourcing_approval_snapshots a
     JOIN digital_production_child_links l ON l.module='sourcing' AND l.child_id=a.sourcing_case_id
