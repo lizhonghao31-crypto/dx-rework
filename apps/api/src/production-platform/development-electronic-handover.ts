@@ -7,7 +7,7 @@ import {businessNow,observedBusinessTime} from '../acceptance-clock/business-tim
 import {DigitalProductionAccessPolicy} from './access-policy.js';
 import {developmentDocumentSnapshot} from './development-document-snapshot.js';
 import {currentDevelopmentMaterialRow} from './development-current-materials.js';
-import {currentPreparationMaterials,preparationAvailable,preparationContext,preparationHash,preparationMaterialHistory,type PreparationDB} from './preparation-material-repository.js';
+import {currentPreparationMaterials,electronicMaterialOrigin,preparationAvailable,preparationContext,preparationHash,preparationMaterialHistory,type PreparationDB} from './preparation-material-repository.js';
 import {hasQuotationSchema} from './quotation-budget-basis.js';
 import {formalDevelopmentHandoverEnrollment,formalDevelopmentHandoverEvidence,sameSample} from './development-formal-handover-evidence.js';
 import {orderTimeCreated} from './order-time-created.js';
@@ -40,6 +40,15 @@ function materialBasis(document:Pick<DevelopmentDocument,'materials'>){
  return preparationHash(rows.map(row=>[row.materialId,row.category,row.name,row.supplier,row.quantity,row.quantityUnit,
   row.color,row.specification,row.part??'',row.garmentColor??'',row.width,row.weight,row.composition,row.sampleAttachmentId??null,
  ]).sort(([a],[b])=>String(a).localeCompare(String(b),'en')));
+}
+
+// An original handover can be corrected retrospectively. A changed collection
+// of published materials is first handed to this recipient by the current save.
+export async function changedHandoverMaterials(db:PreparationDB,sourceId:string,prior:PreparationMaterialFact,
+ current:{round_number:number;version:number;document:DevelopmentDocument}){
+ if(!prior.sourceDocumentVersion||prior.sourceDocumentVersion===current.version)return false;
+ const old=await developmentDocumentSnapshot(db,sourceId,current.round_number,prior.sourceDocumentVersion,true);
+ return !old||materialBasis(old.document)!==materialBasis(current.document);
 }
 
 export function designElectronicBasesFromFacts(sourceId:string,document:{version:number;document:Pick<DevelopmentDocument,'materials'>},
@@ -158,7 +167,8 @@ export async function shareApprovedDesignVersions(db:PreparationDB,actor:Trusted
    AND action='digital_order_created' AND entity_id=$2 AND actor_id=$3`,[formalCreation.eventId,context.orderId,actor.actorId])).rowCount;
  if(!nativeCreation&&(context.source?.created_by!==actor.actorId||!actor.actorRoles.includes('sample_designer')))return;
  const recipientId:string=context.order.primary_merchandiser_id;
- const facts=currentPreparationMaterials(await preparationMaterialHistory(db,context),context.orderId);
+ const history=await preparationMaterialHistory(db,context);
+ const facts=currentPreparationMaterials(history,context.orderId);
  const handover=facts.find(fact=>fact.kind==='design_handover'&&fact.scopeRef==='whole'&&fact.state==='ready'&&fact.valid
   &&fact.recipientId===recipientId&&fact.resource.kind==='source'&&fact.resource.id===sourceId);
  if(!handover)return;
@@ -170,9 +180,10 @@ export async function shareApprovedDesignVersions(db:PreparationDB,actor:Trusted
  const order={id:context.orderId,version:Number(context.order.version),customer:String(context.order.customer_code)};
  const bases=await designElectronicBases(db,sourceId,document,order);
  const scope={sourceId,round:document.round_number,recipientId};
- await recordDesignElectronicHandover(db,actor,scope,bases,handover);
+ const origin=electronicMaterialOrigin(handover,history);
+ await recordDesignElectronicHandover(db,actor,scope,bases,origin);
  if(await formalDevelopmentHandoverEnrollment(db,order.id,sourceId)){
-  const current=await readDesignElectronicHandover(db,scope,bases,handover,'available');
+  const current=await readDesignElectronicHandover(db,scope,bases,origin,'available');
   const sample=(await designSampleHandoverHistory(db,sourceId,scope.round)).find(row=>sameSample(row,scope.round,recipientId,document.version))??null;
   await recordFormalDesignHandover(db,actor,order.id,scope,document.version,current,sample);
  }

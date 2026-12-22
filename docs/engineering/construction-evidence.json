@@ -1,62 +1,62 @@
 {
   "version": 1,
-  "base": "bf7c650799e67cb3a37f1103b2021f2385c34c1f",
-  "sourceFingerprint": "080b2d749bd24461319ca4319973d0ea3d84e4db7c65cdee28de45e2c14b584c",
+  "base": "2ed1b5a39dc001168e5a775966cd519d89c55e9f",
+  "sourceFingerprint": "e93cdbd2395b735720b0f11114859dfcca86ab03b844a19527b2ac167fd6895d",
   "risk": "full",
   "checks": [
     {
       "id": "native",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-execution-read-native-browser-postgres.test.ts -t R01\\ ships\\|records\\ the\\ real\\ sample\\ dispatch\\|keeps\\ the\\ original\\ independent\\ first-round\\ shipping\\|renders\\ the\\ real\\ shipping\\ date --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx4/r1/native.json",
-      "testedHead": "bf7c650799e67cb3a37f1103b2021f2385c34c1f",
-      "sourceFingerprint": "080b2d749bd24461319ca4319973d0ea3d84e4db7c65cdee28de45e2c14b584c",
-      "cwd": "/tmp/dx4/r1/src",
-      "startedAt": "2026-12-22T08:33:33.805Z",
-      "endedAt": "2026-12-22T08:34:40.259Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-execution-read-native-browser-postgres.test.ts -t R02\\ \\|keeps\\ the\\ original\\ sample\\ handover\\|shares\\ authoritative\\ quantities\\|formal\\ handover --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx4/r2/native.json",
+      "testedHead": "2ed1b5a39dc001168e5a775966cd519d89c55e9f",
+      "sourceFingerprint": "e93cdbd2395b735720b0f11114859dfcca86ab03b844a19527b2ac167fd6895d",
+      "cwd": "/tmp/dx4/r2/src",
+      "startedAt": "2026-12-22T08:55:33.732Z",
+      "endedAt": "2026-12-22T08:58:55.100Z",
       "exitCode": 0,
       "passed": 4,
       "failed": 0,
-      "skipped": 54,
-      "log": "/tmp/dx4/r1/native.log",
-      "logSha256": "15e29a249c01cbf0584551c5de3633439c95a5ed233a6a88ef5b13b1ddbb6133",
+      "skipped": 55,
+      "log": "/tmp/dx4/r2/native.log",
+      "logSha256": "74940cd04c4497bd5d992c02d2785d705207aa86858c3baebd1232dba1f5eb36",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "482c9e9bfc79f8bd380e77a631854b0375c863a2189c6d4695b3c8d47463b9b5"
+          "sha256": "b19e7c2201ccd608d641a380c419a15687650f84412d6e1ac2f554d2265753b0"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原生浏览器、真实 PG，连续两次补做和正常、旧单寄样对照。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。Chromium 与 PG 原交接、换人、分项分享及 1/15/50 单批量读取。"
     }
   ],
   "rules": [
     {
-      "rule": "原寄样办理、设计师列表和详情共用同一判断。原轮补做只认最后一笔通过的尾查所关联的设计确认，退回或未确认不得寄出。",
-      "source": "Eric 批准第三批现场补正四项，R01 补做后的寄样识别本轮最后一次复查对应的设计确认。026 同轮补做后，设计师确认已经完成。修前用真实浏览器在两次退回后提交原寄样，得到 409 DEVELOPMENT_ROUTE_CONFLICT 本轮最终设计确认尚未完成。原写入用静态路线里的普通确认筛选，漏掉了补做确认。",
+      "rule": "新增面辅料不借用旧交接时间。原交样、客户数量、报价及旧凭据分别保留。",
+      "source": "Eric 批准第三批现场补正四项，R02 面辅料变更后的交接按实际同步时间留证。025 模拟原交接后追加黑色纽扣 160 粒，浏览器只订正原备注时，将当前资料版本误当作早先已交。",
       "reads": [
-        "apps/api/src/production-platform/development-workbench-shipping.ts",
-        "apps/api/src/production-platform/development-route-service.ts",
-        "apps/api/src/production-platform/development-technical-service.ts",
-        "apps/api/src/production-platform/development-board-sample-gate.ts",
-        "apps/api/src/production-platform/development-legacy-shipping.ts"
+        "apps/api/src/production-platform/preparation-material-repository.ts",
+        "apps/api/src/production-platform/development-electronic-handover.ts",
+        "apps/api/src/production-platform/development-current-handover-batch.ts",
+        "apps/api/src/production-platform/production-readiness-service.ts",
+        "apps/web/src/production-readiness-panel.tsx"
       ],
       "oldTests": [
         "tests/integration/development-execution-read-native-browser-postgres.test.ts"
       ],
       "initialization": "本地隔离 PostgreSQL 16.14、已登记的结构和合成订单，原应用 Chromium 与签名岗位。不接入测试站或生产。",
-      "expectation": "两次补做后由本单设计师办理原寄样，只登记一次，原工资分段数不变。未确认拒绝。对照正常单、原独立寄样、暂停及寄出日期。",
-      "dateAndPermission": "按原岗位、订单和本轮授权，已办凭据、工资和原计时保留。只共用寄样的确认条件，不增加新版打板的派生要求。",
+      "expectation": "原交接入口保存后跟单可读到新行和新时间，重复备注不再发一次。原实物交样和数量不变。单笔及列表共用证据。",
+      "dateAndPermission": "按原岗位、订单和本轮授权，已办凭据、工资和原计时保留。既有资料没有独立交接依据时，仅显示待交，保留原版本。",
       "writes": [
-        "apps/api/src/production-platform/development-route-service.ts",
-        "apps/api/src/production-platform/development-workbench-shipping.ts",
-        "tests/helpers/development-sla-native-fixture.ts",
+        "apps/api/src/production-platform/development-electronic-handover.ts",
+        "apps/api/src/production-platform/preparation-material-repository.ts",
+        "apps/api/src/production-platform/production-readiness-service.ts",
+        "apps/web/src/production-readiness-panel.tsx",
         "tests/integration/development-execution-read-native-browser-postgres.test.ts"
       ],
       "checks": [
         "native"
       ],
       "newTests": [
-        "tests/helpers/development-sla-native-fixture.ts",
         "tests/integration/development-execution-read-native-browser-postgres.test.ts"
       ]
     }

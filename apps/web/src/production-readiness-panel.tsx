@@ -122,7 +122,7 @@ export function ProductionReadinessPanel({resource,sourceDocumentVersion,focusKi
   const addition=activeInvestment&&!correction&&handover?.investmentScopeBasis;
   if(addition&&(!quantity||!materialId)){setError('请选择本次交接物料，填写本次数量');return;}
   const submitted=correction?[quantities[correction.index]!]:addition?quantities.slice(-1):quantities;
-  const originalAt=correction?investmentRowTime(prior,correction.index):null;
+  const originalAt=correction?investmentRowTime(prior,correction.index):kind==='design_handover'?prior?.occurredAt:null;
   const occurredAt=state==='unknown'||state==='withdrawn'?null
    :originalAt&&at===local(originalAt)?originalAt:instant(at);
   void send('/materials',{kind,scopeRef:'whole',expectedVersion:editingVersion,...(kind==='material_investment'&&materialId&&['ready','partial'].includes(state)?{investmentMaterialId:materialId}:{}),
