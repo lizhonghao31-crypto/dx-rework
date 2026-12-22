@@ -359,7 +359,15 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   expect(quote.rows.filter(row=>own.some(own=>own.rowId===row.rowId)).map(row=>row.unitPrice)).toEqual(['3','4']);
   expect(quote.rows.some(row=>row.name==='IE加工单价')).toBe(false);
   const ie=(await quotes.read(f.root,resource)).rows.find(row=>row.name==='IE加工单价')!;
-  await expect(quotes.fillRow(worker,resource,ie.rowId,{expectedVersion:quote.version,unitPrice:'99'},randomUUID())).rejects.toMatchObject({statusCode:403});
+  // Hidden IE data must be indistinguishable from a nonexistent row, including on write.
+  const beforeDenied=await quotes.read(f.root,resource);
+  for(const denied of [ie.rowId,randomUUID()]){
+   await expect(quotes.fillRow(worker,resource,denied,{expectedVersion:quote.version,unitPrice:'99'},randomUUID()))
+    .rejects.toMatchObject({statusCode:404});
+  }
+  const afterDenied=await quotes.read(f.root,resource);
+  expect(afterDenied.version).toBe(beforeDenied.version);
+  expect(afterDenied.rows).toEqual(beforeDenied.rows);
 
   // Confirmed quote provenance follows the original conversion, without folding
   // special-craft fees into the separate garment-factory contract price.
