@@ -185,6 +185,10 @@ export function DesignerOrderWorkbench({sourceId,round,actorId,item,sheet,image,
  },[orderId,sourceId,formalOrder,orderReadRetry]);
  const procurementOnly=Boolean(sheet?.preorderPublication&&!sheet.preorderPublication.converted
   &&sheet.status==='draft'&&!sheet.productionOrderId&&!journey?.orderId);
+ const primaryId=order?.primaryMerchandiserId;
+ const assigned=journey?.merchandisers;
+ const primary=primaryId?assigned?.find(person=>person.id===primaryId):undefined;
+ const other=primaryId!==undefined?assigned?.filter(person=>person.id!==primaryId):undefined;
  const orderNumber=sheet?.numberedIdentity?.orderNumber??journey?.identity?.businessNumber;
  const styleNumber=journey?.designStyleNo??sheet?.designStyleNo;
  const orderType=sheet?.productionOrderId||journey?.orderId?'正式订单':sheet?.preorderPublication?'预下单':sheet?.status==='published'?'纯开发':sheet?'开发草稿':null;
@@ -202,7 +206,9 @@ export function DesignerOrderWorkbench({sourceId,round,actorId,item,sheet,image,
     {orderType&&<p className="designer-order-type">当前状态 · {orderType}</p>}
     <dl><div><dt>订单ID</dt><dd>{orderNumber||'—'}</dd></div>
      <div><dt>设计师</dt><dd>{journey?.designer??sheet?.designerName??'—'}</dd></div>
-     <div><dt>跟单</dt><dd>{journey?.merchandisers.map(person=>person.name??'姓名未登记').join('、')||'—'}</dd></div>
+     <div><dt>主跟单</dt><dd>{primary?primary.name??'姓名未登记':primaryId===null?'未分配':
+      !orderId?'尚未转正式单':orderReadError||recordError?'资料暂不可读':!order||!journey?'正在读取':'查看受限'}</dd></div>
+     {other?.length?<div><dt>协同跟单</dt><dd>{other.map(person=>person.name??'姓名未登记').join('、')}</dd></div>:null}
      <div><dt>下单日期</dt><dd>{orderDate?beijingCalendarDate(new Date(orderDate)):'—'}</dd></div>
      {!procurementOnly&&<><div><dt>性别</dt><dd>{sheet?.document?.workbenchSheet?.gender??'—'}</dd></div>
      <div><dt>板类</dt><dd>{sheet?.document?.workbenchSheet?.boardType??'—'}</dd></div>
@@ -215,6 +221,10 @@ export function DesignerOrderWorkbench({sourceId,round,actorId,item,sheet,image,
      <div><dt>开发资料</dt><dd>{sheet?`第 ${sheet.roundNumber??1} 轮 · v${sheet.version}`:'—'}</dd></div>
      {!procurementOnly&&<div><dt>采用资料</dt><dd>{journey?.adoptedRound?`开发第 ${journey.adoptedRound} 轮`:'—'}{journey?.instructionVersion?` · 制单 v${journey.instructionVersion}`:''}</dd></div>}
     </dl>
+    {current&&!procurementOnly&&sheet.canEdit&&<div className="designer-direct-actions">
+     <Button label="已保存的开发单 A4" size="sm" onClick={()=>{setAreaOpen('records',true);setFocus('records');}}/>
+     <Button label="客户样板确认" size="sm" onClick={()=>{setAreaOpen('customer',true);setFocus('customer');}}/>
+    </div>}
     {confirmationAction}
     {conversionAction}
    </div></div>
@@ -254,7 +264,7 @@ export function DesignerOrderWorkbench({sourceId,round,actorId,item,sheet,image,
    const openOriginal=(ref:OriginalDocumentRef)=>{
     const href=originalDocumentHref(ref,sourceQuery('records'),urls.base);if(href)void navigateInternalPage(href);
    };
-   return <>{sheet?.status==='published'&&sheet.canEdit&&<DevelopmentPrintSheetDirectory key={sourceId} sourceId={sourceId}/>}<DesignerRelatedOriginals key={`${sourceId}:${round??'current'}`} order={journey} materials={sheet?.document?.materials??[]}
+   return <>{sheet?.status==='published'&&sheet.canEdit&&<DevelopmentPrintSheetDirectory key={sourceId} sourceId={sourceId} currentBasis={{round:sheet.roundNumber??1,version:sheet.version,current}}/>}<DesignerRelatedOriginals key={`${sourceId}:${round??'current'}`} order={journey} materials={sheet?.document?.materials??[]}
     returnTo={sourceQuery('records')} onOriginal={openOriginal} onReady={setOriginalVersionsReady}
     relatedOriginals={(stage,returnTo)=><RelatedWorkbenchDocuments journey={journey} stage={stage} returnTo={returnTo}/>}/></>;
   }))}

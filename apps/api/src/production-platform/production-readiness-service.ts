@@ -32,7 +32,7 @@ import {DigitalProductionAccessPolicy,digitalForbidden} from './access-policy.js
 import {currentDevelopmentMaterialRow} from './development-current-materials.js';
 import {developmentDocumentRow} from './development-round-repository.js';
 import {DEVELOPMENT_HANDOVER_ENTITY,SAMPLE_HANDOVER_EVENT,designElectronicBases,designSampleHandoverHistory,readDesignElectronicHandover,readFormalDesignHandover,recordFormalDesignHandover,shareApprovedDesignVersions} from './development-electronic-handover.js';
-import {formalDevelopmentHandoverEvidence} from './development-formal-handover-evidence.js';
+import {formalDevelopmentHandoverEvidence,sameSample} from './development-formal-handover-evidence.js';
 import {orderTimeCreated} from './order-time-created.js';
 import {readCurrentFormalHandovers} from './development-current-handover-batch.js';
 import {preparationContext,preparationAvailable,preparationAdoption,preparationHash,preparationIso,preparationMaterialHistory,currentPreparationMaterials,preparationResponsibility,appendPreparationMaterial,directInvestmentInstruction,type PreparationDB} from './preparation-material-repository.js';
@@ -190,7 +190,7 @@ export class ProductionReadinessService{
    ?{id:recipientId,name:(await db.query<{display_name:string|null}>('SELECT display_name FROM app_users WHERE id=$1',[recipientId])).rows[0]?.display_name??null}:null;
   const formal=order?await readFormalDesignHandover(db,order.id,sourceId):null;
   const history=await designSampleHandoverHistory(db,sourceId,round);
-  const current=history.find(record=>record.recipientId===recipient?.id&&(!formal||record.documentVersion===documentVersion))??null;
+  const current=history.find(record=>sameSample(record,round,recipient?.id,documentVersion))??null;
   const canConfirm=access.designer&&recipient!==null&&current===null&&await this.sampleHandoverActive(db,sourceId,access.context.orderId);
   const bases=await designElectronicBases(db,sourceId,{version:documentVersion,document:document.document},order);
   const orderState=order?'available':access.context.orderId?'unavailable':'not_applicable';
@@ -284,6 +284,11 @@ export class ProductionReadinessService{
      state:original.decision.state,reason:'如原真实材料未换，请凭原采购依据确认本轮只补齐资料。'});
    }
   }
+  // Read-only copy of the recipient's own physical receipt, never the
+  // electronic checklist or the previous recipient's history.
+  const received=a.merch&&a.context.sourceId&&sourceDocument?.status==='published'
+   ?(await designSampleHandoverHistory(db,a.context.sourceId,sourceDocument.round_number))
+    .find(r=>sameSample(r,sourceDocument.round_number,actor.actorId,sourceDocument.version)):undefined;
   const sourceIsPreorderDraft=sourceDocument?.status==='draft'&&Boolean(preorderDraftOrder(sourceDocument.document))&&
    !(a.context.source?.workbench_generated_number&&await workbenchPreorderPublication(db,a.context.sourceId!));
   const handover=a.facts.find(f=>f.kind==='design_handover'&&f.scopeRef==='whole'&&f.state==='ready'&&f.valid&&f.investmentScopeBasis);
@@ -305,7 +310,8 @@ export class ProductionReadinessService{
    }):[];
   const prior=orderId&&handover&&(a.merch||a.designer||a.leader||a.warehouse)
    ?await readPriorPurchases(db,orderId,a.history,handover,asOf):[];
-  return {...(progress.length?{purchaseProgress:progress}:{}),...(prior.length?{priorPurchases:prior}:{}),...(warehouseFacts?{warehouseReceiptFacts:warehouseFacts}:{}),...(cutover?{warehouseReceiptCutover:{mode:cutover.mode,generation:cutover.generation}}:{}),...(candidates.length?{preorderApplicabilityCandidates:candidates}:{}),...(reminder?{materialInvestmentReminder:{...reminder,canClose:writable&&!reminder.termination&&reminder.enabled
+  return {...(received?{sampleReceipt:{round:received.round,documentVersion:received.documentVersion,
+   occurredAt:received.occurredAt,confirmedByName:received.confirmedByName}}:{}),...(progress.length?{purchaseProgress:progress}:{}),...(prior.length?{priorPurchases:prior}:{}),...(warehouseFacts?{warehouseReceiptFacts:warehouseFacts}:{}),...(cutover?{warehouseReceiptCutover:{mode:cutover.mode,generation:cutover.generation}}:{}),...(candidates.length?{preorderApplicabilityCandidates:candidates}:{}),...(reminder?{materialInvestmentReminder:{...reminder,canClose:writable&&!reminder.termination&&reminder.enabled
    &&reminder.status!=='waiting'&&(a.merch||root)}}:{}),...(canRecordInstructionHandover?{orderInstructionVersion:orderInstruction?.version??null}:{}),sourceIsPreorderDraft:sourceIsPreorderDraft===true,sourceDocumentVersion:sourceDocument?.version??null,lines:a.context.lines.map(l=>({lineId:l.line_id,color:l.color,poNumber:l.po_number,orderQuantity:l.order_quantity})),resource,orderId,sourceId:a.context.sourceId,enrolled,ruleVersion:enrolled?PREPARATION_RULE_VERSION:null,revision,facts:a.facts,history:a.history,canRecord,responsibility:a.responsibility,canAssign:writable&&a.leader,
    canDeliverInstruction:false,canAcknowledgeAdoption:writable&&!enrolled&&Boolean(orderId)&&(a.merch||root),canAdopt:writable&&!enrolled&&Boolean(orderId)&&a.leader&&acknowledged,adoptionAcknowledged:acknowledged,
    adoptionReason:enrolled?null:'历史单未自动套用；主跟单核对预览后由供应链总监、老板或 Root 明确采用，完成实绩不重算',finalReasons:readiness?.finalReasons??[],technicalRevision:readiness?.technical?.revision??null,

@@ -722,3 +722,4 @@
   .pattern-golden .pattern-board-scroll{scroll-snap-type:x proximity}
   .pattern-golden .pattern-board-columns>.pattern-board-column{scroll-snap-align:start}
 }
+.designer-direct-actions{display:flex;align-items:center;flex-wrap:wrap;gap:var(--spacing-2,.5rem);margin-block:var(--spacing-2,.5rem)}

@@ -34,7 +34,7 @@ const position=(event:PointerEvent,el:HTMLElement):Point=>{
  return {x:Math.min(1,Math.max(0,(event.clientX-box.left)/box.width)),y:Math.min(1,Math.max(0,(event.clientY-box.top)/box.height))};
 };
 
-export function DevelopmentPrintSheetDirectory({sourceId,taskId}:ArchiveBase){
+export function DevelopmentPrintSheetDirectory({sourceId,taskId,currentBasis}:ArchiveBase&{currentBasis?:{round:number;version:number;current:boolean}}){
  const path=directoryPath({sourceId,...(taskId?{taskId}:{})});
  const [items,setItems]=useState<DevelopmentPrintSheetRow[]|null>(null),[error,setError]=useState(''),[next,setNext]=useState<number|null>(1);
  const [active,setActive]=useState<DevelopmentPrintSheet|null>(null),[opening,setOpening]=useState(false);
@@ -57,7 +57,8 @@ export function DevelopmentPrintSheetDirectory({sourceId,taskId}:ArchiveBase){
   <h3>已保存的开发单</h3>
   {error&&<p role="alert">{error} <Button onClick={()=>void load(1)}>重新读取</Button></p>}
   {items&&!items.length&&<p>尚未保存打印稿。</p>}
-  {items?.length?<ul>{items.map(row=><li key={row.sheetId}><Button disabled={opening} onClick={()=>void open(row.sheetId)}>{row.fileName}</Button> · {row.savedBy}</li>)}</ul>:null}
+  {items?.length?<ul>{items.map(row=><li key={row.sheetId}><Button disabled={opening} onClick={()=>void open(row.sheetId)}>{row.fileName}</Button>
+   {currentBasis&&<span> · {currentBasis.current&&row.roundNumber===currentBasis.round&&row.documentVersion===currentBasis.version?'本版保存稿':'历史保存稿'} · 第 {row.roundNumber} 轮 v{row.documentVersion}</span>} · {row.savedBy}</li>)}</ul>:null}
   {next&&next>1&&<Button onClick={()=>void load(next)}>查看更多</Button>}
   {active&&<DevelopmentPrintSheetEditor key={active.sheetId} basis={active} parent={active} path={path} readonly={Boolean(taskId)}
    onSaved={()=>void load(1)} onClose={()=>setActive(null)}/>}
