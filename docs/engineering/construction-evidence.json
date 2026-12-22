@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "7cd9d72c5004b6347268edbee11ec8ef41eb8867",
-  "sourceFingerprint": "77050a01f5ef61929ca22e5308255ea3bf1f7ac14469f5ef7a96c2967187b99c",
+  "sourceFingerprint": "3d73e42ce93438dcebeeab77d5fde0ecd75fd3b752e8f940419189e730604032",
   "risk": "full",
   "checks": [
     {
@@ -9,21 +9,21 @@
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/sla-calculation.test.ts tests/unit/development-technical-contract.test.ts tests/unit/production-readiness-contract.test.ts tests/unit/series-plan-dates.test.ts tests/unit/pattern-task-action.test.ts tests/unit/digital-development-workspace.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx4/r3/unit.json",
-      "testedHead": "7cd9d72c5004b6347268edbee11ec8ef41eb8867",
-      "sourceFingerprint": "77050a01f5ef61929ca22e5308255ea3bf1f7ac14469f5ef7a96c2967187b99c",
+      "testedHead": "931a8853d036ca59d01c8f5daf91d1a145b7ab17",
+      "sourceFingerprint": "3d73e42ce93438dcebeeab77d5fde0ecd75fd3b752e8f940419189e730604032",
       "cwd": "/tmp/dx4/r3/src",
-      "startedAt": "2026-12-22T09:25:29.365Z",
-      "endedAt": "2026-12-22T09:25:41.066Z",
+      "startedAt": "2026-12-22T09:36:52.056Z",
+      "endedAt": "2026-12-22T09:37:06.242Z",
       "exitCode": 0,
       "passed": 101,
       "failed": 0,
       "skipped": 0,
       "log": "/tmp/dx4/r3/unit.log",
-      "logSha256": "e8ae8bf363dc906fdc32df2697d2da87223caf0360883cf9b92a1d336cdd59c7",
+      "logSha256": "d81f34fba9c45bd19fa30827cb7b4aed4851784dcf02c941a42441210e8cce94",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "09adbdd213d9a976d339f652016f42e687c96d399d3ef69835110453f3f40ece"
+          "sha256": "7152be9a919cbfe6dcdf7bc770fe979de2647c0e26247a82f0451315f2141f3a"
         }
       ],
       "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。时间、技术资料和生产资料格式检查。"
@@ -33,21 +33,21 @@
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-technical-postgres.test.ts tests/integration/production-readiness-postgres.test.ts -t \\\\bR03\\ \\|Final10\\ projects\\|keeps\\ the\\ active\\ final\\|supplements\\ only\\ the\\ original\\|records\\ date/current\\|keeps\\ exact\\ review\\|corrects\\ only\\ the\\ commercial\\|reads\\ only\\ the\\ proven\\ inherited\\|reads\\ the\\ selected\\ PO\\ review --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx4/r3/tech.json",
-      "testedHead": "7cd9d72c5004b6347268edbee11ec8ef41eb8867",
-      "sourceFingerprint": "77050a01f5ef61929ca22e5308255ea3bf1f7ac14469f5ef7a96c2967187b99c",
+      "testedHead": "931a8853d036ca59d01c8f5daf91d1a145b7ab17",
+      "sourceFingerprint": "3d73e42ce93438dcebeeab77d5fde0ecd75fd3b752e8f940419189e730604032",
       "cwd": "/tmp/dx4/r3/src",
-      "startedAt": "2026-12-22T09:25:41.075Z",
-      "endedAt": "2026-12-22T09:26:32.081Z",
+      "startedAt": "2026-12-22T09:37:06.252Z",
+      "endedAt": "2026-12-22T09:37:55.343Z",
       "exitCode": 0,
       "passed": 10,
       "failed": 0,
       "skipped": 136,
       "log": "/tmp/dx4/r3/tech.log",
-      "logSha256": "3b808d92d9b94bc4029e044876f79b9039fd394b4508dde31f76f7bae28ac043",
+      "logSha256": "d8a6909499d8c058a03d4d5c1712de048e5df7bd6ff2f3d5bd3766dda3303112",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "61fe3b515ef475ba67b899dcbc2b1df1a2d3edd6fb7f571a396dd8d14f1cf4be"
+          "sha256": "e90bb7edff96432a9d480b9a60e62e1535799c72552ff37a269bf7c262cf1205"
         }
       ],
       "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。PG 评语、权限、并发、旧记录、PO 边界、复版继承。"
@@ -57,21 +57,21 @@
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-execution-read-native-browser-postgres.test.ts -t R03\\ \\|captures\\ and\\ supplements\\ the\\ original\\ customer --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx4/r3/web.json",
-      "testedHead": "7cd9d72c5004b6347268edbee11ec8ef41eb8867",
-      "sourceFingerprint": "77050a01f5ef61929ca22e5308255ea3bf1f7ac14469f5ef7a96c2967187b99c",
+      "testedHead": "931a8853d036ca59d01c8f5daf91d1a145b7ab17",
+      "sourceFingerprint": "3d73e42ce93438dcebeeab77d5fde0ecd75fd3b752e8f940419189e730604032",
       "cwd": "/tmp/dx4/r3/src",
-      "startedAt": "2026-12-22T09:26:32.089Z",
-      "endedAt": "2026-12-22T09:27:20.239Z",
+      "startedAt": "2026-12-22T09:35:53.012Z",
+      "endedAt": "2026-12-22T09:36:52.040Z",
       "exitCode": 0,
       "passed": 2,
       "failed": 0,
       "skipped": 59,
       "log": "/tmp/dx4/r3/web.log",
-      "logSha256": "24e69c704176934fceb8d4843348864bbc4f342cee34932e24614a0a56a74be0",
+      "logSha256": "8cf25f3becf0f50871fc3bed69583bde1efbd5d52be9cfb457ecc70e6b4cbd34",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "f1bae7f050501f6afbb1621f7259c8cd2c15f9d75b84555a5dab79d8586e66a7"
+          "sha256": "fbf42db92e7b8c34d507868d15e8dee3bc2cf224163b3257eba463863c24258e"
         }
       ],
       "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原设计师 65→66，原纸样师 66→67，Chromium 真实岗位。"
@@ -81,21 +81,21 @@
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/special-craft-native-postgres.test.ts -t S09\\ hands\\|S09\\ requires --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx4/r3/craft.json",
-      "testedHead": "7cd9d72c5004b6347268edbee11ec8ef41eb8867",
-      "sourceFingerprint": "77050a01f5ef61929ca22e5308255ea3bf1f7ac14469f5ef7a96c2967187b99c",
+      "testedHead": "931a8853d036ca59d01c8f5daf91d1a145b7ab17",
+      "sourceFingerprint": "3d73e42ce93438dcebeeab77d5fde0ecd75fd3b752e8f940419189e730604032",
       "cwd": "/tmp/dx4/r3/src",
-      "startedAt": "2026-12-22T09:27:20.246Z",
-      "endedAt": "2026-12-22T09:27:48.500Z",
+      "startedAt": "2026-12-22T09:37:55.350Z",
+      "endedAt": "2026-12-22T09:38:22.305Z",
       "exitCode": 0,
       "passed": 2,
       "failed": 0,
       "skipped": 9,
       "log": "/tmp/dx4/r3/craft.log",
-      "logSha256": "770e4e48460ae8cd056e2ccd5b26ef02f63ad9881aae6a788d7076c4b0862023",
+      "logSha256": "80230069f6e55c70c0e27baa7727f8a1fe81810f82047b6d929681a62c9f2cbc",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "03590d94bb629f351f310898fce61485474059d727047d7e5953a2ae245850df"
+          "sha256": "bc9b575e924b52354ce50f6e5e07fb78a0bde9ad4514a6238880fc6c217989f6"
         }
       ],
       "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原印花改绣花更新制单，旧路线不能开裁。尺寸改为 63.5 后新制单、历史版、报价与预算对照。"
@@ -105,21 +105,21 @@
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/order-time-requests-browser-postgres.test.ts -t R5-08\\ opens\\ actual\\|R5-09\\ follows --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx4/r3/prior.json",
-      "testedHead": "7cd9d72c5004b6347268edbee11ec8ef41eb8867",
-      "sourceFingerprint": "77050a01f5ef61929ca22e5308255ea3bf1f7ac14469f5ef7a96c2967187b99c",
+      "testedHead": "931a8853d036ca59d01c8f5daf91d1a145b7ab17",
+      "sourceFingerprint": "3d73e42ce93438dcebeeab77d5fde0ecd75fd3b752e8f940419189e730604032",
       "cwd": "/tmp/dx4/r3/src",
-      "startedAt": "2026-12-22T09:27:48.512Z",
-      "endedAt": "2026-12-22T09:28:56.259Z",
+      "startedAt": "2026-12-22T09:38:22.314Z",
+      "endedAt": "2026-12-22T09:39:22.196Z",
       "exitCode": 0,
       "passed": 2,
       "failed": 0,
       "skipped": 15,
       "log": "/tmp/dx4/r3/prior.log",
-      "logSha256": "3b82deafb84df2450ec805bfe7ffa962509dbf3b5b5080db072e1b7c29e8e85f",
+      "logSha256": "47ef01f1dd0281085d9d897f0f995eb95610c50a4a602542bf9161fc5ab49f15",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "71d571e37fb1acff31590c0c33ba18a9c0d83f93d3d07413737cca25f4ce4f1e"
+          "sha256": "2e7f58f31cd81ede615fd4858b8d381c7a5801c742c8ed768e1bab2476e1cc01"
         }
       ],
       "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。老复核记录及正式订单至装箱衔接。"
@@ -129,21 +129,21 @@
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/instruction-recovery-native-browser-postgres.test.ts -t S01\\ keeps\\ original --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx4/r3/factory.json",
-      "testedHead": "7cd9d72c5004b6347268edbee11ec8ef41eb8867",
-      "sourceFingerprint": "77050a01f5ef61929ca22e5308255ea3bf1f7ac14469f5ef7a96c2967187b99c",
+      "testedHead": "931a8853d036ca59d01c8f5daf91d1a145b7ab17",
+      "sourceFingerprint": "3d73e42ce93438dcebeeab77d5fde0ecd75fd3b752e8f940419189e730604032",
       "cwd": "/tmp/dx4/r3/src",
-      "startedAt": "2026-12-22T09:28:56.265Z",
-      "endedAt": "2026-12-22T09:29:29.843Z",
+      "startedAt": "2026-12-22T09:39:22.201Z",
+      "endedAt": "2026-12-22T09:39:53.215Z",
       "exitCode": 0,
       "passed": 1,
       "failed": 0,
       "skipped": 16,
       "log": "/tmp/dx4/r3/factory.log",
-      "logSha256": "ce9228e60a7fde0b79f78adb77b60b71de2f5c239e23a646a73cbeef4e3ce849",
+      "logSha256": "467197f1b1422421833fd232c56c0950bd99cff5c0766f8abdd865882bd40681",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "54bae29679c583baf88aa6e828906eb07a21a5fd6ffd9144404d126076a4538d"
+          "sha256": "cf0592da24c4589f9f423de437c3a3c91a6cde0131b9dbda246cb8a2edcec8f3"
         }
       ],
       "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。跟单权限、技术尺寸与工厂打印。"
@@ -153,21 +153,21 @@
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts -t C2\\\\\\ G2\\\\\\ numbered\\\\\\ preorder\\\\\\ native\\\\\\ entry\\\\\\ resumes\\\\\\ an\\\\\\ unnumbered\\\\\\ draft\\,\\\\\\ recovers\\\\\\ preorder\\\\\\ publication\\\\\\ and\\\\\\ formally\\\\\\ confirms\\\\\\ the\\\\\\ same\\\\\\ numbered\\\\\\ source --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx4/r3/original.json",
-      "testedHead": "7cd9d72c5004b6347268edbee11ec8ef41eb8867",
-      "sourceFingerprint": "77050a01f5ef61929ca22e5308255ea3bf1f7ac14469f5ef7a96c2967187b99c",
+      "testedHead": "931a8853d036ca59d01c8f5daf91d1a145b7ab17",
+      "sourceFingerprint": "3d73e42ce93438dcebeeab77d5fde0ecd75fd3b752e8f940419189e730604032",
       "cwd": "/tmp/dx4/r3/src",
-      "startedAt": "2026-12-22T09:29:55.294Z",
-      "endedAt": "2026-12-22T09:30:53.266Z",
+      "startedAt": "2026-12-22T09:40:14.480Z",
+      "endedAt": "2026-12-22T09:41:13.780Z",
       "exitCode": 0,
       "passed": 1,
       "failed": 0,
       "skipped": 64,
       "log": "/tmp/dx4/r3/original.log",
-      "logSha256": "e305844a605b862ffee16472f35d58b243f77905298d2a572f716dc10547b8fa",
+      "logSha256": "82136258238ebc7d9abe9f2f5267381601013d38462a6be25586cb7c1e17bfa1",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "7849126a7ff739397550bcdffc2b367870d057ab45e3b5c1f3e21292ae4216e0"
+          "sha256": "3aaf2857c2273d154885a4b15b06bbab3e1463aa8978a6368e9c999b4094dcc6"
         }
       ],
       "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。预下单原入口正式确认。"

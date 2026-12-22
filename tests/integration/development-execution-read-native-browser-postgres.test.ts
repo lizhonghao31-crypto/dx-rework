@@ -2713,6 +2713,29 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   expect(after.currentSizes?.table.measurements[0]?.values).toEqual(['67']);
   expect(after.effective?.state).toBe('effective');expect(after.artifacts).toEqual(before.artifacts);
   expect(after.reviews).toEqual([]);
+  const draft=await boardRounds.save(designer,id,{expectedDraftVersion:0,revision:{basedOnRound:1,document:original.sheet.document!,origin:'内部发现',
+   customerComment:'',internalProblem:'TEST 只重做车缝',explanation:'TEST 沿用纸样',categories:['车缝'],affectedNodes:['车板'],outputKind:'整件样板'}},randomUUID());
+  await boardRounds.publish(designer,id,{expectedDraftVersion:draft.draftVersion,basedOnRound:1},randomUUID());
+  const inherited=await technical.read(worker,id,2);
+  expect(inherited.currentSizes?.canEdit).toBe(true);
+  expect(inherited.currentSizes?.table.measurements[0]?.values).toEqual(['67']);
+  expect((await execution.read(f.root,id)).tasks.filter(t=>t.taskKind==='development_pattern')).toHaveLength(1);
+  const ctx=await browser.newContext();
+  try{
+   await ctx.addCookies([{name:'dx_rework_session',value:await loginRole('pattern-room-worker'),url:base}]);
+   const page=await ctx.newPage();page.setDefaultTimeout(8000);
+   await page.goto(base+'/ui/digital-production?task='+paper.taskId+'&taskView=read');
+   const editor=page.getByRole('region',{name:'本轮尺寸表',exact:true});
+   await editor.getByText('第 2 轮沿用本纸样，保存只修改第 2 轮尺寸。',{exact:true}).waitFor();
+   await editor.getByLabel('袖长 M',{exact:true}).fill('68');
+   const result=page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/technical/sizes'));
+   await editor.getByRole('button',{name:'保存尺寸',exact:true}).click();
+   const saved=await result;expect(saved.status(),await saved.text()).toBe(200);
+   expect(saved.request().postDataJSON().roundNumber).toBe(2);
+   await editor.getByText('尺寸已保存并生效').waitFor();
+   expect((await technical.read(worker,id,2)).currentSizes?.table.measurements[0]?.values).toEqual(['68']);
+   expect((await technical.read(worker,id,1)).currentSizes).toMatchObject({canEdit:false,table:{measurements:[{values:['67']}]}});
+  }finally{await ctx.close();}
  });
  // Three complete production fixtures and two signed browser identities share this case budget.
  it('opens exact native cutting, receiving, ship-sample, QC and production-report originals from the authorized workbench',async()=>{

@@ -101,9 +101,17 @@ export class DevelopmentTechnicalService {
    if(!actor.actorRoles.includes(role)||!await(write?policy.lockActiveRole(actor.actorId,role):policy.activeRole(actor.actorId,role)))continue;
    if(role==='sample_designer'){
     if((await db.query('SELECT 1 FROM digital_production_sources WHERE source_id=$1 AND created_by=$2',[sourceId,actor.actorId])).rowCount)return true;
-   }else if((await db.query(`SELECT 1 FROM digital_production_task_access a JOIN digital_production_tasks t USING(task_id)
+   }else{
+    // Follow the adopted artifact, never whichever worker may have handled an unrelated earlier round.
+    const pattern=await publishedTechnicalArtifact(db,sourceId,round);
+    if(!pattern)continue;
+    const {artifact}=pattern;
+    const inherited=artifact.inheritedFrom;
+    if((await db.query(`SELECT 1 FROM digital_production_task_access a JOIN digital_production_tasks t USING(task_id)
      WHERE a.source_id=$1 AND t.route_version=$2 AND a.task_kind='development_pattern'
-       AND a.assignee_id=$3 AND t.state<>'cancelled'`,[sourceId,round,actor.actorId])).rowCount)return true;
+       AND a.assignee_id=$3 AND t.state<>'cancelled' AND ($4::uuid IS NULL OR t.task_id=$4)`,
+     [inherited?.sourceId??sourceId,inherited?.roundNumber??round,actor.actorId,inherited?artifact.taskId:null])).rowCount)return true;
+   }
   }
   return false;
  }

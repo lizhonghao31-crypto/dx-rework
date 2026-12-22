@@ -38,7 +38,7 @@ function SizeFields({table,setTable}:{table:Sizes;setTable:(patch:Partial<Sizes>
  <div className="development-table-scroll" tabIndex={0} role="region" aria-label="技术基码尺寸表，可横向查看"><table><thead><tr><th>测量部位</th><th>公差</th><th>量法</th>{table.sizes.map((s,i)=><th key={i}>{s||'未填尺码'}</th>)}<th>操作</th></tr></thead><tbody>{table.measurements.map((row,i)=><tr key={row.pointId}>{(['name','tolerance','method'] as const).map(field=><td key={field}><input aria-label={`第${i+1}部位${field==='name'?'名称':field==='tolerance'?'公差':'量法'}`} value={row[field]} onChange={e=>setTable({measurements:table.measurements.map((r,n)=>n===i?{...r,[field]:e.target.value}:r)})}/></td>)}{row.values.map((value,j)=><td key={j}><input aria-label={`${row.name||`第${i+1}部位`} ${table.sizes[j]}`} value={value} maxLength={32} onChange={e=>setTable({measurements:table.measurements.map((r,n)=>n===i?{...r,values:r.values.map((v,k)=>k===j?e.target.value:v)}:r)})}/></td>)}<td><Button onClick={()=>setTable({measurements:table.measurements.filter((_,n)=>n!==i)})}>删除部位</Button></td></tr>)}</tbody></table></div><Button onClick={()=>setTable({measurements:[...table.measurements,{pointId:createClientRequestId(),name:'',tolerance:'',method:'',values:table.sizes.map(()=>'')}]})}>添加测量部位</Button><label>跳码规则 / 客户尺寸依据<textarea aria-label="跳码规则 / 客户尺寸依据" value={table.gradingNote} maxLength={4000} onChange={e=>setTable({gradingNote:e.target.value})}/></label></>;
 }
 
-export function CurrentSizeEditor({controller}:{controller:Controller}){
+export function CurrentSizeEditor({controller,inherited=false}:{controller:Controller;inherited?:boolean}){
  const {state,busy,uncertainWrite,run}=controller;
  const live=state?.technical?.currentSizes;
  const [draft,setDraft]=useState<{revision:number;documentVersion:number;artifactSetId:string;artifactVersion:number;table:Sizes}|null>(null);
@@ -61,6 +61,7 @@ export function CurrentSizeEditor({controller}:{controller:Controller}){
  };
  return <section aria-label="本轮尺寸表" className="development-technical-editor current-size-editor">
   <fieldset disabled={busy||uncertainWrite}><legend>尺寸表</legend>
+   {inherited&&<p>第 {state.technical.roundNumber} 轮沿用本纸样，保存只修改第 {state.technical.roundNumber} 轮尺寸。</p>}
    <SizeFields table={table} setTable={patch=>{setSaved(false);setDraft({...draft??current,table:{...table,...patch}});}}/>
    <div className="development-technical-actions">
     <Button variant="primary" disabled={!draft||Boolean(stale)} onClick={()=>void save()}>保存尺寸</Button>
