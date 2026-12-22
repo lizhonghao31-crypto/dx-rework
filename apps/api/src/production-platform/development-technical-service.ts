@@ -96,6 +96,7 @@ export class DevelopmentTechnicalService {
   }
  }
  private async canEditSizes(db:PoolClient,actor:TrustedActorContext,sourceId:string,round:number,write=false){
+  if(isRootActor(actor))return true;
   const policy=new DigitalProductionAccessPolicy(db);
   for(const role of ['sample_designer','pattern_room_worker']){
    if(!actor.actorRoles.includes(role)||!await(write?policy.lockActiveRole(actor.actorId,role):policy.activeRole(actor.actorId,role)))continue;

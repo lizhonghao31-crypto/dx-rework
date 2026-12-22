@@ -2689,7 +2689,8 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   expect((await execution.read(f.root,id)).tasks.map(t=>t.taskId)).toEqual(original.tasks.map(t=>t.taskId));
   for(const [role,from,to,route] of [
    ['sample-designer','65','66',`workspace=designer&section=workspace&area=customer&development=${id}`],
-   ['pattern-room-worker','66','67',`task=${paper.taskId}&taskView=handle`],
+   ['root','66','66.5',`task=${paper.taskId}&taskView=read`],
+   ['pattern-room-worker','66.5','67',`task=${paper.taskId}&taskView=handle`],
   ] as const){
    const ctx=await browser.newContext();
    try{

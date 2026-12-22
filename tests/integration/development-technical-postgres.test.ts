@@ -1744,6 +1744,17 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   expect(after.effective?.state).toBe('effective');
   await submit(p.worker,{...input,expectedRevision:1,table:prior.table});
   expect((await technical.read(p.designer,p.sourceId)).currentSizes).toMatchObject({revision:2,table:prior.table});
+  const admin=await technical.read(f.root,p.sourceId);
+  expect(admin.currentSizes).toMatchObject({canEdit:true,revision:2});
+  await expect(submit(f.root,input)).rejects.toMatchObject({statusCode:409});
+  const override={...input,expectedRevision:2};
+  await expect(submit(f.root,{...override,consumptionRows:[]})).rejects.toThrow();
+  expect(await submit(f.root,override)).toEqual({revision:3});
+  expect((await technical.read(p.designer,p.sourceId)).currentSizes).toMatchObject({revision:3,table});
+  const audited=await f.db.query(`SELECT actor_id FROM audit_events WHERE action='development_pattern_sizes_saved'
+   AND entity_id=$1 AND after_state->>'revision'='3'`,[p.sourceId]);
+  expect(audited.rows).toEqual([{actor_id:f.root.actorId}]);
+  expect((await technical.read(f.root,p.sourceId)).artifacts).toEqual(state.artifacts);
  });
  it('publishes scoped new-source cycle defaults without rewriting an already-enrolled source or original global catalog',async()=>{
   const p=await prepare(),settings=technical.settingsService(),before=await technical.read(p.designer,p.sourceId),standard=await settings.read(f.root),draft={expectedVersion:standard.version,values:{...standard.values,normalDays:8},reason:'TEST未来新开发采用8天，原单不变'};
