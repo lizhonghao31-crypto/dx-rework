@@ -1,3 +1,4 @@
+import {DevelopmentTechnicalService} from '../../apps/api/src/production-platform/development-technical-service.js';
 import {accessoryReceiptFixture} from '../helpers/production-readiness-fixture.js';
 import {BOARD_REVISION_STEPS} from '../../apps/web/src/development-revision-fields.js';
 import {afterAll,beforeAll,describe,expect,it,vi} from "vitest";
@@ -2372,7 +2373,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    const save=page.waitForResponse(response=>response.request().method()==='POST'&&response.url().endsWith('/technical/comments'));
    await page.getByRole('button',{name:'保存客户评语',exact:true}).click();expect((await save).status()).toBe(200);
    const form=page.getByRole('form',{name:'补充客户批复时间第1版',exact:true});await form.waitFor();
-   const before=(await f.db.query('SELECT * FROM digital_development_size_review_requests WHERE source_id=$1',[commentSourceId])).rows;expect(before).toHaveLength(1);
+   const before=(await f.db.query('SELECT * FROM digital_development_size_review_requests WHERE source_id=$1',[commentSourceId])).rows;expect(before).toHaveLength(0);
    await form.getByLabel('客户实际反馈日期',{exact:true}).fill('2026-11-09');
    await form.getByLabel('批复时间依据',{exact:true}).fill('TEST dated customer message, actual date only');
    const supplement=page.waitForResponse(response=>response.request().method()==='POST'&&response.url().endsWith('/technical/comment-time'));
@@ -2442,7 +2443,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     expect(updated[2]).toMatchObject({version:3,is_final:true,decision:'changes_required',text_value:finalText,occurred_at:null,recorded_at:expect.any(Date)});
     expect(writes).toEqual(['POST','POST']);
     expect((await f.db.query('SELECT final_comment_version FROM digital_development_size_review_requests WHERE source_id=$1 ORDER BY final_comment_version',[commentSourceId])).rows)
-     .toEqual([{final_comment_version:1},{final_comment_version:3}]);
+     .toEqual([]);
     const reviewsBefore=(await f.db.query('SELECT * FROM digital_development_size_review_requests WHERE source_id=$1 ORDER BY final_comment_version',[commentSourceId])).rows;
     for(let version=3;version<22;version++){
      const response=await app.inject({method:'POST',url:`/digital-production/sources/${commentSourceId}/execution/technical/comments`,
@@ -2677,6 +2678,42 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   expect(await boardSampleGate(f.db,id,1)).toEqual({roundNumber:1,ready:true,message:null});
   return {id,sheet:initial.sheet};
  };
+ it('R03 the designer and actual paper worker save the same live size table without a review or another PLT',async()=>{
+  const {id}=await preparedBoardOutput(undefined,true),designer=f.people['sample-designer']!,worker=f.people['pattern-room-worker']!;
+  const original=await execution.read(f.root,id),paper=original.tasks.find(t=>t.taskKind==='development_pattern')!;
+  const technical=new DevelopmentTechnicalService(f.db,true);
+  const before=await technical.read(designer,id);
+  await technical.recordComment(designer,id,{roundNumber:1,scopeRef:'整款',expectedVersion:0,isFinal:true,decision:'approved',
+   text:'TEST 客户确认，无需更改',evidenceRefs:[],evidenceNote:'TEST 原客户批复',occurredAt:null},randomUUID());
+  expect((await technical.read(worker,id)).effective?.state).toBe('effective');
+  expect((await execution.read(f.root,id)).tasks.map(t=>t.taskId)).toEqual(original.tasks.map(t=>t.taskId));
+  for(const [role,from,to,route] of [
+   ['sample-designer','65','66',`workspace=designer&section=workspace&area=customer&development=${id}`],
+   ['pattern-room-worker','66','67',`task=${paper.taskId}&taskView=handle`],
+  ] as const){
+   const ctx=await browser.newContext();
+   try{
+    await ctx.addCookies([{name:'dx_rework_session',value:await loginRole(role),url:base}]);
+    const page=await ctx.newPage();
+    await page.goto(base+'/ui/digital-production?'+route);
+    const editor=page.getByRole('region',{name:'本轮尺寸表',exact:true}),sleeve=editor.getByLabel('袖长 M',{exact:true});
+    try{
+     await sleeve.waitFor({timeout:6500});expect(await sleeve.inputValue()).toBe(from);
+     await sleeve.fill(to);
+     const save=page.waitForResponse(res=>res.request().method()==='POST'&&res.url().endsWith('/technical/sizes'),{timeout:8500});
+     await editor.getByRole('button',{name:'保存尺寸',exact:true}).click({timeout:5000});
+     const result=await save;expect(result.status(),await result.text()).toBe(200);
+     await editor.getByText('尺寸已保存并生效').waitFor({timeout:7000});
+     expect(await sleeve.inputValue()).toBe(to);
+     await page.screenshot({path:join(evidence,'r03-'+role+'.png'),fullPage:true});
+    }catch(error){console.log('R03',role,(await page.locator('body').innerText()).slice(-620));throw error;}
+   }finally{await ctx.close();}
+  }
+  const after=await technical.read(designer,id);
+  expect(after.currentSizes?.table.measurements[0]?.values).toEqual(['67']);
+  expect(after.effective?.state).toBe('effective');expect(after.artifacts).toEqual(before.artifacts);
+  expect(after.reviews).toEqual([]);
+ });
  // Three complete production fixtures and two signed browser identities share this case budget.
  it('opens exact native cutting, receiving, ship-sample, QC and production-report originals from the authorized workbench',async()=>{
   const ready=await f.bulkReady('无',undefined,1,f.sourcing,{accessory:true}),cutting=new CuttingSourceService(f.db);

@@ -149,7 +149,7 @@ export async function readTechnicalTaskListPage(db:PoolClient,actor:TrustedActor
     FROM digital_production_tasks t JOIN digital_production_task_access a ON a.task_id=t.task_id
     LEFT JOIN digital_production_orders o ON o.production_order_id=a.production_order_id
     LEFT JOIN digital_production_sources s ON s.source_id=a.source_id
-    WHERE ${activeTask} AND t.node_key<>'factory_material_count' AND NOT(t.task_id=ANY($8::uuid[])) ${filter}
+    WHERE ${activeTask} AND t.node_key<>'factory_material_count' AND (a.task_kind<>'development_size_review' OR t.state IN ('completed','cancelled')) AND NOT(t.task_id=ANY($8::uuid[])) ${filter}
       AND ($1 OR a.assignee_id=$2 OR ($3 AND (o.created_by=$2 OR s.created_by=$2))
         OR ($4 AND o.primary_merchandiser_id=$2) OR ($5 AND a.task_kind LIKE 'development_%'))
       AND ($1 OR ($5 AND starts_with(a.task_kind,'development_'))

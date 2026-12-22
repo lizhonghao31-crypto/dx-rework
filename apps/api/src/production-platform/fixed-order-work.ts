@@ -38,14 +38,13 @@ export function fixedOrderWork(initial:FixedWorkInputs,orderId:string,sourceId:s
    add('fabric_receipt',frameworkRoute==='A'?'fabric_receipt_a':'fabric_receipt_b',['material_investment'],{stage:3});
    if(frameworkRoute==='A')add('color_confirmation','color_confirmation',materialHandover?.keepLegacyGraph?['fabric_receipt']:[],{stage:3});
    add('client_sample_approval','client_sample_approval',sourceEnd?[sourceEnd]:[],{stage:2,accountingRole:'event'});
-   add('development_size_review','development_size_review',['client_sample_approval'],{stage:2});
    add('style_label_ready','style_label_ready',[],{stage:3,accountingRole:'event'});
   }
   // A new direct formal order has no independent development route. Do not
   // invent a legacy confirmation node and make every real successor unknown.
   add('customer_confirmation','customer_confirmation',[],{minutes:0,calendar:null,accountingRole:'event'});
   add('budget','budget',['customer_confirmation']);
-  add('production_sheet','production_sheet',['customer_confirmation',...(framework?['development_size_review','fabric_inspection']:sourceEnd?[sourceEnd]:[])]);
+  add('production_sheet','production_sheet',['customer_confirmation',...(framework?['client_sample_approval','fabric_inspection']:sourceEnd?[sourceEnd]:[])]);
   add('bulk_pattern','bulk_pattern',['production_sheet']);
   add('sourcing_ie','sourcing_ie',['budget']);add('sourcing_selection','sourcing_selection',['sourcing_ie']);add('sourcing_approval','sourcing_approval',['sourcing_selection']);
   add('fabric_inspection','fabric_inspection',framework?['fabric_receipt']:[]);

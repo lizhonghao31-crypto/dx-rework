@@ -5,7 +5,7 @@ import {ProductionChangePanel} from "./development-production-panel.js";
 import {DevelopmentPrintSheetDirectory} from './development-print-sheet-workspace.js';
 import {DevelopmentCraftSamplePanel} from './development-craft-sample-panel.js';
 import {DigitalIdSchema} from '@dx-rework/contracts/digital-production';
-import {DevelopmentFeedbackHistory} from './development-technical-workspace.js';
+import {CurrentSizeEditor,DevelopmentFeedbackHistory} from './development-technical-workspace.js';
 import {DevelopmentEntryAction,DevelopmentEntryDate,DevelopmentEntryText} from './development-entry-controls.js';
 import {useDigitalDetailNavigationGuard} from './use-digital-detail-navigation-guard.js';
 import {RevisionCommentIntentContext,type RevisionCommentIntent} from './development-revision-comment-intent.js';
@@ -359,11 +359,10 @@ function CurrentDevelopmentAreas({sourceId,actorId,revision,changed,region,sheet
  const technical=currentExecution?.technical,finalComment=technical?.comments.find(item=>item.isFinal&&item.roundNumber===round&&item.scopeRef===technical.scopeRef);
  const customerStatus=controller.readError?{label:'读取失败'}:!technical?.enrolled?{label:'待核对'}:
   !finalComment?{label:'待最终批复'}:finalComment.decision==='changes_required'?{label:'客户要求修改',tone:'danger'}:
-  technical.effective?.state==='effective'?{label:'已认可 · 已复核',tone:'success'}:technical.effective?.state==='pending_review'?
-   {label:'已认可 · 待尺寸复核',tone:'warning'}:{label:'最终批复已登记 · 技术依据待核'};
+  technical.effective?.state==='effective'?{label:'客户已认可',tone:'success'}:{label:'最终批复已登记 · 技术依据待核'};
  const customerPanel=region('customer',<>{confirmation}
    {controller.readError?<DigitalReadFailure error={controller.readError} onRetry={()=>void controller.recheck()} retryLabel="重试读取客户意见"/>:null}
-   {state?.sheet.sourceId===sourceId?<DevelopmentCustomerConfirmation controller={controller} direct/>
+   {state?.sheet.sourceId===sourceId?<><DevelopmentCustomerConfirmation controller={controller} direct/><CurrentSizeEditor key={round} controller={controller}/></>
     :!controller.readError?<p role="status">正在核对办理资格…</p>:null}
    {controller.writeError&&<p role="alert">{controller.writeError}</p>}</>,customerStatus);
  return <>{leading(currentExecution,finalComment?.decision==='approved',controller)}{documentPanel}{handoverPanel}{customerPanel}

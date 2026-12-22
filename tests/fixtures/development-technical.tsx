@@ -28,6 +28,9 @@ const completed=new Map<string,unknown>();
 let standard={version:1,values:{normalDays:7,urgentDays:5,sizeReviewHours:24,externalWashDays:3},scope:'new_sources',history:[{version:1,reason:'TEST批准初值'}]};
 window.fetch=async(input,init)=>{
  const path=new URL(String(input),location.origin).pathname,method=init?.method??'GET',data=init?.body instanceof FormData?null:init?.body?JSON.parse(String(init.body)):null,key=new Headers(init?.headers).get('idempotency-key');control.requests.push({path,method,body:data,key});
+ if(path.endsWith('/sla-settings/drafts')&&method==='GET')return Response.json({group:'development',currentStandardVersion:standard.version,revision:0,draft:null});
+ if(path.endsWith('/sla-settings/drafts')&&method==='POST')return Response.json({currentStandardVersion:standard.version,currentRevision:1,superseded:false,
+  saved:{group:'development',revision:1,expectedVersion:standard.version,reason:data.reason,values:data.values,baselineValues:standard.values,savedAt:at}});
  if(path.includes('/development-technical-settings')){
   if(method==='GET')return Response.json(standard);
   if(path.endsWith('/preview'))return Response.json({token:'TEST-preview',version:standard.version,scope:'new_sources',existingSourcesChanged:0,changes:[{key:'normalDays',before:7,after:data.values.normalDays}]});

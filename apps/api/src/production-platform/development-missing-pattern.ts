@@ -4,7 +4,7 @@ import {z} from 'zod';
 import {ApplicationError} from '../platform/errors.js';
 import {businessNow} from '../acceptance-clock/business-time.js';
 import {materialReadiness} from './development-material-readiness.js';
-import {publishedTechnicalArtifact} from './development-technical-repository.js';
+import {currentSizedPattern} from './development-technical-repository.js';
 import {DigitalProductionAccessPolicy} from './access-policy.js';
 import type {DigitalProductionTaskService} from './task-service.js';
 import type {TrustedActorContext} from '../tools/repositories.js';
@@ -25,7 +25,7 @@ export async function missingLinks(db:Pick<PoolClient,'query'>,source:string,ids
   .rows.map(row=>({...row.payload,taskId:row.id}));
 }
 export async function checkedPaper(db:PoolClient,id:string,round:number,input:Pick<Request,'artifactSetId'|'version'>){
- const prior=await publishedTechnicalArtifact(db,id,round)??conflict('未找到本轮已发布纸样');
+ const prior=await currentSizedPattern(db,id,round)??conflict('未找到本轮已发布纸样');
  if(prior.artifact.version!==input.version||prior.artifact.artifactSetId!==input.artifactSetId)conflict('纸样已更新，请刷新后核对');
  const ready=await materialReadiness(db,id,round);
  if(!ready.earlyReady)conflict('请先核对本轮核料或质量阻断');

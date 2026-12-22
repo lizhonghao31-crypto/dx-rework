@@ -33,6 +33,12 @@ export const TechnicalSizeTableSchema=z.object({
  if(new Set(v.measurements.map(r=>r.pointId)).size!==v.measurements.length||new Set(named).size!==named.length)c.addIssue({code:'custom',message:'测量部位不能重复'});
  if(v.measurements.some(r=>r.values.length!==v.sizes.length))c.addIssue({code:'custom',message:'尺寸数值必须对应尺码列'});
 });
+export const SavePatternSizesSchema=z.object({
+ roundNumber:z.number().int().positive(),documentVersion:z.number().int().positive(),
+ artifactSetId:z.string().uuid(),artifactVersion:z.number().int().positive(),expectedRevision:z.number().int().nonnegative(),
+ table:TechnicalSizeTableSchema,
+}).strict();
+export type CurrentPatternSizes={artifactSetId:string;artifactVersion:number;revision:number;table:TechnicalSizeTable;canEdit:boolean};
 export const TechnicalArtifactBodySchema=z.object({pltAttachmentIds:ids,consumptionRows:z.array(TechnicalConsumptionRowSchema).max(100),baseSizeTable:TechnicalSizeTableSchema,note,
  basedOnFinalComment:z.object({id:z.string().uuid(),version:z.number().int().positive()}).strict().nullable(),
 }).strict().superRefine((v,c)=>{if(new Set(v.consumptionRows.map(r=>r.materialId)).size!==v.consumptionRows.length)c.addIssue({code:'custom',message:'同一物料用量不能重复'});});
@@ -82,7 +88,7 @@ export type TechnicalFinalComment={commentId:string;version:number;roundNumber:n
 export type TechnicalSizeReview={reviewId:string;version:number;taskId:string;roundNumber:number;scopeRef:string;finalCommentId:string;finalCommentVersion:number;state:'pending'|'completed'|'superseded';decision:'reuse'|'revise'|null;artifactSetId:string|null;artifactVersion:number|null;note:string;assigneeId:string|null;dueAt:string|null};
 export type DevelopmentCycleStatus={ruleVersion:typeof DEVELOPMENT_TECHNICAL_RULE;policyVersion:number;roundNumber:number;mode:'normal'|'urgent';publishedAt:string;completedAt:string|null;internalCompleted?:boolean;internalSeconds:number;excludedSeconds:number;allowedSeconds:number|null;calendarRef?:'continuous'|'natural_days'|'beijing_sunday_excluded'|null;state:'running'|'warning'|'overdue'|'completed'|'unrated';precisionReasons:string[];dueAt:string|null;urgentRevision:number;urgentState:'none'|'requested'|'approved'|'rejected'};
 export type DevelopmentCommentRevisionLink={commentId:string;sourceId:string;roundNumber:number;status:'draft'|'published';timeRequestId:string|null};
-export type DevelopmentTechnicalState={revisionCommentLinks?:DevelopmentCommentRevisionLink[];
+export type DevelopmentTechnicalState={currentSizes?:CurrentPatternSizes;revisionCommentLinks?:DevelopmentCommentRevisionLink[];
  inheritedRevisionComment?:{ref:DevelopmentRevisionCommentRef;text:string;evidenceRefs:string[];previousRoundNumber:number;latest:DevelopmentCommentRevisionLink};enrolled:boolean;ruleVersion:typeof DEVELOPMENT_TECHNICAL_RULE|null;roundNumber:number;scopeRef:string;artifacts:TechnicalArtifact[];comments:TechnicalFinalComment[];reviews:TechnicalSizeReview[];effective:EffectiveTechnicalEvidence|null;cycle:DevelopmentCycleStatus|null;canRecordComment:boolean;canMaintainTemplates:boolean;canRecordMaterialDecision?:boolean;canRequestUrgent:boolean;canApproveUrgent:boolean;canTriagePatch:boolean;patches:Array<{issueId:string;roundNumber:number;tailTaskId:string;resumeTaskId?:string;note:string;decision:'patch'|'new_round'|null;workTaskId:string|null;nativeOrderId:string|null}>;preparationBasis:{version:number;basis:'first_development'|'confirmed_repeat';finalFabric:boolean;finalCraft:boolean;sampleEvidenceIds:string[];customerFabricEvidenceIds:string[];note:string}|null;materialDecisions:Array<{preshrinkMethod?:string|null;materialId:string;version:number;highTemperatureRequired:boolean|null;basis:string;supplierEvidenceIds:string[];warpShrinkPercent:string|null;weftShrinkPercent:string|null}>};
 
 export const ExternalPaperIntervalSchema=z.object({requestId:z.string().uuid(),expectedVersion:z.number().int().nonnegative(),departedAt:z.iso.datetime({offset:true}).nullable(),note:z.string().trim().min(1).max(2000)}).strict();

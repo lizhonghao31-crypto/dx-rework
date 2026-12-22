@@ -31,7 +31,7 @@ export async function productionReadiness(db:PreparationDB,orderId:string){
  const tail=context.sourceId&&document?(await db.query(`SELECT f.kind,f.task_id,f.payload,t.completed_at FROM digital_development_route_facts f
   LEFT JOIN digital_production_tasks t ON t.task_id=f.task_id WHERE f.source_id=$1 AND f.route_version=$2 AND f.kind IN ('尾查通过','尾查退回') ORDER BY f.sequence DESC LIMIT 1`,[context.sourceId,document.round_number])).rows[0]:null;
  const finalReasons:string[]=[];
- if(!technical||technical.state!=='effective')finalReasons.push('客户最终批复及本次技术尺寸复核尚未形成有效走货依据');
+ if(!technical||technical.state!=='effective')finalReasons.push('请核对客户最终批复、本轮纸样和有效尺寸表');
  if(!repeat&&tail?.kind!=='尾查通过')finalReasons.push('本轮尾查未通过；已有首版的复版须提供原首版和客户面料确认依据');
  const scopedInspection=fabric.warehouseInspection;
  if(!scopedInspection&&receipt&&(!receipt.valid||receipt.state!=='ready'))finalReasons.push('当前主料到仓记录尚未有效备齐');
@@ -44,7 +44,7 @@ export async function productionReadiness(db:PreparationDB,orderId:string){
   LEFT JOIN digital_development_size_review_results r USING(review_id) WHERE c.comment_id=$1`,[technical.finalCommentRef.id])).rows[0]:null;
  // For confirmed_repeat, created_at is the designer's explicit native confirmation at businessNow,
  // not an attachment upload or a warehouse/audit timestamp. It is itself a prerequisite.
- const times=[fabric.usableAt,preparationIso(timeRows?.recorded_at),preparationIso(timeRows?.reviewed_at),...(repeat?[preparationIso(basis?.created_at)]:[preparationIso(tail?.task_id?tail.completed_at:tail?.payload?.actualCompletedAt)])];
+ const times=[fabric.usableAt,preparationIso(timeRows?.recorded_at),...(timeRows?.reviewed_at?[preparationIso(timeRows.reviewed_at)]:[]),...(repeat?[preparationIso(basis?.created_at)]:[preparationIso(tail?.task_id?tail.completed_at:tail?.payload?.actualCompletedAt)])];
  const readyAt=!finalReasons.length&&times.every(Boolean)?new Date(Math.max(...times.map(t=>Date.parse(t!)))).toISOString():null;
  const receipts=materialHistory.filter(f=>f.kind==='accessories_ready'&&f.warehouseReceipt);
  const revision=preparationHash({adoption:adoption?.adoption_id??null,source:document?[document.round_number,document.version]:null,

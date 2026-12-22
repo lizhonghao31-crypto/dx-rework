@@ -683,24 +683,47 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   expect(change.groups).toContain('craft');
   expect(change.proposed.secondaryCraft).toBe('绣花');
   await expect(ready.cutting.record(cutter,cut,{pieceCount:1,actualCutCount:40,attachmentIds:[await f.image(cutter)]},randomUUID()))
-   .rejects.toThrow('当前走货技术依据尚未有效');
+   .rejects.toThrow('已采纳的工艺与当前开裁路线不一致');
   const reviewed=await instructions.reviewSource(ready.primary,ready.id,{expectedVersion:current.version,orderVersion:current.currentOrderVersion,
    sourceRound:change.sourceRound,sourceVersion:change.sourceVersion,document:current.document,
    decisions:change.groups.map(group=>({group,action:'adopt' as const}))},randomUUID());
   const tech=new DevelopmentTechnicalService(f.db,true),state=await tech.read(f.root,source,1);
-  const comment=await tech.recordComment(f.root,source,{roundNumber:1,scopeRef:'整款',expectedVersion:state.comments[0]!.version,
-   isFinal:true,decision:'approved',text:'TEST 绣花确认',evidenceRefs:[],evidenceNote:'TEST 回样确认',occurredAt:null},randomUUID());
-  const prior=state.artifacts[0]!;
-  const result=await tech.saveArtifact(f.root,source,{taskId:comment.reviewTaskId!,expectedDocumentVersion:change.sourceVersion,
-   expectedVersion:prior.version,scopeRef:'整款',action:'publish',body:{...prior.body,basedOnFinalComment:{id:comment.commentId,version:comment.version}}},randomUUID());
-  await tech.completeReview(f.root,source,{taskId:comment.reviewTaskId!,expectedReviewVersion:1,finalCommentId:comment.commentId,
-   finalCommentVersion:comment.version,decision:'revise',artifactSetId:prior.artifactSetId,artifactVersion:result.version,note:'TEST 绣花复核'},randomUUID());
+  expect(state.effective?.state).toBe('effective');
+  expect(state.reviews).toEqual([]);
+  expect(state.artifacts.filter(row=>row.status==='published')).toHaveLength(1);
+  expect(state.comments.filter(row=>row.isFinal)).toHaveLength(1);
   const basis=await new ProductionReadinessService(f.db).read(f.root,{kind:'order',id:ready.id});
   const released=await instructions.publish(ready.primary,ready.id,{expectedVersion:reviewed.version,orderVersion:reviewed.currentOrderVersion,expectedReadinessRevision:basis.revision},randomUUID());
   expect(released.document.secondaryCraft).toBe('绣花');
   const adopted=(await f.db.query(`SELECT p.instruction_version,t.craft_kind FROM digital_bulk_preparations p
    JOIN digital_timeline_craft_steps t ON t.route_ref=p.preparation_id WHERE p.production_order_id=$1 ORDER BY p.instruction_version`,[ready.id])).rows;
   expect(adopted.map(r=>r.craft_kind)).toEqual(['printing','embroidery']);
+  // A subsequent customer measurement edit applies immediately, with no change to the archived release.
+  const money=async()=>({
+   quote:(await f.db.query('SELECT * FROM digital_quotation_documents WHERE source_id=$1 OR production_order_id=$2 ORDER BY quote_id',[source,ready.id])).rows,
+   budget:(await f.db.query('SELECT * FROM digital_budget_versions WHERE production_order_id=$1 ORDER BY version',[ready.id])).rows,
+  });
+  const priorMoney=await money();
+  expect(priorMoney.quote.length).toBeGreaterThan(0);
+  expect(priorMoney.budget.length).toBeGreaterThan(0);
+  const size=(await tech.read(designer,source,1)).currentSizes!;
+  expect(size.canEdit).toBe(true);
+  const table=structuredClone(size.table);
+  table.measurements[0]!.values[0]='63.5';
+  await tech.saveSizes(designer,source,{roundNumber:1,documentVersion:(await forms.read(designer,source)).version,
+   expectedRevision:size.revision,artifactSetId:size.artifactSetId,artifactVersion:size.artifactVersion,table},randomUUID());
+  const updated=await instructions.read(ready.primary,ready.id),proposal=updated.sourceComparison!;
+  expect(proposal.proposed.measurements[0]!.values[0]).toBe('63.5');
+  const next=await instructions.reviewSource(ready.primary,ready.id,{expectedVersion:updated.version,orderVersion:updated.currentOrderVersion,
+   sourceRound:proposal.sourceRound,sourceVersion:proposal.sourceVersion,document:updated.document,
+   decisions:proposal.groups.map(group=>({group,action:'adopt' as const}))},randomUUID());
+  const revised=await instructions.publish(ready.primary,ready.id,{expectedVersion:next.version,orderVersion:next.currentOrderVersion,
+   expectedReadinessRevision:(await new ProductionReadinessService(f.db).read(f.root,{kind:'order',id:ready.id})).revision},randomUUID());
+  expect(revised.document.measurements[0]!.values[0]).toBe('63.5');
+  const old=await instructions.read(ready.primary,ready.id,f.db,released.version);
+  expect(old.document.measurements).toEqual(released.document.measurements);
+  expect(old.document.measurements[0]!.values[0]).not.toBe('63.5');
+  expect(await money()).toEqual(priorMoney);
  });
  it('S09 requires a new craft route even when the display name remains special craft',async()=>{
   const library=new SpecialCraftLibraryService(f.db);

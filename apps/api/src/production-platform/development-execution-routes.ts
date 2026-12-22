@@ -11,7 +11,7 @@ import {ApplicationError} from "../platform/errors.js";
 import type {AttachmentService} from "../tools/attachments.js";
 import type {DigitalIdentityDependencies} from "./identity-routes.js";
 import type {DevelopmentExecutionService} from "./development-execution-service.js";
-import {SaveTechnicalArtifactSchema,RecordFinalCommentSchema,SupplementCommentTimeSchema,CompleteSizeReviewSchema,CompletePositionSchema,TechnicalPlotUploadSchema,DEVELOPMENT_UPLOAD_PURPOSES,DEVELOPMENT_PURPOSE_TASK_KIND,DevelopmentUrgentRequestSchema,SaveTechnicalMaterialDecisionSchema,SavePreparationBasisSchema,DevelopmentCycleDraftSchema,DevelopmentCyclePublishSchema,SaveTechnicalTemplateSchema,ExternalPaperIntervalSchema,DevelopmentPatchDecisionSchema,CompleteDevelopmentPatchSchema} from '@dx-rework/contracts/digital-development-technical';
+import {SavePatternSizesSchema,SaveTechnicalArtifactSchema,RecordFinalCommentSchema,SupplementCommentTimeSchema,CompletePositionSchema,TechnicalPlotUploadSchema,DEVELOPMENT_UPLOAD_PURPOSES,DEVELOPMENT_PURPOSE_TASK_KIND,DevelopmentUrgentRequestSchema,SaveTechnicalMaterialDecisionSchema,SavePreparationBasisSchema,DevelopmentCycleDraftSchema,DevelopmentCyclePublishSchema,SaveTechnicalTemplateSchema,ExternalPaperIntervalSchema,DevelopmentPatchDecisionSchema,CompleteDevelopmentPatchSchema} from '@dx-rework/contracts/digital-development-technical';
 export function registerDevelopmentExecutionRoutes(app:FastifyInstance,dependencies:DigitalIdentityDependencies,service:DevelopmentExecutionService,attachments:AttachmentService){
   const parse=<T>(schema:z.ZodType<T>,input:unknown):T=>{const result=schema.safeParse(input);if(!result.success)throw new ApplicationError("VALIDATION_ERROR",result.error.issues[0]?.message??"请检查办理资料",400);return result.data;};
   const actor=async(request:FastifyRequest)=>{const token=request.headers.cookie?.split(";").map(v=>v.trim()).find(v=>v.startsWith("dx_rework_session="))?.slice(18);return businessActor(dependencies.root,await dependencies.authenticate(token),request.id,"digital_production:view");};
@@ -22,10 +22,11 @@ export function registerDevelopmentExecutionRoutes(app:FastifyInstance,dependenc
   app.get(`${base}/technical`,async request=>{const query=parse(z.object({roundNumber:z.coerce.number().int().positive().optional(),scopeRef:z.string().trim().min(1).max(100).default('整款')}).strict(),request.query);return technical.read(await actor(request),id(request),query.roundNumber,query.scopeRef);});
   app.post(`${base}/technical/request-missing`,async request=>technical.requestMissing(await actor(request),id(request),request.body,key(request)));
   app.post(`${base}/technical/fill-missing`,async request=>technical.fillMissing(await actor(request),id(request),request.body,key(request)));
+  app.post(`${base}/technical/sizes`,async request=>technical.saveSizes(await actor(request),id(request),parse(SavePatternSizesSchema,request.body),key(request)));
   app.post(`${base}/technical/artifacts`,async request=>technical.saveArtifact(await actor(request),id(request),parse(SaveTechnicalArtifactSchema,request.body),key(request)));
   app.post(`${base}/technical/comment-time`,async request=>technical.supplementCommentTime(await actor(request),id(request),parse(SupplementCommentTimeSchema,request.body),key(request)));
   app.post(`${base}/technical/comments`,async request=>technical.recordComment(await actor(request),id(request),parse(RecordFinalCommentSchema,request.body),key(request)));
-  app.post(`${base}/technical/size-review`,async request=>technical.completeReview(await actor(request),id(request),parse(CompleteSizeReviewSchema,request.body),key(request)));
+  app.post(`${base}/technical/size-review`,async request=>{await actor(request);throw new ApplicationError('SIZE_REVIEW_RETIRED','原尺寸复核已停用，需要调整时请直接保存本轮尺寸表',410);});
   app.post(`${base}/technical/external-paper-interval`,async request=>technical.externalPaperInterval(await actor(request),id(request),parse(ExternalPaperIntervalSchema,request.body),key(request)));
   app.post(`${base}/technical/position`,async request=>technical.completePosition(await actor(request),id(request),parse(CompletePositionSchema,request.body),key(request)));
   app.post(`${base}/technical/urgent`,async request=>technical.urgent(await actor(request),id(request),parse(DevelopmentUrgentRequestSchema,request.body),key(request)));

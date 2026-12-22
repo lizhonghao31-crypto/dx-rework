@@ -13,7 +13,7 @@ import {assembleQuotation} from './quotation-assembly.js';
 import {readDevelopmentExecutionSnapshot} from "./development-execution-read.js";
 import {businessNow} from '../acceptance-clock/business-time.js';
 import {developmentOccurrence} from './development-occurrence.js';
-import {publishedTechnicalArtifact,technicalEnrollment,technicalDocumentFingerprint} from './development-technical-repository.js';
+import {publishedTechnicalArtifact,technicalEnrollment,matchesPatternSource} from './development-technical-repository.js';
 import {DevelopmentTechnicalService} from './development-technical-service.js';
 import type {DevelopmentUploadPurpose} from '@dx-rework/contracts/digital-development-technical';
 import { externalPatternRecords, recordExternalPatternFact } from "./development-external-pattern-facts.js";
@@ -332,7 +332,7 @@ export class DevelopmentExecutionService {
         if(await technicalEnrollment(db,sourceId)){
           const ref=input.artifactRef,artifact=await publishedTechnicalArtifact(db,sourceId,task.route_version,ref?.scopeRef??'整款')??fail('请先发布本任务PLT、结构单件用量和基码尺寸表');
           if(!ref||artifact.artifact.artifactSetId!==ref.id||artifact.artifact.version!==ref.version||artifact.artifact.taskId!==input.taskId)fail('纸样完成须引用本任务已发布的PLT、结构单件用量和基码尺寸表');
-          if(artifact.row.document_fingerprint!==technicalDocumentFingerprint(sheet.document!))fail('开发技术依据已改变，请先核对并发布新的三件套');
+          if(!await matchesPatternSource(db,sourceId,task.route_version,sheet.document!,artifact))fail('开发技术依据已改变，请先核对并发布新的三件套');
           const ready=(await db.query("SELECT count(*)::int AS n FROM attachments WHERE attachment_id=ANY($1::uuid[]) AND status='ready' AND mime_type='application/octet-stream'",[artifact.artifact.body.pltAttachmentIds])).rows[0].n;
           if(ready!==artifact.artifact.body.pltAttachmentIds.length||!ready)fail('PLT纸样原件尚未就绪');
           if(input.attachmentIds.length)fail('纸样原件沿成果组引用，无需在完成操作再次上传');
@@ -412,7 +412,7 @@ export class DevelopmentExecutionService {
   }
   async customerSample(actor:TrustedActorContext,sourceId:string,input:DevelopmentCustomerSample,key:string){
     return this.command(actor,sourceId,"customer-sample",key,input,async db=>{
-      if(await technicalEnrollment(db,sourceId))fail('请在本单“客户最终评语”登记并发起尺寸复核；历史确认入口不能跳过新复核');
+      if(await technicalEnrollment(db,sourceId))fail('请在本单“客户最终评语”登记客户实际批复');
       const sheet=await this.forms().read(actor,sourceId,db);if(!sheet.canEdit)digitalForbidden();
       if((sheet.roundNumber??1)!==input.routeVersion)fail('开发轮次已更新，请刷新当前轮次后确认客户样板');
       if(!(await db.query("SELECT 1 FROM digital_development_route_facts WHERE source_id=$1 AND route_version=$2 AND kind='最终设计确认'",[sourceId,input.routeVersion])).rowCount)fail("请先完成该轮样板的最终设计确认");
@@ -483,7 +483,7 @@ export class DevelopmentExecutionService {
     if(!task||!(typeof kind==='string'?[kind]:kind).includes(task.task_kind)||task.state!=='ready')fail('当前任务不具备成果上传条件');
   }
   async authorizeResultPurpose(actor:TrustedActorContext,sourceId:string,purpose:DevelopmentUploadPurpose,taskId?:string){
-    const kinds:Partial<Record<DevelopmentUploadPurpose,string[]>>={'车板成果':['development_sewing'],'纸样成果':['development_pattern','development_size_review'],
+    const kinds:Partial<Record<DevelopmentUploadPurpose,string[]>>={'车板成果':['development_sewing'],'纸样成果':['development_pattern'],
       '尾查照片':['development_tail_check','development_patch_tail_check'],'定位图':['development_positioning'],'工艺回样照片':['development_printing','development_embroidery','development_print_embroidery'],'补做成果':['development_patch']};
     const expected=kinds[purpose];
     if(expected){if(!taskId)fail('成果缺少本次任务');await this.authorizeSewingUpload(actor,sourceId,taskId!,this.database,expected);}

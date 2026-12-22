@@ -15,8 +15,8 @@ import {isBoardRevisionRound} from './development-board-revision-route.js';
 import {canContinueBoardWork,onlyNewBoardTaskAccess,workbenchBoardBrief} from './development-workbench-board-brief.js';
 import type {Pool,PoolClient} from 'pg';
 import {
- CompletePositionSchema,CompleteSizeReviewSchema,RecordFinalCommentSchema,SupplementCommentTimeSchema,type SupplementCommentTime,SaveTechnicalArtifactSchema,DevelopmentUrgentRequestSchema,SaveTechnicalMaterialDecisionSchema,SavePreparationBasisSchema,
- type CompleteSizeReview,type DevelopmentTechnicalState,type RecordFinalComment,type SaveTechnicalArtifact,
+ SavePatternSizesSchema,technicalSizeTableIssues,CompletePositionSchema,RecordFinalCommentSchema,SupplementCommentTimeSchema,type SupplementCommentTime,SaveTechnicalArtifactSchema,DevelopmentUrgentRequestSchema,SaveTechnicalMaterialDecisionSchema,SavePreparationBasisSchema,
+ type DevelopmentTechnicalState,type RecordFinalComment,type SaveTechnicalArtifact,
 } from '@dx-rework/contracts/digital-development-technical';
 import type {TrustedActorContext} from '../tools/repositories.js';
 import {isRootActor} from '../access/business-authority.js';
@@ -25,7 +25,7 @@ import {ApplicationError} from '../platform/errors.js';
 import {DigitalDevelopmentService} from './development-service.js';
 import {DigitalProductionAccessPolicy,digitalForbidden,digitalNotFound} from './access-policy.js';
 import {DigitalProductionTaskService} from './task-service.js';
-import {effectiveTechnicalEvidence,publishedTechnicalArtifact,technicalArtifactDto,technicalDocumentFingerprint,technicalEnrollment,type TechnicalDB} from './development-technical-repository.js';
+import {currentSizedPattern,effectiveTechnicalEvidence,publishedTechnicalArtifact,technicalArtifactDto,technicalDocumentFingerprint,technicalEnrollment,type TechnicalDB} from './development-technical-repository.js';
 import {developmentCycleEvidence} from './development-cycle-evidence.js';
 import {DevelopmentTechnicalSettingsService} from './development-technical-settings.js';
 const conflict:(message:string)=>never=message=>{throw new ApplicationError('DEVELOPMENT_TECHNICAL_CONFLICT',message,409);};
@@ -69,7 +69,7 @@ export class DevelopmentTechnicalService {
    const result=prior?prior.response as T:await work(db);
    const boardArtifact=!prior&&['artifact','fill-missing'].includes(kind)&&Boolean(await workbenchBoardBrief(db,sourceId,(await this.forms().read(actor,sourceId,db)).latestRoundNumber??1));
    if(!prior&&['artifact','fill-missing'].includes(kind)&&!boardArtifact)await assembleQuotation(db,sourceId,actor.actorId);
-   if(!prior&&!boardArtifact&&['artifact','fill-missing','comment','review','preparation-basis'].includes(kind))await new BulkPreparationService(this.database).syncSource(db,actor,sourceId);
+   if(!prior&&!boardArtifact&&['artifact','fill-missing','comment','sizes','preparation-basis'].includes(kind))await new BulkPreparationService(this.database).syncSource(db,actor,sourceId);
    if(!prior&&kind==='material-decision')await new BulkPreparationService(this.database).refreshSourceCuttingReadiness(db,actor,sourceId);
    if(!prior)await db.query('INSERT INTO digital_production_commands(actor_id,command,key,payload_hash,response) VALUES($1,$2,$3,$4,$5)',[actor.actorId,command,key,hash,JSON.stringify(result)]);
    await db.query('COMMIT');return result;
@@ -95,9 +95,43 @@ export class DevelopmentTechnicalService {
     await db.query('INSERT INTO digital_development_attachment_bindings(attachment_id,source_id,bound_by) VALUES($1,$2,$3) ON CONFLICT DO NOTHING',[id,sourceId,actor.actorId]);}
   }
  }
+ private async canEditSizes(db:PoolClient,actor:TrustedActorContext,sourceId:string,round:number,write=false){
+  const policy=new DigitalProductionAccessPolicy(db);
+  for(const role of ['sample_designer','pattern_room_worker']){
+   if(!actor.actorRoles.includes(role)||!await(write?policy.lockActiveRole(actor.actorId,role):policy.activeRole(actor.actorId,role)))continue;
+   if(role==='sample_designer'){
+    if((await db.query('SELECT 1 FROM digital_production_sources WHERE source_id=$1 AND created_by=$2',[sourceId,actor.actorId])).rowCount)return true;
+   }else if((await db.query(`SELECT 1 FROM digital_production_task_access a JOIN digital_production_tasks t USING(task_id)
+     WHERE a.source_id=$1 AND t.route_version=$2 AND a.task_kind='development_pattern'
+       AND a.assignee_id=$3 AND t.state<>'cancelled'`,[sourceId,round,actor.actorId])).rowCount)return true;
+  }
+  return false;
+ }
+ async saveSizes(actor:TrustedActorContext,sourceId:string,raw:unknown,key:string){
+  const input=SavePatternSizesSchema.parse(raw);
+  return this.command(actor,sourceId,'sizes',key,input,async db=>{
+   if(!await this.canEditSizes(db,actor,sourceId,input.roundNumber,true))digitalForbidden();
+  },async db=>{
+   const sheet=await this.forms().read(actor,sourceId,db);
+   const current=await currentSizedPattern(db,sourceId,input.roundNumber)??conflict('本轮还没有已发布的纸样尺寸表');
+   if(sheet.status!=='published'||sheet.version!==input.documentVersion||(sheet.latestRoundNumber??1)!==input.roundNumber||
+    current.artifact.artifactSetId!==input.artifactSetId||current.artifact.version!==input.artifactVersion||
+    current.sizeRevision!==input.expectedRevision)conflict('本轮尺寸或资料已更新，请重新读取后核对，未覆盖他人修改');
+   const before=current.artifact.body.baseSizeTable;
+   if(JSON.stringify(before.templateRef)!==JSON.stringify(input.table.templateRef))conflict('请保留原尺寸模板依据');
+   const issues=technicalSizeTableIssues(input.table);if(issues.length)conflict(issues.join('；'));
+   if(JSON.stringify(before)===JSON.stringify(input.table))return {revision:current.sizeRevision};
+   const revision=current.sizeRevision+1;
+   await db.query(`INSERT INTO audit_events(id,request_id,actor_id,action,entity_type,entity_id,before_state,after_state)
+    VALUES($1,$2,$3,'development_pattern_sizes_saved','digital_development',$4,$5,$6)`,
+    [randomUUID(),actor.requestId,actor.actorId,sourceId,JSON.stringify({revision:current.sizeRevision,table:before}),
+     JSON.stringify({...input,scopeRef:'整款',revision,at:businessNow().toISOString()})]);
+   return {revision};
+  });
+ }
  async saveArtifact(actor:TrustedActorContext,sourceId:string,raw:SaveTechnicalArtifact,key:string){
   const input=SaveTechnicalArtifactSchema.parse(raw);
-  return this.command(actor,sourceId,'artifact',key,input,db=>this.task(db,actor,sourceId,input.taskId,['development_pattern','development_size_review']),async db=>{
+  return this.command(actor,sourceId,'artifact',key,input,db=>this.task(db,actor,sourceId,input.taskId,['development_pattern']),async db=>{
    if((await missingLinks(db,sourceId,[input.taskId])).length)conflict('请从补缺任务追加资料，不能改写原成果');
    return this.writeArtifact(db,actor,sourceId,input);
   });
@@ -142,7 +176,7 @@ export class DevelopmentTechnicalService {
   });
  }
  private async writeArtifact(db:PoolClient,actor:TrustedActorContext,sourceId:string,input:SaveTechnicalArtifact){
-   const task=await this.task(db,actor,sourceId,input.taskId,['development_pattern','development_size_review'],true);
+   const task=await this.task(db,actor,sourceId,input.taskId,['development_pattern'],true);
    await this.scope(db,sourceId,input.scopeRef);
    const sheet=await this.forms().read(actor,sourceId,db,task.route_version);
    if(sheet.version!==input.expectedDocumentVersion||sheet.latestRoundNumber!==undefined&&sheet.latestRoundNumber!==task.route_version&&
@@ -155,12 +189,11 @@ export class DevelopmentTechnicalService {
     const customer=(await db.query('SELECT customer_code FROM digital_production_orders WHERE source_id=$1',[sourceId])).rows[0]?.customer_code??sheet.customerCode;
     if(!template||!customer||template.customer_code!==customer)conflict('客户尺寸模板不存在或不属于本单客户');
    }
-   if(task.task_kind==='development_size_review'){
-    const review=(await db.query('SELECT * FROM digital_development_size_review_requests WHERE task_id=$1',[input.taskId])).rows[0]??digitalNotFound();
-    const basis=input.body.basedOnFinalComment;
-    if(!basis||basis.id!==review.final_comment_id||basis.version!==review.final_comment_version)conflict('改版成果必须引用本次最终评语');
-   }else if(input.body.basedOnFinalComment)conflict('纸样原任务不能冒用尺寸复核的评语依据');
-   const previous=await publishedTechnicalArtifact(db,sourceId,task.route_version,input.scopeRef);
+   if(input.body.basedOnFinalComment)conflict('纸样原任务不能冒用尺寸复核的评语依据');
+   const previous=await currentSizedPattern(db,sourceId,task.route_version,input.scopeRef);
+   if(previous?.sizeRevision&&input.taskId===previous.artifact.taskId&&
+    JSON.stringify(previous.artifact.body.baseSizeTable)!==JSON.stringify(input.body.baseSizeTable))
+    conflict('尺寸已经调整，请重新读取最新记录，通过尺寸表单独保存');
    await this.bindTechnicalFiles(db,actor,sourceId,input.body.pltAttachmentIds,'纸样成果',input.taskId,previous?.artifact.body.pltAttachmentIds);
    const artifactSetId=head?.artifact_set_id??randomUUID(),version=input.expectedVersion+1;
    if(head)await db.query('UPDATE digital_development_artifact_heads SET current_version=$2,published_version=$3 WHERE artifact_set_id=$1',[artifactSetId,version,input.action==='publish'?version:head.published_version]);
@@ -186,27 +219,12 @@ export class DevelopmentTechnicalService {
    await db.query(`INSERT INTO digital_development_final_comments(comment_id,source_id,round_number,scope_ref,version,is_final,decision,customer_code,text_value,evidence_refs,evidence_note,occurred_at,recorded_at,recorded_by)
     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,[id,sourceId,input.roundNumber,input.scopeRef,next,input.isFinal,input.decision,customer,input.text,input.evidenceRefs,input.evidenceNote,occurrence.occurredAt,at,actor.actorId]);
    if(input.actualTime)await appendCommentTime(db,actor.actorId,randomUUID(),{comment_id:id,source_id:sourceId,round_number:input.roundNumber,scope_ref:input.scopeRef,version:next},occurrence,input.evidenceNote,at);
-   let reviewTaskId:string|null=null;
    if(input.isFinal){
     const old=(await db.query(`SELECT q.task_id FROM digital_development_size_review_requests q JOIN digital_production_tasks t USING(task_id)
      WHERE q.source_id=$1 AND q.round_number=$2 AND q.scope_ref=$3 AND t.state NOT IN ('completed','cancelled')`,[sourceId,input.roundNumber,input.scopeRef])).rows;
     for(const row of old)await this.cancelReview(db,actor,sourceId,row.task_id,at);
-    const origin=(await db.query(`SELECT t.route_instance_id FROM digital_production_tasks t JOIN digital_production_task_access a USING(task_id)
-     WHERE a.source_id=$1 AND t.route_version=$2 ORDER BY t.created_at,t.task_id LIMIT 1`,[sourceId,input.roundNumber])).rows[0]??conflict('本轮发布任务尚未建立');
-    const candidates=(await db.query(`SELECT a.assignee_id FROM digital_production_task_access a JOIN digital_production_tasks t USING(task_id)
-     WHERE a.source_id=$1 AND a.task_kind='development_pattern' AND a.assignee_id IS NOT NULL AND t.route_version<=$2 ORDER BY t.route_version DESC,t.created_at DESC`,[sourceId,input.roundNumber])).rows;
-    let assigneeId:string|null=null;for(const candidate of candidates)if(await new DigitalProductionAccessPolicy(db).activeRole(candidate.assignee_id,'pattern_room_worker')){assigneeId=candidate.assignee_id;break;}
-    const occurrence=(await db.query("SELECT coalesce(max(t.occurrence),0)+1 AS n FROM digital_production_tasks t JOIN digital_production_task_access a USING(task_id) WHERE a.source_id=$1 AND a.task_kind='development_size_review'",[sourceId])).rows[0].n;
-    // This task starts at server registration of the review request. Customer
-    // occurrence dates are independent; do not mark this live creation as a
-    // backreported ready event by supplying an explicit occurredAt.
-    reviewTaskId=(await this.tasks().createWithClient(db,actor,{resource:{kind:'source',id:sourceId},kind:'development_size_review',routeId:origin.route_instance_id,routeVersion:input.roundNumber,occurrence,assigneeId})).taskId;
-    const artifact=await publishedTechnicalArtifact(db,sourceId,input.roundNumber,input.scopeRef);
-    await db.query(`INSERT INTO digital_development_size_review_requests(review_id,task_id,source_id,round_number,scope_ref,final_comment_id,final_comment_version,requested_artifact_set_id,requested_artifact_version,requested_at)
-     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,[randomUUID(),reviewTaskId,sourceId,input.roundNumber,input.scopeRef,id,next,artifact?.artifact.artifactSetId??null,artifact?.artifact.version??null,at]);
-    await this.tasks().refreshDevelopmentDeadlineWithClient(db,actor,reviewTaskId);
    }
-   return {commentId:id,version:next,reviewTaskId};
+   return {commentId:id,version:next,reviewTaskId:null as string|null};
   });
  }
  async supplementCommentTime(actor:TrustedActorContext,sourceId:string,raw:SupplementCommentTime,key:string){
@@ -226,28 +244,6 @@ export class DevelopmentTechnicalService {
   const eventId=randomUUID();await db.query(`INSERT INTO digital_production_task_events(event_id,task_id,resource_kind,resource_id,event_kind,actor_id,occurred_at,time_quality,payload)
    VALUES($1,$2,'source',$3,'cancelled',$4,$5,'现场登记','{"reason":"superseded_final_comment"}')`,[eventId,taskId,sourceId,actor.actorId,at]);
   await db.query("INSERT INTO digital_production_event_intents(event_id,task_id,event_kind) VALUES($1,$2,'cancelled')",[eventId,taskId]);
- }
- async completeReview(actor:TrustedActorContext,sourceId:string,raw:CompleteSizeReview,key:string){
-  const input=CompleteSizeReviewSchema.parse(raw);
-  return this.command(actor,sourceId,'review',key,input,db=>this.task(db,actor,sourceId,input.taskId,['development_size_review']),async db=>{
-   const task=await this.task(db,actor,sourceId,input.taskId,['development_size_review'],true);
-   const review=(await db.query('SELECT q.*,r.version AS result_version FROM digital_development_size_review_requests q LEFT JOIN digital_development_size_review_results r USING(review_id) WHERE q.task_id=$1',[input.taskId])).rows[0]??digitalNotFound();
-   if((review.result_version??1)!==input.expectedReviewVersion||review.result_version)conflict('本次复核已提交，请读取采用版本');
-   const latest=(await db.query('SELECT comment_id,version FROM digital_development_final_comments WHERE source_id=$1 AND round_number=$2 AND scope_ref=$3 AND is_final ORDER BY version DESC LIMIT 1',[sourceId,task.route_version,review.scope_ref])).rows[0];
-   if(!latest||latest.comment_id!==input.finalCommentId||latest.version!==input.finalCommentVersion||review.final_comment_id!==input.finalCommentId||review.final_comment_version!==input.finalCommentVersion)conflict('已有新的最终评语，请办理对应复核任务');
-   const artifact=await publishedTechnicalArtifact(db,sourceId,task.route_version,review.scope_ref)??conflict('当前尚无有效发布的技术成果');
-   if(artifact.artifact.artifactSetId!==input.artifactSetId||artifact.artifact.version!==input.artifactVersion)conflict('技术成果已变版，请核对当前有效发布组');
-   const sheet=await this.forms().read(actor,sourceId,db,task.route_version);
-   if(artifact.row.document_fingerprint!==technicalDocumentFingerprint(sheet.document!))conflict('成果不符合本轮当前技术依据，请先改版');
-   if(input.decision==='revise'){
-    if(artifact.artifact.taskId!==input.taskId||artifact.artifact.body.basedOnFinalComment?.id!==input.finalCommentId||artifact.artifact.body.basedOnFinalComment.version!==input.finalCommentVersion)conflict('请选择由本次复核发布、引用当前最终评语的改版成果');
-   }else if(artifact.artifact.taskId===input.taskId)conflict('本次已发布改版成果，请按改版采用，不能冒称沿用旧版');
-   await db.query(`INSERT INTO digital_development_size_review_results(review_id,decision,artifact_set_id,artifact_version,note,reviewed_by,reviewed_at)
-    VALUES($1,$2,$3,$4,$5,$6,$7)`,[review.review_id,input.decision,input.artifactSetId,input.artifactVersion,input.note,actor.actorId,businessNow().toISOString()]);
-   await this.tasks().setConditionWithClient(db,actor,input.taskId,'business_recorded',true,undefined,input.note);
-   await this.tasks().completeWithClient(db,actor,input.taskId,{note:input.note},`technical-review:${createHash('sha256').update(JSON.stringify([sourceId,key])).digest('hex')}`);
-   return {reviewId:review.review_id,version:2,adoptedArtifactVersion:input.artifactVersion,evidenceRevision:(await effectiveTechnicalEvidence(db,sourceId,task.route_version,review.scope_ref)).revision};
-  });
  }
  /** A parallel design task; the linear cutting route does not wait for positioning. */
  async ensurePositionWithClient(db:PoolClient,actor:TrustedActorContext,sourceId:string,paperTaskId:string){
@@ -521,6 +517,11 @@ export class DevelopmentTechnicalService {
   const rows=(await db.query('SELECT * FROM digital_development_artifact_versions WHERE source_id=$1 AND round_number=$2 AND scope_ref=$3 ORDER BY version DESC LIMIT 100',[sourceId,selected,scope])).rows;
   empty.artifacts=rows.map(technicalArtifactDto);
   const inherited=await publishedTechnicalArtifact(db,sourceId,selected,scope);if(inherited&&!empty.artifacts.some(a=>a.artifactSetId===inherited.artifact.artifactSetId&&a.version===inherited.artifact.version))empty.artifacts.push(inherited.artifact);
+  if(scope==='整款'&&inherited){
+   const live=await currentSizedPattern(db,sourceId,selected);
+   if(live)empty.currentSizes={artifactSetId:live.artifact.artifactSetId,artifactVersion:live.artifact.version,revision:live.sizeRevision,
+    table:live.artifact.body.baseSizeTable,canEdit:sheet.status==='published'&&selected===(sheet.latestRoundNumber??1)&&await this.canEditSizes(db,actor,sourceId,selected)};
+  }
   const commentTime=await commentTimeColumns(db);
   const comments=(await db.query(`SELECT c.*,${commentTime.columns},q.task_id AS review_task_id FROM digital_development_final_comments c ${commentTime.join} LEFT JOIN digital_development_size_review_requests q ON q.final_comment_id=c.comment_id
    WHERE c.source_id=$1 AND c.round_number=$2 AND c.scope_ref=$3 ORDER BY c.version DESC LIMIT 100`,[sourceId,selected,scope])).rows;

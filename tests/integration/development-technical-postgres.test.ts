@@ -1,3 +1,4 @@
+import {priorSizeRequest,priorSizeResult} from '../helpers/development-technical-fixture.js';
 import {missingLinks} from '../../apps/api/src/production-platform/development-missing-pattern.js';
 import {initialTailSubmission} from '../../apps/web/src/development-tail-form.js';
 import {DevelopmentRouteService} from '../../apps/api/src/production-platform/development-route-service.js';
@@ -21,7 +22,6 @@ import {readDevelopmentRevisionCommentBasis} from '../../apps/api/src/production
 import {QuotationConfirmationSchema} from '@dx-rework/contracts/digital-quotation';
 import {calculateBudget} from '@dx-rework/contracts/digital-budget';
 import {DigitalBudgetService} from '../../apps/api/src/production-platform/budget-service.js';
-import {nodeMaterialsFixture} from '../helpers/node-materials-fixture.js';
 import Fastify from 'fastify';
 import PDFDocument from 'pdfkit';
 import {mkdtemp,rm} from 'node:fs/promises';
@@ -177,7 +177,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const body:TechnicalArtifactBody={pltAttachmentIds:[await plot(p,overrides.taskId)],consumptionRows:[{materialId:p.materialId,unit:'米',consumption:'1.250000'}],baseSizeTable:{unit:'cm',baseSize:'M',sizes:['M'],measurements:[{pointId:randomUUID(),name:'胸围',tolerance:'±1',method:'平量',values:['48']}],gradingNote:'TEST explicit grading note',templateRef:null},note:'TEST三件套',basedOnFinalComment:null};
   return technical.saveArtifact(p.worker,p.sourceId,{taskId:p.paper.taskId,expectedDocumentVersion:p.documentVersion,expectedVersion:0,scopeRef:'整款',action:'publish',body,...overrides},randomUUID());
  };
- const comment=(version=0,isFinal=true):RecordFinalComment=>({roundNumber:1,scopeRef:'整款',expectedVersion:version,isFinal,decision:'approved',text:'TEST客户最终批复，技术仍须核对或沿用',evidenceRefs:[],evidenceNote:'TEST客户邮件文字记录，非报价确认',occurredAt:null});
+ const comment=(version=0,isFinal=true):RecordFinalComment=>({roundNumber:1,scopeRef:'整款',expectedVersion:version,isFinal,decision:'approved',text:'TEST客户最终批复',evidenceRefs:[],evidenceNote:'TEST客户邮件文字记录，非报价确认',occurredAt:null});
 
  const checkBoardTask=async(sourceId:string,taskId:string,group:string,visible=true)=>{
   const manager=person('pattern-room-supervisor');
@@ -439,7 +439,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const p=await prepare('印花',{automatic:true,missingPricingUnit:true}),resource={kind:'source' as const,id:p.sourceId},quotes=new DigitalQuotationService(f.db,true),published=await artifact(p);
   await execution.complete(p.worker,p.sourceId,{taskId:p.paper.taskId,attachmentIds:[],artifactRef:{id:published.artifactSetId,version:published.version,scopeRef:'整款'},note:'TEST original paper completed before commercial correction'},randomUUID());
   const final=await technical.recordComment(p.designer,p.sourceId,comment(),randomUUID());
-  await technical.completeReview(p.worker,p.sourceId,{taskId:final.reviewTaskId!,expectedReviewVersion:1,finalCommentId:final.commentId,finalCommentVersion:final.version,decision:'reuse',artifactSetId:published.artifactSetId,artifactVersion:published.version,note:'TEST actual completed technical review'},randomUUID());
+  expect(final.reviewTaskId).toBeNull();
   const sourceBefore=await forms.read(f.root,p.sourceId),technicalBefore=await technical.read(p.worker,p.sourceId);
   const tasksBefore=(await execution.read(f.root,p.sourceId)).tasks.map(({taskId,state,enteredAt,dueAt,completedAt})=>({taskId,state,enteredAt,dueAt,completedAt}));
   let q=await quotes.read(p.designer,resource);const ie=q.document!.rows.find(row=>row.name==='IE加工单价')!,craft=q.document!.rows.find(row=>row.name==='印花')!;
@@ -851,59 +851,49 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const other=await prepare(),foreign=(await technical.read(p.worker,p.sourceId)).artifacts[0]!;
   await expect(artifact(other,{body:{...foreign.body,consumptionRows:[{materialId:other.materialId,unit:'米',consumption:'1'}]}})).rejects.toMatchObject({statusCode:403});
  });
- it('does not create a review for intermediate feedback; every final version needs its own explicit reuse',async()=>{
-  const p=await prepare(),published=await artifact(p);
-  const intermediate=await technical.recordComment(p.designer,p.sourceId,comment(0,false),randomUUID());expect(intermediate.reviewTaskId).toBeNull();
-  const final=await technical.recordComment(p.designer,p.sourceId,comment(1),randomUUID());expect(final.reviewTaskId).not.toBeNull();
-  await checkBoardTask(p.sourceId,final.reviewTaskId!,'pattern');
-  const initial=await technical.read(p.worker,p.sourceId);expect(initial.effective?.state).toBe('pending_review');
-  const task=await tasks.read(p.worker,final.reviewTaskId!);expect(task.slaHours).toBe(24);expect(task.dueAt).not.toBeNull();
-  await expect(technical.completeReview(p.designer,p.sourceId,{taskId:final.reviewTaskId!,expectedReviewVersion:1,finalCommentId:final.commentId,finalCommentVersion:final.version,decision:'reuse',artifactSetId:published.artifactSetId,artifactVersion:published.version,note:'无权设计不能代技术确认'},randomUUID())).rejects.toMatchObject({statusCode:404});
-  const input={taskId:final.reviewTaskId!,expectedReviewVersion:1,finalCommentId:final.commentId,finalCommentVersion:final.version,decision:'reuse' as const,artifactSetId:published.artifactSetId,artifactVersion:published.version,note:'TEST逐项核对无变化，明确沿用'},key=randomUUID();
-  await technical.completeReview(p.worker,p.sourceId,input,key);await technical.completeReview(p.worker,p.sourceId,input,key);
-  await checkBoardTask(p.sourceId,final.reviewTaskId!,'pattern',false);
-  expect((await technical.read(p.worker,p.sourceId)).effective?.state).toBe('effective');
-  const next=await technical.recordComment(p.designer,p.sourceId,comment(2),randomUUID());expect(next.reviewTaskId).not.toBe(final.reviewTaskId);
+ it('R03 ordinary and repeated final feedback never dispatch a sizing job, only approved feedback releases technical evidence',async()=>{
+  const p=await prepare();await artifact(p);
+  const intermediate=await technical.recordComment(p.designer,p.sourceId,comment(0,false),randomUUID());
+  expect(intermediate.reviewTaskId).toBeNull();
+  expect((await technical.read(p.worker,p.sourceId)).effective?.state).toBe('pending_customer');
+  for(const version of [1,2]){
+   const final=await technical.recordComment(p.designer,p.sourceId,comment(version),randomUUID());
+   expect(final.reviewTaskId).toBeNull();
+   expect((await technical.read(p.worker,p.sourceId)).effective).toMatchObject({state:'effective',reviewRef:null,finalCommentRef:{id:final.commentId}});
+  }
   const calculation=await new SlaCalculationService(f.db).preview(f.root,{selection:{mode:'instance',kind:'source',id:p.sourceId,range:'development'}});
-  const reviewWindows=calculation.current.rows.filter(row=>row.id.startsWith('final-comment:'));expect(reviewWindows).toHaveLength(2);expect(reviewWindows.every(row=>row.minutes===1440&&row.independent)).toBe(true);expect(reviewWindows.find(row=>row.source.includes(final.reviewTaskId!))!.basis).toBe('actual');expect(reviewWindows.find(row=>row.source.includes(next.reviewTaskId!))!.basis).toBe('standard');
-  expect((await technical.read(p.worker,p.sourceId)).effective?.state).toBe('pending_review');
-  const projected=await nodeMaterialsFixture(f.db,f.root,p.sourceId,'development_size_review',next.reviewTaskId!);expect(projected.data.rows.find(r=>r.id==='technical-basis')).toMatchObject({state:'stale',versionLabel:expect.stringContaining('成果 v1')});
-  const oldDue=(await tasks.read(f.root,next.reviewTaskId!)).dueAt;
-  await tasks.reassign(f.root,next.reviewTaskId!,p.worker.actorId,randomUUID());
-  expect((await tasks.read(p.worker,next.reviewTaskId!)).dueAt).toBe(oldDue);
-  await expect(execution.customerSample(p.designer,p.sourceId,{routeVersion:1,note:'旧接口不能跳过新复核'},randomUUID())).rejects.toMatchObject({statusCode:409});
+  expect(calculation.current.rows.filter(row=>row.id.startsWith('final-comment:')||row.id==='final_comment_review')).toEqual([]);
+  expect((await execution.read(f.root,p.sourceId)).tasks.filter(t=>t.taskKind==='development_size_review')).toEqual([]);
+  await technical.recordComment(p.designer,p.sourceId,{...comment(3),decision:'changes_required'},randomUUID());
+  expect((await technical.read(p.worker,p.sourceId)).effective?.reasonCodes).toContain('CUSTOMER_CHANGES_REQUIRED');
  });
  it('keeps the active final comment visible after more than100intermediate comments',async()=>{
-  const p=await prepare(),published=await artifact(p),final=await technical.recordComment(p.designer,p.sourceId,comment(),randomUUID());
+  const p=await prepare();await artifact(p);const final=await technical.recordComment(p.designer,p.sourceId,comment(),randomUUID());
   for(let version=1;version<=100;version++)await technical.recordComment(p.designer,p.sourceId,comment(version,false),randomUUID());
   const state=await technical.read(p.worker,p.sourceId);
   expect(state.comments.find(c=>c.commentId===final.commentId)).toMatchObject({isFinal:true,version:1,reviewTaskId:final.reviewTaskId});
   expect(state.effective?.finalCommentRef).toEqual({id:final.commentId,version:1});
-  await technical.completeReview(p.worker,p.sourceId,{taskId:final.reviewTaskId!,expectedReviewVersion:1,finalCommentId:final.commentId,finalCommentVersion:1,decision:'reuse',artifactSetId:published.artifactSetId,artifactVersion:published.version,note:'TEST current final remains actionable'},randomUUID());
   expect((await technical.read(p.worker,p.sourceId)).effective?.state).toBe('effective');
  });
  it('Final10 projects explicit customer occurrence through the effective technical reference and clears it when that reference changes',async()=>{
   const scene=await f.scene('2026-10-20T12:00:00.000Z');
   await f.runtime.run(scene,f.root,async()=>{
-   const p=await prepare(),published=await artifact(p),occurredAt='2026-10-20T10:00:00.000Z';
-   const first=await technical.recordComment(p.designer,p.sourceId,{...comment(),occurredAt},randomUUID());
-   const review=async(final:typeof first)=>technical.completeReview(p.worker,p.sourceId,{taskId:final.reviewTaskId!,expectedReviewVersion:1,finalCommentId:final.commentId,finalCommentVersion:final.version,decision:'reuse',artifactSetId:published.artifactSetId,artifactVersion:published.version,note:'TEST explicit original technical review'},randomUUID());
-   await review(first);
+   const p=await prepare();await artifact(p);const occurredAt='2026-10-20T10:00:00.000Z';
+   await technical.recordComment(p.designer,p.sourceId,{...comment(),occurredAt},randomUUID());
    const style=(await f.db.query('SELECT design_style_no FROM digital_production_sources WHERE source_id=$1',[p.sourceId])).rows[0].design_style_no;
    const order=await identity.createOrder(f.root,DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',designStyleNo:style,temporaryStyleNo:null,orderDate:'2026-10-20',lines:[{poNumber:'TEST-CUSTOMER-OCCURRENCE',color:'黑',sizes:[{size:'M',quantity:10}],deliveryDate:'2027-03-01'}]}),randomUUID(),p.sourceId);
    const journey=new DigitalJourneyQuery(f.db),read=async()=>(await journey.read(f.root,order.productionOrderId,undefined,true)).stages.flatMap(stage=>stage.nodes).find(node=>node.key==='customer_sample'&&node.current)!;
    expect(await read()).toMatchObject({state:'completed',actualAt:occurredAt,actualQuality:'unverified',completionResult:'unknown'});
-   const next=await technical.recordComment(p.designer,p.sourceId,comment(1),randomUUID());
-   expect(await read()).toMatchObject({state:'pending',actualAt:null,actualQuality:'missing'});
-   await review(next);
+   await technical.recordComment(p.designer,p.sourceId,comment(1),randomUUID());
    expect(await read()).toMatchObject({state:'completed',actualAt:null,actualQuality:'missing'});
   });
  });
  it('supplements only the original missing customer occurrence, preserving completed review, technical facts, authorization and date precision',async()=>{
   const scene=await f.scene('2026-11-15T04:00:00.000Z');
   await f.runtime.run(scene,f.root,async()=>{
-   const p=await prepare(),published=await artifact(p),final=await technical.recordComment(p.designer,p.sourceId,comment(),randomUUID());
-   await technical.completeReview(p.worker,p.sourceId,{taskId:final.reviewTaskId!,expectedReviewVersion:1,finalCommentId:final.commentId,finalCommentVersion:final.version,decision:'reuse',artifactSetId:published.artifactSetId,artifactVersion:published.version,note:'TEST completed before time supplement'},randomUUID());
+   const p=await prepare();await artifact(p);const final=await technical.recordComment(p.designer,p.sourceId,comment(),randomUUID());
+   final.reviewTaskId=await priorSizeRequest(f.db,p.designer,final.commentId);
+   await priorSizeResult(f.db,p.worker,final.reviewTaskId!,'TEST completed before time supplement');
    const original=(await f.db.query('SELECT * FROM digital_development_final_comments WHERE comment_id=$1',[final.commentId])).rows;
    const review=(await tasks.read(f.root,final.reviewTaskId!)),validity=(await technical.read(p.worker,p.sourceId)).effective;
    const body={commentId:final.commentId,commentVersion:final.version,actualTime:{precision:'date' as const,date:'2026-11-14'},note:'TEST original dated customer message'},keys=[randomUUID(),randomUUID()];
@@ -934,7 +924,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    const dated=await technical.recordComment(p.designer,p.sourceId,{...comment(),actualTime:{precision:'date',date:'2026-11-14'}},randomUUID());
    const first=(await technical.read(p.designer,p.sourceId)).comments.find(row=>row.commentId===dated.commentId)!;
    expect(first).toMatchObject({occurredAt:null,occurredDate:'2026-11-14',recordedAt:'2026-11-15T04:00:00.000Z'});
-   expect((await tasks.read(f.root,dated.reviewTaskId!)).enteredAt).toBe('2026-11-15T04:00:00.000Z');
+   expect(dated.reviewTaskId).toBeNull();
    const now=await technical.recordComment(p.designer,p.sourceId,{...comment(1),actualTime:{precision:'current'}},randomUUID());
    expect((await technical.read(p.designer,p.sourceId)).comments.find(row=>row.commentId===now.commentId)).toMatchObject({occurredAt:'2026-11-15T04:00:00.000Z',occurredDate:null});
   });
@@ -944,18 +934,19 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    const p=await prepare();
    // Dedicated source fixture: no eligible historical paper recipient remains.
    await f.db.query('UPDATE digital_production_task_access SET assignee_id=NULL WHERE task_id=$1',[p.paper.taskId]);
-   const final=await technical.recordComment(p.designer,p.sourceId,{...comment(),actualTime:{precision:'date',date:'2026-11-14'}},randomUUID()),id=final.reviewTaskId!;
+   const final=await technical.recordComment(p.designer,p.sourceId,{...comment(),actualTime:{precision:'date',date:'2026-11-14'}},randomUUID()),id=await priorSizeRequest(f.db,p.designer,final.commentId);
    const request=(await f.db.query('SELECT * FROM digital_development_size_review_requests WHERE task_id=$1',[id])).rows;
    const expected={enteredAt:'2026-11-15T04:00:00.000Z',dueAt:'2026-11-16T04:00:00.000Z',slaHours:24};
    expect(await tasks.read(f.root,id)).toMatchObject({...expected,state:'pending',assigneeId:null});
    expect((await journeyTaskSummaries(f.db,[id])).get(id)).toMatchObject(expected);
    expect((await developmentNativeFacts(f.db,p.sourceId,{now:'2026-11-15T04:00:00.000Z',scenarioId:scene,revision:1}))[`development_size_review:task:${id}`]).toMatchObject({startedAt:expected.enteredAt,businessCompleted:false});
-   await tasks.reassign(f.root,id,p.worker.actorId,randomUUID());expect(await tasks.read(p.worker,id)).toMatchObject({...expected,state:'ready'});
+   await expect(tasks.reassign(f.root,id,p.worker.actorId,randomUUID())).rejects.toThrow('原尺寸复核已停用');
+   expect(await tasks.read(f.root,id)).toMatchObject({...expected,state:'pending',canExecute:false,canManage:false,canCorrect:false,canControl:false});
    // Precise historical row fixture models the previous explicit-at creator;
    // original request and task events remain immutable and independently read.
    await f.db.query("UPDATE digital_production_tasks SET entered_quality='补报未核实' WHERE task_id=$1",[id]);
    const events=(await tasks.history(f.root,id)).events;
-   expect(await tasks.read(p.worker,id)).toMatchObject({...expected,timeQuality:'现场登记'});
+   expect(await tasks.read(f.root,id)).toMatchObject({...expected,timeQuality:'现场登记'});
    expect((await journeyTaskSummaries(f.db,[id])).get(id)).toMatchObject({...expected,timeQuality:'现场登记'});
    expect((await f.db.query('SELECT * FROM digital_development_size_review_requests WHERE task_id=$1',[id])).rows).toEqual(request);
    expect((await tasks.history(f.root,id)).events).toEqual(events);
@@ -1730,15 +1721,29 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   await technical.saveMaterialDecision(p.worker,p.sourceId,{roundNumber:1,materialId:p.materialId,expectedVersion:0,highTemperatureRequired:null,basis:'TEST供应商纸面尚未明确，保留未知',supplierEvidenceIds:[],warpShrinkPercent:null,weftShrinkPercent:null},randomUUID());
   expect((await technical.read(p.worker,p.sourceId)).materialDecisions[0]?.highTemperatureRequired).toBeNull();
  });
- it('serializes concurrent final comments and requires a new revised group when the reviewer chooses revise',async()=>{
-  const p=await prepare(),original=await artifact(p),calls=await Promise.allSettled([technical.recordComment(p.designer,p.sourceId,comment(),randomUUID()),technical.recordComment(p.designer,p.sourceId,comment(),randomUUID())]);
-  expect(calls.filter(r=>r.status==='fulfilled')).toHaveLength(1);expect(calls.filter(r=>r.status==='rejected')).toHaveLength(1);
-  const state=await technical.read(p.worker,p.sourceId),review=state.reviews[0]!;
-  const input={taskId:review.taskId,expectedReviewVersion:1,finalCommentId:review.finalCommentId,finalCommentVersion:review.finalCommentVersion,decision:'revise',artifactSetId:original.artifactSetId,artifactVersion:1,note:'TEST需改版不能只点改版'};
-  await expect(technical.completeReview(p.worker,p.sourceId,input,randomUUID())).rejects.toMatchObject({statusCode:409});
-  const changed={...state.artifacts[0]!.body,basedOnFinalComment:{id:review.finalCommentId,version:review.finalCommentVersion}};
-  const result=await technical.saveArtifact(p.worker,p.sourceId,{taskId:review.taskId,expectedDocumentVersion:p.documentVersion,expectedVersion:1,scopeRef:'整款',action:'publish',body:changed},randomUUID());
-  await technical.completeReview(p.worker,p.sourceId,{...input,artifactVersion:result.version},randomUUID());expect((await technical.read(p.worker,p.sourceId)).effective?.state).toBe('effective');
+ it('R03 serializes concurrent comments and size edits without mutating pattern files, usage or the original approval',async()=>{
+  const p=await prepare();await artifact(p);
+  const comments=await Promise.allSettled([1,2].map(()=>technical.recordComment(p.designer,p.sourceId,comment(),randomUUID())));
+  expect(comments.filter(r=>r.status==='fulfilled')).toHaveLength(1);expect(comments.filter(r=>r.status==='rejected')).toHaveLength(1);
+  const state=await technical.read(p.worker,p.sourceId),prior=state.currentSizes!,table=structuredClone(prior.table);
+  expect(prior.canEdit).toBe(true);
+  table.measurements[0]!.values[0]='50.5';
+  const input={roundNumber:1,documentVersion:p.documentVersion,expectedRevision:0,table,artifactSetId:prior.artifactSetId,artifactVersion:prior.artifactVersion};
+  const submit=(actor:typeof p.designer,data:unknown,key=randomUUID())=>technical.saveSizes(actor,p.sourceId,data,key);
+  await expect(submit(p.designer,{...input,consumptionRows:[]})).rejects.toThrow();
+  await expect(submit(p.designer,{...input,table:{...table,measurements:[]}})).rejects.toThrow();
+  await expect(submit(person('merchandiser'),input)).rejects.toMatchObject({statusCode:404});
+  const key=randomUUID();
+  expect(await submit(p.designer,input,key)).toEqual({revision:1});
+  expect(await submit(p.designer,input,key)).toEqual({revision:1});
+  await expect(submit(p.worker,input)).rejects.toMatchObject({statusCode:409});
+  const after=await technical.read(p.worker,p.sourceId);
+  expect(after.artifacts).toEqual(state.artifacts);expect(after.comments).toEqual(state.comments);
+  expect(after.currentSizes).toMatchObject({revision:1,table});
+  expect(after.effective?.revision).not.toBe(state.effective?.revision);
+  expect(after.effective?.state).toBe('effective');
+  await submit(p.worker,{...input,expectedRevision:1,table:prior.table});
+  expect((await technical.read(p.designer,p.sourceId)).currentSizes).toMatchObject({revision:2,table:prior.table});
  });
  it('publishes scoped new-source cycle defaults without rewriting an already-enrolled source or original global catalog',async()=>{
   const p=await prepare(),settings=technical.settingsService(),before=await technical.read(p.designer,p.sourceId),standard=await settings.read(f.root),draft={expectedVersion:standard.version,values:{...standard.values,normalDays:8},reason:'TEST未来新开发采用8天，原单不变'};
@@ -1897,8 +1902,20 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
  it('reads only the proven inherited artifact from the selected child round and rejects arbitrary artifact IDs',async()=>{
   const p=await sampleToTail(),rounds=new DevelopmentRoundService(f.db,true,native),old=await forms.read(p.designer,p.sourceId);
   await confirmSample(p);
+  const size=(await technical.read(p.designer,p.sourceId,1)).currentSizes!,table=structuredClone(size.table);
+  table.measurements[0]!.values[0]='65.25';
+  await technical.saveSizes(p.designer,p.sourceId,{roundNumber:1,documentVersion:old.version,artifactSetId:size.artifactSetId,
+   artifactVersion:size.artifactVersion,expectedRevision:size.revision,table},randomUUID());
   const draft=await rounds.save(p.designer,p.sourceId,{expectedDraftVersion:0,revision:{basedOnRound:1,document:old.document!,origin:'内部发现',customerComment:'',internalProblem:'TEST仅重做车缝，技术成果仍可复用',explanation:'TEST原生复版继承',categories:['车缝'],affectedNodes:['车板'],outputKind:'整件样板'}},randomUUID());
   await rounds.publish(p.designer,p.sourceId,{expectedDraftVersion:draft.draftVersion,basedOnRound:1},randomUUID());
+  const child=(await technical.read(p.designer,p.sourceId,2)).currentSizes!;
+  expect(child.table).toEqual(table);
+  expect(child.artifactSetId).toBe(size.artifactSetId);
+  const edited=structuredClone(table);edited.measurements[0]!.values[0]='66';
+  await technical.saveSizes(p.designer,p.sourceId,{roundNumber:2,documentVersion:(await forms.read(p.designer,p.sourceId)).version,
+   artifactSetId:child.artifactSetId,artifactVersion:child.artifactVersion,expectedRevision:child.revision,table:edited},randomUUID());
+  expect((await technical.read(p.designer,p.sourceId,1)).currentSizes?.table).toEqual(table);
+  expect((await technical.read(p.designer,p.sourceId,2)).currentSizes?.table).toEqual(edited);
   const published=(await f.db.query('SELECT published_at FROM digital_development_rounds WHERE source_id=$1 AND round_number=2',[p.sourceId])).rows[0];
   const projected=await new DigitalJourneyQuery(f.db).read(f.root,p.sourceId,undefined,true),adopted=projected.stages.flatMap(stage=>stage.nodes).filter(node=>node.current&&node.state==='inherited'&&node.progressApplicability==='applicable');
   expect(adopted.length).toBeGreaterThan(0);

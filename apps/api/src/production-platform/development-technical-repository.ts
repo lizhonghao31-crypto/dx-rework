@@ -1,8 +1,9 @@
+import {developmentDocumentSnapshot} from './development-document-snapshot.js';
 import {noteCommentTimeAvailability} from './development-comment-time.js';
-import {createHash} from 'node:crypto';
+import {createHash,randomUUID} from 'node:crypto';
 import type {Pool,PoolClient} from 'pg';
 import type {DevelopmentDocument} from '@dx-rework/contracts/digital-development';
-import {DEVELOPMENT_TECHNICAL_RULE,TechnicalArtifactBodySchema,technicalMakingDocument,type EffectiveTechnicalEvidence,type TechnicalArtifact} from '@dx-rework/contracts/digital-development-technical';
+import {DEVELOPMENT_TECHNICAL_RULE,TechnicalSizeTableSchema,TechnicalArtifactBodySchema,technicalMakingDocument,type EffectiveTechnicalEvidence,type TechnicalArtifact} from '@dx-rework/contracts/digital-development-technical';
 import {developmentDocumentRow} from './development-round-repository.js';
 
 export type TechnicalDB=Pick<Pool|PoolClient,'query'>;
@@ -43,10 +44,36 @@ export function publishedMaterialUsages(pattern:PublishedPattern){
  };
 }
 
+// Keep the PLT, consumption and pricing reference immutable. Each size edit
+// belongs to this source, round, scope and exact published pattern.
+export async function currentSizedPattern(db:TechnicalDB,sourceId:string,round:number,scope='整款'){
+ const pattern=await publishedTechnicalArtifact(db,sourceId,round,scope);
+ if(!pattern)return null;
+ const {artifact}=pattern;
+ const saved=(await db.query(`SELECT after_state FROM audit_events WHERE entity_type='digital_development'
+   AND entity_id=$1 AND action='development_pattern_sizes_saved' AND after_state->>'roundNumber'=$2
+   AND after_state->>'scopeRef'=$3 AND after_state->>'artifactSetId'=$4 AND after_state->>'artifactVersion'=$5
+   ORDER BY (after_state->>'revision')::integer DESC LIMIT 1`,
+  [sourceId,String(round),scope,artifact.artifactSetId,String(artifact.version)])).rows[0]?.after_state;
+ const table=saved?TechnicalSizeTableSchema.parse(saved.table):artifact.body.baseSizeTable;
+ return {...pattern,sizeRevision:Number(saved?.revision??0),artifact:{...artifact,body:{...artifact.body,baseSizeTable:table}}};
+}
+
+// A process or wash change alone does not change the pattern. Check the
+// immutable source before discounting those two fields, including old hashes.
+export async function matchesPatternSource(db:TechnicalDB,sourceId:string,round:number,document:DevelopmentDocument,pattern:NonNullable<PublishedPattern>){
+ const expected=pattern.row.document_fingerprint;
+ if(expected===technicalDocumentFingerprint(document))return true;
+ const original=pattern.artifact.inheritedFrom
+  ?(await db.query(round===1?'SELECT document FROM digital_development_documents WHERE source_id=$1':'SELECT document FROM digital_development_rounds WHERE source_id=$1 AND round_number=$2',round===1?[sourceId]:[sourceId,round])).rows[0]
+  :await developmentDocumentSnapshot(db,sourceId,round,pattern.artifact.documentVersion);
+ return !!original?.document&&expected===technicalDocumentFingerprint({...document,craft:original.document.craft,washing:original.document.washing});
+}
+
 /** Measurement actions use the technical table, while the original design document remains immutable. */
 export async function technicalMeasurementDocument(db:TechnicalDB,sourceId:string,round:number,document:DevelopmentDocument){
  if(!await technicalEnrollment(db,sourceId))return {document,artifactRef:null,pattern:null};
- const current=await publishedTechnicalArtifact(db,sourceId,round);if(!current)return null;
+ const current=await currentSizedPattern(db,sourceId,round);if(!current)return null;
  const table=current.artifact.body.baseSizeTable;
  return {document:technicalMakingDocument(document,table),pattern:current,artifactRef:{id:current.artifact.artifactSetId,version:current.artifact.version}};
 }
@@ -57,7 +84,7 @@ export async function effectiveTechnicalEvidence(db:TechnicalDB,sourceId:string,
  const enrolled=await technicalEnrollment(db,sourceId);
  if(!enrolled){result.reasonCodes=['LEGACY_TECHNICAL_BASIS_UNKNOWN'];result.revision=`legacy:${sourceId}:${round}:${scope}`;return result;}
  const comment=(await db.query(`SELECT * FROM digital_development_final_comments WHERE source_id=$1 AND round_number=$2 AND scope_ref=$3 AND is_final ORDER BY version DESC LIMIT 1`,[sourceId,round,scope])).rows[0];
- const current=await publishedTechnicalArtifact(db,sourceId,round,scope);
+ const current=await currentSizedPattern(db,sourceId,round,scope);
  const document=await developmentDocumentRow(db,sourceId,round);
  const review=comment?(await db.query(`SELECT q.review_id,q.task_id,q.final_comment_id,r.version,r.decision,r.artifact_set_id,r.artifact_version
   FROM digital_development_size_review_requests q LEFT JOIN digital_development_size_review_results r USING(review_id)
@@ -67,7 +94,7 @@ export async function effectiveTechnicalEvidence(db:TechnicalDB,sourceId:string,
  if(current)result.artifactRef={id:current.artifact.artifactSetId,version:current.artifact.version};
  if(!current)result.reasonCodes.push('MISSING_TECHNICAL_ARTIFACT');
  else {
-  if(!document?.document||current.row.document_fingerprint!==technicalDocumentFingerprint(document.document))result.reasonCodes.push('TECHNICAL_SOURCE_CHANGED');
+  if(!document?.document||!await matchesPatternSource(db,sourceId,round,document.document,current))result.reasonCodes.push('TECHNICAL_SOURCE_CHANGED');
   const files=current.artifact.body.pltAttachmentIds;
   const ready=(await db.query("SELECT count(*)::int AS n FROM attachments WHERE attachment_id=ANY($1::uuid[]) AND status='ready' AND mime_type='application/octet-stream'",[files])).rows[0].n;
   if(!files.length||ready!==files.length)result.reasonCodes.push('TECHNICAL_FILE_UNAVAILABLE');
@@ -75,23 +102,30 @@ export async function effectiveTechnicalEvidence(db:TechnicalDB,sourceId:string,
  if(!comment)result.reasonCodes.push('NO_FINAL_CUSTOMER_COMMENT');
  else if(comment.decision!=='approved')result.reasonCodes.push('CUSTOMER_CHANGES_REQUIRED');
  if(comment&&targetCustomerCode!==undefined&&comment.customer_code!==targetCustomerCode)result.reasonCodes.push('CUSTOMER_BASIS_MISMATCH');
- if(!review?.version)result.reasonCodes.push('SIZE_REVIEW_PENDING');
- else if(!current||review.artifact_set_id!==current.artifact.artifactSetId||review.artifact_version!==current.artifact.version)result.reasonCodes.push('REVIEW_ARTIFACT_SUPERSEDED');
- result.state=!result.reasonCodes.length?'effective':result.reasonCodes.includes('REVIEW_ARTIFACT_SUPERSEDED')||result.reasonCodes.includes('TECHNICAL_SOURCE_CHANGED')?'superseded':result.reasonCodes.some(r=>['NO_FINAL_CUSTOMER_COMMENT','CUSTOMER_CHANGES_REQUIRED','CUSTOMER_BASIS_MISMATCH'].includes(r))?'pending_customer':result.reasonCodes.includes('SIZE_REVIEW_PENDING')?'pending_review':'unknown';
- result.revision=createHash('sha256').update(JSON.stringify({rule:DEVELOPMENT_TECHNICAL_RULE,sourceId,round,scope,comment:result.finalCommentRef,review:result.reviewRef,artifact:result.artifactRef,reasons:result.reasonCodes})).digest('hex');
+ result.state=!result.reasonCodes.length?'effective':result.reasonCodes.includes('TECHNICAL_SOURCE_CHANGED')?'superseded':result.reasonCodes.some(r=>['NO_FINAL_CUSTOMER_COMMENT','CUSTOMER_CHANGES_REQUIRED','CUSTOMER_BASIS_MISMATCH'].includes(r))?'pending_customer':'unknown';
+ result.revision=createHash('sha256').update(JSON.stringify({rule:DEVELOPMENT_TECHNICAL_RULE,sourceId,round,scope,comment:result.finalCommentRef,review:result.reviewRef,artifact:result.artifactRef,reasons:result.reasonCodes,...(current?.sizeRevision?{sizeRevision:current.sizeRevision}:{})})).digest('hex');
  return result;
 }
 
 /** Reuse only a real published, technically unchanged original group. No file is uploaded again. */
 export async function inheritTechnicalArtifact(db:TechnicalDB,actorId:string,sourceId:string,round:number,parentSourceId:string,parentRound:number,at:string){
  if(!await technicalEnrollment(db,sourceId))return;
- const parent=await publishedTechnicalArtifact(db,parentSourceId,parentRound),current=await developmentDocumentRow(db,sourceId,round);
+ const parent=await currentSizedPattern(db,parentSourceId,parentRound),current=await developmentDocumentRow(db,sourceId,round);
  if(!parent||!current?.document)return;
  const fingerprint=technicalDocumentFingerprint(current.document),original=await developmentDocumentRow(db,parentSourceId,parentRound);
  if(parent.row.document_fingerprint!==fingerprint&&(!original?.document||technicalDocumentFingerprint(technicalMakingDocument(original.document,parent.artifact.body.baseSizeTable))!==fingerprint))return;
  if(sourceId!==parentSourceId&&!(await db.query('SELECT 1 FROM digital_development_revision_sources WHERE source_id=$1 AND parent_source_id=$2',[sourceId,parentSourceId])).rowCount)return;
- await db.query(`INSERT INTO digital_development_artifact_inheritances(source_id,round_number,scope_ref,artifact_set_id,artifact_version,created_by,created_at,adopted_document_fingerprint)
+ const inherited=await db.query(`INSERT INTO digital_development_artifact_inheritances(source_id,round_number,scope_ref,artifact_set_id,artifact_version,created_by,created_at,adopted_document_fingerprint)
   VALUES($1,$2,'整款',$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING`,[sourceId,round,parent.artifact.artifactSetId,parent.artifact.version,actorId,at,fingerprint]);
+ // Freeze the effective table when a new round explicitly inherits the original PLT.
+ // Do not follow later edits across rounds or attribute them to the old artifact.
+ if(inherited.rowCount&&parent.sizeRevision){
+  await db.query(`INSERT INTO audit_events(id,request_id,actor_id,action,entity_type,entity_id,after_state)
+   VALUES($1,$2,$3,'development_pattern_sizes_saved','digital_development',$4,$5)`,
+   [randomUUID(),randomUUID(),actorId,sourceId,JSON.stringify({roundNumber:round,scopeRef:'整款',artifactSetId:parent.artifact.artifactSetId,
+    artifactVersion:parent.artifact.version,revision:1,at,table:parent.artifact.body.baseSizeTable,
+    inheritedFrom:{sourceId:parentSourceId,roundNumber:parentRound,revision:parent.sizeRevision}})]);
+ }
  if(sourceId!==parentSourceId)for(const id of parent.artifact.body.pltAttachmentIds)
   await db.query(`INSERT INTO digital_development_inherited_files(source_id,attachment_id,original_source_id,inherited_by) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING`,[sourceId,id,parent.artifact.sourceId,actorId]);
 }

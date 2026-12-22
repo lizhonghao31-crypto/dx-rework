@@ -114,7 +114,15 @@ export class DigitalProductionTaskService {
   private async command<T>(client: PoolClient, actor: TrustedActorContext, command: string, key: string, payload: unknown, action: () => Promise<T>): Promise<T> {
     if (!/^[A-Za-z0-9._:-]{1,128}$/.test(key)) fail("缺少有效操作标识");
     const target=command.match(/^(?:task-(?:complete|handover|block|reassign|time)|priority):([0-9a-f-]{36})$/i);
-    if(target)assertCurrentFactoryTask((await this.task(client,target[1]!)).task_kind);
+    if(target){
+      const kind=(await this.task(client,target[1]!)).task_kind;
+      assertCurrentFactoryTask(kind);
+      if(kind==='development_size_review'){
+        const recorded=command.startsWith('task-complete:')&&(await client.query(`SELECT 1 FROM digital_development_size_review_requests
+          JOIN digital_development_size_review_results USING(review_id) WHERE task_id=$1`,[target[1]])).rowCount;
+        if(!recorded)fail('原尺寸复核已停用，仅保留历史记录');
+      }
+    }
     const hash = createHash("sha256").update(JSON.stringify(payload)).digest("hex");
     const prior = (await client.query("SELECT payload_hash,response FROM digital_production_commands WHERE actor_id=$1 AND command=$2 AND key=$3", [actor.actorId, command, key])).rows[0];
     if (prior) { if (prior.payload_hash !== hash) fail("操作标识已用于不同内容"); return prior.response as T; }
@@ -941,7 +949,7 @@ export class DigitalProductionTaskService {
     else await policy.assert(actor,"task",id,"technical");
     const task=prepared?prepared.tasks.get(id)??digitalNotFound():await this.task(db,id);
     if(!prepared)await attachFactoryTaskCompletions(db,[task]);
-    const retired=isRetiredFactoryTask(task.task_kind);
+    const retired=isRetiredFactoryTask(task.task_kind),readOnly=retired||task.task_kind==='development_size_review';
     const effective=prepared?prepared.deadlines.get(id):(await db.query(`SELECT ${effectiveTaskDeadlineSql} WHERE r.task_id=$1 ORDER BY r.revision_id DESC LIMIT 1`,[id])).rows[0];
     const currentPolicy = effective ?? await this.policy(db, task.task_kind, task.task_id);
     const resource = this.resource(task);
@@ -1005,12 +1013,12 @@ export class DigitalProductionTaskService {
     const responsibility=task.source_id?developmentResponsibilityWindow({...task,native_readiness:effective?.native_readiness},effective?.sla_basis?effective.entered_at:task.entered_at,effective?.sla_basis,effective?.responsibility_proof):null;
     const completion=task.source_id?await readTaskCompletionOccurrence(db,task,observed.now,completionContext):null;
     return { ...craftDisplay,...(effective?.timing_mode?{deadlineMode:effective.timing_mode as "duration"|"date_target"|"unlimited",...(effective.timing_mode==='date_target'?{deadlineExclusive:true}:{})}:{}),...(observed.scenarioId?{acceptanceBusinessNow:observed.now,...(effective?.sla_basis?{deadlineExclusive:effective.sla_basis.exclusive===true}:{})}:{}),...(responsibility?developmentClockReading(task.state,responsibility.at,effective):{}),unmetConditions, identity, priority,...(retired?{retiredRule:FACTORY_RECEIPT_RETIREMENT}:{}), taskId: id, orderId: task.production_order_id as string | null, sourceId: task.source_id as string | null, taskKind: task.task_kind as string, label: task.task_kind==='development_patch'?'退回补做':retired?`${currentPolicy.label}（已停用）`:craftDisplay.label,
-      ...(plannedTargets?{plannedTargets}:{}),currentPlanTargets,...(completion?{actualCompletion:completion}:{}),routeProgress: route, assigneeName: assignee, requiredRole: task.required_role, hasHandover,...(receipt?{awaitingSewingReceipt:receipt.status==='waiting'}:{}), canManage:!retired&&canManage, canControl:!retired&&canControl, canCorrect:!retired&&( isDigitalLeader(actor) || isDigitalTechnicalManager(actor)),
+      ...(plannedTargets?{plannedTargets}:{}),currentPlanTargets,...(completion?{actualCompletion:completion}:{}),routeProgress: route, assigneeName: assignee, requiredRole: task.required_role, hasHandover,...(receipt?{awaitingSewingReceipt:receipt.status==='waiting'}:{}), canManage:!readOnly&&canManage, canControl:!readOnly&&canControl, canCorrect:!readOnly&&( isDigitalLeader(actor) || isDigitalTechnicalManager(actor)),
       assigneeId: task.assignee_id as string | null, state: (factoryQc&&task.state==='completed'&&!factoryQc.complete?'ready':task.state) as DigitalTaskState, routeVersion: task.route_version as number, occurrence: task.occurrence as number,
       enteredAt: responsibility?responsibility.at:iso(effective?.sla_basis?effective.entered_at:task.entered_at), recordedAt: iso(task.created_at)!, completedAt: factoryQc?factoryQc.complete&&factoryQc.checks.every(c=>c.completedAt)?new Date(Math.max(...factoryQc.checks.map(c=>Date.parse(c.completedAt!)))).toISOString():null:iso(task.completed_at), paused,
       dueAt: retired||responsibility&&!responsibility.at?null:iso(effective?.due_at ?? null), warningAt: retired||responsibility&&!responsibility.at?null:iso(effective?.warning_at ?? null), slaHours: retired||currentPolicy.sla_seconds === null ? null : Number(currentPolicy.sla_seconds) / 3600,
       policyVersion: currentPolicy.version as number, timeQuality: (responsibility?.quality??(effective?.sla_basis?(effective.sla_basis.timeQuality??(effective.entered_at?'现场登记':'缺失')):task.entered_quality)) as DigitalTimeQuality, completedTimeQuality: task.completed_quality as DigitalTimeQuality,
-      blockedReason: task.blocked_reason as string | null, canExecute: !retired && !paused && !await this.executionBlock(db,resource) && (capabilities?capabilities.execute:await policy.allowed(actor,"task",id,"execute")) };
+      blockedReason: task.blocked_reason as string | null, canExecute: !readOnly && !paused && !await this.executionBlock(db,resource) && (capabilities?capabilities.execute:await policy.allowed(actor,"task",id,"execute")) };
   }
   async cancelForSpecialClosureWithClient(client:PoolClient,actor:TrustedActorContext,orderId:string,reason:string){
     if(!(await client.query('SELECT 1 FROM digital_order_closures WHERE production_order_id=$1 AND closed_by=$2',[orderId,actor.actorId])).rowCount)digitalForbidden();
@@ -1019,7 +1027,7 @@ export class DigitalProductionTaskService {
   }
   async reassignWithClient(client:PoolClient,actor:TrustedActorContext,id:string,assigneeId:string){
     await assertAcceptanceAssignee(assigneeId);
-    const task=await this.task(client,id,true);if(task.task_kind==='development_patch')fail('补做归属须随原计件执行段派工或转交');if(task.state==='cancelled'||task.state==='completed'&&(task.task_kind!=='factory_production_qc'||!(await factoryProductionScopes(client,task.production_order_id)).some(scope=>scope.execution_status==='in_production')))fail("已结束任务不可改派");
+    const task=await this.task(client,id,true);if(task.task_kind==='development_size_review')fail('原尺寸复核已停用，仅保留历史记录');if(task.task_kind==='development_patch')fail('补做归属须随原计件执行段派工或转交');if(task.state==='cancelled'||task.state==='completed'&&(task.task_kind!=='factory_production_qc'||!(await factoryProductionScopes(client,task.production_order_id)).some(scope=>scope.execution_status==='in_production')))fail("已结束任务不可改派");
     await reassignDigitalTask(client,actor,id,assigneeId);await this.event(client,actor,id,this.resource(task),"reassigned",businessNow().toISOString(),"现场登记",{assigneeId});
     if(task.source_id&&['development_pattern','development_printing','development_embroidery'].includes(task.task_kind))await assembleQuotation(client,task.source_id,actor.actorId);
     await this.refreshDevelopmentMaterialCondition(client,actor,id);
