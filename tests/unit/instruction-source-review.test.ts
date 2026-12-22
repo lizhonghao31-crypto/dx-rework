@@ -78,7 +78,7 @@ it('removes only the selected placement of a shared proof image and preserves hi
  expect(doc.images[0]?.placements).toEqual([position,'tag']);
 });
 
-import {captureWarehouseInstructionDemand,sourcedInstructionMaterialId} from '../../apps/api/src/production-platform/warehouse-instruction-demand.js';
+import {captureWarehouseInstructionDemand,sourcedInstructionMaterialId,demandForWarehouseReceipt} from '../../apps/api/src/production-platform/warehouse-instruction-demand.js';
 it('keeps exact legacy whole-order demand across a multi-color republication without accepting arbitrary substitutions',()=>{
  type Input=Parameters<typeof captureWarehouseInstructionDemand>[0];
  const productionOrderId=randomUUID(),sourceId=randomUUID(),materialId=randomUUID(),id=sourcedInstructionMaterialId(productionOrderId,sourceId,materialId);
@@ -151,4 +151,28 @@ it('weaves concurrent fabric insertions into their original gaps and flags incom
  const moved=mergeInstruction(base,left,book(b,a));
  expect(moved.conflicts.map(row=>row.key)).toEqual(['fabrics.order']);
  expect(mergeInstruction(base,left,book(b,a),{'fabrics.order':'local'}).document.fabrics).toEqual([a,x,b]);
+});
+
+it('R05A binds warehouse demand to the exact designer PO set, independently of coincident colour labels or the receipt selection',()=>{
+ type Input=Parameters<typeof captureWarehouseInstructionDemand>[0];
+ const productionOrderId=randomUUID(),sourceId=randomUUID(),materialId=randomUUID(),black=randomUUID(),blue=randomUUID();
+ const id=sourcedInstructionMaterialId(productionOrderId,sourceId,materialId);
+ const lines=[{lineId:black,orderQuantity:40},{lineId:blue,orderQuantity:60}];
+ const order={productionOrderId,sourceId,lines:lines.map(row=>({lineId:row.lineId,color:'黑',sizes:[{size:'M',quantity:row.orderQuantity}]}))} as Input['order'];
+ const material={materialId,category:'配布',name:'配布',label:'配布',part:'袖口',quantity:'8',color:'白',specification:'',supplier:''} as Input['materials'][number];
+ const artifact={sourceId,roundNumber:1,scopeRef:'整款',status:'published',body:{consumptionRows:[{materialId,unit:'米',consumption:'0.20'}]}} as Input['artifact'];
+ const compute=(scope?:string[])=>{
+  const document={...initialInstruction(),fabrics:[{id,name:'配布',part:'袖口',colors:Object.fromEntries((scope??[black,blue]).map(key=>[key,'白'])),remarks:''}]};
+  const demand=captureWarehouseInstructionDemand({order,round:1,inherited:document,document,materials:[material],artifact,scopes:scope?{[materialId]:scope}:{}})!;
+  return (lineId:string|null)=>demandForWarehouseReceipt({version:1,demand},{resource:{kind:'source',id:sourceId},kind:'fabric_receipt',
+   scopeRef:'whole',materialId,adoptedRef:demand.rows[0]?.fingerprint??'',supplierId:null,lineId,unit:'米'},lines);
+ };
+ const restricted=compute([black]);
+ expect(restricted(black)).toEqual({unit:'米',quantity:'8'});
+ expect(restricted(blue)).toBeNull();
+ expect(restricted(null)).toBeNull();
+ expect(compute([black,black])(black)).toBeNull();
+ expect(compute([black,randomUUID()])(black)).toBeNull();
+ expect(compute()(null)).toEqual({unit:'米',quantity:'20'});
+ expect(compute([black,blue])(blue)).toEqual({unit:'米',quantity:'12'});
 });

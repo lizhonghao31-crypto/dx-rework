@@ -1,94 +1,98 @@
 {
   "version": 1,
-  "base": "1b7f43a1e1ff4e6bb0e995e72b31003482945334",
-  "sourceFingerprint": "c51399b073f30ea897007702ff4a03d37c3f5fa8671bcdfc59cd0eddc8de507d",
+  "base": "a2ee1313fa4f525ed99cd637a32c3f56194002a0",
+  "sourceFingerprint": "113d199de14ff22249b681932719057d727ca8646b4aa9f61bd7ddd19f06ebc2",
   "risk": "full",
   "checks": [
+    {
+      "id": "scope",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/instruction-source-review.test.ts tests/unit/warehouse-issue-allocation.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx5/r5a/scope.json",
+      "testedHead": "a2ee1313fa4f525ed99cd637a32c3f56194002a0",
+      "sourceFingerprint": "113d199de14ff22249b681932719057d727ca8646b4aa9f61bd7ddd19f06ebc2",
+      "cwd": "/tmp/dx5/r5a/src",
+      "startedAt": "2026-12-22T19:11:40.135Z",
+      "endedAt": "2026-12-22T19:11:43.466Z",
+      "exitCode": 0,
+      "passed": 20,
+      "failed": 0,
+      "skipped": 0,
+      "log": "/tmp/dx5/r5a/scope.log",
+      "logSha256": "e0adba7d87a1bbabec3ac5bb4d807d6a818d2038c738560ea84afdd5a9b4e871",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "2be4979d94a9294b1bb25893836052e8188e9519e564acf7de434278217b9b3a"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。制单合并、适用 PO 范围、仓库需求与发料分摊。"
+    },
     {
       "id": "native",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-execution-read-native-browser-postgres.test.ts -t R04\\ keeps\\ a\\ legacy\\|S09\\ sends\\ a\\ parallel\\ trial\\|S08\\ adds\\ scoped\\|S08\\ published --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx4/r4/native.json",
-      "testedHead": "f47b6b4af4a38c48173e59f8d014c4e9045de29f",
-      "sourceFingerprint": "c51399b073f30ea897007702ff4a03d37c3f5fa8671bcdfc59cd0eddc8de507d",
-      "cwd": "/tmp/dx4/r4/src",
-      "startedAt": "2026-12-22T11:09:30.696Z",
-      "endedAt": "2026-12-22T11:10:40.672Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-execution-read-native-browser-postgres.test.ts tests/integration/production-readiness-postgres.test.ts tests/integration/factory-supervision-instances-browser-postgres.test.ts tests/integration/instruction-recovery-native-browser-postgres.test.ts -t R05A\\|uses\\ the\\ published\\ zipper\\|S01\\ keeps\\ original\\ technical\\ sizes\\|opens\\ the\\ assigned\\ warehouse\\ list\\ by\\ PO --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx5/r5a/native.json",
+      "testedHead": "a2ee1313fa4f525ed99cd637a32c3f56194002a0",
+      "sourceFingerprint": "113d199de14ff22249b681932719057d727ca8646b4aa9f61bd7ddd19f06ebc2",
+      "cwd": "/tmp/dx5/r5a/src",
+      "startedAt": "2026-12-22T19:11:43.477Z",
+      "endedAt": "2026-12-22T19:14:20.222Z",
       "exitCode": 0,
-      "passed": 4,
+      "passed": 5,
       "failed": 0,
-      "skipped": 58,
-      "log": "/tmp/dx4/r4/native.log",
-      "logSha256": "9cc02d9536077e34161b46783fc7b912c5a1fb1145111db703ec323b63e6db4d",
+      "skipped": 172,
+      "log": "/tmp/dx5/r5a/native.log",
+      "logSha256": "13994a81ca04801c2d6ed0bcd81989af92783b0d935478ad2b233fdf65d01efd",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "d454574cba0ad66aae3bb2eb057f6f3514855d89b017c9e55ab449c78122e417"
+          "sha256": "dee6331b8989e76055fc1f753e37f1a43d08aed3e3caf11f2d6c38aa7bc72fec"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。正式 UI、真实权限与 PG。S08 面辅料增减和 S09 试做、采纳、文员原入口收样，包含首次读取失败。 真实旧报价策略下手填倍率和单价，连续两次生产资料变动后保留原输入。"
-    },
-    {
-      "id": "pricing",
-      "kind": "tests",
-      "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/quotation-workbench-preview.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx4/r4/pricing.json",
-      "testedHead": "f47b6b4af4a38c48173e59f8d014c4e9045de29f",
-      "sourceFingerprint": "c51399b073f30ea897007702ff4a03d37c3f5fa8671bcdfc59cd0eddc8de507d",
-      "cwd": "/tmp/dx4/r4/src",
-      "startedAt": "2026-12-22T11:09:24.368Z",
-      "endedAt": "2026-12-22T11:09:30.683Z",
-      "exitCode": 0,
-      "passed": 6,
-      "failed": 0,
-      "skipped": 0,
-      "log": "/tmp/dx4/r4/pricing.log",
-      "logSha256": "db2b61a43c11da9658aa0b426afb1cf6e4b81e2127bbe30d4697b1817f892eb4",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "7df5c1ef70aec6e565a2779ec7b4d56219ccd5dbe834307698f67854e1e3804f"
-        }
-      ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。旧版测算框录入、采用、重读与提交保护。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。隔离 PostgreSQL 与签名 Chromium。原纸样办理入口补配布，验证技术及报价版本、重放与冲突、真实制单和原仓管入口。"
     }
   ],
   "rules": [
     {
-      "rule": "成功后以原开发单和本轮结果读回，更新增减区、报价、交接和任务。回读失败只重试读取，脏输入受保护。",
-      "source": "Eric 批准第三批现场补正四项，R04 生产增减保存后同页读取最新状态。023 工艺试做和采纳成功后，刷新了列表，原设计区继续引用提交前的资料。",
+      "rule": "纸样工作区以原任务保存本轮单件用量，正式制单独立读取有效技术版本。配布按设计师所选 PO 范围进入仓库需求。",
+      "source": "Eric 批准的五张补正 R05-A 及 PO 范围修订。P12-002 增加配布后从旧报价协作填用量不能形成有效技术资料。",
       "reads": [
-        "apps/web/src/designer-order-workbench.tsx",
-        "apps/web/src/digital-development-panel.tsx",
-        "apps/web/src/production-trials.tsx",
-        "apps/web/src/development-production-panel.tsx",
-        "apps/web/src/digital-quotation-panel.tsx",
-        "apps/web/src/production-readiness-panel.tsx",
-        "apps/web/src/quotation-workbench-pricing.tsx"
+        "apps/api/src/production-platform/development-technical-repository.ts",
+        "apps/api/src/production-platform/production-instruction-service.ts",
+        "apps/api/src/production-platform/production-change-scope.ts",
+        "apps/api/src/production-platform/warehouse-adopted-demand.ts",
+        "apps/web/src/task-workbench-sample.tsx"
       ],
       "oldTests": [
-        "tests/integration/development-execution-read-native-browser-postgres.test.ts"
+        "tests/integration/development-execution-read-native-browser-postgres.test.ts",
+        "tests/unit/instruction-source-review.test.ts"
       ],
-      "initialization": "本地隔离 PostgreSQL 16.14、已登记的结构和合成订单，原应用 Chromium 与签名岗位。不接入测试站或生产。",
-      "expectation": "真实设计师保存用量、增加和取消，试做后同页可见新状态。采纳后阻断首次回读，只点重新读取即可见已采纳，报价原页读到印花，交接取得新资料版本，采纳仅写一次，文员一条原实收任务。 旧报价倍率和对客单价未保存时保留，既不覆盖也不代为确认。",
-      "dateAndPermission": "按原岗位、订单和本轮授权，已办凭据、工资和原计时保留。仅处理原页面及关联读回，不改资格、工艺审批、价格或预算。",
+      "initialization": "隔离 PostgreSQL 16 与系统签名测试岗位，原浏览器应用、合成样单。不同用例相互隔离，不接共享数据库。",
+      "expectation": "原设计师增加配布，原纸样师从完成记录保存每件 0.20 米，重开与技术、报价取数一致，保留 PLT、尺寸及任务。仅黑 40 件的需求 8 米，不能串到蓝色或按 100 件扩大。",
+      "dateAndPermission": "校验原纸样任务、已启用岗位、当前轮次和技术资料版本。保留原授权、冻结单据、财务审批和计时，不新增派工。",
       "writes": [
-        "apps/web/src/designer-order-workbench.tsx",
-        "apps/web/src/development-production-panel.tsx",
-        "apps/web/src/digital-development-panel.tsx",
-        "apps/web/src/digital-quotation-panel.tsx",
-        "apps/web/src/production-readback.ts",
-        "apps/web/src/production-readiness-panel.tsx",
-        "apps/web/src/production-trials.tsx",
-        "apps/web/src/quotation-workbench-pricing.tsx",
-        "tests/integration/development-execution-read-native-browser-postgres.test.ts"
+        "apps/api/src/production-platform/development-execution-routes.ts",
+        "apps/api/src/production-platform/development-technical-repository.ts",
+        "apps/api/src/production-platform/development-technical-service.ts",
+        "apps/api/src/production-platform/production-instruction-service.ts",
+        "apps/api/src/production-platform/quotation-assembly.ts",
+        "apps/api/src/production-platform/quotation-service.ts",
+        "apps/api/src/production-platform/quotation-workbench.ts",
+        "apps/api/src/production-platform/warehouse-instruction-demand.ts",
+        "apps/web/src/development-technical-workspace.tsx",
+        "apps/web/src/task-workbench-sample.tsx",
+        "packages/contracts/src/digital-development-technical.ts",
+        "tests/integration/development-execution-read-native-browser-postgres.test.ts",
+        "tests/unit/instruction-source-review.test.ts"
       ],
       "checks": [
-        "native",
-        "pricing"
+        "scope",
+        "native"
       ],
       "newTests": [
-        "tests/integration/development-execution-read-native-browser-postgres.test.ts"
+        "tests/integration/development-execution-read-native-browser-postgres.test.ts",
+        "tests/unit/instruction-source-review.test.ts"
       ]
     }
   ]

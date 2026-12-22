@@ -18,7 +18,7 @@ export function sourcedInstructionMaterialId(orderId:string,sourceId:string,mate
 const scopeLines=(lines:DigitalOrder['lines'])=>lines.map(line=>({lineId:line.lineId,pieces:line.sizes.reduce((sum,size)=>sum+size.quantity,0)}));
 const uniqueByMaterial=(rows:readonly DevelopmentMaterial[],id:string)=>rows.filter(row=>row.materialId===id);
 const demandSchema=z.object({sourceId:z.uuid(),lines:z.array(z.object({lineId:z.uuid(),pieces:z.number().int().positive()})),tracked:z.array(z.uuid()),
- rows:z.array(z.object({instructionMaterialId:z.uuid(),sourceMaterialId:z.uuid(),supplierId:z.uuid().nullable(),fingerprint:z.string(),unit:z.string(),perPiece:z.string()}))});
+ rows:z.array(z.object({instructionMaterialId:z.uuid(),sourceMaterialId:z.uuid(),supplierId:z.uuid().nullable(),fingerprint:z.string(),lineIds:z.array(z.uuid()).nonempty().optional(),unit:z.string(),perPiece:z.string()}))});
 
 function originalMaterialCopyMatches(document:InstructionDocument,inherited:InstructionDocument,id:string,accessory:boolean,material:DevelopmentMaterial,order:DigitalOrder){
  const rows=accessory?document.accessories:document.fabrics,seed=accessory?inherited.accessories:inherited.fabrics;
@@ -41,11 +41,11 @@ function originalMaterialCopyMatches(document:InstructionDocument,inherited:Inst
 }
 
 /** Called inside the existing instruction publish transaction. Capture only
- * demand with a stable identity and exact whole-order technical evidence.
+ * demand with a stable identity and exact technical evidence.
  * PO-specific materials without an explicit allocation remain unknown. */
-export function captureWarehouseInstructionDemand({order,round,document,inherited,materials,artifact,adoptedTarget,previousTracked=[]}:{
+export function captureWarehouseInstructionDemand({order,round,document,inherited,materials,artifact,adoptedTarget,scopes={},previousTracked=[]}:{
  order:DigitalOrder;round:number;document:InstructionDocument;inherited:InstructionDocument;
- materials:readonly DevelopmentMaterial[];artifact:TechnicalArtifact;adoptedTarget?:{sourceId:string;round:number};previousTracked?:readonly string[];
+ materials:readonly DevelopmentMaterial[];artifact:TechnicalArtifact;scopes?:Record<string,string[]>;adoptedTarget?:{sourceId:string;round:number};previousTracked?:readonly string[];
 }){
  if(!order.sourceId)return null;
  const lines=scopeLines(order.lines);
@@ -61,7 +61,9 @@ export function captureWarehouseInstructionDemand({order,round,document,inherite
  if(!(direct||inheritedArtifact)||artifact.scopeRef!=='整款'||artifact.status!=='published')return {sourceId:order.sourceId,lines,tracked,rows:[]};
  const rows=preparationInvestmentScope(materials).rows.flatMap(row=>{
   const matches=uniqueByMaterial(materials,row[0]);
-  if(matches.length!==1||matches[0]!.garmentColor?.trim())return [];
+  const lineIds=scopes[row[0]];
+  if(matches.length!==1||(!lineIds&&matches[0]!.garmentColor?.trim()))return [];
+  if(lineIds&&(!lineIds.length||new Set(lineIds).size!==lineIds.length||lineIds.some(id=>!lines.some(l=>l.lineId===id))))return [];
   const use=artifact.body.consumptionRows.filter(item=>item.materialId===row[0]);
   if(use.length!==1||!use[0]!.unit||Number(use[0]!.consumption)<=0)return [];
   const instructionMaterialId=sourcedInstructionMaterialId(order.productionOrderId,order.sourceId!,row[0]);
@@ -69,7 +71,7 @@ export function captureWarehouseInstructionDemand({order,round,document,inherite
   if(linked?.patternRevision!==undefined&&(linked.patternRevision!==`${artifact.artifactSetId}:${artifact.version}`||linked.consumption!==use[0]!.consumption))return [];
   if(!originalMaterialCopyMatches(document,inherited,instructionMaterialId,row[1]==='辅料',matches[0]!,order))return [];
   return [{instructionMaterialId,sourceMaterialId:row[0],supplierId:matches[0]!.supplierReference?.supplierId??null,
-   fingerprint:preparationHash(row),unit:use[0]!.unit,perPiece:use[0]!.consumption}];
+   fingerprint:preparationHash(row),...(lineIds?{lineIds}:{}),unit:use[0]!.unit,perPiece:use[0]!.consumption}];
  });
  return {sourceId:order.sourceId,lines,tracked,rows};
 }
@@ -98,7 +100,11 @@ export function demandForWarehouseReceipt(active:ActiveWarehouseInstructionDeman
   (row.fingerprint===basis.adoptedRef||colourScopeFingerprint(row.fingerprint,'')===basis.adoptedRef));
  if(rows.length!==1)return null;
  const row=rows[0]!;
+ const allowed=row.lineIds;
+ const selected=allowed?demand.lines.filter(line=>allowed.includes(line.lineId)):demand.lines;
+ // A partial material must never be issued as a shared purchase, even via a stale request.
+ if(allowed&&(allowed.length!==selected.length||(!basis.lineId&&selected.length!==demand.lines.length)))return null;
  return warehouseAdoptedDemand({capturedInstructionVersion:version,activeInstructionVersion:version,instructionMaterialId:row.instructionMaterialId,
   boundInstructionMaterialId:row.instructionMaterialId,sourceMaterialId:row.sourceMaterialId,artifactMaterialId:row.sourceMaterialId,
-  adoptedLines:demand.lines,lineId:basis.lineId,unit:basis.unit,perPiece:{unit:row.unit,quantity:row.perPiece}});
+  adoptedLines:selected,lineId:basis.lineId,unit:basis.unit,perPiece:{unit:row.unit,quantity:row.perPiece}});
 }

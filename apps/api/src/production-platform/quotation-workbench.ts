@@ -7,8 +7,8 @@ import type {BudgetRow} from '@dx-rework/contracts/digital-budget';
 import {businessNow} from '../acceptance-clock/business-time.js';
 import {ApplicationError} from '../platform/errors.js';
 import {DigitalProductionAccessPolicy,digitalForbidden,digitalNotFound} from './access-policy.js';
-import {instructionPatternUsages,quotationComplete,quotationHasPrice,type AssembledQuotation} from './quotation-assembly.js';
-import {publishedTechnicalArtifact,technicalDocumentFingerprint} from './development-technical-repository.js';
+import {quotationComplete,quotationHasPrice,type AssembledQuotation} from './quotation-assembly.js';
+import {publishedTechnicalArtifact,effectivePatternUsages} from './development-technical-repository.js';
 import {developmentDocumentRow} from './development-round-repository.js';
 import {approvedSecondaryCraftRows,hasUnmappedSecondaryCraft,requiredCraftRows,secondaryCraftReady} from './secondary-craft-quotation.js';
 import {secondaryCraftDecisionAuthorityReady} from './secondary-craft-approval-authority.js';
@@ -74,10 +74,9 @@ async function currentTechnicalUse(db:ReadDatabase,quote:AssembledQuotation){
   if(!source?.document||source.round_number!==round||!artifact||!quote.source_id||!round){
     return {blocks:['待正式纸样技术成果'],unresolvedRows:new Set(material.map(row=>row.rowId))};
   }
-  const retained=artifact.row.document_fingerprint!==technicalDocumentFingerprint(source.document)
-    ?await instructionPatternUsages(db,quote.source_id,round,source.document,artifact):undefined;
+  const retained=await effectivePatternUsages(db,quote.source_id,round,source.document,artifact);
   const unresolvedRows=new Set(material.filter(row=>{
-    if(retained&&retained(row.rowId,row.unit)?.consumption!==row.consumption)return true;
+    if(retained(row.rowId,row.unit)?.consumption!==row.consumption)return true;
     const adopted=quote.consumption_sources[row.rowId];
     return adopted?.kind!=='technical_artifact'||adopted.artifactRef?.id!==artifact.artifact.artifactSetId
       ||adopted.artifactRef.version!==artifact.artifact.version||adopted.artifactRef.materialId!==quote.assembly!.rows[row.rowId]?.sourceRef;

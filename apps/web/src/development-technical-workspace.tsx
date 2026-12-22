@@ -38,6 +38,44 @@ function SizeFields({table,setTable}:{table:Sizes;setTable:(patch:Partial<Sizes>
  <div className="development-table-scroll" tabIndex={0} role="region" aria-label="技术基码尺寸表，可横向查看"><table><thead><tr><th>测量部位</th><th>公差</th><th>量法</th>{table.sizes.map((s,i)=><th key={i}>{s||'未填尺码'}</th>)}<th>操作</th></tr></thead><tbody>{table.measurements.map((row,i)=><tr key={row.pointId}>{(['name','tolerance','method'] as const).map(field=><td key={field}><input aria-label={`第${i+1}部位${field==='name'?'名称':field==='tolerance'?'公差':'量法'}`} value={row[field]} onChange={e=>setTable({measurements:table.measurements.map((r,n)=>n===i?{...r,[field]:e.target.value}:r)})}/></td>)}{row.values.map((value,j)=><td key={j}><input aria-label={`${row.name||`第${i+1}部位`} ${table.sizes[j]}`} value={value} maxLength={32} onChange={e=>setTable({measurements:table.measurements.map((r,n)=>n===i?{...r,values:r.values.map((v,k)=>k===j?e.target.value:v)}:r)})}/></td>)}<td><Button onClick={()=>setTable({measurements:table.measurements.filter((_,n)=>n!==i)})}>删除部位</Button></td></tr>)}</tbody></table></div><Button onClick={()=>setTable({measurements:[...table.measurements,{pointId:createClientRequestId(),name:'',tolerance:'',method:'',values:table.sizes.map(()=>'')}]})}>添加测量部位</Button><label>跳码规则 / 客户尺寸依据<textarea aria-label="跳码规则 / 客户尺寸依据" value={table.gradingNote} maxLength={4000} onChange={e=>setTable({gradingNote:e.target.value})}/></label></>;
 }
 
+export function PatternUsageEditor({controller,taskId}:{controller:Controller;taskId:string}){
+ const {state,busy,uncertainWrite,run}=controller;
+ const technical=state?.technical,usage=technical?.patternUsage,live=technical?.currentSizes;
+ const [draft,setDraft]=useState<{key:string;values:string[]}|null>(null);
+ const [saved,setSaved]=useState(false);
+ const writing=useRef(false);
+ useDigitalDetailNavigationGuard(Boolean(draft),busy,writing,'单件用量尚未保存，确认离开？');
+ if(!state||!technical||!live||!usage||usage.taskId!==taskId)return null;
+ const version={taskId,roundNumber:technical.roundNumber,documentVersion:state.sheet.version,
+  artifactSetId:live.artifactSetId,artifactVersion:live.artifactVersion,expectedRevision:live.revision};
+ const key=JSON.stringify(version),stale=Boolean(draft&&draft.key!==key);
+ const values=draft?.values??usage.rows.map(row=>row.consumption);
+ const save=async()=>{
+  if(!draft||stale||writing.current)return;
+  writing.current=true;
+  try{
+   const updated=await run('technical/usages',{...version,consumptionRows:usage.rows.map(({materialId,unit},i)=>({materialId,unit,consumption:values[i]}))});
+   if(updated){setDraft(null);setSaved(true);}
+  }finally{writing.current=false;}
+ };
+ return <section aria-label="本轮单件用量" className="development-technical-editor current-size-editor">
+  <fieldset disabled={busy||uncertainWrite}><legend>结构单件用量</legend>
+   <div className="development-table-scroll"><table>
+    <thead><tr><th>本单物料</th><th>适用范围</th><th>每件用量</th><th>单位</th></tr></thead>
+    <tbody>{usage.rows.map((row,i)=><tr key={row.materialId}><td>{row.name}</td><td>{row.scope}</td>
+     <td><input aria-label={row.name+' 每件用量'} inputMode="decimal" placeholder="待填写" disabled={stale}
+      value={values[i]??''} onChange={event=>{const next=values.slice();next[i]=event.target.value;setDraft({key,values:next});setSaved(false);}}/></td>
+     <td>{row.unit}</td></tr>)}</tbody>
+   </table></div>
+   <div className="development-technical-actions">
+    <Button variant="primary" disabled={!draft||stale} onClick={()=>void save()}>保存用量</Button>
+    {draft&&<Button onClick={()=>{setDraft(null);void controller.recheck();}}>放弃修改并读取最新用量</Button>}
+    {saved&&<span role="status">单件用量已保存并生效</span>}
+    {stale&&<span role="alert">本轮资料已更新，请重新读取后核对</span>}
+   </div>
+  </fieldset>
+ </section>;
+}
 export function CurrentSizeEditor({controller,inherited=false}:{controller:Controller;inherited?:boolean}){
  const {state,busy,uncertainWrite,run}=controller;
  const live=state?.technical?.currentSizes;

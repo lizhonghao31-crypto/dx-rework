@@ -70,6 +70,11 @@ export async function matchesPatternSource(db:TechnicalDB,sourceId:string,round:
  return !!original?.document&&expected===technicalDocumentFingerprint({...document,craft:original.document.craft,washing:original.document.washing});
 }
 
+/** Only the published technical basis can make a pattern quantity effective. */
+export async function effectivePatternUsages(db:TechnicalDB,sourceId:string,round:number,document:DevelopmentDocument,pattern:PublishedPattern){
+ return publishedMaterialUsages(pattern&&await matchesPatternSource(db,sourceId,round,document,pattern)?pattern:null);
+}
+
 /** Measurement actions use the technical table, while the original design document remains immutable. */
 export async function technicalMeasurementDocument(db:TechnicalDB,sourceId:string,round:number,document:DevelopmentDocument){
  if(!await technicalEnrollment(db,sourceId))return {document,artifactRef:null,pattern:null};
