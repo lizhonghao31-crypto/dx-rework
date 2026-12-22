@@ -163,12 +163,11 @@ export class FactoryFlowService{
   const currentProduction=link&&s.gate.approval?(await db.query('SELECT production_order_id,factory_decision_id FROM sourcing_production_factory_orders WHERE production_order_id=$1 AND sourcing_decision_id=sourcing_factory_execution_basis(sourcing_case_id,$2) AND quantity>0',[link.child_id,s.gate.approval.sourcing_decision_id])).rows[0]:null;
   const taskIds=s.tasks.map(t=>t.task_id),tasks=readOnlyClient?[...(await this.tasks().readPage(actor,taskIds,readOnlyClient)).values()]
    :await this.tasks().readAuthorized(actor,taskIds,db);
-  // Only the assigned person's display name crosses into logistics. Quotation
+  // Only the actual approved price author's display name crosses into logistics. Quotation
   // prices and other rows remain behind the original quotation access policy.
   const craftOwnerRows=s.craftSteps.some(step=>step.craftKind==='special')?(await db.query(`SELECT ref.value->'craftRef'->>'libraryId' AS library_id,ref.value->'craftRef'->>'libraryVersion' AS library_version,u.display_name
    FROM digital_quotation_documents q CROSS JOIN LATERAL jsonb_each(q.assembly->'rows') ref
-   JOIN LATERAL jsonb_array_elements(q.assignments) a ON a->>'rowId'=ref.key
-   LEFT JOIN app_users u ON u.id=(a->>'priceAssigneeId')::uuid
+   LEFT JOIN app_users u ON u.id=(q.price_sources->ref.key->>'actorId')::uuid
    WHERE q.production_order_id=$1 AND ref.value->>'stage'='bulk'`,[id])).rows:[];
   const craftOwners=s.craftSteps.filter(step=>step.specialCraft).map(step=>({stepRef:step.stepId,name:craftOwnerRows.find(row=>row.library_id===step.specialCraft!.id&&Number(row.library_version)===step.specialCraft!.version)?.display_name??null}));
   const craftPermissions=[];

@@ -61,46 +61,38 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
   const initial=await quotes.readSnapshot(designer,resource),row=initial.rows.find(line=>line.assignment.priceRole==='ie_reviewer')!;
   const stored=async()=>(await h.db.query('SELECT quote_id,version,document,assignments,price_sources,assembly FROM digital_quotation_documents WHERE quote_id=$1',[initial.quoteId])).rows[0];
   const pagePath='/ui/digital-quotation?kind=source&id='+source.sourceId,api=h.base+'/api/digital-production/sources/'+source.sourceId+'/quotation';
-  const choose=async(page:Page)=>page.getByLabel('IE加工单价价格负责人').selectOption('ie_reviewer:'+ie.actorId);
   const correction=async()=>forms.correctDesignerDocument(designer,source.sourceId,{roundNumber:1,expectedDocumentVersion:published.version,
    styleName:'TEST 修订品名',referenceNote:'TEST 修订说明',reason:'TEST 仅订正品名和参考说明'},randomUUID());
-  return {designer,ie,forms,quotes,number,source,published,resource,initial,row,stored,pagePath,api,choose,correction};
+  return {designer,ie,forms,quotes,number,source,published,resource,initial,row,stored,pagePath,api,correction};
  }
- it('assigns the original IE row after a historical cosmetic correction without a phantom quotation version',async()=>{
+ it('prices the original IE row after a historical cosmetic correction without a phantom quotation version',async()=>{
   const x=await createBasisSample(),before=await x.stored(),corrected=await x.correction(),after=await x.stored();
   // Keep the genuine old, missed pointer as a fixture without changing any quotation input or version.
   await h.db.query("UPDATE digital_quotation_documents SET assembly=jsonb_set(assembly,'{sourceVersion}',to_jsonb($2::int)) WHERE quote_id=$1",
    [x.initial.quoteId,x.published.version]);
-  const designer=await h.open(x.designer.actorId,1165,{},x.pagePath);
   const ie=await h.open(x.ie.actorId,1165,{},'/ui/ie-processing?search='+encodeURIComponent(x.number));
   try{
-   // The IE page was opened before another actor made the assignment. Read
-   // that original empty snapshot, then refresh only after the write receipt.
-   await ie.page.getByText('暂无该条件下的外发加工报价。',{exact:true}).waitFor();
-   await x.choose(designer.page);
-   const [assign]=await Promise.all([designer.page.waitForResponse(res=>res.url()===x.api&&res.request().method()==='PUT'),
-    designer.page.getByRole('button',{name:'保存报价',exact:true}).click()]);
-   expect(assign.status(),await assign.text()).toBe(200);
    expect(after).toMatchObject({...before,assembly:{...before.assembly,sourceVersion:corrected.version}});
-   const receipt=await assign.json();
-   expect(receipt).toMatchObject({quoteId:x.initial.quoteId,version:before.version+1,commandReceipt:{appliedVersion:before.version+1}});
-   const replay=await designer.page.request.put(x.api,{data:assign.request().postDataJSON(),headers:{'idempotency-key':assign.request().headers()['idempotency-key']!}});
-   expect(await replay.json()).toMatchObject({version:before.version+1,commandReceipt:receipt.commandReceipt});
    const queue=h.base+'/api/digital-production/quotations/ie-processing?'+new URLSearchParams({state:'awaiting_price',search:x.number});
    expect(await (await ie.page.request.get(queue)).json()).toMatchObject({total:1,items:[{quoteId:x.initial.quoteId,rowId:x.row.rowId}]});
    await ie.page.reload();
    const link=ie.page.getByRole('link',{name:x.number,exact:true});await link.waitFor();await link.click();
    await ie.page.getByRole('textbox',{name:'加工单价',exact:true}).fill('15.8');
-   await ie.page.getByRole('button',{name:'保存加工单价',exact:true}).click();
-   await ie.page.getByText(`本行报价已保存 · v${before.version+2}`,{exact:true}).waitFor();
+   const [saved]=await Promise.all([ie.page.waitForResponse(r=>r.url().endsWith('/rows/'+x.row.rowId)&&r.request().method()==='POST'),
+    ie.page.getByRole('button',{name:'保存加工单价',exact:true}).click()]);
+   expect(saved.status(),await saved.text()).toBe(200);
+   const receipt=await saved.json();
+   const replay=await ie.page.request.post(saved.url(),{data:saved.request().postDataJSON(),headers:{'idempotency-key':saved.request().headers()['idempotency-key']!}});
+   expect(await replay.json()).toMatchObject({version:before.version+1,commandReceipt:receipt.commandReceipt});
+   await ie.page.getByText(`本行报价已保存 · v${before.version+1}`,{exact:true}).waitFor();
    expect(await (await ie.page.request.get(queue)).json()).toMatchObject({total:0,items:[]});
    const priced=await x.stored();
-   expect(priced).toMatchObject({quote_id:x.initial.quoteId,version:before.version+2,
+   expect(priced).toMatchObject({quote_id:x.initial.quoteId,version:before.version+1,
     assembly:{sourceVersion:corrected.version},document:{rows:[expect.objectContaining({rowId:x.row.rowId,unitPrice:'15.8'})]}});
    const relabel=await x.forms.correctDesignerDocument(x.designer,x.source.sourceId,{roundNumber:1,expectedDocumentVersion:corrected.version,
     styleName:'TEST 核价后订正品名',reason:'TEST 保留 IE 已报的单价'},randomUUID());
    expect(await x.stored()).toEqual({...priced,assembly:{...priced.assembly,sourceVersion:relabel.version}});
-  }finally{await Promise.all([designer.close(),ie.close()]);}
+  }finally{await ie.close();}
  });
  async function adoptSource(x:Awaited<ReturnType<typeof createBasisSample>>,document:ReturnType<typeof DevelopmentDocumentSchema.parse>,materialId:string,previousVersion:number){
   const fixture=await h.db.connect(),event=randomUUID(),version=previousVersion+1;
@@ -118,7 +110,7 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
   }catch(error){await fixture.query('ROLLBACK');throw error;}finally{fixture.release();}
   return version;
  }
- it('S02 enumerates only adopted steps, and never lets a released IE assignee price the new version',async()=>{
+ it('S02 enumerates only adopted steps, and never lets a stale IE price replace the new version',async()=>{
   const x=await createBasisSample(),source=await x.forms.read(x.designer,x.source.sourceId);
   const standard={minutes:60,calendar:'continuous' as const,reminder:{enabled:false,percent:70}};
   const special=await new SpecialCraftLibraryService(h.db).save(h.f.root,{id:null,expectedVersion:0,
@@ -132,18 +124,16 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
   expect(roles.map(row=>row.name).sort()).toEqual(['印花','绣花',special.definition.name].sort());
   expect(roles.every(row=>row.unitPrice==='')).toBe(true);
   expect(draft.workbenchReadiness?.canConfirm).toBe(false);
-  for(const row of roles)expect(draft.workbenchReadiness?.reasons).toContain(row.name+'待指定工艺师傅报价');
-  const assigned=await x.quotes.save(x.designer,x.resource,{document:draft.document!,expectedVersion:draft.version,
-   assignments:draft.assignments.map(item=>item.rowId===x.row.rowId?{...item,priceAssigneeId:x.ie.actorId}:item)},randomUUID());
+  for(const row of roles)expect(draft.workbenchReadiness?.reasons).toContain(row.name+'待工艺师傅报价');
   expect((await x.quotes.read(x.ie,x.resource)).rows.map(row=>row.rowId)).toEqual([x.row.rowId]);
-  const marked=await x.quotes.fillRow(x.ie,x.resource,x.row.rowId,{expectedVersion:assigned.version,unitPrice:'10'},randomUUID());
-  const before=await x.quotes.read(x.designer,x.resource);
-  const released=await x.quotes.save(x.designer,x.resource,{document:before.document!,expectedVersion:marked.version,assignments:draft.assignments},randomUUID());
-  await expect(x.quotes.fillRow(x.ie,x.resource,x.row.rowId,{expectedVersion:released.version,unitPrice:'20'},randomUUID())).rejects.toMatchObject({statusCode:404});
+  const marked=await x.quotes.fillRow(x.ie,x.resource,x.row.rowId,{expectedVersion:draft.version,unitPrice:'10'},randomUUID());
+  await expect(x.quotes.save(x.designer,x.resource,{document:marked.document??draft.document!,expectedVersion:marked.version,
+   assignments:draft.assignments.map(item=>item.rowId===x.row.rowId?{...item,priceAssigneeId:x.ie.actorId}:item)},randomUUID())).rejects.toMatchObject({statusCode:409});
+  await expect(x.quotes.fillRow(x.ie,x.resource,x.row.rowId,{expectedVersion:draft.version,unitPrice:'20'},randomUUID())).rejects.toMatchObject({statusCode:409});
   await adoptSource(x,source.document!,randomUUID(),adopted);
   const stopped=await x.quotes.refreshBasis(x.designer,x.resource,x.initial.quoteId,randomUUID());
   expect(stopped.rows.some(row=>row.assignment.priceRole==='pattern_room_worker')).toBe(false);
-  expect(stopped.rows.find(row=>row.rowId===x.row.rowId)?.unitPrice).toBe('');
+  expect(stopped.rows.find(row=>row.rowId===x.row.rowId)?.unitPrice).toBe('10');
  });
  it('S02 retains an authorized old-basis price correction submitted with its unchanged unit',async()=>{
   const x=await createBasisSample(),source=await x.forms.read(x.designer,x.source.sourceId);
@@ -214,42 +204,29 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
    label:'主布',name:'TEST 新报价依据',supplier:'TEST',width:'150',weight:'200',composition:'棉',consumption:'',color:'黑',
    specification:'TEST40支',quantity:'1',requiredThisRound:true,available:true,expectedDate:null,pricingUnit:'米',unitPrice:'19'}]});
   await adoptSource(x,document,materialId,corrected.version);
-  const designer=await h.open(x.designer.actorId,1165,{},x.pagePath),second=await h.open(x.designer.actorId,1366,{},x.pagePath);
+  const designer=await h.open(x.designer.actorId,1165,{},'/'),second=await h.open(x.designer.actorId,1366,{},'/');
   const outsider=await h.open(x.ie.actorId,1165,{},'/');
   try{
    const original=await x.stored();
    expect(original.version).toBe(before.version);
    expect(await (await designer.page.request.get(x.api)).json()).toMatchObject({quoteId:x.initial.quoteId,version:before.version});
-   expect(await x.stored()).toEqual(original);
-   await x.choose(designer.page);
-   const save=designer.page.getByRole('button',{name:'保存报价',exact:true});
-   const [stale]=await Promise.all([designer.page.waitForResponse(res=>res.url()===x.api&&res.request().method()==='PUT'),save.click()]);
+   const send=(version:number,key=randomUUID())=>outsider.page.request.post(x.api+'/rows/'+x.row.rowId,{data:{expectedVersion:version,unitPrice:'12'},headers:{'idempotency-key':key}});
+   const staleKey=randomUUID(),stale=await send(before.version,staleKey);
    expect(stale.status()).toBe(409);
    expect(await stale.json()).toMatchObject({error:{code:'QUOTATION_BASIS_SYNC_REQUIRED'}});
-   const staleKey=stale.request().headers()['idempotency-key'];
-   expect((await h.db.query('SELECT 1 FROM digital_production_commands WHERE actor_id=$1 AND key=$2',[x.designer.actorId,staleKey])).rowCount).toBe(0);
+   expect((await h.db.query('SELECT 1 FROM digital_production_commands WHERE actor_id=$1 AND key=$2',[x.ie.actorId,staleKey])).rowCount).toBe(0);
    expect(await x.stored()).toEqual(original);
    const refresh=x.api+'/refresh-basis',body={quoteId:x.initial.quoteId};
    expect([403,404]).toContain((await outsider.page.request.post(refresh,{data:body,headers:{'idempotency-key':randomUUID()}})).status());
-   const priorDifferentVersion=await second.page.request.put(x.api,{data:{...stale.request().postDataJSON(),expectedVersion:before.version+1},headers:{'idempotency-key':randomUUID()}});
-   expect(await priorDifferentVersion.json()).toMatchObject({error:{code:'QUOTATION_BASIS_SYNC_REQUIRED'}});
-   const sync=designer.page.getByRole('button',{name:'同步并重新读取报价',exact:true});
-   const [result,other]=await Promise.all([designer.page.waitForResponse(res=>res.url()===refresh&&res.request().method()==='POST'),
-    second.page.request.post(refresh,{data:body,headers:{'idempotency-key':randomUUID()}}),sync.click()]);
-   expect(result.status(),await result.text()).toBe(200);expect(other.status(),await other.text()).toBe(200);
-   const replay=await designer.page.request.post(refresh,{data:body,headers:{'idempotency-key':result.request().headers()['idempotency-key']!}});
-   for(const response of [result,other,replay])expect(await response.json()).toMatchObject({quoteId:x.initial.quoteId,version:before.version+1,commandReceipt:{appliedVersion:before.version+1}});
-   const newBasis=designer.page.locator(`#quote-${materialId}-name`);
-   await newBasis.waitFor();expect(await newBasis.innerText()).toBe('TEST 新报价依据');
-   expect(await designer.page.getByLabel('IE加工单价价格负责人').inputValue()).toBe('');
-   await designer.page.getByText('核对上次未保存的输入',{exact:true}).click();
-   await designer.page.getByText(/IE加工单价价格负责人：/).waitFor();
-   expect((await x.stored()).assignments.find((row:{rowId:string})=>row.rowId===x.row.rowId).priceAssigneeId).toBeNull();
-   const staleAgain=await second.page.request.put(x.api,{data:stale.request().postDataJSON(),headers:{'idempotency-key':randomUUID()}});
-   expect(await staleAgain.json()).toMatchObject({error:{code:'QUOTATION_CONFLICT'}});
-   await x.choose(designer.page);await save.click();
-   await expect.poll(async()=>(await x.stored()).version).toBe(before.version+2);
-   expect((await x.stored()).assignments.find((row:{rowId:string})=>row.rowId===x.row.rowId).priceAssigneeId).toBe(x.ie.actorId);
+   expect(await (await send(before.version+1)).json()).toMatchObject({error:{code:'QUOTATION_BASIS_SYNC_REQUIRED'}});
+   const key=randomUUID(),sync=(page:Page,k:string)=>page.request.post(refresh,{data:body,headers:{'idempotency-key':k}});
+   const [result,other]=await Promise.all([sync(designer.page,key),sync(second.page,randomUUID())]);
+   const replay=await sync(designer.page,key);
+   for(const response of [result,other,replay])expect(await response.json()).toMatchObject({quoteId:x.initial.quoteId,version:before.version+1});
+   expect((await x.stored()).document.rows.some((r:{rowId:string})=>r.rowId===materialId)).toBe(true);
+   expect(await (await send(before.version)).json()).toMatchObject({error:{code:'QUOTATION_CONFLICT'}});
+   expect((await send(before.version+1)).status()).toBe(200);
+   expect((await x.stored()).version).toBe(before.version+2);
   }finally{await Promise.all([designer.close(),second.close(),outsider.close()]);}
  });
  it.each(['none','direct','multiplier'])('S02 updates both estimates without changing the original customer confirmation (%s)',async mode=>{
@@ -266,8 +243,7 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
   const draft=await forms.save(designer,source.sourceId,{expectedVersion:0,document},randomUUID());
   await forms.publish(designer,source.sourceId,draft.version,randomUUID());
   const initial=await quotes.read(designer,resource),ieRow=initial.rows.find(row=>row.assignment.priceRole==='ie_reviewer')!;
-  const assigned=await quotes.save(designer,resource,{expectedVersion:initial.version,document:initial.document!,
-   assignments:initial.assignments.map(row=>row.rowId===ieRow.rowId?{...row,priceAssigneeId:ie.actorId}:row)},randomUUID());
+  const assigned=initial;
   const priced=await quotes.fillRow(ie,resource,ieRow.rowId,{expectedVersion:assigned.version,unitPrice:'40'},randomUUID());
   const sale={expectedVersion:priced.version,customerCode:'PD',customerConfirmedTotal:'56.50',
    amountScope:'per_piece',quantity:null,quantityUnit:'件',currency:'人民币',taxBasis:'includes_tax',
@@ -339,8 +315,7 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
   const draft=await forms.save(designer,source.sourceId,{expectedVersion:0,document},randomUUID());
   await forms.publish(designer,source.sourceId,draft.version,randomUUID());
   const initial=await quotes.read(designer,resource),ieRow=initial.rows.find(row=>row.assignment.priceRole==='ie_reviewer')!;
-  const assigned=await quotes.save(designer,resource,{expectedVersion:initial.version,document:initial.document!,
-   assignments:initial.assignments.map(row=>row.rowId===ieRow.rowId?{...row,priceAssigneeId:ie.actorId}:row)},randomUUID());
+  const assigned=initial;
   const priced=await quotes.fillRow(ie,resource,ieRow.rowId,{expectedVersion:assigned.version,unitPrice:'40'},randomUUID());
   const sale={expectedVersion:priced.version,customerCode:'PD',customerConfirmedTotal:'56.50',
    amountScope:'per_piece',quantity:null,quantityUnit:'件',currency:'人民币',taxBasis:'includes_tax',
@@ -408,8 +383,7 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
   const draft=await forms.save(designer,source.sourceId,{expectedVersion:0,document},randomUUID());
   await forms.publish(designer,source.sourceId,draft.version,randomUUID());
   const initial=await quotes.read(designer,resource),ieRow=initial.rows.find(row=>row.assignment.priceRole==='ie_reviewer')!;
-  const assigned=await quotes.save(designer,resource,{expectedVersion:initial.version,document:initial.document!,
-   assignments:initial.assignments.map(row=>row.rowId===ieRow.rowId?{...row,priceAssigneeId:ie.actorId}:row)},randomUUID());
+  const assigned=initial;
   const priced=await quotes.fillRow(ie,resource,ieRow.rowId,{expectedVersion:assigned.version,unitPrice:'10'},randomUUID());
   const sale={expectedVersion:priced.version,customerCode:'PD',customerConfirmedTotal:'56.50',
    amountScope:'per_piece',quantity:null,quantityUnit:'件',currency:'人民币',taxBasis:'includes_tax',
@@ -537,8 +511,7 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
   const draft=await forms.save(designer,source.sourceId,{expectedVersion:0,document},randomUUID());
   await forms.publish(designer,source.sourceId,draft.version,randomUUID());
   const initial=await quotes.read(designer,resource),ieRow=initial.rows.find(row=>row.assignment.priceRole==='ie_reviewer')!;
-  const assigned=await quotes.save(designer,resource,{expectedVersion:initial.version,document:initial.document!,
-   assignments:initial.assignments.map(row=>row.rowId===ieRow.rowId?{...row,priceAssigneeId:ie.actorId}:row)},randomUUID());
+  const assigned=initial;
   const priced=await quotes.fillRow(ie,resource,ieRow.rowId,{expectedVersion:assigned.version,unitPrice:'10'},randomUUID());
   const sale={expectedVersion:priced.version,customerCode:'PD',customerConfirmedTotal:'56.50',
    amountScope:'per_piece',quantity:null,quantityUnit:'件',currency:'人民币',taxBasis:'includes_tax',
@@ -621,8 +594,7 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
   const draft=await forms.save(designer,source.sourceId,{expectedVersion:0,document},randomUUID());
   await forms.publish(designer,source.sourceId,draft.version,randomUUID());
   const initial=await quotes.read(designer,resource),ieRow=initial.rows.find(row=>row.assignment.priceRole==='ie_reviewer')!;
-  const assigned=await quotes.save(designer,resource,{expectedVersion:initial.version,document:initial.document!,
-   assignments:initial.assignments.map(row=>row.rowId===ieRow.rowId?{...row,priceAssigneeId:ie.actorId}:row)},randomUUID());
+  const assigned=initial;
   const priced=await quotes.fillRow(ie,resource,ieRow.rowId,{expectedVersion:assigned.version,unitPrice:'10'},randomUUID());
   const sale={expectedVersion:priced.version,customerCode:'PD',customerConfirmedTotal:'56.50',
    amountScope:'per_piece',quantity:null,quantityUnit:'件',currency:'人民币',taxBasis:'includes_tax',
@@ -717,8 +689,7 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
   const draft=await forms.save(designer,source.sourceId,{expectedVersion:0,document},randomUUID());
   await forms.publish(designer,source.sourceId,draft.version,randomUUID());
   const initial=await quotes.read(designer,resource),ieRow=initial.rows.find(row=>row.assignment.priceRole==='ie_reviewer')!;
-  const assigned=await quotes.save(designer,resource,{expectedVersion:initial.version,document:initial.document!,
-   assignments:initial.assignments.map(row=>row.rowId===ieRow.rowId?{...row,priceAssigneeId:ie.actorId}:row)},randomUUID());
+  const assigned=initial;
   const priced=await quotes.fillRow(ie,resource,ieRow.rowId,{expectedVersion:assigned.version,unitPrice:'15.80'},randomUUID());
   const sale={expectedVersion:priced.version,customerCode:'PD',customerConfirmedTotal:'56.50',
    amountScope:'per_piece',quantity:null,quantityUnit:'件',currency:'人民币',taxBasis:'includes_tax',
@@ -765,7 +736,7 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
   expect(adopted.document).toMatchObject({freight:'34.20',outsourcingUnitPrice:'15.8'});
   expect((await db.query('SELECT quote_version FROM digital_budget_quote_conversions WHERE production_order_id=$1 ORDER BY quote_version',[id])).rows).toEqual([{quote_version:confirmed.version},{quote_version:corrected.version}]);
  });
- it('09-E shows recorded material price origins in both designer views and keeps IE assigned',async()=>{
+ it('09-E shows recorded material price origins in both designer views and identifies the IE role',async()=>{
   const {db,f}=h,designer=f.people['sample-designer']!,ie=f.people.ie!;
   const forms=new DigitalDevelopmentService(db,true),quotes=new DigitalQuotationService(db,true);
   const {sourceId}=await new DigitalProductionIdentityService(db,true).createSource(designer,
@@ -781,8 +752,7 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
   const draft=await forms.save(designer,sourceId,{expectedVersion:0,document:DevelopmentDocumentSchema.parse(doc)},randomUUID());
   await forms.publish(designer,sourceId,draft.version,randomUUID());
   const initial=await quotes.read(designer,resource);
-  const assigned=await quotes.save(designer,resource,{expectedVersion:initial.version,document:initial.document!,
-   assignments:initial.assignments.map(row=>row.priceRole==='ie_reviewer'?{...row,priceAssigneeId:ie.actorId}:row)},randomUUID());
+  const assigned=initial;
   const path='/ui/digital-quotation?kind=source&id='+sourceId;
   const tab=await h.open(designer.actorId,1165,{},path);
   try{
@@ -804,7 +774,7 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
    await page.goto(h.base+path);
    expect(await cell('TEST纽扣').innerText()).toBe(label);
    expect(await cell('TEST主布').innerText()).toContain('开发资料');
-   expect(await page.getByLabel('IE加工单价价格负责人').inputValue()).toBe('ie_reviewer:'+ie.actorId);
+   expect(await page.getByLabel('IE加工单价价格负责人').count()).toBe(0);
    expect(await page.locator('#quote-rows').innerText()).not.toContain('物料价格由设计填写');
    expect(await page.getByText(/物料单价自动带入/).count()).toBe(1);
    expect((await forms.read(designer,sourceId)).document!.materials.find(m=>m.materialId===button)?.unitPrice).toBe('0.20');
@@ -829,8 +799,7 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
   const form=await forms.read(designer,source.sourceId);
   await publishedTechnicalFixture(db,f.root,source.sourceId,form.document!,form.version,f.people['pattern-room-worker']!.actorId);
   const initial=await quotes.read(designer,resource),ieRow=initial.rows.find(row=>row.assignment.priceRole==='ie_reviewer')!;
-  const assigned=await quotes.save(designer,resource,{expectedVersion:initial.version,document:initial.document!,
-   assignments:initial.assignments.map(row=>row.rowId===ieRow.rowId?{...row,priceAssigneeId:ie.actorId}:row)},randomUUID());
+  const assigned=initial;
   const priced=await quotes.fillRow(ie,resource,ieRow.rowId,{expectedVersion:assigned.version,unitPrice:'15.80'},randomUUID());
   // Only the legacy return is synthesized. Current workbench no longer accepts this command.
   const review=randomUUID();
@@ -908,6 +877,185 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
   }finally{await manager.close();}
   expect(await audit()).toEqual(before);
  });
+ it('R05B returns IE to the role, accepts a different signed reviewer and sources one contract with the actual price',async()=>{
+  const {f,db}=h,designer=f.people['sample-designer']!,ie=f.people.ie!,merch=f.people.merchandiser!;
+  const identity=new DigitalProductionIdentityService(db,true),forms=new DigitalDevelopmentService(db,true),
+   quotes=new DigitalQuotationService(db,true),budgets=new DigitalBudgetService(db,true);
+  const sourcing=new SourcingService(db,undefined,undefined,new TodoProjectionService(new TodoService(db)),f.contracts);
+  const style='TEST-025-'+randomUUID(),alternate=style+'-ALT',source=await identity.createSource(designer,
+   {developmentType:'头版',designStyleNo:style,temporaryStyleNo:null,customerCode:'PD'},randomUUID());
+  const resource={kind:'source' as const,id:source.sourceId},today=beijingCalendarDate(new Date()),delivery=minimumInitialCustomerDate();
+  const document=DevelopmentDocumentSchema.parse({...initialDevelopmentDocument(),quotationMode:'automatic_v1',template:'上衣',
+   returnDate:null,quantity:1,sizes:['M'],sampleSize:'M',sizeQuantities:[1],measurements:[{name:'胸围',values:['50']}],
+   workbenchSheet:{version:1,styleName:'TEST 同源外发核价品名',brand:'TEST',referenceNote:'',gender:'男装',boardType:'头版',processingSelected:true,sewingRows:[]},
+   materials:[],files:[{attachmentId:await f.image(designer),kind:'款图'}]});
+  const draft=await forms.save(designer,source.sourceId,{expectedVersion:0,document},randomUUID());
+  await forms.publish(designer,source.sourceId,draft.version,randomUUID());
+  const initial=await quotes.read(designer,resource),ieRow=initial.rows.find(row=>row.assignment.priceRole==='ie_reviewer')!;
+  expect(ieRow.assignment.priceAssigneeId).toBeNull();
+  const first=await quotes.fillRow(ie,resource,ieRow.rowId,{expectedVersion:initial.version,unitPrice:'15'},randomUUID());
+  // Reconstruct the pre-role-only commercial stamp, including its original
+  // IE id. Reassembly must not clear the price or require a different quote.
+  const {technicalDocumentFingerprint}=await import('../../apps/api/src/production-platform/development-technical-repository.js');
+  const {planQuotationBasis}=await import('../../apps/api/src/production-platform/quotation-assembly.js');
+  const stamp=createHash('sha256').update(JSON.stringify(['ie:processing',
+    technicalDocumentFingerprint({...document,craft:'无',washing:'免洗'}),ie.actorId])).digest('hex');
+  const client=await db.connect();
+  try{
+   const before=(await client.query('SELECT assignments,price_sources FROM digital_quotation_documents WHERE source_id=$1',[source.sourceId])).rows[0];
+   const assignments=before.assignments.map((a:{rowId:string})=>a.rowId===ieRow.rowId?{...a,priceAssigneeId:ie.actorId}:a);
+   await client.query(`UPDATE digital_quotation_documents SET assignments=$2,
+     assembly=jsonb_set(assembly,ARRAY['rows',$3,'basis'],to_jsonb($4::text)) WHERE source_id=$1`,
+    [source.sourceId,JSON.stringify(assignments),ieRow.rowId,stamp]);
+   const projected=await planQuotationBasis(client,source.sourceId);
+   expect(projected?.quote.document.rows.find(row=>row.rowId===ieRow.rowId)?.unitPrice).toBe('15');
+   expect(projected?.quote.price_sources).toEqual(before.price_sources);
+   expect(projected?.quote.assembly?.rows[ieRow.rowId]?.basis).toBe(stamp);
+   await client.query("UPDATE digital_quotation_documents SET assembly=jsonb_set(assembly,'{fingerprint}',to_jsonb($2::text)) WHERE source_id=$1",
+    [source.sourceId,projected!.quote.assembly!.fingerprint]);
+   expect(await planQuotationBasis(client,source.sourceId)).toMatchObject({kind:'unchanged',quote:{version:first.version}});
+  }finally{client.release();}
+  await quotes.reviewWorkbenchLine(designer,resource,{action:'return',rowId:ieRow.rowId,field:'unitPrice',expectedRound:1,
+   expectedFieldVersion:first.version,reason:'TEST 复核 IE 加工价'},randomUUID());
+  // Migration 0036 permits one active IE. Exercise a genuine handover without
+  // weakening that constraint or using the first actor's credentials.
+  const original=(await db.query("SELECT assignment_id FROM user_role_assignments WHERE user_id=$1 AND role_code='ie_reviewer' AND revoked_at IS NULL",[ie.actorId])).rows[0];
+  await f.access.revokeRole(h.admin,original.assignment_id,'TEST IE 甲离岗');
+  const alternateIe=await h.dedicated('ie_reviewer','TEST R05B IE 乙');
+  try{
+  await expect(quotes.fillRow(ie,resource,ieRow.rowId,{expectedVersion:first.version,unitPrice:'25'},randomUUID())).rejects.toMatchObject({statusCode:404});
+  const tabIe=await h.open(alternateIe.id,1165,{},'/ui/ie-processing?page=1&state=all&kind=source&id='+source.sourceId+'&quoteId='+initial.quoteId+'&rowId='+ieRow.rowId);
+  try{
+   const page=tabIe.page;page.setDefaultTimeout(12000);
+   const pricing=page.getByRole('region',{name:'外发加工报价'});
+   await pricing.getByText('请先保存本行的新单价，再重报。',{exact:true}).waitFor();
+   await pricing.getByRole('textbox',{name:'加工单价',exact:true}).fill('15.10');
+   const [response]=await Promise.all([page.waitForResponse(r=>new URL(r.url()).pathname.endsWith('/rows/'+ieRow.rowId)),
+    pricing.getByRole('button',{name:'保存加工单价',exact:true}).click()]);
+   expect(response.status(),await response.text()).toBe(200);
+   await pricing.getByRole('button',{name:'重报本行核价',exact:true}).click();
+   await pricing.getByText('本行核价已重报，等待复核。',{exact:true}).waitFor();
+  }finally{await tabIe.close();}
+  const priced=await quotes.read(designer,resource);
+  const review=(await db.query('SELECT * FROM digital_quotation_line_reviews WHERE quote_id=$1',[initial.quoteId])).rows[0];
+  expect(review).toMatchObject({recipient_id:ie.actorId,resubmit_actor:alternateIe.id,resubmit_field_version:priced.version});
+  await expect(quotes.fillRow({...ie,actorId:alternateIe.id},resource,ieRow.rowId,{expectedVersion:first.version,unitPrice:'25'},randomUUID())).rejects.toMatchObject({statusCode:409});
+  await quotes.reviewWorkbenchLine(designer,resource,{action:'resolve',reviewId:review.review_id,expectedFieldVersion:priced.version},randomUUID());
+  const confirmed=await quotes.confirm(designer,resource,{expectedVersion:priced.version,customerCode:'PD',customerConfirmedTotal:'40',
+   amountScope:'per_piece',quantity:null,quantityUnit:'件',currency:'人民币',taxBasis:'excludes_tax',
+   sourceKind:'explicit_customer_confirmation',sourceField:'customerConfirmedTotal',templateVersion:'online-quotation-v1',
+   evidenceNote:'TEST 原客户确认与IE价格独立',workbenchPricing:{field:'customerUnitPrice',value:'40'},confirmedAt:new Date(Date.now()-1000).toISOString()},randomUUID());
+  const order=await identity.createOrder(designer,DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',
+   designStyleNo:style,orderDate:today,primaryMerchandiserId:merch.actorId,
+   lines:[{formalPoNo:style+'-1',color:'黑',customerDeliveryDate:delivery,sizes:[{size:'M',quantity:40}]},
+    {temporaryStyleNo:alternate,color:'白',customerDeliveryDate:delivery,sizes:[{size:'M',quantity:60}]}]}),randomUUID(),source.sourceId);
+  const id=order.productionOrderId,preparedBudget=await budgets.read(merch,id);
+  expect(preparedBudget).toMatchObject({status:'draft',document:{outsourcingUnitPrice:'15.1'},outsourcingIeBasis:{unitPrice:'15.1'}});
+  const filled={...preparedBudget.document!,fabricType:'针织',productCategory:'上衣',date:today,
+   freight:'2',outsourcingScope:'成衣加工',imageAttachmentIds:[await f.image(designer)]};
+  const saved=await budgets.save(designer,id,{expectedVersion:preparedBudget.version,document:filled},randomUUID());
+  const budget=await budgets.publish(merch,id,saved.version,randomUUID(),confirmed.version);
+  const prepared=await budgets.prepareSourcing(merch,id,budget.version,f.attachments);
+  const payload=CreateSourcingCaseSchema.parse({gender:prepared.gender,styleName:prepared.styleName,deliveryDate:delivery,
+   estimatedCutPieceSendDate:today,daxingUnitPrice:prepared.daxingUnitPrice,attachmentIds:prepared.images.map(image=>image.attachmentId),
+   lineItems:prepared.lineItems.map(({lineId,styleNo,alternateStyleNo,color,quantity})=>({lineId,...(styleNo?{styleNo}:{}),alternateStyleNo,color,quantity,factoryDeliveryDate:delivery})),
+   digitalBudget:{productionOrderId:id,budgetVersion:prepared.budgetVersion,orderVersion:prepared.orderVersion}});
+  const key=randomUUID(),created=(await sourcing.createCase(merch,payload,key)).value;
+  const owner=f.people.owner??f.root;
+  const craft=(await db.query("SELECT craft_id FROM current_craft_catalog WHERE craft_name='TEST车缝'")).rows[0]!;
+  const manager=f.people['production-management']!;
+  const select=async()=>sourcing.recordManagementDecision(manager,created.sourcingCaseId,{supplierId:f.supplierId,craftIds:[craft.craft_id],
+   linePrices:prepared.lineItems.map((_,index)=>({position:index+1,unitPrice:'15.1'})),cuttingProcess:'in_house'},randomUUID());
+  await select();const seen=await readSeenSourcingOwnerReview(sourcing,owner,created.sourcingCaseId);
+  const ieSource=async()=>(await db.query('SELECT price_sources -> ($2::text) AS source FROM digital_quotation_documents WHERE production_order_id=$1',[id,ieRow.rowId])).rows[0].source;
+  const ieBefore=await ieSource();expect(ieBefore).toMatchObject({version:priced.version,actorId:alternateIe.id});
+  const newQuote=await quotes.confirm(designer,resource,{...confirmed.confirmation!,expectedVersion:confirmed.version,
+   reviseConfirmed:true,customerConfirmedTotal:'41',workbenchPricing:{field:'customerUnitPrice',value:'41',tax:{basis:'excludes_tax',rate:'13'}}},randomUUID());
+  expect(await ieSource()).toEqual(ieBefore);
+  await expect(sourcing.decideOwner(owner,created.sourcingCaseId,{...seen.basis,decision:'approved'},randomUUID())).rejects.toMatchObject({statusCode:409});
+  const secondReturn=(await sourcing.returnToMerchandiser(owner,created.sourcingCaseId,{
+   ...(await readSeenSourcingOwnerReview(sourcing,owner,created.sourcingCaseId)).basis,reason:'TEST 客户确认变化，原IE价格有效'},randomUUID())).value;
+  const correctedBudgetUi=await h.open(merch.actorId,1165,{},'/ui/sourcing/orders/'+created.sourcingCaseId);
+  try{
+   const {page}=correctedBudgetUi;
+   await page.getByRole('link',{name:'修改订单资料',exact:true}).click({timeout:8000});
+   await page.getByRole('link',{name:'打开本单预算核对前置 IE 报价'}).click({timeout:8000});
+   await page.getByRole('button',{name:'明确采用最新报价并复核预算'}).click({timeout:8000});
+   await page.getByRole('dialog').getByRole('button',{name:/确定|确认/}).click({timeout:5000});
+   const result=page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/budget/publish'));
+   await page.getByRole('button',{name:'最终发布',exact:true}).click({timeout:8000});
+   const published=await result;expect(published.status(),await published.text()).toBe(200);
+   const publishedNew=await budgets.read(merch,id);
+   expect(publishedNew.document).toMatchObject({salePrice:'41',freight:'2',outsourcingUnitPrice:'15.1'});
+   expect(publishedNew.comparison).toMatchObject({quoteVersion:newQuote.version,currentConfirmedVersion:newQuote.version,state:'within_limit'});
+   expect(publishedNew.linkedIeCorrection).toMatchObject({sourcingCaseId:created.sourcingCaseId,budgetVersion:publishedNew.version});
+   await correctedBudgetUi.page.getByRole('link',{name:'回原外发单明确采用本次新预算',exact:true}).click({timeout:8000});
+   await correctedBudgetUi.page.getByRole('checkbox',{name:`明确采用本单新确认报价与已发布预算 v${publishedNew.version}`,exact:true}).check({timeout:8000});
+   expect(new URL(correctedBudgetUi.page.url()).pathname).toContain(created.sourcingCaseId);
+   await correctedBudgetUi.page.getByLabel('修改说明（必填）',{exact:true}).fill('TEST 在原外发单明确采用新发布预算');
+   const actual=correctedBudgetUi.page.waitForResponse(response=>response.request().method()==='POST'&&
+    new URL(response.url()).pathname.endsWith(`/sourcing/cases/${created.sourcingCaseId}/corrections`),{timeout:8000});
+   await correctedBudgetUi.page.getByRole('button',{name:'提交并进入审批',exact:true}).click({timeout:8000});
+   const response=await actual;
+   expect(response.status(),response.ok()?undefined:await response.text()).toBe(200);
+   expect(response.request().postDataJSON()).toMatchObject({expectedVersion:secondReturn.version,
+    adoptedBudget:{budgetVersion:publishedNew.version,orderVersion:publishedNew.linkedIeCorrection!.orderVersion}});
+   const readopt=await sourcing.getCase({...merch,authorizationCapability:'sourcing:view'},created.sourcingCaseId);
+   expect(readopt.ieQuote?.adoptedFromBudget?.budgetVersion).toBe(publishedNew.version);
+   expect(Number(readopt.daxingUnitPrice)).toBe(15.1);
+  }finally{await correctedBudgetUi.close();}
+  await select();
+  const approval=await decideSeenSourcingOwner(sourcing,owner,created.sourcingCaseId,{decision:'approved'},randomUUID());
+  expect(approval.value.status).toBe('pending_finance_reconciliation');
+  const contract=async()=>(await db.query('SELECT sourcing_contract_document_id,sourcing_approval_snapshot_id FROM sourcing_contract_documents WHERE sourcing_case_id=$1',[created.sourcingCaseId])).rows;
+  const original=await contract();expect(original).toHaveLength(1);
+  expect(await ieSource()).toEqual(ieBefore);
+  expect((await db.query('SELECT total_amount::text,adopted_quotation_row_id FROM sourcing_ie_quotes WHERE sourcing_case_id=$1 ORDER BY quote_version',
+   [created.sourcingCaseId])).rows).toEqual([1,2].map(()=>({total_amount:'1510.00',adopted_quotation_row_id:ieRow.rowId})));
+  }finally{
+   await f.access.revokeRole(h.admin,alternateIe.assignmentId,'TEST 结束本轮代班');
+   await f.access.assignRole(h.admin,{userId:ie.actorId,roleCode:'ie_reviewer',reason:'TEST 继续原隔离测试岗位'});
+  }
+ },60000);
+ it.each(['excludes_tax','includes_tax'] as const)('R05B rejects a one-cent overrun for 100 pieces with %s and independent costs',async taxBasis=>{
+  const {f,db}=h,designer=f.people['sample-designer']!,ie=f.people.ie!,merch=f.people.merchandiser!;
+  const identity=new DigitalProductionIdentityService(db,true),forms=new DigitalDevelopmentService(db,true),
+   quotes=new DigitalQuotationService(db,true),budgets=new DigitalBudgetService(db,true);
+  const style='TEST-025-'+randomUUID(),alternate=style+'-ALT',source=await identity.createSource(designer,
+   {developmentType:'头版',designStyleNo:style,temporaryStyleNo:null,customerCode:'PD'},randomUUID());
+  const resource={kind:'source' as const,id:source.sourceId},today=beijingCalendarDate(new Date()),delivery=minimumInitialCustomerDate();
+  const document=DevelopmentDocumentSchema.parse({...initialDevelopmentDocument(),quotationMode:'automatic_v1',template:'上衣',
+   returnDate:null,quantity:1,sizes:['M'],sampleSize:'M',sizeQuantities:[1],measurements:[{name:'胸围',values:['50']}],
+   workbenchSheet:{version:1,styleName:'TEST 同源外发核价品名',brand:'TEST',referenceNote:'',gender:'男装',boardType:'头版',processingSelected:true,sewingRows:[]},
+   materials:[],files:[{attachmentId:await f.image(designer),kind:'款图'}]});
+  const draft=await forms.save(designer,source.sourceId,{expectedVersion:0,document},randomUUID());
+  await forms.publish(designer,source.sourceId,draft.version,randomUUID());
+  const initial=await quotes.read(designer,resource),ieRow=initial.rows.find(row=>row.assignment.priceRole==='ie_reviewer')!;
+  const priced=await quotes.fillRow(ie,resource,ieRow.rowId,{expectedVersion:initial.version,unitPrice:'15'},randomUUID());
+  const gross=taxBasis==='includes_tax';
+  const confirmed=await quotes.confirm(designer,resource,{expectedVersion:priced.version,customerCode:'PD',customerConfirmedTotal:gross?'56.50':'50',
+   amountScope:'per_piece',quantity:null,quantityUnit:'件',currency:'人民币',taxBasis,
+   sourceKind:'explicit_customer_confirmation',sourceField:'customerConfirmedTotal',templateVersion:'online-quotation-v1',
+   evidenceNote:'TEST 单独运费及未税限额',workbenchPricing:{field:'customerUnitPrice',value:'50',tax:{basis:taxBasis,rate:'13'}},confirmedAt:new Date(Date.now()-1000).toISOString()},randomUUID());
+  const order=await identity.createOrder(designer,DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',
+   designStyleNo:style,orderDate:today,primaryMerchandiserId:merch.actorId,
+   lines:[{formalPoNo:style+'-1',color:'黑',customerDeliveryDate:delivery,sizes:[{size:'M',quantity:40}]},
+    {temporaryStyleNo:alternate,color:'白',customerDeliveryDate:delivery,sizes:[{size:'M',quantity:60}]}]}),randomUUID(),source.sourceId);
+  const id=order.productionOrderId,preparedBudget=await budgets.read(merch,id);
+  const filled={...preparedBudget.document!,fabricType:'针织',productCategory:'上衣',date:today,cm:'0',
+   outsourcingScope:'成衣加工',imageAttachmentIds:[await f.image(merch)]};
+  let version=preparedBudget.version;
+  for(const [freight,cost,expected] of [['34.9999','49.9999','within_limit'],['35.0001','50.0001','exceeds'],['35','50','within_limit']] as const){
+   const seen=await budgets.save(merch,id,{expectedVersion:version,document:{...filled,freight}},randomUUID());
+   expect(seen.comparison).toMatchObject({state:expected,budgetComparableTotal:cost});
+   version=seen.version;
+   if(expected==='exceeds'){
+    await expect(budgets.publish(merch,id,version,randomUUID(),confirmed.version)).rejects.toMatchObject({code:'BUDGET_TOTAL_EXCEEDS_QUOTE'});
+    expect((await budgets.read(merch,id)).status).toBe('draft');
+   }
+  }
+  expect((await budgets.publish(merch,id,version,randomUUID(),confirmed.version)).status).toBe('published');
+ });
  it('025 re-adopts a revised customer confirmation after return without repricing IE',async()=>{
   const {f,db}=h,designer=f.people['sample-designer']!,ie=f.people.ie!,merch=f.people.merchandiser!;
   const identity=new DigitalProductionIdentityService(db,true),forms=new DigitalDevelopmentService(db,true),
@@ -923,8 +1071,7 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
   const draft=await forms.save(designer,source.sourceId,{expectedVersion:0,document},randomUUID());
   await forms.publish(designer,source.sourceId,draft.version,randomUUID());
   const initial=await quotes.read(designer,resource),ieRow=initial.rows.find(row=>row.assignment.priceRole==='ie_reviewer')!;
-  const assigned=await quotes.save(designer,resource,{expectedVersion:initial.version,document:initial.document!,
-   assignments:initial.assignments.map(row=>row.rowId===ieRow.rowId?{...row,priceAssigneeId:ie.actorId}:row)},randomUUID());
+  const assigned=initial;
   const priced=await quotes.fillRow(ie,resource,ieRow.rowId,{expectedVersion:assigned.version,unitPrice:'15'},randomUUID());
   const confirmed=await quotes.confirm(designer,resource,{expectedVersion:priced.version,customerCode:'PD',customerConfirmedTotal:'40',
    amountScope:'per_piece',quantity:null,quantityUnit:'件',currency:'人民币',taxBasis:'excludes_tax',
@@ -1060,8 +1207,7 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
   const draft=await forms.save(designer,source.sourceId,{expectedVersion:0,document},randomUUID());
   await forms.publish(designer,source.sourceId,draft.version,randomUUID());
   const initial=await quotes.read(designer,resource),ieRow=initial.rows.find(row=>row.assignment.priceRole==='ie_reviewer')!;
-  const assigned=await quotes.save(designer,resource,{expectedVersion:initial.version,document:initial.document!,
-   assignments:initial.assignments.map(row=>row.rowId===ieRow.rowId?{...row,priceAssigneeId:ie.actorId}:row)},randomUUID());
+  const assigned=initial;
   const priced=await quotes.fillRow(ie,resource,ieRow.rowId,{expectedVersion:assigned.version,unitPrice:'15.80'},randomUUID());
   const confirmed=await quotes.confirm(designer,resource,{expectedVersion:priced.version,customerCode:'PD',customerConfirmedTotal:'32.4',
    amountScope:'per_piece',quantity:null,quantityUnit:'件',currency:'人民币',taxBasis:'excludes_tax',
@@ -1376,7 +1522,7 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
    expect(await status.innerText()).not.toContain('待客户确认');
   }finally{await tab.close();}
  });
- it('paginates real assigned IE processing rows after authorization without changing the original quote readers',async()=>{
+ it('paginates real role-priced IE processing rows after authorization without changing the original quote readers',async()=>{
   const f=h.f,designer=f.people['sample-designer']!,ie=f.people.ie!,identities=new DigitalProductionIdentityService(h.db,true);
   const forms=new DigitalDevelopmentService(h.db,true),quotes=new DigitalQuotationService(h.db,true);
   const prefix=`TEST-IE-DIR-${randomUUID()}`;
@@ -1391,14 +1537,14 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
   await forms.publish(designer,source.sourceId,saved.version,randomUUID());
   const resource={kind:'source' as const,id:source.sourceId},unassigned=await quotes.read(designer,resource);
   const original=unassigned.rows.find(row=>row.assignment.priceRole==='ie_reviewer')!;
-  const assigned=await quotes.save(designer,resource,{expectedVersion:unassigned.version,document:unassigned.document!,
-   assignments:unassigned.assignments.map(assignment=>assignment.rowId===original.rowId?{...assignment,priceAssigneeId:ie.actorId}:assignment)},randomUUID());
+  const assigned=unassigned;
   const fill=(id:string,assignee:string|null)=>h.db.query(`INSERT INTO digital_quotation_documents(quote_id,source_id,version,document,assignments,assembly,updated_by,updated_at)
    SELECT $1,$2,1,document,(SELECT jsonb_agg(CASE WHEN node->>'rowId'=$3::text THEN jsonb_set(node,'{priceAssigneeId}',coalesce(to_jsonb($4::text),'null'::jsonb)) ELSE node END)
     FROM jsonb_array_elements(assignments) node), assembly,updated_by,updated_at
    FROM digital_quotation_documents WHERE source_id=$5`,[randomUUID(),id,original.rowId,assignee,source.sourceId]);
   // Native identity and a template generated by the original assembler keep this pagination fixture on the deployed schema.
-  for(const assignee of [null,ie.actorId])for(let i=0;i<15;i++){
+  for(let i=0;i<15;i++){
+   const assignee=i%2?ie.actorId:null;
    const row=await create(`${assignee?'own':'unassigned'}-${i}`);await fill(row.sourceId,assignee);
   }
   const ieTab=await h.open(ie.actorId,1165,{},'/'),rootTab=await h.open(f.root.actorId,1165,{},'/'),designerTab=await h.open(designer.actorId,1165,{},'/');
@@ -1414,13 +1560,13 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
    const firstPage=await first.json(),secondPage=await second.json();
    expect(firstPage).toMatchObject({page:1,pageSize:15,total:16});expect(firstPage.items).toHaveLength(15);
    expect(secondPage).toMatchObject({page:2,total:16,items:[{resource,quoteId:assigned.quoteId,rowId:original.rowId,
-    version:assigned.version,assigneeId:ie.actorId,canEditPrice:true,state:'awaiting_price',orderRush:true}]});
+    version:assigned.version,assigneeId:null,canEditPrice:true,state:'awaiting_price',orderRush:true}]});
    expect(firstPage.items.every((item:{orderRush?:true})=>item.orderRush===undefined)).toBe(true);
    expect(new Set([...firstPage.items,...secondPage.items].map(item=>item.quoteId)).size).toBe(16);
    expect(await empty.json()).toMatchObject({page:3,total:16,items:[]});
    expect(await (await ieTab.page.request.get(url(1,prefix+'-target'))).json()).toMatchObject({total:1});
-   expect(await (await ieTab.page.request.get(url(1,prefix,'needs_assignment'))).json()).toMatchObject({total:0,items:[]});
-   expect(await (await rootTab.page.request.get(url(1,prefix,'needs_assignment'))).json()).toMatchObject({total:15});
+   expect((await ieTab.page.request.get(url(1,prefix,'needs_assignment'))).status()).toBe(400);
+   expect(await (await rootTab.page.request.get(url(1,prefix,'awaiting_price'))).json()).toMatchObject({total:16});
    expect((await designerTab.page.request.get(url(1))).status()).toBe(403);
    const center=new URL('/ui/ie-processing',h.base);center.searchParams.set('page','2');center.searchParams.set('search',prefix);
    await ieTab.page.goto(center.href);
@@ -1506,8 +1652,7 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
    await forms.publish(designer,source.sourceId,saved.version,randomUUID());
    const resource={kind:'source' as const,id:source.sourceId},quote=await quotes.read(designer,resource);
    const line=quote.rows.find(row=>row.assignment.priceRole==='ie_reviewer')!;
-   if(assigned)await quotes.save(designer,resource,{expectedVersion:quote.version,document:quote.document!,
-    assignments:quote.assignments.map(item=>item.rowId===line.rowId?{...item,priceAssigneeId:ie.actorId}:item)},randomUUID());
+   expect(line.assignment.priceAssigneeId).toBeNull();
    const order=await identity.createOrder(designer,DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',
     designStyleNo,orderDate:beijingCalendarDate(new Date()),
     lines:(assigned?['白','黑']:['白']).map((color,index)=>({color,formalPoNo:`${po}-${index+1}`,temporaryStyleNo:temporary,
@@ -1523,9 +1668,9 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
   };
   try{
    expect(await lookup(ieTab.page,own.resource.id.toUpperCase())).toMatchObject({total:1,items:[own]});
-   expect(await lookup(ieTab.page,po.toLowerCase())).toMatchObject({total:1,items:[own]});
+   expect(await lookup(ieTab.page,po.toLowerCase())).toMatchObject({total:2,items:expect.arrayContaining([expect.objectContaining(own),expect.objectContaining(other)])});
    expect(await lookup(ieTab.page,`${po}-2`)).toMatchObject({total:1,items:[own]});
-   expect(await lookup(ieTab.page,other.resource.id)).toMatchObject({total:0,items:[]});
+   expect(await lookup(ieTab.page,other.resource.id)).toMatchObject({total:1,items:[other]});
    expect(await lookup(ieTab.page,temporary)).toMatchObject({total:0,items:[]});
    expect(await lookup(rootTab.page,po)).toMatchObject({total:2,items:expect.arrayContaining([expect.objectContaining(own),expect.objectContaining(other)])});
    expect((await designerTab.page.request.get(uri(po))).status()).toBe(403);
@@ -1553,8 +1698,7 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
   await forms.publish(designer,source.sourceId,saved.version,randomUUID());
   const resource={kind:'source' as const,id:source.sourceId},quote=await quotes.read(designer,resource);
   const ieRow=quote.rows.find(row=>row.assignment.priceRole==='ie_reviewer')!;
-  const assigned=await quotes.save(designer,resource,{expectedVersion:quote.version,document:quote.document!,
-   assignments:quote.assignments.map(item=>item.rowId===ieRow.rowId?{...item,priceAssigneeId:ie.actorId}:item)},randomUUID());
+  const assigned=quote;
   const priced=await quotes.fillRow(ie,resource,ieRow.rowId,{expectedVersion:assigned.version,unitPrice:'7.12'},randomUUID());
   await quotes.reviewWorkbenchLine(designer,resource,{action:'return',rowId:ieRow.rowId,field:'unitPrice',expectedRound:1,
    expectedFieldVersion:priced.version,reason:'TEST 原核价需重报，旧价格保留'},randomUUID());
@@ -1684,7 +1828,7 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
    }finally{await tab.close();}
   });
  });
- it('reads the independent quotation revision creation name, never the parent name or an unassigned row',async()=>{
+ it('reads the independent quotation revision creation name, never the parent name',async()=>{
   const {f,db}=h,designer=f.people['sample-designer']!,ie=f.people.ie!;
   const forms=new DigitalDevelopmentService(db,true),quotes=new DigitalQuotationService(db,true);
   const prefix='TEST-IE-STYLE-'+randomUUID(),parent=await new DigitalProductionIdentityService(db,true).createSource(designer,
@@ -1710,16 +1854,17 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
   }catch(error){await client.query('ROLLBACK');throw error;}finally{client.release();}
   await forms.publish(designer,child.sourceId,1,randomUUID());
   const resource={kind:'source' as const,id:child.sourceId},quote=await quotes.readSnapshot(designer,resource);
-  const assigned=await quotes.save(designer,resource,{expectedVersion:quote.version,document:quote.document!,
-   assignments:quote.assignments.map(row=>row.priceRole==='ie_reviewer'?{...row,priceAssigneeId:ie.actorId}:row)},randomUUID());
+  const assigned=quote;
   const tab=await h.open(ie.actorId,1366,{},'/ui/ie-processing?directory=unified&kind=processing_quote&search='+encodeURIComponent(prefix));
   try{
    const directory=h.base+'/api/digital-production/quotations/ie-directory?kind=processing_quote&search=';
    const page=await tab.page.request.get(directory+encodeURIComponent(prefix));
-   expect(await page.json()).toMatchObject({total:1,items:[{objectId:assigned.quoteId,resourceId:child.sourceId,styleName}]});
+   expect(await page.json()).toMatchObject({total:2,items:expect.arrayContaining([
+    expect.objectContaining({objectId:assigned.quoteId,resourceId:child.sourceId,styleName}),
+    expect.objectContaining({resourceId:parent.sourceId,styleName:'TEST 父单建单品名'})])});
    expect(await (await tab.page.request.get(directory+encodeURIComponent(styleName))).json()).toMatchObject({total:0});
    await tab.page.getByRole('cell',{name:styleName,exact:true}).waitFor();
-   expect(await tab.page.getByText('TEST 父单建单品名',{exact:true}).count()).toBe(0);
+   expect(await tab.page.getByRole('row').filter({hasText:styleName}).getByText('TEST 父单建单品名',{exact:true}).count()).toBe(0);
   }finally{await tab.close();}
  });
  it('opens exact saved quotation, budget and instruction originals through the real authorized App without writes or latest substitution',async()=>{
@@ -2021,9 +2166,9 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
    await d.page.getByLabel('TEST棉布用量负责人').selectOption(worker.actorId);
    expect(await d.page.locator('#quote-own-fields').count()).toBe(0);
    expect(original.assignments.find(row=>row.rowId===materialId)?.priceAssigneeId).toBeNull();
-   await d.page.getByLabel('IE加工单价价格负责人').selectOption('ie_reviewer:'+ie.actorId);
+   expect(await d.page.getByLabel('IE加工单价价格负责人').count()).toBe(0);
    await d.page.getByRole('button',{name:'保存报价',exact:true}).click();
-   await expect.poll(async()=>(await quotes.read(designer,resource)).assignments.some(a=>a.priceAssigneeId===ie.actorId)).toBe(true);
+   await expect.poll(async()=>(await quotes.read(designer,resource)).assignments.some(a=>a.technicalAssigneeId===worker.actorId)).toBe(true);
    await d.page.goto(h.base+workbenchPath);
    await customerArea.locator(':scope > summary').click();
    await customerArea.locator('.quotation-editor').getByText('客户当前确认版：尚未确认',{exact:true}).waitFor();
@@ -2420,8 +2565,7 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
    });
    const source={kind:'source' as const,id:sourceId!};
    const full=await quotes.read(root,source),ieRow=full.rows.find(row=>row.name==='IE加工单价')!;
-   const assigned=await quotes.save(root,source,{expectedVersion:full.version,document:full.document!,
-    assignments:full.assignments.map(row=>row.rowId===ieRow.rowId?{...row,priceAssigneeId:ie.actorId}:row)},randomUUID());
+   const assigned=full;
    const priced=await quotes.fillRow(ie,source,ieRow.rowId,{expectedVersion:assigned.version,unitPrice:'5'},randomUUID());
    await quotes.confirm(designer,source,{expectedVersion:priced.version,customerCode:'PD',customerConfirmedTotal:'50',
     amountScope:'per_piece',quantity:null,quantityUnit:'件',currency:'人民币',taxBasis:'excludes_tax',sourceKind:'explicit_customer_confirmation',

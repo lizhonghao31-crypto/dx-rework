@@ -79,12 +79,11 @@ check('enforces the joint R4/R6 workflow on actual signed roles and original con
   const resource={kind:'order' as const,id:order.productionOrderId};
   let sheet=await quotes.read(designer,resource);
   const ieRow=sheet.rows.find(row=>row.category==='IE加工')!;
-  sheet=await quotes.save(designer,resource,{expectedVersion:sheet.version,document:sheet.document!,
-   assignments:sheet.assignments.map(value=>value.rowId===ieRow.rowId?{...value,priceAssigneeId:ie.actorId}:value)},key());
+  expect(ieRow.assignment.priceAssigneeId).toBeNull();
   await quotes.fillRow(ie,resource,ieRow.rowId,{expectedVersion:sheet.version,unitPrice:'5'},key());
   sheet=await quotes.read(designer,resource);
   const embroidery=sheet.rows.find(row=>row.name==='绣花')!,printing=sheet.rows.find(row=>row.name==='印花')!;
-  expect([embroidery.assignment.priceAssigneeId,printing.assignment.priceAssigneeId]).toEqual([maker.actorId,maker.actorId]);
+  expect([embroidery.assignment.priceAssigneeId,printing.assignment.priceAssigneeId]).toEqual([null,null]);
   const [designSession,makerSession,approvalSession,otherSession,rootSession,budgetSession]=await Promise.all(
    [designer.actorId,maker.actorId,wu.actorId,otherOwner.id,f.root.actorId,merch.actorId].map(sign));
   const makerPage=sessions.find(session=>session.page.request===makerSession)!.page;
@@ -382,7 +381,7 @@ check('enforces the joint R4/R6 workflow on actual signed roles and original con
   expect(await makerPage.getByRole('option',{name:/TEST-ANCHOR-FACTORY/}).count()).toBe(0);
   await legacyRevision(4,true);
   await ownerPage.goto(legacyUrl);
-  await ownerPage.getByText(/请退回报价，由原报价人/).waitFor();
+  await ownerPage.getByText(/请退回报价，由本岗人员/).waitFor();
   expect(await ownerPage.getByRole('button',{name:'批准本版工艺报价'}).isDisabled()).toBe(true);
   expect(await ownerPage.getByRole('button',{name:'退回本版工艺报价'}).isEnabled()).toBe(true);
   const review=await (await approvalSession.get(manualCraft)).json();
@@ -459,8 +458,7 @@ check('keeps an approved external wash quote and its exact positioning file whil
   const original=await forms.publish(designer,source.sourceId,selected.version,key());
   const resource={kind:'source' as const,id:source.sourceId};
   const quote=await quotes.readSnapshot(designer,resource),row=quote.rows.find(item=>item.name==='外洗')!;
-  await quotes.save(designer,resource,{expectedVersion:quote.version,document:quote.document!,
-   assignments:quote.assignments.map(value=>value.rowId===row.rowId?{...value,priceAssigneeId:maker.actorId}:value)},key());
+  expect(row.assignment.priceRole).toBe('embroidery_washing_merchandiser');
   const detailUrl=`${h.base}/ui/secondary-craft-quotation?kind=source&id=${source.sourceId}&craft=${row.rowId}`;
   const api=`${h.base}/api/digital-production/sources/${source.sourceId}/quotation/secondary-craft/${row.rowId}`;
   const tab=await h.open(maker.actorId,1165,{},'/ui/home'),root=await h.open(f.root.actorId,1165,{},'/ui/home'),outsider=await h.open(f.people.ie!.actorId,1165,{},'/ui/home');
@@ -726,8 +724,7 @@ check('keeps an approved external wash quote and its exact positioning file whil
   expect(secondQuote.quoteId).toBe(quote.quoteId);
   expect(secondQuote.rows.find(item=>item.name==='外洗')?.rowId).toBe(row.rowId);
   const activeCraft=secondQuote.assignments.find(value=>value.rowId===row.rowId);
-  if(activeCraft?.priceAssigneeId!==maker.actorId)await quotes.save(designer,resource,{expectedVersion:secondQuote.version,document:secondQuote.document!,
-   assignments:secondQuote.assignments.map(value=>value.rowId===row.rowId?{...value,priceAssigneeId:maker.actorId}:value)},key());
+  expect(activeCraft?.priceRole).toBe('embroidery_washing_merchandiser');
   await historyTab.page.reload();
   await listOrder.waitFor();
   expect(await read(tab.page.request)).toMatchObject({state:'pending',canEdit:true,display:{positioning:{
@@ -781,8 +778,7 @@ check('keeps explicitly inherited wash positioning on its own quote snapshot and
   const assignment=await db.connect();
   try{await assembleQuotation(assignment,id,designer.actorId);}finally{assignment.release();}
   const q=await quotes.readSnapshot(designer,resource),wash=q.rows.find(row=>row.name==='外洗')!,print=q.rows.find(row=>row.name==='印花')!;
-  await quotes.save(designer,resource,{expectedVersion:q.version,document:q.document!,assignments:q.assignments.map(a=>
-   a.rowId===wash.rowId?{...a,priceAssigneeId:maker.actorId}:a)},key());
+  expect(wash.assignment.priceRole).toBe('embroidery_washing_merchandiser');
   const relative=`/ui/secondary-craft-quotation?kind=source&id=${id}&craft=${wash.rowId}`;
   const tab=await h.open(maker.actorId,1165,{},'/ui/home'),denied=await h.open(outsider.actorId,1165,{},'/ui/home'),printTab=await h.open(printer.actorId,1165,{},'/ui/home');
   tabs.push(tab,denied,printTab);

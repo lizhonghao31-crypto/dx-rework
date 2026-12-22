@@ -1,4 +1,3 @@
-import {isBoardRevisionRound} from './development-board-revision-route.js';
 import {developmentSourceLifecycle} from './development-source-lifecycle.js';
 import {wholeSourceActive} from './whole-order-visibility.js';
 import {currentCraftRanges,checkedRange} from "./production-craft-scope.js";
@@ -134,14 +133,19 @@ export async function planQuotationBasis(db:PoolClient,sourceId:string,appliedVe
   const range=ranges.get(key.replace(/^craft:/,''));
   return range?{productionScope:checkedRange(range,lines)}:{};
  };
- const component=(key:string,name:string,kind:'ie'|'craft',worker:string|null,priceRole:QuotationAssignment['priceRole'],craftRef?:{libraryId:string;libraryVersion:number;stepId:string|null},stage:'development'|'bulk'='development',inheritedPrice?:{priceSource:PriceSource;amount:string})=>{
-  const id=rowId(sourceId,key),basis=digest([key,commercialFingerprint(document),worker,...(craftRef?[craftRef.libraryId,craftRef.libraryVersion,stage]:[])]),prior=old?.document.rows.find(r=>r.rowId===id);
+ const component=(key:string,name:string,kind:'ie'|'craft',priceRole:QuotationAssignment['priceRole'],craftRef?:{libraryId:string;libraryVersion:number;stepId:string|null},stage:'development'|'bulk'='development',inheritedPrice?:{priceSource:PriceSource;amount:string})=>{
+  const id=rowId(sourceId,key),prior=old?.document.rows.find(r=>r.rowId===id);
+  // Existing commercial hashes include the original ID. Keep that input only
+  // for its matching row, never as authority or as the source of a new price.
+  const original=old?.assembly?.rows[id]?.kind===kind?old.assignments.find(a=>a.rowId===id&&a.priceRole===priceRole):null;
+  const worker=original?.priceAssigneeId??null;
+  const basis=digest([key,commercialFingerprint(document),worker,...(craftRef?[craftRef.libraryId,craftRef.libraryVersion,stage]:[])]);
   const same=Boolean(productionEdit&&legacyDocument&&old?.assembly?.rows[id]?.basis===digest([key,commercialFingerprint(legacyDocument),worker,...(craftRef?[craftRef.libraryId,craftRef.libraryVersion,stage]:[])]))||
    matches(id,basis,()=>digest([old!.assembly!.roundNumber,key,technicalDocumentFingerprint(legacyDocument!),legacyDocument!.craftSteps??null,worker]))
    &&(!legacyDocument||old?.assembly?.rows[id]?.dependencyVersion===2||commercialFingerprint(legacyDocument)===commercialFingerprint(document));
   const existingPrice=old?.price_sources[id];
   const approvedPrice=kind==='craft'&&old&&old.assembly?.roundNumber===round&&existingPrice?.secondaryCraftDecisionId&&!existingPrice.craftPriceOrigin
-   &&old.assignments.find(value=>value.rowId===id)?.priceAssigneeId===worker;
+   &&old.assignments.find(value=>value.rowId===id)?.priceRole===priceRole;
   const preserve=(same||approvedPrice)&&existingPrice&&!existingPrice.craftPriceOrigin;
   // Even an unchanged commercial fingerprint must bind the actual old
   // approval to its original board/step when entering the new round.
@@ -153,8 +157,7 @@ export async function planQuotationBasis(db:PoolClient,sourceId:string,appliedVe
     ...(preserve&&!carryInherited&&prior?.poPrices?{poPrices:prior.poPrices}:{})},
    {rowId:id,technicalAssigneeId:null,priceAssigneeId:worker,priceRole},{kind,sourceRef:key,basis,dependencyVersion:2,...(stage==='bulk'?{assignmentVersion:same?old?.assembly?.rows[id]?.assignmentVersion??old?.version??nextVersion:nextVersion}:{}),stage,...(craftRef?{craftRef}:{})});
  };
- const ieId=rowId(sourceId,'ie:processing'),ie=old?.assignments.find(a=>a.rowId===ieId)?.priceAssigneeId??null;
- component('ie:processing','IE加工单价','ie',ie,'ie_reviewer');
+ component('ie:processing','IE加工单价','ie','ie_reviewer');
  const steps:CraftStepChoice[]=document.craftSteps??(document.craft==='无'?[]:document.craft==='印绣花'?[{craftKind:'embroidery',sequence:1},{craftKind:'printing',sequence:2}]:[{craftKind:document.craft==='印花'?'printing':'embroidery',sequence:1}]);
  // Formal production may add its own special craft. Only the exact adopted
  // development step can carry its original approval across the stage boundary.
@@ -166,7 +169,6 @@ export async function planQuotationBasis(db:PoolClient,sourceId:string,appliedVe
  const hasBoardCarry=saved.status==='published'&&steps.length>0&&!useBulkSpecial;
  const parent=hasBoardCarry?await readCraftBoardParent(db,sourceId,round):null;
  const parentQuote=parent?(parent.scopeId===sourceId&&old?.assembly?.roundNumber===parent.round?old:await craftQuoteForBoardParent(db,parent)):null;
- const sameSourceBoard=Boolean(parent?.scopeId===sourceId&&old?.assembly&&await isBoardRevisionRound(db,sourceId,round));
  const parentDecisions=parent&&parentQuote?await readOriginalDevelopmentCraftDecisions(db,parentQuote.quote_id,parent.scopeId,parent.round):new Map<string,never>();
 
  for(const step of steps.filter(step=>!useBulkSpecial||step.craftKind!=='special'||trials.some(t=>t.adopted&&!t.stopped&&craftStepIdentity(t.step)===craftStepIdentity(step)))){
@@ -182,23 +184,14 @@ export async function planQuotationBasis(db:PoolClient,sourceId:string,appliedVe
    }
    add({...coverage(craftStepIdentity(step)),rowId:id,section:'外发工序',category:'工艺',name:target.label,specification:'',unit:'件',supplier:'',consumption:'1',
       unitPrice:decision?.payload.unitPrice??'',...(decision?.payload.poPrices?{poPrices:decision.payload.poPrices}:{})},
-     {rowId:id,technicalAssigneeId:null,priceAssigneeId:active.workerId,priceRole:'pattern_room_worker'},
+     {rowId:id,technicalAssigneeId:null,priceAssigneeId:null,priceRole:'pattern_room_worker'},
      {kind:'craft',sourceRef:'craft:'+craftStepIdentity(step),stage:'development',dependencyVersion:2,basis:target.basis});
    continue;
   }
   const own=step.specialCraft?specialRecipients.find(row=>row.special_craft_id===step.specialCraft!.id):null;
-  const worker=step.craftKind==='special'?own?.assignee_id??(own?plan[`development_printing:${own.step_id}`]??null:null):recipient(`development_${step.craftKind}`);
   const key=`craft:${craftStepIdentity(step)}`,craftRef=step.specialCraft?{libraryId:step.specialCraft.id,libraryVersion:step.specialCraft.version,stepId:own?.step_id??null}:undefined;
   const id=rowId(sourceId,key),rowRef:QuotationAssembly['rows'][string]={kind:'craft',stage:'development',sourceRef:key,basis:'',...(craftRef?{craftRef}:{})};
-  let inheritedPrice:{priceSource:PriceSource;amount:string}|undefined,continuingAuthor:string|null=null;
-  const previous=old?.assembly?.rows[id];
-  if(sameSourceBoard&&old?.assembly&&previous?.kind==='craft'&&previous.stage==='development'&&previous.sourceRef===rowRef.sourceRef&&
-   previous.craftRef?.libraryId===rowRef.craftRef?.libraryId&&previous.craftRef?.libraryVersion===rowRef.craftRef?.libraryVersion&&
-   (old.assembly.roundNumber===round||await matchedCraftApprovalRequirements(db,{sourceId,round,version:saved.version,document,ref:rowRef},
-    {sourceId,round:old.assembly.roundNumber,version:old.assembly.sourceVersion,ref:previous}))){
-    // A new board does not enroll fresh craft work or assign a new quote owner.
-    continuingAuthor=old.assignments.find(assignment=>assignment.rowId===id)?.priceAssigneeId??null;
-  }
+  let inheritedPrice:{priceSource:PriceSource;amount:string}|undefined;
   if(parent){
    const previousId=rowId(parent.scopeId,key),before=parentQuote?.assembly?.rows[previousId],beforePrice=parentQuote?.price_sources[previousId];
    const reused=old?.price_sources[id],carried=reused?.craftPriceOrigin?.kind==='board'?reused.craftPriceOrigin:null;
@@ -216,7 +209,7 @@ export async function planQuotationBasis(db:PoolClient,sourceId:string,appliedVe
     }
    }
   }
-  component(key,craftStepLabel(step),'craft',worker??continuingAuthor,'pattern_room_worker',craftRef,'development',inheritedPrice);
+  component(key,craftStepLabel(step),'craft','pattern_room_worker',craftRef,'development',inheritedPrice);
  }
  const bulkAdopted=bulkSpecial.length?(await db.query(`SELECT s.special_craft_id,s.special_craft_version,s.step_id FROM digital_bulk_preparations p JOIN digital_timeline_craft_steps s ON s.route_ref=p.preparation_id OR s.route_ref IN (SELECT canonical_route_ref FROM digital_timeline_order_routes WHERE route_ref=p.preparation_id) WHERE p.production_order_id=$1 AND p.instruction_version=$2 AND p.source_round=$3 AND s.craft_kind='special'`,[source.production_order_id,instruction.version,round])).rows:[];
  const lineage=old&&instruction&&source.production_order_id&&bulkSpecial.length
@@ -224,9 +217,8 @@ export async function planQuotationBasis(db:PoolClient,sourceId:string,appliedVe
  const sourceDecisions=lineage&&old?await readOriginalDevelopmentCraftDecisions(db,old.quote_id,sourceId,round):new Map<string,never>();
  const adoptedDesign=lineage?await developmentDocumentSnapshot(db,sourceId,round,lineage.source_version,true):null;
  if(useBulkSpecial)for(const step of bulkSpecial){
-  const key=`craft:bulk:${craftStepIdentity(step)}`,id=rowId(sourceId,key);
+  const key=`craft:bulk:${craftStepIdentity(step)}`;
   const adopted=bulkAdopted.find(row=>row.special_craft_id===step.specialCraft!.id&&row.special_craft_version===step.specialCraft!.version);
-  const worker=old?.assignments.find(a=>a.rowId===id)?.priceAssigneeId??null;
   const originalId=rowId(sourceId,`craft:${craftStepIdentity(step)}`),originalRef=old?.assembly?.rows[originalId]??old?.assembly?.priorCraftRows?.[originalId]?.ref;
   const oldPrice=old?.price_sources[originalId]??old?.assembly?.priorCraftRows?.[originalId]?.priceSource as PriceSource|undefined;
   const boardOrigin=oldPrice?.craftPriceOrigin?.kind==='board'?oldPrice.craftPriceOrigin:null;
@@ -247,9 +239,9 @@ export async function planQuotationBasis(db:PoolClient,sourceId:string,appliedVe
      designRound:round,designVersion:lineage.source_version,...(boardOrigin?{boardStepId:boardOrigin.stepId}:{})}}};
    }
   }
-  component(key,craftStepLabel(step),'craft',worker,'pattern_room_worker',{libraryId:step.specialCraft!.id,libraryVersion:step.specialCraft!.version,stepId:adopted?.step_id??null},'bulk',inheritedPrice);
+  component(key,craftStepLabel(step),'craft','pattern_room_worker',{libraryId:step.specialCraft!.id,libraryVersion:step.specialCraft!.version,stepId:adopted?.step_id??null},'bulk',inheritedPrice);
  }
- if(document.washing!=='免洗'){const key=`craft:${document.washing}`;component(key,document.washing,'craft',old?.assignments.find(a=>a.rowId===rowId(sourceId,key))?.priceAssigneeId??null,'embroidery_washing_merchandiser');}
+ if(document.washing!=='免洗'){const key=`craft:${document.washing}`;component(key,document.washing,'craft','embroidery_washing_merchandiser');}
  const output:BudgetDocument={fabricType:old?.document.fabricType??'',productCategory:old?.document.productCategory??document.template,monthSeries:old?.document.monthSeries??'',date:document.orderDate,currency:'人民币',rows,freight:'0',cm:'0',salePrice:'',outsourcingScope:'',outsourcingUnitPrice:'',imageAttachmentIds:[]};
  const priorCraftRows={...old?.assembly?.priorCraftRows};
  for(const [id,ref] of Object.entries(old?.assembly?.rows??{}))if(ref.craftRef&&!refs[id]){
@@ -291,7 +283,7 @@ export async function assembleQuotation(db:PoolClient,sourceId:string,actorId:st
 
 export function quotationHasPrice(q:AssembledQuotation,row:BudgetRow,assignment:QuotationAssignment|undefined){
  return Boolean(row.unitPrice!==''&&q.price_sources[row.rowId]&&
-  (q.assembly?.rows[row.rowId]?.kind==='material'||assignment?.priceAssigneeId));
+  (q.assembly?.rows[row.rowId]?.kind==='material'||!q.assembly&&assignment?.priceRole==='sample_designer'||assignment&&['ie_reviewer','pattern_room_worker','embroidery_washing_merchandiser'].includes(assignment.priceRole)&&[assignment.priceRole,'root_superuser'].includes(q.price_sources[row.rowId]!.role)));
 }
 
 export function quotationComplete(q:AssembledQuotation){

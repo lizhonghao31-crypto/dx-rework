@@ -22,7 +22,7 @@ export async function productionTrials(db:DB,sourceId:string):Promise<Production
 }
 export function trialTarget(sourceId:string,t:ProductionTrial){
  return {rowId:t.taskId,scopeId:sourceId,stage:'development' as const,round:t.round,sourceVersion:t.sourceVersion,
-  label:craftStepLabel(t.step),instructions:t.instructions,pricingUnit:'件',authorId:t.workerId,role:'pattern_room_worker',
+  label:craftStepLabel(t.step),instructions:t.instructions,pricingUnit:'件',role:'pattern_room_worker',
   attachmentIds:[] as string[],basis:createHash('sha256').update(JSON.stringify([sourceId,t.taskId,t.round,t.sourceVersion,
    craftStepIdentity(t.step),t.step.specialCraft?.version,t.workerId,t.instructions,t.execution])).digest('hex')};
 }
@@ -30,9 +30,9 @@ export async function trialDecision(db:DB,sourceId:string,trial:ProductionTrial,
  const target=trialTarget(sourceId,trial);
  return (await db.query(`SELECT r.payload,r.author_id,d.decision_id,d.decided_at FROM digital_secondary_craft_quote_revisions r
   JOIN digital_secondary_craft_quote_decisions d USING(quote_id,row_id,revision)
-  WHERE r.quote_id=$1 AND r.row_id=$2 AND r.scope_id=$3 AND r.stage='development' AND r.basis=$4 AND r.author_id=$5
+  WHERE r.quote_id=$1 AND r.row_id=$2 AND r.scope_id=$3 AND r.stage='development' AND r.basis=$4
    AND r.submitted AND r.payload->>'unit'='件' AND d.decision='approved' ORDER BY r.revision DESC LIMIT 1`,
-  [quoteId,trial.taskId,sourceId,target.basis,trial.workerId])).rows[0];
+  [quoteId,trial.taskId,sourceId,target.basis])).rows[0];
 }
 
 /** Only the designer-owned production change screen needs a price preview.

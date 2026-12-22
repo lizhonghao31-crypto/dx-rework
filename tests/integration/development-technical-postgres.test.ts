@@ -472,7 +472,6 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const sourceBefore=await forms.read(f.root,p.sourceId),technicalBefore=await technical.read(p.worker,p.sourceId);
   const tasksBefore=(await execution.read(f.root,p.sourceId)).tasks.map(({taskId,state,enteredAt,dueAt,completedAt})=>({taskId,state,enteredAt,dueAt,completedAt}));
   let q=await quotes.read(p.designer,resource);const ie=q.document!.rows.find(row=>row.name==='IE加工单价')!,craft=q.document!.rows.find(row=>row.name==='印花')!;
-  q=await quotes.save(p.designer,resource,{expectedVersion:q.version,document:q.document!,assignments:q.assignments.map(a=>a.rowId===ie.rowId?{...a,priceAssigneeId:person('ie').actorId}:a)},randomUUID());
   q=await quotes.fillRow(person('ie'),resource,ie.rowId,{expectedVersion:q.version,unitPrice:'10'},randomUUID());
   const approver=await bindFixtureCraftApprover(f);
   await approveFixtureCraftPrice(quotes,p.worker,approver,resource,craft.rowId,'3');
@@ -520,7 +519,6 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
  for(const hasArtifact of [false,true])it(`retains the authorized quantity submitted with a new unit without borrowing or clearing it (formal=${hasArtifact})`,async()=>{
   const p=await prepare('无',{automatic:true,missingPricingUnit:true}),resource={kind:'source' as const,id:p.sourceId},quotes=new DigitalQuotationService(f.db,true),published=hasArtifact?await artifact(p):null;
   let q=await quotes.read(p.designer,resource);const ie=q.document!.rows.find(row=>row.name==='IE加工单价')!;
-  q=await quotes.save(p.designer,resource,{expectedVersion:q.version,document:q.document!,assignments:q.assignments.map(a=>a.rowId===ie.rowId?{...a,priceAssigneeId:person('ie').actorId}:a)},randomUUID());
   const before=q.version;
   await expect(quotes.fillRow(p.designer,resource,p.materialId,{expectedVersion:before,pricingUnit:'米',consumption:'2'},randomUUID())).rejects.toMatchObject({statusCode:403});
   expect((await quotes.read(p.designer,resource)).version).toBe(before);
@@ -559,7 +557,6 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   expect(q.automatic).toBe(true);expect(q.complete).toBe(false);
   expect(q.document!.rows).toHaveLength(4);
   const ie=q.document!.rows.find(r=>r.name==='IE加工单价')!,craft=q.document!.rows.find(r=>r.name==='印花')!;
-  q=await quotes.save(p.designer,resource,{expectedVersion:q.version,document:q.document!,assignments:q.assignments.map(a=>a.rowId===ie.rowId?{...a,priceAssigneeId:person('ie').actorId}:a)},randomUUID());
   const own=await quotes.read(p.worker,resource);expect(own.document).toBeNull();expect(own.rows.find(r=>r.rowId===p.materialId)!.unitPrice).toBeNull();
   expect(own.rows.find(r=>r.rowId===craft.rowId)).toMatchObject({canEditPrice:false,secondaryCraftEntry:true});
   const technicalDocument=(await forms.read(p.worker,p.sourceId)).document!;
@@ -662,7 +659,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const resource={kind:'source' as const,id:source.sourceId},quotes=new DigitalQuotationService(f.db,true);
   let saved=await forms.save(p.designer,source.sourceId,{expectedVersion:0,document:{...original,orderDate:null,files:[]}},randomUUID());
   let q=await quotes.read(p.designer,resource);
-  q=await quotes.save(p.designer,resource,{expectedVersion:q.version,document:q.document!,assignments:q.assignments.map(a=>a.priceRole==='ie_reviewer'?{...a,priceAssigneeId:person('ie').actorId}:{...a,technicalAssigneeId:p.worker.actorId})},randomUUID());
+  q=await quotes.save(p.designer,resource,{expectedVersion:q.version,document:q.document!,assignments:q.assignments.map(a=>a.priceRole==='ie_reviewer'?a:{...a,technicalAssigneeId:p.worker.actorId})},randomUUID());
   q=await quotes.fillRow(p.worker,resource,p.materialId,{expectedVersion:q.version,consumption:'1.5'},randomUUID());
   q=await quotes.fillRow(p.worker,resource,p.accessoryId!,{expectedVersion:q.version,consumption:'1'},randomUUID());
   const ie=q.rows.find(r=>r.assignment.priceRole==='ie_reviewer')??(await quotes.read(p.designer,resource)).rows.find(r=>r.assignment.priceRole==='ie_reviewer')!;
@@ -686,7 +683,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const resource={kind:'source' as const,id:source.sourceId},quotes=new DigitalQuotationService(f.db,true);
   let document={...original,orderDate:null,files:[]},saved=await forms.save(p.designer,source.sourceId,{expectedVersion:0,document},randomUUID());
   let q=await quotes.read(p.designer,resource);
-  q=await quotes.save(p.designer,resource,{expectedVersion:q.version,document:q.document!,assignments:q.assignments.map(a=>a.priceRole==='ie_reviewer'?{...a,priceAssigneeId:person('ie').actorId}:{...a,technicalAssigneeId:p.worker.actorId})},randomUUID());
+  q=await quotes.save(p.designer,resource,{expectedVersion:q.version,document:q.document!,assignments:q.assignments.map(a=>a.priceRole==='ie_reviewer'?a:{...a,technicalAssigneeId:p.worker.actorId})},randomUUID());
   q=await quotes.fillRow(p.worker,resource,p.materialId,{expectedVersion:q.version,consumption:'1.5'},randomUUID());
   q=await quotes.read(p.designer,resource);
   const ie=q.rows.find(r=>r.assignment.priceRole==='ie_reviewer')!;

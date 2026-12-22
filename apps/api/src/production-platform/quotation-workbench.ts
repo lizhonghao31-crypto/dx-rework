@@ -140,7 +140,7 @@ export async function readWorkbenchQuotation(db:ReadDatabase,quote:AssembledQuot
     if(kind!=='craft'||hasPrice)continue;
     const owner=quote.assignments.find(item=>item.rowId===row.rowId);
     const role=owner?.priceRole==='embroidery_washing_merchandiser'?'洗水跟单':'工艺师傅';
-    reasons.push(row.name+(owner?.priceAssigneeId?'待':'待指定')+role+'报价');
+    reasons.push(row.name+'待'+role+'报价');
   }
   if(audited.some(row=>row.kind==='processing'&&!row.hasPrice))reasons.push('待工序单价或价格负责人');
   if(!technical.length&&audited.some(row=>!row.hasUsage))reasons.push('待补齐单件用量或技术用量负责人');
@@ -195,7 +195,8 @@ function fieldTarget(quote:AssembledQuotation,rowId:string,field:QuotationReview
   const kind=rowKind(quote,row,assignment)??conflict('报价行的业务来源待核');
   if(field==='consumption'&&quote.assembly&&kind!=='material')conflict('按件计价的 IE 或工艺行没有独立用量办理');
   if(isDevelopmentMaterialPrice(quote,rowId,field))conflict('材料单价取自开发资料，无需退回报价');
-  const recipient=field==='consumption'?assignment.technicalAssigneeId:assignment.priceAssigneeId;
+  // The receipt records the prior author. A new price is owned by its actual author.
+  const recipient=field==='consumption'?assignment.technicalAssigneeId:fieldSource(quote,rowId,field)?.actorId;
   if(!recipient)return conflict('请在原入口核对本字段的有效责任人');
   return {row,recipient,role:field==='consumption'?'pattern_room_worker':assignment.priceRole,
     version:fieldSource(quote,rowId,field)?.version??null,craft:kind==='craft'};
@@ -209,7 +210,7 @@ export async function applyWorkbenchLineReview(db:PoolClient,quote:AssembledQuot
     if(!designer)digitalForbidden();
     const target=fieldTarget(quote,command.rowId,command.field);
     if(round!==command.expectedRound||target.version!==command.expectedFieldVersion)conflict('本字段或轮次已更新，请重新核对后退回');
-    await lockResponsibleRole(db,target.recipient,target.role);
+    if(command.field==='consumption')await lockResponsibleRole(db,target.recipient,target.role);
     const inserted=await db.query(`INSERT INTO digital_quotation_line_reviews(review_id,quote_id,round_number,row_id,
       field,return_quote_version,return_field_version,reason,return_actor,return_at,recipient_id)
       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) ON CONFLICT DO NOTHING`,
