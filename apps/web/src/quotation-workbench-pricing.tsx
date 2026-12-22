@@ -33,9 +33,10 @@ export function quotationPercentageFraction({numerator,denominator}:NonNullable<
   return previewDecimal(`${tenths/10n}.${tenths%10n}`);
 }
 
-export function QuotationWorkbenchPricing({path,quoteId,version,refresh,disabled,rowNames,onAdopt,direct,internalStatus=true}:{
+export function QuotationWorkbenchPricing({path,quoteId,version,refresh,disabled,rowNames,onAdopt,onLegacyEdit,direct,internalStatus=true}:{
   path:string;quoteId:string;version:number;refresh:number;disabled:boolean;internalStatus?:boolean;rowNames:ReadonlyMap<string,string>;
   direct?:DirectPricing|undefined;
+  onLegacyEdit?:(dirty:boolean)=>void;
   onAdopt:(input:QuotationPricingInput,price:string)=>void;
 }){
   const [editing,setEditing]=useState<{input:QuotationPricingInput;costAtEdit:string|null}|null>(null);
@@ -76,7 +77,10 @@ export function QuotationWorkbenchPricing({path,quoteId,version,refresh,disabled
     const exactRate=field==='multiplier'&&!authored?result?.exactMultiplierPercent:null;
     return field==='customerUnitPrice'?quotationAmountDisplay(value):exactRate?quotationPercentageFraction(exactRate):previewDecimal(value);
   };
-  const edit=(field:QuotationPricingInput['field'],value:string)=>setEditing({input:{field,value},costAtEdit:current.unitCost});
+  const edit=(field:QuotationPricingInput['field'],value:string)=>{
+    onLegacyEdit?.(true);
+    setEditing({input:{field,value},costAtEdit:current.unitCost});
+  };
   const costChanged=editing?editing.costAtEdit!==current.unitCost:
     current.saved!==null&&current.saved.version!==current.version;
   const savedInput=current.saved?.input;
@@ -96,7 +100,8 @@ export function QuotationWorkbenchPricing({path,quoteId,version,refresh,disabled
         const response=await digitalRequest(`${path}/workbench-pricing`,'PUT',checked.data,key);
         if(actor!==sessionCacheVersion()||!confirmsQuotationPricingDraft(response,{resource:current.resource,quoteId,version}))
           throw new DigitalRequestError('未收到本单本版的报价测算保存回执。',200,'INVALID_RESPONSE');
-        feedback.confirmed();direct?.onDirty(false);setReceipt({path,quoteId,version});setEditing(null);read.refreshSilently();
+        feedback.confirmed();if(direct)direct.onDirty(false);else onLegacyEdit?.(false);
+        setReceipt({path,quoteId,version});setEditing(null);read.refreshSilently();
       }catch(reason){
         if(reason instanceof DigitalRequestError&&!reason.resultUnknown&&reason.status!==null)
           throw new SubmissionRequestError(reason.message,reason.code,reason.status);

@@ -1,32 +1,56 @@
 {
   "version": 1,
   "base": "1b7f43a1e1ff4e6bb0e995e72b31003482945334",
-  "sourceFingerprint": "1251960819d730f1bf5dc6633b4943c43716dfd8917f8a927ef5dbd5ab810760",
+  "sourceFingerprint": "c51399b073f30ea897007702ff4a03d37c3f5fa8671bcdfc59cd0eddc8de507d",
   "risk": "full",
   "checks": [
     {
       "id": "native",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-execution-read-native-browser-postgres.test.ts -t S09\\ sends\\ a\\ parallel\\ trial\\|S08\\ adds\\ scoped\\|S08\\ published --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx4/r4/native.json",
-      "testedHead": "1b7f43a1e1ff4e6bb0e995e72b31003482945334",
-      "sourceFingerprint": "1251960819d730f1bf5dc6633b4943c43716dfd8917f8a927ef5dbd5ab810760",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-execution-read-native-browser-postgres.test.ts -t R04\\ keeps\\ a\\ legacy\\|S09\\ sends\\ a\\ parallel\\ trial\\|S08\\ adds\\ scoped\\|S08\\ published --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx4/r4/native.json",
+      "testedHead": "f47b6b4af4a38c48173e59f8d014c4e9045de29f",
+      "sourceFingerprint": "c51399b073f30ea897007702ff4a03d37c3f5fa8671bcdfc59cd0eddc8de507d",
       "cwd": "/tmp/dx4/r4/src",
-      "startedAt": "2026-12-22T11:01:44.892Z",
-      "endedAt": "2026-12-22T11:02:49.325Z",
+      "startedAt": "2026-12-22T11:09:30.696Z",
+      "endedAt": "2026-12-22T11:10:40.672Z",
       "exitCode": 0,
-      "passed": 3,
+      "passed": 4,
       "failed": 0,
       "skipped": 58,
       "log": "/tmp/dx4/r4/native.log",
-      "logSha256": "a6491fc126aa3931396a289909788aa0c849f21ba5b253855cce53ea5602b0e8",
+      "logSha256": "9cc02d9536077e34161b46783fc7b912c5a1fb1145111db703ec323b63e6db4d",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "070c49c597e236c7160e7b874843e522d284edd34255076ba0ce97ccfc825079"
+          "sha256": "d454574cba0ad66aae3bb2eb057f6f3514855d89b017c9e55ab449c78122e417"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。正式 UI、真实权限与 PG。S08 面辅料增减和 S09 试做、采纳、文员原入口收样，包含首次读取失败。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。正式 UI、真实权限与 PG。S08 面辅料增减和 S09 试做、采纳、文员原入口收样，包含首次读取失败。 真实旧报价策略下手填倍率和单价，连续两次生产资料变动后保留原输入。"
+    },
+    {
+      "id": "pricing",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/quotation-workbench-preview.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx4/r4/pricing.json",
+      "testedHead": "f47b6b4af4a38c48173e59f8d014c4e9045de29f",
+      "sourceFingerprint": "c51399b073f30ea897007702ff4a03d37c3f5fa8671bcdfc59cd0eddc8de507d",
+      "cwd": "/tmp/dx4/r4/src",
+      "startedAt": "2026-12-22T11:09:24.368Z",
+      "endedAt": "2026-12-22T11:09:30.683Z",
+      "exitCode": 0,
+      "passed": 6,
+      "failed": 0,
+      "skipped": 0,
+      "log": "/tmp/dx4/r4/pricing.log",
+      "logSha256": "db2b61a43c11da9658aa0b426afb1cf6e4b81e2127bbe30d4697b1817f892eb4",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "7df5c1ef70aec6e565a2779ec7b4d56219ccd5dbe834307698f67854e1e3804f"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。旧版测算框录入、采用、重读与提交保护。"
     }
   ],
   "rules": [
@@ -39,13 +63,14 @@
         "apps/web/src/production-trials.tsx",
         "apps/web/src/development-production-panel.tsx",
         "apps/web/src/digital-quotation-panel.tsx",
-        "apps/web/src/production-readiness-panel.tsx"
+        "apps/web/src/production-readiness-panel.tsx",
+        "apps/web/src/quotation-workbench-pricing.tsx"
       ],
       "oldTests": [
         "tests/integration/development-execution-read-native-browser-postgres.test.ts"
       ],
       "initialization": "本地隔离 PostgreSQL 16.14、已登记的结构和合成订单，原应用 Chromium 与签名岗位。不接入测试站或生产。",
-      "expectation": "真实设计师保存用量、增加和取消，试做后同页可见新状态。采纳后阻断首次回读，只点重新读取即可见已采纳，报价原页读到印花，交接取得新资料版本，采纳仅写一次，文员一条原实收任务。",
+      "expectation": "真实设计师保存用量、增加和取消，试做后同页可见新状态。采纳后阻断首次回读，只点重新读取即可见已采纳，报价原页读到印花，交接取得新资料版本，采纳仅写一次，文员一条原实收任务。 旧报价倍率和对客单价未保存时保留，既不覆盖也不代为确认。",
       "dateAndPermission": "按原岗位、订单和本轮授权，已办凭据、工资和原计时保留。仅处理原页面及关联读回，不改资格、工艺审批、价格或预算。",
       "writes": [
         "apps/web/src/designer-order-workbench.tsx",
@@ -55,10 +80,12 @@
         "apps/web/src/production-readback.ts",
         "apps/web/src/production-readiness-panel.tsx",
         "apps/web/src/production-trials.tsx",
+        "apps/web/src/quotation-workbench-pricing.tsx",
         "tests/integration/development-execution-read-native-browser-postgres.test.ts"
       ],
       "checks": [
-        "native"
+        "native",
+        "pricing"
       ],
       "newTests": [
         "tests/integration/development-execution-read-native-browser-postgres.test.ts"

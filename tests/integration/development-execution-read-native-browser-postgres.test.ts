@@ -82,7 +82,7 @@ vi.setConfig({testTimeout:testExecutionConfig.correctnessTimeoutMs,hookTimeout:t
 const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATABASE_URL;
 (url?describe.sequential:describe.skip)("S1 development read through original App and native signed identity",()=>{
  let f:Awaited<ReturnType<typeof businessAnchorFixture>>,app:ReturnType<typeof buildApp>,browser:Browser,server:Server,output:string,base:string;
- let prepareDevelopment:(published?:boolean,accessoryId?:string,completeHandover?:boolean,nativeDraft?:boolean,stylePrefix?:string,shape?:(document:DevelopmentDocument)=>void,styleNo?:string)=>Promise<{id:string;materialId:string}>;
+ let prepareDevelopment:(published?:boolean,accessoryId?:string,completeHandover?:boolean,nativeDraft?:boolean,stylePrefix?:string,shape?:(document:DevelopmentDocument)=>void,styleNo?:string,existingSourceId?:string)=>Promise<{id:string;materialId:string}>;
  let prepareHandling:(own?:{id:string;materialId:string},roles?:{cutter:string;sewer:string})=>Promise<{id:string;paperId:string;shippingId:string}>;
  let boardRounds:DevelopmentRoundService;
  let execution:DevelopmentExecutionService,employeeAccess:EmployeeAccessService,sourceId:string,paperId:string,foreignSourceId:string,foreignTaskId:string,draftId:string,commentSourceId:string,commentShippingId:string,uploadSourceId:string,uploadPaperId:string;
@@ -113,8 +113,8 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const prices=new PatternRoomPriceService(f.db),option=(await prices.options(f.root))[0]!,quote=await prices.quote(f.root,'category',option.priceId);
   const category=await prices.change(f.root,'category',option.priceId,{version:quote.version,amount:'10.000',enabled:true,reason:'TEST isolated S1 sample'},randomUUID());
   const designer=f.people['sample-designer']!,worker=f.people['pattern-room-worker']!;
-  const prepare=prepareDevelopment=async(published=true,accessoryId?:string,completeHandover=false,nativeDraft=false,stylePrefix='TEST-S1-',shape?:(document:DevelopmentDocument)=>void,styleNo?:string)=>{
-   const source=await identity.createSource(designer,{developmentType:'头版',designStyleNo:styleNo??stylePrefix+randomUUID(),temporaryStyleNo:null,customerCode:'PD'},randomUUID(),nativeDraft);
+  const prepare=prepareDevelopment=async(published=true,accessoryId?:string,completeHandover=false,nativeDraft=false,stylePrefix='TEST-S1-',shape?:(document:DevelopmentDocument)=>void,styleNo?:string,existingSourceId?:string)=>{
+   const source=existingSourceId?{sourceId:existingSourceId}:await identity.createSource(designer,{developmentType:'头版',designStyleNo:styleNo??stylePrefix+randomUUID(),temporaryStyleNo:null,customerCode:'PD'},randomUUID(),nativeDraft);
    const materialId=randomUUID(),photo=await f.image(designer);
    const document=DevelopmentDocumentSchema.parse({documentFormatVersion:2,sizeQuantities:[],template:'上衣',quantity:1,sampleSize:'',orderDate:null,returnDate:null,unit:'cm',sizes:[],measurements:[],interlining:'',placketInterlining:'',sewingThread:'',buttonholeThread:'',stitchDensity:'',washingIroning:'',packaging:'',formalSizes:'',casualSizes:'',mainLabel:false,mainLabelMethod:'',sizeLabel:false,careLabel:false,instructions:'TEST S1 原制作说明',craft:'无',washing:'免洗',materials:[{materialId,category:'主布',label:'主布',supplier:'TEST',name:'TEST棉布',width:'150',weight:'200',composition:'棉',consumption:'',color:'黑',specification:'TEST40支',quantity:'1',requiredThisRound:true,available:true,expectedDate:null}],files:[{attachmentId:photo,kind:'款图'}]});
    document.patternCategoryId=category.priceId;
@@ -200,6 +200,52 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
  });
  afterAll(async()=>{await browser?.close();if(server){server.closeAllConnections();await new Promise<void>(done=>server.close(()=>done()));}await app?.close();await f?.dispose();if(output)await rm(output,{recursive:true,force:true});});
 
+ it('R04 keeps a legacy designer pricing draft through a same-page production update',async()=>{
+  const designer=f.people['sample-designer']!,worker=f.people['pattern-room-worker']!;
+  const id=randomUUID(),resource={kind:'source' as const,id};
+  // Historical sources from before the designer pricing policy have no policy value.
+  await f.db.query(`INSERT INTO digital_production_sources
+   (source_id,created_by,development_type,design_style_no,customer_code,workbench_commercial_policy)
+   VALUES ($1,$2,'头版',$3,'PD',NULL)`,[id,designer.actorId,'TEST-R04-'+id]);
+  await prepareDevelopment(true,randomUUID(),false,false,'TEST-R04-',document=>{
+   Object.assign(document.materials.at(-1)!,{quantityUnit:'粒',pricingUnit:'粒',unitPrice:'0.35',quantity:'100',samplePurpose:'车缝'});
+  },undefined,id);
+  const quotes=new DigitalQuotationService(f.db,true),rowId=randomUUID();
+  const draft=await quotes.save(designer,resource,{expectedVersion:0,document:{fabricType:'针织',productCategory:'上衣',monthSeries:'',date:'2026-11-08',currency:'人民币',
+   rows:[{rowId,section:'主料',category:'',name:'TEST面料',specification:'40支',unit:'米',supplier:'TEST',consumption:'',unitPrice:'8'}],
+   freight:'0',cm:'0',salePrice:'',outsourcingScope:'',outsourcingUnitPrice:'0',imageAttachmentIds:[],
+  },assignments:[{rowId,technicalAssigneeId:worker.actorId,priceAssigneeId:designer.actorId,priceRole:'sample_designer'}]},randomUUID());
+  const priced=await quotes.fillRow(worker,resource,rowId,{expectedVersion:draft.version,consumption:'1'},randomUUID());
+  expect(priced.requiresWorkbenchPricing).toBeUndefined();
+  const ctx=await browser.newContext({viewport:{width:1280,height:850}});
+  try{
+   await ctx.addCookies([{name:'dx_rework_session',value:await loginRole('sample-designer'),url:base}]);
+   const page=await ctx.newPage();page.setDefaultTimeout(7000);
+   await page.goto(base+'/ui/digital-production?workspace=designer&section=workspace&development='+id);
+   const open=async(name:string)=>{
+    const panel=page.getByRole('region',{name,exact:true});
+    await panel.waitFor();if(!await panel.evaluate(el=>el.hasAttribute('open')))await panel.locator('summary').first().click();
+    return panel;
+   };
+   const quote=await open('对客户报价表');
+   const rate=quote.getByLabel('报价倍率（%）',{exact:true}),price=quote.getByLabel('对客户单价（元/件）',{exact:true});
+   await rate.fill('125');
+   const panel=await open('订单生产信息增减');
+   await panel.getByText('补每件用量',{exact:true}).click();
+   await panel.getByLabel('每件用量（粒）').fill('4');
+   await panel.getByText('确认补每件用量',{exact:true}).click();
+   await panel.getByText('已保存，已读取最新资料').waitFor();
+   await open('对客户报价表');
+   await rate.focus();expect(await rate.inputValue()).toBe('125');
+   await quote.getByText(/生产资料已更新，当前输入已保留/).waitFor();
+   await price.fill('19.57');
+   await panel.locator('.production-amend-row').filter({hasText:'TEST 必需纽扣'}).getByText('取消使用').click();
+   await panel.getByText('确认取消',{exact:true}).click();
+   await panel.getByText('已保存，已读取最新资料').waitFor();
+   await price.focus();expect(await price.inputValue()).toBe('19.57');
+   expect((await new DigitalQuotationService(f.db,true).read(designer,resource)).confirmedVersion).toBeNull();
+  }finally{await ctx.close();}
+ },60000);
  it('S08 published designer adjusts auxiliary usage and cancels on the original source, stale and cross-role commands preserve the new version',async()=>{
   const accessory=randomUUID();
   const own=await prepareDevelopment(true,accessory,false,false,'TEST-S08-',document=>{

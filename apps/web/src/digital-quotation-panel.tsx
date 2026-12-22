@@ -71,7 +71,9 @@ export function DigitalQuotationPanel({resource,onChanged,originalSnapshot,desig
  const [originalSheet,setSheet]=useState<QuotationSheet|null>(null),[document,setDocument]=useState<BudgetDocument>(empty),[assignments,setAssignments]=useState<QuotationAssignment[]>([]);
  const [participants,setParticipants]=useState<Array<{id:string;name:string;role:string}>>([]),[rowInputs,setRowInputs]=useState<Record<string,{consumption?:string;unitPrice?:string;pricingUnit?:string}>>({});
  const [adoptions,setAdoptions]=useState<Record<string,string>>({});
- const [structureDirty,setStructureDirty]=useState(false),[editingRowId,setEditingRowId]=useState<string|null>(null),[confirmationDirty,setConfirmationDirty]=useState(false);
+ const [structureDirty,setStructureDirty]=useState(false),[editingRowId,setEditingRowId]=useState<string|null>(null),[recordDirty,setConfirmationDirty]=useState(false);
+ const [legacyPricingDirty,setLegacyPricingDirty]=useState(false);
+ const confirmationDirty=recordDirty||legacyPricingDirty;
  const [error,setError]=useState(''),[busy,setBusy]=useState(false),[dirty,setDirty]=useState(false),[uncertain,setUncertain]=useState(false),[history,setHistory]=useState<number|undefined>(originalSnapshot?.version??initialHistory.version),[retry,setRetry]=useState(0);
  const [basisBlocked,setBasisBlocked]=useState(false),[previousInputs,setPreviousInputs]=useState<string[]>([]);
  const basisRequest=useRef<{quoteId:string;key:string;applied:boolean}|null>(null);
@@ -105,13 +107,13 @@ export function DigitalQuotationPanel({resource,onChanged,originalSnapshot,desig
  const refreshing=!initialHistory.error&&settledRead!==readKey;
  const canEditDisplayed=displayedRead===readKey&&!refreshing;
  useForegroundWait(refreshing?readKey:undefined);
- const install=(value:QuotationSheet)=>{setSheet(value);setDocument(value.document??empty());setAssignments(value.assignments);setRowInputs({});setDirty(false);setStructureDirty(false);setEditingRowId(null);setConfirmationDirty(false);};
+ const install=(value:QuotationSheet)=>{setSheet(value);setDocument(value.document??empty());setAssignments(value.assignments);setRowInputs({});setDirty(false);setStructureDirty(false);setEditingRowId(null);setConfirmationDirty(false);setLegacyPricingDirty(false);};
  useDigitalDetailNavigationGuard(dirty||confirmationDirty||uncertain,busy,writing,'报价有未保存或结果未确认的修改，离开不会撤销已发送的请求。确定离开？');
  useEffect(()=>registerSessionInvalidator(()=>{
   generation.current++;writing.current=false;operation.current=null;
   setSheet(null);setDocument(empty());setAssignments([]);setRowInputs({});setParticipants([]);setAdoptions({});
   setDisplayedRead(null);setReadFailure(null);setError('');setBusy(false);setDirty(false);setStructureDirty(false);
-  setEditingRowId(null);setConfirmationDirty(false);setUncertain(false);setAdoptedPrice(null);
+  setEditingRowId(null);setConfirmationDirty(false);setLegacyPricingDirty(false);setUncertain(false);setAdoptedPrice(null);
   setBasisBlocked(false);setPreviousInputs([]);basisRequest.current=null;
   setConfirmedTotal('');setQuantity('');setEvidence('');setConfirmedDate('');
   setRetry(value=>value+1);
@@ -285,7 +287,7 @@ export function DigitalQuotationPanel({resource,onChanged,originalSnapshot,desig
  {workbenchPricing?<div className={workbench?undefined:'dx-designer-astryx quotation-proposal-panel'}>
   {!workbench&&<><style data-designer-style="astryx-v0.7.16">{designerAstryxCss}</style><h3>报价测算 · 拟对客金额</h3></>}
   <QuotationWorkbenchPricing key={workbenchPricing+":"+sheet.version+":"+retry} direct={direct} path={base} quoteId={workbenchPricing} version={sheet.version}
-  refresh={retry} internalStatus={!workbench} disabled={busy||uncertain||dirty} rowNames={new Map(sheet.rows.map(row=>[row.rowId,row.name]))}
+  refresh={retry} onLegacyEdit={setLegacyPricingDirty} internalStatus={!workbench} disabled={busy||uncertain||dirty} rowNames={new Map(sheet.rows.map(row=>[row.rowId,row.name]))}
   onAdopt={(input,price)=>{setAdoptedPrice({version:sheet.version,input,price});setConfirmedTotal(price);setScope('per_piece');setTaxBasis('excludes_tax');setConfirmationDirty(true);}}/></div>
 :null}
  {canEditDisplayed&&sheet.status==='confirmed'&&sheet.fullCost&&sheet.confirmation&&<div id="quote-cost-reference">
