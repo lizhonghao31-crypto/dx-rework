@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "dc4c1f693ccea5db24659096645c1989333bbe9a",
-  "sourceFingerprint": "b4365c65236c815eadc64caab7f74f5b4bf3c0015d8500e22c8870ef076944b5",
+  "sourceFingerprint": "159a92e7d16824ec76326fc0a1bb8e015615cabf902c959d198c8b3ac4a6cf86",
   "risk": "full",
   "checks": [
     {
@@ -10,20 +10,20 @@
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-execution-read-native-browser-postgres.test.ts -t S12\\ sends\\ a\\ missing\\|S12\\ attaches\\ an\\ additional --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx3/s12/nativefinal.json",
       "testedHead": "c7be10bb111967b96f7bfcd63e97025cbc2ff8c1",
-      "sourceFingerprint": "b4365c65236c815eadc64caab7f74f5b4bf3c0015d8500e22c8870ef076944b5",
+      "sourceFingerprint": "159a92e7d16824ec76326fc0a1bb8e015615cabf902c959d198c8b3ac4a6cf86",
       "cwd": "/tmp/dx3/s12/src",
-      "startedAt": "2026-12-21T23:55:18.114Z",
-      "endedAt": "2026-12-21T23:56:12.890Z",
+      "startedAt": "2026-12-22T00:01:06.377Z",
+      "endedAt": "2026-12-22T00:01:53.898Z",
       "exitCode": 0,
       "passed": 2,
       "failed": 0,
       "skipped": 51,
       "log": "/tmp/dx3/s12/nativefinal.log",
-      "logSha256": "c848de56f6a6e757d7bc7d62bcb4a3bf9a5b0f6243d5ad190b446c232ac39e34",
+      "logSha256": "373c2130176889eb80836072fedf4d98d84046b862400292648d32bd15542184",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "7172f034cd42e1de2adfa736f7e36efd709888c0ebf5109f66c1ada457a30e97"
+          "sha256": "ee9ca687fd20f8f92e9406496b3d6b4cc84de7e8942a6e20c9d3a22d8938799b"
         }
       ],
       "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。真实 Chromium、PG16，裁板发起原 M 码补缺、原师傅单一待办和主管看板、补后版本与原任务恢复。第二单两次并发同一请求补 PLT，原上传、确认和原件同版读回。"
@@ -34,20 +34,20 @@
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-technical-postgres.test.ts -t S12\\ supplements\\ a\\ paper\\|S12\\ refreshes\\ completed --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx3/s12/position.json",
       "testedHead": "c7be10bb111967b96f7bfcd63e97025cbc2ff8c1",
-      "sourceFingerprint": "b4365c65236c815eadc64caab7f74f5b4bf3c0015d8500e22c8870ef076944b5",
+      "sourceFingerprint": "159a92e7d16824ec76326fc0a1bb8e015615cabf902c959d198c8b3ac4a6cf86",
       "cwd": "/tmp/dx3/s12/src",
-      "startedAt": "2026-12-21T23:54:44.141Z",
-      "endedAt": "2026-12-21T23:55:18.106Z",
+      "startedAt": "2026-12-22T00:00:22.993Z",
+      "endedAt": "2026-12-22T00:01:06.368Z",
       "exitCode": 0,
       "passed": 3,
       "failed": 0,
       "skipped": 63,
       "log": "/tmp/dx3/s12/position.log",
-      "logSha256": "5ab1abc502e172b6948c9c67d738154f8cb065b59c600a2a3aba4075624eed3c",
+      "logSha256": "30281383de55e4f924e7ed00c5c50e97bbbcecff5adbd1f918f00588ae26784f",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "846ac73857ef8bc4f47bf9b5fef584c88d44add3bfe46f6f8de39518d5e8363d"
+          "sha256": "ba9a0cdecba21c88ce49641a22c9af3d66bd01802b01b629dbee9e353756e846"
         }
       ],
       "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。补缺后原定位、固定路线、旧路线第 2 轮分开复核。"

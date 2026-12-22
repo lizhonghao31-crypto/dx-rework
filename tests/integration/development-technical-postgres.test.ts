@@ -1,3 +1,4 @@
+import {missingLinks} from '../../apps/api/src/production-platform/development-missing-pattern.js';
 import {initialTailSubmission} from '../../apps/web/src/development-tail-form.js';
 import {DevelopmentRouteService} from '../../apps/api/src/production-platform/development-route-service.js';
 import {OrderTimeSettingsService} from '../../apps/api/src/production-platform/order-time-settings-service.js';
@@ -770,7 +771,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   await expect(execution.complete(p.worker,p.sourceId,{taskId:p.paper.taskId,note:'TEST 尚未提交PLT',attachmentIds:[]},randomUUID())).rejects.toMatchObject({statusCode:409});
   expect((await tasks.read(p.worker,p.paper.taskId)).state).toBe('ready');
  });
- it.each([true,false])("S12 supplements a paper without occupying another frozen slot or blocking legacy round 2 (deferred %s)",async deferred=>{
+ async function exercisePatternSupplement(deferred:boolean){
   const p=await prepare('无',deferred?{numberedPreorder:true,useClerk:true,washing:'外洗'}:{}),published=await artifact(p);
   const {sourceId,worker}=p;
   await execution.complete(worker,sourceId,{taskId:p.paper.taskId,note:'TEST 纸样',attachmentIds:[],artifactRef:{id:published.artifactSetId,version:published.version,scopeRef:'整款'}},randomUUID());
@@ -782,6 +783,9 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   expect(before.rowCount).toBe(deferred?2:0);
   const basis={kind:'尺寸',version:prior.version,artifactSetId:prior.artifactSetId};
   const request=await technical.requestMissing(worker,sourceId,{...basis,taskId:cut.taskId,detail:'袖口'},randomUUID());
+  expect(await missingLinks(f.db,sourceId,[request.taskId,cut.taskId])).toEqual([
+   expect.objectContaining({taskId:request.taskId,cutId:cut.taskId,artifactSetId:prior.artifactSetId,version:prior.version}),
+  ]);
   await technical.fillMissing(worker,sourceId,{...basis,taskId:request.taskId,name:'袖口',values:prior.body.baseSizeTable.sizes.map(()=>'12')},randomUUID());
   expect((await positions()).rows).toEqual(before.rows);
   expect((await f.db.query("SELECT task_id FROM digital_timeline_task_positions WHERE task_id=$1",[request.taskId])).rowCount).toBe(0);
@@ -798,6 +802,12 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     await expect(tasks.createWithClient(client,f.root,setup)).rejects.toThrow('本轮该节点任务已经存在');
    }finally{await client.query('ROLLBACK');client.release();}
   }
+ }
+ it("S12 supplements a paper without occupying another frozen slot in legacy round 2 (deferred true)",async()=>{
+  await exercisePatternSupplement(true);
+ });
+ it("S12 supplements a paper without blocking genuine legacy round 2 (deferred false)",async()=>{
+  await exercisePatternSupplement(false);
  });
  it("S12 refreshes completed positioning for the supplemented paper and dispatches on that exact new evidence",async()=>{
   const p=await prepare('印花'),published=await artifact(p);
