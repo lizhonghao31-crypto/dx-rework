@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "dbf6fd6271cf2efad2efaa6214564efec610e5b3",
-  "sourceFingerprint": "8f8fb8f0d819851bf0765cc26e478584a025a49bff0be17bab650999dc2d9220",
+  "sourceFingerprint": "6e0e9f256cf1408681405c2cf8fa78cce12a9b8b4225e8cd89f72aad973e91b0",
   "risk": "full",
   "checks": [
     {
@@ -26,31 +26,58 @@
           "sha256": "847d5c2bc652e264b57008c77617aba8b0b3b1aae3a82732428d8060d3f019c9"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。首核与复核、质量、采购范围、真实库存、金额和逐 PO 单价。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。首核与复核、质量、采购范围、真实库存、金额和逐 PO 单价。",
+      "inputPaths": [
+        ".env.example",
+        ".gitattributes",
+        ".github",
+        ".gitignore",
+        ".node-version",
+        ".nvmrc",
+        "AGENTS.md",
+        "README.md",
+        "apps",
+        "eslint.config.js",
+        "infra",
+        "package-lock.json",
+        "package.json",
+        "packages",
+        "scripts",
+        "tests/acceptance",
+        "tests/fixtures",
+        "tests/helpers",
+        "tests/inspection-report-fixture.ts",
+        "tests/unit",
+        "tsconfig.base.json",
+        "vitest.business-chain.config.ts",
+        "vitest.config.ts",
+        "vitest.postgres-immediate.config.ts"
+      ],
+      "inputFingerprint": "0ece82714f13b6c863c8067fb82f2e406cd7388167db11afaa0afa7afb6da43d"
     },
     {
       "id": "nativefinal",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/automatic-quotation-native-browser-postgres.test.ts tests/integration/development-execution-read-native-browser-postgres.test.ts tests/integration/development-amendment-postgres.test.ts tests/integration/full-business-chain-postgres.test.ts -t S08\\ \\|D08\\ \\|P07/P08\\ development\\ routes --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx3/s08/nativefinal.json",
-      "testedHead": "dde98cf9831831853e6d9fbba58af316cf37e97d",
-      "sourceFingerprint": "8f8fb8f0d819851bf0765cc26e478584a025a49bff0be17bab650999dc2d9220",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/automatic-quotation-native-browser-postgres.test.ts tests/integration/development-execution-read-native-browser-postgres.test.ts tests/integration/development-amendment-postgres.test.ts tests/integration/full-business-chain-postgres.test.ts -t opens\\ the\\ eight\\ approved\\ workbench\\ regions\\|S08\\ \\|D08\\ \\|P07/P08\\ development\\ routes --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx3/s08/nativefinal.json",
+      "testedHead": "2a4082d8324461ee5d1faf44d93e22456d7541a0",
+      "sourceFingerprint": "6e0e9f256cf1408681405c2cf8fa78cce12a9b8b4225e8cd89f72aad973e91b0",
       "cwd": "/tmp/dx3/s08/src",
-      "startedAt": "2026-12-22T00:43:42.212Z",
-      "endedAt": "2026-12-22T00:45:47.062Z",
+      "startedAt": "2026-12-22T01:36:57.492Z",
+      "endedAt": "2026-12-22T01:39:12.954Z",
       "exitCode": 0,
-      "passed": 12,
+      "passed": 13,
       "failed": 0,
-      "skipped": 163,
+      "skipped": 162,
       "log": "/tmp/dx3/s08/nativefinal.log",
-      "logSha256": "48b3041d1d9f2e216bd14bd997a47bb7298ffc6a8cf6cf58a9fbdef718a4c010",
+      "logSha256": "d57a49a5ac8a3d05e588707f0ea37bb2526b40e7448b0cd7019ab5aa60d71c58",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "48fe58d12994d02c2b20daae277b8bc49431ffdbd41907a287348a905d552a18"
+          "sha256": "a83be4529e174257b2fb973cbfff4942089c40dd3466fd6e3b8ef922fd8920b1"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。隔离库真实角色和 Chromium 从设计师原区域、原核料单与板房待办办理，部分 PO 成本、冻结价和预算，原退回、实收、计件与交接保护。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。隔离库真实角色和 Chromium 从设计师原区域、原核料单与板房待办办理，部分 PO 成本、冻结价和预算，原退回、实收、计件与交接保护。 核对八个区域的完整顺序和授权返回原单。"
     },
     {
       "id": "original",
@@ -74,7 +101,89 @@
           "sha256": "0e8398a2d4c12660bdc20184624c85861f37a81016439a33d86c7adb42cb66fa"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。仓库清单命中的原入口，包括开发建单、时效与预单投料。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。仓库清单命中的原入口，包括开发建单、时效与预单投料。",
+      "inputPaths": [
+        ".env.example",
+        ".gitattributes",
+        ".github",
+        ".gitignore",
+        ".node-version",
+        ".nvmrc",
+        "AGENTS.md",
+        "README.md",
+        "apps",
+        "eslint.config.js",
+        "infra",
+        "package-lock.json",
+        "package.json",
+        "packages",
+        "scripts",
+        "tests/acceptance",
+        "tests/fixtures",
+        "tests/helpers",
+        "tests/inspection-report-fixture.ts",
+        "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
+        "tests/integration/fixed-timeline-native-browser-postgres.test.ts",
+        "tests/integration/preorder-material-investment-native-browser-postgres.test.ts",
+        "tests/unit",
+        "tsconfig.base.json",
+        "vitest.business-chain.config.ts",
+        "vitest.config.ts",
+        "vitest.postgres-immediate.config.ts"
+      ],
+      "inputFingerprint": "6f09822503a100b10f12db590cfec324d92db699959bcbd9aaa9031fe254f8d8"
+    },
+    {
+      "id": "previewfix",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/instruction-recovery-native-browser-postgres.test.ts -t S07\\ keeps\\ live\\ PO --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx3/s08/previewfix.json",
+      "testedHead": "2a4082d8324461ee5d1faf44d93e22456d7541a0",
+      "sourceFingerprint": "5d8e509c628c2a40381b99c1b2ddc51193785811404587144bf8f8de2870bb55",
+      "cwd": "/tmp/dx3/s08/src",
+      "startedAt": "2026-12-22T01:32:22.808Z",
+      "endedAt": "2026-12-22T01:32:56.129Z",
+      "exitCode": 0,
+      "passed": 1,
+      "failed": 0,
+      "skipped": 16,
+      "log": "/tmp/dx3/s08/previewfix.log",
+      "logSha256": "cdd64bd76b7c03bf953779c3d2513cc117664c5b943734070913719c9d625ede",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "4aeaf49a52b00918cc0ce6f7e687c9b54c8d592d20707e3e14a88cda6166eb5c"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原 S07 整套及单张打印，真实浏览器等待原主单图完成解码再切尺寸页，保留原签名与厂用资料隔离全部断言。",
+      "inputPaths": [
+        ".env.example",
+        ".gitattributes",
+        ".github",
+        ".gitignore",
+        ".node-version",
+        ".nvmrc",
+        "AGENTS.md",
+        "README.md",
+        "apps",
+        "eslint.config.js",
+        "infra",
+        "package-lock.json",
+        "package.json",
+        "packages",
+        "scripts",
+        "tests/acceptance",
+        "tests/fixtures",
+        "tests/helpers",
+        "tests/inspection-report-fixture.ts",
+        "tests/unit",
+        "tsconfig.base.json",
+        "vitest.business-chain.config.ts",
+        "vitest.config.ts",
+        "vitest.postgres-immediate.config.ts",
+        "tests/integration/instruction-recovery-native-browser-postgres.test.ts"
+      ],
+      "inputFingerprint": "9f54d8fbb0c6a77f8599075f53d78a93dbff801f095cf0f427b2db26096152e5"
     }
   ],
   "rules": [
@@ -137,12 +246,14 @@
         "tests/integration/automatic-quotation-native-browser-postgres.test.ts",
         "tests/integration/development-amendment-postgres.test.ts",
         "tests/integration/development-execution-read-native-browser-postgres.test.ts",
+        "tests/integration/instruction-recovery-native-browser-postgres.test.ts",
         "tests/unit/preparation-prior-purchases.test.ts"
       ],
       "checks": [
         "unitfinal",
         "nativefinal",
-        "original"
+        "original",
+        "previewfix"
       ],
       "newTests": [
         "tests/acceptance/material-verification-browser.mjs",
@@ -150,6 +261,7 @@
         "tests/integration/automatic-quotation-native-browser-postgres.test.ts",
         "tests/integration/development-amendment-postgres.test.ts",
         "tests/integration/development-execution-read-native-browser-postgres.test.ts",
+        "tests/integration/instruction-recovery-native-browser-postgres.test.ts",
         "tests/unit/preparation-prior-purchases.test.ts"
       ]
     }

@@ -160,6 +160,8 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect(await section.count()).toBeGreaterThan(1);
    expect(await frame.locator('body').innerText()).not.toMatch(/已裁|工艺发出数量|客户交期|客户到仓日|2027-03-01|通讯录|内部用表/);
    const dialog=page.getByRole('dialog',{name:'A4 已发布制单'});
+   // Selecting one sheet replaces the iframe, including its signed image routes.
+   await decodePublishedPreview(page);
    await dialog.getByRole('combobox',{name:'打印范围'}).selectOption('尺寸');
    expect(await section.count()).toBe(1);
    expect(await section.innerText()).not.toMatch(/已裁|工艺发出数量|客户交期|客户到仓日|2027-03-01|通讯录|内部用表/);

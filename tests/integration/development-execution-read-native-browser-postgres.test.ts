@@ -2426,7 +2426,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect(stored.payload.actualCompletedDate).toBe('2026-11-09');
   }catch(error){await page.screenshot({path:join(evidence,'occurrence-failure.png'),fullPage:true});await writeFile(join(evidence,'occurrence-failure-body.txt'),await page.locator('body').innerText());await writeFile(join(evidence,'occurrence-failure-controls.json'),JSON.stringify(await page.locator('.development-material-events select').evaluateAll(selects=>selects.map(select=>select.outerHTML))));throw error;}finally{await context.close();}
  });
- it('opens the seven approved workbench regions and returns from the authorized original task to the same order',async()=>{
+ it('opens the eight approved workbench regions and returns from the authorized original task to the same order',async()=>{
   const context=await browser.newContext({viewport:{width:1165,height:747}});
   const token=await loginRole('sample-designer');
   await context.addCookies([{name:'dx_rework_session',value:token,url:base}]);
@@ -2474,7 +2474,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect(await page.getByRole('region',{name:'当前办理',exact:true}).count()).toBe(0);
    expect(await page.getByRole('region',{name:'开发进度',exact:true}).count()).toBe(0);
    const headings=page.locator('.designer-order-area > summary > h2');
-   const later=['对客户报价表','样衣寄出','订单单据','操作记录'];
+   const later=['对客户报价表','样衣寄出','订单单据','订单生产信息增减','操作记录'];
    const ordered=['开发单资料','交资料','客户评语',...later];
    expect(await headings.allTextContents()).toEqual(ordered);
    expect(await page.locator('.designer-order-area[open] > summary > h2').allTextContents()).toEqual(['开发单资料']);
@@ -2501,7 +2501,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect(await progress.count()).toBe(0);
    const afterProgress=await measureLayout();
    assertStack(afterProgress,1165);
-   await page.screenshot({path:join(evidence,'s1-designer-seven-regions-1165.png')});
+   await page.screenshot({path:join(evidence,'s1-designer-eight-regions-1165.png')});
    await page.setViewportSize({width:390,height:747});
    await expect.poll(()=>headings.allTextContents()).toEqual(ordered);
    const mobile=await measureLayout();
