@@ -1,7 +1,7 @@
 import {readDevelopmentCustomer} from './development-customer-identity.js';
 import {independentBoardPublicationBasis,prepareBoardPublication} from './development-board-publication.js';
 import {activateDevelopmentDraft,developmentSourceLifecycle,preorderDraftOrder,nativeWorkbenchPreorderPublication,workbenchPreorderPublication} from './development-source-lifecycle.js';
-import {convertedPreorderMaterials} from './development-current-materials.js';
+import {effectiveMaterialDocument} from './development-current-materials.js';
 import {currentPreparationMaterials,preparationContext,preparationMaterialHistory} from './preparation-material-repository.js';
 import {validateSpecialCraftChoices} from './special-craft-library.js';
 import {developmentRevisionSource,inheritedDevelopmentFile} from './development-revision-source.js';
@@ -37,6 +37,10 @@ import {captureDevelopmentTimeline} from './fixed-development-adoption.js';
 import type { BusinessClock } from "@dx-rework/domain/business-clock";
 import {orderTimeAdmission,approvedOrderTimeSource,acceptsNewOrderTime} from './order-time-admission.js';
 import {automaticOrderTime} from './order-time-automatic.js';
+import {changeProductionMaterial} from "./development-production-change.js";
+import {productionImpact} from "./production-change-impact.js";
+import {productionLines,productionMaterialScopes} from "./production-change-scope.js";
+import {ChangeProductionMaterialSchema,type ChangeProductionMaterial} from "@dx-rework/contracts/digital-development";
 import {assembleQuotation} from './quotation-assembly.js';
 import {withoutDevelopmentPrices} from './development-commercial-fields.js';
 import {ProductionReadinessService} from './production-readiness-service.js';
@@ -169,6 +173,22 @@ export class DigitalDevelopmentService {
       if(owner!==actor.actorId||!await new DigitalProductionAccessPolicy(db).lockActiveRole(actor.actorId,'sample_designer'))digitalForbidden();
     });
   }
+  private async authorizeProductionChange(db:PoolClient,actor:TrustedActorContext,sourceId:string){
+    const source=(await db.query("SELECT created_by FROM digital_production_sources WHERE source_id=$1",[sourceId])).rows[0];
+    const root=isRootActor(actor)&&(await db.query("SELECT access_is_root_actor($1) AS ok",[actor.actorId])).rows[0]?.ok;
+    if(!this.creationEnabled||!root&&(source?.created_by!==actor.actorId||!actor.actorRoles.includes('sample_designer')||
+        !await new DigitalProductionAccessPolicy(db).lockActiveRole(actor.actorId,'sample_designer')))digitalForbidden();
+    await assertWholeOrderActive(db,'source',sourceId);
+    const preorder=await nativeWorkbenchPreorderPublication(db,sourceId);
+    if(preorder&&!preorder.converted)conflict("预下单不能增减生产信息");
+    const scope=(await db.query("SELECT state FROM digital_production_resource_lifecycle WHERE resource_kind='source' AND resource_id=$1",[sourceId])).rows[0];
+    if(scope&&scope.state!=="active")conflict("本单已暂停或取消");
+  }
+  async changeProductionMaterial(actor:TrustedActorContext,sourceId:string,raw:ChangeProductionMaterial,key:string){
+    const input=ChangeProductionMaterialSchema.parse(raw);
+    return this.command(actor,sourceId,'production_material',key,input,
+      db=>changeProductionMaterial(db,this.database,actor,sourceId,input),db=>this.authorizeProductionChange(db,actor,sourceId));
+  }
   async correctDesignerDocument(actor:TrustedActorContext,sourceId:string,raw:SaveDevelopmentDesignerCorrection,key:string){
     const input=SaveDevelopmentDesignerCorrectionSchema.parse(raw);
     return this.command(actor,sourceId,'designer_document_correction',key,input,async db=>{
@@ -266,7 +286,12 @@ export class DigitalDevelopmentService {
         ?await new OrderNumberRepository(db).boundSales(sourceId,result.numberedIdentity.orderNumber):undefined;
       const identity=result.status==='published'||result.preorderPublication
         ?await readDevelopmentCustomer(db,result.customerCode,result.document,result.productionOrderId,basics?.brand,result.preorderPublication?sourceId:undefined):{};
-      return {...result,...identity,...(orderRush?{orderRush:true as const}:{}),
+      const productionChange=canEditCurrent&&result.status==="published"&&(result.roundNumber??1)===(result.latestRoundNumber??1)&&
+        (!result.preorderPublication||result.preorderPublication.converted)?{
+        ...await productionImpact(db,sourceId,result.productionOrderId??null),
+        lines:await productionLines(db,result.productionOrderId??null),scopes:await productionMaterialScopes(db,sourceId,result.productionOrderId??null)
+      }:null;
+      return {...result,...identity,...(productionChange?{productionChange}:{}),...(orderRush?{orderRush:true as const}:{}),
         ...(basics?{workbenchBasics:basics}:{}),...(basicsEditable?{workbenchBasicsEditable:true as const}:{}),
         ...(basicsLocked?{workbenchBasicsLocked:true as const}:{}),
         ...(canRequestCustomerDate?{canRequestCustomerDate:true as const}:{}),
@@ -298,7 +323,7 @@ export class DigitalDevelopmentService {
     const confirmable=canConfirmPublishedPreorder&&active;
     let document:DevelopmentDocument|null=row?.document??null;
     if(document&&preorder?.converted&&preorder.document){
-      document={...convertedPreorderMaterials(document,preorder),customerOrderDraft:preorder.document.customerOrderDraft};
+      document={...await effectiveMaterialDocument(db,sourceId,row.version,document,preorder),customerOrderDraft:preorder.document.customerOrderDraft};
     }
     if(document?.customerOrderDraft&&source.can_view_order_draft)document=developmentOrderPayload({document},"current").document;
     if(document?.customerOrderDraft&&!source.can_view_order_draft){document={...document};delete document.customerOrderDraft;}
@@ -374,7 +399,7 @@ export class DigitalDevelopmentService {
           .update(JSON.stringify(developmentOrderPayload(input,"legacy"))).digest("hex"))
           conflict("同一操作标识不能用于不同内容");
       }
-      const syncQuotation=command==='save'||command==='publish'||command==='designer_document_correction';
+      const syncQuotation=command==='production_material'||command==='save'||command==='publish'||command==='designer_document_correction';
       const quotationSource=!prior&&syncQuotation?await developmentDocumentRow(db,sourceId):undefined;
       const result = prior ? developmentOrderPayload(prior.response as T,"current") : await action(db);
       if (!prior) {

@@ -23,6 +23,7 @@ export const BudgetRowSchema = z.object({
   rowId: z.string().uuid(), section: z.enum(BUDGET_SECTIONS), category: short,
   name: short, specification: short, unit: short, supplier: short,
   consumption: optionalDecimal, unitPrice: optionalDecimal, poPrices: PoPricesSchema.optional(),
+  productionScope:z.object({total:z.number().int().positive().safe(),lines:z.array(PoPriceLineSchema.omit({unitPrice:true})).min(1).max(1000)}).strict().optional(),
 }).strict();
 export const BudgetDocumentSchema = z.object({
   fabricType: short, productCategory: short, monthSeries: short,
@@ -33,6 +34,13 @@ export const BudgetDocumentSchema = z.object({
   imageAttachmentIds: z.array(z.string().uuid()).max(8),
 }).strict().superRefine((doc, ctx) => {
   const scope=doc.rows.find(row=>row.poPrices)?.poPrices;
+  const pieces=scope?.reduce((n,p)=>n+p.quantity,0)??doc.rows.find(r=>r.productionScope)?.productionScope?.total;
+  for(const [index,row] of doc.rows.entries())if(row.productionScope){
+    const {lines,total}=row.productionScope;
+    if(row.poPrices||total!==pieces||new Set(lines.map(p=>p.lineId)).size!==lines.length||
+       lines.reduce((n,p)=>n+p.quantity,0)>total||scope&&lines.some(p=>!scope.some(x=>x.lineId===p.lineId&&p.quantity<=x.quantity)))
+      ctx.addIssue({code:'custom',path:['rows',index],message:'请按本单有效 PO 和实际件数核对费用范围'});
+  }
   if(scope&&doc.rows.filter(isWashingBudgetRow).length!==1)
     ctx.addIssue({code:'custom',path:['rows'],message:'同一洗水费不能再按整款或其他行重复计价'});
   for(const [index,row] of doc.rows.entries())if(row.poPrices){
@@ -95,22 +103,22 @@ export function budgetDisplayAmount(value: string): string {
 // Price per piece is a display ratio. Compare totals before dividing.
 export function calculateBudget(document: Pick<BudgetDocument,'rows'|'cm'|'freight'|'salePrice'>,orderSale?:{quantity:number;total:string}) {
   const scope=document.rows.find(row=>row.poPrices)?.poPrices;
-  const count=scope?.reduce((sum,item)=>sum+item.quantity,0)??orderSale?.quantity??1;
+  const count=scope?.reduce((sum,item)=>sum+item.quantity,0)??document.rows.find(row=>row.productionScope)?.productionScope?.total??orderSale?.quantity??1;
   const pieces=BigInt(count);
   const mean=(amount:bigint)=>exact((amount<0n?amount-pieces/2n:amount+pieces/2n)/pieces);
   const totals: Record<BudgetRow["section"], bigint> = { 主料: 0n, 辅料: 0n, 外发工序: 0n };
   const rows = document.rows.map(row => {
     const amount=row.poPrices
       ?row.poPrices.reduce((sum,item)=>sum+scaled(item.unitPrice)*INPUT_SCALE*BigInt(item.quantity),0n)
-      :scaled(row.consumption)*scaled(row.unitPrice)*pieces;
+      :scaled(row.consumption)*scaled(row.unitPrice)*(row.productionScope?BigInt(row.productionScope.lines.reduce((n,p)=>n+p.quantity,0)):pieces);
     totals[row.section] += amount;
-    return {rowId:row.rowId,amount:mean(amount),...(row.poPrices?{orderAmount:exact(amount)}:{})};
+    return {rowId:row.rowId,amount:mean(amount),...(row.poPrices||row.productionScope?{orderAmount:exact(amount)}:{})};
   });
   const cost=totals.主料+totals.辅料+totals.外发工序+(scaled(document.freight)+scaled(document.cm))*INPUT_SCALE*pieces;
   const sale=orderSale?(orderSale.quantity===count?scaled(orderSale.total)*INPUT_SCALE:null):
     document.salePrice===''?null:scaled(document.salePrice)*INPUT_SCALE*pieces;
   return { rows, main:mean(totals.主料),accessories:mean(totals.辅料),processes:mean(totals.外发工序),
-    ...(scope||orderSale?{orderCost:exact(cost),pieces:count}:{}),
+    ...(scope||orderSale||document.rows.some(row=>row.productionScope)?{orderCost:exact(cost),pieces:count}:{}),
     cost:mean(cost),profit:sale===null?null:mean(sale-cost) };
 }
 export function budgetPublishErrors(document: BudgetDocument): string[] {

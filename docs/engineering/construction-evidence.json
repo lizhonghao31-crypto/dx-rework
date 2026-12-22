@@ -1,95 +1,156 @@
 {
   "version": 1,
-  "base": "cdcc0789413ac3aabbe2e6c16ed760407e6af978",
-  "sourceFingerprint": "992ffb6345be1c74dc8a4a9a43d3f85a4a8cf321b32d323097e730c1ae3284ca",
+  "base": "dbf6fd6271cf2efad2efaa6214564efec610e5b3",
+  "sourceFingerprint": "8f8fb8f0d819851bf0765cc26e478584a025a49bff0be17bab650999dc2d9220",
   "risk": "full",
   "checks": [
     {
       "id": "unitfinal",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/development-formal-handover-evidence.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx3/s13/unitfinal.json",
-      "testedHead": "acbef48e142d92a666f660226fda36ec2c979c13",
-      "sourceFingerprint": "992ffb6345be1c74dc8a4a9a43d3f85a4a8cf321b32d323097e730c1ae3284ca",
-      "cwd": "/tmp/dx3/s13/src",
-      "startedAt": "2026-12-22T00:23:13.104Z",
-      "endedAt": "2026-12-22T00:23:13.747Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/material-verification.test.ts tests/unit/development-material-readiness.test.ts tests/unit/budget-po-pricing.test.ts tests/unit/digital-budget.test.ts tests/unit/preparation-prior-purchases.test.ts tests/unit/warehouse-material-balance.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx3/s08/unitfinal.json",
+      "testedHead": "dde98cf9831831853e6d9fbba58af316cf37e97d",
+      "sourceFingerprint": "8f8fb8f0d819851bf0765cc26e478584a025a49bff0be17bab650999dc2d9220",
+      "cwd": "/tmp/dx3/s08/src",
+      "startedAt": "2026-12-22T00:43:36.412Z",
+      "endedAt": "2026-12-22T00:43:42.206Z",
       "exitCode": 0,
-      "passed": 5,
+      "passed": 48,
       "failed": 0,
       "skipped": 0,
-      "log": "/tmp/dx3/s13/unitfinal.log",
-      "logSha256": "abf4c50382c547d0419d7a4e73d5fe1a494d9c1524268be65c3fb006af91c59c",
+      "log": "/tmp/dx3/s08/unitfinal.log",
+      "logSha256": "99afc7cb6a97eb0a213aec243ee37186f27d025a258ccfa657edd89bf0655243",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "d63398cd0cc68282da77523d80d58e0c7556d51df442091eddcff2d6c2c9c8b2"
+          "sha256": "847d5c2bc652e264b57008c77617aba8b0b3b1aae3a82732428d8060d3f019c9"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。实物回执只认当前接收人和本轮，电子资料独立核对。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。首核与复核、质量、采购范围、真实库存、金额和逐 PO 单价。"
     },
     {
       "id": "nativefinal",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-execution-read-native-browser-postgres.test.ts -t keeps\\ the\\ original\\ sample\\ handover\\ receipt\\|C5\\ completes\\ the\\ formal\\ milestone.\\*sample-last\\|prints\\ one\\ to\\ four\\ original\\ images --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx3/s13/nativefinal.json",
-      "testedHead": "acbef48e142d92a666f660226fda36ec2c979c13",
-      "sourceFingerprint": "992ffb6345be1c74dc8a4a9a43d3f85a4a8cf321b32d323097e730c1ae3284ca",
-      "cwd": "/tmp/dx3/s13/src",
-      "startedAt": "2026-12-22T00:23:13.753Z",
-      "endedAt": "2026-12-22T00:24:45.092Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/automatic-quotation-native-browser-postgres.test.ts tests/integration/development-execution-read-native-browser-postgres.test.ts tests/integration/development-amendment-postgres.test.ts tests/integration/full-business-chain-postgres.test.ts -t S08\\ \\|D08\\ \\|P07/P08\\ development\\ routes --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx3/s08/nativefinal.json",
+      "testedHead": "dde98cf9831831853e6d9fbba58af316cf37e97d",
+      "sourceFingerprint": "8f8fb8f0d819851bf0765cc26e478584a025a49bff0be17bab650999dc2d9220",
+      "cwd": "/tmp/dx3/s08/src",
+      "startedAt": "2026-12-22T00:43:42.212Z",
+      "endedAt": "2026-12-22T00:45:47.062Z",
       "exitCode": 0,
-      "passed": 3,
+      "passed": 12,
       "failed": 0,
-      "skipped": 50,
-      "log": "/tmp/dx3/s13/nativefinal.log",
-      "logSha256": "0219afb0a7b74cd13c921c3cb2f4a1a9ba7996d07f2e500f31bb2eeb685fb62e",
+      "skipped": 163,
+      "log": "/tmp/dx3/s08/nativefinal.log",
+      "logSha256": "48b3041d1d9f2e216bd14bd997a47bb7298ffc6a8cf6cf58a9fbdef718a4c010",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "9ce21d2e731e36621ccf973e7a414f792caa1643136499d55cbbf824c812faef"
+          "sha256": "48fe58d12994d02c2b20daae277b8bc49431ffdbd41907a287348a905d552a18"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原页面实办交样、跟单查回执及拒绝代办，说明订正、改派与并发，已保存 A4 重新打开和客户确认入口。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。隔离库真实角色和 Chromium 从设计师原区域、原核料单与板房待办办理，部分 PO 成本、冻结价和预算，原退回、实收、计件与交接保护。"
+    },
+    {
+      "id": "original",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts tests/integration/fixed-timeline-native-browser-postgres.test.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts -t fixed\\\\\\ timeline\\\\\\ choices\\\\\\ through\\\\\\ the\\\\\\ original\\\\\\ production\\\\\\ App\\\\\\ and\\\\\\ AuthService\\\\\\ saves\\\\\\ the\\\\\\ actual\\\\\\ chosen\\\\\\ craft\\\\\\ order\\\\\\ as\\\\\\ a\\\\\\ native\\\\\\ draft\\\\\\ and\\\\\\ restores\\\\\\ it\\\\\\ at1165px\\|C2\\\\\\ G2\\\\\\ numbered\\\\\\ preorder\\\\\\ native\\\\\\ entry\\\\\\ resumes\\\\\\ an\\\\\\ unnumbered\\\\\\ draft\\,\\\\\\ recovers\\\\\\ preorder\\\\\\ publication\\\\\\ and\\\\\\ formally\\\\\\ confirms\\\\\\ the\\\\\\ same\\\\\\ numbered\\\\\\ source\\|preorder\\\\\\ material\\\\\\ investment\\\\\\ on\\\\\\ the\\\\\\ original\\\\\\ signed\\\\\\ App\\\\\\ converts\\\\\\ the\\\\\\ original\\\\\\ preorder\\\\\\ in\\\\\\ the\\\\\\ wizard\\\\\\ and\\\\\\ keeps\\\\\\ its\\\\\\ handover\\,\\\\\\ procurement\\,\\\\\\ attachments\\\\\\ and\\\\\\ time\\|preorder\\\\\\ material\\\\\\ investment\\\\\\ on\\\\\\ the\\\\\\ original\\\\\\ signed\\\\\\ App\\\\\\ lets\\\\\\ the\\\\\\ actual\\\\\\ merchandiser\\\\\\ enter\\\\\\ from\\\\\\ My\\\\\\ Tasks\\,\\\\\\ save\\\\\\ real\\\\\\ procurement\\\\\\ and\\\\\\ keep\\\\\\ the\\\\\\ draft\\\\\\ unpublished\\\\\\ and\\\\\\ untimed --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx3/s08/original.json",
+      "testedHead": "dde98cf9831831853e6d9fbba58af316cf37e97d",
+      "sourceFingerprint": "8f8fb8f0d819851bf0765cc26e478584a025a49bff0be17bab650999dc2d9220",
+      "cwd": "/tmp/dx3/s08/src",
+      "startedAt": "2026-12-22T00:45:47.740Z",
+      "endedAt": "2026-12-22T00:48:09.201Z",
+      "exitCode": 0,
+      "passed": 4,
+      "failed": 0,
+      "skipped": 69,
+      "log": "/tmp/dx3/s08/original.log",
+      "logSha256": "58792985caa037f683a324b38e10ebea6fe55d3e9d2988ca63355f8341571a19",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "0e8398a2d4c12660bdc20184624c85861f37a81016439a33d86c7adb42cb66fa"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。仓库清单命中的原入口，包括开发建单、时效与预单投料。"
     }
   ],
   "rules": [
     {
-      "rule": "同轮同接收人仅改文字保留实物交样。跟单只读原回执，标题区分主跟单、协同、未分配、受限。当前单露出已保存开发版 A4、原客户样板确认入口。",
-      "source": "Eric 批准达兴 0246 更新版 V2 整批 13 张 PR，S13、V42。电子资料是否需更新单独判。新轮或改派不自动冒领，不新建“换样衣”或“已交付”。历史稿与正式单分开。",
+      "rule": "当前原设计师统一调整用料；文员只核实际收料，缝装未收才挡车板。设计单耗不代替有效技术值。采购、报价与预算只取本项适用 PO，旧确认不得静默更新。",
+      "source": "钟浩确认的达兴 V2 第三批 S08、V30–34、P13 和逐 PO 财务要求。",
       "reads": [
-        "apps/api/src/production-platform/order-merchandisers.ts",
-        "apps/api/src/production-platform/access-policy.ts",
-        "apps/api/src/production-platform/development-print-sheet-service.ts",
-        "apps/api/src/production-platform/journey-search-metadata.ts"
+        "apps/api/src/production-platform/development-service.ts",
+        "apps/api/src/production-platform/development-material-readiness.ts",
+        "apps/api/src/production-platform/quotation-assembly.ts",
+        "apps/api/src/production-platform/budget-service.ts",
+        "apps/api/src/production-platform/preparation-material-repository.ts"
       ],
       "oldTests": [
         "tests/integration/development-execution-read-native-browser-postgres.test.ts",
-        "tests/unit/development-formal-handover-evidence.test.ts"
+        "tests/integration/automatic-quotation-native-browser-postgres.test.ts",
+        "tests/integration/development-amendment-postgres.test.ts"
       ],
-      "initialization": "隔离 PostgreSQL 16.14，按原迁移及相应历史结构准备合成数据，Chromium、原角色及原业务命令。未连接共享站和生产。",
-      "expectation": "同轮同接收人不重复交样，换人不冒领。已保存稿可继续，客户确认只保留一次。",
-      "dateAndPermission": "电子资料是否需更新单独判。新轮或改派不自动冒领，不新建“换样衣”或“已交付”。历史稿与正式单分开。 沿用原时效、授权和审计，不改已有迁移。",
+      "initialization": "在隔离 PostgreSQL 16、Chromium、原登录和业务服务使用合成订单和真实角色；不访问共享验收或生产。",
+      "expectation": "黑 40 件 × 4 粒 × 0.35 元增加 56 元，不分摊给白 60 件。原预算 4700 保留，更新依据后 4756。吊牌、包装不阻塞，缝装未收不放，取消最后一项只恢复原任务。",
+      "dateAndPermission": "保持原任务、时间和实物事实，只允许原设计师或已有受权根角色，拒绝跨岗、旧页和收发变化。没有新权限、计件或迁移。",
       "writes": [
-        "apps/api/src/production-platform/development-current-handover-batch.ts",
-        "apps/api/src/production-platform/development-electronic-handover.ts",
-        "apps/api/src/production-platform/development-formal-handover-evidence.ts",
-        "apps/api/src/production-platform/production-readiness-service.ts",
+        "apps/api/src/production-platform/budget-cost-source.ts",
+        "apps/api/src/production-platform/budget-service.ts",
+        "apps/api/src/production-platform/budget-sourcing-adapter.ts",
+        "apps/api/src/production-platform/development-current-materials.ts",
+        "apps/api/src/production-platform/development-execution-read.ts",
+        "apps/api/src/production-platform/development-execution-service.ts",
+        "apps/api/src/production-platform/development-material-readiness.ts",
+        "apps/api/src/production-platform/development-material-verification.ts",
+        "apps/api/src/production-platform/development-production-change.ts",
+        "apps/api/src/production-platform/development-routes.ts",
+        "apps/api/src/production-platform/development-service.ts",
+        "apps/api/src/production-platform/instruction-execution-scope.ts",
+        "apps/api/src/production-platform/preparation-material-repository.ts",
+        "apps/api/src/production-platform/preparation-prior-purchases.ts",
+        "apps/api/src/production-platform/production-change-impact.ts",
+        "apps/api/src/production-platform/production-change-scope.ts",
+        "apps/api/src/production-platform/production-instruction-service.ts",
+        "apps/api/src/production-platform/quotation-assembly.ts",
+        "apps/api/src/production-platform/quotation-budget-basis.ts",
+        "apps/api/src/production-platform/quotation-service.ts",
+        "apps/api/src/production-platform/quotation-workbench.ts",
+        "apps/api/src/production-platform/task-service.ts",
+        "apps/api/src/production-platform/warehouse-fabric-report-lots.ts",
         "apps/web/src/designer-order-workbench.tsx",
-        "apps/web/src/development-print-sheet-workspace.tsx",
-        "apps/web/src/digital-development-workspace.css",
-        "apps/web/src/production-readiness-panel.tsx",
+        "apps/web/src/development-document-fields.tsx",
+        "apps/web/src/development-material-verification.tsx",
+        "apps/web/src/development-production-panel.css",
+        "apps/web/src/development-production-panel.tsx",
+        "apps/web/src/digital-quotation-panel.tsx",
+        "apps/web/src/investment-grid.tsx",
+        "apps/web/src/quotation-cost-detail.tsx",
+        "packages/contracts/src/digital-budget.ts",
+        "packages/contracts/src/digital-development.ts",
+        "packages/contracts/src/digital-quotation.ts",
         "packages/contracts/src/production-readiness.ts",
+        "tests/acceptance/material-verification-browser.mjs",
+        "tests/helpers/material-verification-guards.ts",
+        "tests/integration/automatic-quotation-native-browser-postgres.test.ts",
+        "tests/integration/development-amendment-postgres.test.ts",
         "tests/integration/development-execution-read-native-browser-postgres.test.ts",
-        "tests/unit/development-formal-handover-evidence.test.ts"
+        "tests/unit/preparation-prior-purchases.test.ts"
       ],
       "checks": [
         "unitfinal",
-        "nativefinal"
+        "nativefinal",
+        "original"
       ],
       "newTests": [
+        "tests/acceptance/material-verification-browser.mjs",
+        "tests/helpers/material-verification-guards.ts",
+        "tests/integration/automatic-quotation-native-browser-postgres.test.ts",
+        "tests/integration/development-amendment-postgres.test.ts",
         "tests/integration/development-execution-read-native-browser-postgres.test.ts",
-        "tests/unit/development-formal-handover-evidence.test.ts"
+        "tests/unit/preparation-prior-purchases.test.ts"
       ]
     }
   ]

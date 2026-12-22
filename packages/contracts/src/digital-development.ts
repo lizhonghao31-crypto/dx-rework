@@ -1,3 +1,4 @@
+import type {PriorPurchase} from './production-readiness.js';
 import { InitialCustomerOrderDraftSchema,type InitialCustomerOrderDraft } from "./digital-production.js";
 import {CraftStepChoicesSchema,ProductionRoutePlanSchema,craftLegacyLabel,craftStepIdentity,craftStepLabel,type CraftStepChoice} from './digital-craft.js';
 import type {JourneyDocumentMetadata} from "./digital-production-journey.js";
@@ -81,6 +82,8 @@ export const DevelopmentMaterialSchema = z.object({
   quantityUnit: short.optional(),
   sampleAttachmentId: z.uuid().nullable().optional(),
   materialId: z.string().uuid(), category: z.enum(["主布", "配布", "辅料"]), label: short,
+  samplePurpose:z.enum(["车缝","吊牌","包装"]).optional(),
+  designerUsage:z.string().regex(/^(?:0|[1-9]\d{0,8})(?:\.\d{1,6})?$/).refine(value=>Number(value)>0,"每件用量须大于零").optional(),
   auxiliaryKind: z.enum(["普通辅料", "拉链", "扁机"]).optional(),
   supplier: z.string().trim().max(200), name: short, width: short, weight: short, composition: short, consumption: short,
   color: short, specification: short, quantity: short, requiredThisRound: z.boolean(),
@@ -88,6 +91,8 @@ export const DevelopmentMaterialSchema = z.object({
   designerHasMaterial: z.boolean().optional(),
   available: z.boolean(), expectedDate: z.iso.date().nullable(),
 }).strict().superRefine((value, context) => {
+  if((value.samplePurpose||value.designerUsage)&&value.category!=="辅料")context.addIssue({code:"custom",path:["samplePurpose"],message:"用途和设计单耗仅用于辅料"});
+  if(value.designerUsage&&(!value.pricingUnit||value.quantityUnit!==value.pricingUnit))context.addIssue({code:"custom",path:["designerUsage"],message:"每件用量须与计价单位一致"});
   if(value.auxiliaryCatalog&&value.category!=="辅料")context.addIssue({code:"custom",path:["auxiliaryCatalog"],message:"仅辅料可以引用共享辅料目录"});
   if (value.auxiliaryKind && value.category !== "辅料") context.addIssue({code:"custom",path:["auxiliaryKind"],message:"仅辅料可以设置辅料类型"});
   if (value.designerHasMaterial!==undefined && value.category !== "辅料") context.addIssue({code:"custom",path:["designerHasMaterial"],message:"仅辅料可以填写设计已有实物计划"});
@@ -244,6 +249,16 @@ export type DevelopmentMakingUpgrade=z.infer<typeof DevelopmentMakingUpgradeSche
 export const DevelopmentMakingBasisSchema=z.object({documentVersion:z.number().int().positive(),quantity:z.number().int().positive().nullable(),sizes:z.array(short).max(20),needsUpgrade:z.boolean()}).strict();
 export type DevelopmentMakingBasis=z.infer<typeof DevelopmentMakingBasisSchema>;
 export function developmentMakingBasis(document:DevelopmentDocument,documentVersion:number):DevelopmentMakingBasis{return {documentVersion,quantity:document.quantity,sizes:document.sizes,needsUpgrade:developmentSizeQuantityIssues(document).length>0};}
+export const ProductionLineSchema=z.object({lineId:z.uuid(),poNumber:z.string().max(300),color:z.string().max(300),quantity:z.number().int().positive().safe()}).strict();
+export type ProductionLine=z.infer<typeof ProductionLineSchema>;
+const productionVersion={preview:z.string().regex(/^[a-f0-9]{64}$/).optional(),roundNumber:z.number().int().positive(),expectedDocumentVersion:z.number().int().positive(),lines:z.array(ProductionLineSchema).max(1000)};
+export const ChangeProductionMaterialSchema=z.discriminatedUnion("action",[
+ z.object({...productionVersion,action:z.literal("增加"),material:DevelopmentMaterialSchema,lineIds:z.array(z.uuid()).max(1000)}).strict(),
+ z.object({...productionVersion,action:z.literal("更换"),materialId:z.uuid(),material:DevelopmentMaterialSchema,lineIds:z.array(z.uuid()).max(1000)}).strict(),
+ z.object({...productionVersion,action:z.literal("取消"),materialId:z.uuid()}).strict(),
+ z.object({...productionVersion,action:z.literal("补每件用量"),materialId:z.uuid(),usage:z.string().regex(/^(?:0|[1-9]\d{0,8})(?:\.\d{1,6})?$/).refine(n=>Number(n)>0)}).strict()
+]);
+export type ChangeProductionMaterial=z.infer<typeof ChangeProductionMaterialSchema>;
 export type DevelopmentMaterial = z.infer<typeof DevelopmentMaterialSchema>;
 /** Compare only proven units, then multiply the unrounded decimal strings. */
 export function developmentMaterialLineTotal(material:Pick<DevelopmentMaterial,"quantity"|"quantityUnit"|"unitPrice"|"pricingUnit">):string|null{
@@ -355,6 +370,7 @@ export type DevelopmentPrintDetails = {
 export type DevelopmentSheet = DevelopmentPrintDetails & {
   orderRush?:true;
   workbenchBasics?:DevelopmentWorkbenchBasics;
+  productionChange?:{preview?:string;purchases?:PriorPurchase[];hasCut?:boolean;hasApproval?:boolean;lines:ProductionLine[];scopes:Record<string,string[]>};
   workbenchBasicsEditable?:true;
   workbenchBasicsLocked?:true;
   canRequestCustomerDate?:true;

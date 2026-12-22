@@ -7,7 +7,7 @@ import type {BudgetRow} from '@dx-rework/contracts/digital-budget';
 import {businessNow} from '../acceptance-clock/business-time.js';
 import {ApplicationError} from '../platform/errors.js';
 import {DigitalProductionAccessPolicy,digitalForbidden,digitalNotFound} from './access-policy.js';
-import {quotationComplete,quotationHasPrice,type AssembledQuotation} from './quotation-assembly.js';
+import {instructionPatternUsages,quotationComplete,quotationHasPrice,type AssembledQuotation} from './quotation-assembly.js';
 import {publishedTechnicalArtifact,technicalDocumentFingerprint} from './development-technical-repository.js';
 import {developmentDocumentRow} from './development-round-repository.js';
 import {approvedSecondaryCraftRows,hasUnmappedSecondaryCraft,requiredCraftRows,secondaryCraftReady} from './secondary-craft-quotation.js';
@@ -36,6 +36,7 @@ function costRows(quote:AssembledQuotation) {
     const hasIdentity=Boolean(kind&&row.name&&row.unit);
     const hasPrice=quotationHasPrice(quote,row,assignment);
     const hasUsage=Boolean(row.consumption!==''&&(kind!=='material'||
+      row.section==='辅料'&&usage?.kind==='designer_usage'||
       assignment?.technicalAssigneeId&&usage&&(!quote.assembly||usage.kind==='technical_artifact')));
     return {row,kind,hasIdentity,hasPrice,hasUsage,complete:hasIdentity&&hasPrice&&hasUsage,
       requiresCraftReview:kind==='craft'};
@@ -58,17 +59,25 @@ type LineReview = {
 const roundFor=(quote:AssembledQuotation):number|null=>quote.assembly?.roundNumber??(quote.source_id===null?1:null);
 
 async function currentTechnicalUse(db:ReadDatabase,quote:AssembledQuotation){
-  const material=quote.document.rows.filter(row=>quote.assembly?.rows[row.rowId]?.kind==='material');
-  if(!material.length)return {blocks:[] as string[],unresolvedRows:new Set<string>()};
+  const all=quote.document.rows.filter(row=>quote.assembly?.rows[row.rowId]?.kind==='material');
+  if(!all.length)return {blocks:[] as string[],unresolvedRows:new Set<string>()};
   const source=quote.source_id?await developmentDocumentRow(db,quote.source_id):null;
   const round=quote.assembly?.roundNumber;
+  const material=all.filter(row=>{
+    if(quote.consumption_sources[row.rowId]?.kind!=='designer_usage'||row.section!=='辅料'||source?.round_number!==round)return true;
+    const item=source?.document?.materials.find((m:{materialId:string})=>m.materialId===row.rowId);
+    return !(item?.category==='辅料'&&item.pricingUnit===row.unit&&item.quantityUnit===row.unit&&item.designerUsage===row.consumption&&row.consumption!=='');
+  });
+  if(!material.length)return {blocks:[] as string[],unresolvedRows:new Set<string>()};
   const artifact=source?.document&&quote.source_id&&round!==undefined
     ?await publishedTechnicalArtifact(db,quote.source_id,round):null;
-  if(!source?.document||source.round_number!==round||!artifact
-    ||artifact.row.document_fingerprint!==technicalDocumentFingerprint(source.document)){
+  if(!source?.document||source.round_number!==round||!artifact||!quote.source_id||!round){
     return {blocks:['待正式纸样技术成果'],unresolvedRows:new Set(material.map(row=>row.rowId))};
   }
+  const retained=artifact.row.document_fingerprint!==technicalDocumentFingerprint(source.document)
+    ?await instructionPatternUsages(db,quote.source_id,round,source.document,artifact):undefined;
   const unresolvedRows=new Set(material.filter(row=>{
+    if(retained&&retained(row.rowId,row.unit)?.consumption!==row.consumption)return true;
     const adopted=quote.consumption_sources[row.rowId];
     return adopted?.kind!=='technical_artifact'||adopted.artifactRef?.id!==artifact.artifact.artifactSetId
       ||adopted.artifactRef.version!==artifact.artifact.version||adopted.artifactRef.materialId!==quote.assembly!.rows[row.rowId]?.sourceRef;

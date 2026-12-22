@@ -461,6 +461,7 @@ export class DigitalQuotationService{
   return this.command(actor,resource,'save',key,input,async(db,c)=>{
    if(!c.structure)digitalForbidden();
    const current=await this.requireCurrentBasis(db,actor,c,input.expectedVersion,'报价版本已更新，请保留输入并读取最新版本');
+   if(!current?.assembly&&input.document.rows.some(row=>row.productionScope))conflict("适用 PO 取自原设计资料，不能手填");
    if(current?.assembly){
     if(!isDeepStrictEqual(input.document,current.document))conflict('自动报价明细来自本单资料；材料单价取自开发资料，IE 与工艺由对应岗位报价');
     for(const a of input.assignments){

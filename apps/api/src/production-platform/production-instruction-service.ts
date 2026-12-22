@@ -26,7 +26,8 @@ import { isRootActor } from "../access/business-authority.js";
 import { ApplicationError } from "../platform/errors.js";
 import { DigitalProductionAccessPolicy, digitalForbidden, digitalNotFound } from "./access-policy.js";
 import { DigitalProductionIdentityService } from "./identity-service.js";
-import {convertedPreorderMaterials} from "./development-current-materials.js";
+import {productionMaterialScopes} from "./production-change-scope.js";
+import {effectiveMaterialDocument} from "./development-current-materials.js";
 import {workbenchPreorderPublication} from "./development-source-lifecycle.js";
 import { developmentDocumentRow } from "./development-round-repository.js";
 import {developmentDocumentSnapshot} from './development-document-snapshot.js';
@@ -76,7 +77,9 @@ export class ProductionInstructionService {
     const pattern=technical?.pattern;
     const materialUsage=usePattern?await instructionPatternUsages(db,order.sourceId!,row.round_number,design,pattern??null):undefined;
     const patternRevision=pattern?`${pattern.artifact.artifactSetId}:${pattern.artifact.version}`:null;
-    const source=convertedPreorderMaterials(technical?.document??design,await workbenchPreorderPublication(db,order.sourceId!));
+    const scopes=await productionMaterialScopes(db,order.sourceId!,order.productionOrderId);
+    const selected=(id:string)=>order.lines.filter(line=>scopes[id]?.includes(line.lineId));
+    const source=await effectiveMaterialDocument(db,order.sourceId!,exactVersion??row.version,technical?.document??design,await workbenchPreorderPublication(db,order.sourceId!));
     document.secondaryCraft=source.craft;if(source.craftSteps)document.craftSteps=source.craftSteps; document.unit = source.unit; document.process = [source.craft === "无" ? "" : source.craft, source.washing === "免洗" ? "" : source.washing].filter(Boolean).join("／");
     document.comments = source.instructions;
     // A first draft is not stored yet. Both editors must see the same row
@@ -94,16 +97,16 @@ export class ProductionInstructionService {
     const count=new Map<string,number>();
     for(const material of source.materials)count.set(material.materialId,(count.get(material.materialId)??0)+1);
     const materialRef=(id:string)=>count.get(id)===1?sourcedInstructionMaterialId(order.productionOrderId,order.sourceId!,id):randomUUID();
-    document.fabrics = source.materials.filter(item => item.category !== "辅料").map(item => ({ id: materialRef(item.materialId), name: item.name, part: item.part||item.label, ...(item.color?{sourceColor:item.color}:{}), colors: instructionColorMatch(order.lines,item.garmentColor,item.color), remarks: [item.width, item.weight, item.composition].filter(Boolean).join("／") }));
+    document.fabrics = source.materials.filter(item => item.category !== "辅料").map(item => ({ id: materialRef(item.materialId), name: item.name, part: item.part||item.label, ...(item.color?{sourceColor:item.color}:{}), colors: scopes[item.materialId]?.length?Object.fromEntries(selected(item.materialId).map(l=>[l.lineId,item.color])):instructionColorMatch(order.lines,item.garmentColor,item.color), remarks: [item.width, item.weight, item.composition].filter(Boolean).join("／") }));
     const garmentColors=[...new Set(order.lines.map(line=>line.color))];
     document.accessories=source.materials.filter(item=>item.category==='辅料').map(item=>{
       const linked=usePattern&&count.get(item.materialId)===1;
       const usage=linked&&item.quantityUnit===item.pricingUnit?materialUsage?.(item.materialId,item.quantityUnit??''):undefined;
       // The garment list identifies the scope of one accessory. It does
       // not assign its material swatch to any of the order's fabric cells.
-      return {id:materialRef(item.materialId),group:"待分类",garmentColors:item.garmentColor?.trim()||garmentColors.join("、"),
+      return {id:materialRef(item.materialId),group:"待分类",garmentColors:scopes[item.materialId]?.length&&selected(item.materialId).length<order.lines.length?selected(item.materialId).map(l=>[l.poNumber,l.color].filter(Boolean).join(" ")).join("、"):item.garmentColor?.trim()||garmentColors.join("、"),
         materialColor:item.color,name:item.name,category:"",part:item.part||item.label,specification:item.specification,
-        consumption:usePattern?usage?.consumption??'':item.consumption,remarks:"",
+        consumption:usePattern?usage?.consumption??item.designerUsage??'':item.designerUsage??item.consumption,remarks:"",
         ...(linked?{patternRevision:usage?patternRevision:null}:{})};
     });
     document.composition = source.materials.filter(item => item.category === "主布").map(item => item.composition).filter(Boolean).join("／");

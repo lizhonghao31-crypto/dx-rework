@@ -37,7 +37,7 @@ export const QuotationConfirmationSchema=z.object({
   workbenchPricing:QuotationPricingInputSchema.optional(),
 }).strict().refine(v=>v.amountScope==='order_total'?v.quantity!==null:v.quantity===null,'整单金额须填确认件数；单件金额不填整单件数');
 export type QuotationConfirmation=z.infer<typeof QuotationConfirmationSchema>&{netUnitPrice?:string};
-export type QuotationConsumptionSource={kind:'technical_manual'|'technical_artifact';actorId:string;version:number;recordedAt:string;artifactRef?:{id:string;version:number;materialId?:string}};
+export type QuotationConsumptionSource={kind:'technical_manual'|'technical_artifact'|'designer_usage';actorId:string;version:number;recordedAt:string;artifactRef?:{id:string;version:number;materialId?:string}};
 export type QuotationRowPriceBasis={version:number;origin:'development_document'|'ie_price'|'approved_craft'|'responsible_price';decisionId?:string};
 export type QuotationVisibleRow=Omit<BudgetRow,'unitPrice'|'consumption'> & {secondaryCraftEntry?:boolean;priceBasis?:QuotationRowPriceBasis;craftBasis?:{stage:'development'|'bulk';libraryId:string;libraryVersion:number;stepId:string|null};unitPrice:string|null;consumption:string|null;assignment:QuotationAssignment;technicalAssigneeName?:string|null;technicalUsage?:'required'|'not_applicable'|'unknown';priceAssigneeName?:string|null;canEditConsumption:boolean;canEditPrice:boolean;canEditPricingUnit?:boolean;pricingUnitSource?:{sourceUnit:string;version:number;recordedAt:string};consumptionSource:QuotationConsumptionSource|null;technicalConsumptionIssue?:'unit_mismatch'};
 export const IeProcessingStateSchema=z.enum(['needs_assignment','waiting','awaiting_price','priced']);
@@ -128,6 +128,7 @@ export type QuotationSheet={
   budget:{state:'waiting_formal_order'|'waiting_confirmation'|'created'|'review_required'|'legacy_published';version:number|null;workbench?:{canOpen:boolean;canEdit:boolean;reason:string}};
 };
 export type BudgetQuoteComparison={
+  pendingProductionChange?:true;
   pendingQuotationVersion?:number|null;
   workbenchBasis?:'unconfirmed'|'customer_mismatch'|'adoption_required'|'craft_review_required'|'valid';
   policy:'legacy'|'quote_v1';quoteId:string|null;quoteVersion:number|null;currentConfirmedVersion:number|null;
@@ -314,7 +315,7 @@ export type QuotationRowDelta={kind:'up'|'down'|'equal'|'new'|'unmatched';amount
 export function quotationRowDelta(row:BudgetRow,baseline:BudgetRow|undefined):QuotationRowDelta{
   if(!baseline)return {kind:'new',amount:null,percent:null,label:'新增'};
   if(row.rowId!==baseline.rowId||row.section!==baseline.section||row.name!==baseline.name||row.specification!==baseline.specification||row.unit!==baseline.unit||[row.consumption,row.unitPrice,baseline.consumption,baseline.unitPrice].includes(''))return {kind:'unmatched',amount:null,percent:null,label:'未匹配口径'};
-  const amount=(r:BudgetRow)=>r.poPrices?quotationExact(calculateBudget({rows:[r],cm:'',freight:'',salePrice:''}).processes):
+  const amount=(r:BudgetRow)=>r.productionScope||r.poPrices?quotationExact(calculateBudget({rows:[r],cm:'',freight:'',salePrice:''}).cost):
     quotationExact(r.consumption)*quotationExact(r.unitPrice)/SCALE;
   const before=amount(baseline),delta=amount(row)-before;
   if(delta===0n)return {kind:'equal',amount:'0',percent:before===0n?null:'0.00',label:'— 持平'};

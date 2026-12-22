@@ -1,6 +1,7 @@
 import { customerPoDate } from "@dx-rework/contracts/digital-production";
 import type {DigitalOrder} from '@dx-rework/contracts/digital-production';
 import './designer-order-workbench.css';
+import {ProductionChangePanel} from "./development-production-panel.js";
 import {DevelopmentPrintSheetDirectory} from './development-print-sheet-workspace.js';
 import {DevelopmentCraftSamplePanel} from './development-craft-sample-panel.js';
 import {DigitalIdSchema} from '@dx-rework/contracts/digital-production';
@@ -41,8 +42,8 @@ import {OrderRushBadge} from './order-rush-badge.js';
 import {requestedDesignerCraftReview} from './designer-craft-review-location.js';
 import {digitalTaskDisplayStatus} from './digital-workspace-copy.js';
 
-type VisibleArea=Exclude<DesignerOrderArea,'development'>|'quotation'|'shipping';
-const labels:Record<VisibleArea,string>={document:'开发单资料',handover:'交资料',customer:'客户评语',quotation:'对客户报价表',shipping:'样衣寄出',records:'订单单据',history:'操作记录'};
+type VisibleArea='changes'|Exclude<DesignerOrderArea,'development'>|'quotation'|'shipping';
+const labels:Record<VisibleArea,string>={changes:'订单生产信息增减',document:'开发单资料',handover:'交资料',customer:'客户评语',quotation:'对客户报价表',shipping:'样衣寄出',records:'订单单据',history:'操作记录'};
 const labelsId=(area:VisibleArea)=>`designer-order-${area}`;
 const urls=createWebUrls(import.meta.env.BASE_URL);
 function designerCanExecute(task:DigitalTask,actorId:string|undefined){
@@ -268,6 +269,8 @@ export function DesignerOrderWorkbench({sourceId,round,actorId,item,sheet,image,
     returnTo={sourceQuery('records')} onOriginal={openOriginal} onReady={setOriginalVersionsReady}
     relatedOriginals={(stage,returnTo)=><RelatedWorkbenchDocuments journey={journey} stage={stage} returnTo={returnTo}/>}/></>;
   }))}
+  {!procurementOnly&&current&&sheet.productionChange&&region('changes',
+    <ProductionChangePanel key={sourceId+":"+sheet.version} sheet={sheet} changed={changed}/>,{label:"面辅料"})}
   {!procurementOnly&&region('history',readResult(journey=><CockpitOperationLog order={journey} embedded/>))}
  </div></RevisionCommentIntentContext.Provider></BoardFeedbackSyncContext.Provider>;
 }

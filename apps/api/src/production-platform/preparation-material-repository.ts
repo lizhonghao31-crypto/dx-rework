@@ -8,6 +8,7 @@ import type {InstructionDocument} from '@dx-rework/contracts/production-instruct
 import {PREPARATION_RULE_VERSION,preparationInvestmentRowKey as investmentRowKey} from '@dx-rework/contracts/production-readiness';
 import {businessNow,acceptanceBusinessContext} from '../acceptance-clock/business-time.js';
 import {digitalNotFound} from './access-policy.js';
+import {productionMaterialScopes} from "./production-change-scope.js";
 import {currentDevelopmentMaterialRow} from './development-current-materials.js';
 import {deriveStyleLabelOccurrences} from './style-label-evidence.js';
 import {originalPreorderDemandBalance,PREORDER_APPLICABILITY_EVENT,projectPreorderInvestmentApplicability,readPreorderApplicabilityProofs} from './preorder-investment-evidence.js';
@@ -391,7 +392,7 @@ function addPurchases(input:PreparationMaterialRecord,original:Quantity[],prior:
  });
 }
 
-function validateInvestmentRows(rows:Quantity[],submitted:Quantity[],handover:PreparationMaterialFact,
+export function validateInvestmentRows(rows:Quantity[],submitted:Quantity[],handover:PreparationMaterialFact,
  lines:{line_id:string;color:string}[]){
  const ids=new Set(submitted.map(row=>row.materialId));
  const incoming=new Set<string>();
@@ -405,9 +406,11 @@ function validateInvestmentRows(rows:Quantity[],submitted:Quantity[],handover:Pr
  for(const id of handover.investmentScopeBasis!.materialIds){
   const material=handover.handoverMaterials?.find(m=>m.materialId===id);
   const group=rows.filter(row=>row.materialId===id);
-  const eligible=lines.filter(l=>!material?.garmentColor||l.color===material.garmentColor).map(l=>l.line_id);
+  const eligible=lines.filter(l=>material?.productionLineIds?material.productionLineIds.includes(l.line_id):!material?.garmentColor||l.color===material.garmentColor).map(l=>l.line_id);
   const shared=group.some(q=>q.lineId===null);
   if(ids.has(id)){
+   if(material?.productionLineIds&&(eligible.length!==material.productionLineIds.length||shared&&eligible.length!==lines.length))
+    investmentConflict("请按设计选用范围逐 PO 投料，不能扩大到整单");
    if(new Set(group.map(q=>q.lineId)).size!==group.length||shared&&group.length>1)
     investmentConflict('同一物料不能重复登记或混用共享和逐 PO 采购范围');
    if(group.some(q=>q.lineId&&!eligible.includes(q.lineId))||material?.garmentColor&&lines.length&&!eligible.length)
@@ -417,7 +420,7 @@ function validateInvestmentRows(rows:Quantity[],submitted:Quantity[],handover:Pr
   }
   // Source materials have an explicit applicable colour range. Instruction-
   // only legacy records have no such allocation and keep their original scope.
-  if(material?.garmentColor!==undefined&&material.category!=='辅料'&&!shared&&eligible.some(line=>!group.some(row=>row.lineId===line)))covered=false;
+  if(material?.garmentColor!==undefined&&(material.category!=='辅料'||material.productionLineIds)&&!shared&&eligible.some(line=>!group.some(row=>row.lineId===line)))covered=false;
  }
  if(rows.length>400)investmentConflict('明细数量超过可登记范围');
  return covered;
@@ -467,8 +470,10 @@ export async function appendPreparationMaterial(db:PreparationDB,context:Awaited
  const directInstruction=input.kind==='design_handover'&&input.orderInstructionVersion!==undefined&&context.orderId
   ?await directInvestmentInstruction(db,context.orderId):null;
  const materialInputs:readonly InvestmentMaterial[]|undefined=directInstruction?instructionInvestmentMaterials(directInstruction.document):handedDocument?.document.materials;
+ const scopes=handedDocument&&context.sourceId&&context.orderId?await productionMaterialScopes(db,context.sourceId,context.orderId):{};
  const handoverMaterials=materialInputs?.map(m=>({
   materialId:m.materialId,category:m.category,supplier:m.supplier,name:m.name,quantity:m.quantity,color:m.color,specification:m.specification,
+  ...(scopes[m.materialId]?.length?{productionLineIds:scopes[m.materialId]}:{}),
   ...(!directInstruction?{width:m.width??'',weight:m.weight??'',composition:m.composition??'',quantityUnit:m.quantityUnit??'',garmentColor:m.garmentColor??''}:{}),
   ...(m.supplierReference?{supplierId:m.supplierReference.supplierId}:{})
  }));

@@ -173,5 +173,17 @@ export async function readBudgetQuoteComparison(db:Database,orderId:string,budge
  if(!source)throw new ApplicationError('BUDGET_QUOTE_BASIS_MISSING','报价对照依据缺失，未放行预算',409);
  if(source.customer_code!==quote.order_customer)return {...comparison,state:'incomparable',reason:'客户确认报价所属客户与当前订单不一致，不能发布预算'};
  const confirmation=source.confirmation as QuotationConfirmation;
+ // Restrict new work only when the confirmed version predates an effective production amendment.
+ // Reading a historical snapshot never projects later changes into it.
+ if(!historical&&comparison.pendingQuotationVersion&&(await db.query("SELECT to_regclass('digital_development_amendments') AS rel")).rows[0]?.rel){
+   const pending=await db.query(`SELECT 1 FROM digital_quotation_documents q
+     JOIN digital_quotation_versions v ON v.quote_id=q.quote_id AND v.version=q.confirmed_version
+     JOIN digital_development_amendments a ON a.source_id=q.source_id
+     WHERE q.quote_id=$1 AND a.changes->0->>'field' IN ('productionMaterial','designerUsage','productionCraft')
+       AND a.document_version > (to_jsonb(v)->'assembly'->>'sourceVersion')::int
+       AND a.document_version <= (to_jsonb(q)->'assembly'->>'sourceVersion')::int
+       AND q.document->'rows' IS DISTINCT FROM v.document->'rows' LIMIT 1`,[budget.quote_id]);
+   if(pending.rowCount)comparison.pendingProductionChange=true;
+ }
  return {...comparison,...compareQuotationBudget(budget.document,confirmation,historical&&confirmation.quantity!==null?confirmation.quantity:await formalOrderQuantity(db,orderId)),quoteId:budget.quote_id,quoteVersion:budget.quote_version,baseline:source.document,confirmation,amountScope:confirmation.amountScope,...(scoped?{workbenchBasis:'valid'}:{})};
 }

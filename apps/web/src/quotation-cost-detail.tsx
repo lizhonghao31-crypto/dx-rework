@@ -23,14 +23,14 @@ export function QuotationCostDetail({sheet,correctUnit}: {sheet:QuotationSheet;c
     const amount=rows.find(item=>item.rowId===row.rowId)?.amount;
     return <tr key={row.rowId}>
      <td><span>{row.category||row.section}</span> <b>{row.name}</b> <small>{row.specification}</small></td>
-     <td data-name="供应方">{row.supplier||'—'}</td>
+     <td data-name="供应方">{row.productionScope&&<small>{row.productionScope.lines.map(p=>p.poNumber||p.color).join('、')} · {row.productionScope.lines.reduce((n,p)=>n+p.quantity,0)} 件</small>}{row.supplier||'—'}</td>
      <td data-name="单件用量">{row.technicalConsumptionIssue?<small>已发布技术用量单位与本行计价单位不符，请核对。</small>:row.consumption?row.consumption+' '+row.unit:'待填写'}</td>
      <td data-name="单价">{row.poPrices?row.poPrices.map(p=><div key={p.lineId}>{p.poNumber} {p.color} · {p.quantity} 件 × {quotedMoney(p.unitPrice)}</div>):quotedMoney(row.unitPrice)}</td>
      <td data-name="单件成本"><b>{complete.has(row.rowId)?quotedMoney(amount):'—'}</b></td>
      <td data-name="价格来源">{basis?origins[basis.origin]:'待补齐'}
       {complete.size!==sheet.rows.length&&<div><StatusBadge tone={status.tone}>{status.label}</StatusBadge></div>}</td>
      <td><details><summary>查看依据</summary>
-      <p>用量：{usage?.artifactRef?`已采用技术成果 v${usage.artifactRef.version}`:usage?`技术用量记录 v${usage.version}`:row.technicalUsage==='not_applicable'?'不适用技术用量':'未登记'}</p>
+      <p>用量：{usage?.artifactRef?`已采用技术成果 v${usage.artifactRef.version}`:usage?.kind==='designer_usage'?`设计师登记的每件用量 v${usage.version}`:usage?`技术用量记录 v${usage.version}`:row.technicalUsage==='not_applicable'?'不适用技术用量':'未登记'}</p>
       <p>价格：{priceBasisLabel(basis)} {row.priceAssigneeName}</p>
       {basis?.decisionId&&<small>批准记录 {basis.decisionId}</small>}
       {correctUnit(row)}

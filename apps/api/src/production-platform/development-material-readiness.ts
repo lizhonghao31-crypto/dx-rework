@@ -72,6 +72,14 @@ export async function materialReadiness(db:Pick<Pool|PoolClient,'query'>,sourceI
   const materials=effectiveMaterials(await effectiveVerificationDocument(db,sourceId,roundNumber,saved.document as DevelopmentDocument),[...facts.map(f=>({...f,at:new Date(f.at).toISOString(),items:f.payload.items??[]})),...events.map(e=>({...e,at:new Date(e.at).toISOString()}))],Boolean(await developmentWorkflowVersion(db,sourceId)));
   const applied=await appliedVerification(db,sourceId,roundNumber,saved.document);
   if(applied)for(const material of materials){const row=applied.find(r=>r.materialId===material.materialId);if(row)material.usage=row.invalidated.length?'pending':row.usage;if(row&&(row.usage==='pending'||row.invalidated.length)){material.available=false;material.earlyAllowed=false;material.missing.push(...(row.invalidated.length?row.invalidated:['本轮材料使用情况待文员确认']));}}
+  // New sewing items awaiting the original clerk do not reopen pattern or cutting.
+  if(applied&&materials.some(m=>m.usage==="pending")){
+    const added=new Set((await db.query(`SELECT x->>'materialId' AS id FROM digital_development_amendments a,
+      LATERAL jsonb_array_elements(a.changes) x WHERE source_id=$1 AND round_number=$2 AND x->>'field'='productionMaterial'`,[sourceId,roundNumber])).rows.map(r=>r.id));
+    for(const m of materials)if(m.usage==="pending"&&m.earlyException&&added.has(m.materialId)&&!m.evidenceId){
+      m.earlyAllowed=true;m.missing=["新增辅料待文员核实实收"];
+    }
+  }
   if(!applied&&await developmentAmendmentsAvailable(db)){
     const amended=(await db.query("SELECT published_at FROM digital_development_amendments WHERE source_id=$1 AND round_number=$2 ORDER BY document_version DESC LIMIT 1",[sourceId,roundNumber])).rows[0];
     if(amended)for(const material of materials)if(saved.document.materials.some((row:DevelopmentDocument["materials"][number])=>row.materialId===material.materialId&&!isDevelopmentMaterialPlaceholder(row))){material.required=true;material.usage="pending";material.available=false;material.earlyAllowed=false;material.missing.push("资料已补正，原核验缺少可沿用依据，请文员重新确认本轮使用及四项");}
@@ -90,6 +98,9 @@ export async function materialReadiness(db:Pick<Pool|PoolClient,'query'>,sourceI
   }
   const supplyMissing=materials.filter(m=>m.required&&!m.supplyAvailable&&!m.earlyException);
   const earlyMissing=materials.filter(m=>m.required&&!m.available&&!m.earlyAllowed);
-  const sewingMissing=materials.filter(m=>m.required&&!m.available);
+  const sewingMissing=materials.filter(m=>{
+    const item=(saved.document as DevelopmentDocument).materials.find(row=>row.materialId===m.materialId);
+    return m.required&&!m.available&&!(item?.category==="辅料"&&(item.samplePurpose==="吊牌"||item.samplePurpose==="包装"));
+  });
   return {documentMissing:false,materials,quality,supplyMissing,earlyMissing,sewingMissing,earlyReady:!earlyMissing.length&&!quality.length,sewingReady:!sewingMissing.length&&!quality.length};
 }

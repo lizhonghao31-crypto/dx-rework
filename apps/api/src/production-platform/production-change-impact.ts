@@ -1,0 +1,23 @@
+import {createHash} from 'node:crypto';
+import {businessNow} from '../acceptance-clock/business-time.js';
+import {currentPreparationMaterials,preparationContext,preparationMaterialHistory,type PreparationDB} from './preparation-material-repository.js';
+import {readPriorPurchases} from './preparation-prior-purchases.js';
+import {instructionExecutionRevision} from './instruction-execution-scope.js';
+
+// Original warehouse movements are evidence, never a request to reverse stock.
+// Bind the visible material preview to concurrent approvals and real cut records.
+export async function productionImpact(db:PreparationDB,sourceId:string,orderId:string|null){
+ if(!orderId)return {};
+ const context=await preparationContext(db,{kind:'order',id:orderId});
+ const history=await preparationMaterialHistory(db,context);
+ const current=currentPreparationMaterials(history,orderId);
+ const handover=current.find(row=>row.kind==='design_handover'&&row.scopeRef==='whole');
+ const purchases=handover?await readPriorPurchases(db,orderId,history,handover,businessNow().toISOString(),true):[];
+ const basis=await instructionExecutionRevision(db,{productionOrderId:orderId,sourceId});
+ const cut=(await db.query(`SELECT c.cutting_order_id,c.actual_cut_count::int AS quantity FROM current_cutting_records c
+  JOIN digital_production_child_lines l ON l.child_id=c.cutting_order_id
+  WHERE l.module='cutting' AND l.production_order_id=$1 ORDER BY c.cutting_order_id`,[orderId])).rows;
+ const investments=current.filter(f=>f.kind==='design_handover'||f.kind==='material_investment').map(f=>[f.recordId,f.version]).sort();
+ const preview=createHash('sha256').update(JSON.stringify([basis,cut,investments,purchases])).digest('hex');
+ return {preview,purchases,hasCut:cut.some(row=>row.quantity>0),hasApproval:basis.approvals.length>0};
+}
