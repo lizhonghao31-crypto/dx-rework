@@ -41,7 +41,7 @@ export function PreparationWindows({state}:{state:ProductionReadinessState}){
  const window=(name:string,w:PreparationWindow)=><div><strong>{name}</strong><span>{statusLabels[w.status]}</span><small>起点：{time(w.startedAt)} · 截止：{time(w.dueAt)}{w.completedAt&&` · 实际：${time(w.completedAt)}`}</small>{w.reason&&<small>{w.reason}</small>}</div>;
  return state.enrolled?<section className="preparation-readiness-windows" aria-label="跟单制单时效">{window(`制单草稿 · 到仓后${duration(state.draftWindow)}`,state.draftWindow)}{window(`正式制单 · 前提齐后${duration(state.finalWindow)}`,state.finalWindow)}<p>两个窗口独立计时。验布不合格不停止已有计时；质量条件仍须满足。客户约定、系统计划和实绩分别保留。</p></section>:null;
 }
-export function ProductionReadinessPanel({resource,sourceDocumentVersion,focusKind,lines=[],readonly=false,onChanged,handoverSubmitLabel,designHandoverOnly=false,embeddedDesignHandover=false,investmentOnly=false}:{resource:PreparationResource;sourceDocumentVersion?:number|undefined;focusKind?:PreparationMaterialKind;lines?:Array<{lineId:string;color:string}>;readonly?:boolean;onChanged?:()=>void;handoverSubmitLabel?:string;designHandoverOnly?:boolean;embeddedDesignHandover?:boolean;investmentOnly?:boolean}){
+export function ProductionReadinessPanel({resource,sourceDocumentVersion,productionRevision=0,focusKind,lines=[],readonly=false,onChanged,handoverSubmitLabel,designHandoverOnly=false,embeddedDesignHandover=false,investmentOnly=false}:{resource:PreparationResource;sourceDocumentVersion?:number|undefined;productionRevision?:number;focusKind?:PreparationMaterialKind;lines?:Array<{lineId:string;color:string}>;readonly?:boolean;onChanged?:()=>void;handoverSubmitLabel?:string;designHandoverOnly?:boolean;embeddedDesignHandover?:boolean;investmentOnly?:boolean}){
  const base=`${resource.kind==='order'?'orders':'sources'}/${resource.id}/production-readiness`;
  const locator=useRef<HTMLElement>(null),located=useRef('');
  const requestedKind=designHandoverOnly?null:investmentOnly?'material_investment':focusKind??(typeof window==='undefined'?null:new URLSearchParams(window.location.search).get('materialKind'));
@@ -66,7 +66,13 @@ export function ProductionReadinessPanel({resource,sourceDocumentVersion,focusKi
  useEffect(()=>{if(proofMaterial){resetProof(proofBasis?proofMaterial:'');}},[proofBasis]);
  const usesInstruction=sheet!==null&&(sheet.orderInstructionVersion!==undefined||!sheet.sourceId);
  const apply=(next:ProductionReadinessState)=>{setSheet(next);if(responsibilityEdited.current)return;setResponsibilityVersion(next.responsibility.version);setWarehouse(next.responsibility.warehouseWorkerId??'');setColor(next.responsibility.colorConfirmationWorkerId??'');setColorRole(next.responsibility.colorConfirmationRole??'');};
- useEffect(()=>{let live=true;context.current++;writing.current=false;setBusy(false);mounted.current=true;setSheet(null);setError('');setReceipt('');setExpanded(designHandoverOnly);setDirty(false);setKind('design_handover');setState('ready');setPurchases({});setAt('');setNote('');setName('');setQuantity('');setQuantityIndex(null);setMaterialId('');setUnit('');setLineId('');setRecipient('');setEvidence([]);setFile(null);setReason('');setReminderCloseReason('');resetProof();attempts.current={materials:new SubmissionAttempt(),responsibility:new SubmissionAttempt(),adoption:new SubmissionAttempt(),materialReminder:new SubmissionAttempt(),investmentApplicability:new SubmissionAttempt()};setResponsibilityDirty(false);responsibilityEdited.current=false;setAdoptionDirty(false);setAdoptionReason('');void digitalRequest<ProductionReadinessState>(base).then(async value=>{if(!live)return;apply(value);setEditingDocumentVersion(handoverVersion(value));setEditingVersion(value.facts.find(f=>f.kind==='design_handover'&&f.scopeRef==='whole')?.version??0);if(!investmentOnly&&((!designHandoverOnly&&value.canAssign)||(!readonly&&value.canRecord.includes('design_handover')))){const candidates=await digitalRequest<typeof people>('access/candidates');if(live)setPeople(candidates);}}).catch(e=>{if(live)setError(e.message);});return()=>{live=false;mounted.current=false;};},[base,designHandoverOnly,investmentOnly,readonly]);
+ const [loadedProduction,setLoadedProduction]=useState(productionRevision);
+ const changedProduction=productionRevision!==loadedProduction;
+ useEffect(()=>{
+  // An open correction belongs to the version it was started on.
+  if(changedProduction&&!dirty&&!pending&&!busy)setLoadedProduction(productionRevision);
+ },[changedProduction,dirty,pending,busy,productionRevision]);
+ useEffect(()=>{let live=true;context.current++;writing.current=false;setBusy(false);mounted.current=true;setSheet(null);setError('');setReceipt('');setExpanded(designHandoverOnly);setDirty(false);setKind('design_handover');setState('ready');setPurchases({});setAt('');setNote('');setName('');setQuantity('');setQuantityIndex(null);setMaterialId('');setUnit('');setLineId('');setRecipient('');setEvidence([]);setFile(null);setReason('');setReminderCloseReason('');resetProof();attempts.current={materials:new SubmissionAttempt(),responsibility:new SubmissionAttempt(),adoption:new SubmissionAttempt(),materialReminder:new SubmissionAttempt(),investmentApplicability:new SubmissionAttempt()};setResponsibilityDirty(false);responsibilityEdited.current=false;setAdoptionDirty(false);setAdoptionReason('');void digitalRequest<ProductionReadinessState>(base).then(async value=>{if(!live)return;apply(value);setEditingDocumentVersion(handoverVersion(value));setEditingVersion(value.facts.find(f=>f.kind==='design_handover'&&f.scopeRef==='whole')?.version??0);if(!investmentOnly&&((!designHandoverOnly&&value.canAssign)||(!readonly&&value.canRecord.includes('design_handover')))){const candidates=await digitalRequest<typeof people>('access/candidates');if(live)setPeople(candidates);}}).catch(e=>{if(live)setError(e.message);});return()=>{live=false;mounted.current=false;};},[base,designHandoverOnly,investmentOnly,readonly,loadedProduction]);
  const [purchases,setPurchases]=useState<PurchaseInputs>({});
  const beginPurchase=(value:ProductionReadinessState|null,fact?:PreparationMaterialFact)=>{
   setPurchases({});
@@ -142,7 +148,7 @@ export function ProductionReadinessPanel({resource,sourceDocumentVersion,focusKi
  const readMaterialTodo=useTodoContentRead({routeName:resource.kind==='source'?'digital_source_material_investment':'digital_order_material_investment',
   entityId:resource.id},Boolean(expanded&&requestedKind==='material_investment'&&sheet?.resource.id===resource.id&&sheet.canRecord.includes('material_investment')));
  if(!sheet)return <section className="preparation-readiness">{error?<p role="alert">{error}</p>:<p role="status">正在读取产前物料…</p>}<Action disabled={busy} onClick={reload}>重新读取</Action></section>;
- const disabled=busy||pending;
+ const disabled=busy||pending||changedProduction;
  const shownKinds:readonly PreparationMaterialKind[]=designHandoverOnly?['design_handover']:investmentOnly?['material_investment']:PREPARATION_MATERIAL_KINDS;
  const shownHistory=showOtherActions?sheet.history:sheet.history.filter(f=>shownKinds.includes(f.kind));
  const factCount=sheet.facts.filter(f=>shownKinds.includes(f.kind)&&['ready','partial'].includes(f.state)&&f.valid).length;
@@ -171,6 +177,8 @@ export function ProductionReadinessPanel({resource,sourceDocumentVersion,focusKi
  return <section ref={locator} className="preparation-readiness">{showOtherActions&&<PreparationWindows state={sheet}/>}
  {sheet.sampleReceipt&&!embeddedDesignHandover&&<p aria-label="样衣交接回执"><strong>已交样衣 · 第 {sheet.sampleReceipt.round} 轮</strong>
   {' · '}{sheet.sampleReceipt.confirmedByName??'原设计师'}交给我 · {time(sheet.sampleReceipt.occurredAt)} · 交接时开发单 v{sheet.sampleReceipt.documentVersion}</p>}
+ {changedProduction&&dirty&&<p role="alert">生产资料已更新，原输入已保留。请核对最新交接资料。
+  <Action disabled={busy||pending} onClick={async()=>{if(await canLeaveInternalPage())setLoadedProduction(productionRevision);}}>重新读取交接资料</Action></p>}
  {records(<>
  {!embeddedDesignHandover&&<summary>{designHandoverOnly?'原设计资料交接':investmentOnly?'本单投面辅料记录':'产前物料办理'} · {factCount}项已有记录</summary>}
  {!embeddedDesignHandover&&<Action variant="secondary" disabled={disabled} onClick={reload}>{designHandoverOnly?'刷新交接记录':'刷新物料记录'}</Action>}{showOtherActions&&<p>本页登记原物料和交接事实，复用已有凭证。部分备料不代表整单齐料；款号唛须为进裁床前的实物。</p>}

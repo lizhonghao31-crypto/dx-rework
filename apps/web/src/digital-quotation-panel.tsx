@@ -66,12 +66,14 @@ export function DigitalQuotationPage(){
 }
 export type QuotationWorkbenchHeadline={resource:QuotationResource,state:DesignerQuotationStatusCode,quoteId:string|null,version:number|null,roundNumber:number|null};
 
-export function DigitalQuotationPanel({resource,onChanged,originalSnapshot,designerWorkbench}:{resource:QuotationResource;onChanged?:()=>void;originalSnapshot?:QuotationSheet|undefined;designerWorkbench?:{actorId:string|undefined;roundNumber?:number;onHeadline?:(value:QuotationWorkbenchHeadline)=>void}}){
+export function DigitalQuotationPanel({resource,onChanged,originalSnapshot,designerWorkbench}:{resource:QuotationResource;onChanged?:()=>void;originalSnapshot?:QuotationSheet|undefined;designerWorkbench?:{actorId:string|undefined;productionRevision?:number;roundNumber?:number;onHeadline?:(value:QuotationWorkbenchHeadline)=>void}}){
  const [initialHistory]=useState<{version?:number;error?:string}>(()=>originalSnapshot?{version:originalSnapshot.version}:quotationHistoryFromSearch(window.location.search,resource));
  const [originalSheet,setSheet]=useState<QuotationSheet|null>(null),[document,setDocument]=useState<BudgetDocument>(empty),[assignments,setAssignments]=useState<QuotationAssignment[]>([]);
  const [participants,setParticipants]=useState<Array<{id:string;name:string;role:string}>>([]),[rowInputs,setRowInputs]=useState<Record<string,{consumption?:string;unitPrice?:string;pricingUnit?:string}>>({});
  const [adoptions,setAdoptions]=useState<Record<string,string>>({});
- const [structureDirty,setStructureDirty]=useState(false),[editingRowId,setEditingRowId]=useState<string|null>(null),[confirmationDirty,setConfirmationDirty]=useState(false);
+ const [structureDirty,setStructureDirty]=useState(false),[editingRowId,setEditingRowId]=useState<string|null>(null),[recordDirty,setConfirmationDirty]=useState(false);
+ const [legacyPricingDirty,setLegacyPricingDirty]=useState(false);
+ const confirmationDirty=recordDirty||legacyPricingDirty;
  const [error,setError]=useState(''),[busy,setBusy]=useState(false),[dirty,setDirty]=useState(false),[uncertain,setUncertain]=useState(false),[history,setHistory]=useState<number|undefined>(originalSnapshot?.version??initialHistory.version),[retry,setRetry]=useState(0);
  const [basisBlocked,setBasisBlocked]=useState(false),[previousInputs,setPreviousInputs]=useState<string[]>([]);
  const basisRequest=useRef<{quoteId:string;key:string;applied:boolean}|null>(null);
@@ -90,6 +92,14 @@ export function DigitalQuotationPanel({resource,onChanged,originalSnapshot,desig
    canEditPrice:Boolean(!originalSheet.automatic&&ownsQuote&&row.canEditPrice&&row.assignment.priceRole==='sample_designer'&&row.assignment.priceAssigneeId===designerId),
   })),
  }:originalSheet;
+ const productionRevision=designerWorkbench?.productionRevision??0;
+ const lastProduction=useRef(productionRevision);
+ const pendingUpdate=lastProduction.current!==productionRevision&&!history;
+ useEffect(()=>{
+  if(!pendingUpdate||dirty||confirmationDirty||busy||uncertain||writing.current||editingRowId||basisBlocked)return;
+  lastProduction.current=productionRevision;
+  setRetry(value=>value+1);
+ },[productionRevision,pendingUpdate,dirty,confirmationDirty,busy,uncertain,editingRowId,basisBlocked]);
  const readKey=JSON.stringify([base,history,retry]);
  const [readFailure,setReadFailure]=useState<'unavailable'|'forbidden'|null>(null);
  const [displayedRead,setDisplayedRead]=useState<string|null>(null);
@@ -97,13 +107,13 @@ export function DigitalQuotationPanel({resource,onChanged,originalSnapshot,desig
  const refreshing=!initialHistory.error&&settledRead!==readKey;
  const canEditDisplayed=displayedRead===readKey&&!refreshing;
  useForegroundWait(refreshing?readKey:undefined);
- const install=(value:QuotationSheet)=>{setSheet(value);setDocument(value.document??empty());setAssignments(value.assignments);setRowInputs({});setDirty(false);setStructureDirty(false);setEditingRowId(null);setConfirmationDirty(false);};
+ const install=(value:QuotationSheet)=>{setSheet(value);setDocument(value.document??empty());setAssignments(value.assignments);setRowInputs({});setDirty(false);setStructureDirty(false);setEditingRowId(null);setConfirmationDirty(false);setLegacyPricingDirty(false);};
  useDigitalDetailNavigationGuard(dirty||confirmationDirty||uncertain,busy,writing,'报价有未保存或结果未确认的修改，离开不会撤销已发送的请求。确定离开？');
  useEffect(()=>registerSessionInvalidator(()=>{
   generation.current++;writing.current=false;operation.current=null;
   setSheet(null);setDocument(empty());setAssignments([]);setRowInputs({});setParticipants([]);setAdoptions({});
   setDisplayedRead(null);setReadFailure(null);setError('');setBusy(false);setDirty(false);setStructureDirty(false);
-  setEditingRowId(null);setConfirmationDirty(false);setUncertain(false);setAdoptedPrice(null);
+  setEditingRowId(null);setConfirmationDirty(false);setLegacyPricingDirty(false);setUncertain(false);setAdoptedPrice(null);
   setBasisBlocked(false);setPreviousInputs([]);basisRequest.current=null;
   setConfirmedTotal('');setQuantity('');setEvidence('');setConfirmedDate('');
   setRetry(value=>value+1);
@@ -255,7 +265,7 @@ export function DigitalQuotationPanel({resource,onChanged,originalSnapshot,desig
  const back=digitalDetailReturnUrl(new URLSearchParams(window.location.search).get('returnTo'),import.meta.env.BASE_URL);
  return <Surface><section className="quotation-editor dx-doc-budget"><DocumentToolbar title={workbench?"对客户报价表":"客户报价表"} status={busy?'提交中':uncertain?'原提交结果待确认':(dirty||confirmationDirty)?'未保存修改':sheet?workbench?`v${sheet.version} · ${sheet.status==='confirmed'?'客户已确认':'协作草稿'}`:'':'读取中'}>
   {!workbench&&<>{back&&<a className="dx-button dx-button--secondary" href={back}>返回原单</a>}<a href={urls.pageUrl('ui/digital-quotation')}>我的报价协作</a></>}{sheet?.canStructure&&!(workbench&&sheet.automatic)&&<Button disabled={!canEditDisplayed||busy||uncertain||basisBlocked||editingRowId!==null} onClick={save}>保存报价</Button>}
- </DocumentToolbar>{error&&<p role="alert">{error}</p>}{uncertain?<><Button disabled={busy} onClick={()=>void recover()}>使用原内容核对报价提交</Button><Button disabled={busy} onClick={()=>void reload()}>仅核对当前版本</Button></>:<Button disabled={busy||refreshing} onClick={()=>void reload()}>{basisBlocked&&sheet?.canStructure?'同步并重新读取报价':'重新读取报价'}</Button>}
+ </DocumentToolbar>{pendingUpdate&&<p role="status">生产资料已更新，当前输入已保留。请核对最新报价。</p>}{error&&<p role="alert">{error}</p>}{uncertain?<><Button disabled={busy} onClick={()=>void recover()}>使用原内容核对报价提交</Button><Button disabled={busy} onClick={()=>void reload()}>仅核对当前版本</Button></>:<Button disabled={busy||refreshing} onClick={()=>void reload()}>{basisBlocked&&sheet?.canStructure?'同步并重新读取报价':'重新读取报价'}</Button>}
  {previousInputs.length>0&&<details><summary>核对上次未保存的输入</summary><p>仅供核对，不会自动覆盖当前报价。</p><ul>{previousInputs.map((value,index)=><li key={index}>{value}</li>)}</ul></details>}
  {workbench&&<div className="quotation-designer-state" aria-label="当前报价状态">
    <StatusBadge tone={displayStatus.tone}>{displayStatus.label}</StatusBadge>
@@ -277,7 +287,7 @@ export function DigitalQuotationPanel({resource,onChanged,originalSnapshot,desig
  {workbenchPricing?<div className={workbench?undefined:'dx-designer-astryx quotation-proposal-panel'}>
   {!workbench&&<><style data-designer-style="astryx-v0.7.16">{designerAstryxCss}</style><h3>报价测算 · 拟对客金额</h3></>}
   <QuotationWorkbenchPricing key={workbenchPricing+":"+sheet.version+":"+retry} direct={direct} path={base} quoteId={workbenchPricing} version={sheet.version}
-  refresh={retry} internalStatus={!workbench} disabled={busy||uncertain||dirty} rowNames={new Map(sheet.rows.map(row=>[row.rowId,row.name]))}
+  refresh={retry} onLegacyEdit={setLegacyPricingDirty} internalStatus={!workbench} disabled={busy||uncertain||dirty} rowNames={new Map(sheet.rows.map(row=>[row.rowId,row.name]))}
   onAdopt={(input,price)=>{setAdoptedPrice({version:sheet.version,input,price});setConfirmedTotal(price);setScope('per_piece');setTaxBasis('excludes_tax');setConfirmationDirty(true);}}/></div>
 :null}
  {canEditDisplayed&&sheet.status==='confirmed'&&sheet.fullCost&&sheet.confirmation&&<div id="quote-cost-reference">

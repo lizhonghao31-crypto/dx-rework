@@ -1,3 +1,4 @@
+import {ProductionReadback,useProductionReadback} from './production-readback.js';
 import { customerPoDate } from "@dx-rework/contracts/digital-production";
 import type {DigitalOrder} from '@dx-rework/contracts/digital-production';
 import './designer-order-workbench.css';
@@ -121,6 +122,7 @@ export function DesignerOrderWorkbench({sourceId,round,actorId,item,sheet,image,
  const current=sheet?.status==='published'&&(sheet.roundNumber??1)===(sheet.latestRoundNumber??1);
  const reloadRecords=()=>setRecordRefresh(value=>value+1);
  const changed=()=>{reloadRecords();onChanged();};
+ const production=useProductionReadback(sourceId,sheet?.roundNumber??1,changed);
  useEffect(()=>{
   if(sheet?.sourceId!==sourceId)return;
   const controller=new AbortController();setRecordError(null);
@@ -245,13 +247,13 @@ export function DesignerOrderWorkbench({sourceId,round,actorId,item,sheet,image,
     ]}/>}
    </div>:null}
   </header>
-  {procurementOnly?<>{region('document',document)}{confirming&&region('customer',confirmation)}</>:current?<CurrentDevelopmentAreas key={`${actorId??''}:${sourceId}:${sheet.roundNumber??1}`} sourceId={sourceId} actorId={actorId} revision={sheet.materialEvents.length} changed={changed}
-    region={region} sheet={sheet} confirmation={confirmation} documentPanel={region('document',document)} leading={(state,finalApproved,read)=><>
+  {procurementOnly?<>{region('document',document)}{confirming&&region('customer',confirmation)}</>:current?<CurrentDevelopmentAreas key={`${actorId??''}:${sourceId}:${sheet.roundNumber??1}`} sourceId={sourceId} actorId={actorId} revision={sheet.materialEvents.length+production.revision} productionRevision={production.revision} changed={changed}
+    region={region} sheet={sheet} confirmation={confirmation} documentPanel={region('document',<ProductionReadback.Provider value={production.install}>{document}</ProductionReadback.Provider>)} leading={(state,finalApproved,read)=><>
      <DesignerCurrentHandling sheet={sheet} state={state} finalApproved={finalApproved} read={read} changed={()=>{void read.load();changed();}}
       existing={item?.handling?.items.length?<DesignerHandlingItems handling={item.handling} showReturnDetails hrefFor={href=>digitalChildDetailHref(href,sourceQuery('document'),urls.base)}/>:null}/>
     </>} handoverPanel={region('handover',<><DevelopmentSampleHandoverPanel sourceId={sourceId} round={sheet.roundNumber??1} documentVersion={sheet.version}
       refreshRevision={recordRefresh} onReady={setHandoverReady} onProgress={setHandoverProgress}/>
-      <ProductionReadinessPanel resource={{kind:'source',id:sourceId}} sourceDocumentVersion={sheet.version} designHandoverOnly embeddedDesignHandover
+      <ProductionReadinessPanel resource={{kind:'source',id:sourceId}} sourceDocumentVersion={sheet.version} productionRevision={production.revision} designHandoverOnly embeddedDesignHandover
        handoverSubmitLabel="保存原交接记录" onChanged={changed}/></>,{label:({complete:'完成',pending:'未完成',unknown:'待核对',failed:'读取失败'})[handoverProgress],
        tone:handoverProgress==='complete'?'success':handoverProgress==='pending'?'warning':'neutral'})}
     />
@@ -270,7 +272,12 @@ export function DesignerOrderWorkbench({sourceId,round,actorId,item,sheet,image,
     relatedOriginals={(stage,returnTo)=><RelatedWorkbenchDocuments journey={journey} stage={stage} returnTo={returnTo}/>}/></>;
   }))}
   {!procurementOnly&&current&&sheet.productionChange&&region('changes',
-    <ProductionChangePanel key={sourceId+":"+sheet.version} sheet={sheet} changed={changed}/>,{label:"面辅料与工艺"})}
+    <>{production.state==='reading'?<p role="status">已保存，正在读取最新资料…</p>:
+     production.state==='unavailable'||production.state==='dirty'?<div role="alert">
+      {production.state==='dirty'?'已保存。开发单有未完成的编辑，原输入已保留。请处理后重新读取。':'已保存，最新资料暂未读取成功，无需再次提交。'}
+      <Button label="重新读取最新资料" onClick={production.retry}/>
+     </div>:<>{production.state==='ready'&&<p role="status">已保存，已读取最新资料</p>}
+      <ProductionChangePanel key={sourceId+":"+sheet.version} sheet={sheet} changed={production.read}/></>}</>,{label:"面辅料与工艺"})}
   {!procurementOnly&&region('history',readResult(journey=><CockpitOperationLog order={journey} embedded/>))}
  </div></RevisionCommentIntentContext.Provider></BoardFeedbackSyncContext.Provider>;
 }
@@ -336,8 +343,8 @@ function DesignerCurrentHandling({sheet,state,finalApproved,existing,changed,rea
  </section>;
 }
 
-function CurrentDevelopmentAreas({sourceId,actorId,revision,changed,region,sheet,confirmation,leading,documentPanel,handoverPanel}:{
- sourceId:string;actorId:string|undefined;revision:number;changed:()=>void;region:(area:VisibleArea,content:ReactNode,status?:{label:string;tone?:string})=>ReactNode;
+function CurrentDevelopmentAreas({sourceId,actorId,revision,productionRevision,changed,region,sheet,confirmation,leading,documentPanel,handoverPanel}:{
+ sourceId:string;actorId:string|undefined;revision:number;productionRevision:number;changed:()=>void;region:(area:VisibleArea,content:ReactNode,status?:{label:string;tone?:string})=>ReactNode;
  sheet:DevelopmentSheet;confirmation:ReactNode;leading:(state:Execution|null,finalApproved:boolean,read:HandlingRead)=>ReactNode;documentPanel:ReactNode;handoverPanel:ReactNode;
 }){
  const boardFeedback=useContext(BoardFeedbackSyncContext);
@@ -366,7 +373,7 @@ function CurrentDevelopmentAreas({sourceId,actorId,revision,changed,region,sheet
     :!controller.readError?<p role="status">正在核对办理资格…</p>:null}
    {controller.writeError&&<p role="alert">{controller.writeError}</p>}</>,customerStatus);
  return <>{leading(currentExecution,finalComment?.decision==='approved',controller)}{documentPanel}{handoverPanel}{customerPanel}
-  {region('quotation',<DigitalQuotationPanel resource={{kind:'source',id:sourceId}} designerWorkbench={{actorId,roundNumber:round,onHeadline:setQuoteHeadline}} onChanged={changed}/>,DESIGNER_QUOTATION_STATUS_DISPLAY[selectedQuoteHeadline])}
+  {region('quotation',<DigitalQuotationPanel resource={{kind:'source',id:sourceId}} designerWorkbench={{actorId,productionRevision,roundNumber:round,onHeadline:setQuoteHeadline}} onChanged={changed}/>,DESIGNER_QUOTATION_STATUS_DISPLAY[selectedQuoteHeadline])}
   {region('shipping',controller.readError?
     <DigitalReadFailure error={controller.readError} onRetry={()=>void controller.recheck()} retryLabel="重试读取寄样任务"/>:
     <>{!currentExecution?<p role="status">正在读取本轮寄样任务…</p>:<><p>第 {round} 轮{shipping?.assigneeName&&<> · 负责人：{shipping.assigneeName}</>}</p>
