@@ -31,11 +31,11 @@ import {developmentSourceLifecycle,preorderDraftOrder,workbenchPreorderPublicati
 import {DigitalProductionAccessPolicy,digitalForbidden} from './access-policy.js';
 import {currentDevelopmentMaterialRow} from './development-current-materials.js';
 import {developmentDocumentRow} from './development-round-repository.js';
-import {DEVELOPMENT_HANDOVER_ENTITY,SAMPLE_HANDOVER_EVENT,designElectronicBases,designSampleHandoverHistory,readDesignElectronicHandover,readFormalDesignHandover,recordFormalDesignHandover,shareApprovedDesignVersions} from './development-electronic-handover.js';
+import {changedHandoverMaterials,DEVELOPMENT_HANDOVER_ENTITY,SAMPLE_HANDOVER_EVENT,designElectronicBases,designSampleHandoverHistory,readDesignElectronicHandover,readFormalDesignHandover,recordFormalDesignHandover,shareApprovedDesignVersions,recordDesignElectronicHandover} from './development-electronic-handover.js';
 import {formalDevelopmentHandoverEvidence,sameSample} from './development-formal-handover-evidence.js';
 import {orderTimeCreated} from './order-time-created.js';
 import {readCurrentFormalHandovers} from './development-current-handover-batch.js';
-import {preparationContext,preparationAvailable,preparationAdoption,preparationHash,preparationIso,preparationMaterialHistory,currentPreparationMaterials,preparationResponsibility,appendPreparationMaterial,directInvestmentInstruction,type PreparationDB} from './preparation-material-repository.js';
+import {electronicMaterialOrigin,preparationContext,preparationAvailable,preparationAdoption,preparationHash,preparationIso,preparationMaterialHistory,currentPreparationMaterials,preparationResponsibility,appendPreparationMaterial,directInvestmentInstruction,type PreparationDB} from './preparation-material-repository.js';
 import {materialInvestmentReminder} from './material-investment-reminder.js';
 import {productionReadiness,preparationWindow,refreshPreparationWindows} from './production-readiness-repository.js';
 const conflict=(message:string):never=>{throw new ApplicationError('PREPARATION_CONFLICT',message,409);};
@@ -194,7 +194,7 @@ export class ProductionReadinessService{
   const canConfirm=access.designer&&recipient!==null&&current===null&&await this.sampleHandoverActive(db,sourceId,access.context.orderId);
   const bases=await designElectronicBases(db,sourceId,{version:documentVersion,document:document.document},order);
   const orderState=order?'available':access.context.orderId?'unavailable':'not_applicable';
-  const electronic=await readDesignElectronicHandover(db,{sourceId,round,recipientId:recipient?.id??null},bases,original,orderState);
+  const electronic=await readDesignElectronicHandover(db,{sourceId,round,recipientId:recipient?.id??null},bases,original&&electronicMaterialOrigin(original,access.history),orderState);
   const view={sourceId,round,documentVersion,recipient,electronic,canConfirm,current,history};
   return formal&&order?{...view,formal:{...formal,currentComplete:Boolean(formal.historicalCompletion&&
    formalDevelopmentHandoverEvidence(view,await orderTimeCreated(db,{kind:'order',id:order.id})))}}:view;
@@ -612,6 +612,7 @@ export class ProductionReadinessService{
    }
    const prior=a.facts.find(f=>f.kind===input.kind&&f.scopeRef===input.scopeRef);
    if((prior?.version??0)!==input.expectedVersion)conflict('本项资料已更新，请刷新后追加订正');
+   let handoverAt:string|undefined;
    if(input.kind==='design_handover'){
     const useInstruction=usesInstructionHandover(a.context,prior,a.history);
     if(!useInstruction&&input.orderInstructionVersion!==undefined)conflict('设计交接须引用当前已保存投料草稿或有效发布资料版本');
@@ -627,6 +628,8 @@ export class ProductionReadinessService{
       const preorder=d?.status==='draft'&&d.document.customerOrderDraft?.withOrder===true&&d.document.customerOrderDraft.stage==='preorder';
       if(!d||d.status!=='published'&&!preorder||d.version!==input.sourceDocumentVersion)
        conflict('设计交接须引用当前已保存投料草稿或有效发布资料版本');
+      if(d.status==='published'&&prior?.state==='ready'&&input.scopeRef==='whole'&&
+       await changedHandoverMaterials(db,a.context.sourceId,prior,d))handoverAt=businessNow().toISOString();
       if(preorder&&!d.document.materials.some((m:{category:string;name:string;quantity:string})=>m.category!=='辅料'&&m.name.trim()&&m.quantity.trim()))
        conflict('预下单交接请先保存实际面料名称和数量资料；不要求完整尺码、预算或正式单');
      }
@@ -680,7 +683,7 @@ export class ProductionReadinessService{
     deriveWarehouseReceiptWork({facts,history,lines:state.lines},undefined,undefined,bindings);
    const protectedReceipts=protect?project(a.facts,a.history).filter(row=>row.scopeRef===input.scopeRef&&
     (row.activeBatches.length||row.received&&Number(row.received.quantity)>0||row.receiptVersion&&!row.received)):[];
-   await appendPreparationMaterial(db,a.context,actor.actorId,input);
+   await appendPreparationMaterial(db,a.context,actor.actorId,handoverAt?{...input,occurredAt:handoverAt}:input);
    if(protectedReceipts.length){
     // Validate the actual post-write projection under the same transaction and
     // order lock. A rejected correction leaves neither a version nor a receipt.
@@ -697,8 +700,19 @@ export class ProductionReadinessService{
       conflict('本项已有实收，不能改走采购范围、晚于首笔实收或减至已收数量以下，请先核对仓库原单');
     }
    }
-   if(resource.kind==='source'&&a.designer&&input.kind==='design_handover'&&input.scopeRef==='whole'&&input.state==='ready')
-    await shareApprovedDesignVersions(db,actor,resource.id);
+   if(resource.kind==='source'&&a.designer&&input.kind==='design_handover'&&input.scopeRef==='whole'&&input.state==='ready'){
+    if(a.context.orderId)await shareApprovedDesignVersions(db,actor,resource.id);
+    else{
+     // No PO or quotation yet. Only this explicit, authorized handover can share the new materials.
+     const document=await currentDevelopmentMaterialRow(db,resource.id);
+     if(document?.status==='published'){
+      const history=await preparationMaterialHistory(db,a.context);
+      const receipt=currentPreparationMaterials(history,a.context.orderId).find(f=>f.kind==='design_handover'&&f.scopeRef==='whole'&&f.state==='ready'&&f.valid);
+      if(receipt)await recordDesignElectronicHandover(db,actor,{sourceId:resource.id,round:document.round_number,recipientId:input.recipientId??null},
+       await designElectronicBases(db,resource.id,document,null),electronicMaterialOrigin(receipt,history));
+     }
+    }
+   }
   });
  }
  async closeMaterialInvestmentReminder(actor:TrustedActorContext,resource:PreparationResource,raw:unknown,key:string){

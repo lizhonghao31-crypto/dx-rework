@@ -3302,6 +3302,121 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    if(assignmentActive)await f.access.revokeRole(f.root,assignment.assignmentId,'TEST teardown alternate handover recipient');
   }
  });
+ it('R02 records changed source-only materials only on actual sharing without an order',async()=>{
+  const {id}=await prepareDevelopment(true,undefined,true),designer=f.people['sample-designer']!,recipient=f.people.merchandiser!;
+  const forms=new DigitalDevelopmentService(f.db,true),source=await forms.read(designer,id);
+  const readiness=new ProductionReadinessService(f.db),resource={kind:'source' as const,id};
+  const token=await loginRole('sample-designer'),url=`/digital-production/sources/${id}/production-readiness/sample-handover`;
+  const view=async()=>{
+   const response=await app.inject({method:'GET',url,headers:{cookie:`dx_rework_session=${token}`}});
+   expect(response.statusCode,response.body).toBe(200);
+   return response.json();
+  };
+  const events=async()=> (await f.db.query(`SELECT id,after_state FROM audit_events WHERE entity_type='digital_development_handover'
+   AND entity_id=$1 AND action='design_electronic_documents_shared' ORDER BY created_at,id`,[id])).rows;
+  await readiness.record(designer,resource,{
+   kind:'design_handover',state:'ready',scopeRef:'whole',expectedVersion:0,occurredAt:'2026-11-08T00:00:42Z',note:'TEST original design materials',
+   sourceDocumentVersion:source.version,recipientId:recipient.actorId,evidenceIds:[],quantities:[],
+  },randomUUID());
+  expect((await view()).electronic).toEqual([
+   expect.objectContaining({kind:'materials',state:'shared',version:source.version,receipt:expect.objectContaining({recipientId:recipient.actorId})}),
+   expect.objectContaining({kind:'order_quantities',state:'not_applicable'}),expect.objectContaining({kind:'quotation',state:'incomplete'}),
+  ]);
+  expect(await events()).toEqual([]);
+  const vendor=await f.access.createSupplier(f.root,CreateSupplierSchema.parse({supplierCode:'TEST-R2-S',supplierName:'TEST-R2-S',supplierType:'fabric',changeReason:'TEST 原选商'}));
+  const item={materialId:randomUUID(),name:'TEST 黑纽扣',supplier:'TEST-R2-S',category:'辅料' as const,label:'纽扣',specification:'12 mm',
+   color:'黑',consumption:'',quantity:'160',quantityUnit:'粒',pricingUnit:'粒',unitPrice:'0.35',designerUsage:'4',supplierReference:vendor,
+   width:'',weight:'',composition:'',expectedDate:null,available:false,designerHasMaterial:true,requiredThisRound:true,samplePurpose:'车缝' as const};
+  const changed=await forms.changeProductionMaterial(designer,id,{expectedDocumentVersion:source.version,roundNumber:1,lines:[],lineIds:[],action:'增加',material:item},randomUUID());
+  expect((await view()).electronic[0]).toMatchObject({state:'waiting_recipient',version:changed.version});
+  const post=async(expectedVersion:number)=>{
+   const response=await app.inject({method:'POST',url:url.replace('sample-handover','materials'),
+    headers:{cookie:`dx_rework_session=${token}`,'idempotency-key':randomUUID()},payload:{
+    kind:'design_handover',state:'ready',scopeRef:'whole',expectedVersion,occurredAt:'2026-11-08T00:00:42Z',note:'TEST 补充交接说明',
+    sourceDocumentVersion:changed.version,recipientId:recipient.actorId,evidenceIds:[],quantities:[],
+   }});
+   expect(response.statusCode,response.body).toBeLessThan(300);
+  };
+  await post(1);
+  const shared=await view();
+  expect(shared.electronic[0]).toMatchObject({state:'shared',version:changed.version,receipt:{version:changed.version,recipientId:recipient.actorId}});
+  expect(Date.parse(shared.electronic[0].receipt.at)).toBeGreaterThan(Date.parse('2026-11-08T00:00:42Z'));
+  expect(shared.electronic[1]).toMatchObject({state:'not_applicable'});
+  await post(2);
+  expect((await view()).electronic).toEqual(shared.electronic);
+  expect(await events()).toHaveLength(1);
+ });
+ it('R02 keeps the original sample and independent PO time while sharing changed materials without backdating',async()=>{
+  const {id}=await prepareDevelopment(true,undefined,true),designer=f.people['sample-designer']!,recipient=f.people.merchandiser!;
+  const forms=new DigitalDevelopmentService(f.db,true),source=await forms.read(designer,id);
+  const readiness=new ProductionReadinessService(f.db),resource={kind:'source' as const,id};
+  const token=await loginRole('sample-designer'),url=`/digital-production/sources/${id}/production-readiness/sample-handover`;
+  const view=async()=>{
+   const response=await app.inject({method:'GET',url,headers:{cookie:`dx_rework_session=${token}`}});
+   expect(response.statusCode,response.body).toBe(200);
+   return response.json();
+  };
+  const events=async()=> (await f.db.query(`SELECT id,after_state FROM audit_events WHERE entity_type='digital_development_handover'
+   AND entity_id=$1 AND action='design_electronic_documents_shared' ORDER BY created_at,id`,[id])).rows;
+  await readiness.record(designer,resource,{
+   kind:'design_handover',state:'ready',scopeRef:'whole',expectedVersion:0,occurredAt:'2026-11-08T00:00:42Z',note:'TEST original design materials',
+   sourceDocumentVersion:source.version,recipientId:recipient.actorId,evidenceIds:[],quantities:[],
+  },randomUUID());
+  expect((await view()).electronic).toEqual([
+   expect.objectContaining({kind:'materials',state:'shared',version:source.version,receipt:expect.objectContaining({recipientId:recipient.actorId})}),
+   expect.objectContaining({kind:'order_quantities',state:'not_applicable'}),expect.objectContaining({kind:'quotation',state:'incomplete'}),
+  ]);
+  expect(await events()).toEqual([]);
+  await new DigitalProductionAccessService(f.db).setCustomerDefault(f.root,'PD',recipient.actorId);
+  const order=await new DigitalProductionIdentityService(f.db,true).createOrder(designer,DigitalOrderCreateSchema.parse({
+   customerCode:'PD',productGroup:'男装',designStyleNo:source.designStyleNo,orderDate:beijingCalendarDate(businessNow()),
+   lines:[{formalPoNo:source.designStyleNo,color:'黑',customerDeliveryDate:beijingCalendarDate(new Date(businessNow().getTime()+60*86400000)),
+    sizes:[{size:'M',quantity:40}]}],
+  }),randomUUID(),id);
+  expect((await view()).electronic[1]).toMatchObject({kind:'order_quantities',state:'shared',version:order.version,receipt:{recipientId:recipient.actorId,version:order.version}});
+  expect((await view()).electronic[2]).toMatchObject({kind:'quotation',state:'incomplete',version:null});
+
+  const before=await view(),sample=await readiness.confirmSampleHandover(designer,id,{round:before.round,documentVersion:before.documentVersion,recipientId:recipient.actorId},randomUUID());
+  const scope=await forms.readDocument(designer,id,undefined,true),lines=scope.productionChange!.lines;
+  const vendor=await f.access.createSupplier(f.root,CreateSupplierSchema.parse({supplierCode:'TEST-R2-M',supplierName:'TEST-R2-M',supplierType:'fabric',changeReason:'TEST 原选商'}));
+  const item={materialId:randomUUID(),name:'TEST 黑纽扣',supplier:'TEST-R2-M',category:'辅料' as const,label:'纽扣',specification:'12 mm',
+   color:'黑',consumption:'',quantity:'160',quantityUnit:'粒',pricingUnit:'粒',unitPrice:'0.35',designerUsage:'4',supplierReference:vendor,
+   width:'',weight:'',composition:'',expectedDate:null,available:false,designerHasMaterial:true,requiredThisRound:true,samplePurpose:'车缝' as const};
+  const input={preview:scope.productionChange!.preview,expectedDocumentVersion:source.version,roundNumber:1,lines,lineIds:[lines[0]!.lineId],action:'增加' as const,material:item};
+
+  const changed=await forms.changeProductionMaterial(designer,id,input,randomUUID());
+  const context=await browser.newContext();
+  try{
+   await context.addCookies([{name:'dx_rework_session',value:token,url:base}]);
+   const page=await context.newPage();
+   await page.goto(`${base}/ui/digital-production?workspace=designer&section=workspace&development=${id}&area=handover`);
+   const section=page.getByRole('region',{name:'交资料',exact:true});
+   const correct=async(note:string)=>{
+    await section.getByRole('button',{name:'核对已有交接并订正'}).click({timeout:8000});
+    await section.getByLabel('本次情况 / 订正原因',{exact:true}).fill(note,{timeout:5000});
+    const saved=page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/production-readiness/materials'),{timeout:9000});
+    await section.getByRole('button',{name:'保存原交接记录'}).click({timeout:5000});
+    const response=await saved;expect(response.status(),await response.text()).toBe(200);
+   };
+   await correct('TEST R02 补原交接备注');
+   const revised=await view(),receipt=revised.electronic[0].receipt;
+   expect(revised.current).toEqual(sample.receipt);
+   expect(revised.history).toHaveLength(1);
+   expect(revised.electronic[1]).toEqual(before.electronic[1]);
+   expect(revised.electronic[0]).toMatchObject({state:'shared',version:changed.version,receipt:{version:changed.version,recipientId:recipient.actorId}});
+   expect(Date.parse(receipt.at)).toBeGreaterThanOrEqual(Date.parse(sample.receipt.occurredAt));
+   const witness=(await events()).filter(e=>e.after_state.bases.some((b:{kind:string})=>b.kind==='materials'));
+   expect(witness).toEqual([expect.objectContaining({id:receipt.id,after_state:expect.objectContaining({at:receipt.at})})]);
+   const delivered=await readiness.read(recipient,{kind:'order',id:order.productionOrderId});
+   expect(Date.parse(delivered.facts.find(fact=>fact.kind==='design_handover')!.occurredAt!)).toBeGreaterThanOrEqual(Date.parse(sample.receipt.occurredAt));
+   expect(delivered.history.find(fact=>fact.kind==='design_handover'&&fact.version===1)?.occurredAt).toBe('2026-11-08T00:00:42.000Z');
+   expect(delivered.facts.find(fact=>fact.kind==='design_handover')?.handoverMaterials).toContainEqual(expect.objectContaining({name:item.name,quantity:'160',productionLineIds:input.lineIds}));
+   await page.reload();
+   await correct('TEST R02 再次补充说明');
+   expect((await view()).electronic).toEqual(revised.electronic);
+   expect((await view()).current).toEqual(sample.receipt);
+  }finally{await context.close();}
+ });
  it('shares authoritative quantities and quotation versions only after the original authorized writes',async()=>{
   const {id}=await prepareDevelopment(true,undefined,true),designer=f.people['sample-designer']!,recipient=f.people.merchandiser!,worker=f.people['pattern-room-worker']!;
   const forms=new DigitalDevelopmentService(f.db,true),source=await forms.read(designer,id);

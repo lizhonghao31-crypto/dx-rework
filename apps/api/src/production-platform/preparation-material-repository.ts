@@ -288,9 +288,26 @@ export async function currentFormalPreparationHandovers(db:PreparationDB,pairs:r
   if(!history)continue;
   const current=currentPreparationMaterials(await attachCurrentPreorderApplicability(db,history,pair.sourceId,pair,proofs),pair.orderId)
    .find(row=>row.kind==='design_handover');
-  if(current)result.set(pair.orderId,current);
+  if(current)result.set(pair.orderId,electronicMaterialOrigin(current,history));
  }
  return result;
+}
+/**
+ * Only the original ready handover proves what its entered occurrence covered.
+ * A correction can carry that time forward with a newer source snapshot. Keep
+ * the current authority/validity, but test the original material contents.
+ * Later changes need their own electronic share event. Never change the
+ * investment or warehouse view of the current handover.
+ */
+export function electronicMaterialOrigin(current:PreparationMaterialFact,history:readonly PreparationMaterialFact[]){
+ let first=current;
+ for(const row of history.filter(item=>item.recordId===current.recordId&&item.kind===current.kind&&item.scopeRef===current.scopeRef&&item.version<current.version)
+  .sort((a,b)=>b.version-a.version)){
+  if(row.state!=='ready'||row.recipientId!==current.recipientId)break;
+  first=row;
+ }
+ return first.sourceDocumentVersion===current.sourceDocumentVersion?current:
+  {...current,sourceDocumentVersion:first.sourceDocumentVersion,occurredAt:first.occurredAt};
 }
 /** An existing order stream keeps authority after source attachment. Source-only records are adopted by reference, never copied as receipts. */
 export function currentPreparationMaterials(history:PreparationMaterialFact[],orderId:string|null){
