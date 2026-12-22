@@ -387,7 +387,7 @@ export class DigitalProductionTaskService {
     return true;
   }
   // Called by fixed business adapters inside their own transaction; no public task-builder route.
-  async createWithClient(client: PoolClient, actor: TrustedActorContext, input: { resource: Resource; authorizingTaskId?: string; accessoryReceipt?:AccessoryReceipt|null; kind: DigitalTaskKind; routeId: string; routeVersion: number; occurrence: number; routePosition?:number; craftAttempt?:CraftAttemptPosition; assigneeId: string | null; predecessors?: string[]; conditions?: typeof DIGITAL_CONDITION_KEYS[number][]; occurredAt?: string | null }) {
+  async createWithClient(client: PoolClient, actor: TrustedActorContext, input: { resource: Resource; authorizingTaskId?: string; patternSupplement?:true; accessoryReceipt?:AccessoryReceipt|null; kind: DigitalTaskKind; routeId: string; routeVersion: number; occurrence: number; routePosition?:number; craftAttempt?:CraftAttemptPosition; assigneeId: string | null; predecessors?: string[]; conditions?: typeof DIGITAL_CONDITION_KEYS[number][]; occurredAt?: string | null }) {
     assertCurrentFactoryTask(input.kind);
     await client.query("SELECT pg_advisory_xact_lock(hashtextextended('digital-production-task-lifecycle-v1',0))");
     await this.active(client, input.resource);
@@ -400,8 +400,29 @@ export class DigitalProductionTaskService {
     } else await new DigitalProductionAccessPolicy(client).assert(actor, input.resource.kind, input.resource.id, "technical");
     const column = input.resource.kind === "order" ? "production_order_id" : "source_id";
     if(input.craftAttempt&&input.resource.kind!=='source')fail('开发工艺重做不可用于大货任务');
-    const fixed=input.craftAttempt?await prepareIndependentCraftPosition(client,{sourceId:input.resource.id,routeId:input.routeId,routeVersion:input.routeVersion,kind:input.kind},input.craftAttempt):await prepareFixedTaskPosition(client,input);
-    const occurrence=fixed?.occurrence??input.occurrence;
+    // A cutter's supplement is anchored to the original cut by an immutable event.
+    // It is not a second occurrence of the route's scheduled paper position.
+    if(input.patternSupplement){
+      const cut=input.authorizingTaskId?await this.task(client,input.authorizingTaskId):null;
+      if(!cut||cut.task_kind!=='development_cutting'||cut.state!=='blocked'||cut.route_instance_id!==input.routeId||
+        cut.route_version!==input.routeVersion||input.kind!=='development_pattern'||input.resource.kind!=='source'||
+        input.craftAttempt||input.routePosition!==undefined)fail('请从同一轮待补资料的原裁板发起');
+    }
+    const fixed=input.patternSupplement?null:input.craftAttempt?await prepareIndependentCraftPosition(client,{sourceId:input.resource.id,routeId:input.routeId,routeVersion:input.routeVersion,kind:input.kind},input.craftAttempt):await prepareFixedTaskPosition(client,input);
+    let occurrence=fixed?.occurrence??input.occurrence;
+    // Old routes originally used the round number as their physical event sequence.
+    // After an intervening supplement, retain round identity but allocate the next free sequence.
+    if(!fixed&&!input.patternSupplement&&input.resource.kind==='source'&&input.kind==='development_pattern'&&input.routeVersion>1){
+      const history=(await client.query(`SELECT max(t.occurrence) AS last,
+        bool_or(t.route_version>=$2) AS existing,
+        bool_or(EXISTS(SELECT 1 FROM digital_production_task_events e WHERE e.task_id=t.task_id AND e.event_kind='纸样资料补缺')) AS supplemented
+        FROM digital_production_tasks t JOIN digital_production_task_access a USING(task_id)
+        WHERE a.source_id=$1 AND a.task_kind='development_pattern'`,[input.resource.id,input.routeVersion])).rows[0];
+      if(history.supplemented){
+        if(history.existing)fail("本轮该节点任务已经存在");
+        occurrence=Math.max(occurrence,Number(history.last)+1);
+      }
+    }
     const existing = (await client.query(`SELECT t.task_id FROM digital_production_tasks t JOIN digital_production_task_access a USING(task_id) WHERE a.${column}=$1 AND a.task_kind=$2 AND t.occurrence=$3`, [input.resource.id, input.kind, occurrence])).rows[0];
     if (existing) fail("本轮该节点任务已经存在");
     for (const predecessor of input.predecessors ?? []) {
@@ -952,7 +973,9 @@ export class DigitalProductionTaskService {
     const frozenStep=!positioned&&stepRef?(await db.query(`SELECT to_jsonb(step)->'special_craft'->'definition'->>'name' AS name,step.sequence,step.craft_kind AS kind,
       (SELECT count(*)::int FROM digital_timeline_craft_steps own WHERE own.route_ref=step.route_ref) AS count
       FROM digital_timeline_craft_steps step WHERE step.step_id=$1 AND (step.source_id=$2 AND step.round_number=$3 AND step.route_ref=$4 OR step.production_order_id=$5)`,[stepRef,task.source_id,task.route_version,task.route_instance_id,task.production_order_id])).rows[0]:null;
-    const boardLabel=await workbenchBoardLabel(db,task.source_id,task.route_version,task.task_kind);
+    const supplement=task.source_id&&task.task_kind==='development_pattern'&&Boolean((await db.query(
+      "SELECT 1 FROM digital_production_task_events WHERE task_id=$1 AND event_kind='纸样资料补缺'",[id])).rowCount);
+    const boardLabel=supplement?'纸样补缺':await workbenchBoardLabel(db,task.source_id,task.route_version,task.task_kind);
     const craftDisplay=taskCraftDisplay(task.task_kind,boardLabel??currentPolicy.label as string,effective?.sla_basis,positioned??frozenStep,positioned?.step_id);
     let planBinding:FixedTaskWorkBinding|undefined;
     const plannedTargets=await fixedTaskTargets(db,{taskId:id,resource,round:task.route_version,routeRef:task.route_instance_id,kind:task.task_kind},binding=>{planBinding=binding;},prepared?{position:prepared.positions.get(id)??null}:undefined);

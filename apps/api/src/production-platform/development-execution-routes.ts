@@ -20,6 +20,8 @@ export function registerDevelopmentExecutionRoutes(app:FastifyInstance,dependenc
   const base="/digital-production/sources/:sourceId/execution";
   const technical=service.technicalEvidenceService();
   app.get(`${base}/technical`,async request=>{const query=parse(z.object({roundNumber:z.coerce.number().int().positive().optional(),scopeRef:z.string().trim().min(1).max(100).default('整款')}).strict(),request.query);return technical.read(await actor(request),id(request),query.roundNumber,query.scopeRef);});
+  app.post(`${base}/technical/request-missing`,async request=>technical.requestMissing(await actor(request),id(request),request.body,key(request)));
+  app.post(`${base}/technical/fill-missing`,async request=>technical.fillMissing(await actor(request),id(request),request.body,key(request)));
   app.post(`${base}/technical/artifacts`,async request=>technical.saveArtifact(await actor(request),id(request),parse(SaveTechnicalArtifactSchema,request.body),key(request)));
   app.post(`${base}/technical/comment-time`,async request=>technical.supplementCommentTime(await actor(request),id(request),parse(SupplementCommentTimeSchema,request.body),key(request)));
   app.post(`${base}/technical/comments`,async request=>technical.recordComment(await actor(request),id(request),parse(RecordFinalCommentSchema,request.body),key(request)));
