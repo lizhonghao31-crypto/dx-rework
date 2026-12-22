@@ -230,7 +230,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    const current=await forms.read(actor,own.id);
    expect(current.document!.materials.at(-1)).toMatchObject({materialId:accessory,designerUsage:'4',quantity:'100'});
    await expect(forms.changeProductionMaterial(f.people['pattern-room-worker']!,own.id,{...inputs,expectedDocumentVersion:current.version},randomUUID())).rejects.toThrow();
-   await page.reload();await open();
+   await panel.getByText('已保存，已读取最新资料').waitFor();
    await panel.locator('.production-amend-row').filter({hasText:'TEST 必需纽扣'}).getByText('取消使用').click();
    const receipt=page.waitForResponse(r=>r.url().endsWith(route));
    await panel.getByText('确认取消',{exact:true}).click();
@@ -323,6 +323,9 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    const issue=await issued;
    expect(issue.status(),await issue.text()).toBe(200);
    const {taskId}=await issue.json();
+   await panel.getByText(/印花 · 试做中/).waitFor();
+   expect(await panel.getByText(/TEST 右袖印花/).count()).toBe(1);
+
    const work=await execution.read(worker,id);
    expect(work.tasks.find(t=>t.taskId===taskId)).toMatchObject({state:'ready',assigneeId:worker.actorId});
    expect(work.tasks.find(t=>t.taskKind==='development_pattern')?.state).toBe('ready');
@@ -338,11 +341,33 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await open();
    const imageUrl=await panel.getByRole('link',{name:'查看回样 1'}).getAttribute('href');
    expect((await page.request.get(new URL(imageUrl!,base).href)).status()).toBe(200);
+   let failRead=false,writes=0;
+   page.on('request',request=>{if(request.method()==='PUT'&&request.url().endsWith('/development/production-craft')){writes++;failRead=true;}});
+   await page.route('**/sources/'+id+'/development*',async route=>{
+    const request=route.request();
+    if(failRead&&request.method()==='GET'&&new URL(request.url()).pathname.endsWith('/development')){
+     failRead=false;return route.abort();
+    }
+    return route.continue();
+   });
    const adopt=page.waitForResponse(r=>r.url().endsWith('/development/production-craft'));
    await panel.getByRole('button',{name:'采纳',exact:true}).click();
    const accepted=await adopt;
    expect(accepted.status(),await accepted.text()).toBe(200);
+   await panel.getByText(/已保存.*暂未/).waitFor();
+   expect(await panel.getByRole('button',{name:'采纳',exact:true}).count()).toBe(0);
+   const readQuote=page.waitForResponse(r=>r.request().method()==='GET'&&r.url().endsWith('/sources/'+id+'/quotation'));
+   const readHand=page.waitForResponse(r=>r.request().method()==='GET'&&r.url().endsWith('/sources/'+id+'/production-readiness'));
+   await panel.getByRole('button',{name:'重新读取最新资料'}).click();
+   await panel.getByText(/印花 · 已采纳 · 待文员实收/).waitFor();
+   await panel.getByText(/印花 · 生产使用中/).waitFor();
+   expect(await panel.getByRole('button',{name:'采纳',exact:true}).count()).toBe(0);
+   const [quote,hand]=await Promise.all([readQuote,readHand]);
+   expect(quote.status()).toBe(200);expect(hand.status()).toBe(200);
+   expect(writes).toBe(1);
    const result=await execution.read(f.root,id);
+   expect((await hand.json()).sourceDocumentVersion).toBe(result.sheet.version);
+   expect(JSON.stringify((await quote.json()).rows)).toContain('印花');
    const receipts=result.tasks.filter(t=>t.taskKind==='development_craft_clerk_receipt');
    expect(receipts).toHaveLength(1);
    expect(receipts[0]).toMatchObject({state:'ready',assigneeId:f.people['development-clerk']!.actorId});
@@ -386,7 +411,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    const received=page.waitForResponse(r=>r.url().endsWith('/development/production-material'));
    await panel.getByRole('button',{name:'确认增加'}).click();
    const saved=await received;expect(saved.status(),await saved.text()).toBe(200);
-   await page.reload();await panel.locator('summary').first().click();
+   await panel.getByText('已保存，已读取最新资料').waitFor();
    await panel.locator('.production-amend-row').filter({hasText:'TEST 黑纽扣'}).waitFor();
    const read=await execution.read(f.root,id);
    expect(read.sheet.document!.materials.at(-1)).toMatchObject({name:'TEST 黑纽扣',supplierReference:supplier,quantity:'100',designerUsage:'4',unitPrice:'0.35',available:false});

@@ -1,3 +1,4 @@
+import {ProductionReadback} from './production-readback.js';
 import {legacyCraftPrompt,type LegacyCraftPending} from './development-craft-entry.js';
 import {DEVELOPMENT_A4_PDF,DevelopmentPdfActions,DevelopmentPdfOverflowDownload,developmentPdfPrintIdentity} from './development-pdf-actions.js';
 import {DevelopmentNewPrintSheet} from './development-print-sheet-workspace.js';
@@ -100,6 +101,16 @@ export function DigitalDevelopmentPanel({sourceId,onClose,initialRound,embedded=
   useDigitalDetailNavigationGuard(dirty||pendingRevision, busy, writing, pendingRevision?'复版提交结果尚未确认，离开不会撤销原请求。':'有未保存修改，确定离开？');
   const base=`sources/${sourceId}/development`;
   const applySheet=(value:DevelopmentSheet)=>{setSheet(value);onRead?.(value,selectedRound);};
+  const productionReadback=useContext(ProductionReadback);
+  useLayoutEffect(()=>{
+    if(!productionReadback||!directEdit||!sheet||sheet.status!=='published')return;
+    productionReadback.current=value=>{
+      if(writing.current||dirty||busy||correcting||revision||pendingRevision||value.version<sheet.version||
+       value.sourceId!==sourceId||value.roundNumber!==sheet.roundNumber||!value.document)return false;
+      applySheet(value);installDocument(value.document);return true;
+    };
+    return ()=>{productionReadback.current=null;};
+  });
   useEffect(()=>{
     let live=true;
     if(directEdit)setRoundsRead(false);

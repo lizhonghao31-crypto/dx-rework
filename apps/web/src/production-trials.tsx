@@ -1,3 +1,4 @@
+import type {ProductionReceipt} from './production-readback.js';
 import {useEffect,useRef,useState} from 'react';
 import {Button} from '@dx-rework/ui';
 import {craftStepIdentity,craftStepLabel,type CraftStepChoice,type SpecialCraftVersion} from '@dx-rework/contracts/digital-craft';
@@ -8,12 +9,13 @@ import {digitalRequest} from './digital-production-api.js';
 import {createClientRequestId} from './client-request-id.js';
 const urls=createWebUrls(import.meta.env.BASE_URL);
 type Command={action:'停止试做'|'采纳';taskId:string}|{action:'取消工艺';stepKey:string};
-export function ProductionTrials({sheet,changed}:{sheet:DevelopmentSheet;changed:()=>void}){
+export function ProductionTrials({sheet,changed,onEditing}:{onEditing:(value:boolean)=>void;sheet:DevelopmentSheet;changed:(proof:ProductionReceipt)=>void}){
  const {trials=[],lines,preview}=sheet.productionChange!,source=sheet.sourceId;
  const document=sheet.document!,steps=craftFieldSteps(document.craft,document.craftSteps);
  const [choose,setChoose]=useState<string|null>(null),[check,setCheck]=useState<Command|null>(null);
  const [excluded,setExcluded]=useState<Record<string,string[]>>({});
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[saved,setSaved]=useState('');
+ useEffect(()=>{onEditing(choose!==null||Boolean(check)||busy);},[onEditing,choose,check,busy]);
  function lineOptions(key:string,step?:string){
   const rows=step?sheet.productionChange!.craftRanges?.[step]?.lines??lines:lines;
   const ids=rows.filter(line=>!excluded[key]?.includes(line.lineId)).map(line=>line.lineId);
@@ -44,8 +46,8 @@ export function ProductionTrials({sheet,changed}:{sheet:DevelopmentSheet;changed
   if(request.current.text!==text)request.current={text,id:createClientRequestId()};
   lock.current=true;setBusy(true);setError('');
   try{
-   await digitalRequest('sources/'+source+'/development/production-craft','PUT',command.data,request.current.id);
-   setChoose(null);setCheck(null);setExcluded({});setSaved(command.data.action+'已登记');changed();
+   const proof=await digitalRequest<ProductionReceipt>('sources/'+source+'/development/production-craft','PUT',command.data,request.current.id);
+   setChoose(null);setCheck(null);setExcluded({});setSaved(command.data.action+'已登记');changed(proof);
   }catch(e){setError(e instanceof Error?e.message:'提交未确认，请重试');}
   finally{lock.current=false;setBusy(false);}
  }
