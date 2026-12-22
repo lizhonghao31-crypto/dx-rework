@@ -3200,6 +3200,8 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    return {plans,tasks,events};
   };
   const context=await browser.newContext({viewport:{width:1165,height:747}});
+  let releaseReceipt!:()=>void;
+  const holdReceipt=new Promise<void>(resolve=>{releaseReceipt=resolve;});
   let releaseJourney!:()=>void;
   const holdJourney=new Promise<void>(resolve=>{releaseJourney=resolve;});
   try{
@@ -3231,6 +3233,12 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    const panel=page.getByRole('region',{name:'样衣交接',exact:true});
    const result=page.waitForResponse(response=>response.request().method()==='POST'&&new URL(response.url()).pathname.endsWith(sample));
    const previous=await oldRead;
+   // A committed receipt must be visible even if a follow-up read cannot finish.
+   await panel.getByRole('button',{name:'确认已交样衣',exact:true}).waitFor();
+   await page.route(url=>url.pathname.endsWith(sample),async route=>{
+    if(route.request().method()==='GET')await holdReceipt;
+    await route.continue();
+   });
    await panel.getByRole('button',{name:'确认已交样衣',exact:true}).click();
    const submitted=await result;expect(submitted.status()).toBe(200);expect(submitted.request().postDataJSON()).toEqual(body);
    const freshRead=page.waitForResponse(response=>journey(new URL(response.url()))&&response.request().method()==='GET'&&response.request()!==previous);
@@ -3240,6 +3248,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect(firstReceipt).toMatchObject({...body,confirmedBy:designer.actorId});
    const completed=panel.locator('[data-receipt="shared"]').filter({hasText:/已交样衣 ·/});
    await completed.waitFor();
+   releaseReceipt();
    expect(await completed.innerText()).toContain(firstReceipt.recipientName??'接收跟单');
    const recipientToken=await loginRole('merchandiser');
    const inbox=await send('GET',endpoint,'',undefined,recipientToken);
@@ -3288,7 +3297,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await directory.locator(`a[href*="originalMaterial=${initialHandover.recordId}"][href*="originalMaterialVersion=1"]`).waitFor();
    expect(await clockAndTasks()).toEqual(before);
   }finally{
-   releaseJourney();
+   releaseReceipt();releaseJourney();
    await context.close();
    if(assignmentActive)await f.access.revokeRole(f.root,assignment.assignmentId,'TEST teardown alternate handover recipient');
   }

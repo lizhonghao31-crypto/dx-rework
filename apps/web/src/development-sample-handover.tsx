@@ -23,10 +23,15 @@ export function DevelopmentSampleHandoverPanel({sourceId,round,documentVersion,r
   return draftReadback?draftReadback.read(load,signal):load();
  },[path,draftReadback]);
  const result=useForegroundRead('development-sample-handover',`${sourceId}:${round}:${documentVersion}:${refreshRevision}`,read);
- const view=result.value?.sourceId===sourceId&&result.value.round===round?result.value:null;
+ // Bind the committed view to the exact authorized read. A new read, target
+ // or session supersedes it, including when an old command is recovered.
+ const [savedView,setSavedView]=useState<{basis:DevelopmentSampleHandover;handover:DevelopmentSampleHandover;label:string}|null>(null);
+ const committed=savedView?.basis===result.value?savedView:null;
+ const snapshot=committed?.handover??result.value;
+ const view=snapshot?.sourceId===sourceId&&snapshot.round===round?snapshot:null;
  const readable=view?.documentVersion===documentVersion&&!view.electronic.some(item=>item.state==='unavailable');
  const progress=view?.formal&&readable?(view.formal.currentComplete?'complete':'pending'):null;
- const [message,setMessage]=useState<{recipientId:string;label:string}|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false);
+ const [error,setError]=useState(''),[busy,setBusy]=useState(false);
  const writing=useRef(false),attempt=useRef(new SubmissionAttempt());
  const unknown=attempt.current.hasPending;
  useEffect(()=>onReady(!result.waiting),[result.waiting,onReady]);
@@ -35,7 +40,7 @@ export function DevelopmentSampleHandoverPanel({sourceId,round,documentVersion,r
 
  const send=async(retry=false)=>{
   if(writing.current||(!retry&&(!view?.canConfirm||!view.recipient||view.documentVersion!==documentVersion||unknown)))return;
-  writing.current=true;setBusy(true);setError('');setMessage(null);
+  writing.current=true;setBusy(true);setError('');
   const save=async(input:ConfirmDevelopmentSampleHandover,key:string)=>{
    let saved:ConfirmDevelopmentSampleHandoverResult;
    try{
@@ -43,10 +48,15 @@ export function DevelopmentSampleHandoverPanel({sourceId,round,documentVersion,r
      :digitalRequest<ConfirmDevelopmentSampleHandoverResult>(path,'POST',input,key));
    }
    catch(cause){if(cause instanceof DigitalRequestError&&!cause.resultUnknown)throw new SubmissionRequestError(cause.message,cause.code,cause.status??500);throw cause;}
-   if(saved.handover?.sourceId!==sourceId||saved.receipt?.round!==input.round||saved.receipt?.recipientId!==input.recipientId||!saved.receipt.eventId)
+   if(saved.handover?.sourceId!==sourceId||saved.receipt?.round!==input.round||saved.receipt.documentVersion!==input.documentVersion
+    ||saved.receipt.recipientId!==input.recipientId||!saved.receipt.eventId)
     throw new Error('原样衣交接回执未确认');
-   setMessage({recipientId:saved.receipt.recipientId,label:`已记录样衣交接 · ${saved.receipt.recipientName??'接收跟单'} · ${dateLabel(saved.receipt.occurredAt)}`});
-   result.refreshSilently();
+   // An idempotent replay can return an old receipt with another current
+   // recipient. Only the server's handover describes who is served now.
+   if(!result.value||saved.handover.round!==round||saved.handover.documentVersion!==documentVersion){
+    result.refreshSilently();return;
+   }
+   setSavedView({basis:result.value,handover:saved.handover,label:`已记录样衣交接 · ${saved.receipt.recipientName??'接收跟单'} · ${dateLabel(saved.receipt.occurredAt)}`});
   };
   try{
    const outcome=retry?await attempt.current.retry():await attempt.current.run(save.bind(null,{round,documentVersion,recipientId:view!.recipient!.id},createClientRequestId()));
@@ -76,7 +86,7 @@ export function DevelopmentSampleHandoverPanel({sourceId,round,documentVersion,r
     {view.current?<p data-receipt="shared"><span aria-hidden="true">✓ </span>已交样衣 · {view.current.recipientName??'接收跟单'} · {dateLabel(view.current.occurredAt)}</p>
      :<p data-receipt="waiting_share"><span aria-hidden="true">× </span>{view.recipient?`待交样衣 · 接收跟单：${view.recipient.name??'姓名未登记'}`:'待指定接收跟单'}</p>}
     {view.documentVersion!==documentVersion?<p>版单资料已更新，请刷新本单后再办理。</p>
-     :view.canConfirm&&!unknown&&message?.recipientId!==view.recipient?.id&&<Button label="确认已交样衣" size="sm" isDisabled={busy||result.waiting} onClick={()=>void send()}/>}
+     :view.canConfirm&&!unknown&&<Button label="确认已交样衣" size="sm" isDisabled={busy||result.waiting} onClick={()=>void send()}/>}
     {view.history.some(record=>record.eventId!==view.current?.eventId)&&<details><summary>原样衣交接记录</summary><ul>
      {view.history.filter(record=>record.eventId!==view.current?.eventId).map(record=><li key={record.eventId}>
       {record.recipientName??'接收跟单'} · {record.confirmedByName??'原确认人'} · {dateLabel(record.occurredAt)} · 版单 v{record.documentVersion}
@@ -84,7 +94,7 @@ export function DevelopmentSampleHandoverPanel({sourceId,round,documentVersion,r
     </ul></details>}
     </section>
    </div>:<p role="status">正在读取样衣交接…</p>}
-  {message&&<p role="status">{message.label}</p>}{error&&<p role="alert">{error}</p>}
+  {committed&&<p role="status">{committed.label}</p>}{error&&<p role="alert">{error}</p>}
   {unknown&&<Button label="使用原内容核对样衣交接" size="sm" isDisabled={busy} onClick={()=>void send(true)}/>}
  </>;
 }

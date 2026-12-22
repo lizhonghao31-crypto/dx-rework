@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "51d0d71b0496e15d211742d4b4951bdf1047c97a",
-  "sourceFingerprint": "a182c4919284771de9cf06cc41873309195d7a703407675650d86273a7ecdbf3",
+  "sourceFingerprint": "68f258fbcb815e66adac5b94b7c46df8159f63cf74fdf1dcdae64abdc88f5598",
   "risk": "full",
   "checks": [
     {
@@ -9,21 +9,21 @@
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/production-craft-scope.test.ts tests/unit/factory-step-ledger.test.ts tests/unit/fixed-factory-dispatch-windows.test.ts tests/unit/factory-batch-ledger.test.ts tests/unit/special-craft-steps.test.ts tests/unit/budget-po-pricing.test.ts tests/unit/digital-budget.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx3/s09/unitfinal.json",
-      "testedHead": "6abc4a50dd0e31f713eae998e688f210270784d6",
-      "sourceFingerprint": "a182c4919284771de9cf06cc41873309195d7a703407675650d86273a7ecdbf3",
+      "testedHead": "40b3616e84271b7dd3fdee95f13c3090780341bd",
+      "sourceFingerprint": "68f258fbcb815e66adac5b94b7c46df8159f63cf74fdf1dcdae64abdc88f5598",
       "cwd": "/tmp/dx3/s09/src",
-      "startedAt": "2026-12-22T03:26:40.207Z",
-      "endedAt": "2026-12-22T03:26:45.746Z",
+      "startedAt": "2026-12-22T04:07:51.909Z",
+      "endedAt": "2026-12-22T04:07:58.675Z",
       "exitCode": 0,
       "passed": 33,
       "failed": 0,
       "skipped": 0,
       "log": "/tmp/dx3/s09/unitfinal.log",
-      "logSha256": "cca81fa28c8a997452b645536093f85d3dbd8f78fee561659b7b61a69b05c599",
+      "logSha256": "aea12146b2472948e0831649ebf87e71c9f9a93276c78b371ba4bff9dd580b5b",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "f94c30f8fd06274faa580358ece50a14f14330e3bae895668164f84ac0791cf4"
+          "sha256": "573602c1526a40a9ff5fc9689022823994b5fe83282779f9e26a17cfbdf9dbdb"
         }
       ],
       "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。按原发出批核可撤件数、未检回仓不能发厂，金额按实际生产范围，冻结费用与工序先后保留。"
@@ -33,45 +33,45 @@
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/automatic-quotation-native-browser-postgres.test.ts tests/integration/development-execution-read-native-browser-postgres.test.ts tests/integration/special-craft-browser-postgres.test.ts -t S09\\ \\|keeps\\ the\\ original\\ sample\\ handover\\ receipt --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx3/s09/nativefinal.json",
-      "testedHead": "6abc4a50dd0e31f713eae998e688f210270784d6",
-      "sourceFingerprint": "a182c4919284771de9cf06cc41873309195d7a703407675650d86273a7ecdbf3",
+      "testedHead": "40b3616e84271b7dd3fdee95f13c3090780341bd",
+      "sourceFingerprint": "68f258fbcb815e66adac5b94b7c46df8159f63cf74fdf1dcdae64abdc88f5598",
       "cwd": "/tmp/dx3/s09/src",
-      "startedAt": "2026-12-22T03:26:45.752Z",
-      "endedAt": "2026-12-22T03:28:11.128Z",
+      "startedAt": "2026-12-22T04:07:58.682Z",
+      "endedAt": "2026-12-22T04:09:33.556Z",
       "exitCode": 0,
       "passed": 5,
       "failed": 0,
       "skipped": 95,
       "log": "/tmp/dx3/s09/nativefinal.log",
-      "logSha256": "53624ea7d9d4ba9719484a9a90efcf1da2cbca812ffeade6496a726e1723fed8",
+      "logSha256": "a63d77c4d5794f6d88e0ee382bd5915cedfd52092a0296ea1f0c70ecc089cde6",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "99b049594d3e1b6a6e9df777ef627aaacf26ecc84bde350522a14a436229b998"
+          "sha256": "a08f7623e5ba5a4192ad0ea27080ce3aa1aa459eab2572a053476e0f3d12c08c"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。设计师与师傅及原文员真实浏览器、独立原稿与客户错误对照，PG 同 IE 核新旧确认、制单成本和并行任务。 另在真实交样时延迟本单原记录响应，交样完成后重新读取，A4 目录、客户评语和接收人记录可用。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。设计师与师傅及原文员真实浏览器、独立原稿与客户错误对照，PG 同 IE 核新旧确认、制单成本和并行任务。 另在真实交样时延迟本单原记录响应，交样完成后重新读取，A4 目录、客户评语和接收人记录可用。 延迟交样后续查询，直接核对事务回执和实际接收人。"
     },
     {
       "id": "original",
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts tests/integration/fixed-timeline-native-browser-postgres.test.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts -t fixed\\\\\\ timeline\\\\\\ choices\\\\\\ through\\\\\\ the\\\\\\ original\\\\\\ production\\\\\\ App\\\\\\ and\\\\\\ AuthService\\\\\\ saves\\\\\\ the\\\\\\ actual\\\\\\ chosen\\\\\\ craft\\\\\\ order\\\\\\ as\\\\\\ a\\\\\\ native\\\\\\ draft\\\\\\ and\\\\\\ restores\\\\\\ it\\\\\\ at1165px\\|C2\\\\\\ G2\\\\\\ numbered\\\\\\ preorder\\\\\\ native\\\\\\ entry\\\\\\ resumes\\\\\\ an\\\\\\ unnumbered\\\\\\ draft\\,\\\\\\ recovers\\\\\\ preorder\\\\\\ publication\\\\\\ and\\\\\\ formally\\\\\\ confirms\\\\\\ the\\\\\\ same\\\\\\ numbered\\\\\\ source\\|preorder\\\\\\ material\\\\\\ investment\\\\\\ on\\\\\\ the\\\\\\ original\\\\\\ signed\\\\\\ App\\\\\\ converts\\\\\\ the\\\\\\ original\\\\\\ preorder\\\\\\ in\\\\\\ the\\\\\\ wizard\\\\\\ and\\\\\\ keeps\\\\\\ its\\\\\\ handover\\,\\\\\\ procurement\\,\\\\\\ attachments\\\\\\ and\\\\\\ time\\|preorder\\\\\\ material\\\\\\ investment\\\\\\ on\\\\\\ the\\\\\\ original\\\\\\ signed\\\\\\ App\\\\\\ lets\\\\\\ the\\\\\\ actual\\\\\\ merchandiser\\\\\\ enter\\\\\\ from\\\\\\ My\\\\\\ Tasks\\,\\\\\\ save\\\\\\ real\\\\\\ procurement\\\\\\ and\\\\\\ keep\\\\\\ the\\\\\\ draft\\\\\\ unpublished\\\\\\ and\\\\\\ untimed --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx3/s09/original.json",
-      "testedHead": "6abc4a50dd0e31f713eae998e688f210270784d6",
-      "sourceFingerprint": "a182c4919284771de9cf06cc41873309195d7a703407675650d86273a7ecdbf3",
+      "testedHead": "40b3616e84271b7dd3fdee95f13c3090780341bd",
+      "sourceFingerprint": "68f258fbcb815e66adac5b94b7c46df8159f63cf74fdf1dcdae64abdc88f5598",
       "cwd": "/tmp/dx3/s09/src",
-      "startedAt": "2026-12-22T03:29:49.215Z",
-      "endedAt": "2026-12-22T03:31:58.722Z",
+      "startedAt": "2026-12-22T04:11:13.309Z",
+      "endedAt": "2026-12-22T04:13:20.532Z",
       "exitCode": 0,
       "passed": 4,
       "failed": 0,
       "skipped": 69,
       "log": "/tmp/dx3/s09/original.log",
-      "logSha256": "aab60a9b0907c917e2b0afcba7e30cf29fdbf44d9ffdfbeb808bb275c605c084",
+      "logSha256": "da2efb1667a72eb2b85962482d01375e28b554c5c43fb6b7edfb64e1293ad1a2",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "dc508b041a31fe6af08f320732ab057771457f8351feceacd94021d5dc809f19"
+          "sha256": "23fba0e8a9276fe3a617a59f248f1d70b9ede4ab75d40cf6e8300acaa16b12ac"
         }
       ],
       "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。仓库受影响入口清单，原工作台与报价原链回归。"
@@ -81,21 +81,21 @@
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/special-craft-native-postgres.test.ts -t S09\\ \\|keeps\\ separate\\ bulk\\ clocks --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx3/s09/logistics.json",
-      "testedHead": "6abc4a50dd0e31f713eae998e688f210270784d6",
-      "sourceFingerprint": "a182c4919284771de9cf06cc41873309195d7a703407675650d86273a7ecdbf3",
+      "testedHead": "40b3616e84271b7dd3fdee95f13c3090780341bd",
+      "sourceFingerprint": "68f258fbcb815e66adac5b94b7c46df8159f63cf74fdf1dcdae64abdc88f5598",
       "cwd": "/tmp/dx3/s09/src",
-      "startedAt": "2026-12-22T03:28:11.133Z",
-      "endedAt": "2026-12-22T03:29:05.282Z",
+      "startedAt": "2026-12-22T04:09:33.562Z",
+      "endedAt": "2026-12-22T04:10:31.627Z",
       "exitCode": 0,
       "passed": 5,
       "failed": 0,
       "skipped": 6,
       "log": "/tmp/dx3/s09/logistics.log",
-      "logSha256": "6f69dba09c69c5ae27a9751fda39de7602fdb3de7a43d5c06baab11cc53a1d33",
+      "logSha256": "3d32b568e19338d0dc1b27db18a476c859ee91afa446b15822dcf49ff1ce6b23",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "1a005b8682c24517038b8920233a2cf6cee0d67c92634ab94f439f61f01d10e8"
+          "sha256": "4ee7bacf9b7068cd5d2f75003849f4079673d1ace8846a9842ab5a89404af993"
         }
       ],
       "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。PG16 真实产前和仓库。三 PO 逐步发厂，真实前置和质检。另以原下游合成单预置试做任务及请求，由原岗位回样、采纳。实裁后拦未承接的换工艺，保留报价与质检。开裁前经原制单采用、技术复核后冻结新路线，特殊工艺同总称仍核具体步骤。"
@@ -105,21 +105,21 @@
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/factory-supervision-instances-browser-postgres.test.ts -t S09\\ actual --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx3/s09/uifix1.json",
-      "testedHead": "6abc4a50dd0e31f713eae998e688f210270784d6",
-      "sourceFingerprint": "a182c4919284771de9cf06cc41873309195d7a703407675650d86273a7ecdbf3",
+      "testedHead": "40b3616e84271b7dd3fdee95f13c3090780341bd",
+      "sourceFingerprint": "68f258fbcb815e66adac5b94b7c46df8159f63cf74fdf1dcdae64abdc88f5598",
       "cwd": "/tmp/dx3/s09/src",
-      "startedAt": "2026-12-22T03:29:05.289Z",
-      "endedAt": "2026-12-22T03:29:49.047Z",
+      "startedAt": "2026-12-22T04:10:31.636Z",
+      "endedAt": "2026-12-22T04:11:13.157Z",
       "exitCode": 0,
       "passed": 2,
       "failed": 0,
       "skipped": 15,
       "log": "/tmp/dx3/s09/uifix1.log",
-      "logSha256": "a52053696c2b96978ba00aaa4090ba0dab152f863e404293242f44b7547e5e2a",
+      "logSha256": "59cc3b3e54fd4ec94082d669ee16d97a14c27a4627e0778ec4c471c0d4f15133",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "52f587a73d116efd3c6ac39735d2f60d0635e088de9b4baa53c84f719905f7d3"
+          "sha256": "af78465999e7e31dfad17cb40b2b1acba7433632d95013d7b402cd823d4f6033"
         }
       ],
       "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。两个原入口在真实浏览器操作，设计师取消蓝色 PO 不动黑色，物流可发蓝色绣花并保留黑色印花前置。"
@@ -129,21 +129,21 @@
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/designer-board-draft-readback.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx3/s09/tracking.json",
-      "testedHead": "6abc4a50dd0e31f713eae998e688f210270784d6",
-      "sourceFingerprint": "a182c4919284771de9cf06cc41873309195d7a703407675650d86273a7ecdbf3",
+      "testedHead": "40b3616e84271b7dd3fdee95f13c3090780341bd",
+      "sourceFingerprint": "68f258fbcb815e66adac5b94b7c46df8159f63cf74fdf1dcdae64abdc88f5598",
       "cwd": "/tmp/dx3/s09/src",
-      "startedAt": "2026-12-22T03:26:03.245Z",
-      "endedAt": "2026-12-22T03:26:04.363Z",
+      "startedAt": "2026-12-22T04:07:39.886Z",
+      "endedAt": "2026-12-22T04:07:41.275Z",
       "exitCode": 0,
       "passed": 16,
       "failed": 0,
       "skipped": 0,
       "log": "/tmp/dx3/s09/tracking.log",
-      "logSha256": "d4b6f335cd7d5e3aacb7dab4aff5d2a227027cff7c292e18fc04c5826da613ef",
+      "logSha256": "fce155b0ae6c557ac006b5377072c93b39050dd2fce220a7cb8d381e289d670d",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "10ce93cf75a26767ea71877cd15885730b5594f14131e51e3d46320922781056"
+          "sha256": "b02ea4503b569daea935645f6a697cf20ea81df5277055ed18d043fde29fd3d5"
         }
       ],
       "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。同单同轮交样只重读受影响的原目录，不重复写。跨单、跨轮、会话失效、导航和原始权限拒绝不重试。"
