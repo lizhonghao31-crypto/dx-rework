@@ -520,6 +520,7 @@ export class DigitalQuotationService{
   return this.command(actor,resource,`row:${rowId}`,key,input,async(db,c)=>{
    const stored=c.quote??digitalNotFound(),a=stored.assignments.find(a=>a.rowId===rowId)??digitalNotFound();
    const tech=a.technicalAssigneeId===actor.actorId&&c.roles.has('pattern_room_worker'),price=ownsPriceRole(stored,a,c.roles);
+   if(!c.full&&!tech&&!price)digitalNotFound();
    if((input.consumption!==undefined||input.artifactConsumption)&&!isRootActor(actor)&&!tech||input.unitPrice!==undefined&&!isRootActor(actor)&&!price)digitalForbidden();
    if(c.sourceDocument?.document?.materialUsageSource==='published_pattern'&&(input.consumption!==undefined||input.artifactConsumption))conflict('单件用量请在本轮纸样任务保存');
    if(input.pricingUnit!==undefined&&!c.structure)digitalForbidden();
