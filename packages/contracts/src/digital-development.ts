@@ -1,6 +1,6 @@
 import type {PriorPurchase} from './production-readiness.js';
 import { InitialCustomerOrderDraftSchema,type InitialCustomerOrderDraft } from "./digital-production.js";
-import {CraftStepChoicesSchema,ProductionRoutePlanSchema,craftLegacyLabel,craftStepIdentity,craftStepLabel,type CraftStepChoice} from './digital-craft.js';
+import {CraftStepChoiceSchema,CraftStepChoicesSchema,ProductionRoutePlanSchema,craftLegacyLabel,craftStepIdentity,craftStepLabel,type CraftStepChoice} from './digital-craft.js';
 import type {JourneyDocumentMetadata} from "./digital-production-journey.js";
 import { z } from "zod";
 import {AuxiliaryReferenceSchema} from "./auxiliary-catalog.js";
@@ -252,6 +252,19 @@ export function developmentMakingBasis(document:DevelopmentDocument,documentVers
 export const ProductionLineSchema=z.object({lineId:z.uuid(),poNumber:z.string().max(300),color:z.string().max(300),quantity:z.number().int().positive().safe()}).strict();
 export type ProductionLine=z.infer<typeof ProductionLineSchema>;
 const productionVersion={preview:z.string().regex(/^[a-f0-9]{64}$/).optional(),roundNumber:z.number().int().positive(),expectedDocumentVersion:z.number().int().positive(),lines:z.array(ProductionLineSchema).max(1000)};
+export const ProductionCraftChangeSchema=z.discriminatedUnion("action",[
+ z.object({...productionVersion,action:z.literal("发起试做"),step:CraftStepChoiceSchema,workerId:z.uuid(),
+    instructions:z.string().trim().min(1).max(500),execution:z.enum(["内部","外发"]),replace:z.string().min(1).max(150).optional()}).strict(),
+ z.object({...productionVersion,action:z.literal("采纳"),lineIds:z.array(z.uuid()).max(1000).optional(),taskId:z.uuid()}).strict(),
+ z.object({...productionVersion,action:z.literal("停止试做"),taskId:z.uuid()}).strict(),
+ z.object({...productionVersion,action:z.literal("取消工艺"),lineIds:z.array(z.uuid()).max(1000).optional(),stepKey:z.string().min(1).max(150)}).strict(),
+]);
+export type ProductionCraftChange=z.infer<typeof ProductionCraftChangeSchema>;
+export type ProductionTrial={
+ approvedPrice?:string;
+ taskId:string;workerId:string;round:number;sourceVersion:number;step:CraftStepChoice;replace?:string;replacesTask?:string;
+ instructions:string;execution:"内部"|"外发";returned?:string[];adopted?:number;stopped?:boolean;receipt?:string;received?:boolean;
+};
 export const ChangeProductionMaterialSchema=z.discriminatedUnion("action",[
  z.object({...productionVersion,action:z.literal("增加"),material:DevelopmentMaterialSchema,lineIds:z.array(z.uuid()).max(1000)}).strict(),
  z.object({...productionVersion,action:z.literal("更换"),materialId:z.uuid(),material:DevelopmentMaterialSchema,lineIds:z.array(z.uuid()).max(1000)}).strict(),
@@ -370,7 +383,7 @@ export type DevelopmentPrintDetails = {
 export type DevelopmentSheet = DevelopmentPrintDetails & {
   orderRush?:true;
   workbenchBasics?:DevelopmentWorkbenchBasics;
-  productionChange?:{preview?:string;purchases?:PriorPurchase[];hasCut?:boolean;hasApproval?:boolean;lines:ProductionLine[];scopes:Record<string,string[]>};
+  productionChange?:{craftRanges?:Record<string,{total:number;lines:ProductionLine[]}>;trials?:ProductionTrial[];preview?:string;purchases?:PriorPurchase[];hasCut?:boolean;hasApproval?:boolean;lines:ProductionLine[];scopes:Record<string,string[]>};
   workbenchBasicsEditable?:true;
   workbenchBasicsLocked?:true;
   canRequestCustomerDate?:true;

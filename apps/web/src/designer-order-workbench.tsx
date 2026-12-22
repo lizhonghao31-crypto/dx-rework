@@ -270,7 +270,7 @@ export function DesignerOrderWorkbench({sourceId,round,actorId,item,sheet,image,
     relatedOriginals={(stage,returnTo)=><RelatedWorkbenchDocuments journey={journey} stage={stage} returnTo={returnTo}/>}/></>;
   }))}
   {!procurementOnly&&current&&sheet.productionChange&&region('changes',
-    <ProductionChangePanel key={sourceId+":"+sheet.version} sheet={sheet} changed={changed}/>,{label:"面辅料"})}
+    <ProductionChangePanel key={sourceId+":"+sheet.version} sheet={sheet} changed={changed}/>,{label:"面辅料与工艺"})}
   {!procurementOnly&&region('history',readResult(journey=><CockpitOperationLog order={journey} embedded/>))}
  </div></RevisionCommentIntentContext.Provider></BoardFeedbackSyncContext.Provider>;
 }

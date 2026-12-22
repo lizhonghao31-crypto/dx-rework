@@ -1,3 +1,4 @@
+import {craftStepLabel,type CraftStepChoice} from '@dx-rework/contracts/digital-craft';
 import {sewingReceipts} from './development-sewing-receipt.js';
 import {returnedRoot} from './development-tail-repair.js';
 import {isRootActor} from '../access/business-authority.js';
@@ -188,8 +189,23 @@ export class DigitalProductionTaskService {
         return deadline;
       }
     }
-    const nativeTiming=timingOverride??await developmentTaskTiming(client,task)??await bulkTaskTiming(client,task)??await factoryTaskTiming(client,task);
-    const timing=await orderTimeNativeTiming(client,task,nativeTiming,enteredAt,readyCorrection,refreshDerivedStart);
+    const trial=task.source_id&&['development_printing','development_embroidery'].includes(task.task_kind)?
+      (await client.query<{step:CraftStepChoice;stopped:boolean}>(`SELECT payload->'trialStep' AS step,
+        EXISTS (SELECT 1 FROM digital_production_task_events WHERE task_id=$1 AND event_kind='试做停止') stopped
+        FROM digital_production_task_events WHERE task_id=$1 AND event_kind='created' AND payload ? 'trialStep'`,[taskId])).rows[0]:null;
+    const native=timingOverride??await developmentTaskTiming(client,task,{parallelSample:Boolean(trial)})??await bulkTaskTiming(client,task)??await factoryTaskTiming(client,task);
+    // The sample's owner starts at the actual assignment. It has no cutting predecessor.
+    const nativeTiming=trial&&native?{...native,enteredAt,basis:['trial:'+taskId]}:native;
+    let timing:(Awaited<ReturnType<typeof orderTimeNativeTiming>>&{craftLabel?:string})|null=await orderTimeNativeTiming(client,task,nativeTiming,enteredAt,readyCorrection,refreshDerivedStart);
+    if(trial){
+      const standard=trial.step.specialCraft?.definition.development;
+      const seconds=standard?(standard.minutes===null?null:standard.minutes*60):timing?timing.seconds:(policy.sla_seconds===null?null:Number(policy.sla_seconds));
+      timing={...timing,enteredAt:timing?.enteredAt??enteredAt,seconds:trial.stopped?null:seconds,
+        warningRatio:standard?standard.reminder.percent/100:timing?.warningRatio??Number(policy.warning_ratio),
+        ...(standard?{calendarRef:standard.calendar,notificationEnabled:standard.reminder.enabled}:{}),
+        ...(trial.stopped?{notificationEnabled:false}:{}),craftLabel:craftStepLabel(trial.step),
+        basis:timing?.basis??['trial:'+taskId]};
+    }
     if(timing){
       const deadline=digitalDeadline(timing.enteredAt,timing.seconds,timing.warningRatio);
       if('calendarRef'in timing&&timing.calendarRef&&timing.enteredAt&&timing.seconds!==null){
@@ -387,7 +403,7 @@ export class DigitalProductionTaskService {
     return true;
   }
   // Called by fixed business adapters inside their own transaction; no public task-builder route.
-  async createWithClient(client: PoolClient, actor: TrustedActorContext, input: { resource: Resource; authorizingTaskId?: string; patternSupplement?:true; accessoryReceipt?:AccessoryReceipt|null; kind: DigitalTaskKind; routeId: string; routeVersion: number; occurrence: number; routePosition?:number; craftAttempt?:CraftAttemptPosition; assigneeId: string | null; predecessors?: string[]; conditions?: typeof DIGITAL_CONDITION_KEYS[number][]; occurredAt?: string | null }) {
+  async createWithClient(client: PoolClient, actor: TrustedActorContext, input: { resource: Resource; authorizingTaskId?: string; patternSupplement?:true; parallelSample?:CraftStepChoice; accessoryReceipt?:AccessoryReceipt|null; kind: DigitalTaskKind; routeId: string; routeVersion: number; occurrence: number; routePosition?:number; craftAttempt?:CraftAttemptPosition; assigneeId: string | null; predecessors?: string[]; conditions?: typeof DIGITAL_CONDITION_KEYS[number][]; occurredAt?: string | null }) {
     assertCurrentFactoryTask(input.kind);
     await client.query("SELECT pg_advisory_xact_lock(hashtextextended('digital-production-task-lifecycle-v1',0))");
     await this.active(client, input.resource);
@@ -408,7 +424,10 @@ export class DigitalProductionTaskService {
         cut.route_version!==input.routeVersion||input.kind!=='development_pattern'||input.resource.kind!=='source'||
         input.craftAttempt||input.routePosition!==undefined)fail('请从同一轮待补资料的原裁板发起');
     }
-    const fixed=input.patternSupplement?null:input.craftAttempt?await prepareIndependentCraftPosition(client,{sourceId:input.resource.id,routeId:input.routeId,routeVersion:input.routeVersion,kind:input.kind},input.craftAttempt):await prepareFixedTaskPosition(client,input);
+    if(input.parallelSample&&(input.resource.kind!=='source'||!['development_printing','development_embroidery'].includes(input.kind)
+       ||input.patternSupplement||input.craftAttempt||input.routePosition!==undefined||input.predecessors?.length||!input.assigneeId))
+      fail('试做仅交给原单所选工艺师傅');
+    const fixed=input.patternSupplement||input.parallelSample?null:input.craftAttempt?await prepareIndependentCraftPosition(client,{sourceId:input.resource.id,routeId:input.routeId,routeVersion:input.routeVersion,kind:input.kind},input.craftAttempt):await prepareFixedTaskPosition(client,input);
     let occurrence=fixed?.occurrence??input.occurrence;
     // Old routes originally used the round number as their physical event sequence.
     // After an intervening supplement, retain round identity but allocate the next free sequence.
@@ -465,6 +484,7 @@ export class DigitalProductionTaskService {
       :input.resource.kind==='order'&&Boolean((await client.query("SELECT to_regclass('digital_bulk_preparations') AS relation")).rows[0]?.relation)
        &&Boolean((await client.query('SELECT 1 FROM digital_bulk_preparations WHERE preparation_id=$1 AND production_order_id=$2 AND workflow_version=2 AND sla_snapshot_id IS NOT NULL',[input.routeId,input.resource.id])).rowCount));
     const createdEvent=await this.event(client, actor, id, input.resource, "created", businessNow().toISOString(), "现场登记",{
+      ...(input.parallelSample?{trialStep:input.parallelSample}:{}),
       ...(trackReadiness?{readinessCaptureVersion:1}:{}),
       ...(input.kind==='development_material_recheck'&&input.accessoryReceipt?{accessoryReceipt:input.accessoryReceipt}:{}),
     });
@@ -1036,6 +1056,19 @@ export class DigitalProductionTaskService {
     if((await client.query("SELECT 1 FROM digital_production_task_events WHERE task_id=$1 AND event_kind='completed'",[taskId])).rowCount)fail('原预缩任务已有实际完成记录');
     await client.query("UPDATE digital_production_tasks SET state='cancelled',blocked_reason='原制单v3明确无需预缩，受限纠正保留原任务历史',terminal_recorded_at=CURRENT_TIMESTAMP WHERE task_id=$1",[taskId]);
     return this.event(client,actor,taskId,{kind:'order',id:orderId},'cancelled',businessNow().toISOString(),'现场登记',{reason:'scoped_preshrink_correction',preparationId,correctionId});
+  }
+  async retainTrialReturn(client:PoolClient,actor:TrustedActorContext,id:string){
+    const task=await this.task(client,id);
+    if(task.state!=='ready'||!task.source_id)fail('外发回样已变化，请重新查看');
+    const event=await this.event(client,actor,id,{kind:'source',id:task.source_id!},'trial_return_only',businessNow().toISOString(),'现场登记');
+    await this.revision(client,actor,id,await this.policy(client,task.task_kind,id),iso(task.entered_at),'correction',event);
+  }
+  async retireTrial(client:PoolClient,actor:TrustedActorContext,sourceId:string,id:string){
+    const result=await client.query(`UPDATE digital_production_tasks t SET state='cancelled',blocked_reason='设计师已停止试做',terminal_recorded_at=CURRENT_TIMESTAMP
+      WHERE t.task_id=$1 AND state IN ('pending','ready','blocked') AND EXISTS(SELECT 1 FROM digital_production_task_events e
+        WHERE e.task_id=t.task_id AND e.resource_id=$2 AND e.resource_kind='source' AND e.event_kind='工艺试做')`,[id,sourceId]);
+    if(!result.rowCount)fail('该试样已办理，请重新读取');
+    await this.event(client,actor,id,{kind:'source',id:sourceId},'cancelled',businessNow().toISOString(),'现场登记',{reason:'trial_stopped'});
   }
   async retireProductionRecheck(client:PoolClient,actor:TrustedActorContext,sourceId:string,round:number,id:string){
     const removed=await client.query(`UPDATE digital_production_tasks t SET state='cancelled',blocked_reason='增减后已无待复核材料',terminal_recorded_at=CURRENT_TIMESTAMP

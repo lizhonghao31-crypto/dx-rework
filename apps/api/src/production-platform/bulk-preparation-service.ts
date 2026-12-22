@@ -1,3 +1,4 @@
+import {hasAdoptedCraftSteps} from './production-craft-scope.js';
 import {failedFabricReports,usableFabricReceipts,fabricIssueEvidence} from './bulk-fabric-facts.js';
 import {instructionSourcing} from './instruction-sourcing.js';
 import {publishedInstructionRoundSql} from './development-board-published-basis.js';
@@ -512,5 +513,7 @@ export async function digitalCuttingGate(db:DB,pool:Pool,cuttingId:string,requir
  if(g.reasons.length)return {...authority,ready:false,reason:g.reasons.join('；')};
  const task=(await db.query(`SELECT t.state,t.task_id,a.assignee_id,p.preparation_id FROM digital_bulk_preparations p JOIN digital_production_tasks t ON t.route_instance_id=p.preparation_id JOIN digital_production_task_access a USING(task_id)
   WHERE p.production_order_id=$1 AND p.instruction_version=$2 AND p.source_round=$3 AND a.task_kind IN ('bulk_cutting','bulk_cutting_external')`,[id,g.instruction.version,g.source!.round_number])).rows[0];
+ if(!alreadyCut&&task&&!(await hasAdoptedCraftSteps(db,g.order.source_id,g.source!.round_number,task.preparation_id,g.instruction.document)))
+  return {...authority,ready:false,reason:'已采纳的工艺与当前开裁路线不一致，请跟单核对并发布更新后的制单'};
  return {orderId:id!,external:g.approval.cutting_process==='outsourced',primaryMerchandiserId:g.order.primary_merchandiser_id as string|null,assigneeId:task?.assignee_id as string|null|undefined,taskId:task?.task_id as string|undefined,preparationId:task?.preparation_id as string|undefined,ready:task?.state==='ready'||task?.state==='completed',reason:task?.state==='ready'||task?.state==='completed'?'':'纸样、唛架及预缩条件未齐'};
 }

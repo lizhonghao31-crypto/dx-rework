@@ -105,7 +105,15 @@ function workQuoteTarget(work:DevelopmentCraftPricingTarget,label=work.basis.lab
   pricingUnit:'件'};
 }
 
+import {productionTrials,trialTarget} from './production-trials.js';
 async function targets(db:Pick<PoolClient,'query'>,quote:AssembledQuotation,originalBoardWork=false):Promise<Target[]>{
+ const normal=await ordinaryTargets(db,quote,originalBoardWork);
+ if(!quote.source_id||!quote.assembly)return normal;
+ const active=(await productionTrials(db,quote.source_id)).filter(t=>!t.stopped&&
+   (t.adopted?quote.assembly!.rows[t.taskId]?.kind==='craft':originalBoardWork));
+ return [...normal.filter(item=>!active.some(t=>t.taskId===item.rowId)),...active.map(t=>trialTarget(quote.source_id!,t))];
+}
+async function ordinaryTargets(db:Pick<PoolClient,'query'>,quote:AssembledQuotation,originalBoardWork=false):Promise<Target[]>{
  const assembly=quote.assembly,sourceId=quote.source_id;
  const rows=requiredCraftRows(quote);
  if(!rows.length)return [];
@@ -474,6 +482,8 @@ export async function secondaryCraftDirectory(db:Pick<PoolClient,'query'>,actor:
   AND (EXISTS (SELECT 1 FROM jsonb_array_elements(q.assignments) a
     WHERE a->>'priceAssigneeId'=$1::uuid::text AND a->>'priceRole'=ANY($2::text[])
      AND (q.assembly IS NULL OR q.assembly->'rows'->(a->>'rowId')->>'kind'='craft'))
+   OR EXISTS(SELECT 1 FROM digital_production_task_events tryout WHERE tryout.resource_kind='source' AND tryout.resource_id=q.source_id
+    AND tryout.event_kind='工艺试做' AND tryout.payload->>'workerId'=$1::uuid::text AND 'pattern_room_worker'=ANY($2::text[]))
    OR ($3::text IS NOT NULL AND EXISTS (SELECT 1 FROM digital_secondary_craft_quote_revisions r
     WHERE r.quote_id=q.quote_id AND r.submitted AND ($3='root' OR r.approver_id=$1::uuid OR EXISTS(
      SELECT 1 FROM owner_bootstrap_consumptions root WHERE root.singleton AND root.user_id=r.approver_id))
@@ -574,7 +584,7 @@ export async function decideSecondaryCraft(db:PoolClient,actor:TrustedActorConte
  const at=businessNow().toISOString(),decisionId=randomUUID();
  await db.query(`INSERT INTO digital_secondary_craft_quote_decisions(decision_id,quote_id,row_id,revision,actor_id,decision,reason,decided_at)
   VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,[decisionId,quote.quote_id,rowId,row.revision,actor.actorId,input.decision,input.reason??'',at]);
- if(input.decision==='approved'&&row.payload.unit===target.pricingUnit){
+ if(input.decision==='approved'&&row.payload.unit===target.pricingUnit&&quote.document.rows.some(item=>item.rowId===rowId)){
   const version=quote.version+1;
   const document={...quote.document,rows:quote.document.rows.map(value=>{
    if(value.rowId!==rowId)return value;

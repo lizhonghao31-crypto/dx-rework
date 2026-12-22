@@ -1,3 +1,8 @@
+import {ProductionTrials} from '../../apps/web/src/production-trials.js';
+import {FactoryBatchPanel} from '../../apps/web/src/factory-batch-panel.js';
+import {DigitalDevelopmentService} from '../../apps/api/src/production-platform/development-service.js';
+import {createElement} from 'react';
+import {renderToStaticMarkup} from 'react-dom/server';
 import {preparationSupplement} from '../../apps/api/src/production-platform/preparation-todos.js';
 import {fabricInspectionRefs} from '../../apps/web/src/bulk-fabric-panel.js';
 import {bindFixtureCraftApprover,createCraftSupplier} from '../helpers/secondary-craft-approval-fixture.js';
@@ -1140,6 +1145,77 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
   }finally{await Promise.all([send.close(),other.close(),quality.close()]);}
  });
 
+ const splitFixture=async()=>{
+  const f=h.f,cutter={...f.people['cutting-worker']!,authorizationCapability:'cutting:records:create',authorizationCapabilities:['cutting:records:create']};
+  const ready=await f.bulkReady('印绣花',undefined,2,f.sourcing,{poQuantities:[40,60],poColors:['黑','蓝'],
+   craftSteps:[{craftKind:'printing',sequence:1},{craftKind:'embroidery',sequence:2}]});
+  const cuts=(await f.db.query('SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1 ORDER BY sourcing_line_position',[ready.caseId])).rows;
+  for(const [index,cut] of cuts.entries())
+   await ready.cutting.record(cutter,cut.cutting_order_id,{pieceCount:1,actualCutCount:[40,60][index]!,attachmentIds:[await f.image(cutter)]},randomUUID());
+  const designer=f.people['sample-designer']!,forms=new DigitalDevelopmentService(f.db,true);
+  const read=()=>forms.readDocument(designer,ready.sourceId,undefined,true);
+  return {ready,designer,forms,read};
+ };
+ it('S09 actual designer selects one PO to cancel without clearing the black production craft',async()=>{
+  const {ready,designer,read}=await splitFixture();
+  const entry=await read(),[black,blue]=entry.productionChange!.lines;
+  expect(renderToStaticMarkup(createElement(ProductionTrials,{sheet:entry,changed:()=>{}}))).toContain('取消工艺');
+  const tab=await h.open(designer.actorId,1230,{},'/ui/digital-production?workspace=designer&section=workspace&development='+ready.sourceId);
+  try{
+   const panel=tab.page.getByRole('region',{name:'订单生产信息增减',exact:true});
+   await panel.locator('summary').first().click();
+   await panel.locator('.production-amend-row').filter({hasText:'印花 · 生产使用中'}).getByRole('button',{name:'取消工艺'}).click();
+   const choices=panel.getByRole('group',{name:'取消范围'});
+   await choices.waitFor({timeout:5000});
+   await choices.getByRole('checkbox',{name:/黑 40 件/}).uncheck();
+   expect(await choices.getByRole('checkbox',{name:/蓝 60 件/}).isChecked()).toBe(true);
+   const response=tab.page.waitForResponse(r=>r.url().endsWith('/development/production-craft')&&r.request().method()==='PUT');
+   await panel.getByRole('button',{name:'确认取消工艺'}).click();
+   const saved=await response;
+   expect(saved.status(),await saved.text()).toBe(200);
+   expect(saved.request().postDataJSON().lineIds).toEqual([blue!.lineId]);
+   const after=await read();
+   expect(after.productionChange!.craftRanges!.printing!.lines).toEqual([black]);
+   expect(after.productionChange!.craftRanges!.embroidery).toBeUndefined();
+  }finally{await tab.context.close();}
+ });
+ it('S09 actual logistics starts blue at embroidery while a true predecessor is still mandatory for black',async()=>{
+  const {ready,designer,forms,read}=await splitFixture(),entry=await read();
+  const f=h.f,{lines,preview}=entry.productionChange!,[black,blue]=lines;
+  await forms.changeProductionCraft(designer,ready.sourceId,{action:'取消工艺',lines,preview,roundNumber:1,
+   expectedDocumentVersion:entry.version,stepKey:'printing',lineIds:[blue!.lineId]},randomUUID());
+  const flow=new FactoryFlowService(f.db,readQualityWarehouseCraftOccupation),tasks=new DigitalProductionTaskService(f.db);
+  const user=f.people['embroidery-washing-merchandiser']!,state=await flow.read(f.root,ready.id),last=state.craftSteps![1]!;
+  const task=state.tasks.find(t=>t.stepRef===last.stepId&&t.taskKind==='process_logistics')!;
+  await tasks.reassign(f.root,task.taskId,user.actorId,randomUUID());
+  const sheet=await flow.read(user,ready.id);
+  const markup=renderToStaticMarkup(createElement(FactoryBatchPanel,{sheet,busy:false,paused:false,action:'logistics',fixedStepRef:last.stepId,
+   save:async()=>{},photos:{upload:async()=>{},images:{},previews:{},failedUploads:{},uploading:{},uploadErrors:{},invalidPhotos:{},removePendingPhoto:()=>{},clearFailed:()=>{}}}));
+  expect(markup).toContain('可办 60');
+  const tab=await h.open(user.actorId,1165,{},'/ui/digital-production?factory='+ready.id+'&factoryAction=logistics');
+  try{
+   const {page}=tab;
+   await page.getByLabel('办理工艺',{exact:true}).selectOption(last.stepId);
+   const region=page.getByRole('group',{name:'工艺收发',exact:true});
+   const save=region.getByRole('button',{name:'保存工艺记录',exact:true});
+   await save.waitFor();
+   expect(await save.isEnabled()).toBe(true);
+   expect(await region.locator('input[name="quantity:'+black!.lineId+'"]').getAttribute('max')).toBe('0');
+   await region.locator('input[name="quantity:'+blue!.lineId+'"]').fill('60');
+   await region.getByLabel('工艺供应厂',{exact:true}).fill('TEST blue embroidery');
+   const at=region.getByLabel('实际时间（北京时间）',{exact:true});
+   const local=new Date(businessNow().getTime()+8*3600000).toISOString().slice(0,23);
+   await at.fill(await at.evaluate((node,date)=>{const input=node.cloneNode(false) as HTMLInputElement;input.value=date;return input.value;},local));
+   const response=page.waitForResponse(r=>r.url().endsWith('/factory-flow/logistics')&&r.request().method()==='POST');
+   await save.click();
+   const result=await response;
+   expect(result.status(),await result.text()).toBe(200);
+   expect(result.request().postDataJSON()).toMatchObject({stepRef:last.stepId,lines:[{lineId:blue!.lineId,quantity:60}]});
+   const sent=(await flow.read(f.root,ready.id)).facts.filter(row=>row.kind==='工艺发出');
+   expect(sent).toHaveLength(1);
+   expect(sent[0]!.payload.lines).toEqual([{lineId:blue!.lineId,quantity:60}]);
+  }finally{await tab.context.close();}
+ });
  it('scopes original logistics and QC to the selected step and rejects a foreign or stale assignee',async()=>{
   const f=h.f,cutter={...f.people['cutting-worker']!,authorizationCapability:'cutting:records:create',authorizationCapabilities:['cutting:records:create']};
   const ready=await f.bulkReady('印绣花',undefined,1,f.sourcing,{quantity:12,craftSteps:[{craftKind:'printing',sequence:1},{craftKind:'embroidery',sequence:2}]});

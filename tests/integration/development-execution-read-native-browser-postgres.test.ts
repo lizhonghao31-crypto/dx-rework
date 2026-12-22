@@ -286,6 +286,75 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   expect(end.tasks.filter(t=>t.taskKind==='development_material_recheck'&&t.state==='ready')).toHaveLength(0);
   expect(end.tasks.filter(t=>t.taskKind==='development_pattern'||t.taskKind==='development_cutting').every(t=>t.state==='completed')).toBe(true);
  },60000);
+ it('S09 sends a parallel trial to its actual worker, returns a photo, adopts once and delivers the same piece to the clerk',async()=>{
+  const designer=f.people['sample-designer']!,worker=f.people['pattern-room-worker']!;
+  const {id}=await prepareHandling(await prepareDevelopment(true,undefined,true,false,'TEST-S09-',document=>{document.quotationMode='automatic_v1';}));
+  const role=async(key:string)=>{
+   const ctx=await browser.newContext({viewport:{width:1230,height:850}});
+   await ctx.addCookies([{name:'dx_rework_session',value:await loginRole(key),url:base}]);
+   const page=await ctx.newPage();page.setDefaultTimeout(8000);
+   return page;
+  };
+  const page=await role('sample-designer'),maker=await role('pattern-room-worker'),clerk=await role('development-clerk');
+  await maker.context().route('**/*',async route=>{
+   const request=route.request(),url=new URL(request.url());
+   if(url.origin===base||['data:','blob:'].includes(url.protocol))return route.continue();
+   if(url.origin!=='https://private.example.test'||request.method()!=='POST')return route.abort();
+   // Only the private object store is synthetic; intent, finalization, source
+   // access, technical versions and completion use the original authenticated API.
+   const form=await new Response(request.postDataBuffer(),{headers:{'content-type':request.headers()['content-type']!}}).formData();
+   const key=String(form.get('key')),file=form.get('file') as File,bytes=new Uint8Array(await file.arrayBuffer()),sha256=createHash('sha256').update(bytes).digest('hex');
+   expect(f.storage.signed.some(grant=>grant.method==='POST'&&grant.objectKey===key)).toBe(true);expect(sha256).toBe(form.get('x-oss-meta-sha256'));
+   await f.storage.writeImmutable(key,bytes,{mimeType:file.type,sha256});await route.fulfill({status:204,headers:{'access-control-allow-origin':'*'}});
+  });
+  try{
+   const panel=page.getByRole('region',{name:'订单生产信息增减',exact:true});
+   const open=async()=>{
+    await page.goto(base+'/ui/digital-production?workspace=designer&section=workspace&development='+id);
+    await panel.locator('summary').first().click();
+   };
+   await open();
+   await panel.getByRole('button',{name:'发起试做'}).click();
+   await panel.locator('select[name=worker]').selectOption(worker.actorId);
+   await panel.locator('input[name=instructions]').fill('TEST 右袖印花');
+   const issued=page.waitForResponse(r=>r.url().endsWith('/development/production-craft'));
+   await panel.getByRole('button',{name:'发给师傅'}).click();
+   const issue=await issued;
+   expect(issue.status(),await issue.text()).toBe(200);
+   const {taskId}=await issue.json();
+   const work=await execution.read(worker,id);
+   expect(work.tasks.find(t=>t.taskId===taskId)).toMatchObject({state:'ready',assigneeId:worker.actorId});
+   expect(work.tasks.find(t=>t.taskKind==='development_pattern')?.state).toBe('ready');
+   await maker.goto(base+'/ui/digital-production?task='+taskId+'&taskView=handle');
+   await maker.getByText(/TEST 右袖印花/).first().waitFor();
+   const image=await sharp({create:{width:32,height:32,channels:3,background:'#24a8d6'}}).png().toBuffer();
+   await maker.getByLabel(/实际工艺回样照片/).setInputFiles({name:'TEST-return.png',mimeType:'image/png',buffer:image});
+   await maker.getByText(/TEST-return.png/).first().waitFor();
+   const done=maker.waitForResponse(r=>r.url().endsWith('/execution/route'));
+   await maker.getByRole('button',{name:'完成并交出'}).click();
+   const response=await done;
+   expect(response.status(),await response.text()).toBe(200);
+   await open();
+   const imageUrl=await panel.getByRole('link',{name:'查看回样 1'}).getAttribute('href');
+   expect((await page.request.get(new URL(imageUrl!,base).href)).status()).toBe(200);
+   const adopt=page.waitForResponse(r=>r.url().endsWith('/development/production-craft'));
+   await panel.getByRole('button',{name:'采纳',exact:true}).click();
+   const accepted=await adopt;
+   expect(accepted.status(),await accepted.text()).toBe(200);
+   const result=await execution.read(f.root,id);
+   const receipts=result.tasks.filter(t=>t.taskKind==='development_craft_clerk_receipt');
+   expect(receipts).toHaveLength(1);
+   expect(receipts[0]).toMatchObject({state:'ready',assigneeId:f.people['development-clerk']!.actorId});
+   await clerk.goto(base+'/ui/digital-production?task='+receipts[0]!.taskId+'&taskView=handle');
+   const receive=clerk.waitForResponse(r=>r.url().endsWith('/execution/route'));
+   await clerk.getByRole('button',{name:'确认收到试样'}).click();
+   const received=await receive;
+   expect(received.status(),await received.text()).toBe(200);
+   const current=await new DigitalDevelopmentService(f.db,true).readDocument(designer,id,undefined,true);
+   expect(current.productionChange!.trials).toMatchObject([{taskId,received:true,adopted:current.version}]);
+   expect((await execution.read(f.root,id)).tasks.filter(t=>t.taskKind==='development_pattern')).toMatchObject([{state:'ready'}]);
+  }finally{await Promise.all([page,maker,clerk].map(p=>p.context().close()));}
+ },90000);
  it('S08 adds scoped auxiliary with actual supplier from the original designer panel and hands one verification to the clerk',async()=>{
   const {id}=await prepareHandling();
   const supplier=await f.access.createSupplier(f.root,CreateSupplierSchema.parse({supplierCode:'TEST-S8-UI',supplierName:'TEST-S8-UI',supplierType:'fabric',changeReason:'TEST 核料'}));
@@ -3131,6 +3200,10 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    return {plans,tasks,events};
   };
   const context=await browser.newContext({viewport:{width:1165,height:747}});
+  let releaseReceipt!:()=>void;
+  const holdReceipt=new Promise<void>(resolve=>{releaseReceipt=resolve;});
+  let releaseJourney!:()=>void;
+  const holdJourney=new Promise<void>(resolve=>{releaseJourney=resolve;});
   try{
    const latest=await new DigitalDevelopmentService(f.db,true).read(designer,id);
    const body={round:latest.roundNumber!,documentVersion:latest.version,recipientId:first.actorId};
@@ -3148,16 +3221,34 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    const otherRole=await send('POST',sample,randomUUID(),body,root);expect([403,404]).toContain(otherRole.statusCode);
    await context.addCookies([{name:'dx_rework_session',value:token,url:base}]);
    const page=await context.newPage();
+   // Resolve a real in-flight directory read after the handover commits.
+   const journey=(url:URL)=>url.pathname.endsWith('/journeys/'+id);
+   const oldRead=page.waitForRequest(request=>journey(new URL(request.url())));
+   await page.route(journey,async route=>{
+    const response=await route.fetch();
+    await holdJourney;
+    await route.fulfill({response});
+   },{times:1});
    await page.goto(`${base}/ui/digital-production?workspace=designer&section=workspace&development=${id}&area=handover`);
    const panel=page.getByRole('region',{name:'样衣交接',exact:true});
    const result=page.waitForResponse(response=>response.request().method()==='POST'&&new URL(response.url()).pathname.endsWith(sample));
+   const previous=await oldRead;
+   // A committed receipt must be visible even if a follow-up read cannot finish.
+   await panel.getByRole('button',{name:'确认已交样衣',exact:true}).waitFor();
+   await page.route(url=>url.pathname.endsWith(sample),async route=>{
+    if(route.request().method()==='GET')await holdReceipt;
+    await route.continue();
+   });
    await panel.getByRole('button',{name:'确认已交样衣',exact:true}).click();
    const submitted=await result;expect(submitted.status()).toBe(200);expect(submitted.request().postDataJSON()).toEqual(body);
+   const freshRead=page.waitForResponse(response=>journey(new URL(response.url()))&&response.request().method()==='GET'&&response.request()!==previous);
+   releaseJourney();
    const key=await submitted.request().headerValue('idempotency-key');expect(key).toBeTruthy();
    const firstReceipt=(await submitted.json()).receipt;
    expect(firstReceipt).toMatchObject({...body,confirmedBy:designer.actorId});
    const completed=panel.locator('[data-receipt="shared"]').filter({hasText:/已交样衣 ·/});
    await completed.waitFor();
+   releaseReceipt();
    expect(await completed.innerText()).toContain(firstReceipt.recipientName??'接收跟单');
    const recipientToken=await loginRole('merchandiser');
    const inbox=await send('GET',endpoint,'',undefined,recipientToken);
@@ -3168,6 +3259,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect([403,404]).toContain(rejected.statusCode);
    await page.getByRole('button',{name:'已保存的开发单 A4',exact:true}).click();
    await page.getByRole('region',{name:'已保存的开发单',exact:true}).waitFor();
+   expect((await freshRead).status()).toBe(200);
    await page.getByRole('button',{name:'客户样板确认',exact:true}).click();
    await page.locator('details[open]').filter({has:page.getByRole('heading',{name:'客户评语',exact:true})}).waitFor({timeout:5000});
    const repeat=await send('POST',sample,randomUUID(),body);expect(repeat.statusCode).toBe(200);expect(repeat.json().receipt).toEqual(firstReceipt);
@@ -3205,6 +3297,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await directory.locator(`a[href*="originalMaterial=${initialHandover.recordId}"][href*="originalMaterialVersion=1"]`).waitFor();
    expect(await clockAndTasks()).toEqual(before);
   }finally{
+   releaseReceipt();releaseJourney();
    await context.close();
    if(assignmentActive)await f.access.revokeRole(f.root,assignment.assignmentId,'TEST teardown alternate handover recipient');
   }

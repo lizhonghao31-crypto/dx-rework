@@ -18,6 +18,8 @@ export async function productionImpact(db:PreparationDB,sourceId:string,orderId:
   JOIN digital_production_child_lines l ON l.child_id=c.cutting_order_id
   WHERE l.module='cutting' AND l.production_order_id=$1 ORDER BY c.cutting_order_id`,[orderId])).rows;
  const investments=current.filter(f=>f.kind==='design_handover'||f.kind==='material_investment').map(f=>[f.recordId,f.version]).sort();
- const preview=createHash('sha256').update(JSON.stringify([basis,cut,investments,purchases])).digest('hex');
+ const movements=(await db.query(`SELECT f.fact_id FROM digital_factory_facts f JOIN digital_factory_routes r USING(preparation_id)
+   WHERE r.production_order_id=$1 AND f.kind IN ('工艺发出','工艺回仓','仓库实际发厂') ORDER BY f.fact_id`,[orderId])).rows;
+ const preview=createHash('sha256').update(JSON.stringify([basis,cut,investments,purchases,movements])).digest('hex');
  return {preview,purchases,hasCut:cut.some(row=>row.quantity>0),hasApproval:basis.approvals.length>0};
 }

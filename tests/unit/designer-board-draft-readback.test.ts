@@ -61,3 +61,17 @@ it.each(['navigation','session'])('never installs the previous read after a %s c
  else{invalidateSession();write.resolve(json({saved:true}));await cancelled;}
  await expect(writing).resolves.toEqual({saved:true});expect(fetcher).toHaveBeenCalledTimes(2);
 });
+
+it.each(['own','other-source','other-round','denied'])('limits a delayed archive read after sample confirmation to its original scope: %s',async mode=>{
+ const old=deferred(),fetcher=vi.fn().mockReturnValueOnce(old.promise).mockImplementation(()=>Promise.resolve(json({value:'new'})));
+ vi.stubGlobal('fetch',fetcher);
+ const scope=createDesignerBoardDraftReadback('a',2),signal=new AbortController().signal;
+ const read=scope.read(()=>digitalRequest('sources/a/development/print-sheets?page=1','GET',undefined,undefined,{signal}),signal);
+ const expected=mode==='own'?expect(read).resolves.toEqual({value:'new'}):mode==='denied'
+  ?expect(read).rejects.toMatchObject({status:403}):expect(read).rejects.toBeInstanceOf(DigitalReadContextChanged);
+ await scope.confirmSample(mode==='other-source'?'b':'a',{round:mode==='other-round'?1:2},'one-handover');
+ old.resolve(mode==='denied'?json({message:'forbidden'},403):json({value:'old'}));
+ await expected;
+ expect(fetcher.mock.calls.map(call=>call[1].method)).toEqual(mode==='own'?['GET','POST','GET']:['GET','POST']);
+ expect(fetcher.mock.calls[1]?.[1].headers['idempotency-key']).toBe('one-handover');
+});

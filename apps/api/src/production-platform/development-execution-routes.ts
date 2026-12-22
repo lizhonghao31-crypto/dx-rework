@@ -67,7 +67,8 @@ export function registerDevelopmentExecutionRoutes(app:FastifyInstance,dependenc
   app.get(`${base}/craft-samples/:sampleId/photos/:attachmentId`,async(request,reply)=>{
     const trusted=await actor(request),sourceId=id(request),attachmentId=id(request,'attachmentId'),sampleId=id(request,'sampleId');
     const snapshot=await service.read(trusted,sourceId);
-    if(!snapshot.craftHandling?.some(item=>item.sampleFactId===sampleId&&item.photoIds.includes(attachmentId)))throw new ApplicationError('NOT_FOUND','本道没有这张可查看的回样照片',404);
+    if(!snapshot.trialPhotos?.some(item=>item.taskId===sampleId&&item.photoIds.includes(attachmentId))&&
+       !snapshot.craftHandling?.some(item=>item.sampleFactId===sampleId&&item.photoIds.includes(attachmentId)))throw new ApplicationError('NOT_FOUND','本道没有这张可查看的回样照片',404);
     const grant=await attachments.createDownloadIntent(trusted,attachmentId,async file=>
       file.entityType==='digital_development'&&file.entityId===sourceId&&['image/jpeg','image/png','image/webp'].includes(file.mimeType),'inline');
     return reply.header('cache-control','private, no-store').redirect(grant.downloadUrl);

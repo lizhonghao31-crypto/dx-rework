@@ -1,3 +1,4 @@
+import {productionTrials} from './production-trials.js';
 import {activeCraftReworkPricing,inCraftRequote} from './secondary-craft-rework-basis.js';
 import {developmentCraftCompletionBasis,pricedCraftWorkAtStep} from './development-craft-completion-basis.js';
 import {secondaryCraftExecutionStep,secondaryCraftReworkExecutionStep} from './secondary-craft-order-history.js';
@@ -72,7 +73,7 @@ async function newWorkbenchQuotation(db:Database,actor:TrustedActorContext,resou
 }
 export class DigitalQuotationService{
  constructor(private readonly database:Pool,private readonly creationEnabled:boolean){}
- private async context(db:Database,actor:TrustedActorContext,resource:QuotationResource,readOnly=false){
+ private async context(db:Database,actor:TrustedActorContext,resource:QuotationResource,readOnly=false,trialId?:string){
   if(!await acceptanceIncludesNative(this.database,resource.id))digitalNotFound();
   await acceptanceBusinessContext()?.assertScope(resource);
   const row=(await db.query(resource.kind==='order'?'SELECT * FROM digital_production_orders WHERE production_order_id=$1':'SELECT * FROM digital_production_sources WHERE source_id=$1',[resource.id])).rows[0]??digitalNotFound();
@@ -83,7 +84,10 @@ export class DigitalQuotationService{
   const sourceDesigner=resource.kind==='source'?row.created_by:sourceId
    ?(await db.query('SELECT created_by FROM digital_production_sources WHERE source_id=$1',[sourceId])).rows[0]?.created_by:row.created_by;
   const {full,allowed,structure,primaryMerchandiser}=quotationAuthority(actor,roles,sourceDesigner,order?.primary_merchandiser_id??null,quote?.assignments??[]);
-  if(!allowed)digitalNotFound();
+  // A trial can be priced before it appears in the production quotation.
+  // This author can see just the exact sample, never the cost sheet or a sibling row.
+  if(!allowed&&!(trialId&&sourceId&&quote?.assembly&&roles.has('pattern_room_worker')&&
+    (await productionTrials(db,sourceId)).some(t=>t.taskId===trialId&&t.workerId===actor.actorId&&!t.stopped)))digitalNotFound();
   if(!readOnly&&resource.kind==='source'&&row.workbench_generated_number&&(await developmentSourceLifecycle(db,resource.id))?.is_draft)
    conflict('本单仍是草稿，发布后才能办理报价');
   const policy=orderId?await workbenchCommercialOrderPolicy(db,orderId):row.workbench_commercial_policy;
@@ -125,7 +129,7 @@ export class DigitalQuotationService{
   const db=await this.database.connect();
   try{
    await db.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
-   const context=await this.context(db,actor,resource,true);
+   const context=await this.context(db,actor,resource,true,rowId);
    const active=!context.sourceId||await wholeSourceActive(db,context.sourceId);
    if(!active&&query.supplierSearch!==undefined)digitalForbidden();
    const quote=context.quote??digitalNotFound();
@@ -222,8 +226,8 @@ export class DigitalQuotationService{
    return sheet;
   }catch(error){await db.query('ROLLBACK');throw error;}finally{db.release();}
  }
- async read(actor:TrustedActorContext,resource:QuotationResource,db:Database=this.database,version?:number,original=false):Promise<QuotationSheet>{
-  const c=await this.context(db,actor,resource,true),q=c.quote;
+ async read(actor:TrustedActorContext,resource:QuotationResource,db:Database=this.database,version?:number,original=false,trialId?:string):Promise<QuotationSheet>{
+  const c=await this.context(db,actor,resource,true,trialId),q=c.quote;
   const active=!c.sourceId||await wholeSourceActive(db,c.sourceId);
   const snapshot=version===undefined?null:(await db.query('SELECT * FROM digital_quotation_versions WHERE quote_id=$1 AND version=$2',[q?.quote_id,version])).rows[0]??digitalNotFound();
   const doc=(snapshot?.document??q?.document) as BudgetDocument|undefined;
@@ -406,7 +410,8 @@ export class DigitalQuotationService{
   if(!/^[A-Za-z0-9._:-]{1,128}$/.test(key))conflict('缺少有效操作标识');
   const db=await this.database.connect();try{
    await db.query('BEGIN');await db.query("SELECT pg_advisory_xact_lock(hashtextextended('digital-production-task-lifecycle-v1',0))");
-   const c=await this.context(db,actor,resource);
+   const trialId=action.startsWith('secondary-craft:')?action.split(':')[1]:undefined;
+   const c=await this.context(db,actor,resource,false,trialId);
    if(c.sourceId)await assertWholeOrderActive(db,'source',c.sourceId);
    // Read access never permits a pricing save or its receipt. Reject these
    // requests before competing with a session refresh for unrelated role rows.
@@ -432,7 +437,7 @@ export class DigitalQuotationService{
      c.quote=await assembleQuotation(db,c.sourceId,actor.actorId)??c.quote;
     applied=await work(db,c);
    }
-   const current=await this.read(actor,resource,db),receipt=prior?.response?.commandReceipt??{action,appliedVersion:applied??current.version};
+   const current=await this.read(actor,resource,db,undefined,false,trialId),receipt=prior?.response?.commandReceipt??{action,appliedVersion:applied??current.version};
    if(!prior){await db.query('INSERT INTO digital_production_commands(actor_id,command,key,payload_hash,response) VALUES($1,$2,$3,$4,$5)',[actor.actorId,command,key,hash,JSON.stringify({resource,commandReceipt:receipt})]);
     await db.query("INSERT INTO audit_events(id,request_id,actor_id,action,entity_type,entity_id,after_state) VALUES($1,$2,$3,$4,'customer_quotation',$5,$6)",[randomUUID(),actor.requestId,actor.actorId,`quotation_${action}`,resource.id,JSON.stringify({resource,commandReceipt:receipt})]);}
    await db.query('COMMIT');return {...current,commandReceipt:receipt};

@@ -1,7 +1,9 @@
 import type {PoolClient} from 'pg';
 import type {FactoryWindow} from './factory-batch-timing.js';
 import {fixedCraftSteps} from './fixed-craft-steps.js';
-import {factoryStepLedger} from './factory-step-ledger.js';
+import {orderCraftScope} from './production-craft-scope.js';
+import {craftStepIdentity} from '@dx-rework/contracts/digital-craft';
+import {directCraftLimits,factoryStepLedger} from './factory-step-ledger.js';
 import {factoryBatchLedger,type FactoryScope,type BatchFact,type BatchCheck} from './factory-batch-ledger.js';
 import {FixedTimelineAdoptionRepository} from './fixed-timeline-adoptions.js';
 import {shiftFixedTimeline} from './fixed-timeline-targets.js';
@@ -39,7 +41,9 @@ export async function fixedFactoryBatchTiming(db:Pick<PoolClient,'query'>,orderI
  const evaluationRoute:FactoryEvaluationRoute={adoptionId:saved.adoptionId,routeRef:row.preparation_id,sourceRef:scope?.eventRef??saved.creationEventRef,
   work:[...new Map([...saved.input.work,...(scope?.work??[])].map(work=>[work.id,work])).values()],route:scope?.route??saved.input.route??[],
   replacedWorkIds:(saved.input.route??[]).filter(position=>position.phase==='logistics'||position.phase==='qc').map(position=>position.nodeId),groups:scope?.groups??[]};
- const steps=await fixedCraftSteps(db,row.preparation_id),stepLedger=steps.length?factoryStepLedger(lines,facts,checks,steps):null;
+ const steps=await fixedCraftSteps(db,row.preparation_id);
+ const scopeByPo=steps.length?await orderCraftScope(db,orderId):undefined;
+ const stepLedger=steps.length?factoryStepLedger(lines,facts,checks,steps,scopeByPo?.ranges):null;
  const ledger=stepLedger??factoryBatchLedger(lines,facts,checks,true),warning=saved.input.unified.values.parameters.warning_ratio!.value;
  const ratio=warning.kind==='ratio'?warning.percent/100:0.7,windows:FactoryWindow[]=[];
  const policies=saved.input.orderTimePlan||row.order_time_managed==='true'?await orderTimePolicyHistory(db,{kind:'order',id:orderId}):[];
@@ -71,10 +75,15 @@ export async function fixedFactoryBatchTiming(db:Pick<PoolClient,'query'>,orderI
    add(window.key,'warehouse_dispatch','warehouse_dispatch',window.enteredAt,window.complete,window.completedAt,undefined,window.lineId);
    windows.at(-1)!.evidence+=`;factory-qc:${window.checkId}${contract.kind==='business'?`;${contract.evidence}`:''}`;
   }
- }else for(const line of ledger.totals){
+ }
+ const direct=scopeByPo?.ranges.size?directCraftLimits(lines.map(l=>({...l,quantity:Math.min(l.quantity,scopeByPo.ordered.find(o=>o.lineId===l.lineId)?.quantity??0)})),
+  facts,steps.map(step=>scopeByPo.ranges.get(craftStepIdentity(step)))):[];
+ for(const line of ledger.totals){
+  const remaining=steps.length?direct.find(row=>row.lineId===line.lineId)?.remaining??0:line.remaining;
   const started=latest([row.completed_at,contract.at]);
-  const dispatched=facts.filter(fact=>fact.kind==='仓库实际发厂'&&Array.isArray(fact.payload.lines)&&fact.payload.lines.some((scope:FactoryScope)=>scope.lineId===line.lineId));
-  add(`dispatch:${line.lineId}`,'warehouse_dispatch','warehouse_dispatch',started,line.remaining===0,line.remaining===0?latest(dispatched.map(fact=>fact.occurred_at)):null,undefined,line.lineId);
+  const dispatched=facts.filter(fact=>fact.kind==='仓库实际发厂'&&(!steps.length||fact.payload.nonCraft===true)&&Array.isArray(fact.payload.lines)&&fact.payload.lines.some((scope:FactoryScope)=>scope.lineId===line.lineId));
+  if(steps.length&&!remaining&&!dispatched.length)continue;
+  add(`dispatch:${line.lineId}`,'warehouse_dispatch','warehouse_dispatch',started,remaining===0,remaining===0?latest(dispatched.map(fact=>fact.occurred_at)):null,undefined,line.lineId);
  }
  return {routeSchemaVersion:2 as const,preparationId:row.preparation_id,snapshotId:row.sla_snapshot_id,warningRatio:ratio,windows,ledger,stepLedger,evaluationRoute};
 }

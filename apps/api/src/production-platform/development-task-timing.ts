@@ -19,7 +19,7 @@ export type DevelopmentTiming={sourceId:string;sourceRevision:number;configurati
 const iso=(value:string|Date)=>new Date(value).toISOString();
 
 /** Responsibility starts at the business boundary, even while assignment or the next action waits. */
-export async function developmentTaskTiming(db:DB,task:Task,options:{prerequisitesOnly?:boolean}={}):Promise<DevelopmentTiming|null>{
+export async function developmentTaskTiming(db:DB,task:Task,options:{prerequisitesOnly?:boolean;parallelSample?:boolean}={}):Promise<DevelopmentTiming|null>{
   if(!task.source_id)return null;
   const technical=await technicalDevelopmentTiming(db,task);if(technical)return technical;
   const saved=await developmentSlaPlan(db,task.source_id);
@@ -44,6 +44,8 @@ export async function developmentTaskTiming(db:DB,task:Task,options:{prerequisit
       basis:[`accessory-receipt:${receipt.priorTaskId}`,`accessory-rule:${receipt.ruleRef}`]};
   }
   let seconds=parameter.kind==='duration'||parameter.kind==='included'?parameter.minutes*60:null;
+  if(options.parallelSample)return {sourceId:task.source_id,sourceRevision:saved.revision,configurationId:applied?.configurationId??saved.configuration_id,
+    parameterKey,enteredAt:null,seconds,warningRatio:warning.percent/100,basis:['trial:'+task.task_id]};
   const inherited:Record<string,{taskId:string}>=document.revision?.inherited??{};
   const position=saved.route_schema_version===2?await fixedTaskPosition(db,task.task_id):null;
   // A receipt cannot move this round's paper clock. A later round can
@@ -53,7 +55,7 @@ export async function developmentTaskTiming(db:DB,task:Task,options:{prerequisit
     WHERE a.source_id=$1 AND t.state='completed' AND t.completed_at IS NOT NULL
       AND t.completed_quality IN ('现场登记','已核实')
       AND ((t.route_version=$2 AND NOT ${accessoryReceiptSql('t')}) OR t.task_id=ANY($3::uuid[]))
-      AND NOT EXISTS(SELECT 1 FROM digital_production_task_events e WHERE e.task_id=t.task_id AND e.event_kind='material_returned')
+      AND NOT EXISTS(SELECT 1 FROM digital_production_task_events e WHERE e.task_id=t.task_id AND e.event_kind IN ('material_returned','工艺试做','试样接收'))
     ORDER BY t.completed_at,t.task_id`,[task.source_id,task.route_version,Object.values(inherited).map(f=>f.taskId)])).rows;
   const published=task.route_version===1?saved.plan_json.anchors.development_published?.value:document.published_at;
   const basis:string[]=[];
