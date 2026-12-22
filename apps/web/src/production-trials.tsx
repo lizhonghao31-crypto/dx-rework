@@ -13,6 +13,7 @@ export function ProductionTrials({sheet,changed}:{sheet:DevelopmentSheet;changed
  const document=sheet.document!,steps=craftFieldSteps(document.craft,document.craftSteps);
  const [choose,setChoose]=useState<string|null>(null),[check,setCheck]=useState<Command|null>(null);
  const [excluded,setExcluded]=useState<Record<string,string[]>>({});
+ const [busy,setBusy]=useState(false),[error,setError]=useState(''),[saved,setSaved]=useState('');
  function lineOptions(key:string,step?:string){
   const rows=step?sheet.productionChange!.craftRanges?.[step]?.lines??lines:lines;
   const ids=rows.filter(line=>!excluded[key]?.includes(line.lineId)).map(line=>line.lineId);
@@ -25,7 +26,6 @@ export function ProductionTrials({sheet,changed}:{sheet:DevelopmentSheet;changed
  }
  const cancel=check?.action==='取消工艺'?lineOptions(check.stepKey,check.stepKey):null;
  const [workers,setWorkers]=useState<{id:string;displayName:string;roles:string[]}[]>([]),[extra,setExtra]=useState<SpecialCraftVersion[]>([]);
- const [busy,setBusy]=useState(false),[error,setError]=useState(''),[saved,setSaved]=useState('');
  const lock=useRef(false),request=useRef({text:'',id:''});
  useEffect(()=>{
   if(choose===null)return;
