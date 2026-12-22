@@ -1,3 +1,5 @@
+import type {InstructionDocument} from '@dx-rework/contracts/production-instruction';
+import {productionTrials} from './production-trials.js';
 import type {PoolClient} from 'pg';
 import type {ProductionLine} from '@dx-rework/contracts/digital-development';
 import {craftStepIdentity,craftStepLabel,type CraftStepChoice} from '@dx-rework/contracts/digital-craft';
@@ -10,6 +12,17 @@ import type {BatchFact} from './factory-batch-ledger.js';
 type DB=Pick<PoolClient,'query'>;
 export type Range={total:number;lines:ProductionLine[]};
 const fail=(message:string):never=>{throw new ApplicationError('DEVELOPMENT_CONFLICT',message,409);};
+// A label such as 特殊工艺 can survive adding a second operation. Match the
+// newly adopted operations to this preparation, never to an earlier version.
+export async function hasAdoptedCraftSteps(db:DB,sourceId:string,round:number,preparationId:string,instruction:InstructionDocument){
+ const active=(await productionTrials(db,sourceId)).filter(t=>t.round===round&&t.adopted&&!t.stopped);
+ if(!active.length)return true;
+ const fixed=await fixedCraftSteps(db,preparationId);
+ const required=fixed.length?fixed:instruction.craftSteps??[];
+ return active.every(({step})=>required.length
+  ?required.some(item=>craftStepIdentity(item)===craftStepIdentity(step)&&item.specialCraft?.version===step.specialCraft?.version)
+  :step.craftKind!=='special'&&instruction.secondaryCraft===craftStepLabel(step));
+}
 export async function currentCraftRanges(db:DB,sourceId:string,orderId:string|null,version?:number,includeRemoved=false){
  const map=new Map<string,Range>();
  if(!orderId||!(await db.query("SELECT to_regclass('digital_development_amendments') AS available")).rows[0].available)return map;

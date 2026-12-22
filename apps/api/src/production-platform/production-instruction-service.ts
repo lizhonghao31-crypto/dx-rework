@@ -1,4 +1,5 @@
-import {instructionExecution,instructionExecutionRevision} from './instruction-execution-scope.js';
+import {developmentAmendmentsAvailable} from './development-amendment-repository.js';
+import {instructionCutStarted,instructionExecution,instructionExecutionRevision} from './instruction-execution-scope.js';
 import {bulkAppend,productionDifferences,assertInstructionEdit,assertInstructionRelease} from './instruction-production-fields.js';
 import {annexBasis,annexView,canReadAnnexContacts} from './instruction-annex.js';
 import {instructionSaveReceipt} from './instruction-command-receipts.js';
@@ -52,8 +53,7 @@ export class ProductionInstructionService {
     return { order, editable };
   }
   async cutStarted(db: Database, id: string): Promise<boolean> {
-    return Boolean((await db.query(`SELECT 1 FROM digital_production_child_links l JOIN cutting_orders c ON c.sourcing_case_id=l.child_id
-      JOIN cutting_records r ON r.cutting_order_id=c.cutting_order_id WHERE l.module='sourcing' AND l.production_order_id=$1 LIMIT 1`, [id])).rowCount);
+    return instructionCutStarted(db,id);
   }
   private applyPatternUsage(document:InstructionDocument,seed:InstructionDocument,persisted:InstructionDocument|undefined){
     const patternRows=new Map(seed.accessories.map(row=>[row.id,row]));
@@ -186,7 +186,11 @@ export class ProductionInstructionService {
       ?(row?(draftSeed??await this.seed(db,order,seeded.sourceRound)).document:seeded.document):undefined;
     // Before this guard, same-round drafts could contain local overrides.
     // Reuse source review to repair them without touching frozen releases.
-    if(row&&reference&&row.version!==published&&latestSourceRound){
+    // The designer can change production crafts within a published round.
+    // Let the editor adopt that change without first saving a dummy draft.
+    if(row&&reference&&latestSourceRound&&(row.version!==published||await developmentAmendmentsAvailable(db)&&
+       (await db.query(`SELECT 1 FROM digital_development_amendments WHERE source_id=$1 AND round_number=$2
+         AND changes->0->>'field'='productionCraft' LIMIT 1`,[order.sourceId,latestSourceRound])).rowCount)){
       const allowed=bulkAppend(seeded.document,reference)&&await this.hasBulkAppend(db,id,latestSourceRound,seeded.document);
       const groups=productionDifferences(seeded.document,reference,allowed);
       if(groups.length)sourceComparison={sourceRound:latestSourceRound,sourceVersion:latestSource.version,before:seeded.document,proposed:reference,groups};

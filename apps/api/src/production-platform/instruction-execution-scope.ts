@@ -9,6 +9,13 @@ import {fixedCraftSteps} from './fixed-craft-steps.js';
 type Movement=Pick<BatchFact,'fact_id'|'kind'|'payload'>;
 type Db=Pick<PoolClient,'query'>;
 
+// The original instruction and production changes must stop replacing the
+// physical route at the same first real cut, even before the last PO is cut.
+export async function instructionCutStarted(db:Db,id:string){
+    return Boolean((await db.query(`SELECT 1 FROM digital_production_child_links l JOIN cutting_orders c ON c.sourcing_case_id=l.child_id
+      JOIN cutting_records r ON r.cutting_order_id=c.cutting_order_id WHERE l.module='sourcing' AND l.production_order_id=$1 LIMIT 1`, [id])).rowCount);
+}
+
 // A receipt, an issue and an approval may advance while the editable workbook
 // and its displayed factory name remain exactly the same. Only immutable keys
 // join the existing revision check. No values or prices enter the factory copy.

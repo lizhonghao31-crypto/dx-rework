@@ -1,3 +1,6 @@
+import {DevelopmentTechnicalService} from '../../apps/api/src/production-platform/development-technical-service.js';
+import {ProductionReadinessService} from '../../apps/api/src/production-platform/production-readiness-service.js';
+import {trialEvent} from '../../apps/api/src/production-platform/production-trial-service.js';
 import {developmentCraftContinuity} from '../../apps/api/src/production-platform/development-board-craft-continuity.js';
 import {DevelopmentRoundService} from '../../apps/api/src/production-platform/development-round-service.js';
 import {DigitalDevelopmentService} from '../../apps/api/src/production-platform/development-service.js';
@@ -642,6 +645,102 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    }
   }});
   expect(dispatches).toBe(3);
+ });
+ async function returnedEmbroidery(ready:Awaited<ReturnType<typeof f.bulkReady>>,replace?:string){
+  const designer=f.people['sample-designer']!,worker=f.people['pattern-room-worker']!;
+  const forms=new DigitalDevelopmentService(f.db,true),source=ready.sourceId;
+  const initial=await forms.readDocument(designer,source,undefined,true);
+  // The downstream fixture has a manual quote. Seed only the parallel task and
+  // its original request, then use the worker return and designer adoption.
+  const db=await f.db.connect(),tasks=new DigitalProductionTaskService(f.db);
+  const step={craftKind:'embroidery' as const,sequence:1},routeId=randomUUID();
+  let taskId:string;
+  try{
+   await db.query('BEGIN');
+   const work=await tasks.createWithClient(db,designer,{resource:{kind:'source',id:source},kind:'development_embroidery',
+    parallelSample:step,assigneeId:worker.actorId,routeId,routeVersion:1,occurrence:1});
+   taskId=work.taskId;
+   await trialEvent(db,designer,source,taskId,'工艺试做',{workerId:worker.actorId,execution:'内部',step,round:1,
+    sourceVersion:initial.version,instructions:'TEST 绣花回样',replace});
+   await db.query('COMMIT');
+  }catch(e){await db.query('ROLLBACK');throw e;}finally{db.release();}
+  const execution=new DevelopmentExecutionService(f.db,true);
+  const photo=await taskResult(f.db,execution,worker,source,taskId,'工艺回样照片');
+  await execution.route(worker,source,{taskId,attachmentIds:[photo],note:'TEST',result:'通过',craftExecution:null,
+   nextAssigneeId:null,sentDate:null,trackingNo:null},randomUUID());
+  return {designer,forms,source,initial,taskId,...initial.productionChange!};
+ }
+ it('S09 hands the adopted embroidery to a new instruction before cutting and cannot cut against stale printing',async()=>{
+  const ready=await f.bulkReady('印花',undefined,1,f.sourcing,{quantity:40,craftSteps:[{craftKind:'printing',sequence:1}]});
+  const {designer,forms,source,initial,lines,preview,taskId}=await returnedEmbroidery(ready,'printing');
+  const {cutting_order_id:cut}=(await f.db.query('SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1',[ready.caseId])).rows[0];
+  const cutter={...f.people['cutting-worker']!,authorizationCapability:'cutting:records:create',authorizationCapabilities:['cutting:records:create']};
+  await forms.changeProductionCraft(designer,source,{action:'采纳',lines,preview,roundNumber:1,
+   expectedDocumentVersion:initial.version,taskId},randomUUID());
+  const instructions=new ProductionInstructionService(f.db,true);
+  const current=await instructions.read(ready.primary,ready.id);
+  const change=current.sourceComparison!;
+  expect(change.groups).toContain('craft');
+  expect(change.proposed.secondaryCraft).toBe('绣花');
+  await expect(ready.cutting.record(cutter,cut,{pieceCount:1,actualCutCount:40,attachmentIds:[await f.image(cutter)]},randomUUID()))
+   .rejects.toThrow('当前走货技术依据尚未有效');
+  const reviewed=await instructions.reviewSource(ready.primary,ready.id,{expectedVersion:current.version,orderVersion:current.currentOrderVersion,
+   sourceRound:change.sourceRound,sourceVersion:change.sourceVersion,document:current.document,
+   decisions:change.groups.map(group=>({group,action:'adopt' as const}))},randomUUID());
+  const tech=new DevelopmentTechnicalService(f.db,true),state=await tech.read(f.root,source,1);
+  const comment=await tech.recordComment(f.root,source,{roundNumber:1,scopeRef:'整款',expectedVersion:state.comments[0]!.version,
+   isFinal:true,decision:'approved',text:'TEST 绣花确认',evidenceRefs:[],evidenceNote:'TEST 回样确认',occurredAt:null},randomUUID());
+  const prior=state.artifacts[0]!;
+  const result=await tech.saveArtifact(f.root,source,{taskId:comment.reviewTaskId!,expectedDocumentVersion:change.sourceVersion,
+   expectedVersion:prior.version,scopeRef:'整款',action:'publish',body:{...prior.body,basedOnFinalComment:{id:comment.commentId,version:comment.version}}},randomUUID());
+  await tech.completeReview(f.root,source,{taskId:comment.reviewTaskId!,expectedReviewVersion:1,finalCommentId:comment.commentId,
+   finalCommentVersion:comment.version,decision:'revise',artifactSetId:prior.artifactSetId,artifactVersion:result.version,note:'TEST 绣花复核'},randomUUID());
+  const basis=await new ProductionReadinessService(f.db).read(f.root,{kind:'order',id:ready.id});
+  const released=await instructions.publish(ready.primary,ready.id,{expectedVersion:reviewed.version,orderVersion:reviewed.currentOrderVersion,expectedReadinessRevision:basis.revision},randomUUID());
+  expect(released.document.secondaryCraft).toBe('绣花');
+  const adopted=(await f.db.query(`SELECT p.instruction_version,t.craft_kind FROM digital_bulk_preparations p
+   JOIN digital_timeline_craft_steps t ON t.route_ref=p.preparation_id WHERE p.production_order_id=$1 ORDER BY p.instruction_version`,[ready.id])).rows;
+  expect(adopted.map(r=>r.craft_kind)).toEqual(['printing','embroidery']);
+ });
+ it('S09 requires a new craft route even when the display name remains special craft',async()=>{
+  const library=new SpecialCraftLibraryService(f.db);
+  const specialCraft=await library.save(f.root,{id:null,expectedVersion:0,definition:{name:'TEST 布片烫画',enabled:true,
+   development:{minutes:60,calendar:'continuous',reminder:{enabled:true,percent:70}},
+   bulk:{minutes:240,calendar:'continuous',reminder:{enabled:true,percent:70}}}},randomUUID());
+  const ready=await f.bulkReady('特殊工艺',undefined,1,f.sourcing,{quantity:40,craftSteps:[{craftKind:'special',sequence:1,specialCraft}]});
+  const {designer,forms,source,initial,lines,preview,taskId}=await returnedEmbroidery(ready);
+  const cut=(await f.db.query('SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1',[ready.caseId])).rows[0].cutting_order_id;
+  const cutter={...f.people['cutting-worker']!,authorizationCapability:'cutting:records:create',authorizationCapabilities:['cutting:records:create']};
+  await forms.changeProductionCraft(designer,source,{action:'采纳',lines,preview,roundNumber:1,
+   expectedDocumentVersion:initial.version,taskId},randomUUID());
+  expect((await forms.readDocument(designer,source,undefined,true)).document!.craft).toBe('特殊工艺');
+  await expect(ready.cutting.record(cutter,cut,{pieceCount:1,actualCutCount:40,attachmentIds:[await f.image(cutter)]},randomUUID()))
+    .rejects.toThrow('工艺');
+  expect((await f.db.query('SELECT 1 FROM cutting_records WHERE cutting_order_id=$1',[cut])).rowCount).toBe(0);
+ });
+ it('S09 keeps the cut factory route, quotation and QC gate intact when a returned trial would replace printing with embroidery',async()=>{
+  const ready=await f.bulkReady('印花',undefined,1,f.sourcing,{quantity:40,craftSteps:[{craftKind:'printing',sequence:1}]});
+  const {cutting_order_id:cut}=(await f.db.query('SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1',[ready.caseId])).rows[0];
+  const cutter={...f.people['cutting-worker']!,authorizationCapability:'cutting:records:create',authorizationCapabilities:['cutting:records:create']};
+  await ready.cutting.record(cutter,cut,{pieceCount:1,actualCutCount:40,attachmentIds:[await f.image(cutter)]},randomUUID());
+  const flow=new FactoryFlowService(f.db),read=()=>flow.read(f.root,ready.id);
+  const state=await read();
+  expect(state.craftSteps?.map(s=>s.craftKind)).toEqual(['printing']);
+  const {designer,forms,source,initial,lines,preview,taskId}=await returnedEmbroidery(ready,'printing');
+  const prices=new DigitalQuotationService(f.db,true),resource={kind:'order' as const,id:ready.id};
+  const before=await prices.read(designer,resource);
+  await expect(forms.changeProductionCraft(designer,source,{action:'采纳',lines,preview,roundNumber:1,
+   expectedDocumentVersion:initial.version,taskId},randomUUID())).rejects.toThrow('已实裁');
+  const doc=await forms.readDocument(designer,source,undefined,true);
+  expect(doc.version).toBe(initial.version);
+  expect(doc.document!.craft).toBe('印花');
+  expect((await prices.read(designer,resource)).version).toBe(before.version);
+  expect((await f.db.query("SELECT event_id FROM digital_production_task_events WHERE task_id=$1 AND event_kind='试做采纳'",[taskId])).rowCount).toBe(0);
+  const after=await read();
+  expect(after.craftSteps).toEqual(state.craftSteps);
+  expect(after.directLimits?.some(l=>l.remaining>0)).not.toBe(true);
+  await expect(flow.dispatch(f.root,ready.id,{expectedRevision:after.revision,nonCraft:true,
+   lines:[{lineId:lines[0]!.lineId,quantity:1}],supplierId:f.supplierId,note:'TEST no bypass'},randomUUID())).rejects.toMatchObject({statusCode:409});
  });
  it('S09 scopes warehouse logistics and final QC to each PO after the designer cancels only unstarted work',async()=>{
   const sequence=['printing','embroidery'] as const;

@@ -11,6 +11,7 @@ import type {TrustedActorContext} from '../tools/repositories.js';
 import {DigitalProductionTaskService} from './task-service.js';
 import {appendProductionChange,currentProductionBasis} from './development-production-change.js';
 import {productionLines} from './production-change-scope.js';
+import {instructionCutStarted} from './instruction-execution-scope.js';
 import {craftRange} from './production-craft-scope.js';
 import {productionImpact} from './production-change-impact.js';
 import {productionTrials} from './production-trials.js';
@@ -79,6 +80,13 @@ export async function changeProductionCraft(db:PoolClient,pool:Pool,actor:Truste
  if(input.action==='采纳'){
   if(!trial?.returned?.length)fail('请先核对师傅交回的实际回样');
   if(steps.some((step,i)=>i!==index&&craftStepIdentity(step)===craftStepIdentity(trial.step)))fail('已有同一工艺，请核对后再替换');
+  // A new instruction can adopt another route only before cutting. Never
+  // remove the original step if the new one cannot acquire logistics and QC.
+  const original=steps[index];
+  const changesRoute=!original||craftStepIdentity(original)!==craftStepIdentity(trial.step)||
+   !isDeepStrictEqual(original.specialCraft,trial.step.specialCraft);
+  if(orderId&&changesRoute&&await instructionCutStarted(db,orderId))
+   fail('本单已实裁，不能新增或替换大货工艺路线。回样已保留，原工艺和报价未变');
   await validateSpecialCraftChoices(db,[trial.step],[],'development');
   if(index<0)steps.push(trial.step);else steps[index]=trial.step;
   const key=developmentCraftOptions({craft:document.craft,craftSteps:[trial.step]})[0]!.key;
