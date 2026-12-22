@@ -31,7 +31,7 @@ function processingSource({id,readAll,price,search,clockEnabled,scene,sourceActi
  return `SELECT q.quote_id,q.version,coalesce(o.created_at,s.created_at) AS order_created_at,q.source_id,q.production_order_id,
    coalesce(o.design_style_no,s.design_style_no) AS style_no,coalesce(o.customer_code,s.customer_code) AS customer_code,
    (q.assembly->>'roundNumber')::int AS round, price_row->>'rowId' AS row_id,
-   nullif(assignment->>'priceAssigneeId','') AS assignee_id,
+   nullif(q.price_sources->ref.key->>'actorId','') AS assignee_id,
    coalesce(lifecycle.state,'active') AS lifecycle_state,coalesce(price_row->>'unitPrice','') AS unit_price,price_row->>'unit' AS price_unit,
    q.price_sources->ref.key->>'version' AS price_version
   FROM digital_quotation_documents q
@@ -45,7 +45,7 @@ function processingSource({id,readAll,price,search,clockEnabled,scene,sourceActi
    AND lifecycle.resource_id=COALESCE(q.production_order_id,q.source_id)
   WHERE (q.production_order_id IS NULL OR o.production_order_id IS NOT NULL)
    AND ${sourceActive}
-   AND (${readAll}::boolean OR ${price}::boolean AND assignment->>'priceAssigneeId'=${id}::text)
+   AND (${readAll}::boolean OR ${price}::boolean AND ${id}::uuid IS NOT NULL)
    ${target?`AND (${target.quote}::uuid IS NULL OR q.quote_id=${target.quote} AND ref.key=${target.row}::text)`:''}
    AND (${search}::text='' OR position(lower(${search}::text) in lower(coalesce(o.design_style_no,s.design_style_no)))>0
     OR position(lower(${search}::text) in lower(coalesce(o.customer_code,s.customer_code,'')))>0
@@ -69,18 +69,18 @@ export async function processingIeCandidates(db:PoolClient,database:object,viewe
    CASE WHEN unit_price<>'' AND price_unit<>'' THEN json_build_object('kind','single','amount',unit_price,'unit',price_unit) END AS pricing,
    CASE WHEN lifecycle_state='active' AND EXISTS (SELECT 1 FROM digital_quotation_line_reviews review
     WHERE review.quote_id=processing.quote_id AND review.round_number=processing.round AND review.row_id=processing.row_id::uuid
-       AND review.field='unitPrice' AND review.recipient_id::text=processing.assignee_id AND review.resolve_at IS NULL
+       AND review.field='unitPrice' AND review.resolve_at IS NULL
        AND (review.resubmit_at IS NULL OR review.resubmit_field_version::text IS DISTINCT FROM processing.price_version)) THEN 'returned'
     WHEN unit_price<>'' AND price_version IS NOT NULL THEN 'priced'
-    WHEN lifecycle_state='active' AND assignee_id IS NOT NULL THEN 'awaiting_price' ELSE 'not_started' END AS state
+    WHEN lifecycle_state='active' THEN 'awaiting_price' ELSE 'not_started' END AS state
    FROM (${source}) processing`;
  };
 }
 
-/** Only the original assignee gets the active same-round work item needed by the
+/** The current IE role can act on the same-round work item via the
  * existing resubmission command. The command still rechecks all conditions. */
 export async function readIeProcessingPriceReview(db:Pick<PoolClient,'query'>,entry:IeProcessingEntry,viewer:IeProcessingViewer):Promise<IeProcessingEntry['priceReview']>{
- if(!entry.canEditPrice||!viewer.canPrice||entry.assigneeId!==viewer.id)return null;
+ if(!entry.canEditPrice||!viewer.canPrice)return null;
  const review=(await db.query<{review_id:string;reason:string;field_version:number|null;has_price:boolean;field_actor:string|null;
   return_field_version:number|null;resubmit_field_version:number|null}>(`SELECT review.review_id,review.reason,review.return_field_version,review.resubmit_field_version,
   (q.price_sources->(review.row_id::text)->>'version')::int field_version,
@@ -88,7 +88,7 @@ export async function readIeProcessingPriceReview(db:Pick<PoolClient,'query'>,en
   EXISTS (SELECT 1 FROM jsonb_array_elements(q.document->'rows') value WHERE value->>'rowId'=review.row_id::text AND value->>'unitPrice'<>'') has_price
   FROM digital_quotation_line_reviews review JOIN digital_quotation_documents q USING(quote_id)
   WHERE review.quote_id=$1 AND review.round_number=$2 AND review.row_id=$3 AND review.field='unitPrice'
-  AND review.recipient_id=$4 AND review.resolve_at IS NULL AND q.version=$5`,[entry.quoteId,entry.round,entry.rowId,viewer.id,entry.version])).rows[0];
+  AND review.resolve_at IS NULL AND q.version=$4`,[entry.quoteId,entry.round,entry.rowId,entry.version])).rows[0];
  if(!review)return null;
  const resubmitted=review.resubmit_field_version!==null&&review.resubmit_field_version===review.field_version;
  const canResubmit=!resubmitted&&review.has_price&&review.field_actor===viewer.id&&review.field_version!==null
@@ -106,7 +106,7 @@ export async function readIeProcessingDirectory(db:PoolClient,database:object,in
   ${source}
  ), classified AS (
   SELECT candidates.*,CASE WHEN unit_price<>'' THEN 'priced' WHEN lifecycle_state<>'active' THEN 'waiting'
-   WHEN assignee_id IS NULL THEN 'needs_assignment' ELSE 'awaiting_price' END AS state FROM candidates
+   ELSE 'awaiting_price' END AS state FROM candidates
  ), filtered AS (
   SELECT * FROM classified WHERE $5::text='all' OR state=$5::text
  ), page AS (
@@ -117,7 +117,7 @@ export async function readIeProcessingDirectory(db:PoolClient,database:object,in
    'id',coalesce(page.production_order_id,page.source_id)),
    'quoteId',page.quote_id,'rowId',page.row_id,'version',page.version,'round',page.round,
    'styleNo',page.style_no,'customerCode',page.customer_code,'assigneeId',page.assignee_id,'assigneeName',u.display_name,
-   'state',page.state,'canEditPrice',page.lifecycle_state='active' AND ($9::boolean OR $3::boolean AND page.assignee_id=$1::text)
+   'state',page.state,'canEditPrice',page.lifecycle_state='active' AND ($9::boolean OR $3::boolean)
   ) ORDER BY page.order_created_at DESC,page.quote_id,page.row_id) FROM page LEFT JOIN app_users u ON u.id=page.assignee_id::uuid),'[]'::json) AS items`,
  [viewer.id,viewer.canReadAll,viewer.canPrice,input.search,input.state,clockEnabled?acceptanceBusinessContext()?.scenarioId??null:null,
   pageSize,(input.page-1)*pageSize,viewer.isRoot,target?.quoteId??null,target?.rowId??null]);

@@ -58,7 +58,9 @@ async function quotationWriteReceipt(page:Page,path:string,method:'PUT'|'POST',c
 }
 
 async function submitCraftFromOriginalQuote(page:Page,name:string,amount:string,path:string){
- await page.getByRole('link',{name:`${name}报价与选厂`,exact:true}).click();
+ const [,kind,id,craft]=path.match(/\/(sources|orders)\/([^/]+)\/quotation\/secondary-craft\/([^/]+)/)!;
+ await page.goto(new URL('/ui/secondary-craft-quotation?kind='+(kind==='sources'?'source':'order')+'&id='+id+'&craft='+craft,page.url()).href);
+ await page.getByRole('heading',{name:name+'报价',exact:true}).waitFor();
  await page.getByRole('textbox',{name:'工艺单价',exact:true}).fill(amount);
  return quotationWriteReceipt(page,path,'POST',()=>page.getByRole('button',{name:'提交工艺报价审批',exact:true}).click());
 }
@@ -100,8 +102,7 @@ async function submitCraftFromOriginalQuote(page:Page,name:string,amount:string,
    const provider=f.people['embroidery-washing-merchandiser']!,quotes=new DigitalQuotationService(db,true);
    const resource={kind:'source' as const,id:made!.sourceId},quote=await quotes.readSnapshot(authored,resource);
    const row=quote.rows.find(item=>item.name==='外洗')!;
-   await quotes.save(authored,resource,{document:quote.document!,expectedVersion:quote.version,assignments:quote.assignments.map(value=>
-    value.rowId===row.rowId?{...value,priceAssigneeId:provider.actorId}:value)},randomUUID());
+   expect(row.assignment.priceAssigneeId).toBeNull();
    const browser=await h.open(provider.actorId,1165,{},'/ui/secondary-craft-quotation'),design=await h.open(authored.actorId,1165,{},'/ui/home');
    try{
     const href=`[href*="craft=${row.rowId}"]`,link=browser.page.locator(`a${href}`);
@@ -380,7 +381,7 @@ async function submitCraftFromOriginalQuote(page:Page,name:string,amount:string,
     quotationAuthor:designer,submitRoute:acceptNativeCraftSample(new DevelopmentExecutionService(h.db,true),designer,f.people['development-clerk']!),
     fixedCraftSteps:[{craftKind:'printing',sequence:1},{craftKind:'special',sequence:2,specialCraft:craft}],onRouteComplete:async(sourceId,kind)=>{
     if(kind!=='development_craft_dispatch')return;dispatches++;
-    const path='/ui/digital-quotation?kind=source&id='+sourceId,api=h.base+'/api/digital-production/sources/'+sourceId+'/quotation';
+    const path='/ui/secondary-craft-quotation',api=h.base+'/api/digital-production/sources/'+sourceId+'/quotation';
     const resource={kind:'source' as const,id:sourceId};
     if(dispatches===1){
      session=await h.open(worker.actorId,1165,{},path);
@@ -401,10 +402,10 @@ async function submitCraftFromOriginalQuote(page:Page,name:string,amount:string,
      const write=await session!.page.request.post(api+'/secondary-craft/'+rowId+'/submit',{headers:{'idempotency-key':randomUUID()},data:priceInput});
      expect(write.status(),await write.text()).toBe(200);
      foreign=await h.open(other.id,1165,{},path);
-     await foreign.page.getByRole('link',{name:'TEST session special报价与选厂',exact:true}).waitFor();
-     expect(await foreign.page.getByRole('link',{name:'印花报价与选厂',exact:true}).count()).toBe(0);
-     const denied=await foreign.page.request.post(api+'/secondary-craft/'+rowId+'/submit',{headers:{'idempotency-key':randomUUID()},data:{...priceInput,expectedVersion:2,unitPrice:'99'}});
-     expect(denied.status()).toBe(403);
+     // Both makers can price, but a stale snapshot and a non-maker cannot replace the current submission.
+     const late=await foreign.page.request.post(api+'/secondary-craft/'+rowId+'/submit',{headers:{'idempotency-key':randomUUID()},data:{...priceInput,expectedVersion:1,unitPrice:'99'}});
+     expect(late.status()).toBe(409);
+     await expect(quotes.writeSecondaryCraft(designer,resource,rowId,'submit',{...priceInput,expectedVersion:2},randomUUID())).rejects.toMatchObject({statusCode:403});
      const foreignQuote=await (await foreign.page.request.get(api)).json(),ownRow=foreignQuote.rows.find((r:{name:string})=>r.name===craft.definition.name);
      const submitted=await submitCraftFromOriginalQuote(foreign.page,craft.definition.name,'4',new URL(api+'/secondary-craft/'+ownRow.rowId+'/submit').pathname);
      await quotes.writeSecondaryCraft(approver,resource,ownRow.rowId,'decision',{expectedVersion:submitted.result.receipt.appliedVersion,decision:'approved'},randomUUID());
@@ -440,7 +441,7 @@ async function submitCraftFromOriginalQuote(page:Page,name:string,amount:string,
   }finally{await tab.context.close();}
  });
 
- it('assigns a bulk-only craft and fills only that price through the original authenticated quotation page',async()=>{
+ it('offers bulk-only crafts to the role and submits only the selected approved price',async()=>{
   const h=await supplychainSettingsBrowser(url!,join(process.env.RUNNER_TEMP??tmpdir(),'special-craft-original-todos-'+randomUUID()),
    {fullApp:true,orderTimeModel:true,orderTimeFlow:true});
   try{
@@ -449,7 +450,6 @@ async function submitCraftFromOriginalQuote(page:Page,name:string,amount:string,
   const created=await exerciseDevelopmentSlaNative(h.db,new TodoProjectionService(new TodoService(h.db)),f.root,worker.actorId,undefined,[['无','免洗']],{fixedCraftSteps:[],automaticQuotation:true,quotationAuthor:f.people['sample-designer']!,publishedConsumption:'1.5'});
   const resource={kind:'source' as const,id:created[0]!.sourceId};
   let q=await quotes.read(f.root,resource);
-  q=await quotes.save(f.root,resource,{expectedVersion:q.version,document:q.document!,assignments:q.assignments.map(a=>q.rows.find(row=>row.rowId===a.rowId)?.name==='IE加工单价'?{...a,priceAssigneeId:f.people.ie!.actorId}:a)},randomUUID());
   const ieRow=q.rows.find(row=>row.section==='外发工序')!;
   const ieOnly=await quotes.fillRow(f.people.ie!,resource,ieRow.rowId,{expectedVersion:q.version,unitPrice:'10'},randomUUID());
   expect(ieOnly.rows.map(row=>row.rowId)).toEqual([ieRow.rowId]);
@@ -465,19 +465,13 @@ async function submitCraftFromOriginalQuote(page:Page,name:string,amount:string,
   const saved=await instructions.save(f.root,order.productionOrderId,{expectedVersion:0,orderVersion:seed.currentOrderVersion,sourceRound:1,document:{...seed.document,secondaryCraft:'特殊工艺',craftSteps:[{craftKind:'special',sequence:1,specialCraft:craft},{craftKind:'special',sequence:2,specialCraft:sibling}],styleName:'TEST bulk only UI',category:'上衣',preshrink:'不需预缩',date:'2026-11-13'}},randomUUID());
   const ready=await productionReadinessFixture(h.db,f.root,order.productionOrderId,worker.actorId,f.people.warehouse!);
   await instructions.publish(f.root,order.productionOrderId,{expectedVersion:saved.version,orderVersion:saved.currentOrderVersion,expectedReadinessRevision:ready.revision},randomUUID());
-  const bulk={kind:'order' as const,id:order.productionOrderId},path='/ui/digital-quotation?kind=order&id='+order.productionOrderId;
+  const bulk={kind:'order' as const,id:order.productionOrderId};
   const api=`/api/digital-production/orders/${order.productionOrderId}/quotation`;
-  const admin=await h.open(f.root.actorId,1165,{},path);
-  try{
-   await admin.page.getByLabel('TEST 仅大货压花价格负责人',{exact:true}).selectOption('pattern_room_worker:'+worker.actorId);
-   await admin.page.getByLabel('TEST 并列大货烫钻价格负责人',{exact:true}).selectOption('pattern_room_worker:'+worker.actorId);
-   const assigned=await quotationWriteReceipt(admin.page,api,'PUT',()=>admin.page.getByRole('button',{name:'保存报价',exact:true}).click());
-   expect(assigned.result.commandReceipt).toMatchObject({action:'save',appliedVersion:assigned.body.expectedVersion+1});
    const stored=await quotes.read(f.root,bulk),row=stored.rows.find(value=>value.name==='TEST 仅大货压花');
-   expect(row?.assignment.priceAssigneeId).toBe(worker.actorId);
+   expect(row?.assignment.priceAssigneeId).toBeNull();
    expect(row?.craftBasis).toMatchObject({stage:'bulk',libraryId:craft.id,libraryVersion:craft.version,stepId:null});
    const rowId=row!.rowId;
-   const own=await h.open(worker.actorId,1165,{},path);
+   const own=await h.open(worker.actorId,1165,{},'/ui/secondary-craft-quotation?kind=order&id='+bulk.id+'&craft='+rowId);
    try{
     expect(await own.page.getByLabel('IE加工单价负责单价',{exact:true}).count()).toBe(0);
     const other=stored.rows.find(value=>value.name===sibling.definition.name)!;
@@ -488,7 +482,7 @@ async function submitCraftFromOriginalQuote(page:Page,name:string,amount:string,
     expect((await task(rowId)).status).toBe(200);
     expect((await task(other.rowId)).status).toBe(200);
     const action=`${api}/secondary-craft/${rowId}`;
-    await own.page.getByRole('link',{name:'TEST 仅大货压花报价与选厂',exact:true}).click();
+    await own.page.getByRole('heading',{name:'TEST 仅大货压花报价',exact:true}).waitFor();
     const price=own.page.getByRole('textbox',{name:'工艺单价',exact:true});
     await price.fill('8');
     const draft=await quotationWriteReceipt(own.page,action+'/draft','PUT',()=>own.page.getByRole('button',{name:'保存工艺报价草稿',exact:true}).click());
@@ -513,7 +507,7 @@ async function submitCraftFromOriginalQuote(page:Page,name:string,amount:string,
      await approvalPage.page.getByRole('textbox',{name:'退回原因',exact:true}).fill('TEST 请复核部分工艺成本');
      const returned=await quotationWriteReceipt(approvalPage.page,action+'/decision','POST',()=>approvalPage.page.getByRole('button',{name:'退回本版工艺报价',exact:true}).click());
      expect(returned.body).toMatchObject({expectedVersion:2,decision:'returned'});
-     expect((await task(rowId)).body?.orderContext?.status).toBe('工艺报价已退回，待原报价人修改');
+     expect((await task(rowId)).body?.orderContext?.status).toBe('工艺报价已退回，待本岗修改');
      expect((await task(other.rowId)).status).toBe(200);
      await own.page.reload();
      await price.fill('9');
@@ -542,7 +536,6 @@ async function submitCraftFromOriginalQuote(page:Page,name:string,amount:string,
 
    }finally{await own.context.close();}
    expect(h.errors).toEqual([]);
-  }finally{await admin.context.close();}
   }finally{configureTimelineAdoption(h.db,'legacy');await h.writeEvidence();await h.dispose();}
  });
 
@@ -671,7 +664,7 @@ async function submitCraftFromOriginalQuote(page:Page,name:string,amount:string,
      const whole=await quotes.read(designer,resource);
      const row=whole.rows.find(value=>value.name===label);
      expect(whole.rows.map(value=>value.name)).toContain(label);
-     expect(whole.assignments.find(value=>value.rowId===row?.rowId)?.priceAssigneeId).toBe(worker.actorId);
+     expect(whole.assignments.find(value=>value.rowId===row?.rowId)?.priceAssigneeId).toBeNull();
      await approveFixtureCraftPrice(quotes,worker,approvedBy,resource,row!.rowId,'3');
     },
    });

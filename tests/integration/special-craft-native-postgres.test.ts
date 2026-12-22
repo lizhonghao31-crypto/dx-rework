@@ -345,7 +345,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const approver=await bindFixtureCraftApprover(f);
   let quote=await quotes.read(worker,resource);
   const own=quote.rows.filter(row=>row.name==='TEST 激光'||row.name==='TEST 烫钻');
-  expect(own).toHaveLength(2);expect(own.map(row=>row.craftBasis)).toEqual(steps.map(step=>({stage:'development',libraryId:step.specialCraft!.id,libraryVersion:1,stepId:expect.any(String)})));expect(own.every(row=>!row.canEditPrice&&row.secondaryCraftEntry&&row.assignment.priceAssigneeId===worker.actorId)).toBe(true);
+  expect(own).toHaveLength(2);expect(own.map(row=>row.craftBasis)).toEqual(steps.map(step=>({stage:'development',libraryId:step.specialCraft!.id,libraryVersion:1,stepId:expect.any(String)})));expect(own.every(row=>!row.canEditPrice&&row.secondaryCraftEntry&&row.assignment.priceAssigneeId===null)).toBe(true);
   for(const [index,row]of own.entries()){
    if(index===0)await approveFixtureCraftPrice(quotes,worker,approver,resource,row.rowId,'3');
    else{
@@ -364,7 +364,6 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   // Confirmed quote provenance follows the original conversion, without folding
   // special-craft fees into the separate garment-factory contract price.
   let full=await quotes.read(f.root,resource);
-  full=await quotes.save(f.root,resource,{expectedVersion:full.version,document:full.document!,assignments:full.assignments.map(a=>a.rowId===ie.rowId?{...a,priceAssigneeId:f.people.ie!.actorId}:a)},randomUUID());
   const ieOnly=await quotes.fillRow(f.people.ie!,resource,ie.rowId,{expectedVersion:full.version,unitPrice:'10'},randomUUID());
   expect(ieOnly.rows.map(row=>row.rowId)).toEqual([ie.rowId]);
   full=await quotes.read(f.root,resource);
@@ -411,7 +410,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   // The two exact adopted craft steps keep the development decisions. A
   // genuinely new step is still separately assigned and quoted on bulk.
   const bulkResource={kind:'order' as const,id:order.productionOrderId};
-  let bulkQuote=await quotes.read(f.root,bulkResource);
+  const bulkQuote=await quotes.read(f.root,bulkResource);
   const bulkRows=bulkQuote.rows.filter(row=>row.craftBasis?.stage==='bulk');
   expect(bulkRows).toHaveLength(3);
   expect(bulkRows.map(row=>[row.name,row.unitPrice,row.assignment.priceAssigneeId])).toEqual([['TEST 激光','3',null],['TEST 烫钻','4',null],['TEST 仅大货压花','',null]]);
@@ -437,7 +436,6 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
 
   expect(bulkQuote.priorCraftRows?.map(value=>[value.row.name,value.row.unitPrice])).toEqual(expect.arrayContaining([['TEST 激光','3'],['TEST 烫钻','4']]));
   await expect(quotes.save(f.root,bulkResource,{expectedVersion:bulkQuote.version,document:bulkQuote.document!,assignments:bulkQuote.assignments.map(a=>bulkRows.some(row=>row.rowId===a.rowId)?{...a,priceAssigneeId:f.people.ie!.actorId}:a)},randomUUID())).rejects.toMatchObject({statusCode:409});
-  bulkQuote=await quotes.save(f.root,bulkResource,{expectedVersion:bulkQuote.version,document:bulkQuote.document!,assignments:bulkQuote.assignments.map(a=>bulkRows.some(row=>row.rowId===a.rowId)?{...a,priceAssigneeId:worker.actorId}:a)},randomUUID());
   const appliedDetail=await quotes.readSecondaryCraft(worker,bulkResource,inherited.rowId);
   expect(appliedDetail).toMatchObject({state:'approved',version:0,canEdit:true,canDecide:false,draft:{unitPrice:'3'}});
   expect(appliedDetail.versions).toHaveLength(1);
@@ -635,9 +633,9 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     input.entries=input.entries.map(entry=>entry.expectedTask?.taskId===pending.task_id?{...entry,assigneeId:other.actorId,reason:'TEST separate special artisan'}:entry);
     await execution.arrange(f.root,sourceId,input,randomUUID());
     const own=await quotes.read(worker,resource),foreign=await quotes.read(other,resource);
-    expect(own.rows.find(row=>row.rowId===printingId)).toMatchObject({unitPrice:'5',canEditPrice:false,secondaryCraftEntry:true,assignment:{priceAssigneeId:worker.actorId}});
-    expect(foreign.rows.some(row=>row.rowId===printingId&&(row.canEditPrice||row.secondaryCraftEntry))).toBe(false);
-    await expect(quotes.fillRow(other,resource,printingId,{expectedVersion:foreign.version,unitPrice:'99'},randomUUID())).rejects.toMatchObject({statusCode:403});
+    expect(own.rows.find(row=>row.rowId===printingId)).toMatchObject({unitPrice:'5',canEditPrice:false,secondaryCraftEntry:true,assignment:{priceAssigneeId:null}});
+    expect(foreign.rows.some(row=>row.rowId===printingId&&!row.canEditPrice&&row.secondaryCraftEntry)).toBe(true);
+    await expect(quotes.fillRow(other,resource,printingId,{expectedVersion:foreign.version,unitPrice:'99'},randomUUID())).rejects.toMatchObject({statusCode:409});
     const special=foreign.rows.find(row=>row.name===steps[dispatches-1]!.specialCraft!.definition.name)!;
     expect(special).toMatchObject({canEditPrice:false,secondaryCraftEntry:true});
     await approveFixtureCraftPrice(quotes,other,approver,resource,special.rowId,String(dispatches));

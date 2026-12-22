@@ -42,7 +42,7 @@ const unifiedPaths={directory:urls.pageUrl(entryRoute),reworkProcess:urls.pageUr
  reworkReporting:urls.pageUrl('ui/work-reporting')};
 const processingQuoteLabel='外发加工报价';
 const entryIdentity=z.object({resource:QuotationResourceSchema,quoteId:z.string().uuid(),rowId:z.string().uuid()});
-const stateNames={all:'全部状态',needs_assignment:'待指派',waiting:'等待业务前置',awaiting_price:'待核价',priced:'已核价'};
+const stateNames={all:'全部状态',waiting:'等待业务前置',awaiting_price:'待核价',priced:'已核价'};
 const detailKeys=['kind','id','quoteId','rowId'] as const;
 const reworkQueueKeys=['pending_ie_review','pending_final_quantity_ie_review','pending_quantity_adjustment_ie_review'] as const;
 const reworkQueues={pending_ie_review:'工序核价',pending_final_quantity_ie_review:'最终数量复核',pending_quantity_adjustment_ie_review:'异常数量复核'};
@@ -187,7 +187,7 @@ function ProcessingPriceDetail({selection,back}:{selection:z.infer<typeof entryI
    <header className="ie-quotation-heading">
     <div><h2>{sheet.designStyleNo}<OrderRushBadge value={read.value?.orderRush}/>{read.value?.styleName&&<> · {read.value.styleName}</>}</h2>
      <p>{[sheet.customerCode??'未维护客户',`第 ${read.value!.round} 轮 · v${receipt??sheet.version}`,basis?`开发资料 v${basis.sourceVersion}`:'',
-      `报价负责人 ${read.value?.assigneeName??'—'}`].filter(Boolean).join('　')}</p>
+      `报价人 ${read.value?.assigneeName??'—'}`].filter(Boolean).join('　')}</p>
     </div><Badge label={review?(review.status==='resubmitted'||resent?'已重报，待复核':'退回重核'):stateNames[read.value!.state]}
      variant={review?'error':read.value!.state==='priced'?'success':'neutral'}/>
    </header>
@@ -250,7 +250,7 @@ function ProcessingDirectory({query,focus}:{query:IeProcessingQuery;focus?:strin
   {key:'style',header:'款号',renderCell:row=><><Link id={resultLinkId(row.quoteId)} href={centerHref(query,row)}>{row.styleNo}</Link><OrderRushBadge value={row.orderRush}/></>},
   {key:'customer',header:'客户',renderCell:row=>row.customerCode??'—'},
   {key:'version',header:'轮次／版本',renderCell:row=>`第 ${row.round} 轮 · v${row.version}`},
-  {key:'assignee',header:'负责人',renderCell:row=>row.assigneeName??'待指派'},
+  {key:'assignee',header:'报价人',renderCell:row=>row.assigneeName??'—'},
   {key:'state',header:'状态',renderCell:row=>stateNames[row.state]},
  ];
  return <section aria-label={`${processingQuoteLabel}列表`}>

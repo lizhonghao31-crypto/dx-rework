@@ -310,7 +310,7 @@ function CraftForm({original,path,readPending,onBlocked,onSaved}:{original:Secon
    {item.state==='approved'&&item.draft?.unit!==item.target.pricingUnit&&<p>本版已批准，缺少客户报价所用单位的换算依据。</p>}
    {makerForm&&(item.state==='approved'?<details><summary>当前工艺报价 · 开新版</summary>{makerForm}</details>:makerForm)}
   {item.canDecide&&!item.historical&&<div className="secondary-craft-fields">
-   {item.requiresCraftSupplier&&<p>原厂类型不符、已停用或资料已变，请退回报价，由原报价人重新选择印绣花 / 洗水厂。</p>}
+   {item.requiresCraftSupplier&&<p>原厂类型不符、已停用或资料已变，请退回报价，由本岗人员重新选择印绣花 / 洗水厂。</p>}
    <TextInput label="退回原因" value={reason} onChange={setReason} isDisabled={disabled}/>
    <div className="secondary-craft-actions">
    <Button label="退回本版工艺报价" variant="secondary" isDisabled={disabled} onClick={()=>submit('decision','returned')}/>

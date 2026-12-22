@@ -43,16 +43,16 @@ const enabledRoles=['sample_designer','order_merchandiser','pattern_room_worker'
 const readRoles=[...enabledRoles,'pmc'];
 type QuoteDirectoryRow={source_id:string|null;production_order_id:string|null;rush_source_id:string|null;style_no:string;customer_code:string|null;
  source_designer:string|null;primary_merchandiser_id:string|null;version:number|null;confirmed_version:number|null;confirmed_snapshot_version:number|null;assignments:QuotationAssignment[]|null};
-function ownsAssignedPrice(quote:QuoteRow|null|undefined,assignment:QuotationAssignment|undefined,actorId:string,roles:ReadonlySet<string>){
+function ownsPriceRole(quote:QuoteRow|null|undefined,assignment:QuotationAssignment|undefined,roles:ReadonlySet<string>){
  // A price return is actionable only while the same row is still owned
  // by the pricing role. A legacy material assignment cannot reopen it.
- return !!quote&&assignment?.priceAssigneeId===actorId&&roles.has(assignment.priceRole)
+ return !!quote&&!!assignment&&assignment.priceRole!=='sample_designer'&&roles.has(assignment.priceRole)
   &&!isDevelopmentMaterialPrice(quote,assignment.rowId,'unitPrice');
 }
 function quotationAuthority(actor:TrustedActorContext,roles:ReadonlySet<string>,designerId:string|null,primaryId:string|null,assignments:readonly QuotationAssignment[]){
  const root=isRootActor(actor),designer=roles.has('sample_designer')&&designerId===actor.actorId,merch=roles.has('order_merchandiser')&&primaryId===actor.actorId;
  const full=root||designer||merch||roles.has('owner_group')||roles.has('production_management')||roles.has('pmc');
- const ownRow=assignments.some(assignment=>assignment.technicalAssigneeId===actor.actorId&&roles.has('pattern_room_worker')||assignment.priceAssigneeId===actor.actorId&&roles.has(assignment.priceRole));
+ const ownRow=assignments.some(assignment=>assignment.technicalAssigneeId===actor.actorId&&roles.has('pattern_room_worker')||assignment.priceRole!=='sample_designer'&&roles.has(assignment.priceRole));
  return {full,allowed:full||ownRow,structure:root||designer,primaryMerchandiser:merch};
 }
 async function quotationRoles(db:Database,actor:TrustedActorContext,roleScope:readonly string[]){
@@ -87,13 +87,13 @@ export class DigitalQuotationService{
   // A trial can be priced before it appears in the production quotation.
   // This author can see just the exact sample, never the cost sheet or a sibling row.
   if(!allowed&&!(trialId&&sourceId&&quote?.assembly&&roles.has('pattern_room_worker')&&
-    (await productionTrials(db,sourceId)).some(t=>t.taskId===trialId&&t.workerId===actor.actorId&&!t.stopped)))digitalNotFound();
+    (await productionTrials(db,sourceId)).some(t=>t.taskId===trialId&&!t.stopped)))digitalNotFound();
   if(!readOnly&&resource.kind==='source'&&row.workbench_generated_number&&(await developmentSourceLifecycle(db,resource.id))?.is_draft)
    conflict('本单仍是草稿，发布后才能办理报价');
   const policy=orderId?await workbenchCommercialOrderPolicy(db,orderId):row.workbench_commercial_policy;
   const workbenchPolicy=policy===designerQuotationPolicy;
   const confirm=structure||(!workbenchPolicy&&primaryMerchandiser);
-  const sourceDocument=quote?.assembly&&sourceId&&structure?await developmentDocumentRow(db,sourceId):undefined;
+  const sourceDocument=quote?.assembly&&sourceId&&(structure||roles.has('pattern_room_worker'))?await developmentDocumentRow(db,sourceId):undefined;
   return {row,sourceDocument,designerId:sourceDesigner,orderId,sourceId,quote,roles,full,customerCode:order?.customer_code??row.customer_code??null,structure,confirm,workbenchPolicy};
  }
  async workbenchPreview(actor:TrustedActorContext,resource:QuotationResource){
@@ -275,7 +275,7 @@ export class DigitalQuotationService{
    // A historical assignment never grants current access after reassignment.
    const current=q?.assignments.find(x=>x.rowId===row.rowId);
    const technical=current?.technicalAssigneeId===actor.actorId&&c.roles.has('pattern_room_worker');
-   const price=ownsAssignedPrice(q,current,actor.actorId,c.roles);
+   const price=ownsPriceRole(q,current,c.roles);
    const secondaryCraft=released.some(craft=>craft.rowId===row.rowId);
    const secondaryHistory=c.designerId===actor.actorId&&c.roles.has('sample_designer')&&Boolean(q?.price_sources[row.rowId]?.secondaryCraftDecisionId);
    if(!c.full&&!technical&&!price)return [];
@@ -348,7 +348,7 @@ export class DigitalQuotationService{
    // Keep the original native candidate order and cap before resolving the exact scope.
    const rows=(await db.query<QuoteDirectoryRow>(`WITH candidates AS (SELECT q.quote_id,q.source_id,q.production_order_id,q.updated_at FROM digital_quotation_documents q
    WHERE (q.source_id IS NULL OR ${await wholeOrderActiveSql(db,'source','q.source_id')})
-   AND ($1::boolean OR EXISTS(SELECT 1 FROM jsonb_array_elements(q.assignments) a WHERE ($5::boolean AND a->>'technicalAssigneeId'=$2::text) OR (a->>'priceAssigneeId'=$2::text AND a->>'priceRole'=ANY($6::text[])))
+   AND ($1::boolean OR EXISTS(SELECT 1 FROM jsonb_array_elements(q.assignments) a WHERE ($5::boolean AND a->>'technicalAssigneeId'=$2::text) OR (a->>'priceRole'<>'sample_designer' AND a->>'priceRole'=ANY($6::text[])))
    OR EXISTS(SELECT 1 FROM digital_production_orders o WHERE o.production_order_id=q.production_order_id AND (($3::boolean AND o.created_by=$2::uuid) OR ($4::boolean AND o.primary_merchandiser_id=$2::uuid)))
    OR ($3::boolean AND EXISTS(SELECT 1 FROM digital_production_sources s WHERE s.source_id=q.source_id AND s.created_by=$2::uuid)))
    ORDER BY q.updated_at DESC LIMIT 100)
@@ -471,14 +471,13 @@ export class DigitalQuotationService{
     if(!isDeepStrictEqual(input.document,current.document))conflict('自动报价明细来自本单资料；材料单价取自开发资料，IE 与工艺由对应岗位报价');
     for(const a of input.assignments){
      const old=current.assignments.find(value=>value.rowId===a.rowId)!,ref=current.assembly.rows[a.rowId]!;
+     if(!old||!ref||a.priceAssigneeId!==old.priceAssigneeId)conflict('按当前报价岗位办理，不可指定报价人');
      if(ref.kind==='ie'&&(a.priceRole!=='ie_reviewer'||a.technicalAssigneeId!==null)||ref.kind==='material'&&(a.priceRole!=='sample_designer'||a.priceAssigneeId!==old.priceAssigneeId)||ref.kind==='craft'&&!(ref.stage==='bulk'&&ref.craftRef)&&!(ref.sourceRef.includes('内洗')||ref.sourceRef.includes('外洗'))&&!isDeepStrictEqual(a,old))conflict('工艺沿原实际派工；材料单价取自开发资料，IE加工价由IE填写');
      if(ref.kind==='craft'&&(a.priceRole!==old.priceRole||a.technicalAssigneeId!==null))conflict('请保留原工艺报价岗位');
      if(a.technicalAssigneeId&&!(isRootActor(actor)&&a.technicalAssigneeId===actor.actorId)&&!await new DigitalProductionAccessPolicy(db).lockActiveRole(a.technicalAssigneeId,'pattern_room_worker'))conflict('用量负责人岗位已失效');
-     if(ref.kind!=='material'&&a.priceAssigneeId&&!(isRootActor(actor)&&a.priceAssigneeId===actor.actorId)&&!await new DigitalProductionAccessPolicy(db).lockActiveRole(a.priceAssigneeId,a.priceRole))conflict('报价负责人岗位已失效');
     }
     const document=structuredClone(current.document),prices={...current.price_sources},sources={...current.consumption_sources};
     for(const a of input.assignments){const old=current.assignments.find(value=>value.rowId===a.rowId)!,row=document.rows.find(value=>value.rowId===a.rowId)!;
-     if(a.priceAssigneeId!==old.priceAssigneeId){row.unitPrice='';delete row.poPrices;delete prices[row.rowId];}
      if(a.technicalAssigneeId!==old.technicalAssigneeId){row.consumption='';delete sources[row.rowId];}
     }
     await db.query('UPDATE digital_quotation_documents SET version=version+1,document=$2,assignments=$3,price_sources=$4,consumption_sources=$5 WHERE quote_id=$1',[current.quote_id,JSON.stringify(document),JSON.stringify(input.assignments),JSON.stringify(prices),JSON.stringify(sources)]);
@@ -520,7 +519,7 @@ export class DigitalQuotationService{
   input=QuotationRowInputSchema.parse(input);
   return this.command(actor,resource,`row:${rowId}`,key,input,async(db,c)=>{
    const stored=c.quote??digitalNotFound(),a=stored.assignments.find(a=>a.rowId===rowId)??digitalNotFound();
-   const tech=a.technicalAssigneeId===actor.actorId&&c.roles.has('pattern_room_worker'),price=ownsAssignedPrice(stored,a,actor.actorId,c.roles);
+   const tech=a.technicalAssigneeId===actor.actorId&&c.roles.has('pattern_room_worker'),price=ownsPriceRole(stored,a,c.roles);
    if((input.consumption!==undefined||input.artifactConsumption)&&!isRootActor(actor)&&!tech||input.unitPrice!==undefined&&!isRootActor(actor)&&!price)digitalForbidden();
    if(c.sourceDocument?.document?.materialUsageSource==='published_pattern'&&(input.consumption!==undefined||input.artifactConsumption))conflict('单件用量请在本轮纸样任务保存');
    if(input.pricingUnit!==undefined&&!c.structure)digitalForbidden();

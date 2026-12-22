@@ -42,7 +42,7 @@ export async function developmentCraftPricingTarget(db:DB,quote:AssembledQuotati
  const basis=secondaryCraftDevelopmentBasis({sourceId,document,round,version},ref);
  const effective=secondaryCraftDevelopmentBasis({sourceId,document:after.document,round:currentRound,version:after.version},ref);
  if(!basis||!sameDevelopmentCraftRequirements(basis,effective))return null;
- return {rowId,ref,basis,stepId:step.step_id,sourceId,authorId:assignment.priceAssigneeId,role:assignment.priceRole};
+ return {rowId,ref,basis,stepId:step.step_id,sourceId,role:assignment.priceRole};
 }
 export type DevelopmentCraftPricingTarget=NonNullable<Awaited<ReturnType<typeof developmentCraftPricingTarget>>>;
 

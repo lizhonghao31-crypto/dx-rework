@@ -15,10 +15,10 @@ export function confirmedIeBudgetBasis(quote:ConfirmedIeQuote) {
  const assignments=quote.assignments.filter(assignment=>assignment.rowId===rowId);
  const assignment=assignments[0];
  if(rows.length!==1||row?.section!=='外发工序'||row.unit!=='件'||row.consumption!=='1'||assignments.length!==1||
-  assignment?.priceRole!=='ie_reviewer'||!assignment.priceAssigneeId||assignment.technicalAssigneeId!==null||
+  assignment?.priceRole!=='ie_reviewer'||assignment.technicalAssigneeId!==null||
   !source||!Number.isSafeInteger(source.version)||source.version<1||source.version>quote.version||
   !source.actorId||!Number.isFinite(Date.parse(source.recordedAt))||
-  source.role!=='root_superuser'&&(source.role!=='ie_reviewer'||source.actorId!==assignment.priceAssigneeId)||
+  source.role!=='root_superuser'&&source.role!=='ie_reviewer'||
   quote.document.currency!=='人民币')return null;
  // Budget and sourcing publish with two exact decimal places. Strip only
  // insignificant zeros so an unsupported sub-cent quote cannot be rounded.
