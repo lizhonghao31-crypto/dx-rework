@@ -39,6 +39,8 @@ export type ContractPdfSnapshot = Readonly<{
   partyBSigningDate?: string | undefined;
   contractNumber: string;
   contractDate: string;
+  /** A rescheduled PDF is newly generated even if the contractual date is retained. */
+  generatedOn?: string;
   partyAName: string;
   partyBName: string;
   partyBAddress: string;
@@ -273,7 +275,7 @@ const renderStructuredContractPdf = async (
   if (polished) {
     text(snapshot.contractTitle ?? "服装加工合同", 18, "#111111", { align: "center", characterSpacing: 5, after: 9 });
     text(
-      `合同编号：${snapshot.contractNumber}    生成日期：${snapshot.contractDate}    签订地点：${snapshot.signingPlace}`,
+      `合同编号：${snapshot.contractNumber}    生成日期：${snapshot.generatedOn ?? snapshot.contractDate}    签订地点：${snapshot.signingPlace}`,
       9,
       "#111111",
       { align: "center", after: 13 },
@@ -283,7 +285,7 @@ const renderStructuredContractPdf = async (
     text("一、加工明细", 10, "#111111", { after: 7 });
   } else {
     text(snapshot.contractTitle ?? "服装加工合同", 17);
-    text(`合同编号：${snapshot.contractNumber}    生成日期：${snapshot.contractDate}    签订地点：${snapshot.signingPlace}`);
+    text(`合同编号：${snapshot.contractNumber}    生成日期：${snapshot.generatedOn ?? snapshot.contractDate}    签订地点：${snapshot.signingPlace}`);
     text(`甲方：${snapshot.partyAName}`);
     text(`乙方：${snapshot.partyBName}`);
     text("一、加工明细", 10);

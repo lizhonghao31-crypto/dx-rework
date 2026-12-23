@@ -11,7 +11,7 @@ import { DecisionSummary, KeyFacts, ResponsiveFactsTable, Surface, WorkflowRail 
 import { Header } from "./components.js";
 import { ImageViewer } from "./image-viewer.js";
 import { createWebUrls } from "../url-contract.js";
-import { historicalSourcingPrice, sourcingLinePricing } from "./sourcing-price-presentation.js";
+import { sourcingFactoryBasis, historicalSourcingPrice, sourcingLinePricing } from "./sourcing-price-presentation.js";
 import { developmentWorkspaceReturnUrl } from "./development-workspace-return.js";
 
 const { apiUrl, pageUrl } = createWebUrls(import.meta.env.BASE_URL);
@@ -115,6 +115,9 @@ export function SourcingNodeHistoryView({ history, currentHref, nodeHref, source
   const shownQuantity=quantity===null?"历史未记录":formatBusinessDecimal(quantity)+" 件";
   const amount=finance?entry.totalAmount:item.decision?.totalAmount;
   const prices = node === "ie_quote" ? item.ieQuote : item.decision;
+  const basis = sourcingFactoryBasis(item);
+  const rowPrice = (position:number) => node === "ie_quote"
+    ? sourcingLinePricing(item.ieQuote,position,item.lineItems.length) : basis.price(position);
   const cutting = item.decision?.cuttingProcess === "in_house" ? "本厂裁" : item.decision?.cuttingProcess === "outsourced" ? "外厂裁" : item.decision?.cuttingProcessOther;
   return <div className="sourcing-workspace sourcing-order-detail sourcing-node-history sourcing-module-layout" data-legacy-ui="sourcing">
     <Header iconRoute="/ui/sourcing/pending" title={item.styleNo} subtitle={`${item.gender ?? "历史未维护"} · ${item.styleName ?? "历史未维护"}`} badge="历史节点 · 只读" badgePlacement="subtitle" />
@@ -133,8 +136,8 @@ export function SourcingNodeHistoryView({ history, currentHref, nodeHref, source
         <div className="sourcing-key-facts__factory"><dt>{finance?"本次核对工厂":"当时方案工厂"}</dt><dd>{factory ?? "当时未选厂"}</dd></div>
         <div><dt>{finance?"本次核对数量":"订单总数量"}</dt><dd>{shownQuantity}</dd></div>
         <div><dt>{finance?"本次核对金额":"当时方案生产总额"}</dt><dd>{amount ? formatBusinessCurrency(amount) : "—"}</dd></div>
-        {!finance&&<><div><dt>IE 总额</dt><dd>{item.ieQuote ? formatBusinessCurrency(item.ieQuote.totalAmount) : "—"}</dd></div>
-        <div><dt>较 IE 总额变化</dt><dd>{amountDifference(item.decision?.totalAmount, item.ieQuote?.totalAmount)}</dd></div></>}
+        {!finance&&<><div><dt>{basis.split ? "本厂份额 IE 金额" : "IE 总额"}</dt><dd>{basis.ieTotal ? formatBusinessCurrency(basis.ieTotal) : "—"}</dd></div>
+        <div><dt>较 IE 总额变化</dt><dd>{amountDifference(item.decision?.totalAmount, basis.ieTotal)}</dd></div></>}
         <div className="sourcing-key-facts__date"><dt>预计裁片发出</dt><dd>{item.estimatedCutPieceSendDate ?? "历史未维护"}</dd></div>
         <SourcingOrderDateFacts item={item} historical />
       </KeyFacts>
@@ -158,15 +161,16 @@ export function SourcingNodeHistoryView({ history, currentHref, nodeHref, source
           {item.decision ? <DecisionSummary title={node === "owner" ? "审批摘要" : "选厂摘要"}><p>当时方案加工厂：<strong>{item.decision.supplierName}</strong>；本次方案数量：{formatBusinessDecimal(item.decision.quantity)} 件；生产总额：<strong>{formatBusinessCurrency(item.decision.totalAmount)}</strong>。</p><p>工艺及承包范围：{item.processes.join("、") || "历史未填写"}；裁床工序：{cutting || "历史未填写"}。</p>{item.decision.decisionReason ? <p>生产管理说明：{item.decision.decisionReason}</p> : null}</DecisionSummary> : null}
           <div className="order-layout-line-items" tabIndex={0} role="group" aria-label="款式明细横向滚动">
             <ResponsiveFactsTable caption="款式明细" mobileLayout="compact" rows={item.lineItems} rowKey={line => line.position}
-            totals={{ style: "合计", quantity: `${formatBusinessDecimal(item.orderQuantity)} 件`, amount: prices ? formatBusinessCurrency(prices.totalAmount) : "—" }}
+            totals={{ style: "合计", quantity: `${formatBusinessDecimal(item.orderQuantity)} 件`, ...basis.totals, amount: prices ? formatBusinessCurrency(prices.totalAmount) : "—" }}
             columns={[
               { key: "style", label: "款号", mobileHeading: true, render: line => <>{line.styleNo}{line.alternateStyleNo && line.alternateStyleNo !== line.styleNo ? <small>代用：{line.alternateStyleNo}</small> : null}</> },
               { key: "color", label: "颜色", mobileHeading: true, render: line => line.color ?? "历史未维护" },
-              { key: "quantity", label: "数量", render: line => `${formatBusinessDecimal(line.quantity)} 件` },
+              { key: "quantity", label: basis.split ? "原订单数量" : "数量", render: line => `${formatBusinessDecimal(line.quantity)} 件` },
               ...("daxingUnitPrice" in item ? [{ key: "budget", label: "预算价", render: () => formatBusinessCurrency(item.daxingUnitPrice!) }] : []),
               ...(node !== "created" ? [{ key: "ie", label: "IE 单价", render: (line: SourcingNodeHistory["item"]["lineItems"][number]) => { const price = sourcingLinePricing(item.ieQuote, line.position, item.lineItems.length); return price ? historicalSourcingPrice(price.unitPrice) : "—"; } }] : []),
-              ...(index >= 2 ? [{ key: "production", label: "生产单价", render: (line: SourcingNodeHistory["item"]["lineItems"][number]) => { const price = sourcingLinePricing(item.decision, line.position, item.lineItems.length); return price ? historicalSourcingPrice(price.unitPrice) : "—"; } }] : []),
-              { key: "amount", label: "本款金额", render: line => { const price = sourcingLinePricing(prices, line.position, item.lineItems.length); return price?.totalAmount ? formatBusinessCurrency(price.totalAmount) : "—"; } },
+              ...basis.columns,
+              ...(index >= 2 ? [{ key: "production", label: "生产单价", render: (line: SourcingNodeHistory["item"]["lineItems"][number]) => { const price = basis.price(line.position); return price ? historicalSourcingPrice(price.unitPrice) : "—"; } }] : []),
+              { key: "amount", label: "本款金额", render: line => { const price = rowPrice(line.position); return price?.totalAmount ? formatBusinessCurrency(price.totalAmount) : "—"; } },
             ]} />
           </div></>}
           <Surface className="rework-detail-node-preview">
@@ -175,8 +179,8 @@ export function SourcingNodeHistoryView({ history, currentHref, nodeHref, source
               {node === "created" ? <>{field("性别", item.gender)}{field("款式类别", item.styleName)}{field("预计裁片发出", item.estimatedCutPieceSendDate)}{field("要求交货日期", item.deliveryDate)}{field("创建说明", entry.reason)}</> : null}
               {node === "ie_quote" || node === "management" ? <>
                 <div className="sourcing-line-price-table sourcing-form-wide" role="table" aria-label={`${labels[node]}逐款价格（只读）`}>{item.lineItems.map(line => {
-                  const price = sourcingLinePricing(prices, line.position, item.lineItems.length);
-                  return <label className="sourcing-line-price-row" key={line.position}><span>{line.styleNo} · {line.color}<small>{formatBusinessDecimal(line.quantity)} 件</small></span><input aria-label={`${line.styleNo} ${node === "ie_quote" ? "IE" : "生产"}单价（只读）`} readOnly value={price ? historicalSourcingPrice(price.unitPrice) : "历史未记录"} /><strong>{price?.totalAmount ? formatBusinessCurrency(price.totalAmount) : "—"}</strong></label>;
+                  const price = rowPrice(line.position);
+                  return <label className="sourcing-line-price-row" key={line.position}><span>{line.styleNo} · {line.color}<small>{basis.quantityText(line)}</small></span><input aria-label={`${line.styleNo} ${node === "ie_quote" ? "IE" : "生产"}单价（只读）`} readOnly value={price ? historicalSourcingPrice(price.unitPrice) : "历史未记录"} /><strong>{price?.totalAmount ? formatBusinessCurrency(price.totalAmount) : "—"}</strong></label>;
                 })}</div>
                 {field("逐款汇总", prices ? formatBusinessCurrency(prices.totalAmount) : null)}
                 <label className="sourcing-form-wide"><span>{node === "ie_quote" ? item.ieQuote?.adoptedFromBudget?"采用前置 IE 报价":"价格说明" : "选厂／调价说明"}</span><textarea readOnly value={entry.reason} /></label>

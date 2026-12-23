@@ -2,6 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { SourcingCaseSummarySchema, type SourcingNodeHistory, type SourcingHistoryNode } from "@dx-rework/contracts";
+import { sourcingFactoryBasis } from "../../apps/web/src/sourcing-price-presentation.js";
 import { SourcingNodeHistoryView } from "../../apps/web/src/sourcing-node-history-page.js";
 vi.mock("../../apps/web/src/components.js", () => ({ Header: ({ title }: { title: string }) => createElement("h1", null, title) }));
 const id = "00000000-0000-4000-8000-000000000001";
@@ -19,6 +20,39 @@ const render = (node: SourcingHistoryNode = "ie_quote") => renderToStaticMarkup(
   history: { ...history, node }, currentHref: "/current", nodeHref: key => `/history/${key}`, onImage: () => {},
 }));
 describe("historical sourcing node pages", () => {
+  const split = SourcingCaseSummarySchema.parse({...item,orderQuantity:110,
+    lineItems:[40,60,10].map((quantity,i)=>({...item.lineItems[0],position:i+1,quantity,color:["黑","白","灰"][i]})),
+    ieQuote:{...item.ieQuote,quantity:110,totalAmount:"1100.00",unitPrice:"10",
+      linePrices:[40,60,10].map((quantity,i)=>({position:i+1,quantity,unitPrice:"10",totalAmount:String(10*quantity)}))},
+    decision:{sourcingDecisionId:id,decisionVersion:2,sourceType:"factory_change",sourceIeQuoteId:id,supersedesDecisionId:id,
+      supplierId:id,supplierCode:"TEST",supplierName:"TEST转入厂",unitPrice:"9",quantity:80,totalAmount:"720.00",
+      linePrices:[30,40,10].map((quantity,i)=>({position:i+1,quantity,unitPrice:"9",totalAmount:String(9*quantity)})),
+      decisionReason:"TEST余量转厂",decidedBy:id,decidedAt:at}
+  });
+  it.each(["management","owner"] as const)("uses the ordered and assigned quantities separately on %s history",node=>{
+    const html=renderToStaticMarkup(createElement(SourcingNodeHistoryView,{
+      history:{...history,node,item:split},currentHref:"/current",nodeHref:key=>"/history/"+key,onImage:()=>{},
+    }));
+    const rows=html.match(/<tr>.*?<\/tr>/g)?.map(row=>row.replace(/<[^>]+>/g," ").replace(/\s+/g," ").trim());
+    expect(rows).toEqual(expect.arrayContaining([
+      expect.stringMatching(/原订单数量.*本厂承接数量/),
+      expect.stringMatching(/黑 40 件.*30 件 ¥9 ¥270/),expect.stringMatching(/白 60 件.*40 件 ¥9 ¥360/),
+      expect.stringMatching(/灰 10 件.*10 件 ¥9 ¥90/),expect.stringMatching(/合计.*110 件.*80 件.*¥720/),
+    ]));
+    expect(html).toContain("¥800");
+    expect(html).toContain("−¥80");
+    expect(html).not.toContain("−¥380");
+  });
+  it("keeps missing styles out of a repriced partial transfer and never estimates a missing IE line",()=>{
+    const decision={...split.decision!,sourceType:"price_reapplication" as const,quantity:70,totalAmount:"630.00",
+      linePrices:split.decision!.linePrices.slice(0,2)};
+    const basis=sourcingFactoryBasis({...split,decision});
+    expect(basis.price(3)).toBeNull();
+    expect(basis.quantityText(split.lineItems[2]!)).toBe("—");
+    expect(basis.ieTotal).toBe("700.00");
+    expect(sourcingFactoryBasis({...split,decision,ieQuote:{...split.ieQuote!,linePrices:split.ieQuote!.linePrices.slice(0,1)}}).ieTotal).toBeUndefined();
+    expect(sourcingFactoryBasis(item).columns).toEqual([]);
+  });
   it("renders the full quote page with original line inputs, pictures, workflow and readonly reason", () => {
     const html = render();
     for (const text of ["订单图片", "订单流程", "款式明细", "OLD-STYLE", "当时报价说明", "逐款汇总", "返回当前节点", "1,480.8"]) expect(html).toContain(text);

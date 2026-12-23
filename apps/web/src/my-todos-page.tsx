@@ -345,7 +345,7 @@ export function MyTodosPage() {
             const blocked = todo.status === "blocked_recipient";
             const order = todo.orderContext;
             const orderSummary = todo.route.contractReturn
-              ? `款号：${order?.styleNo ?? "未填写"} · 加工厂：${todo.route.contractReturn.supplierName} · 调价合同 V${todo.route.contractReturn.version}`
+              ? `款号：${order?.styleNo ?? "未填写"} · 加工厂：${todo.route.contractReturn.supplierName} · ${todo.route.contractReturn.source === "schedule_change" ? "改期" : "调价"}合同 V${todo.route.contractReturn.version}`
               : todo.route.transferContract
               ? `款号：${order?.styleNo ?? "未填写"} · 新加工厂：${todo.route.transferContract.supplierName} · 合同 V${todo.route.transferContract.version}`
               : todo.entityType === "digital_task" ? `款号：${order?.styleNo ?? "未记录"}${todo.route.developmentRound?` · 第${todo.route.developmentRound}轮`:""}${order?.poNumbers?.length?` · PO：${order.poNumbers.join("、")}`:""}` : todo.entityType === "supplier_onboarding" ? `供应商：${order?.supplierName ?? ""}` : todo.entityType === "pattern_room_order" ? `板房订单：${order?.orderNo ?? ""} · ${order?.styleNo ?? ""}` : todo.entityType === "sample" ? `样衣：${order?.orderNo ?? ""} · ${order?.styleNo ?? ""}` : (todo.entityType === "sourcing_case" || todo.entityType === "production_order")

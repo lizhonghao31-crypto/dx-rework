@@ -114,6 +114,31 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const {chromium}:{chromium:typeof Chromium}=await import(process.env.PLAYWRIGHT_IMPORT??"playwright-core");browser=await chromium.launch({headless:true,...(process.env.M01_SETTINGS_BROWSER_EXECUTABLE?{executablePath:process.env.M01_SETTINGS_BROWSER_EXECUTABLE}:{}),args:["--no-sandbox"]});await mkdir(evidence,{recursive:true});
  });
  afterAll(async()=>{await browser?.close();if(server){server.closeAllConnections();await new Promise<void>(done=>server.close(()=>done()));}await app?.close();await f?.dispose();if(output)await rm(output,{recursive:true,force:true});});
+ it("10-A retains the price-change return label in the original merchandiser queue",async()=>{
+   const manager=f.people["production-management"]!,stamp=randomUUID().slice(0,8);
+   const craft=(await f.access.ensureCrafts(manager,{craftNames:["TEST车缝"]}))[0]!;
+   const prices=[{position:1,unitPrice:"12"}];
+   const id=(await approvalService.createCase(f.people.merchandiser!,{gender:"男装",styleName:"TEST调价对照",
+     deliveryDate:"2026-12-20",estimatedCutPieceSendDate:"2026-11-10",daxingUnitPrice:"12",
+     lineItems:[{styleNo:"TEST-PR-"+stamp,color:"黑",quantity:10}]},randomUUID())).value.sourcingCaseId;
+   await approvalService.quoteIePrice(f.people.ie!,id,{linePrices:prices},randomUUID());
+   await approvalService.recordManagementDecision(manager,id,{linePrices:prices,craftIds:[craft.craftId],supplierId:f.supplierId,cuttingProcess:"in_house"},randomUUID());
+   await decideSeenSourcingOwner(approvalService,f.people.owner!,id,{decision:"approved"},randomUUID());
+   const old=(await f.contracts.getCurrent(f.root,id)).item!;
+   await approvalService.requestPriceReapplication(manager,id,{unitPrice:"11",changeReason:"TEST只改单价",
+     expectedDecisionId:(await f.sourcing.getCase({...manager,authorizationCapability:"sourcing:view"},id)).decision!.sourcingDecisionId,
+     expectedContractDocumentId:old.sourcingContractDocumentId},randomUUID());
+   const current=(await f.contracts.getCurrent(f.root,id)).item!;
+   const queue=await browser.newPage();
+   try{
+     await queue.context().addCookies([{name:"dx_rework_session",value:merchToken,url:base}]);
+     await queue.goto(base+"/ui/my-tasks?module=sourcing");
+     const task=queue.locator(`a.my-todo-row[href*="/sourcing/orders/${id}"]`).filter({hasText:"调价合同待签回"});
+     expect(await task.locator("p").first().innerText()).toContain("调价合同 V"+current.contractVersion);
+     await queue.screenshot({path:join(evidence,"10-A-price-todo.png"),fullPage:true});
+   }finally{await queue.context().close();}
+ });
+
  it.each(["mixed","uniform"])("10-A %s reschedules from the manager detail and checks both shares from the finance detail",async(mode)=>{
    const manager=f.people["production-management"]!, merch=f.people.merchandiser!, owner=f.people.owner!;
    const stamp=randomUUID().slice(0,8);
@@ -175,6 +200,15 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
        const tasks=(await f.db.query("SELECT recipient_user_id FROM rework_todos WHERE entity_id=$1 AND category='sourcing_schedule_contract_return' AND status='pending'",[id])).rows;
        expect(tasks).toEqual([{recipient_user_id:merch.actorId}]);
        await checkLayout(handover,"handover");
+       if(mode==="uniform"){
+         await handover.goto(base+"/ui/my-tasks?module=sourcing");
+         const task=handover.locator(`a.my-todo-row[href*="/sourcing/orders/${id}"]`).filter({hasText:"改期合同待签回"});
+         await task.waitFor();
+         expect.soft(await task.locator("p").first().innerText()).toContain("改期合同 V"+next.contractVersion);
+         await checkLayout(handover,"schedule-todo");
+         await task.click();
+         await handover.getByText(next.contractNumber,{exact:true}).first().waitFor();
+       }
      }finally{await handover.context().close();}
      const incoming=await f.access.createSupplier(f.root,CreateSupplierSchema.parse({supplierCode:"TEST-N-"+stamp.toUpperCase(),supplierType:"factory",supplierName:"TEST incoming "+stamp,address:"TEST",contractEntityName:"TEST new",partyBRepresentative:"TEST",payeeName:"TEST",bankAccount:"TEST01",bankName:"TEST",changeReason:"TEST 本单分厂"}));
      const dispatched=await new SourcingProductionService(f.db).dispatch(f.root,id,{sourcingContractDocumentId:next.sourcingContractDocumentId,confirmed:true},randomUUID());
@@ -207,12 +241,36 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
      await checkLayout(stale,"split");
      await former.getByRole("button",{name:"确认本厂一致"}).click();
      await former.getByText("本厂核对已记录").waitFor();
+     const receipts=async()=> (await f.db.query("SELECT * FROM sourcing_finance_reconciliations WHERE sourcing_case_id=$1 ORDER BY reconciliation_version",[id])).rows;
+     const oldReceipt=(await receipts())[0];
+     if(mode==="uniform"){
+       const queue=await browser.newPage();
+       try{
+         await queue.context().addCookies([{name:"dx_rework_session",value:merchToken,url:base}]);
+         await queue.goto(base+"/ui/my-tasks?module=sourcing");
+         const transfer=queue.locator(`a.my-todo-row[href*="/sourcing/orders/${id}"]`).filter({hasText:"转厂合同待签回"});
+         expect(await transfer.innerText()).toContain("新加工厂");
+         await checkLayout(queue,"transfer-todo");
+       }finally{await queue.context().close();}
+       await managerPage.reload();
+       await managerPage.getByRole("button",{name:"修改交期",exact:true}).click();
+       await managerPage.getByLabel("要求交货日期",{exact:true}).fill(date(13));
+       await managerPage.getByLabel("改期原因",{exact:true}).fill("TEST原厂已核，只顺延新厂");
+       const change=managerPage.waitForResponse(r=>r.url().endsWith(path+"/contract/schedule-dates")&&r.request().method()==="POST");
+       await managerPage.getByRole("button",{name:"保存并生成新合同"}).click();
+       const revised=await change;
+       expect(revised.status(),await revised.text()).toBe(200);
+       expect((await revised.json()).item).toMatchObject({status:"ready",contractVersion:next.contractVersion+2});
+       expect(await receipts()).toEqual([oldReceipt]);
+       await stale.reload();
+       await stale.getByRole("button",match).waitFor();
+     }
      await stale.getByRole("button",match).click();
      await stale.getByText("与合同一致，订单已归档").first().waitFor();
      const saved=(await f.db.query("SELECT sourcing_reconciliation_id,sourcing_case_id,sourcing_contract_document_id,contract_version,actual_quantity,actual_total_amount,approved_lines FROM sourcing_finance_reconciliations WHERE sourcing_case_id=$1 ORDER BY reconciliation_version",[id])).rows;
      expect(saved.map(row=>[row.actual_quantity,row.actual_total_amount,row.approved_lines.map((line:{totalAmount:string})=>line.totalAmount)]))
        .toEqual([[30,"350.00",["150.00","200.00"]],mode==="mixed"?[70,"860.00",["420.00","440.00"]]:[70,"770.00",["330.00","440.00"]]]);
-     expect(saved.map(row=>[row.sourcing_case_id,row.contract_version])).toEqual([[id,next.contractVersion],[id,next.contractVersion+1]]);
+     expect(saved.map(row=>[row.sourcing_case_id,row.contract_version])).toEqual([[id,next.contractVersion],[id,next.contractVersion+(mode==="uniform"?2:1)]]);
      expect(saved[0].sourcing_contract_document_id).toBe(next.sourcingContractDocumentId);
      if(mode==="mixed"){
        const totals=await f.db.query("SELECT sum(actual_quantity)::int units,sum(actual_total_amount) amount FROM sourcing_finance_reconciliations WHERE sourcing_case_id=$1",[id]);
@@ -227,6 +285,39 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
      expect(historical).toContain("150.00");
      expect(historical).toContain("200.00");
      await checkLayout(stale,"historical");
+     if(mode==="uniform"){
+       expect((await receipts())[0]).toEqual(oldReceipt);
+       await stale.goto(base+"/ui/sourcing/orders/"+id+"?view=node-history&node=finance&entryId="+saved[1].sourcing_reconciliation_id);
+       await stale.getByText("本次核对金额",{exact:true}).waitFor();
+       const second=await stale.locator(".sourcing-node-history").innerText();
+       expect.soft(second).toContain("本次核账明细");
+       expect.soft(second).not.toContain("旧厂逐款核对明细");
+       await checkLayout(stale,"current-receipt");
+       const desktop=await goto(managerToken,1280);
+       try{
+         const rows=desktop.locator(".order-layout-line-items table:visible").first();
+         await rows.waitFor();
+         expect.soft(await rows.innerText()).toContain("本厂承接数量");
+         for(const [style,ordered,assigned,total] of [["BK",40,30,"330.00"],["BL",60,40,"440.00"],["合计",100,70,"770.00"]] as const){
+           const row=await rows.locator("tr").filter({hasText:style==="合计"?style:"TEST-"+style+"-"+stamp}).first().innerText();
+           expect.soft(row).toContain(ordered+" 件");
+           expect.soft(row).toContain(assigned+" 件");
+           expect.soft(row).toContain(total);
+         }
+         expect(await desktop.getByRole("button",{name:"修改交期",exact:true}).count()).toBe(0);
+         expect((await f.contracts.getCurrent(manager,id)).schedule?.canRequest).toBe(false);
+         const summary=await desktop.locator(".sourcing-key-facts").first().innerText();
+         expect(summary).toContain("本厂份额 IE 金额");
+         expect(summary).toContain("850");
+         await checkLayout(desktop,"allocated");
+         await desktop.setViewportSize({width:390,height:844});
+         const cards=desktop.locator(".order-layout-line-items .dx-facts-cards:visible").first();
+         expect(await cards.innerText()).toContain("本厂承接数量");
+         expect(await cards.innerText()).toContain("70 件");
+         await checkLayout(desktop,"allocated-mobile");
+         await writeFile(join(evidence,"10-A-preserved.json"),JSON.stringify({id,saved,oldUnchanged:true},null,2));
+       }finally{await desktop.context().close();}
+     }
    }catch(error){
      for(const page of [managerPage,stale])console.info("10-A visible", (await page.locator("body").innerText()).slice(-550));
      throw error;
