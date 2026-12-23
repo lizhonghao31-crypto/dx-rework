@@ -249,8 +249,20 @@ try {
  const order=await service.createOrder(actor,{customerCode:'PD',productGroup:'男装',designStyleNo:'TEST-MIGRATION',temporaryStyleNo:'TEST-MIGRATION',orderDate:'2026-10-03',lines:[{color:'黑',sizes:[{size:'M',quantity:10}],deliveryDate:'2026-11-03'}]},randomUUID());
  const document={fabricType:'针织',productCategory:'套装',monthSeries:'',date:'2026-10-03',currency:'人民币',rows:[],freight:'0.3',cm:'8.3',salePrice:'',outsourcingScope:'裁、车、烫、包装',outsourcingUnitPrice:'8.3',imageAttachmentIds:[]};
  const quotation=new DigitalQuotationService(appDb,true),resource={kind:'order',id:order.productionOrderId},rowId=randomUUID();
- let quote=await quotation.save(actor,resource,{expectedVersion:0,document:{...document,imageAttachmentIds:[],rows:[{rowId,section:'主料',category:'TEST',name:'TEST material',specification:'TEST',unit:'件',supplier:'TEST',consumption:'',unitPrice:'1'}]},assignments:[{rowId,technicalAssigneeId:actorId,priceAssigneeId:actorId,priceRole:'sample_designer'}]},randomUUID());
- quote=await quotation.fillRow(actor,resource,rowId,{expectedVersion:quote.version,consumption:'1'},randomUUID());
+ // This standalone order predates automatic quote assembly. Seed only the unconfirmed
+ // historical row, as in tests/helpers/quotation-history.ts. Never seed the confirmation or budget.
+ const row={rowId,section:'主料',category:'TEST',name:'TEST material',specification:'TEST',unit:'件',supplier:'TEST',consumption:'1',unitPrice:'1'};
+ const recordedAt='2026-01-01T00:00:00Z';
+ await appDb.query(`INSERT INTO digital_quotation_documents
+  (quote_id,production_order_id,version,document,assignments,consumption_sources,price_sources,updated_by)
+  VALUES($1,$2,2,$3,$4,$5,$6,$7)`,[randomUUID(),order.productionOrderId,{...document,rows:[row]},
+  JSON.stringify([{rowId,technicalAssigneeId:actorId,priceAssigneeId:actorId,priceRole:'sample_designer'}]),
+  {[rowId]:{actorId,kind:'technical_manual',version:2,recordedAt}},
+  {[rowId]:{actorId,role:'sample_designer',version:1,recordedAt}},actorId]);
+ const quote=await quotation.read(actor,resource);
+ assert.equal(quote.version,2);
+ assert.equal(quote.document.rows[0].consumption,'1');
+ assert.equal(quote.document.rows[0].unitPrice,'1');
  await quotation.confirm(actor,resource,{expectedVersion:quote.version,customerCode:'PD',customerConfirmedTotal:'50',amountScope:'per_piece',quantity:null,quantityUnit:'件',currency:'人民币',taxBasis:'excludes_tax',sourceKind:'explicit_customer_confirmation',sourceField:'customerConfirmedTotal',templateVersion:'online-quotation-v1',evidenceNote:'TEST isolated maintenance customer confirmation',confirmedAt:'2026-01-01T00:00:00Z'},randomUUID());
  // The confirmed net price is authoritative. Reject stale manual input, then exercise the original save and replay.
  await assert.rejects(()=>budget.save(actor,order.productionOrderId,{expectedVersion:1,document:{...document,salePrice:'48'}},randomUUID()),

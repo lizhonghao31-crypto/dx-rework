@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "5d3fbb7c0442320b234529ba6caa1cbaa8fc96cf",
-  "sourceFingerprint": "0c7783c0dd4e9717d7e5c0f014c48fa8bdc5fa9c5bfcad9c3bccad8976b3f5eb",
+  "sourceFingerprint": "85a53239349054972040d31d41efdc16a4e5bb1b61c32c27f0b76f63813f4d3a",
   "risk": "full",
   "checks": [
     {
@@ -26,7 +26,24 @@
           "sha256": "806bd90020822803ea448bf0e82bf2e91eb6d60ec4b303eb6a3e0a3713b7cdc3"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。数据库中核对改期、转厂、调价回签在更换主跟单时保留原任务和时钟，旧页财务保护、金额270、指定PO改期、合同原件和最新回签。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。数据库中核对改期、转厂、调价回签在更换主跟单时保留原任务和时钟，旧页财务保护、金额270、指定PO改期、合同原件和最新回签。",
+      "inputPaths": [
+        "apps",
+        "packages",
+        "tests",
+        "scripts/deploy",
+        "scripts/acceptance",
+        "scripts/migration-lib.mjs",
+        "scripts/migration-history-policy.mjs",
+        "scripts/migration-branches.json",
+        "scripts/migration-main-extensions.json",
+        "package.json",
+        "package-lock.json",
+        "tsconfig.base.json",
+        "vitest.business-chain.config.ts",
+        "vitest.config.ts"
+      ],
+      "inputFingerprint": "0feffaeb8ed88f8a984bd3f46d84a31615b836d28fa45aea2ce92c7fcdf05e91"
     },
     {
       "id": "ledger4",
@@ -50,7 +67,24 @@
           "sha256": "6f3bda287b87ecf80b5862f92464c3c307e29e3dec95af337de9e9c13504ec4a"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。0249 追加迁移与原账本校验、Acceptance 维护清单、测试站原更新及回退保护。补核两套已审测试配置必须成对。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。0249 追加迁移与原账本校验、Acceptance 维护清单、测试站原更新及回退保护。补核两套已审测试配置必须成对。",
+      "inputPaths": [
+        "apps",
+        "packages",
+        "tests",
+        "scripts/deploy",
+        "scripts/acceptance",
+        "scripts/migration-lib.mjs",
+        "scripts/migration-history-policy.mjs",
+        "scripts/migration-branches.json",
+        "scripts/migration-main-extensions.json",
+        "package.json",
+        "package-lock.json",
+        "tsconfig.base.json",
+        "vitest.business-chain.config.ts",
+        "vitest.config.ts"
+      ],
+      "inputFingerprint": "0feffaeb8ed88f8a984bd3f46d84a31615b836d28fa45aea2ce92c7fcdf05e91"
     },
     {
       "id": "ui9",
@@ -74,7 +108,48 @@
           "sha256": "f3525f437e7acdfaf699f9b842a72d7bd94a6b111b66f2d857aefcabee333b81"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。真实 Chromium 从供应链总监改期到跟单查看，财务按同一单两厂实际提交并读回原厂350、新厂860，合计1210。过时合同拒绝核账，跟单越权被拒。两种新厂批准价为同单预置合成依据。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。真实 Chromium 从供应链总监改期到跟单查看，财务按同一单两厂实际提交并读回原厂350、新厂860，合计1210。过时合同拒绝核账，跟单越权被拒。两种新厂批准价为同单预置合成依据。",
+      "inputPaths": [
+        "apps",
+        "packages",
+        "tests",
+        "scripts/deploy",
+        "scripts/acceptance",
+        "scripts/migration-lib.mjs",
+        "scripts/migration-history-policy.mjs",
+        "scripts/migration-branches.json",
+        "scripts/migration-main-extensions.json",
+        "package.json",
+        "package-lock.json",
+        "tsconfig.base.json",
+        "vitest.business-chain.config.ts",
+        "vitest.config.ts"
+      ],
+      "inputFingerprint": "0feffaeb8ed88f8a984bd3f46d84a31615b836d28fa45aea2ce92c7fcdf05e91"
+    },
+    {
+      "id": "drillpolicy",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/full-gate-risk-map.test.ts -t maps\\ migration\\,\\ deployment\\ and\\ changed\\ PostgreSQL\\ tests\\ explicitly --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/a/drillpolicy.json",
+      "testedHead": "458fb2cb331fa0a91c6afec766d1b72680e39f61",
+      "sourceFingerprint": "85a53239349054972040d31d41efdc16a4e5bb1b61c32c27f0b76f63813f4d3a",
+      "cwd": "/tmp/dx10/a/src",
+      "startedAt": "2026-12-23T16:29:49.527Z",
+      "endedAt": "2026-12-23T16:29:53.324Z",
+      "exitCode": 0,
+      "passed": 1,
+      "failed": 0,
+      "skipped": 142,
+      "log": "/tmp/dx10/a/drillpolicy.log",
+      "logSha256": "dfc224c3c3061d77fb6defc845374b6732443611206655f930be481f3eba9d7e",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "af9c9e75877fda20f5529e48c2f8ad1e17eee8e3192468ebf3dd142ae890d851"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。维护演练仍归部署敏感范围，未跳过检查。原低权限演练单独运行，原始执行记录单列。"
     }
   ],
   "rules": [
@@ -92,7 +167,8 @@
         "apps/web/src/factory-settlement-panel.tsx",
         "apps/web/src/sourcing-node-history-page.tsx",
         "apps/api/src/sourcing/sourcing-contract-content.ts",
-        "apps/api/src/sourcing/sourcing-transfer-contract-todos.ts"
+        "apps/api/src/sourcing/sourcing-transfer-contract-todos.ts",
+        "scripts/ci/acceptance-maintenance-drill.mjs"
       ],
       "oldTests": [
         "tests/integration/sourcing-pr03-postgres.test.ts",
@@ -100,7 +176,8 @@
         "tests/integration/development-execution-read-native-browser-postgres.test.ts",
         "tests/unit/sourcing-price-presentation.test.ts",
         "tests/integration/contract-return-clock-postgres.test.ts",
-        "tests/integration/m01-cockpit-home-native-browser-postgres.test.ts"
+        "tests/integration/m01-cockpit-home-native-browser-postgres.test.ts",
+        "tests/unit/full-gate-risk-map.test.ts"
       ],
       "initialization": "隔离 Chromium、PG16，合成黑40件、蓝60件。原厂留10和20，新厂接30和40。另准备新厂分别14和11元的两行对照合同。",
       "expectation": "同单原厂150+200=350，新厂420+440=860，实际核对30+70=100件，总计1210。实际批准价改为9元时原厂留量核到270。转厂入口目前仅支持统一价格，测试按同一订单准备预先批准的两行数据，实际生成合同、核账和回看。",
@@ -132,6 +209,7 @@
         "packages/contracts/src/sourcing.ts",
         "packages/contracts/src/todo-presentation.ts",
         "packages/contracts/src/todos.ts",
+        "scripts/ci/acceptance-maintenance-drill.mjs",
         "scripts/deploy/acceptance-migration-requirements.json",
         "scripts/deploy/main-maintenance-plans.json",
         "scripts/deploy/update-recovery244.sh",
@@ -162,7 +240,8 @@
       "checks": [
         "pg4",
         "ledger4",
-        "ui9"
+        "ui9",
+        "drillpolicy"
       ],
       "newTests": [
         "tests/helpers/sourcing-split-price-fixture.ts",
