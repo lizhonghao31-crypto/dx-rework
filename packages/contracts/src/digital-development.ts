@@ -383,7 +383,7 @@ export type DevelopmentPrintDetails = {
 export type DevelopmentSheet = DevelopmentPrintDetails & {
   orderRush?:true;
   workbenchBasics?:DevelopmentWorkbenchBasics;
-  productionChange?:{craftRanges?:Record<string,{total:number;lines:ProductionLine[]}>;trials?:ProductionTrial[];preview?:string;purchases?:PriorPurchase[];hasCut?:boolean;hasApproval?:boolean;lines:ProductionLine[];scopes:Record<string,string[]>};
+  productionChange?:{blocked?:'paused'|'cancelled';craftRanges?:Record<string,{total:number;lines:ProductionLine[]}>;trials?:ProductionTrial[];preview?:string;purchases?:PriorPurchase[];hasCut?:boolean;hasApproval?:boolean;lines:ProductionLine[];scopes:Record<string,string[]>};
   workbenchBasicsEditable?:true;
   workbenchBasicsLocked?:true;
   canRequestCustomerDate?:true;

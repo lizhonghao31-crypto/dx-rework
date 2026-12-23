@@ -17,10 +17,11 @@ export function fabricInspectionRefs(rows:BulkFabricBatchRef[]){
 export function BulkFabricPanel({sheet,busy,readonly,onSave}:{sheet:BulkPreparationSheet;busy:boolean;readonly:boolean;onSave:(path:string,input:unknown)=>Promise<void>}){
  const fabric=sheet.fabric,report=fabric?.report;
  const receipt=sheet.readiness?.facts.find(f=>f.kind==='fabric_receipt'&&f.scopeRef==='whole');
- const [material,setMaterial]=useState(report?.material??''),[arrival,setArrival]=useState(local(receipt?.occurredAt??report?.arrivedAt)),[inspection,setInspection]=useState(local(report?.inspectedAt));
+ const [material,setMaterial]=useState(report?.material??''),[arrival,setArrival]=useState(local(receipt?.occurredAt??report?.arrivedAt));
  const [receiptVersion,setReceiptVersion]=useState(receipt?.version??0);
  const receiptChanged=Boolean(sheet.readiness&&(receipt?.version??0)!==receiptVersion);
- const [result,setResult]=useState(report?.result??''),[note,setNote]=useState(report?.note??''),[reasons,setReasons]=useState<Record<string,string>>({}),[expanded,setExpanded]=useState(false);
+ const [entry,setEntry]=useState<{key:string;inspection:string;result:string;note:string}>();
+ const [reasons,setReasons]=useState<Record<string,string>>({}),[expanded,setExpanded]=useState(false);
  const [correcting,setCorrecting]=useState(false);
  const [selected,setSelected]=useState<Set<string>>(()=>new Set(fabric?.warehouseInspection?[]:report?.receiptBatches?.map(lotId)));
  const failed=fabric?.materialReports?.filter(row=>row.result==='不合格')??
@@ -36,11 +37,20 @@ export function BulkFabricPanel({sheet,busy,readonly,onSave}:{sheet:BulkPreparat
    name:row.quantities[0]?.name??'面料',quantity:{quantity:row.warehouseReceipt!.quantity,unit:row.warehouseReceipt!.unit},occurredAt:row.occurredAt!}));
  const fabrics=[...new Map(lots.map(row=>[row.materialId,row])).values()];
  const chosen=(row:BulkFabricBatchRef)=>qualification?fabrics.length===1||selected.has(row.materialId):selected.has(lotId(row));
+ const chosenFabrics=fabrics.filter(chosen);
+ // Only the original receipt coverage identifies the inspected material.
+ // The last order-wide event remains the optimistic concurrency token.
+ const matching=qualification&&chosenFabrics.length?fabric.materialReports?.find(item=>
+  chosenFabrics.every(row=>item.coveredReceipts.some(lot=>lot.materialId===row.materialId&&
+   lots.some(current=>current.materialId===lot.materialId&&lotId(current)===lotId(lot))))):undefined;
+ const initial=qualification?matching:report;
+ const entryKey=JSON.stringify([sheet.orderId,initial?.reportId,qualification?chosenFabrics.map(row=>row.materialId):null]);
+ const fields=entry?.key===entryKey?entry:{key:entryKey,inspection:local(initial?.inspectedAt),result:initial?.result??'',note:initial?.note??''};
+ const {inspection,result,note}=fields;
  const active=lots.flatMap<BulkFabricBatchRef>(row=>chosen(row)&&(!qualification||inspection&&Date.parse(row.occurredAt)<=Date.parse(instant(inspection)!))?[{
   materialId:row.materialId,receipt:row.receipt,...(row.lineId!==undefined?{lineId:row.lineId}:{}),
   ...(row.quantityRowKey?{quantityRowKey:row.quantityRowKey}:{}),
  }]:[]);
- const chosenFabrics=fabrics.filter(chosen);
  const fabricName=qualification?chosenFabrics.map(row=>row.name).join('、').slice(0,200):material;
  const needsReport=qualification&&fabrics.some(row=>!fabric.materialReports?.some(report=>report.coveredReceipts.some(lot=>lot.materialId===row.materialId)));
  const summary=(refs:BulkFabricBatchRef[])=>fabrics.filter(row=>refs.some(lot=>lot.materialId===row.materialId)).map(row=>row.name).join('、');
@@ -63,22 +73,22 @@ export function BulkFabricPanel({sheet,busy,readonly,onSave}:{sheet:BulkPreparat
  {qualification?.writePaused&&<p role="status">{qualification.writePaused}</p>}
  {qualification&&!qualification.eligible&&<ul>{qualification.reasons.map((reason,index)=><li key={index}>{reason}</li>)}</ul>}
  {!readonly&&sheet.canReportFabric&&complete&&<Button variant="secondary" disabled={busy||Boolean(qualification?.writePaused)} onClick={()=>setCorrecting(true)}>更正验布报告</Button>}
- {!readonly&&sheet.canReportFabric&&!complete&&<fieldset disabled={busy||Boolean(qualification?.writePaused)||qualification?.eligible===false}><legend>验布报告</legend><div className="bulk-fabric-fields">
+ {!readonly&&sheet.canReportFabric&&!complete&&<fieldset aria-label="验布报告" disabled={busy||Boolean(qualification?.writePaused)||qualification?.eligible===false}><legend>验布报告{qualification&&fabricName?' · '+fabricName:''}</legend><div className="bulk-fabric-fields">
  {qualification?fabrics.length>1?<fieldset><legend>本次验布面料</legend>{fabrics.map(row=>
   <CheckboxInput key={row.materialId} label={row.name} value={chosen(row)} isDisabled={busy}
-   onChange={checked=>setSelected(current=>{const next=new Set(current);if(checked)next.add(row.materialId);else next.delete(row.materialId);return next;})}/>)}</fieldset>
+   onChange={checked=>{setEntry(undefined);setSelected(current=>{const next=new Set(current);if(checked)next.add(row.materialId);else next.delete(row.materialId);return next;});}}/>)}</fieldset>
   :<p>本单面料 · {fabricName||'待收料'}</p>
   :<label>本单面料<input value={material} maxLength={200} onChange={e=>setMaterial(e.target.value)}/></label>}
  <label>到仓时间（北京时间）<input type="datetime-local" readOnly={Boolean(receipt||qualification)} value={qualification?local(qualification.firstReceiptAt):arrival} onChange={e=>setArrival(e.target.value)}/></label>
- <label>验布完成（北京时间）<input type="datetime-local" value={inspection} onChange={e=>setInspection(e.target.value)}/></label>
- <label>检验结论<select value={result} onChange={e=>setResult(e.target.value as typeof result)}><option value="">检验中</option><option>合格</option><option>不合格</option></select></label>
- </div><label>检验情况<textarea rows={2} maxLength={1000} value={note} onChange={e=>setNote(e.target.value)}/></label>
+ <label>验布完成（北京时间）<input type="datetime-local" value={inspection} onChange={e=>setEntry({...fields,inspection:e.target.value})}/></label>
+ <label>检验结论<select value={result} onChange={e=>setEntry({...fields,result:e.target.value})}><option value="">检验中</option><option>合格</option><option>不合格</option></select></label>
+ </div><label>检验情况<textarea rows={2} maxLength={1000} value={note} onChange={e=>setEntry({...fields,note:e.target.value})}/></label>
  {!qualification&&receipt&&lots.length>0&&<fieldset><legend>本报告对应的实际收料批次</legend>{lots.map(row=>{
   const key=lotId(row);
   return <CheckboxInput key={key} label={lotLabel(row)}
    value={selected.has(key)} isDisabled={busy} onChange={checked=>setSelected(current=>{const next=new Set(current);if(checked)next.add(key);else next.delete(key);return next;})}/>;
  })}</fieldset>}
- <p>{qualification?'同一种布只需提交一份验布报告，收货记录自动带入。':receipt?`到仓依据引用原物料第${receiptVersion}版；到仓时间更正请在物料办理追加订正。`:"尚无到仓记录，可在此登记实际到仓并办理验布。"}</p>{receiptChanged&&<p role="alert">到仓依据已变化，原验布输入仍保留。<Button variant="secondary" onClick={()=>{setReceiptVersion(receipt?.version??0);setArrival(local(receipt?.occurredAt));setResult('');setInspection('');}}>按最新到仓依据重新办理验布</Button></p>}
+ <p>{qualification?'同一种布只需提交一份验布报告，收货记录自动带入。':receipt?`到仓依据引用原物料第${receiptVersion}版；到仓时间更正请在物料办理追加订正。`:"尚无到仓记录，可在此登记实际到仓并办理验布。"}</p>{receiptChanged&&<p role="alert">到仓依据已变化，原验布输入仍保留。<Button variant="secondary" onClick={()=>{setReceiptVersion(receipt?.version??0);setArrival(local(receipt?.occurredAt));setEntry({...fields,result:'',inspection:''});}}>按最新到仓依据重新办理验布</Button></p>}
  <Button disabled={receiptChanged||!fabricName.trim()||Boolean(qualification&&chosenFabrics.some(row=>!active.some(lot=>lot.materialId===row.materialId)))||!note.trim()||Boolean(result)!==Boolean(inspection)||Boolean(active.length&&!inspection)||Boolean((report?.receiptBatches||qualification&&inspection)&&!active.length)||Boolean(qualification?.cutover&&(!inspection||!result))} onClick={()=>void onSave('/fabric-report',{expectedReportId:report?.reportId??null,...(sheet.readiness?{expectedReceiptVersion:receiptVersion}:{}),...(qualification?.basisRevision?{expectedWarehouseBasisRevision:qualification.basisRevision}:{}),material:fabricName,arrivedAt:qualification?qualification.firstReceiptAt:receipt?.occurredAt??instant(arrival),inspectedAt:instant(inspection),result:result||null,note,...(active.length?{receiptBatches:qualification?fabricInspectionRefs(active):active}:{})})}>保存验布报告</Button></fieldset>}
  {!readonly&&sheet.canDecideFabric&&failed.map(row=>{
   const reason=reasons[row.reportId]??'';

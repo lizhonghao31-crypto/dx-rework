@@ -15,6 +15,19 @@ const matches=(todo:TodoResponse,scope:TodoContentScope)=>todo.route.routeName==
  (todo.route.factoryDecisionId===undefined||todo.route.factoryDecisionId===scope.factoryDecisionId)&&
  (!['digital_fabric_decision','digital_bulk_fabric_decision','digital_short_lead_approval','digital_short_lead_confirmation'].includes(todo.category)||scope.reportIds?.includes(todo.todoId)===true);
 
+// A read receipt may arrive after the same task was finished. A 404 alone
+// proves neither completion nor ownership. Re-read only the original task.
+async function completedByRecipient(todo:TodoResponse,scope:TodoContentScope){
+ if(todo.category!=='digital_task'||scope.routeName!=='digital_production_task'||!matches(todo,scope))return false;
+ try{
+  const response=await fetch(urls.apiUrl('digital-production/tasks/'+encodeURIComponent(scope.entityId)),{credentials:'include',cache:'no-store'});
+  if(!response.ok)return false;
+  const task=await response.json();
+  return task?.taskId===scope.entityId&&task.state==='completed'&&task.assigneeId===todo.recipientUserId&&
+   (scope.developmentRound===undefined||task.routeVersion===scope.developmentRound);
+ }catch{return false;}
+}
+
 /** Obtain a personal content token before mounting business readers. A token
  * fetched after an older business response must never mark newer content read. */
 export function TodoReadBoundary({children}:{children:ReactNode}){
@@ -48,7 +61,16 @@ function PersonalTodoReader({children}:{children:ReactNode}){
    // Natural (person, item, token) uniqueness makes retries safe. Never abort a
    // sent write or replace its content token when the outcome is uncertain.
    const response=await fetch(urls.apiUrl(`todos/mine/${metadata.todoId}/read`),{method:'POST',credentials:'include',headers:{'content-type':'application/json'},body:JSON.stringify({contentToken:metadata.contentToken,route:metadata.route})});
-   const body=await response.json().catch(()=>null);if(!response.ok){const message=requestFailureMessage(response.status,body?.error?.message,"POST");if(response.status>=400&&response.status<500&&response.status!==408)throw new RejectedTodoRead(message,response.status);throw Error(message);}
+   const body=await response.json().catch(()=>null);
+   if((response.status===404||response.status===409)&&alive.current&&version.current===sessionCacheVersion()&&
+      activeActor()===metadata.recipientUserId&&await completedByRecipient(metadata,scope)){
+    if(!alive.current||version.current!==sessionCacheVersion()||activeActor()!==metadata.recipientUserId)return;
+    // Stop this token only. Keep the real completion/next-step UI mounted.
+    readyScope.current=null;completed.current=metadata.contentToken;
+    setPhase('bypass');setError('');setSyncError('');publishTodoRead(metadata.recipientUserId);
+    return;
+   }
+   if(!response.ok){const message=requestFailureMessage(response.status,body?.error?.message,"POST");if(response.status>=400&&response.status<500&&response.status!==408)throw new RejectedTodoRead(message,response.status);throw Error(message);}
    const parsed=TodoReadReceiptSchema.safeParse(body);if(!parsed.success)throw Error('未收到有效阅读回执，结果尚未确认');const receipt=parsed.data;if(receipt.contentToken!==metadata.contentToken)throw Error('事项阅读回执不匹配，请保留当前内容后重新核对');
    if(version.current!==sessionCacheVersion()||activeActor()!==metadata.recipientUserId)return;
    completed.current=metadata.contentToken;publishTodoRead(metadata.recipientUserId);

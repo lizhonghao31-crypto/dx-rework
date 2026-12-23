@@ -9,7 +9,7 @@ import {digitalRequest} from './digital-production-api.js';
 import {createClientRequestId} from './client-request-id.js';
 const urls=createWebUrls(import.meta.env.BASE_URL);
 type Command={action:'停止试做'|'采纳';taskId:string}|{action:'取消工艺';stepKey:string};
-export function ProductionTrials({sheet,changed,onEditing}:{onEditing:(value:boolean)=>void;sheet:DevelopmentSheet;changed:(proof:ProductionReceipt)=>void}){
+export function ProductionTrials({sheet,changed,onEditing,readonly=false,onBlocked}:{readonly?:boolean;onBlocked?:(e:unknown)=>void;onEditing:(value:boolean)=>void;sheet:DevelopmentSheet;changed:(proof:ProductionReceipt)=>void}){
  const {trials=[],lines,preview}=sheet.productionChange!,source=sheet.sourceId;
  const document=sheet.document!,steps=craftFieldSteps(document.craft,document.craftSteps);
  const [choose,setChoose]=useState<string|null>(null),[check,setCheck]=useState<Command|null>(null);
@@ -48,7 +48,7 @@ export function ProductionTrials({sheet,changed,onEditing}:{onEditing:(value:boo
   try{
    const proof=await digitalRequest<ProductionReceipt>('sources/'+source+'/development/production-craft','PUT',command.data,request.current.id);
    setChoose(null);setCheck(null);setExcluded({});setSaved(command.data.action+'已登记');changed(proof);
-  }catch(e){setError(e instanceof Error?e.message:'提交未确认，请重试');}
+  }catch(e){onBlocked?.(e);setError(e instanceof Error?e.message:'提交未确认，请重试');}
   finally{lock.current=false;setBusy(false);}
  }
  const choices:CraftStepChoice[]=[{craftKind:'printing',sequence:1},{craftKind:'embroidery',sequence:1},
@@ -58,13 +58,13 @@ export function ProductionTrials({sheet,changed,onEditing}:{onEditing:(value:boo
   <h3>工艺布片</h3>
   {saved&&<p role="status">{saved}</p>}
   {choose===null&&!check&&<>
-   <Button type="button" disabled={busy} onClick={()=>{setChoose('');setError('');}}>发起试做</Button>
+   {!readonly&&<Button type="button" disabled={busy} onClick={()=>{setChoose('');setError('');}}>发起试做</Button>}
    {steps.map(step=><div className="production-amend-row" key={craftStepIdentity(step)}>
     <strong>{craftStepLabel(step)} · 生产使用中
      {sheet.productionChange?.craftRanges?.[craftStepIdentity(step)]?.lines.map(line=>
       <small key={line.lineId}> {line.poNumber} {line.color} {line.quantity} 件</small>)}</strong>
-    <Button type="button" onClick={()=>setChoose(craftStepIdentity(step))}>试样替换</Button>
-    <Button type="button" onClick={()=>setCheck({action:'取消工艺',stepKey:craftStepIdentity(step)})}>取消工艺</Button>
+    {!readonly&&<><Button type="button" onClick={()=>setChoose(craftStepIdentity(step))}>试样替换</Button>
+    <Button type="button" onClick={()=>setCheck({action:'取消工艺',stepKey:craftStepIdentity(step)})}>取消工艺</Button></>}
    </div>)}
    {trials.map(t=><div className="production-amend-row" key={t.taskId}>
     <div><strong>{craftStepLabel(t.step)} · {t.stopped?t.returned||t.execution==='内部'?'已停止':'已停止，待外发收回':t.adopted?t.received?'已采纳 · 文员已收':'已采纳 · 待文员实收':t.returned?'已回样':'试做中'}</strong>
@@ -73,7 +73,7 @@ export function ProductionTrials({sheet,changed,onEditing}:{onEditing:(value:boo
       t.approvedPrice?'已计入当前成本':'当前报价待补齐':'未计入量产'}</small>}</div>
     {t.returned?.map((photo,i)=><a key={photo} target="_blank" rel="noreferrer"
      href={urls.apiUrl(`digital-production/sources/${source}/execution/craft-samples/${t.taskId}/photos/${photo}`)}>查看回样 {i+1}</a>)}
-    {!t.adopted&&!t.stopped&&t.round===(sheet.roundNumber??1)&&(t.returned?
+    {!readonly&&!t.adopted&&!t.stopped&&t.round===(sheet.roundNumber??1)&&(t.returned?
       <>{!t.replace&&lineOptions(t.taskId).options}
       <Button type="button" disabled={busy||(!t.replace&&lineOptions(t.taskId).empty)} onClick={()=>void write({action:'采纳',taskId:t.taskId,...(t.replace?{}:lineOptions(t.taskId).selection)})}>采纳</Button></>:
       <Button type="button" onClick={()=>setCheck({action:'停止试做',taskId:t.taskId})}>停止试做</Button>)}
