@@ -248,6 +248,43 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect((await new DigitalQuotationService(f.db,true).read(designer,resource)).confirmedVersion).toBeNull();
   }finally{await ctx.close();}
  },60000);
+ it('R07 shows pause or cancellation before editing and rejects a stale designer form without new evidence',async()=>{
+  const own=await prepareDevelopment(true,randomUUID(),false,false,'TEST-R07-',document=>{
+   Object.assign(document.materials.at(-1)!,{quantityUnit:'粒',pricingUnit:'粒',unitPrice:'0.35',quantity:'100',samplePurpose:'车缝'});
+  });
+  const source={kind:'source' as const,id:own.id},tasks=new DigitalProductionTaskService(f.db);
+  const forms=new DigitalDevelopmentService(f.db,true),read=()=>forms.read(f.people['sample-designer']!,own.id);
+  const initial=await read();
+  const ctx=await browser.newContext({viewport:{width:1280,height:850}});
+  try{
+   await ctx.addCookies([{name:'dx_rework_session',value:await loginRole('sample-designer'),url:base}]);
+   const page=await ctx.newPage();page.setDefaultTimeout(12000);
+   const panel=page.getByRole('region',{name:'订单生产信息增减',exact:true});
+   const open=async()=>{
+    await page.goto(base+'/ui/digital-production?workspace=designer&section=workspace&development='+own.id);
+    await panel.waitFor();if(!await panel.evaluate(el=>el.hasAttribute('open')))await panel.locator('summary').first().click();
+   };
+   const locked=async(text:string)=>{
+    await panel.getByText(text,{exact:true}).waitFor();
+    expect(await panel.locator('input,textarea,button').count()).toBe(0);
+    expect((await read()).version).toBe(initial.version);
+   };
+   await open();
+   await panel.getByText('补每件用量',{exact:true}).click();
+   await panel.getByLabel('每件用量（粒）').fill('4');
+   await tasks.controlResource(f.root,source,'pause','TEST 同单暂停',randomUUID());
+   const reply=page.waitForResponse(r=>r.url().endsWith('/development/production-material'));
+   await panel.getByText('确认补每件用量',{exact:true}).click();
+   expect((await reply).status()).toBe(409);
+   await locked('订单已暂停，暂不能增减');
+   await open();await locked('订单已暂停，暂不能增减');
+   await tasks.controlResource(f.root,source,'resume','TEST 恢复',randomUUID());
+   await open();await panel.getByText('补每件用量',{exact:true}).waitFor();
+   await tasks.controlResource(f.root,source,'cancel','TEST 取消',randomUUID());
+   await open();await locked('订单已取消，仅可查看');
+   expect((await read()).document).toEqual(initial.document);
+  }finally{await ctx.close();}
+ });
  it('S08 published designer adjusts auxiliary usage and cancels on the original source, stale and cross-role commands preserve the new version',async()=>{
   const accessory=randomUUID();
   const own=await prepareDevelopment(true,accessory,false,false,'TEST-S08-',document=>{

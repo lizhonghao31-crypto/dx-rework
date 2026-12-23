@@ -177,6 +177,10 @@ export class DigitalDevelopmentService {
       if(owner!==actor.actorId||!await new DigitalProductionAccessPolicy(db).lockActiveRole(actor.actorId,'sample_designer'))digitalForbidden();
     });
   }
+  private async productionBlock(db:PoolClient,sourceId:string):Promise<'paused'|'cancelled'|undefined>{
+    const state=(await db.query("SELECT state FROM digital_production_resource_lifecycle WHERE resource_kind='source' AND resource_id=$1",[sourceId])).rows[0]?.state;
+    return !state||state==='active'?undefined:state==='paused'?'paused':'cancelled';
+  }
   private async authorizeProductionChange(db:PoolClient,actor:TrustedActorContext,sourceId:string){
     const source=(await db.query("SELECT created_by FROM digital_production_sources WHERE source_id=$1",[sourceId])).rows[0];
     const root=isRootActor(actor)&&(await db.query("SELECT access_is_root_actor($1) AS ok",[actor.actorId])).rows[0]?.ok;
@@ -185,8 +189,9 @@ export class DigitalDevelopmentService {
     await assertWholeOrderActive(db,'source',sourceId);
     const preorder=await nativeWorkbenchPreorderPublication(db,sourceId);
     if(preorder&&!preorder.converted)conflict("预下单不能增减生产信息");
-    const scope=(await db.query("SELECT state FROM digital_production_resource_lifecycle WHERE resource_kind='source' AND resource_id=$1",[sourceId])).rows[0];
-    if(scope&&scope.state!=="active")conflict("本单已暂停或取消");
+    const blocked=await this.productionBlock(db,sourceId);
+    if(blocked==='paused')throw new ApplicationError('PRODUCTION_CHANGE_PAUSED','订单已暂停，暂不能增减',409);
+    if(blocked)throw new ApplicationError('PRODUCTION_CHANGE_CANCELLED','订单已取消，仅可查看',409);
   }
   async changeProductionCraft(actor:TrustedActorContext,sourceId:string,raw:ProductionCraftChange,key:string){
     const input=ProductionCraftChangeSchema.parse(raw);
@@ -298,6 +303,7 @@ export class DigitalDevelopmentService {
       const productionChange=canEditCurrent&&result.status==="published"&&(result.roundNumber??1)===(result.latestRoundNumber??1)&&
         (!result.preorderPublication||result.preorderPublication.converted)?{
         ...await productionImpact(db,sourceId,result.productionOrderId??null),
+        ...((blocked)=>blocked?{blocked}:{})(await this.productionBlock(db,sourceId)),
         trials:await designerTrials(db,sourceId),craftRanges:Object.fromEntries(await currentCraftRanges(db,sourceId,result.productionOrderId??null)),
         lines:await productionLines(db,result.productionOrderId??null),scopes:await productionMaterialScopes(db,sourceId,result.productionOrderId??null)
       }:null;

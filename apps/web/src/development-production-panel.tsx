@@ -4,7 +4,7 @@ import {useRef,useState} from 'react';
 import {Button} from '@dx-rework/ui';
 import {ChangeProductionMaterialSchema,isDevelopmentMaterialPlaceholder,type DevelopmentMaterial,type DevelopmentSheet} from '@dx-rework/contracts/digital-development';
 import {createClientRequestId} from './client-request-id.js';
-import {digitalRequest} from './digital-production-api.js';
+import {digitalRequest,DigitalRequestError} from './digital-production-api.js';
 import {createDevelopmentMaterial,DevelopmentDocumentFields} from './development-document-fields.js';
 import './development-production-panel.css';
 
@@ -17,6 +17,13 @@ function projectedCost(unitPrice:string|undefined,usage:string|undefined,count:n
 const display=(row:DevelopmentMaterial)=>[row.name,row.specification,row.category==='辅料'?row.samplePurpose??'车缝':'',row.supplier].filter(Boolean).join(' · ');
 export function ProductionChangePanel({sheet,changed}:{sheet:DevelopmentSheet;changed:(proof:ProductionReceipt)=>void}){
  const document=sheet.document!,{lines,scopes,preview,purchases,hasCut,hasApproval}=sheet.productionChange!;
+ const [rejected,setRejected]=useState<'paused'|'cancelled'>();
+ const blocked=sheet.productionChange!.blocked??rejected;
+ function checkBlocked(error:unknown){
+  if(!(error instanceof DigitalRequestError)||error.status!==409)return;
+  if(error.code==='PRODUCTION_CHANGE_PAUSED')setRejected('paused');
+  if(error.code==='PRODUCTION_CHANGE_CANCELLED')setRejected('cancelled');
+ }
  const [target,setTarget]=useState<DevelopmentMaterial>(),[next,setNext]=useState<DevelopmentMaterial>();
  const [trialEditing,setTrialEditing]=useState(false);
  const [action,setAction]=useState(''),[selected,setSelected]=useState<string[]>([]),[usage,setUsage]=useState('');
@@ -45,10 +52,16 @@ export function ProductionChangePanel({sheet,changed}:{sheet:DevelopmentSheet;ch
   try{
     const proof=await digitalRequest<ProductionReceipt>('sources/'+sheet.sourceId+'/development/production-material','PUT',parsed.data,key.current.id);
     setDone(true);changed(proof);
-  }catch(e){setError(e instanceof Error?e.message:'未确认保存，请重试');}
+  }catch(e){checkBlocked(e);setError(e instanceof Error?e.message:'未确认保存，请重试');}
   finally{writing.current=false;setBusy(false);}
  }
- return <><fieldset className="production-amend" disabled={trialEditing} style={{border:0,margin:0,minWidth:0}}>
+ if(blocked)return <div className="production-amend">
+  <p role="status">{blocked==='paused'?'订单已暂停，暂不能增减':'订单已取消，仅可查看'}</p>
+  <h3>面辅料</h3>
+  {document.materials.filter(m=>!isDevelopmentMaterialPlaceholder(m)).map(m=><p key={m.materialId}>{display(m)} · {m.quantity} {m.quantityUnit}</p>)}
+  <ProductionTrials sheet={sheet} changed={changed} onEditing={setTrialEditing} readonly key="readonly"/>
+ </div>;
+ return <><fieldset className="production-amend"  disabled={trialEditing} style={{border:0,margin:0,minWidth:0}}>
   <h3>面辅料</h3>
   {done?<p role="status">已保存，请核对最新报价与预算。</p>:!action?<><div className="development-actions">
    {(['主布','配布','辅料'] as const).map(category=><Button key={category} type="button" onClick={()=>start('增加',undefined,category)}>增加{category}</Button>)}
@@ -77,5 +90,5 @@ export function ProductionChangePanel({sheet,changed}:{sheet:DevelopmentSheet;ch
    <div className="development-actions"><Button type="button" onClick={()=>void save()}>{busy?'保存中…':'确认'+action}</Button>
     <Button type="button" onClick={()=>start('')}>返回</Button></div>
   </fieldset>}
- </fieldset>{!action&&<ProductionTrials sheet={sheet} changed={changed} onEditing={setTrialEditing}/>}</>;
+ </fieldset>{!action&&<ProductionTrials sheet={sheet} changed={changed} onEditing={setTrialEditing} onBlocked={checkBlocked}/>}</>;
 }

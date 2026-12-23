@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {build} from 'vite';import {createServer} from 'node:http';import {mkdtemp,mkdir,readFile,readdir,writeFile,rm} from 'node:fs/promises';import {join,resolve} from 'node:path';import {tmpdir} from 'node:os';
-const {chromium}=await import(process.env.PLAYWRIGHT_IMPORT||'playwright'),out=await mkdtemp(join(tmpdir(),'dx-todo-read-')),evidence=process.env.TODO_READ_EVIDENCE,results=[],errors=[],requests=[],reads=new Map(),rejected=new Set(),id=n=>`00000000-0000-4000-8000-${String(n).padStart(12,'0')}`,at='2026-10-20T00:00:00.000Z',token='a'.repeat(64);let browser,server,current;
+const driver=await import(process.env.PLAYWRIGHT_IMPORT||'playwright');const {chromium}=driver.default??driver,out=await mkdtemp(join(tmpdir(),'dx-todo-read-')),evidence=process.env.TODO_READ_EVIDENCE,results=[],errors=[],requests=[],reads=new Map(),rejected=new Set(),id=n=>`00000000-0000-4000-8000-${String(n).padStart(12,'0')}`,at='2026-10-20T00:00:00.000Z',token='a'.repeat(64);let browser,server,current;
 const item=(actor,scenario)=>({todoId:id(3),taskTitle:'TEST长款号开发事项与本轮任务',todoType:'business_action',category:'digital_task',sourceEventId:id(3),sourceAction:'digital_task',entityType:'digital_task',entityId:id(2),recipientUserId:actor,requiredRole:null,requiredCapability:null,route:{routeName:'digital_production_task',entityId:id(2),todoId:id(3),developmentRound:1},policyKey:null,dueAt:null,reminderCount:0,status:'pending',blockedReason:null,orderContext:{reworkNo:null,orderNo:null,styleNo:'TEST-LONG-开发款号',supplierName:null,status:'ready',updatedAt:at},version:1,createdAt:at,updatedAt:at,...(scenario==='legacy'?{}:{contentToken:scenario==='stale'&&rejected.has(scenario)?'b'.repeat(64):token,readAt:reads.get(`${scenario}:${actor}`)??null,unread:!reads.has(`${scenario}:${actor}`)})});
 try{
  await build({configFile:false,logLevel:'error',esbuild:{jsx:'automatic'},define:{'import.meta.env.BASE_URL':'"/"','process.env.NODE_ENV':'"production"'},build:{outDir:out,lib:{entry:resolve('tests/fixtures/todo-content-read.tsx'),name:'TodoReadFixture',formats:['iife']}}});
@@ -13,10 +13,32 @@ try{
  if(path==='/api/todos/mine/indicator')return send({pendingCount:1,unreadCount:reads.has(`${scenario}:${actor}`)?0:1});
  if(path==='/api/todos/mine')return send({todos:[item(actor,scenario)],activeModule:'digital_production',moduleCounts:{rework:0,sourcing:0,production:0,samples:0,pattern_room:0,suppliers:0,digital_production:1},page:1,pageSize:15,totalCount:1,totalPages:1});
  if(path===`/api/todos/mine/${id(3)}`){const status={noaccess:403,missing:404,metafail:503}[scenario]??(rejected.has(scenario)?{reassigned:404,revoked:403}[scenario]:undefined);return status?send({error:{message:'TEST事项不可读取'}},status):send(item(actor,scenario));}
+ if(path===`/api/digital-production/tasks/${id(2)}`){
+  if(!scenario.startsWith('late-'))return send({error:{message:'TEST 任务不可见'}},404);
+  return send({taskId:id(2),routeVersion:scenario==='late-round'?2:1,
+   assigneeId:id(scenario==='late-other'?8:1),state:scenario==='late-open'?'ready':'completed'});
+ }
+ if(path===`/api/todos/mine/${id(3)}/read`&&scenario.startsWith('late-')){
+  return send({error:{message:'TEST 旧内容不可标读'}},scenario==='late-409'?409:404);
+ }
  if(path===`/api/todos/mine/${id(3)}/read`){assert.deepEqual(body,{contentToken:item(actor,scenario).contentToken,route:item(actor,scenario).route});if(['stale','reassigned','revoked'].includes(scenario)&&!rejected.has(scenario)){rejected.add(scenario);return send({error:{message:'TEST事项内容或归属已变化'}},{stale:409,reassigned:404,revoked:403}[scenario]);}const key=`${scenario}:${actor}`,first=!reads.has(key);if(first)reads.set(key,at);if(scenario==='unknown'&&first){res.writeHead(200,{'content-type':'application/json'});res.end('{');return;}return send({read:true,contentToken:item(actor,scenario).contentToken,readAt:reads.get(key)});}
  if(path.startsWith('/api/'))return send({error:{message:'TEST未提供此接口'}},404);
  res.writeHead(200,{'content-type':'text/html;charset=utf-8'});res.end(html);
  });await new Promise(done=>server.listen(0,'127.0.0.1',done));browser=await chromium.launch({headless:true,executablePath:'/usr/bin/chromium',args:['--no-sandbox']});if(evidence)await mkdir(evidence,{recursive:true});const origin=`http://127.0.0.1:${server.address().port}`,url=(scenario,view='reader')=>`${origin}/ui/${view==='list'?'my-tasks':view==='cockpit'?'digital-cockpit':'digital-production'}?case=${scenario}&view=${view}&todo=${id(3)}`;
+ for(const scenario of ['late-404','late-409','late-open','late-other','late-round']){
+  const page=await browser.newPage({viewport:{width:1024,height:800}});current=page;page.setDefaultTimeout(9000);
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.goto(url(scenario));
+  const same=scenario==='late-404'||scenario==='late-409';
+  if(same){
+   await page.waitForFunction(()=>window.todoFixture.requests.some(row=>row.path.includes('/digital-production/tasks/')));
+   await page.getByText('TEST真实主体已展示',{exact:true}).waitFor();
+   assert.equal(await page.getByRole('alert').count(),0);
+  }else await page.getByText('本次阅读记录被拒绝',{exact:false}).waitFor();
+  assert.equal(requests.filter(r=>r.scenario===scenario&&r.method==='POST').length,1);
+  assert.equal(reads.has(`${scenario}:${id(1)}`),false);
+  results.push({scenario,same});await page.close();
+ }
  for(const scenario of ['normal','auxfail','bodyfail','legacy','noaccess','missing','metafail','hidden','wrong-round','wrong-entity','stale','reassigned','revoked','unknown','lost','identitylate']){
   const page=await browser.newPage({viewport:{width:1024,height:800}});current=page;page.setDefaultTimeout(6000);page.on('pageerror',e=>errors.push(e.message));await page.goto(url(scenario));
   if(scenario==='metafail'){await page.getByRole('button',{name:'继续查看，本次不记录已读',exact:true}).click();await page.getByText('TEST真实主体已展示',{exact:true}).waitFor();}
