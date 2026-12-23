@@ -13,7 +13,7 @@ import {readDevelopmentExecutionSnapshot} from "./development-execution-read.js"
 import {businessNow} from '../acceptance-clock/business-time.js';
 import {developmentOccurrence} from './development-occurrence.js';
 import {publishedTechnicalArtifact,technicalEnrollment,matchesPatternSource} from './development-technical-repository.js';
-import {DevelopmentTechnicalService} from './development-technical-service.js';
+import {DevelopmentTechnicalService,recordedPaperCut} from './development-technical-service.js';
 import type {DevelopmentUploadPurpose} from '@dx-rework/contracts/digital-development-technical';
 import { externalPatternRecords, recordExternalPatternFact } from "./development-external-pattern-facts.js";
 import {reopenDevelopmentMaterials,assertReopenedReturnIssues} from './development-material-reopen.js';
@@ -340,8 +340,13 @@ export class DevelopmentExecutionService {
         }
       }else await this.assertUploadPurpose(db,sourceId,input.attachmentIds,"工艺开发板");
       if(input.attachmentIds.length)await this.forms().bindFiles(db,actor,sourceId,{...sheet.document!,files:input.attachmentIds.map(attachmentId=>({attachmentId,kind:"工艺开发板"}))});
-      await this.fact(db,actor,sourceId,input.taskId,task.task_kind==="development_pattern"?"纸样完成":"裁板完成",input);
+      const cutId=task.task_kind==='development_pattern'?await recordedPaperCut(db,sourceId,input.taskId):null;
+      await this.fact(db,actor,sourceId,input.taskId,task.task_kind==="development_pattern"?"纸样完成":"裁板完成",cutId?{...input,cutId}:input);
       await this.tasks().setConditionWithClient(db,actor,input.taskId,"business_recorded",true,undefined,input.note);await this.tasks().completeWithClient(db,actor,input.taskId,{note:input.note},`work:${key}`);
+      if(cutId){
+        await this.tasks().setConditionWithClient(db,actor,cutId,"handover_received",true,undefined,"纸样完成并交裁板");
+        return {taskId:input.taskId,state:"completed"};
+      }
       if(task.task_kind==='development_pattern')await new DevelopmentTechnicalService(this.database,this.enabled).ensurePositionWithClient(db,actor,sourceId,input.taskId);
       if(task.task_kind==="development_pattern"&&task.route_version===1){
         const next=(await db.query("SELECT d.task_id FROM digital_production_task_dependencies d JOIN digital_production_task_access a USING(task_id) WHERE d.predecessor_id=$1 AND a.task_kind='development_cutting'",[input.taskId])).rows[0];

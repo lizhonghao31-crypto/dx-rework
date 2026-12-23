@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "4124657aeaec206fb7df2bc9f44ba22b4de73cd1",
-  "sourceFingerprint": "fd4eaf05df15debcff1d535f07ea62bec62caf0088a9ff0e4b75b6f0ad111661",
+  "sourceFingerprint": "4e7167190afcfb760f2e09dc7495555cd2596f4eade7dfbb4ef855272e675498",
   "risk": "full",
   "checks": [
     {
@@ -9,21 +9,21 @@
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/digital-task-read-boundary.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx5/r6/unit.json",
-      "testedHead": "344ea5e8b9477de8d87481176bd94748ebac78c0",
-      "sourceFingerprint": "fd4eaf05df15debcff1d535f07ea62bec62caf0088a9ff0e4b75b6f0ad111661",
+      "testedHead": "faf671e5e786cbb672c634dfbb9b8b996fcdbb84",
+      "sourceFingerprint": "4e7167190afcfb760f2e09dc7495555cd2596f4eade7dfbb4ef855272e675498",
       "cwd": "/tmp/dx5/r6/src",
-      "startedAt": "2026-12-23T00:53:10.453Z",
-      "endedAt": "2026-12-23T00:53:28.846Z",
+      "startedAt": "2026-12-23T01:03:55.980Z",
+      "endedAt": "2026-12-23T01:04:29.966Z",
       "exitCode": 0,
       "passed": 26,
       "failed": 0,
       "skipped": 0,
       "log": "/tmp/dx5/r6/unit.log",
-      "logSha256": "50a64656f1f330089bcdd417d104e2eb2f42323cd38038c6cb2b7a8a0f44c202",
+      "logSha256": "668dc66ad694de972e4dd298be84e3b2b38466981e994c24867e25164afd6fd6",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "98bcbcb03b568f0e4dd0c182fab16926d0dadf57c45aaed7a2429f3dc9c481e0"
+          "sha256": "2f51408e5e2416032b21721e3c19442951994107c2e230407c7604ca8440fd57"
         }
       ],
       "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。任务可见范围和只读检查。"
@@ -33,21 +33,21 @@
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-technical-postgres.test.ts tests/integration/development-execution-read-native-browser-postgres.test.ts -t R06\\ \\|publishes\\ real\\ scopedPLT\\|only\\ after\\ the\\ clerk\\ submits\\ both\\ required\\ accessories\\|S08\\ only\\ sewing\\ items\\ hold --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx5/r6/native.json",
-      "testedHead": "344ea5e8b9477de8d87481176bd94748ebac78c0",
-      "sourceFingerprint": "fd4eaf05df15debcff1d535f07ea62bec62caf0088a9ff0e4b75b6f0ad111661",
+      "testedHead": "faf671e5e786cbb672c634dfbb9b8b996fcdbb84",
+      "sourceFingerprint": "4e7167190afcfb760f2e09dc7495555cd2596f4eade7dfbb4ef855272e675498",
       "cwd": "/tmp/dx5/r6/src",
-      "startedAt": "2026-12-23T00:53:28.856Z",
-      "endedAt": "2026-12-23T00:56:45.689Z",
+      "startedAt": "2026-12-23T01:04:29.999Z",
+      "endedAt": "2026-12-23T01:07:49.396Z",
       "exitCode": 0,
-      "passed": 9,
+      "passed": 10,
       "failed": 0,
       "skipped": 122,
       "log": "/tmp/dx5/r6/native.log",
-      "logSha256": "d8b5ce4b8ef7ab6af9fb01a858e11945dbc5059373acece59edae06fed4483d1",
+      "logSha256": "ea1a0bb3f10d73f65a3211fa50a6cd6edc86d264721b73ffd978c1af20d86829",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "715dbb6c69006b8f7b92a2ddb3ccd97719d50750b3008fa92e18ee1e6289c8ba"
+          "sha256": "a17f04384069d8949499feb66d7514f990e931c047c6701f91f45b51794782ee"
         }
       ],
       "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原签名 App、PostgreSQL 16。原纸样三项资料、裁板、看板、重复请求、车板、辅料收齐与计件。 另用已完成记录核对裁板引用和复版编号。"

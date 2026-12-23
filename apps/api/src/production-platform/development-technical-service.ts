@@ -33,6 +33,21 @@ import {DevelopmentTechnicalSettingsService} from './development-technical-setti
 const conflict:(message:string)=>never=message=>{throw new ApplicationError('DEVELOPMENT_TECHNICAL_CONFLICT',message,409);};
 const iso=(value:string|Date)=>new Date(value).toISOString();
 
+// A previously recorded handoff may name its original cut by event rather
+// than by dependency. Only trust that link on the same source and route.
+export async function recordedPaperCut(db:PoolClient,sourceId:string,paperId:string){
+ const link=(await db.query(`SELECT c.task_id,c.state FROM digital_production_task_events e
+  JOIN digital_production_tasks p ON p.task_id=e.task_id
+  LEFT JOIN digital_production_tasks c ON c.task_id::text=e.payload->>'cutId'
+   AND c.route_version=p.route_version AND c.route_instance_id=p.route_instance_id
+   AND c.node_key='development_cutting' AND EXISTS (SELECT 1 FROM digital_production_task_access a
+    WHERE a.task_id=c.task_id AND a.source_id=e.resource_id)
+  WHERE e.resource_kind='source' AND e.resource_id=$1 AND e.task_id=$2 AND e.event_kind='纸样资料补缺'`,
+  [sourceId,paperId])).rows[0];
+ if(!link)return null;
+ if(!link.task_id||!['blocked','ready'].includes(link.state))conflict('原裁板已结束或不属于当前轮，不能更改已采用的纸样');
+ return link.task_id as string;
+}
 export class DevelopmentTechnicalService {
  constructor(private readonly database:Pool,private readonly enabled:boolean,private readonly previewSecret?:string,private readonly patternOrders?:PatternRoomOrderService){}
  settingsService(){return new DevelopmentTechnicalSettingsService(this.database,this.enabled,this.previewSecret);}
@@ -204,6 +219,7 @@ export class DevelopmentTechnicalService {
  }
  private async writeArtifact(db:PoolClient,actor:TrustedActorContext,sourceId:string,input:SaveTechnicalArtifact){
    const task=await this.task(db,actor,sourceId,input.taskId,['development_pattern'],true);
+   await recordedPaperCut(db,sourceId,input.taskId);
    await this.scope(db,sourceId,input.scopeRef);
    const sheet=await this.forms().read(actor,sourceId,db,task.route_version);
    if(sheet.version!==input.expectedDocumentVersion||sheet.latestRoundNumber!==undefined&&sheet.latestRoundNumber!==task.route_version&&
