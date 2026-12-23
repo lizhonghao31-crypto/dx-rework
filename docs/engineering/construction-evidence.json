@@ -120,55 +120,24 @@
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts tests/integration/fixed-timeline-native-browser-postgres.test.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts -t fixed\\\\\\ timeline\\\\\\ choices\\\\\\ through\\\\\\ the\\\\\\ original\\\\\\ production\\\\\\ App\\\\\\ and\\\\\\ AuthService\\\\\\ saves\\\\\\ the\\\\\\ actual\\\\\\ chosen\\\\\\ craft\\\\\\ order\\\\\\ as\\\\\\ a\\\\\\ native\\\\\\ draft\\\\\\ and\\\\\\ restores\\\\\\ it\\\\\\ at1165px\\|C2\\\\\\ G2\\\\\\ numbered\\\\\\ preorder\\\\\\ native\\\\\\ entry\\\\\\ resumes\\\\\\ an\\\\\\ unnumbered\\\\\\ draft\\,\\\\\\ recovers\\\\\\ preorder\\\\\\ publication\\\\\\ and\\\\\\ formally\\\\\\ confirms\\\\\\ the\\\\\\ same\\\\\\ numbered\\\\\\ source\\|preorder\\\\\\ material\\\\\\ investment\\\\\\ on\\\\\\ the\\\\\\ original\\\\\\ signed\\\\\\ App\\\\\\ converts\\\\\\ the\\\\\\ original\\\\\\ preorder\\\\\\ in\\\\\\ the\\\\\\ wizard\\\\\\ and\\\\\\ keeps\\\\\\ its\\\\\\ handover\\,\\\\\\ procurement\\,\\\\\\ attachments\\\\\\ and\\\\\\ time\\|preorder\\\\\\ material\\\\\\ investment\\\\\\ on\\\\\\ the\\\\\\ original\\\\\\ signed\\\\\\ App\\\\\\ lets\\\\\\ the\\\\\\ actual\\\\\\ merchandiser\\\\\\ enter\\\\\\ from\\\\\\ My\\\\\\ Tasks\\,\\\\\\ save\\\\\\ real\\\\\\ procurement\\\\\\ and\\\\\\ keep\\\\\\ the\\\\\\ draft\\\\\\ unpublished\\\\\\ and\\\\\\ untimed --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx5/r5c/original.json",
-      "testedHead": "8cccda71260eb846abace51779b039483a4fd605",
-      "sourceFingerprint": "249fb7c39969aaeab41222c7c8af4e046061ddfc47a911add461fd95b1f1430b",
+      "testedHead": "6de655ab762f07e012b22ed214c406fee9911263",
+      "sourceFingerprint": "9c818d9538fff278c712cc03cc47e3e1f01dff963a2ef8534d73a190deaffa57",
       "cwd": "/tmp/dx5/r5c/src",
-      "startedAt": "2026-12-22T22:59:36.227Z",
-      "endedAt": "2026-12-22T23:03:34.003Z",
+      "startedAt": "2026-12-22T23:57:48.959Z",
+      "endedAt": "2026-12-23T00:01:54.588Z",
       "exitCode": 0,
       "passed": 4,
       "failed": 0,
       "skipped": 69,
       "log": "/tmp/dx5/r5c/original.log",
-      "logSha256": "0d144e661fe316520386a295e9d779d5b57d946f7f885442313740f104c28d74",
+      "logSha256": "61a684b40f4045f0b76d3cd5cbdf4f729b2b464d2780f3f1f57d99856ca2cdbe",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "a5538a27b0861a1b1df5f0097089ca5bcc7a54504662b93ea8101872d7376b4c"
+          "sha256": "dba8fa0ebc4b00c6a026a94065411d34025973e929c499c4d309c180d91b1332"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。仓库映射的受影响原入口。",
-      "inputPaths": [
-        ".env.example",
-        ".gitattributes",
-        ".github",
-        ".gitignore",
-        ".node-version",
-        ".nvmrc",
-        "AGENTS.md",
-        "README.md",
-        "apps",
-        "eslint.config.js",
-        "infra",
-        "package-lock.json",
-        "package.json",
-        "packages",
-        "scripts",
-        "tests/acceptance",
-        "tests/fixtures",
-        "tests/helpers",
-        "tests/inspection-report-fixture.ts",
-        "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
-        "tests/integration/fixed-timeline-native-browser-postgres.test.ts",
-        "tests/integration/helpers",
-        "tests/integration/preorder-material-investment-native-browser-postgres.test.ts",
-        "tests/unit",
-        "tsconfig.base.json",
-        "vitest.business-chain.config.ts",
-        "vitest.config.ts",
-        "vitest.postgres-immediate.config.ts"
-      ],
-      "inputFingerprint": "924f6d6af27fa20e4049daa6d950001e49bb0d16d298f7deda8614a5f67a559b"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。仓库映射的受影响原入口。"
     },
     {
       "id": "recovery",
@@ -193,6 +162,30 @@
         }
       ],
       "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。真实 Chromium 与 PostgreSQL。原制单刷新恢复、禁止自动写入、显式保存和丢回执恢复，站内提醒到达后继续使用原按钮处理。"
+    },
+    {
+      "id": "reviewfocus",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/automatic-quotation-native-browser-postgres.test.ts -t paginates\\ real\\ role-priced\\ IE\\|R05C\\ reads\\ the\\ frozen\\ costs\\|opens\\ exact\\ saved\\ quotation --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx5/r5c/reviewfocus.json",
+      "testedHead": "6de655ab762f07e012b22ed214c406fee9911263",
+      "sourceFingerprint": "9c818d9538fff278c712cc03cc47e3e1f01dff963a2ef8534d73a190deaffa57",
+      "cwd": "/tmp/dx5/r5c/src",
+      "startedAt": "2026-12-23T00:01:54.619Z",
+      "endedAt": "2026-12-23T00:03:51.983Z",
+      "exitCode": 0,
+      "passed": 3,
+      "failed": 0,
+      "skipped": 32,
+      "log": "/tmp/dx5/r5c/reviewfocus.log",
+      "logSha256": "9f6c076a2aedca5af8fd3404b3375fc2f134b364fc006ea9f0e7fb5e82cdc10f",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "e9f57b1d73450060299ff6358174e2bbd9942ec806eb5fa4e19b8621be9331ba"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。按正式预检要求在最终完整指纹对照原三个审查用例，包括已确认报价按版取价、原制单和预算影像、IE 分页。重复核验不算新增覆盖。"
     }
   ],
   "rules": [
@@ -279,7 +272,8 @@
         "unit",
         "native",
         "original",
-        "recovery"
+        "recovery",
+        "reviewfocus"
       ],
       "newTests": [
         "tests/acceptance/customer-quotation-browser.mjs",
