@@ -428,7 +428,20 @@ export class DigitalProductionTaskService {
        ||input.craftAttempt||input.routePosition!==undefined||input.predecessors?.length||!input.assigneeId))
       fail('试做仅交给原单所选工艺师傅');
     const fixed=input.parallelSample?null:input.craftAttempt?await prepareIndependentCraftPosition(client,{sourceId:input.resource.id,routeId:input.routeId,routeVersion:input.routeVersion,kind:input.kind},input.craftAttempt):await prepareFixedTaskPosition(client,input);
-    const occurrence=fixed?.occurrence??input.occurrence;
+    let occurrence=fixed?.occurrence??input.occurrence;
+    // Old routes originally used the round number as their physical event sequence.
+    // After an intervening supplement, retain round identity but allocate the next free sequence.
+    if(!fixed&&input.resource.kind==='source'&&input.kind==='development_pattern'&&input.routeVersion>1){
+      const history=(await client.query(`SELECT max(t.occurrence) AS last,
+        bool_or(t.route_version>=$2) AS existing,
+        bool_or(EXISTS(SELECT 1 FROM digital_production_task_events e WHERE e.task_id=t.task_id AND e.event_kind='纸样资料补缺')) AS supplemented
+        FROM digital_production_tasks t JOIN digital_production_task_access a USING(task_id)
+        WHERE a.source_id=$1 AND a.task_kind='development_pattern'`,[input.resource.id,input.routeVersion])).rows[0];
+      if(history.supplemented){
+        if(history.existing)fail("本轮该节点任务已经存在");
+        occurrence=Math.max(occurrence,Number(history.last)+1);
+      }
+    }
     const existing = (await client.query(`SELECT t.task_id FROM digital_production_tasks t JOIN digital_production_task_access a USING(task_id) WHERE a.${column}=$1 AND a.task_kind=$2 AND t.occurrence=$3`, [input.resource.id, input.kind, occurrence])).rows[0];
     if (existing) fail("本轮该节点任务已经存在");
     for (const predecessor of input.predecessors ?? []) {

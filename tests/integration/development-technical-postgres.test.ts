@@ -51,6 +51,8 @@ import {DigitalProductionIdentityService} from '../../apps/api/src/production-pl
 import {DigitalDevelopmentService} from '../../apps/api/src/production-platform/development-service.js';
 import {DevelopmentExecutionService} from '../../apps/api/src/production-platform/development-execution-service.js';
 import type {DevelopmentTechnicalService} from '../../apps/api/src/production-platform/development-technical-service.js';
+import {completedCuttingBasis} from '../../apps/api/src/production-platform/development-cutting-basis.js';
+import {createDigitalTaskAccess} from '../../apps/api/src/production-platform/task-access-repository.js';
 import {DigitalProductionTaskService} from '../../apps/api/src/production-platform/task-service.js';
 import {DigitalJourneyQuery} from '../../apps/api/src/production-platform/journey-query.js';
 import {JourneyFactRepository} from '../../apps/api/src/production-platform/journey-fact-repository.js';
@@ -835,6 +837,37 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    }finally{await client.query('ROLLBACK');client.release();}
   }
  }
+ it('R06 reads the exact paper used by a completed cut and reserves its historical occurrence on the next round',async()=>{
+  const p=await prepare('无'),published=await artifact(p),{sourceId,worker}=p;
+  const ref={id:published.artifactSetId,version:published.version,scopeRef:'整款'};
+  await execution.complete(worker,sourceId,{taskId:p.paper.taskId,note:'TEST 纸样',attachmentIds:[],artifactRef:ref},randomUUID());
+  const cut=(await execution.read(worker,sourceId)).tasks.find(t=>t.taskKind==='development_cutting')!;
+  await execution.complete(worker,sourceId,{taskId:cut.taskId,attachmentIds:[],note:'TEST 原裁板完成'},randomUUID());
+  const db=await f.db.connect();
+  try{
+   await db.query('BEGIN');
+   const basis=()=>completedCuttingBasis(db,sourceId,[cut.taskId]);
+   expect(await basis()).toMatchObject([{taskId:cut.taskId,...ref}]);
+   // Archived pre-removal records only. No request or completion endpoint is restored.
+   const prior=await createDigitalTaskAccess(db,f.root,{kind:'development_pattern',sourceId,assigneeId:worker.actorId});
+   await db.query(`INSERT INTO digital_production_tasks(task_id,node_key,route_instance_id,route_version,occurrence,state,completed_at)
+    SELECT $1,node_key,route_instance_id,route_version,2,'completed',completed_at FROM digital_production_tasks WHERE task_id=$2`,[prior,p.paper.taskId]);
+   await db.query(`INSERT INTO digital_production_task_events(event_id,task_id,resource_kind,resource_id,event_kind,actor_id,occurred_at,time_quality,payload)
+    VALUES($1,$2,'source',$3,'纸样资料补缺',$4,now(),'现场登记',$5)`,[randomUUID(),prior,sourceId,worker.actorId,{cutId:cut.taskId}]);
+   const adopted={...ref,version:ref.version+1};
+   await db.query(`INSERT INTO digital_development_artifact_versions(artifact_set_id,version,source_id,round_number,scope_ref,task_id,status,document_version,document_fingerprint,body,created_by,created_at)
+    SELECT artifact_set_id,version+1,source_id,round_number,scope_ref,$1,status,document_version,document_fingerprint,body,created_by,created_at
+    FROM digital_development_artifact_versions WHERE artifact_set_id=$2 AND version=$3`,[prior,ref.id,ref.version]);
+   await db.query(`INSERT INTO digital_development_execution_facts(fact_id,source_id,task_id,kind,payload,actor_id)
+    VALUES($1,$2,$3,'纸样完成',$4,$5)`,[randomUUID(),sourceId,prior,{taskId:prior,artifactRef:adopted,cutId:cut.taskId},worker.actorId]);
+   expect(await basis()).toMatchObject([{taskId:cut.taskId,...adopted,round:1,inherited:false}]);
+   const setup={resource:{kind:'source' as const,id:sourceId},routeId:randomUUID(),routeVersion:2,kind:'development_pattern' as const,assigneeId:worker.actorId,occurrence:2};
+   const next=await tasks.createWithClient(db,f.root,setup);
+   expect((await db.query('SELECT route_version,occurrence FROM digital_production_tasks WHERE task_id=$1',[next.taskId])).rows)
+    .toEqual([{route_version:2,occurrence:3}]);
+   await expect(tasks.createWithClient(db,f.root,setup)).rejects.toThrow('本轮该节点任务已经存在');
+  }finally{await db.query('ROLLBACK');db.release();}
+ });
  it("R06 cutting preserves both frozen positions (deferred true)",async()=>{
   await exerciseOriginalPaper(true);
  });
