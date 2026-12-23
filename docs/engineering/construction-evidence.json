@@ -150,6 +150,30 @@
         }
       ],
       "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。维护演练仍归部署敏感范围，未跳过检查。原低权限演练单独运行，原始执行记录单列。"
+    },
+    {
+      "id": "entry5",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/sourcing-pr03-postgres.test.ts -t Mother\\ PR05\\ hands\\ over\\ real\\ digital --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/a/entry5.json",
+      "testedHead": "fd7511a53d81595787e7d5b05c575b43d34acbf6",
+      "sourceFingerprint": "85a53239349054972040d31d41efdc16a4e5bb1b61c32c27f0b76f63813f4d3a",
+      "cwd": "/tmp/dx10/a/src",
+      "startedAt": "2026-12-23T16:36:14.991Z",
+      "endedAt": "2026-12-23T16:37:00.989Z",
+      "exitCode": 0,
+      "passed": 1,
+      "failed": 0,
+      "skipped": 151,
+      "log": "/tmp/dx10/a/entry5.log",
+      "logSha256": "9e1f67a0fe912bd1fb549a47a2f57c533cfcd7fbff4ebe3b8794595d6762070a",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "8abf0272658536d641613f0dda25e9789c75bc94dfd0a7103509dca6d578c5d4"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。最终审核预检要求整份源码指纹一致，按同版另跑受影响的原入口主跟单交接一项，与上述 6 项里一项重复，不重复计算。"
     }
   ],
   "rules": [
@@ -241,7 +265,8 @@
         "pg4",
         "ledger4",
         "ui9",
-        "drillpolicy"
+        "drillpolicy",
+        "entry5"
       ],
       "newTests": [
         "tests/helpers/sourcing-split-price-fixture.ts",
