@@ -270,15 +270,25 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect(await panel.evaluate(el=>el.nextElementSibling?.querySelector('h2')?.textContent)).toBe('操作记录');
    await panel.getByText('补每件用量',{exact:true}).click();
    await panel.getByLabel('每件用量（粒）').fill('4');
-   const result=page.waitForResponse(r=>r.url().endsWith(route));
-   await panel.getByText('确认补每件用量',{exact:true}).click();
-   const updated=await result;expect(updated.status(),await updated.text()).toBe(200);
+   // Check the real write and the version returned by this screen before
+   // the two independent stale and wrong-role attempts compete for the source.
+   const [updated,detail]=await Promise.all([
+    page.waitForResponse(r=>r.request().method()==='PUT'&&r.url().endsWith(route)),
+    page.waitForResponse(r=>r.request().method()==='GET'&&new URL(r.url()).pathname===route.slice(0,route.lastIndexOf('/'))),
+    panel.getByText('确认补每件用量',{exact:true}).click(),
+   ]);
+   expect(updated.status(),await updated.text()).toBe(200);
+   expect(detail.status(),await detail.text()).toBe(200);
+   const receiptVersion=(await updated.json()).version;
+   expect(receiptVersion).toBeGreaterThan(initial.version);
+   expect(await detail.json()).toMatchObject({sourceId:own.id,version:receiptVersion});
+   await panel.getByText('已保存，已读取最新资料').waitFor();
+   await panel.locator('.production-amend-row').filter({hasText:'TEST 必需纽扣'}).getByText(/每件 4粒/).waitFor();
    const inputs={expectedDocumentVersion:initial.version,roundNumber:1,lines:[],materialId:accessory,action:'取消' as const};
    await expect(forms.changeProductionMaterial(actor,own.id,inputs,randomUUID())).rejects.toThrow('已变化');
    const current=await forms.read(actor,own.id);
    expect(current.document!.materials.at(-1)).toMatchObject({materialId:accessory,designerUsage:'4',quantity:'100'});
    await expect(forms.changeProductionMaterial(f.people['pattern-room-worker']!,own.id,{...inputs,expectedDocumentVersion:current.version},randomUUID())).rejects.toThrow();
-   await panel.getByText('已保存，已读取最新资料').waitFor();
    await panel.locator('.production-amend-row').filter({hasText:'TEST 必需纽扣'}).getByText('取消使用').click();
    const receipt=page.waitForResponse(r=>r.url().endsWith(route));
    await panel.getByText('确认取消',{exact:true}).click();
