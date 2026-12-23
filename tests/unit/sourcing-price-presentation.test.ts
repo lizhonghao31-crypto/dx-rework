@@ -68,7 +68,14 @@ describe("ordinary sourcing price precision and readable facts", () => {
     expect(sourcingPriceSummary({ unitPrice: "99", linePrices: [{ unitPrice: "12.34" }, { unitPrice: "9.50" }] })).toContain("多款价");
     expect(sourcingPriceSummary({ unitPrice: "99", linePrices: [{ unitPrice: "12.34" }] })).toBe("¥12.34");
     expect(sourcingPriceSummary(null)).toBe("—");
-    expect(sourcingPriceSummary({ sourceType: "factory_change", unitPrice: "99", linePrices: [{ unitPrice: "12.34" }, { unitPrice: "9.50" }] })).toBe("¥99");
+    for(const sourceType of ["factory_change","price_reapplication"]) {
+      const rows=[{position:1,unitPrice:"14.0000",totalAmount:"420.00"},{position:2,unitPrice:"11.0000",totalAmount:"440.00"}];
+      const prices={sourceType,unitPrice:"14",totalAmount:"860.00",linePrices:rows};
+      expect(sourcingPriceSummary(prices)).toContain("多款价");
+      expect(sourcingLinePricing(prices,2,2)).toEqual({unitPrice:"11.0000",totalAmount:"440.00"});
+      expect(sourcingLinePricing(prices,3,3)).toBeNull();
+      expect(sourcingPriceSummary({sourceType,unitPrice:"99",linePrices:[]})).toBe("¥99");
+    }
   });
 
   it("preserves authoritative transfer lines and uses legacy fallbacks only for missing positions", () => {

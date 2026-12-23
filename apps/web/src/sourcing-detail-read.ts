@@ -69,12 +69,14 @@ export async function readSourcingDetail(request:SourcingDetailRequest,caseId:st
   });
   const currentContract=Promise.all([summary,read(path+"/contract",SourcingContractStateResponseSchema),
     read(path+"/contract-return",SourcingContractReturnResponseSchema)]).then(([item,contract,contractReturn])=>{
+    if(item.currentReadContractDocumentId && item.currentReadContractDocumentId!==contract.item?.sourcingContractDocumentId)
+      throw new SourcingDetailRevisionError("合同版本已变动，请重新读取本单");
     if(contract.item&&contractReturn.currentContractDocumentId&&contract.item.sourcingContractDocumentId!==contractReturn.currentContractDocumentId)
       throw new SourcingDetailRevisionError("本单已更新，请重新读取原订单资料");
     if(contract.item&&contractReturn.currentContractDocumentId===contract.item.sourcingContractDocumentId&&
       item.approvalSnapshot?.sourcingApprovalSnapshotId===contract.item.sourcingApprovalSnapshotId)
       observer?.sections?.({contract:contract.item});
-    return {contract:contract.item,contractReturn};
+    return {contract:contract.item,contractReturn,schedule:contract.schedule};
   });
   const dispatch=read(path+"/dispatch",SourcingDispatchStateSchema);
   const supporting=Promise.all([sections,currentContract,dispatch]);

@@ -1775,3 +1775,20 @@
 .sourcing-form-grid .sourcing-transfer-date-toggle input[type="checkbox"] {width:18px;height:18px;min-height:18px;flex:0 0 18px;margin:0;padding:0;}
 .sourcing-list-summary { margin: 10px 0; color: var(--dx-text-muted, #64748b); font-size: 12px; line-height: 1.6; }
 .sourcing-list-summary strong { color: var(--dx-text, #1e293b); font-weight: 600; }
+
+.sourcing-reschedule {
+  display: grid;
+  gap: 12px;
+  margin-block: 12px;
+  padding: 16px;
+  border: 1px solid var(--dx-border, #d9e2ee);
+  border-radius: 10px;
+}
+.sourcing-reschedule__fields {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,215px),1fr));
+}
+.sourcing-reschedule label { display:grid; gap:6px; min-width:0; overflow-wrap:anywhere; }
+.sourcing-reschedule input { box-sizing:border-box; min-width:0; width:100%; min-height:40px; }
+.sourcing-reschedule .sourcing-contract-bar__actions { flex-wrap:wrap; }

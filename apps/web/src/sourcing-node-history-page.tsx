@@ -1,3 +1,4 @@
+import {SettlementLines} from "./factory-settlement-panel.js";
 import { SourcingOrderPhotos } from "./sourcing-order-photos.js";
 import { SourcingOrderDateFacts } from "./sourcing-order-date-facts.js";
 import { useCallback, useState } from "react";
@@ -108,6 +109,11 @@ export function SourcingNodeHistoryView({ history, currentHref, nodeHref, source
 }) {
   const { item, node, entry, versions, attachments, notices, relatedEntries } = history;
   const index = nodes.findIndex(([key]) => key === node);
+  const finance=node==="finance";
+  const factory=finance?entry.supplierName:item.decision?.supplierName;
+  const quantity=finance?entry.quantity:item.orderQuantity;
+  const shownQuantity=quantity===null?"历史未记录":formatBusinessDecimal(quantity)+" 件";
+  const amount=finance?entry.totalAmount:item.decision?.totalAmount;
   const prices = node === "ie_quote" ? item.ieQuote : item.decision;
   const cutting = item.decision?.cuttingProcess === "in_house" ? "本厂裁" : item.decision?.cuttingProcess === "outsourced" ? "外厂裁" : item.decision?.cuttingProcessOther;
   return <div className="sourcing-workspace sourcing-order-detail sourcing-node-history sourcing-module-layout" data-legacy-ui="sourcing">
@@ -124,11 +130,11 @@ export function SourcingNodeHistoryView({ history, currentHref, nodeHref, source
     <div className="sourcing-detail-layout sourcing-reference-layout">
       <KeyFacts className="sourcing-key-facts" aria-label="历史节点订单核心信息">
         <div><dt>跟单</dt><dd>{item.merchandiserName ?? "历史未维护"}</dd></div>
-        <div className="sourcing-key-facts__factory"><dt>当时方案工厂</dt><dd>{item.decision?.supplierName ?? "当时未选厂"}</dd></div>
-        <div><dt>订单总数量</dt><dd>{formatBusinessDecimal(item.orderQuantity)} 件</dd></div>
-        <div><dt>当时方案生产总额</dt><dd>{item.decision ? formatBusinessCurrency(item.decision.totalAmount) : "—"}</dd></div>
-        <div><dt>IE 总额</dt><dd>{item.ieQuote ? formatBusinessCurrency(item.ieQuote.totalAmount) : "—"}</dd></div>
-        <div><dt>较 IE 总额变化</dt><dd>{amountDifference(item.decision?.totalAmount, item.ieQuote?.totalAmount)}</dd></div>
+        <div className="sourcing-key-facts__factory"><dt>{finance?"本次核对工厂":"当时方案工厂"}</dt><dd>{factory ?? "当时未选厂"}</dd></div>
+        <div><dt>{finance?"本次核对数量":"订单总数量"}</dt><dd>{shownQuantity}</dd></div>
+        <div><dt>{finance?"本次核对金额":"当时方案生产总额"}</dt><dd>{amount ? formatBusinessCurrency(amount) : "—"}</dd></div>
+        {!finance&&<><div><dt>IE 总额</dt><dd>{item.ieQuote ? formatBusinessCurrency(item.ieQuote.totalAmount) : "—"}</dd></div>
+        <div><dt>较 IE 总额变化</dt><dd>{amountDifference(item.decision?.totalAmount, item.ieQuote?.totalAmount)}</dd></div></>}
         <div className="sourcing-key-facts__date"><dt>预计裁片发出</dt><dd>{item.estimatedCutPieceSendDate ?? "历史未维护"}</dd></div>
         <SourcingOrderDateFacts item={item} historical />
       </KeyFacts>
@@ -145,6 +151,10 @@ export function SourcingNodeHistoryView({ history, currentHref, nodeHref, source
       <div className="order-layout-workspace">
         <div className={`order-layout-main${node === "owner" ? " sourcing-owner-workspace" : ""}`}>{node === "owner" ? <header className="sourcing-order-workspace-heading"><h2>审批资料</h2><p>此处展示该次审批时保存的资料。</p></header> : null}
 
+          {finance ? <>
+            {history.settlement&&<p>批准版本 V{history.settlement.approvalVersion} · 合同 V{history.settlement.contractVersion}</p>}
+            {history.settlement?.lines ? <SettlementLines lines={history.settlement.lines}/> : <p>本次历史核对未留存逐行明细。</p>}
+          </> : <>
           {item.decision ? <DecisionSummary title={node === "owner" ? "审批摘要" : "选厂摘要"}><p>当时方案加工厂：<strong>{item.decision.supplierName}</strong>；本次方案数量：{formatBusinessDecimal(item.decision.quantity)} 件；生产总额：<strong>{formatBusinessCurrency(item.decision.totalAmount)}</strong>。</p><p>工艺及承包范围：{item.processes.join("、") || "历史未填写"}；裁床工序：{cutting || "历史未填写"}。</p>{item.decision.decisionReason ? <p>生产管理说明：{item.decision.decisionReason}</p> : null}</DecisionSummary> : null}
           <div className="order-layout-line-items" tabIndex={0} role="group" aria-label="款式明细横向滚动">
             <ResponsiveFactsTable caption="款式明细" mobileLayout="compact" rows={item.lineItems} rowKey={line => line.position}
@@ -158,7 +168,7 @@ export function SourcingNodeHistoryView({ history, currentHref, nodeHref, source
               ...(index >= 2 ? [{ key: "production", label: "生产单价", render: (line: SourcingNodeHistory["item"]["lineItems"][number]) => { const price = sourcingLinePricing(item.decision, line.position, item.lineItems.length); return price ? historicalSourcingPrice(price.unitPrice) : "—"; } }] : []),
               { key: "amount", label: "本款金额", render: line => { const price = sourcingLinePricing(prices, line.position, item.lineItems.length); return price?.totalAmount ? formatBusinessCurrency(price.totalAmount) : "—"; } },
             ]} />
-          </div>
+          </div></>}
           <Surface className="rework-detail-node-preview">
             <h2>{labels[node]}</h2>
             <div className="sourcing-form-grid sourcing-history-fields">
@@ -172,7 +182,7 @@ export function SourcingNodeHistoryView({ history, currentHref, nodeHref, source
                 <label className="sourcing-form-wide"><span>{node === "ie_quote" ? item.ieQuote?.adoptedFromBudget?"采用前置 IE 报价":"价格说明" : "选厂／调价说明"}</span><textarea readOnly value={entry.reason} /></label>
               </> : null}
               {node === "owner" ? <>{field("审批结果", entry.decision === "approved" ? "同意" : "驳回")}<label className="sourcing-form-wide"><span>审批说明</span><textarea readOnly value={entry.reason} /></label></> : null}
-              {node === "finance" ? <>{field("对应合同", history.contractReference)}{field("批准加工厂", item.decision?.supplierName)}{field("批准数量", `${formatBusinessDecimal(item.orderQuantity)} 件`)}{field("批准总额", item.decision ? formatBusinessCurrency(item.decision.totalAmount) : null)}{field("核对结果", entry.result === "match" ? "确认与合同一致" : "发现不一致")}{entry.differenceFields.length ? field("不一致项目", entry.differenceFields.map(value => ({ supplier: "加工厂", unit_price: "单价", quantity: "数量", total_amount: "总额" })[value]).join("、")) : null}<label className="sourcing-form-wide"><span>核对说明</span><textarea readOnly value={entry.reason} /></label></> : null}
+              {node === "finance" ? <>{field("对应合同", history.contractReference)}{field("核对加工厂", factory)}{field("核对数量", shownQuantity)}{field("核对总额", amount ? formatBusinessCurrency(amount) : null)}{field("核对结果", entry.result === "match" ? "确认与合同一致" : "发现不一致")}{entry.differenceFields.length ? field("不一致项目", entry.differenceFields.map(value => ({ supplier: "加工厂", unit_price: "单价", quantity: "数量", total_amount: "总额" })[value]).join("、")) : null}<label className="sourcing-form-wide"><span>核对说明</span><textarea readOnly value={entry.reason} /></label></> : null}
             </div>
           </Surface>
 

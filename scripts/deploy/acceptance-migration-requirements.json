@@ -932,5 +932,25 @@
     "creates": [],
     "execute": [],
     "sequences": []
+  },
+  "0249_sourcing_settlement_schedule": {
+    "checksum": "3e83e4bfe9bbc59ace6de4b25270554205dc694a8234f30a9b7ff5b47f24579d",
+    "tables": [
+      "sourcing_finance_reconciliations"
+    ],
+    "functions": [
+      "guard_sourcing_reconciliation_insert",
+      "guard_sourcing_current_contract",
+      "sourcing_schedule_original_content",
+      "guard_sourcing_schedule_record",
+      "digital_merchandiser_todo_transfer",
+      "sourcing_contract_return_business_state"
+    ],
+    "references": [],
+    "insert": [],
+    "update": [],
+    "creates": [],
+    "execute": [],
+    "sequences": []
   }
 }

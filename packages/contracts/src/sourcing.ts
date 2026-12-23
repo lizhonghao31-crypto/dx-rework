@@ -314,8 +314,34 @@ export const SourcingContractDocumentSchema = z.object({
   canEditContent: z.boolean().optional(),
 }).strict();
 
+const SourcingScheduleDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "请选择有效日期").refine(value => {
+  const instant = new Date(`${value}T00:00:00.000Z`);
+  return !value.startsWith("0000-") && Number.isFinite(instant.getTime()) && instant.toISOString().slice(0,10) === value;
+}, "日期必须是真实的日历日期");
+export const ScheduleSourcingContractSchema = z.object({
+  poDates:z.array(z.object({lineId:IdSchema,expectedVersion:z.number().int().nonnegative(),date:SourcingScheduleDateSchema}).strict()).min(1).max(50).optional(),
+  estimatedCutPieceSendDate: SourcingScheduleDateSchema.optional(),
+  deliveryDate: SourcingScheduleDateSchema.optional(),
+  reason: z.string().trim().min(1,"请填写改期原因").max(500),
+  expectedContractDocumentId: IdSchema,
+  expectedFingerprint: z.string().regex(/^[0-9a-f]{64}$/),
+}).strict().refine(value => value.estimatedCutPieceSendDate !== undefined || value.deliveryDate !== undefined || !!value.poDates,"请至少修改一个日期");
+export type ScheduleSourcingContract = z.infer<typeof ScheduleSourcingContractSchema>;
+export const SourcingContractScheduleStateSchema = z.object({
+  poDates:z.array(z.object({lineId:IdSchema,position:z.number().int(),expectedVersion:z.number().int(),date:SourcingScheduleDateSchema}).strict()).optional(),
+  canRequest: z.boolean(),
+  item: z.object({
+    id: IdSchema,
+    status: z.enum(["generating","failed","cancelled","invalidated","published"]),
+    canRetry: z.boolean(),
+    canCancel: z.boolean(),
+  }).strict().nullable(),
+}).strict();
+export type SourcingContractScheduleState = z.infer<typeof SourcingContractScheduleStateSchema>;
+
 export const SourcingContractStateResponseSchema = z.object({
   item: SourcingContractDocumentSchema.nullable(),
+  schedule: SourcingContractScheduleStateSchema.optional(),
 }).strict();
 export const ContractInformationRefreshResponseSchema=SourcingContractStateResponseSchema.extend({refreshReceipt:z.object({
   sourcingCaseId:IdSchema,previousDocumentId:IdSchema,documentId:IdSchema,
@@ -417,7 +443,9 @@ export const SourcingFactoryChangeStateResponseSchema = z.object({
 
 export const RecordSourcingFinanceReconciliationSchema = z.object({
   factoryDecisionId:z.string().uuid().optional(),
+  expectedAllocation: z.string().regex(/^[0-9a-f]{64}$/).optional(),
   result: z.enum(["match", "difference"]),
+  expectedContractDocumentId: IdSchema.optional(),
   differenceFields: z.array(z.enum(["supplier", "unit_price", "quantity", "total_amount"])).max(4).optional(),
   differenceReason: z.string().trim().max(500).optional(),
 }).strict().superRefine((input, context) => {
@@ -565,6 +593,7 @@ export const SourcingCaseLineSchema = z.preprocess(readArchivedPo, z.object({
 }).strict());
 
 export const SourcingCaseSummarySchema = z.object({
+  currentReadContractDocumentId: IdSchema.optional(),
   identityRevision: z.number().int().nonnegative().optional(),
   gender: z.enum(["男装", "女装"]).nullable().default(null),
   styleName: z.string().nullable().default(null),
@@ -742,7 +771,13 @@ export type SourcingTimelineResponse = z.infer<typeof SourcingTimelineResponseSc
 
 // Historical node pages are read-only projections of persisted business facts.
 export const SourcingHistoryNodeSchema = z.enum(["created", "ie_quote", "management", "owner", "finance"]);
+const FactorySettlementRowsSchema=z.array(z.object({
+  position:z.number().int(),styleNo:z.string(),color:z.string().nullable(),
+  quantity:z.number().int().positive(),unitPrice:z.string(),totalAmount:z.string(),
+}).strict()).min(1);
 export const SourcingNodeHistorySchema = z.object({
+  settlement:z.object({contractVersion:z.number().int(),approvalVersion:z.number().int(),
+    lines:FactorySettlementRowsSchema.nullable()}).strict().optional(),
   item: SourcingCaseSummarySchema,
   node: SourcingHistoryNodeSchema,
   entry: SourcingTimelineEntrySchema,
@@ -773,7 +808,13 @@ export function cumulativeSourcingTiming(history: readonly {
   return {totalSeconds: Number.isFinite(start) && Number.isFinite(end) ? Math.max(0,(end-start)/1000) : 0,nodeSeconds};
 }
 
-export const FactorySettlementsSchema=z.object({items:z.array(z.object({decisionId:z.string().uuid(),supplierName:z.string(),quantity:z.number().int().positive(),totalAmount:z.string(),contractNumber:z.string(),pdfAttachmentId:z.string().uuid().nullable(),result:z.enum(['match','difference']).nullable()}).strict())}).strict();
+export const FactorySettlementsSchema = z.object({items:z.array(z.object({
+  decisionId: IdSchema, approvedId: IdSchema, approvalVersion: z.number().int().positive(),
+  currentFactory:z.boolean(), supplierName:z.string(), quantity:z.number().int().positive(), totalAmount:z.string(),
+  contractNumber:z.string(), documentId:IdSchema, contractVersion:z.number().int().positive(),
+  allocation:z.string(), pdfAttachmentId:IdSchema.nullable(), result:z.enum(["match","difference"]).nullable(),
+  lines:FactorySettlementRowsSchema,
+}).strict())}).strict();
 
 export const RequestSourcingPriceReapplicationSchema=z.object({
   unitPrice:MoneyInputSchema,changeReason:z.string().trim().min(1).max(500),

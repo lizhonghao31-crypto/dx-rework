@@ -592,8 +592,12 @@ export class SourcingService {
        ORDER BY created_at DESC,event_id DESC LIMIT 1`, [sourcingCaseId, at]);
     const ids = evidence.rows[0]?.ids;
     const attachments = await this.listAttachments(actor, sourcingCaseId, true);
-    const contract = node === "finance" ? await this.database.query<{ reference: string }>(
-      `SELECT sourcing_contract_display_number(document.sourcing_contract_document_id,document.contract_number) AS reference FROM sourcing_finance_reconciliations reconciliation
+    const contract = node === "finance" ? await this.database.query<{ reference: string; settlement: SourcingNodeHistory["settlement"] }>(
+      `SELECT sourcing_contract_display_number(document.sourcing_contract_document_id,document.contract_number) AS reference,
+              jsonb_build_object('lines',reconciliation.approved_lines,'contractVersion',document.contract_version,
+                'approvalVersion',decision.decision_version) AS settlement
+       FROM sourcing_finance_reconciliations reconciliation
+       JOIN sourcing_decisions decision ON decision.sourcing_decision_id=reconciliation.sourcing_decision_id
        JOIN sourcing_contract_documents document ON document.sourcing_contract_document_id=reconciliation.sourcing_contract_document_id
        WHERE reconciliation.sourcing_reconciliation_id=$1 AND reconciliation.sourcing_case_id=$2`,
       [entry.entryId, sourcingCaseId]) : null;
@@ -606,6 +610,7 @@ export class SourcingService {
         : node === "created" && record.kind === "style_revision");
     return { item, node, entry, versions, relatedEntries,
       attachments: ids ? attachments.items.filter(image => ids.includes(image.attachmentId)) : [], notices,
+      ...(contract?.rows[0]?.settlement?{settlement:contract.rows[0].settlement}:{}),
       contractReference: contract?.rows[0]?.reference ?? null };
   }
 
@@ -744,7 +749,8 @@ export class SourcingService {
                 reconciliation.reconciliation_version,reconciliation.reconciled_by,
                 reconciliation.reconciled_at,
                 COALESCE(reconciliation.difference_reason,'四项核对一致'),
-                reconciliation.actual_unit_price,reconciliation.actual_total_amount,
+                CASE WHEN (SELECT count(DISTINCT line->>'unitPrice') FROM jsonb_array_elements(reconciliation.approved_lines) line)>1
+                  THEN NULL ELSE reconciliation.actual_unit_price END,reconciliation.actual_total_amount,
                 reconciliation.actual_supplier_name_snapshot,NULL::text,NULL::text,NULL::date,
                 reconciliation.actual_quantity,reconciliation.difference_fields,
                 reconciliation.result,NULL::text
@@ -1616,7 +1622,7 @@ export class SourcingService {
 
   private async assertValidOrderDates(client: PoolClient, sourcingCaseId: string):Promise<void> {
     const dates=(await client.query<{send:string|null;delivery:string|null}>(
-      "SELECT estimated_cut_piece_send_date::text AS send,delivery_date::text AS delivery FROM sourcing_case_facts_at($1)",[sourcingCaseId])).rows[0];
+      "SELECT sourcing_effective_send_date($1,estimated_cut_piece_send_date)::text AS send,sourcing_effective_delivery_date($1,delivery_date)::text AS delivery FROM sourcing_case_facts_at($1)",[sourcingCaseId])).rows[0];
     if (dates && !sourcingDatesValid(dates.send,dates.delivery)) fail(SOURCING_DATE_ORDER_ERROR);
   }
 
@@ -2169,7 +2175,7 @@ export class SourcingService {
                     WHERE correction.sourcing_case_id=source_case.sourcing_case_id
                     ORDER BY correction.correction_version DESC LIMIT 1
                   ),source_case.daxing_unit_price)::text AS daxing_unit_price,
-                  source_case.estimated_cut_piece_send_date::text AS estimated_cut_piece_send_date,
+                  sourcing_effective_send_date(source_case.sourcing_case_id,source_case.estimated_cut_piece_send_date)::text AS estimated_cut_piece_send_date,
                   $3::text AS delivery_date,
                   source_case.gender,source_case.style_name_snapshot,
                   CASE WHEN decision_row.crafts IS NULL THEN source_case.process_items
@@ -2698,7 +2704,7 @@ export class SourcingService {
       SELECT $1,basis.sourcing_case_id,$2,decision.decision_version,basis.supplier_id,basis.supplier_code_snapshot,basis.supplier_name_snapshot,
       COALESCE(sourcing_price_contract_field($7,'address'),basis.supplier_address),COALESCE(sourcing_price_contract_field($7,'contractEntityName'),basis.contract_entity_name),COALESCE(sourcing_price_contract_field($7,'partyBRepresentative'),basis.party_b_representative),
       COALESCE(sourcing_price_contract_field($7,'payeeName'),basis.payee_name),COALESCE(sourcing_price_contract_field($7,'bankAccount'),basis.bank_account),COALESCE(sourcing_price_contract_field($7,'bankName'),basis.bank_name),basis.quantity,decision.total_amount,basis.daxing_unit_price,
-      basis.estimated_cut_piece_send_date,sourcing_effective_delivery_date(basis.sourcing_case_id,basis.delivery_date),basis.processes,$3,$4,$5,basis.gender,basis.style_name_snapshot
+      sourcing_effective_send_date(basis.sourcing_case_id,basis.estimated_cut_piece_send_date),sourcing_effective_delivery_date(basis.sourcing_case_id,basis.delivery_date),basis.processes,$3,$4,$5,basis.gender,basis.style_name_snapshot
       FROM sourcing_approval_snapshots basis JOIN sourcing_decisions decision ON decision.sourcing_decision_id=$2
       WHERE basis.sourcing_approval_snapshot_id=$6`,[snapshotId,decisionId,actor.actorId,eventId,actor.requestId,basis.approval_id,basis.document_id]);
     await client.query(`INSERT INTO sourcing_approval_snapshot_lines(sourcing_approval_snapshot_id,position,style_no,alternate_style_no,color,quantity,unit_price,total_amount)
@@ -2836,7 +2842,7 @@ export class SourcingService {
                 supplier.payee_name,supplier.bank_account,supplier.bank_name,
                 $8,(SELECT sum(line.total_amount) FROM sourcing_decision_lines line
                     WHERE line.sourcing_decision_id=$3),
-                source_case.daxing_unit_price,source_case.estimated_cut_piece_send_date,
+                source_case.daxing_unit_price,sourcing_effective_send_date(source_case.sourcing_case_id,source_case.estimated_cut_piece_send_date),
                 COALESCE((SELECT (proposal.after_state->>'deliveryDate')::date
                   FROM sourcing_factory_change_requests request_row
                   JOIN operation_events proposal ON proposal.event_id=request_row.operation_event_id
@@ -3009,7 +3015,7 @@ export class SourcingService {
                   COALESCE(reconciliation_row.reconciliation_version,0) AS reconciliation_version,
                   open_change.factory_change_request_id AS open_change_id,
                   to_char(sourcing_effective_delivery_date(source_case.sourcing_case_id,source_case.delivery_date),'YYYY-MM-DD') AS current_delivery_date,
-                  to_char(source_case.estimated_cut_piece_send_date,'YYYY-MM-DD') AS estimated_send_date
+                  to_char(sourcing_effective_send_date(source_case.sourcing_case_id,source_case.estimated_cut_piece_send_date),'YYYY-MM-DD') AS estimated_send_date
            FROM sourcing_cases source_lock
            CROSS JOIN LATERAL sourcing_case_facts_at(source_lock.sourcing_case_id) source_case
            JOIN LATERAL (
@@ -3468,7 +3474,10 @@ export class SourcingService {
   async readFactorySettlements(actor:TrustedActorContext,sourcingCaseId:string){
     this.assertActor(actor,FINANCE_RECONCILE_CAPABILITY,FINANCE_RECONCILE_ROLE);
     if(!UUID_PATTERN.test(sourcingCaseId))fail("财务核对标识无效");
-    return {items:(await factorySettlements(this.database,sourcingCaseId)).map(s=>({decisionId:s.decision_id,supplierName:s.supplier_name,quantity:s.quantity,totalAmount:s.total_amount,contractNumber:s.contract_number,pdfAttachmentId:s.pdf_attachment_id,result:s.result}))};
+    return {items:(await factorySettlements(this.database,sourcingCaseId)).map(s=>({decisionId:s.decision_id,supplierName:s.supplier_name,
+      approvedId:s.approved_id,approvalVersion:s.decision_version,currentFactory:s.current_factory,
+      quantity:s.quantity,totalAmount:s.total_amount,contractNumber:s.contract_number,contractVersion:s.contract_version,
+      allocation:s.allocation,documentId:s.document_id,lines:s.lines,pdfAttachmentId:s.pdf_attachment_id,result:s.result}))};
   }
 
   async recordFinanceReconciliation(
@@ -3498,6 +3507,7 @@ export class SourcingService {
         key: idempotencyKey,
         requestHash: requestHash(scope, {
           sourcingCaseId,factoryDecisionId:input.factoryDecisionId??null,result: input.result,differenceFields,suppliedReason,
+          expectedContractDocumentId:input.expectedContractDocumentId,expectedAllocation:input.expectedAllocation,
         }),
         expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
       }, async () => {
@@ -3576,6 +3586,9 @@ export class SourcingService {
         );
         const source = current.rows[0];
         if (!source) return fail("报价选厂询价或当前选厂决定不存在", 404, "NOT_FOUND");
+        if (input.expectedContractDocumentId ? input.expectedContractDocumentId !== source.sourcing_contract_document_id :
+            (await client.query("SELECT 1 FROM sourcing_contract_schedule_changes WHERE sourcing_case_id=$1 AND status='published' LIMIT 1",[sourcingCaseId])).rowCount)
+          fail("合同已更新，请刷新后重新核对",409,"INVALID_STATE_TRANSITION");
         if (source.status !== "pending_finance_reconciliation") {
           fail("该订单当前不在财务核对阶段", 409, "INVALID_STATE_TRANSITION");
         }
@@ -3625,7 +3638,7 @@ export class SourcingService {
           before: { status: "pending_finance_reconciliation", decisionId: source.sourcing_decision_id },
           after: {
             status: difference ? "pending_exception_verification" : "closed",
-            reconciliationId,reconciliationVersion,result: difference ? "difference" : "match",
+            contractDocumentId:source.sourcing_contract_document_id,reconciliationId,reconciliationVersion,result: difference ? "difference" : "match",
             differenceFields,
           },
           ...(differenceReason ? { reason: differenceReason } : {}),

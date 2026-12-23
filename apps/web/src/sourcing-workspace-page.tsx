@@ -11,6 +11,7 @@ import { customerPoDateLabel } from "./digital-workspace-copy.js";
 import { PoDateSummary } from "./po-delivery-dates.js";
 import { changePoDate, inheritPoDate, removePoDateOverride } from "./po-date-input-defaults.js";
 import { type PoDeliveryDate } from "@dx-rework/contracts";
+import {SourcingScheduleForm} from "./sourcing-schedule-form.js";
 import {FactorySettlementPanel} from "./factory-settlement-panel.js";
 import { contractReturnFileError, finishContractReturnUpload, submitSourcingContractReturn, type ContractReturnUpload } from "./sourcing-contract-return-upload.js";
 import {readBudgetSourcingDraft,saveBudgetSourcingDraft,clearBudgetSourcingDraft,recoverBudgetSourcingManual,type BudgetSourcingDraft} from "./budget-sourcing-draft.js";
@@ -1986,6 +1987,9 @@ function OrderDetailPage({
                       <div><dt>合同编号</dt><dd>{contract.contractNumber}</dd></div>
                       <div><dt>合同版本</dt><dd>V{contract.contractVersion} · 模板 V{contract.templateVersion}</dd></div>
                     </dl>
+                    {moduleWritable&&read.snapshot?.schedule&&<SourcingScheduleForm key={contract.sourcingContractDocumentId}
+                      state={read.snapshot.schedule} item={item} contract={contract} blocked={writeBlocked}
+                      submit={submitContract} refresh={()=>void read.reload()}/>}
                     {contract.status === "ready" && contract.pdfAttachmentId && canReadContractData ? <div className="sourcing-contract-bar__actions"><a className="dx-button dx-button--primary" href={attachmentUrl(contract.pdfAttachmentId, "preview")} target="_blank" rel="noreferrer">预览合同 PDF</a><a className="dx-button dx-button--secondary" href={attachmentUrl(contract.pdfAttachmentId, "download")} target="_blank" rel="noreferrer">下载合同</a>{contract.canRefreshInformation ? <ContractInformationRefresh key={contract.sourcingContractDocumentId} caseId={item.sourcingCaseId} disabled={writeBlocked} canEditContent={contract.canEditContent === true} onUpdated={load} /> : null}{canEditStyles ? <button className="dx-button dx-button--secondary" type="button" disabled={writeBlocked} onClick={() => {
                 setStyleEdits(item.lineItems.map(line => ({position:line.position,styleNo:(line.formalStyleNo === undefined ? line.styleNo : line.formalStyleNo) ?? "",alternateStyleNo:line.alternateStyleNo ?? ""})));
                 setStyleEditRevision(item.identityRevision ?? 0);styleEditKey.current=null;setEditingStyles(true);
@@ -2068,7 +2072,7 @@ function OrderDetailPage({
                   </> : <p>批准事实正在准备合同，请刷新后查看。</p>}
                 </Surface> : null}
 
-                {canFinance&&item.decision?<FactorySettlementPanel sourcingCaseId={item.sourcingCaseId} currentDecisionId={item.decision.sourcingDecisionId}/>:null}
+                {canFinance&&item.decision?<FactorySettlementPanel key={item.sourcingCaseId+item.decision.sourcingDecisionId} sourcingCaseId={item.sourcingCaseId} currentDecisionId={item.decision.sourcingDecisionId}/>:null}
                 {!hideFinanceForMerchandiser && item.status === "pending_finance_reconciliation" && selectedNode === "finance" ? <Surface className="rework-detail-node-preview sourcing-finance-panel">
                   <h2>05 · 财务核对</h2>
                   <p>财务在付款、对账时核对系统信息；核对不影响跟单派单和生产。加工厂、单价、数量及总额只读。</p>
@@ -2079,7 +2083,7 @@ function OrderDetailPage({
                     <div><dt>批准总额</dt><dd>{fixedBusinessCurrency(item.decision.totalAmount)}</dd></div>
                     <div><dt>对应合同</dt><dd>{contract?.status === "ready" ? `${contract.contractNumber} · V${contract.contractVersion}` : "合同 PDF 尚未就绪"}</dd></div>
                   </dl> : null}
-                  {item.decision && item.decision.sourceType !== "factory_change" && item.decision.linePrices.length > 1 ? <ResponsiveFactsTable
+                  {item.decision && item.decision.linePrices.length > 1 ? <ResponsiveFactsTable
                     caption="财务逐款核对明细" mobileLayout="compact"
                     rows={item.decision.linePrices} rowKey={price => price.position}
                     columns={[
@@ -2092,14 +2096,14 @@ function OrderDetailPage({
                   {hasPendingFactoryChange ? <p className="sourcing-finance-waiting">订单转厂正在审批，财务核对已暂停；转厂生效或驳回后会自动恢复。</p> : contract?.status !== "ready" ? <p className="sourcing-finance-waiting">系统合同 PDF 未就绪，暂不能提交财务核对。</p> : canFinance ? <div className="sourcing-finance-confirmation">
                     <p>请对照已批准的选厂决定确认上述四项事实。若发现不一致，只记录差异项和说明，由供应链总监核实；财务不能在此页改写业务数据。</p>
                     <div className="sourcing-finance-actions">
-                      <button className="dx-button dx-button--primary" type="button" disabled={writeBlocked} onClick={() => void submit(`sourcing/cases/${item.sourcingCaseId}/finance-reconciliations`, { result: "match" }, "与合同一致，订单已归档")}>确认与合同一致</button>
+                      <button className="dx-button dx-button--primary" type="button" disabled={writeBlocked} onClick={() => void submit(`sourcing/cases/${item.sourcingCaseId}/finance-reconciliations`, { expectedContractDocumentId:contract.sourcingContractDocumentId, result: "match" }, "与合同一致，订单已归档")}>确认与合同一致</button>
                       <button className="dx-button dx-button--primary" type="button" disabled={writeBlocked} onClick={() => { setMessage(""); setFinanceDifferenceOpen(true); }}>发现不一致</button>
                     </div>
                     {financeDifferenceOpen ? <SourcingFinanceDifferenceDialog busy={writeBlocked} onClose={() => setFinanceDifferenceOpen(false)}>
                       <form onSubmit={event => {
                         event.preventDefault();
                         if (busy || !financeReview.differenceFields.length || !financeReview.differenceReason.trim()) return;
-                        void submit(`sourcing/cases/${item.sourcingCaseId}/finance-reconciliations`, { result: "difference", differenceFields: financeReview.differenceFields, differenceReason: financeReview.differenceReason.trim() }, "财务差异已提交供应链总监核实");
+                        void submit(`sourcing/cases/${item.sourcingCaseId}/finance-reconciliations`, { expectedContractDocumentId:contract.sourcingContractDocumentId, result: "difference", differenceFields: financeReview.differenceFields, differenceReason: financeReview.differenceReason.trim() }, "财务差异已提交供应链总监核实");
                       }}>
                         <div className="system-dialog__copy"><h2>发现不一致</h2><p>请选择差异项目并填写说明。</p></div>
                         <fieldset disabled={writeBlocked}><legend>差异项目</legend>{([

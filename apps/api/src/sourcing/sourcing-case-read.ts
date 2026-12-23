@@ -37,8 +37,11 @@ export async function readSourcingCase(database:Pool,client:Pick<PoolClient,"que
               ${history ? "AND correction.corrected_at <= $2::timestamptz" : ""}
             ORDER BY correction.correction_version DESC LIMIT 1
           ),source_case.daxing_unit_price)::text AS daxing_unit_price,
-         to_char(source_case.estimated_cut_piece_send_date,'YYYY-MM-DD')
+         to_char(sourcing_effective_send_date(case_view.sourcing_case_id,source_case.estimated_cut_piece_send_date${history ? ', $2::timestamptz' : ''}),'YYYY-MM-DD')
            AS estimated_cut_piece_send_date,
+         (SELECT d.sourcing_contract_document_id FROM sourcing_contract_documents d
+          WHERE d.sourcing_case_id=case_view.sourcing_case_id ${history ? 'AND d.prepared_at<=$2::timestamptz' : ''}
+          ORDER BY d.contract_version DESC LIMIT 1) AS current_document_id,
          lines_row.line_items,
          to_char(sourcing_effective_delivery_date(case_view.sourcing_case_id,source_case.delivery_date${history ? ', $2::timestamptz' : ''}),'YYYY-MM-DD') AS delivery_date,
          case_view.process_description,case_view.process_items,
@@ -382,7 +385,7 @@ export async function readSourcingCaseList(database:Pool,actor:TrustedActorConte
             WHERE correction.sourcing_case_id=source_case.sourcing_case_id
             ORDER BY correction.correction_version DESC LIMIT 1
           ),source_case.daxing_unit_price)::text AS daxing_unit_price,
-         to_char(source_case.estimated_cut_piece_send_date,'YYYY-MM-DD')
+         to_char(sourcing_effective_send_date(case_view.sourcing_case_id,source_case.estimated_cut_piece_send_date),'YYYY-MM-DD')
            AS estimated_cut_piece_send_date,
          lines_row.line_items,
          to_char(sourcing_effective_delivery_date(case_view.sourcing_case_id,case_view.delivery_date),'YYYY-MM-DD') AS delivery_date,

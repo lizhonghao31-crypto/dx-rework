@@ -65,6 +65,7 @@ const catalog: Readonly<Record<string, TodoPresentation>> = {
   digital_short_lead_confirmation:{title:"回原单继续正式确认",action:"核对本单批准状态，在原来源继续发布和正式确认；不要新建另一来源。"},
   digital_order_time_apply:{title:"调整本单时效",action:"按本单实际流程调整用时，提交后直接生效。"},
   digital_order_time_request:{title:"接续本单时效申请",action:"保留原单资料，核对本次变化后提交。"},
+  sourcing_schedule_contract_return:{title:"改期合同待签回",action:"请下载当前改期合同，签署后回传对应版本。下载不会完成待办。"},
   sourcing_price_contract_return:{title:"调价合同待签回",action:"请下载当前调价合同，签署后回传对应版本。下载不会完成待办。"},
   sourcing_price_owner_approve:{title:"价格重新申请待审批",action:"请核对当前价格基准和重新申请价格。"},
   sourcing_transfer_contract_return: { title: "转厂合同待签回", action: "请下载当前转厂合同，签署后回传对应版本。下载不会完成待办。" },

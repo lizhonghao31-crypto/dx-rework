@@ -107,7 +107,7 @@ export async function approveFactoryPoDates(db:Db,actor:TrustedActorContext,case
   }
   await activate(db,actor,caseId,eventId,reason,changes);
 }
-async function contractPoLines(db:Db,caseId:string,documentId:string) {
+export async function contractPoLines(db:Db,caseId:string,documentId:string) {
   const lines=await factoryPoLines(db,caseId);if(!lines)return null;
   const snapshot=(await db.query("SELECT approval_snapshot FROM sourcing_contract_documents WHERE sourcing_case_id=$1 AND sourcing_contract_document_id=$2",[caseId,documentId])).rows[0]?.approval_snapshot;
   if(!snapshot || !Array.isArray(snapshot.lines))conflict("合同批准款色范围缺失，请核对原批准事实");
@@ -164,6 +164,10 @@ async function loadOriginalHeader(db:Db,documentId:string):Promise<string> {
   const row=(await db.query(`SELECT COALESCE(content.content->>'deliveryDate',document.approval_snapshot->>'deliveryDate','未维护') AS date
     FROM sourcing_contract_documents document LEFT JOIN sourcing_contract_content_overrides content USING(sourcing_contract_document_id)
     WHERE document.sourcing_contract_document_id=$1`,[documentId])).rows[0];return row?.date??"未维护";
+}
+export async function scheduleFactoryPoDates(db:Db,actor:TrustedActorContext,caseId:string,eventId:string,reason:string,
+  changes:Parameters<typeof activate>[5]){
+  await activate(db,actor,caseId,eventId,reason,changes);
 }
 export async function editFactoryPoDates(db:Db,actor:TrustedActorContext,caseId:string,eventId:string,changes:Parameters<typeof activate>[5]) {
   await activate(db,actor,caseId,eventId,"Root通过原修改合同内容逐 PO 修订工厂交期",changes);

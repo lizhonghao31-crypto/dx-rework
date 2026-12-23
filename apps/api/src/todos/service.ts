@@ -803,7 +803,7 @@ export class TodoService {
       JOIN sourcing_cases s ON s.sourcing_case_id=l.child_id AND to_jsonb(s)->>'workflow_generation'='digital_production_v1'
       WHERE l.production_order_id=$1 AND t.recipient_user_id=$2 AND t.status IN ('pending','blocked_recipient')
         AND t.todo_type='business_action' AND t.entity_type='sourcing_case' AND t.required_role='order_merchandiser'
-        AND t.category IN ('sourcing_contract_return','sourcing_merchandiser_correction','sourcing_transfer_contract_return','sourcing_price_contract_return')
+        AND t.category IN ('sourcing_contract_return','sourcing_merchandiser_correction','sourcing_transfer_contract_return','sourcing_price_contract_return','sourcing_schedule_contract_return')
         AND (t.dedupe_key ~ ('^sourcing:'||t.entity_id||':(return|correction):[0-9]+$')
           OR t.dedupe_key ~ ('^sourcing:'||t.entity_id||':(transfer-return|price-return):[0-9a-f-]{36}:[0-9a-f-]{36}$'))
       ORDER BY t.todo_id FOR UPDATE OF t`,[orderId,from])).rows;
