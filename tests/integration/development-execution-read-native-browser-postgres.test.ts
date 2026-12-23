@@ -258,6 +258,22 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await ctx.addCookies([{name:'dx_rework_session',value:await loginRole('sample-designer'),url:base}]);
    const page=await ctx.newPage();page.setDefaultTimeout(7000);
    const url=base+'/ui/digital-production?workspace=designer&section=workspace&development='+own.id;
+   // Hold the actual initial panel read across a successful save.
+   // Both the delayed reply and the post-save detail come from PostgreSQL.
+   const detailUrl='**/sources/'+own.id+'/development';
+   let reads=0,release=()=>{};
+   const hold=new Promise<void>(resolve=>{release=resolve;});
+   let captured:(v:number)=>void=()=>{};
+   const openingVersion=new Promise<number>(resolve=>{captured=resolve;});
+   let delayed:BrowserRequest|undefined;
+   await page.route(detailUrl,async route=>{
+    if(route.request().method()!=='GET'||++reads!==2)return route.continue();
+    delayed=route.request();
+    const original=await route.fetch();
+    captured((await original.json()).version);
+    await hold;
+    await route.fulfill({response:original});
+   });
    await page.goto(url);
    const panel=page.getByRole('region',{name:'订单生产信息增减',exact:true});
    const open=async()=>{
@@ -267,6 +283,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    const forms=new DigitalDevelopmentService(f.db,true),actor=f.people['sample-designer']!;
    const initial=await forms.read(actor,own.id);
    await open();
+   expect(await openingVersion).toBe(initial.version);
    expect(await panel.evaluate(el=>el.nextElementSibling?.querySelector('h2')?.textContent)).toBe('操作记录');
    await panel.getByText('补每件用量',{exact:true}).click();
    await panel.getByLabel('每件用量（粒）').fill('4');
@@ -292,6 +309,9 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    const receiptVersion=(await updated.json()).version;
    expect(receiptVersion).toBeGreaterThan(initial.version);
    expect(await detail.json()).toMatchObject({sourceId:own.id,version:receiptVersion});
+   const late=page.waitForResponse(r=>r.request()===delayed);
+   release();
+   expect((await (await late).json()).version).toBe(initial.version);
    await panel.getByText('已保存，已读取最新资料').waitFor();
    await panel.locator('.production-amend-row').filter({hasText:'TEST 必需纽扣'}).getByText(/每件 4粒/).waitFor();
    const inputs={expectedDocumentVersion:initial.version,roundNumber:1,lines:[],materialId:accessory,action:'取消' as const};

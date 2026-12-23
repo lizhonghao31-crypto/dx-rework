@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "4124657aeaec206fb7df2bc9f44ba22b4de73cd1",
-  "sourceFingerprint": "299aec9379986d293039de06b576a9e8a404c1b15fbe8bcc085eb56dab0e9cf5",
+  "sourceFingerprint": "2322dcc302c772ace5887f4736a3e04f8079f5ba72e49b1120a5f2f58ab204ac",
   "risk": "full",
   "checks": [
     {
@@ -9,21 +9,21 @@
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/digital-task-read-boundary.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx5/r6/unit.json",
-      "testedHead": "deb71387ea570a281509d27306f6814ab3088fac",
-      "sourceFingerprint": "299aec9379986d293039de06b576a9e8a404c1b15fbe8bcc085eb56dab0e9cf5",
+      "testedHead": "0306dbed8959356c71a676d80862f40b247b4021",
+      "sourceFingerprint": "2322dcc302c772ace5887f4736a3e04f8079f5ba72e49b1120a5f2f58ab204ac",
       "cwd": "/tmp/dx5/r6/src",
-      "startedAt": "2026-12-23T02:09:41.599Z",
-      "endedAt": "2026-12-23T02:09:57.854Z",
+      "startedAt": "2026-12-23T02:24:30.916Z",
+      "endedAt": "2026-12-23T02:25:12.287Z",
       "exitCode": 0,
       "passed": 26,
       "failed": 0,
       "skipped": 0,
       "log": "/tmp/dx5/r6/unit.log",
-      "logSha256": "b8694cf790b728721212ea9a7fe63bac43c6d4df725fc282933821caefc85f96",
+      "logSha256": "d2222cb08b4d8109c3f1e174cce79ae225f46cd07ddcdbe81cdaa1950f3b22f2",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "4d0df690de6e354c23bfbc484f8238e2864b142ad6519576d543ee2224af2a30"
+          "sha256": "f4a4addfdf2d0d17ec3d1319b8e06cd25b6cf1742aa8a469f37a020d9e974cb9"
         }
       ],
       "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。任务可见范围和只读检查。"
@@ -33,24 +33,24 @@
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-technical-postgres.test.ts tests/integration/development-execution-read-native-browser-postgres.test.ts -t S08\\ published\\ designer\\ adjusts\\|R06\\ \\|publishes\\ real\\ scopedPLT\\|only\\ after\\ the\\ clerk\\ submits\\ both\\ required\\ accessories\\|S08\\ only\\ sewing\\ items\\ hold --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx5/r6/native.json",
-      "testedHead": "deb71387ea570a281509d27306f6814ab3088fac",
-      "sourceFingerprint": "299aec9379986d293039de06b576a9e8a404c1b15fbe8bcc085eb56dab0e9cf5",
+      "testedHead": "0306dbed8959356c71a676d80862f40b247b4021",
+      "sourceFingerprint": "2322dcc302c772ace5887f4736a3e04f8079f5ba72e49b1120a5f2f58ab204ac",
       "cwd": "/tmp/dx5/r6/src",
-      "startedAt": "2026-12-23T02:09:57.861Z",
-      "endedAt": "2026-12-23T02:12:23.526Z",
+      "startedAt": "2026-12-23T02:25:12.312Z",
+      "endedAt": "2026-12-23T02:28:35.506Z",
       "exitCode": 0,
       "passed": 11,
       "failed": 0,
       "skipped": 121,
       "log": "/tmp/dx5/r6/native.log",
-      "logSha256": "58bf9d15f64b872166d0ed216b0f0f633a816ac0d8a4d0d1565e0fda8289b1e4",
+      "logSha256": "159670a5c9ec38c156d7c5028947b46ea869dde27aba76b05089c98c5f024983",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "021f3ab9f2029b24544f82f1525c79a7d3755480c6b01d8da659a0977b5f592e"
+          "sha256": "c53e33ff04bcf22480bc8f24b64fba4236de1a385310c85c8b44fc95ff9917b5"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原签名 App、PostgreSQL 16。原纸样三项资料、裁板、看板、重复请求、车板、辅料收齐与计件。 另用已完成记录核对裁板引用和复版编号。 原设计师增减页对照写入与重新读取版本，先核页面四粒用量，再做并发旧版和错岗拒绝、原页取消。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原签名 App、PostgreSQL 16。原纸样三项资料、裁板、看板、重复请求、车板、辅料收齐与计件。 另用已完成记录核对裁板引用和复版编号。 原设计师增减页对照写入与重新读取版本，先核页面四粒用量，再做并发旧版和错岗拒绝、原页取消。 在同一个 S08 中刻意延迟真实初始读，核对实际保存后显示每件 4 粒。"
     }
   ],
   "rules": [
@@ -61,7 +61,9 @@
         "apps/api/src/production-platform/development-technical-service.ts",
         "apps/api/src/production-platform/task-service.ts",
         "apps/api/src/production-platform/development-cutting-basis.ts",
-        "apps/web/src/development-technical-workspace.tsx"
+        "apps/web/src/development-technical-workspace.tsx",
+        "apps/web/src/digital-development-panel.tsx",
+        "apps/web/src/production-readback.ts"
       ],
       "oldTests": [
         "tests/unit/digital-task-read-boundary.test.ts",
@@ -84,6 +86,7 @@
         "apps/web/src/development-submitted-uploads.ts",
         "apps/web/src/development-technical-workspace.tsx",
         "apps/web/src/digital-development-execution-panel.tsx",
+        "apps/web/src/digital-development-panel.tsx",
         "tests/integration/development-execution-read-native-browser-postgres.test.ts",
         "tests/integration/development-technical-postgres.test.ts",
         "tests/unit/digital-task-read-boundary.test.ts"
