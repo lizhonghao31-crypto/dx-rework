@@ -2834,9 +2834,9 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
     await expect(database.query("UPDATE sourcing_case_lines SET image_attachment_id=$2 WHERE sourcing_case_id=$1", [id, imageIds[1]])).rejects.toBeDefined();
   });
 
-  it("appends a corrected template contract while retaining the original PDF and supplements", async () => {
+  const legacyContract=async(styleNo:string)=>{
     const created = await service.createCase(merchandiserActor(), { gender: "男装", styleName: "历史合同纠版", estimatedCutPieceSendDate: "2026-10-01", deliveryDate: "2026-10-10",
-      lineItems: [{ styleNo: "TEMPLATE-UPGRADE", color: "黑", quantity: 20 }], daxingUnitPrice: "7.00", attachmentIds: [] }, randomUUID());
+      lineItems: [{ styleNo, color: "黑", quantity: 20 }], daxingUnitPrice: "7.00", attachmentIds: [] }, randomUUID());
     const id = created.value.sourcingCaseId;
     await service.quoteIePrice(ieActor(), id, { linePrices: [{ position: 1, unitPrice: "8.50" }] }, randomUUID());
     await service.recordManagementDecision(managerActor(), id, { supplierId: factoryId, craftIds: [craftId("净色车缝")], linePrices: [{ position: 1, unitPrice: "8.50" }] }, randomUUID());
@@ -2855,6 +2855,11 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
     expect(old).toMatchObject({ templateVersion: 2, status: "ready" });
     const originalPdf = (await database.query("SELECT * FROM attachments WHERE attachment_id=$1", [old.pdfAttachmentId])).rows[0]!;
     const originalBytes = await contractStorage.readBytes(originalPdf.object_key, 5_000_000);
+    return {id,oldId,old,originalPdf,originalBytes};
+  };
+
+  it("appends a corrected template contract while retaining the original PDF and supplements", async () => {
+    const {id,oldId,old,originalPdf,originalBytes}=await legacyContract("TEMPLATE-UPGRADE");
     const migration = await readFile("apps/api/migrations/0194_sourcing_line_images_contract_template.sql", "utf8");
     const backfill = migration.slice(migration.indexOf("INSERT INTO sourcing_contract_documents("));
     await database.query(backfill);
@@ -6604,6 +6609,34 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
   const priceInput=async(id:string,unitPrice:string)=>({unitPrice,changeReason:"TEST-price-only",expectedDecisionId:(await service.getCase(readerActor(),id)).decision!.sourcingDecisionId,
     expectedContractDocumentId:(await contractService.getCurrent(rootActor(),id)).item!.sourcingContractDocumentId});
 
+  const pdf=async(attachmentId:string)=>{
+    const path=(await database.query("SELECT object_key,original_filename FROM attachments WHERE attachment_id=$1",[attachmentId])).rows[0];
+    const loading=getDocument({data:new Uint8Array(contractStorage.objectBytes.get(path.object_key)!)});
+    const doc=await loading.promise;
+    try {
+      const text=(await Promise.all(Array.from({length:doc.numPages},async(_,i)=>(await (await doc.getPage(i+1)).getTextContent()).items
+        .map(piece=>"str" in piece?piece.str:"").join("")))).join("");
+      return {text,filename:path.original_filename};
+    } finally {await loading.destroy();}
+  };
+  it("10-A preserves the edited legacy processing clause in the rescheduled PDF",async()=>{
+    await cycleTodoServices();
+    const {id,originalPdf,originalBytes}=await legacyContract("LEGACY-CLAUSE");
+    const draft=await contractService.content.get(rootActor(),id);
+    const clause="TEST-KEEP-PROCESSING";
+    const manualId=await contractService.content.save(rootActor(),id,{...draft,
+      content:{...draft.content,terms:{...draft.content.terms,processingResponsibility:clause}}},randomUUID());
+    await contractService.generateIfReady(rootActor(),id,manualId);
+    const manual=(await contractService.getCurrent(managerActor(),id)).item!;
+    expect((await pdf(manual.pdfAttachmentId!)).text).toContain(clause);
+    await contractService.schedule.request(managerActor(),id,{expectedContractDocumentId:manualId,
+      expectedFingerprint:manual.snapshotFingerprint!,estimatedCutPieceSendDate:"2026-09-30",deliveryDate:"2026-10-10",reason:"TEST legacy dates"},randomUUID());
+    const scheduled=(await contractService.getCurrent(managerActor(),id)).item!;
+    expect(scheduled).toMatchObject({status:"ready",contractVersion:manual.contractVersion+1});
+    expect((await pdf(scheduled.pdfAttachmentId!)).text).toContain(clause);
+    expect(await contractStorage.readBytes(originalPdf.object_key,5_000_000)).toEqual(originalBytes);
+  });
+
   it("publishes only the scheduled dates, new number and current-version return after the real PDF is ready", async () => {
     const {projection,service:currentService}=await cycleTodoServices();
     const id=await reviewedContractCase("SCHEDULE-PDF",currentService);
@@ -6671,16 +6704,6 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
     expect(actual.content).toEqual({...manual.content,contractNumber:current.contractNumber,
       estimatedCutPieceSendDate:input.estimatedCutPieceSendDate,deliveryDate:input.deliveryDate});
     expect(await originals()).toEqual(before);
-    const pdf=async(attachmentId:string)=>{
-      const path=(await database.query("SELECT object_key,original_filename FROM attachments WHERE attachment_id=$1",[attachmentId])).rows[0];
-      const loading=getDocument({data:new Uint8Array(contractStorage.objectBytes.get(path.object_key)!)});
-      const doc=await loading.promise;
-      try {
-        const text=(await Promise.all(Array.from({length:doc.numPages},async(_,i)=>(await (await doc.getPage(i+1)).getTextContent()).items
-          .map(piece=>"str" in piece?piece.str:"").join("")))).join("");
-        return {text,filename:path.original_filename};
-      } finally {await loading.destroy();}
-    };
     expect((await pdf(old.pdfAttachmentId!)).text).toContain("TEST-MANUAL-SCHEDULE-OLD");
     const resultingPdf=await pdf(current.pdfAttachmentId!);
     expect(resultingPdf).toMatchObject({filename:`${current.contractNumber}.pdf`});

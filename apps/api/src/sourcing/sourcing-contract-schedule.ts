@@ -8,7 +8,7 @@ import { ApplicationError } from "../platform/errors.js";
 import type { AttachmentService } from "../tools/attachments.js";
 import { IdempotencyService, OperationEventRepository, type TrustedActorContext } from "../tools/repositories.js";
 import type { TodoProjectionService } from "../todos/projection-service.js";
-import { hydrateContractContentImages } from "./sourcing-contract-content.js";
+import { hydrateContractContentImages, loadContractContent } from "./sourcing-contract-content.js";
 import { renderSourcingContractPdf, sourcingContractFingerprint, type ContractPdfSnapshot } from "./sourcing-contract-pdf.js";
 import type { SourcingTransferContractTodos } from "./sourcing-transfer-contract-todos.js";
 
@@ -21,7 +21,7 @@ const asDate = (value: string): string | null => /^\d{4}-\d{2}-\d{2}$/.test(valu
 type Schedule = NonNullable<SourcingContractScheduleState["item"]>;
 type Pending = {
   schedule_change_id: string; base_document_id: string; base_fingerprint: string; reserved_document_id: string;
-  reserved_number: string; template_version: number; content: ContractContent; reason: string;
+  reserved_number: string; content: ContractContent; reason: string;
   po_dates:{lineId:string;date:string;expectedVersion:number;oldDate:string}[];
   attempt_id: string; status: Schedule["status"]; retryable: boolean;
 };
@@ -71,10 +71,10 @@ export class SourcingContractScheduleService {
       WHERE d.sourcing_case_id=$1 ORDER BY d.contract_version DESC LIMIT 1`, [caseId])).rows[0];
   }
   private async attempt(db: Pick<Pool,"query">, caseId: string, id?: string) {
-    return (await db.query<Pending>(`SELECT s.*,d.template_version,
+    return (await db.query<Pending>(`SELECT s.*,
       COALESCE((SELECT e.after_state->'poDates' FROM operation_events e WHERE e.event_id=s.request_event_id),'[]'::jsonb) AS po_dates,
       s.status='failed' OR s.status='generating' AND s.attempt_started_at<=clock_timestamp()-interval '5 minutes' AS retryable
-      FROM sourcing_contract_schedule_changes s JOIN sourcing_contract_documents d ON d.sourcing_contract_document_id=s.base_document_id
+      FROM sourcing_contract_schedule_changes s
       WHERE s.sourcing_case_id=$1 AND ($2::uuid IS NULL OR s.schedule_change_id=$2)
       ORDER BY (s.status IN ('generating','failed')) DESC,s.attempt_started_at DESC,s.schedule_change_id DESC LIMIT 1`, [caseId,id ?? null])).rows[0];
   }
@@ -215,7 +215,9 @@ export class SourcingContractScheduleService {
     const change=await this.attempt(this.database,caseId,id);
     if (!change || change.status!=="generating" || change.attempt_id!==attemptId) return;
     try {
-      const frozen:ContractPdfSnapshot={...change.content,templateVersion:change.template_version};
+      // A manually edited legacy document uses the full-content renderer, regardless of the stored template number.
+      const {templateVersion}=await loadContractContent(this.database,change.base_document_id);
+      const frozen:ContractPdfSnapshot={...change.content,templateVersion};
       const snapshot=await hydrateContractContentImages(this.attachments,caseId,frozen);
       const attachment=await this.attachments.storeGenerated(actor,{filename:`${change.reserved_number}.pdf`,mimeType:"application/pdf",
         content:await renderSourcingContractPdf(snapshot),entityType:STAGING_PDF,entityId:attemptId});

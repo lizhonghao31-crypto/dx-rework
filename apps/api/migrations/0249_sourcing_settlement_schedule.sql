@@ -355,7 +355,8 @@ BEGIN
  SELECT s.* INTO signed FROM sourcing_contract_return_submissions s
  LEFT JOIN sourcing_contract_documents d ON d.sourcing_contract_document_id=s.sourcing_contract_document_id
  WHERE s.sourcing_case_id=target AND (return_cycle_id IS NULL OR d.sourcing_approval_snapshot_id=return_cycle_id
-   OR d.sourcing_contract_document_id=return_cycle_id AND d.sourcing_contract_document_id=(
+   OR EXISTS(SELECT 1 FROM sourcing_schedule_return_basis(d.sourcing_contract_document_id) basis
+     WHERE basis.reserved_document_id=return_cycle_id) AND d.sourcing_contract_document_id=(
      SELECT doc.sourcing_contract_document_id FROM sourcing_contract_documents doc
      WHERE doc.sourcing_case_id=target ORDER BY doc.contract_version DESC LIMIT 1))
   AND EXISTS(SELECT 1 FROM sourcing_contract_return_attachments a JOIN attachments f USING(attachment_id)

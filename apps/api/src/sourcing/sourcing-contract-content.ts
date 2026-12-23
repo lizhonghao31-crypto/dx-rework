@@ -15,7 +15,7 @@ export const canEditContractContent = (actor:TrustedActorContext,reconciled:bool
 const assertRoot = (actor:TrustedActorContext):void => {
   if (!actor.actorRoles.includes("root_superuser")) throw new ApplicationError("FORBIDDEN","仅Root可修改合同内容",403);
 };
-export async function loadContractContent(db:Queryable,documentId:string):Promise<ContractPdfSnapshot> {
+export async function loadContractContent(db:Queryable,documentId:string):Promise<ContractPdfSnapshot & {templateVersion:number}> {
   const row = (await db.query(`SELECT d.*,t.party_a_name,t.party_a_address,t.signing_place,t.terms,o.content
     FROM sourcing_contract_documents d JOIN sourcing_contract_template_versions t USING(template_version)
     LEFT JOIN sourcing_contract_content_overrides o USING(sourcing_contract_document_id)
