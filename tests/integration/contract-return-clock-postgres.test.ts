@@ -35,6 +35,33 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const due=(await f.db.query('SELECT sourcing_contract_return_add_hours($1::timestamptz,48) AS due',[start])).rows[0].due.toISOString();
   expect(result.contractReturnDueAt).toBe(due);expect(result.contractReturnStatus).toBe('pending');
  },testExecutionConfig.correctnessTimeoutMs);
+ it('10-A credits the signed latest information revision in the scheduled return cycle only',async()=>{
+  const at=new Date(Date.now()+5*86400000).toISOString(),{scene,caseId}=await prepare(at);
+  const manager=f.people['production-management']!,old=(await f.contracts.getCurrent(manager,caseId)).item!;
+  const content=await loadContractContent(f.db,old.sourcingContractDocumentId);
+  const send=new Date(Date.parse(content.estimatedCutPieceSendDate)-86400000).toISOString().slice(0,10);
+  await f.runtime.run(scene,f.root,()=>f.contracts.schedule.request(manager,caseId,{expectedContractDocumentId:old.sourcingContractDocumentId,
+   expectedFingerprint:old.snapshotFingerprint!,estimatedCutPieceSendDate:send,reason:'TEST scheduled cycle'},randomUUID()));
+  const scheduled=(await f.contracts.getCurrent(manager,caseId)).item!;
+  expect(scheduled).toMatchObject({status:'ready',contractVersion:old.contractVersion+1});
+  const state=async()=>(await f.db.query('SELECT * FROM sourcing_contract_return_business_state($1)',[caseId])).rows[0];
+  const before=await state();
+  expect(before).toMatchObject({return_cycle_id:scheduled.sourcingContractDocumentId,has_valid_return:false});
+  const management=f.contracts.management,template=(await management.templates(f.root)).item;
+  await management.saveTemplate(f.root,{expectedVersion:template.templateVersion,templateName:template.templateName,partyAName:template.partyAName,
+   partyAAddress:template.partyAAddress,signingPlace:template.signingPlace,terms:{...template.terms,payment:template.terms.payment+' TEST revision'}},randomUUID());
+  const preview=await management.previewInformation(f.root,caseId),doc=await management.refreshInformation(f.root,caseId,preview,randomUUID());
+  await f.runtime.run(scene,f.root,()=>f.contracts.generateIfReady(f.root,caseId,doc));
+  expect((await f.contracts.getCurrent(manager,caseId)).item).toMatchObject({status:'ready',contractVersion:scheduled.contractVersion+1,sourcingContractDocumentId:doc});
+  const actor=uploader(),file=await f.image(actor),returns=new SourcingContractReturnService(f.db);
+  await expect(returns.submit(actor,caseId,[file],randomUUID(),scheduled.sourcingContractDocumentId)).rejects.toMatchObject({statusCode:409});
+  expect((await state()).has_valid_return).toBe(false);
+  await f.runtime.run(scene,f.root,()=>returns.submit(actor,caseId,[file],randomUUID(),doc));
+  const after=await state();
+  expect(after).toMatchObject({return_cycle_id:scheduled.sourcingContractDocumentId,contract_return_due_at:before.contract_return_due_at,has_valid_return:true});
+  expect(after.contract_returned_at.toISOString()).toBe(at);
+  expect((await get(caseId)).contractReturnStatus).toBe('returned_on_time');
+ },testExecutionConfig.correctnessTimeoutMs);
  it('uses the frozen business instant for the effective return and retains the real upload audit',async()=>{
   const at=new Date(Date.now()+5*86400000).toISOString(),scene=await f.scene(at),ready=await f.runtime.run(scene,f.root,()=>f.bulkReady('无'));
   const actor={...f.root,authorizationCapability:'sourcing:contract:record'},file=await f.image(actor);

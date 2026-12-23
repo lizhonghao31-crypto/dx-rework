@@ -15,6 +15,7 @@ const nativeIntents=[
  {category:'sourcing_merchandiser_correction',route:'sourcing_detail',kind:'sourcing',label:'外发退回修改'},
  {category:'sourcing_contract_return',route:'sourcing_detail',kind:'sourcing',label:'合同回传'},
  {category:'sourcing_transfer_contract_return',route:'sourcing_detail',kind:'sourcing',label:'转厂合同回传'},
+ {category:'sourcing_schedule_contract_return',route:'sourcing_detail',kind:'sourcing',label:'改期合同回传'},
  {category:'sourcing_price_contract_return',route:'sourcing_detail',kind:'sourcing',label:'调价合同回传'},
 ] as const;
 const taskIntents={
@@ -46,6 +47,7 @@ export function merchandiserWorkCandidate(actor:TrustedActorContext,item:NativeW
  const intent=nativeIntents.find(row=>row.category===item.category&&row.route===item.route.routeName);
  if(item.category==='sourcing_contract_return'&&item.route.tab!=='contract_return')return null;
  if(item.category==='sourcing_transfer_contract_return'&&(item.route.tab!=='contract_return'||!item.route.transferContract))return null;
+ if(item.category==='sourcing_schedule_contract_return'&&(item.route.tab!=='contract_return'||item.route.contractReturn?.source!=='schedule_change'))return null;
  if(item.category==='sourcing_price_contract_return'&&(item.route.tab!=='contract_return'||item.route.contractReturn?.source!=='price_reapplication'))return null;
  return intent?{itemId:item.todoId,kind:intent.kind,title:item.taskTitle??intent.label,route:item.route,dueAt:item.dueAt}:null;
 }

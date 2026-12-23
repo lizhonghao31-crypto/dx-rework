@@ -42,7 +42,7 @@ export const TodoRouteDescriptorSchema = z.object({
   /** A locator for an exact design workbench craft review, not a write grant. */
   craftReviewStepId: TodoIdSchema.optional(),
   contractReturn: z.object({
-    documentId: TodoIdSchema,version:z.number().int().positive(),supplierName:z.string().min(1),source:z.literal("price_reapplication"),
+    documentId: TodoIdSchema,version:z.number().int().positive(),supplierName:z.string().min(1),source:z.enum(["price_reapplication","schedule_change"]),
   }).strict().optional(),
   transferContract: z.object({
     documentId: TodoIdSchema, version: z.number().int().positive(), supplierName: z.string().min(1),

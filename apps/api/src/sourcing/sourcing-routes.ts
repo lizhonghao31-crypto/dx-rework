@@ -1,3 +1,4 @@
+import { ScheduleSourcingContractSchema } from "@dx-rework/contracts";
 import { z } from "zod";
 import { registerProductionClosureRoutes } from "./production-closure-routes.js";
 import type { ProductionClosureService } from "./production-closure-service.js";
@@ -502,6 +503,33 @@ export function registerSourcingRoutes(
       if(!parsed.success) validationError("请指定当前合同文档");
       return dependencies.contracts!.retryReturnTodos(actor,caseId(request.params.sourcingCaseId),parsed.data!.documentId,idempotencyKey(request));
     });
+    const schedulePath="/sourcing/cases/:sourcingCaseId/contract/schedule-dates";
+    const scheduleActor=async (request:FastifyRequest)=>{
+      const user=await dependencies.authenticate(token(request));
+      const capability="sourcing:decision:record";
+      if (!user.businessRoles?.includes("production_management") || !(user.effectiveWriteCapabilities ?? user.capabilities).includes(capability)) {
+        throw new ApplicationError("FORBIDDEN","仅有本单外发写权限的供应链总监可修改交期",403);
+      }
+      return businessActor(dependencies.root,user,request.id,capability);
+    };
+    app.post<{Params:{sourcingCaseId:string}}>(schedulePath,async request=>{
+      const actor=await scheduleActor(request);
+      const parsed=ScheduleSourcingContractSchema.safeParse(request.body);
+      if (!parsed.success) return validationError(parsed.error.issues[0]?.message ?? "请核对改期资料");
+      const id=caseId(request.params.sourcingCaseId);
+      await dependencies.contracts!.schedule.request(actor,id,parsed.data,idempotencyKey(request));
+      return SourcingContractStateResponseSchema.parse(await dependencies.contracts!.getCurrent(actor,id));
+    });
+    for (const action of ["retry","cancel"] as const) {
+      app.post<{Params:{sourcingCaseId:string;scheduleId:string}}>(`${schedulePath}/:scheduleId/${action}`,async request=>{
+        const actor=await scheduleActor(request);
+        const parsed=z.object({}).strict().safeParse(request.body ?? {});
+        if (!parsed.success) return validationError("改期重试或撤销不接受其他字段");
+        const id=caseId(request.params.sourcingCaseId);
+        await dependencies.contracts!.schedule[action](actor,id,caseId(request.params.scheduleId),idempotencyKey(request));
+        return SourcingContractStateResponseSchema.parse(await dependencies.contracts!.getCurrent(actor,id));
+      });
+    }
     app.get<{Params:{sourcingCaseId:string}}>("/sourcing/cases/:sourcingCaseId/contract/content",async request =>
       ContractContentStateSchema.parse(await dependencies.contracts!.content.get(await contentActor(request),caseId(request.params.sourcingCaseId))));
     app.post<{Params:{sourcingCaseId:string}}>("/sourcing/cases/:sourcingCaseId/contract/content",{bodyLimit:4*1024*1024},async request => {
@@ -726,8 +754,11 @@ export function registerSourcingRoutes(
       const data = parsed.success
         ? parsed.data
         : validationError(parsed.error.issues[0]?.message ?? "财务核对信息不完整");
+      const actor = await actionActor(request, "factory_payables", "sourcing:finance:reconcile");
+      if (!data.expectedContractDocumentId || (data.factoryDecisionId && !data.expectedAllocation))
+        throw new ApplicationError("CONFLICT","请重新打开本单，核对当前工厂份额和合同版本",409);
       const result = await dependencies.service.recordFinanceReconciliation(
-        await actionActor(request, "factory_payables", "sourcing:finance:reconcile"),
+        actor,
         caseId(request.params.sourcingCaseId),
         data,
         idempotencyKey(request),

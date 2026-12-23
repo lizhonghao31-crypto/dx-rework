@@ -1,219 +1,346 @@
 {
   "version": 1,
-  "base": "a61f9be8789e7130cc1ddef8488bb15fa03ba2cd",
-  "sourceFingerprint": "eec78b098d5c9125baa1933224cb48457d513a1b7cc4fbbec816527dcd7ebdd9",
+  "base": "5d3fbb7c0442320b234529ba6caa1cbaa8fc96cf",
+  "sourceFingerprint": "85a53239349054972040d31d41efdc16a4e5bb1b61c32c27f0b76f63813f4d3a",
   "risk": "full",
   "checks": [
     {
-      "id": "unit",
+      "id": "pg4",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/warehouse-fabric-inspection-threshold.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx5/r8/unit.json",
-      "testedHead": "a61f9be8789e7130cc1ddef8488bb15fa03ba2cd",
-      "sourceFingerprint": "eec78b098d5c9125baa1933224cb48457d513a1b7cc4fbbec816527dcd7ebdd9",
-      "cwd": "/tmp/dx5/r8/src",
-      "startedAt": "2026-12-23T04:54:34.141Z",
-      "endedAt": "2026-12-23T04:54:36.490Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/sourcing-pr03-postgres.test.ts tests/integration/contract-return-clock-postgres.test.ts -t Mother\\ PR05\\ hands\\ over\\ real\\ digital\\|10-A\\  --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/a/pg4.json",
+      "testedHead": "879e0340769ff1c143931d0245a43b0f6afc745f",
+      "sourceFingerprint": "0c7783c0dd4e9717d7e5c0f014c48fa8bdc5fa9c5bfcad9c3bccad8976b3f5eb",
+      "cwd": "/tmp/dx10/a/src",
+      "startedAt": "2026-12-23T16:01:52.907Z",
+      "endedAt": "2026-12-23T16:04:37.057Z",
       "exitCode": 0,
-      "passed": 15,
+      "passed": 6,
+      "failed": 0,
+      "skipped": 167,
+      "log": "/tmp/dx10/a/pg4.log",
+      "logSha256": "683793693b3bbdc5b81b3280bcd0891dc47965640374f219de60489d15ccb6ff",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "806bd90020822803ea448bf0e82bf2e91eb6d60ec4b303eb6a3e0a3713b7cdc3"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。数据库中核对改期、转厂、调价回签在更换主跟单时保留原任务和时钟，旧页财务保护、金额270、指定PO改期、合同原件和最新回签。",
+      "inputPaths": [
+        "apps",
+        "packages",
+        "tests",
+        "scripts/deploy",
+        "scripts/acceptance",
+        "scripts/migration-lib.mjs",
+        "scripts/migration-history-policy.mjs",
+        "scripts/migration-branches.json",
+        "scripts/migration-main-extensions.json",
+        "package.json",
+        "package-lock.json",
+        "tsconfig.base.json",
+        "vitest.business-chain.config.ts",
+        "vitest.config.ts"
+      ],
+      "inputFingerprint": "0feffaeb8ed88f8a984bd3f46d84a31615b836d28fa45aea2ce92c7fcdf05e91"
+    },
+    {
+      "id": "ledger4",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/current-migration-manifest-checksum.test.ts tests/unit/acceptance-maintenance-generator.test.ts tests/unit/recovery244-update.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/a/ledger4.json",
+      "testedHead": "879e0340769ff1c143931d0245a43b0f6afc745f",
+      "sourceFingerprint": "0c7783c0dd4e9717d7e5c0f014c48fa8bdc5fa9c5bfcad9c3bccad8976b3f5eb",
+      "cwd": "/tmp/dx10/a/src",
+      "startedAt": "2026-12-23T16:04:37.594Z",
+      "endedAt": "2026-12-23T16:04:46.152Z",
+      "exitCode": 0,
+      "passed": 21,
       "failed": 0,
       "skipped": 0,
-      "log": "/tmp/dx5/r8/unit.log",
-      "logSha256": "98a7693215f22a6db567812c480318d2363096a61061b00f4cc737542b495e40",
+      "log": "/tmp/dx10/a/ledger4.log",
+      "logSha256": "ce906954f7128836d186a200938e450d77c63464fe9358617c12b8de0bb922d5",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "440f7eef1ed6d3f31ed5a75b8e736a8ab42196696f2460b6d273257b6c3218e6"
+          "sha256": "6f3bda287b87ecf80b5862f92464c3c307e29e3dec95af337de9e9c13504ec4a"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。单布、多布、空选及压缩引用的到仓时间，既有到料判断。"
-    },
-    {
-      "id": "fabric",
-      "kind": "tests",
-      "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/factory-supervision-instances-browser-postgres.test.ts -t R07\\ selects\\ actual\\ cloth\\|S06\\ saves\\ one\\ fabric\\ report\\|lets\\ the\\ assigned\\ warehouse\\ record\\ a\\ failed\\ report --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx5/r8/fabric.json",
-      "testedHead": "a61f9be8789e7130cc1ddef8488bb15fa03ba2cd",
-      "sourceFingerprint": "eec78b098d5c9125baa1933224cb48457d513a1b7cc4fbbec816527dcd7ebdd9",
-      "cwd": "/tmp/dx5/r8/src",
-      "startedAt": "2026-12-23T04:54:36.497Z",
-      "endedAt": "2026-12-23T04:57:50.613Z",
-      "exitCode": 0,
-      "passed": 3,
-      "failed": 0,
-      "skipped": 15,
-      "log": "/tmp/dx5/r8/fabric.log",
-      "logSha256": "a8d3d0be4b304371cc45a61db3ab3f9779862f87a9633cf9d38ca8824769a66f",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "67b9f5d305930322ec7afea50d4ce05f3bb67f2ce46ef9682de4a300a7b77a27"
-        }
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。0249 追加迁移与原账本校验、Acceptance 维护清单、测试站原更新及回退保护。补核两套已审测试配置必须成对。",
+      "inputPaths": [
+        "apps",
+        "packages",
+        "tests",
+        "scripts/deploy",
+        "scripts/acceptance",
+        "scripts/migration-lib.mjs",
+        "scripts/migration-history-policy.mjs",
+        "scripts/migration-branches.json",
+        "scripts/migration-main-extensions.json",
+        "package.json",
+        "package-lock.json",
+        "tsconfig.base.json",
+        "vitest.business-chain.config.ts",
+        "vitest.config.ts"
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。真实 Chromium 原仓管页面和 PostgreSQL。三批主布、后到配布，原表提交、历史和重开，整单计时、放行、错时拒绝，长批次和不合格保护。"
+      "inputFingerprint": "0feffaeb8ed88f8a984bd3f46d84a31615b836d28fa45aea2ce92c7fcdf05e91"
     },
     {
-      "id": "native",
+      "id": "ui9",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-execution-read-native-browser-postgres.test.ts tests/integration/automatic-quotation-native-browser-postgres.test.ts -t R08\\ shows\\ the\\ designer\\|searches\\ the\\ authorized\\ IE\\ quotation\\ rows\\ by\\ actual\\ formal --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx5/r8/native.json",
-      "testedHead": "a61f9be8789e7130cc1ddef8488bb15fa03ba2cd",
-      "sourceFingerprint": "eec78b098d5c9125baa1933224cb48457d513a1b7cc4fbbec816527dcd7ebdd9",
-      "cwd": "/tmp/dx5/r8/src",
-      "startedAt": "2026-12-23T04:57:50.625Z",
-      "endedAt": "2026-12-23T04:59:49.059Z",
-      "exitCode": 0,
-      "passed": 2,
-      "failed": 0,
-      "skipped": 97,
-      "log": "/tmp/dx5/r8/native.log",
-      "logSha256": "3e4e7be52b3cc465f3036361c8a850c07dc2b6ec0f6d33c1e7d5367846e0b46d",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "4befb88d2ea0cc19d2a8ef5955df5a8114b5fe361f90955f7a387ddb30006d92"
-        }
-      ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。设计师原增减、寄样评语及 IE 授权目录。两单按 PO 搜索，点击回原报价，不改变审批和权限。"
-    },
-    {
-      "id": "controls",
-      "kind": "tests",
-      "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/production-readiness-postgres.test.ts -t uses\\ the\\ published\\ zipper\\ consumption\\ with\\ prior\\ instruction\\|allows\\ drafts\\ before\\ final\\ prerequisites\\|WH-02\\ uses\\ the\\ real\\ 104m\\ PO\\ receipt --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx5/r8/controls.json",
-      "testedHead": "a61f9be8789e7130cc1ddef8488bb15fa03ba2cd",
-      "sourceFingerprint": "eec78b098d5c9125baa1933224cb48457d513a1b7cc4fbbec816527dcd7ebdd9",
-      "cwd": "/tmp/dx5/r8/src",
-      "startedAt": "2026-12-23T04:59:49.082Z",
-      "endedAt": "2026-12-23T05:00:55.239Z",
-      "exitCode": 0,
-      "passed": 4,
-      "failed": 0,
-      "skipped": 76,
-      "log": "/tmp/dx5/r8/controls.log",
-      "logSha256": "68ea9de7044df5788a2438149b8040e026afe9b69c2d54cf0b12c9fc0a57126b",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "7498e6bd481f9ab0fd79846716fa653e79d941d0babee23417bae97b57eea6c4"
-        }
-      ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。制单材料权限、原验布报告、收料及计时。仅同步必要提示词，保留原拒绝断言。"
-    },
-    {
-      "id": "original",
-      "kind": "tests",
-      "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/fixed-timeline-native-browser-postgres.test.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts -t fixed\\\\\\ timeline\\\\\\ choices\\\\\\ through\\\\\\ the\\\\\\ original\\\\\\ production\\\\\\ App\\\\\\ and\\\\\\ AuthService\\\\\\ saves\\\\\\ the\\\\\\ actual\\\\\\ chosen\\\\\\ craft\\\\\\ order\\\\\\ as\\\\\\ a\\\\\\ native\\\\\\ draft\\\\\\ and\\\\\\ restores\\\\\\ it\\\\\\ at1165px\\|preorder\\\\\\ material\\\\\\ investment\\\\\\ on\\\\\\ the\\\\\\ original\\\\\\ signed\\\\\\ App\\\\\\ converts\\\\\\ the\\\\\\ original\\\\\\ preorder\\\\\\ in\\\\\\ the\\\\\\ wizard\\\\\\ and\\\\\\ keeps\\\\\\ its\\\\\\ handover\\,\\\\\\ procurement\\,\\\\\\ attachments\\\\\\ and\\\\\\ time\\|preorder\\\\\\ material\\\\\\ investment\\\\\\ on\\\\\\ the\\\\\\ original\\\\\\ signed\\\\\\ App\\\\\\ lets\\\\\\ the\\\\\\ actual\\\\\\ merchandiser\\\\\\ enter\\\\\\ from\\\\\\ My\\\\\\ Tasks\\,\\\\\\ save\\\\\\ real\\\\\\ procurement\\\\\\ and\\\\\\ keep\\\\\\ the\\\\\\ draft\\\\\\ unpublished\\\\\\ and\\\\\\ untimed --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx5/r8/original.json",
-      "testedHead": "a61f9be8789e7130cc1ddef8488bb15fa03ba2cd",
-      "sourceFingerprint": "eec78b098d5c9125baa1933224cb48457d513a1b7cc4fbbec816527dcd7ebdd9",
-      "cwd": "/tmp/dx5/r8/src",
-      "startedAt": "2026-12-23T05:12:07.062Z",
-      "endedAt": "2026-12-23T05:15:10.994Z",
-      "exitCode": 0,
-      "passed": 3,
-      "failed": 0,
-      "skipped": 5,
-      "log": "/tmp/dx5/r8/original.log",
-      "logSha256": "f81361e73820d18d66812a9bbeeaf50bda949452089dc037ff4ab90cff1d3cca",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "7467fe3e503123abc85c5a410a07ae6d57300628c712fd54b58a5f3f39064dd6"
-        }
-      ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。仓库映射的其它三项。首组有一项超时，此处单独保留绿色原始回执。"
-    },
-    {
-      "id": "resume",
-      "kind": "tests",
-      "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts -t C2\\ G2\\ numbered\\ preorder\\ native\\ entry\\ resumes\\ an\\ unnumbered\\ draft\\,\\ recovers\\ preorder\\ publication\\ and\\ formally\\ confirms\\ the\\ same\\ numbered\\ source --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx5/r8/resume.json",
-      "testedHead": "a61f9be8789e7130cc1ddef8488bb15fa03ba2cd",
-      "sourceFingerprint": "eec78b098d5c9125baa1933224cb48457d513a1b7cc4fbbec816527dcd7ebdd9",
-      "cwd": "/tmp/dx5/r8/src",
-      "startedAt": "2026-12-23T05:10:14.358Z",
-      "endedAt": "2026-12-23T05:12:06.861Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/sourcing-detail-native-browser-postgres.test.ts -t 10-A\\ mixed --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/a/ui9.json",
+      "testedHead": "879e0340769ff1c143931d0245a43b0f6afc745f",
+      "sourceFingerprint": "0c7783c0dd4e9717d7e5c0f014c48fa8bdc5fa9c5bfcad9c3bccad8976b3f5eb",
+      "cwd": "/tmp/dx10/a/src",
+      "startedAt": "2026-12-23T16:02:05.006Z",
+      "endedAt": "2026-12-23T16:04:18.407Z",
       "exitCode": 0,
       "passed": 1,
       "failed": 0,
-      "skipped": 64,
-      "log": "/tmp/dx5/r8/resume.log",
-      "logSha256": "8681374add4712bba54544be8c4b583e8d49aa8546d8db1015f97e23ca7a82fe",
+      "skipped": 13,
+      "log": "/tmp/dx10/a/ui9.log",
+      "logSha256": "21045053a128368e5eae489fa235c41bee9518081cbb70259e4e0233e0340998",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "8f1e17c7281a3db5fac2cb91a00a36a5de82ab70ebe15433ebb6ba10f05cbc10"
+          "sha256": "f3525f437e7acdfaf699f9b842a72d7bd94a6b111b66f2d857aefcabee333b81"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。仓库映射的预下单转正式单。首组在 100 秒到限，随后两次等测试模拟列表中断超时。未更改代码、限时或断言。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。真实 Chromium 从供应链总监改期到跟单查看，财务按同一单两厂实际提交并读回原厂350、新厂860，合计1210。过时合同拒绝核账，跟单越权被拒。两种新厂批准价为同单预置合成依据。",
+      "inputPaths": [
+        "apps",
+        "packages",
+        "tests",
+        "scripts/deploy",
+        "scripts/acceptance",
+        "scripts/migration-lib.mjs",
+        "scripts/migration-history-policy.mjs",
+        "scripts/migration-branches.json",
+        "scripts/migration-main-extensions.json",
+        "package.json",
+        "package-lock.json",
+        "tsconfig.base.json",
+        "vitest.business-chain.config.ts",
+        "vitest.config.ts"
+      ],
+      "inputFingerprint": "0feffaeb8ed88f8a984bd3f46d84a31615b836d28fa45aea2ce92c7fcdf05e91"
+    },
+    {
+      "id": "drillpolicy",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/full-gate-risk-map.test.ts -t maps\\ migration\\,\\ deployment\\ and\\ changed\\ PostgreSQL\\ tests\\ explicitly --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/a/drillpolicy.json",
+      "testedHead": "458fb2cb331fa0a91c6afec766d1b72680e39f61",
+      "sourceFingerprint": "85a53239349054972040d31d41efdc16a4e5bb1b61c32c27f0b76f63813f4d3a",
+      "cwd": "/tmp/dx10/a/src",
+      "startedAt": "2026-12-23T16:29:49.527Z",
+      "endedAt": "2026-12-23T16:29:53.324Z",
+      "exitCode": 0,
+      "passed": 1,
+      "failed": 0,
+      "skipped": 142,
+      "log": "/tmp/dx10/a/drillpolicy.log",
+      "logSha256": "dfc224c3c3061d77fb6defc845374b6732443611206655f930be481f3eba9d7e",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "af9c9e75877fda20f5529e48c2f8ad1e17eee8e3192468ebf3dd142ae890d851"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。维护演练仍归部署敏感范围，未跳过检查。原低权限演练单独运行，原始执行记录单列。"
+    },
+    {
+      "id": "entry5",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/sourcing-pr03-postgres.test.ts -t Mother\\ PR05\\ hands\\ over\\ real\\ digital --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/a/entry5.json",
+      "testedHead": "fd7511a53d81595787e7d5b05c575b43d34acbf6",
+      "sourceFingerprint": "85a53239349054972040d31d41efdc16a4e5bb1b61c32c27f0b76f63813f4d3a",
+      "cwd": "/tmp/dx10/a/src",
+      "startedAt": "2026-12-23T16:36:14.991Z",
+      "endedAt": "2026-12-23T16:37:00.989Z",
+      "exitCode": 0,
+      "passed": 1,
+      "failed": 0,
+      "skipped": 151,
+      "log": "/tmp/dx10/a/entry5.log",
+      "logSha256": "9e1f67a0fe912bd1fb549a47a2f57c533cfcd7fbff4ebe3b8794595d6762070a",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "8abf0272658536d641613f0dda25e9789c75bc94dfd0a7103509dca6d578c5d4"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。最终审核预检要求整份源码指纹一致，按同版另跑受影响的原入口主跟单交接一项，与上述 6 项里一项重复，不重复计算。"
     }
   ],
   "rules": [
     {
-      "rule": "验布报告的到仓时间取所选布料的原有效实收。整单验布计时和排程保持整单原首次到仓时间。同布一份报告，所有适用范围仍按原质量规则放行。增减、寄样和 IE 只订正文案与业务单号。",
-      "source": "Eric 批准的 R08。0248 现场第 08 项，甲主布 12:20，配布 12:21。",
+      "rule": "10-A 按生产份额及该段最后批准的合同逐行核账。财务只核已见版本。同厂改期生成成功才生效，保留原合同及客户交期。",
+      "source": "Eric 已批 V6.4 第 1 批 01-01 到 01-06。承接原同厂改期和分厂核对。",
       "reads": [
-        "apps/web/src/bulk-fabric-panel.tsx",
-        "apps/api/src/production-platform/warehouse-fabric-report-lots.ts",
-        "apps/api/src/production-platform/warehouse-fabric-inspection-eligibility.ts",
-        "apps/api/src/production-platform/bulk-preparation-service.ts",
-        "apps/api/src/production-platform/bulk-fabric-facts.ts",
-        "apps/api/src/production-platform/bulk-sla-evidence.ts",
-        "apps/api/src/production-platform/series-plan-facts.ts",
-        "apps/api/src/production-platform/ie-processing-directory.ts",
-        "apps/web/src/development-production-panel.tsx",
-        "apps/web/src/development-technical-workspace.tsx",
-        "apps/web/src/ie-processing-center.tsx"
+        "apps/api/migrations/0241_release_recovery_structure.sql",
+        "apps/api/src/sourcing/sourcing-service.ts",
+        "apps/api/src/sourcing/sourcing-contract-service.ts",
+        "apps/api/src/sourcing/factory-settlement-service.ts",
+        "apps/api/src/production-platform/po-factory-date-adapter.ts",
+        "apps/web/src/sourcing-detail-read.ts",
+        "apps/web/src/sourcing-workspace-page.tsx",
+        "apps/web/src/factory-settlement-panel.tsx",
+        "apps/web/src/sourcing-node-history-page.tsx",
+        "apps/api/src/sourcing/sourcing-contract-content.ts",
+        "apps/api/src/sourcing/sourcing-transfer-contract-todos.ts",
+        "scripts/ci/acceptance-maintenance-drill.mjs"
       ],
       "oldTests": [
-        "tests/integration/factory-supervision-instances-browser-postgres.test.ts",
-        "tests/integration/production-readiness-postgres.test.ts",
-        "tests/integration/automatic-quotation-native-browser-postgres.test.ts",
+        "tests/integration/sourcing-pr03-postgres.test.ts",
+        "tests/integration/sourcing-detail-native-browser-postgres.test.ts",
         "tests/integration/development-execution-read-native-browser-postgres.test.ts",
-        "tests/unit/warehouse-fabric-inspection-threshold.test.ts"
+        "tests/unit/sourcing-price-presentation.test.ts",
+        "tests/integration/contract-return-clock-postgres.test.ts",
+        "tests/integration/m01-cockpit-home-native-browser-postgres.test.ts",
+        "tests/unit/full-gate-risk-map.test.ts"
       ],
-      "initialization": "隔离 PostgreSQL 16 和签名 Chromium，合成主布 22、30、78 米，黑配布 8 米。从原仓管验布入口保存两份真实报告，发料条件看原读回。",
-      "expectation": "换布首次及同页切回均为 12:21，原收料、原主布、整单计时保持 12:20。IE 显示业务单号，授权与打开目标不变。",
-      "dateAndPermission": "保留原批次、版本、时间上限及岗位验证，仓管不能改实收时间或越权准用。整单计时不随后到面料推迟。",
+      "initialization": "隔离 Chromium、PG16，合成黑40件、蓝60件。原厂留10和20，新厂接30和40。另准备新厂分别14和11元的两行对照合同。",
+      "expectation": "同单原厂150+200=350，新厂420+440=860，实际核对30+70=100件，总计1210。实际批准价改为9元时原厂留量核到270。转厂入口目前仅支持统一价格，测试按同一订单准备预先批准的两行数据，实际生成合同、核账和回看。",
+      "dateAndPermission": "供应链总监持原外发写权限改期，跟单签回不改价。财务旧页不能核新版。改期只改工厂履约时间，新合同就绪才生成对应待办，保留原历史和旧厂访问边界。",
       "writes": [
-        "apps/api/src/production-platform/budget-cost-source.ts",
-        "apps/api/src/production-platform/bulk-fabric-facts.ts",
-        "apps/api/src/production-platform/bulk-preparation-service.ts",
-        "apps/api/src/production-platform/bulk-sla-evidence.ts",
-        "apps/api/src/production-platform/development-production-change.ts",
-        "apps/api/src/production-platform/instruction-production-fields.ts",
-        "apps/api/src/production-platform/series-plan-facts.ts",
-        "apps/web/src/bulk-fabric-panel.tsx",
-        "apps/web/src/development-production-panel.tsx",
-        "apps/web/src/development-technical-workspace.tsx",
-        "apps/web/src/ie-processing-center.tsx",
+        "apps/api/migrations/0249_sourcing_settlement_schedule.sql",
+        "apps/api/src/platform/migration-manifest.json",
+        "apps/api/src/production-platform/merchandiser-work-candidates.ts",
+        "apps/api/src/production-platform/po-factory-date-adapter.ts",
+        "apps/api/src/sourcing/factory-settlement-service.ts",
+        "apps/api/src/sourcing/sourcing-case-mapping.ts",
+        "apps/api/src/sourcing/sourcing-case-read.ts",
+        "apps/api/src/sourcing/sourcing-contract-content.ts",
+        "apps/api/src/sourcing/sourcing-contract-return-service.ts",
+        "apps/api/src/sourcing/sourcing-contract-schedule.ts",
+        "apps/api/src/sourcing/sourcing-contract-service.ts",
+        "apps/api/src/sourcing/sourcing-routes.ts",
+        "apps/api/src/sourcing/sourcing-service.ts",
+        "apps/api/src/sourcing/sourcing-transfer-contract-todos.ts",
+        "apps/api/src/todos/service.ts",
+        "apps/web/src/factory-settlement-panel.tsx",
+        "apps/web/src/my-todos-page.tsx",
+        "apps/web/src/sourcing-detail-read.ts",
+        "apps/web/src/sourcing-node-history-page.tsx",
+        "apps/web/src/sourcing-price-presentation.ts",
+        "apps/web/src/sourcing-schedule-form.tsx",
         "apps/web/src/sourcing-workspace-page.tsx",
-        "packages/contracts/src/bulk-preparation.ts",
-        "packages/contracts/src/digital-development.ts",
-        "tests/helpers/warehouse-original-issue-fixture.ts",
-        "tests/integration/automatic-quotation-native-browser-postgres.test.ts",
+        "apps/web/src/sourcing-workspace.css",
+        "packages/contracts/src/sourcing.ts",
+        "packages/contracts/src/todo-presentation.ts",
+        "packages/contracts/src/todos.ts",
+        "scripts/ci/acceptance-maintenance-drill.mjs",
+        "scripts/deploy/acceptance-migration-requirements.json",
+        "scripts/deploy/main-maintenance-plans.json",
+        "scripts/deploy/update-recovery244.sh",
+        "tests/helpers/sourcing-split-price-fixture.ts",
+        "tests/integration/contract-return-clock-postgres.test.ts",
         "tests/integration/development-execution-read-native-browser-postgres.test.ts",
-        "tests/integration/factory-supervision-instances-browser-postgres.test.ts",
-        "tests/integration/production-readiness-postgres.test.ts",
-        "tests/unit/warehouse-fabric-inspection-threshold.test.ts"
+        "tests/integration/m01-cockpit-home-native-browser-postgres.test.ts",
+        "tests/integration/sourcing-detail-native-browser-postgres.test.ts",
+        "tests/integration/sourcing-pr03-postgres.test.ts",
+        "tests/unit/recovery244-update.test.ts",
+        "tests/unit/sourcing-price-presentation.test.ts",
+        "vitest.business-chain.config.ts",
+        "vitest.config.ts",
+        "apps/api/migrations/0249_sourcing_settlement_schedule.sql#sourcing_execution_settlements",
+        "apps/api/migrations/0249_sourcing_settlement_schedule.sql#guard_sourcing_reconciliation_insert",
+        "apps/api/migrations/0249_sourcing_settlement_schedule.sql#guard_sourcing_current_contract",
+        "apps/api/migrations/0249_sourcing_settlement_schedule.sql#sourcing_schedule_original_content",
+        "apps/api/migrations/0249_sourcing_settlement_schedule.sql#guard_sourcing_schedule_record",
+        "apps/api/migrations/0249_sourcing_settlement_schedule.sql#digital_merchandiser_todo_transfer",
+        "apps/api/migrations/0249_sourcing_settlement_schedule.sql#sourcing_contract_return_business_state",
+        "apps/api/src/platform/migration-manifest.json#0249_sourcing_settlement_schedule",
+        "apps/api/src/sourcing/factory-settlement-service.ts#reconcileFactory",
+        "apps/api/src/sourcing/sourcing-service.ts#recordFinanceReconciliation",
+        "apps/api/src/sourcing/sourcing-contract-schedule.ts#SourcingContractScheduleService",
+        "apps/api/src/sourcing/sourcing-contract-schedule.ts#scheduleFactoryPoDates",
+        "apps/api/src/production-platform/po-factory-date-adapter.ts#scheduleFactoryPoDates"
       ],
       "checks": [
-        "unit",
-        "fabric",
-        "native",
-        "controls",
-        "original",
-        "resume"
+        "pg4",
+        "ledger4",
+        "ui9",
+        "drillpolicy",
+        "entry5"
       ],
       "newTests": [
-        "tests/helpers/warehouse-original-issue-fixture.ts",
-        "tests/integration/automatic-quotation-native-browser-postgres.test.ts",
+        "tests/helpers/sourcing-split-price-fixture.ts",
+        "tests/integration/contract-return-clock-postgres.test.ts",
         "tests/integration/development-execution-read-native-browser-postgres.test.ts",
-        "tests/integration/factory-supervision-instances-browser-postgres.test.ts",
-        "tests/integration/production-readiness-postgres.test.ts",
-        "tests/unit/warehouse-fabric-inspection-threshold.test.ts"
+        "tests/integration/m01-cockpit-home-native-browser-postgres.test.ts",
+        "tests/integration/sourcing-detail-native-browser-postgres.test.ts",
+        "tests/integration/sourcing-pr03-postgres.test.ts",
+        "tests/unit/recovery244-update.test.ts",
+        "tests/unit/sourcing-price-presentation.test.ts"
       ]
+    }
+  ],
+  "authorizationScope": [
+    {
+      "path": "apps/api/migrations/0249_sourcing_settlement_schedule.sql",
+      "action": "added",
+      "kind": "migration",
+      "symbols": [
+        "sourcing_execution_settlements",
+        "guard_sourcing_reconciliation_insert",
+        "guard_sourcing_current_contract",
+        "sourcing_schedule_original_content",
+        "guard_sourcing_schedule_record",
+        "digital_merchandiser_todo_transfer",
+        "sourcing_contract_return_business_state"
+      ],
+      "behavior": "仅追加0249，留存核对逐行依据，按本段合同守护核账，改期及签回按生效版衔接。"
+    },
+    {
+      "path": "apps/api/src/platform/migration-manifest.json",
+      "action": "modified",
+      "kind": "migration",
+      "symbols": [
+        "0249_sourcing_settlement_schedule"
+      ],
+      "behavior": "只加0249序号与校验值。"
+    },
+    {
+      "path": "apps/api/src/sourcing/factory-settlement-service.ts",
+      "action": "modified",
+      "kind": "core-write",
+      "symbols": [
+        "reconcileFactory"
+      ],
+      "behavior": "旧厂留量按批准价逐行核对，记录对应合同和工厂份额。"
+    },
+    {
+      "path": "apps/api/src/sourcing/sourcing-service.ts",
+      "action": "modified",
+      "kind": "core-write",
+      "symbols": [
+        "recordFinanceReconciliation"
+      ],
+      "behavior": "财务记录绑定实际所见的合同与份额，保留一致和差异处理。"
+    },
+    {
+      "path": "apps/api/src/sourcing/sourcing-contract-schedule.ts",
+      "action": "added",
+      "kind": "core-write",
+      "symbols": [
+        "SourcingContractScheduleService",
+        "scheduleFactoryPoDates"
+      ],
+      "behavior": "按原权限提交、重试或撤销同厂改期，PDF成功后才启用。"
+    },
+    {
+      "path": "apps/api/src/production-platform/po-factory-date-adapter.ts",
+      "action": "modified",
+      "kind": "core-write",
+      "symbols": [
+        "scheduleFactoryPoDates"
+      ],
+      "behavior": "只更新有效合同内选中的 PO 工厂日期，客户交期保持不变。"
     }
   ]
 }

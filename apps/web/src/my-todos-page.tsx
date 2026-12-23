@@ -56,6 +56,7 @@ const taskTitle = todoTaskTitle;
 
 const categoryLabel = (todo: TodoResponse): string => {
   const labels: Record<string, string> = {
+    sourcing_schedule_contract_return: "改期合同待签回",
     sourcing_price_contract_return: "调价合同待签回",
     sourcing_price_owner_approve: "价格重新申请待审批",
     sourcing_transfer_contract_return: "转厂合同待签回",
@@ -382,7 +383,7 @@ export function MyTodosPage() {
                       <span><small>当前节点</small>{categoryLabel(todo)}</span>
                       <span><small>{todo.entityType === "production_order" ? "风险持续" : "节点停留"}</small>{formatNodeDuration(todo.createdAt,todo.timing)}</span>
                       {todo.entityType === "production_order" ? <span><small>生产进度</small>{formatBusinessDecimal(todo.productionProgress ?? 0)}%</span> : ["sample", "pattern_room_order", "supplier_onboarding", "digital_task"].includes(todo.entityType) ? null : <span><small>相关金额</small>待核定</span>}
-                      <span><small>截止</small>{["sourcing_contract_return","sourcing_transfer_contract_return","sourcing_price_contract_return"].includes(todo.category) ? "见订单回签状态" : todo.entityType==="digital_task"&&!todo.dueAt&&todo.timing?todo.timing.status==="unlimited"?"无独立时限":todo.timing.reason??"截止待核实":formatDueAt(todo.dueAt,todo.timing?.exclusive)}</span>
+                      <span><small>截止</small>{["sourcing_contract_return","sourcing_transfer_contract_return","sourcing_price_contract_return","sourcing_schedule_contract_return"].includes(todo.category) ? "见订单回签状态" : todo.entityType==="digital_task"&&!todo.dueAt&&todo.timing?todo.timing.status==="unlimited"?"无独立时限":todo.timing.reason??"截止待核实":formatDueAt(todo.dueAt,todo.timing?.exclusive)}</span>
                     </div>
                   </a>
                 )}

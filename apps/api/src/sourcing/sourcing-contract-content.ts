@@ -15,7 +15,7 @@ export const canEditContractContent = (actor:TrustedActorContext,reconciled:bool
 const assertRoot = (actor:TrustedActorContext):void => {
   if (!actor.actorRoles.includes("root_superuser")) throw new ApplicationError("FORBIDDEN","仅Root可修改合同内容",403);
 };
-export async function loadContractContent(db:Queryable,documentId:string):Promise<ContractPdfSnapshot> {
+export async function loadContractContent(db:Queryable,documentId:string):Promise<ContractPdfSnapshot & {templateVersion:number}> {
   const row = (await db.query(`SELECT d.*,t.party_a_name,t.party_a_address,t.signing_place,t.terms,o.content
     FROM sourcing_contract_documents d JOIN sourcing_contract_template_versions t USING(template_version)
     LEFT JOIN sourcing_contract_content_overrides o USING(sourcing_contract_document_id)
@@ -64,7 +64,7 @@ export class SourcingContractContentService {
   private async current(db:Queryable,actor:TrustedActorContext,caseId:string) {
     assertRoot(actor);
     const row = (await db.query(`SELECT d.*,EXISTS(SELECT 1 FROM sourcing_finance_reconciliations f WHERE f.sourcing_contract_document_id=d.sourcing_contract_document_id) AS reconciled,
-      facts.estimated_cut_piece_send_date::text AS applicable_send_date,workflow.status AS case_status,workflow.version AS case_version
+      sourcing_effective_send_date(s.sourcing_case_id,facts.estimated_cut_piece_send_date)::text AS applicable_send_date,workflow.status AS case_status,workflow.version AS case_version
       FROM sourcing_contract_documents d JOIN sourcing_cases s USING(sourcing_case_id)
       CROSS JOIN LATERAL sourcing_case_facts_at(s.sourcing_case_id) facts
       JOIN current_sourcing_cases workflow ON workflow.sourcing_case_id=s.sourcing_case_id

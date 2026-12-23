@@ -3384,7 +3384,8 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   expect(current?.pdfAttachmentId).not.toBe(initial.pdfAttachmentId);
   const context=await browser.newContext({viewport:{width:1165,height:747}});
   await context.addCookies([{name:'dx_rework_session',value:tokens.get('root')!,url:base}]);
-  const page=await context.newPage();page.setDefaultTimeout(12000);
+  const page=await context.newPage();// The cold directory loaded at 15.3s in the isolated browser. This test reads two full orders.
+  page.setDefaultTimeout(30_000);
   try{
    const source='/ui/digital-production?'+new URLSearchParams({workspace:'designer',section:'workspace',development:ready.sourceId,
     area:'records',originalStage:'preparation',originalCategory:'contract'});
@@ -3441,11 +3442,11 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     headers:{cookie:`dx_rework_session=${token}`,'idempotency-key':randomUUID()},
    });
    const reason='TEST 第一轮财务发现原合同总额差异';
-   const difference=await submit(finance,'/finance-reconciliations',{result:'difference',differenceFields:['total_amount'],differenceReason:reason});
+   const difference=await submit(finance,'/finance-reconciliations',{expectedContractDocumentId:financeContract!.sourcingContractDocumentId,result:'difference',differenceFields:['total_amount'],differenceReason:reason});
    expect(difference.statusCode,difference.body).toBe(201);
    const reopen=await submit(management,'/exception-decisions',{resolution:'reconcile_again',resolutionReason:'TEST 回原财务重新核对'});
    expect(reopen.statusCode,reopen.body).toBe(201);
-   const match=await submit(finance,'/finance-reconciliations',{result:'match'});
+   const match=await submit(finance,'/finance-reconciliations',{expectedContractDocumentId:financeContract!.sourcingContractDocumentId,result:'match'});
    expect(match.statusCode,match.body).toBe(201);
    const reconciliations=(await f.sourcing.listTimeline({...root,authorizationCapability:'sourcing:view'},financeReady.caseId)).items.filter(record=>record.kind==='finance_reconciliation');
    expect(reconciliations.map(item=>[item.version,item.result])).toEqual([[1,'difference'],[2,'match']]);
@@ -3479,7 +3480,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect(await readValue('核对结果')).toBe('确认与合同一致');
    expect(await readValue('核对说明')).not.toBe(reason);
   }finally{await context.close();}
- });
+ },240_000);
 
  it('keeps the original sample handover receipt through a recipient change without affecting shipping or clocks',async()=>{
   const {id}=await prepareDevelopment(),designer=f.people['sample-designer']!,first=f.people.merchandiser!,second=f.people.ie!;

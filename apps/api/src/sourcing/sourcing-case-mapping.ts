@@ -25,6 +25,7 @@ export type SourcingCaseRow = Readonly<{
   lane_key: string;
   order_quantity: number | string;
   daxing_unit_price: string | null;
+  current_document_id?: string | null;
   estimated_cut_piece_send_date: string | null;
   line_items: readonly {
     position: number;
@@ -172,6 +173,7 @@ export const mapSourcingCase = (
   ...(canViewSourcingDaxingPrice(actor,row.effective_created_by===undefined?row.created_by:row.effective_created_by) && row.daxing_unit_price !== null
     ? { daxingUnitPrice: row.daxing_unit_price }
     : {}),
+  ...(row.current_document_id ? {currentReadContractDocumentId:row.current_document_id} : {}),
   estimatedCutPieceSendDate: row.estimated_cut_piece_send_date,
   deliveryDate: row.delivery_date,
   processDescription: row.process_description,
