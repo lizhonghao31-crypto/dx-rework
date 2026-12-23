@@ -1,91 +1,80 @@
 {
   "version": 1,
   "base": "5d3fbb7c0442320b234529ba6caa1cbaa8fc96cf",
-  "sourceFingerprint": "80343954154e08109a12d26e77d6d8bb82ae8b4f21ae13a173d27520f1279070",
+  "sourceFingerprint": "0c7783c0dd4e9717d7e5c0f014c48fa8bdc5fa9c5bfcad9c3bccad8976b3f5eb",
   "risk": "full",
   "checks": [
     {
-      "id": "pg3",
+      "id": "pg4",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/sourcing-pr03-postgres.test.ts tests/integration/contract-return-clock-postgres.test.ts -t Mother\\ PR05\\ hands\\ over\\ real\\ digital\\|10-A\\  --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/a/pg3.json",
-      "testedHead": "03a8daaaa35f4700eda89c771140ce985b41cddb",
-      "sourceFingerprint": "80343954154e08109a12d26e77d6d8bb82ae8b4f21ae13a173d27520f1279070",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/sourcing-pr03-postgres.test.ts tests/integration/contract-return-clock-postgres.test.ts -t Mother\\ PR05\\ hands\\ over\\ real\\ digital\\|10-A\\  --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/a/pg4.json",
+      "testedHead": "879e0340769ff1c143931d0245a43b0f6afc745f",
+      "sourceFingerprint": "0c7783c0dd4e9717d7e5c0f014c48fa8bdc5fa9c5bfcad9c3bccad8976b3f5eb",
       "cwd": "/tmp/dx10/a/src",
-      "startedAt": "2026-12-23T15:27:05.301Z",
-      "endedAt": "2026-12-23T15:29:42.134Z",
+      "startedAt": "2026-12-23T16:01:52.907Z",
+      "endedAt": "2026-12-23T16:04:37.057Z",
       "exitCode": 0,
       "passed": 6,
       "failed": 0,
       "skipped": 167,
-      "log": "/tmp/dx10/a/pg3.log",
-      "logSha256": "5ccf250b8021ee1efa97866929d1e51688c478b6704550db208d87fd793b269f",
+      "log": "/tmp/dx10/a/pg4.log",
+      "logSha256": "683793693b3bbdc5b81b3280bcd0891dc47965640374f219de60489d15ccb6ff",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "b07733663f1de35b8ab659340b739ddd0a7ad5b08bbd2a805be724e8d7fdee05"
+          "sha256": "806bd90020822803ea448bf0e82bf2e91eb6d60ec4b303eb6a3e0a3713b7cdc3"
         }
       ],
       "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。数据库中核对改期、转厂、调价回签在更换主跟单时保留原任务和时钟，旧页财务保护、金额270、指定PO改期、合同原件和最新回签。"
     },
     {
-      "id": "ledger3",
+      "id": "ledger4",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/current-migration-manifest-checksum.test.ts tests/unit/acceptance-maintenance-generator.test.ts tests/unit/recovery244-update.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/a/ledger3.json",
-      "testedHead": "03a8daaaa35f4700eda89c771140ce985b41cddb",
-      "sourceFingerprint": "1f21c824b8d17bc5a5ab0bd5d9605407b9c9bf1fbf965c9af0572fd5f7600269",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/current-migration-manifest-checksum.test.ts tests/unit/acceptance-maintenance-generator.test.ts tests/unit/recovery244-update.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/a/ledger4.json",
+      "testedHead": "879e0340769ff1c143931d0245a43b0f6afc745f",
+      "sourceFingerprint": "0c7783c0dd4e9717d7e5c0f014c48fa8bdc5fa9c5bfcad9c3bccad8976b3f5eb",
       "cwd": "/tmp/dx10/a/src",
-      "startedAt": "2026-12-23T15:25:57.694Z",
-      "endedAt": "2026-12-23T15:26:12.886Z",
+      "startedAt": "2026-12-23T16:04:37.594Z",
+      "endedAt": "2026-12-23T16:04:46.152Z",
       "exitCode": 0,
       "passed": 21,
       "failed": 0,
       "skipped": 0,
-      "log": "/tmp/dx10/a/ledger3.log",
-      "logSha256": "43a08c493017d3aa19ff631ce0db4af8e0ef196d584146963d94174b82efcdfa",
+      "log": "/tmp/dx10/a/ledger4.log",
+      "logSha256": "ce906954f7128836d186a200938e450d77c63464fe9358617c12b8de0bb922d5",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "ffe85de09f5ac18fbab05161c9c412b262f9469fbcfaa9ad54b83add65a96dfb"
+          "sha256": "6f3bda287b87ecf80b5862f92464c3c307e29e3dec95af337de9e9c13504ec4a"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。0249 追加迁移与原账本校验、Acceptance 维护清单、测试站原更新及回退保护。补核两套已审测试配置必须成对。",
-      "inputPaths": [
-        "apps/api/migrations",
-        "apps/api/src/platform",
-        "scripts",
-        "vitest.config.ts",
-        "vitest.business-chain.config.ts",
-        "tests/unit/current-migration-manifest-checksum.test.ts",
-        "tests/unit/acceptance-maintenance-generator.test.ts",
-        "tests/unit/recovery244-update.test.ts"
-      ],
-      "inputFingerprint": "b7bfa4b7a73649aeb30e0333bf8abf54facbfd57f115b32a38828ad0ba6eeaec"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。0249 追加迁移与原账本校验、Acceptance 维护清单、测试站原更新及回退保护。补核两套已审测试配置必须成对。"
     },
     {
-      "id": "move2",
+      "id": "ui9",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/m01-cockpit-home-native-browser-postgres.test.ts -t 10-A\\ moves --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/a/move2.json",
-      "testedHead": "03a8daaaa35f4700eda89c771140ce985b41cddb",
-      "sourceFingerprint": "80343954154e08109a12d26e77d6d8bb82ae8b4f21ae13a173d27520f1279070",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/sourcing-detail-native-browser-postgres.test.ts -t 10-A\\ mixed --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/a/ui9.json",
+      "testedHead": "879e0340769ff1c143931d0245a43b0f6afc745f",
+      "sourceFingerprint": "0c7783c0dd4e9717d7e5c0f014c48fa8bdc5fa9c5bfcad9c3bccad8976b3f5eb",
       "cwd": "/tmp/dx10/a/src",
-      "startedAt": "2026-12-23T15:26:39.823Z",
-      "endedAt": "2026-12-23T15:29:40.954Z",
+      "startedAt": "2026-12-23T16:02:05.006Z",
+      "endedAt": "2026-12-23T16:04:18.407Z",
       "exitCode": 0,
       "passed": 1,
       "failed": 0,
-      "skipped": 22,
-      "log": "/tmp/dx10/a/move2.log",
-      "logSha256": "21fdd7bb3d7cc66f5cf15c0d058018837e73cd7d248544a7e0838ebf4d466ea4",
+      "skipped": 13,
+      "log": "/tmp/dx10/a/ui9.log",
+      "logSha256": "21045053a128368e5eae489fa235c41bee9518081cbb70259e4e0233e0340998",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "fbb44d7e2b6164495920641e5627f890f778454bab61f7d8c98ff7604e803c51"
+          "sha256": "f3525f437e7acdfaf699f9b842a72d7bd94a6b111b66f2d857aefcabee333b81"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。隔离 Chromium 和 PostgreSQL，供应链总监生成改期合同，母单调整主跟单，新跟单从原入口打开同一版上传回签，原待办仅变更接收人。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。真实 Chromium 从供应链总监改期到跟单查看，财务按同一单两厂实际提交并读回原厂350、新厂860，合计1210。过时合同拒绝核账，跟单越权被拒。两种新厂批准价为同单预置合成依据。"
     }
   ],
   "rules": [
@@ -171,9 +160,9 @@
         "apps/api/src/production-platform/po-factory-date-adapter.ts#scheduleFactoryPoDates"
       ],
       "checks": [
-        "pg3",
-        "ledger3",
-        "move2"
+        "pg4",
+        "ledger4",
+        "ui9"
       ],
       "newTests": [
         "tests/helpers/sourcing-split-price-fixture.ts",

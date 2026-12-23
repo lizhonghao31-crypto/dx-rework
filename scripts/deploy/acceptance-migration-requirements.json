@@ -934,7 +934,7 @@
     "sequences": []
   },
   "0249_sourcing_settlement_schedule": {
-    "checksum": "4bb969e389c1dfaa884a174b5a3048819d381482e7cfad1b7ee535f653dc2ed4",
+    "checksum": "e4681624ca8583c8f64ab81ae30ce084940843b15079dd4ae6d844706df08db6",
     "tables": [
       "sourcing_finance_reconciliations"
     ],

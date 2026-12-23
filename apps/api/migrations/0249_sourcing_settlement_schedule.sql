@@ -29,7 +29,7 @@ LANGUAGE sql STABLE AS $$
    ORDER BY doc.contract_version DESC LIMIT 1
  ) d ON true
  CROSS JOIN LATERAL (
-   SELECT bool_and(l.position IS NOT NULL AND x.quantity<=l.quantity) valid,
+   SELECT bool_and(l.position IS NOT NULL AND x.quantity<=l.quantity) AS valid,
      sum(x.quantity) units, sum(round(l.unit_price*x.quantity,2)) total,
      jsonb_agg(jsonb_build_object('position',l.position,'styleNo',l.style_no,'color',l.color,
        'quantity',x.quantity,'unitPrice',l.unit_price::text,'totalAmount',round(l.unit_price*x.quantity,2)::text)
