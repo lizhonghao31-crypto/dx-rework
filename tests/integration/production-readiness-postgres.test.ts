@@ -166,7 +166,7 @@ async function originalWarehouseReadiness(db:Pool){
   // An unversioned pending field from the old client can be filled only
   // from the actual paper result. Inventing a usage must still be rejected.
   await expect(instruction.save(p.primary,id,{...input,expectedVersion:current.version,document:{
-   ...input.document,accessories:input.document.accessories.map(row=>({...row,consumption:'9'}))}},randomUUID())).rejects.toThrow('面辅料和单耗');
+   ...input.document,accessories:input.document.accessories.map(row=>({...row,consumption:'9'}))}},randomUUID())).rejects.toThrow('面辅料和单件用量');
   const saved=await instruction.save(p.primary,id,{...input,expectedVersion:current.version},randomUUID());
   expect(saved.document).toMatchObject({remarks:'跟单已填',accessories:[{consumption:'2'}]});
   const quote=(await f.db.query('SELECT document,consumption_sources FROM digital_quotation_documents WHERE source_id=$1',[p.sourceId])).rows[0];
@@ -922,7 +922,7 @@ async function originalWarehouseReadiness(db:Pool){
    };
    expect(await instructionActions()).toBeUndefined();
    await expect(instruction.save(p.primary,id,{expectedVersion:published.version,orderVersion,document:{...published.document,
-    fabrics:published.document.fabrics.map(row=>({...row,name:'TEST 不同布料'}))}},randomUUID())).rejects.toThrow('面辅料和单耗');
+    fabrics:published.document.fabrics.map(row=>({...row,name:'TEST 不同布料'}))}},randomUUID())).rejects.toThrow('面辅料和单件用量');
    const revised=await instruction.save(p.primary,id,{expectedVersion:published.version,orderVersion,document:{...published.document,
     fabrics:published.document.fabrics.map(row=>({...row,remarks:row.remarks+' 已订正规格'}))}},randomUUID());
    expect(revised.publishedVersion).toBe(1);

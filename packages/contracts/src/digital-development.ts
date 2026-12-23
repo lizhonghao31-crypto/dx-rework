@@ -91,7 +91,7 @@ export const DevelopmentMaterialSchema = z.object({
   designerHasMaterial: z.boolean().optional(),
   available: z.boolean(), expectedDate: z.iso.date().nullable(),
 }).strict().superRefine((value, context) => {
-  if((value.samplePurpose||value.designerUsage)&&value.category!=="辅料")context.addIssue({code:"custom",path:["samplePurpose"],message:"用途和设计单耗仅用于辅料"});
+  if((value.samplePurpose||value.designerUsage)&&value.category!=="辅料")context.addIssue({code:"custom",path:["samplePurpose"],message:"用途和设计单件用量仅用于辅料"});
   if(value.designerUsage&&(!value.pricingUnit||value.quantityUnit!==value.pricingUnit))context.addIssue({code:"custom",path:["designerUsage"],message:"每件用量须与计价单位一致"});
   if(value.auxiliaryCatalog&&value.category!=="辅料")context.addIssue({code:"custom",path:["auxiliaryCatalog"],message:"仅辅料可以引用共享辅料目录"});
   if (value.auxiliaryKind && value.category !== "辅料") context.addIssue({code:"custom",path:["auxiliaryKind"],message:"仅辅料可以设置辅料类型"});

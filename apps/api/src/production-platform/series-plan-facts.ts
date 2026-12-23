@@ -6,7 +6,7 @@ import type {SeriesObservedFact,SeriesSourceEvent} from '@dx-rework/contracts/di
 import {SeriesSourceEventSchema} from '@dx-rework/contracts/digital-series-plan';
 import {developmentDocumentRow} from './development-round-repository.js';
 import {effectiveTechnicalEvidence} from './development-technical-repository.js';
-import {bulkFabricFacts} from './bulk-fabric-facts.js';
+import {bulkFabricFacts,fabricOrderArrival} from './bulk-fabric-facts.js';
 import {factoryBatchLedger,type FactoryScope} from './factory-batch-ledger.js';
 type DB=Pick<PoolClient,'query'>;
 const iso=(v:Date|string|null|undefined)=>v?new Date(v).toISOString():null;
@@ -30,7 +30,7 @@ export async function readSeriesPlanFacts(db:DB,orderId:string,sourceId:string|n
  for(const e of events)if(!e.voided&&e.node_key!=='style_label_ready'){const native=nativeMaterials.find(f=>f.recordId===e.source_record_id&&f.version===e.source_version);facts.push({key:e.node_key,scopeRef:e.scope_ref,sourceDomain:e.source_domain,sourceRecordId:e.source_record_id,sourceVersion:e.source_version,
   completed:e.business_completed!==false&&(!native||native.valid&&(native.kind!=='material_investment'||native.state==='ready')),started:true,occurredAt:iso(e.occurred_at),occurredDate:e.occurred_date?String(e.occurred_date).slice(0,10):null,precision:e.precision,reason:native&&!native.valid?native.invalidReasons.join('；'):e.reason});}
  const fabric=await bulkFabricFacts(db,orderId);revisions.fabric=fabric;
- if(fabric.report&&!instrumented.has('fabric_receipt:whole')){const at=iso(fabric.report.arrivedAt);facts.push({key:'fabric_receipt',scopeRef:'whole',sourceDomain:'bulk-preparation',sourceRecordId:fabric.report.reportId,sourceVersion:1,
+ if(fabric.report&&!instrumented.has('fabric_receipt:whole')){const at=iso(fabricOrderArrival(fabric.report));facts.push({key:'fabric_receipt',scopeRef:'whole',sourceDomain:'bulk-preparation',sourceRecordId:fabric.report.reportId,sourceVersion:1,
   completed:Boolean(at),started:Boolean(at),occurredAt:at,occurredDate:null,precision:at?'instant':'unknown',reason:at?'来自原验布到仓记录':'原验布记录未提供可信到仓时间'});}
  let document:Awaited<ReturnType<typeof developmentDocumentRow>>|null=null;
  if(sourceId){

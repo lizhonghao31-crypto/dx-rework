@@ -1,3 +1,4 @@
+import {inspectedFabricArrival} from '@dx-rework/contracts/bulk-preparation';
 import {describe,expect,it} from 'vitest';
 import {warehouseHasFabricReceipt} from '../../apps/api/src/production-platform/warehouse-material-balance.js';
 import {warehouseFabricInspectionEligibility} from '../../apps/api/src/production-platform/warehouse-fabric-inspection-eligibility.js';
@@ -37,4 +38,14 @@ describe('S06 original lot eligibility',()=>{
   expect(warehouseFabricInspectionEligibility([a],[a1,a1],after)).toMatchObject({eligible:false});
   expect(warehouseFabricInspectionEligibility([a],[{...a1,received:null}],after)).toMatchObject({eligible:false});
  });
+});
+
+it('R08 uses the first eligible receipt of selected fabrics even with compressed references',()=>{
+ const main={materialId:'main',occurredAt:'2026-12-23T04:20:00Z'};
+ const lining={materialId:'lining',occurredAt:'2026-12-23T04:21:00Z'};
+ const later={...lining,occurredAt:'2026-12-23T04:22:00Z'};
+ const lots=[later,main,lining];
+ expect(inspectedFabricArrival(lots,[])).toBeNull();
+ expect(inspectedFabricArrival(lots,[later])).toBe(lining.occurredAt);
+ expect(inspectedFabricArrival(lots,[main,lining])).toBe(main.occurredAt);
 });

@@ -35,6 +35,14 @@ const quantityRowKey=z.string().min(1).max(750);
 const MaterialIssueReceiptRef=FabricReceiptRef.extend({quantityRowKey:quantityRowKey.optional()});
 export const BulkFabricBatchRefSchema=z.object({materialId:z.uuid(),lineId:z.uuid().nullable().optional(),quantityRowKey:quantityRowKey.optional(),receipt:FabricReceiptRef}).strict();
 export type BulkFabricBatchRef=z.infer<typeof BulkFabricBatchRefSchema>;
+// A report can reference one receipt per fabric for a long history. Use
+// every eligible lot of the chosen materials, never the first unrelated lot.
+export function inspectedFabricArrival(lots:readonly {materialId:string;occurredAt:string}[],selection:readonly {materialId:string}[]){
+ const selected=new Set(selection.map(item=>item.materialId));
+ let earliest:string|null=null;
+ for(const lot of lots)if(selected.has(lot.materialId)&&(!earliest||Date.parse(lot.occurredAt)<Date.parse(earliest)))earliest=lot.occurredAt;
+ return earliest;
+}
 export const BulkFabricReportSchema=z.object({expectedReportId:z.string().uuid().nullable(),expectedReceiptVersion:z.number().int().nonnegative().optional(),expectedWarehouseBasisRevision:z.string().regex(/^[a-f0-9]{64}$/).optional(),material:z.string().trim().min(1).max(200),
  receiptBatches:z.array(BulkFabricBatchRefSchema).min(1).max(100).optional(),
  arrivedAt:z.iso.datetime({offset:true}).nullable(),inspectedAt:z.iso.datetime({offset:true}).nullable(),result:z.enum(['合格','不合格']).nullable(),note:z.string().trim().min(1).max(1000)
