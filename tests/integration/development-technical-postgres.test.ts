@@ -1,6 +1,5 @@
 import {quotationHistory} from '../helpers/quotation-history.js';
 import {priorSizeRequest,priorSizeResult} from '../helpers/development-technical-fixture.js';
-import {missingLinks} from '../../apps/api/src/production-platform/development-missing-pattern.js';
 import {initialTailSubmission} from '../../apps/web/src/development-tail-form.js';
 import {DevelopmentRouteService} from '../../apps/api/src/production-platform/development-route-service.js';
 import {OrderTimeSettingsService} from '../../apps/api/src/production-platform/order-time-settings-service.js';
@@ -51,7 +50,9 @@ import {businessAnchorFixture} from '../helpers/business-anchor-fixture.js';
 import {DigitalProductionIdentityService} from '../../apps/api/src/production-platform/identity-service.js';
 import {DigitalDevelopmentService} from '../../apps/api/src/production-platform/development-service.js';
 import {DevelopmentExecutionService} from '../../apps/api/src/production-platform/development-execution-service.js';
-import type {DevelopmentTechnicalService} from '../../apps/api/src/production-platform/development-technical-service.js';
+import {recordedPaperCut,type DevelopmentTechnicalService} from '../../apps/api/src/production-platform/development-technical-service.js';
+import {completedCuttingBasis} from '../../apps/api/src/production-platform/development-cutting-basis.js';
+import {createDigitalTaskAccess} from '../../apps/api/src/production-platform/task-access-repository.js';
 import {DigitalProductionTaskService} from '../../apps/api/src/production-platform/task-service.js';
 import {DigitalJourneyQuery} from '../../apps/api/src/production-platform/journey-query.js';
 import {JourneyFactRepository} from '../../apps/api/src/production-platform/journey-fact-repository.js';
@@ -798,24 +799,30 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   await expect(execution.complete(p.worker,p.sourceId,{taskId:p.paper.taskId,note:'TEST 尚未提交PLT',attachmentIds:[]},randomUUID())).rejects.toMatchObject({statusCode:409});
   expect((await tasks.read(p.worker,p.paper.taskId)).state).toBe('ready');
  });
- async function exercisePatternSupplement(deferred:boolean){
+ it('R06 each required publication item blocks the original pattern before cutting, then complete material releases once',async()=>{
+  const p=await prepare('无');
+  const body:TechnicalArtifactBody={pltAttachmentIds:[await plot(p)],consumptionRows:[{materialId:p.materialId,unit:'米',consumption:'1.250000'}],baseSizeTable:{unit:'cm',baseSize:'M',sizes:['M'],measurements:[{pointId:randomUUID(),name:'胸围',tolerance:'±1',method:'平量',values:['48']}],gradingNote:'TEST 原尺寸',templateRef:null},note:'TEST三件套',basedOnFinalComment:null};
+  for(const partial of [{pltAttachmentIds:[]},{consumptionRows:[]},{baseSizeTable:{...body.baseSizeTable,measurements:[]}}]){
+   await expect(technical.saveArtifact(p.worker,p.sourceId,{taskId:p.paper.taskId,expectedDocumentVersion:p.documentVersion,expectedVersion:0,scopeRef:'整款',action:'publish',body:{...body,...partial}},randomUUID())).rejects.toThrow();
+   const state=await execution.read(f.root,p.sourceId);
+   expect(state.technical?.artifacts.filter(a=>a.status==='published')).toHaveLength(0);
+   expect(state.tasks.some(t=>t.taskKind==='development_cutting'&&t.state==='ready')).toBe(false);
+  }
+  const published=await artifact(p,{body});
+  await execution.complete(p.worker,p.sourceId,{taskId:p.paper.taskId,note:'TEST 完整',attachmentIds:[],artifactRef:{id:published.artifactSetId,version:published.version,scopeRef:'整款'}},randomUUID());
+  expect((await execution.read(f.root,p.sourceId)).tasks.filter(t=>t.taskKind==='development_cutting'&&t.state==='ready')).toHaveLength(1);
+ });
+ async function exerciseOriginalPaper(deferred:boolean){
   const p=await prepare('无',deferred?{numberedPreorder:true,useClerk:true,washing:'外洗'}:{}),published=await artifact(p);
   const {sourceId,worker}=p;
   await execution.complete(worker,sourceId,{taskId:p.paper.taskId,note:'TEST 纸样',attachmentIds:[],artifactRef:{id:published.artifactSetId,version:published.version,scopeRef:'整款'}},randomUUID());
   const original=await execution.read(f.root,sourceId);
   const cut=original.tasks.find(t=>t.taskKind==='development_cutting')!;
-  const prior=original.technical!.artifacts.find(a=>a.status==='published')!;
   const positions=()=>f.db.query('SELECT task_id,route_position FROM digital_timeline_task_positions WHERE task_id=ANY($1::uuid[]) ORDER BY route_position',[[p.paper.taskId,cut.taskId]]);
   const before=await positions();
   expect(before.rowCount).toBe(deferred?2:0);
-  const basis={kind:'尺寸',version:prior.version,artifactSetId:prior.artifactSetId};
-  const request=await technical.requestMissing(worker,sourceId,{...basis,taskId:cut.taskId,detail:'袖口'},randomUUID());
-  expect(await missingLinks(f.db,sourceId,[request.taskId,cut.taskId])).toEqual([
-   expect.objectContaining({taskId:request.taskId,cutId:cut.taskId,artifactSetId:prior.artifactSetId,version:prior.version}),
-  ]);
-  await technical.fillMissing(worker,sourceId,{...basis,taskId:request.taskId,name:'袖口',values:prior.body.baseSizeTable.sizes.map(()=>'12')},randomUUID());
+  expect(original.tasks.filter(t=>t.taskKind==='development_pattern')).toHaveLength(1);
   expect((await positions()).rows).toEqual(before.rows);
-  expect((await f.db.query("SELECT task_id FROM digital_timeline_task_positions WHERE task_id=$1",[request.taskId])).rowCount).toBe(0);
   expect((await execution.read(worker,sourceId)).tasks.find(t=>t.taskId===cut.taskId)?.state).toBe('ready');
   await execution.complete(worker,sourceId,{taskId:cut.taskId,attachmentIds:[],note:'TEST 原裁板完成'},randomUUID());
   expect((await execution.read(f.root,sourceId)).tasks.filter(t=>t.taskKind==='development_sewing'&&t.state==='ready')).toHaveLength(1);
@@ -825,18 +832,80 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     await client.query('BEGIN');
     const setup={resource:{kind:'source' as const,id:sourceId},routeId:randomUUID(),routeVersion:2,kind:'development_pattern' as const,assigneeId:worker.actorId,occurrence:2};
     const second=await tasks.createWithClient(client,f.root,setup);
-    expect(second.taskId).not.toBe(request.taskId);
+    expect(second.taskId).not.toBe(p.paper.taskId);
     await expect(tasks.createWithClient(client,f.root,setup)).rejects.toThrow('本轮该节点任务已经存在');
    }finally{await client.query('ROLLBACK');client.release();}
   }
  }
- it("S12 supplements a paper without occupying another frozen slot in legacy round 2 (deferred true)",async()=>{
-  await exercisePatternSupplement(true);
+ it('R06 reads the exact paper used by a completed cut and reserves its historical occurrence on the next round',async()=>{
+  const p=await prepare('无'),published=await artifact(p),{sourceId,worker}=p;
+  const ref={id:published.artifactSetId,version:published.version,scopeRef:'整款'};
+  await execution.complete(worker,sourceId,{taskId:p.paper.taskId,note:'TEST 纸样',attachmentIds:[],artifactRef:ref},randomUUID());
+  const cut=(await execution.read(worker,sourceId)).tasks.find(t=>t.taskKind==='development_cutting')!;
+  await execution.complete(worker,sourceId,{taskId:cut.taskId,attachmentIds:[],note:'TEST 原裁板完成'},randomUUID());
+  const db=await f.db.connect();
+  try{
+   await db.query('BEGIN');
+   const basis=()=>completedCuttingBasis(db,sourceId,[cut.taskId]);
+   expect(await basis()).toMatchObject([{taskId:cut.taskId,...ref}]);
+   // Archived pre-removal records only. No request or completion endpoint is restored.
+   const prior=await createDigitalTaskAccess(db,f.root,{kind:'development_pattern',sourceId,assigneeId:worker.actorId});
+   await db.query(`INSERT INTO digital_production_tasks(task_id,node_key,route_instance_id,route_version,occurrence,state,completed_at)
+    SELECT $1,node_key,route_instance_id,route_version,2,'completed',completed_at FROM digital_production_tasks WHERE task_id=$2`,[prior,p.paper.taskId]);
+   await db.query(`INSERT INTO digital_production_task_events(event_id,task_id,resource_kind,resource_id,event_kind,actor_id,occurred_at,time_quality,payload)
+    VALUES($1,$2,'source',$3,'纸样资料补缺',$4,now(),'现场登记',$5)`,[randomUUID(),prior,sourceId,worker.actorId,{cutId:cut.taskId}]);
+   const adopted={...ref,version:ref.version+1};
+   await db.query(`INSERT INTO digital_development_artifact_versions(artifact_set_id,version,source_id,round_number,scope_ref,task_id,status,document_version,document_fingerprint,body,created_by,created_at)
+    SELECT artifact_set_id,version+1,source_id,round_number,scope_ref,$1,status,document_version,document_fingerprint,body,created_by,created_at
+    FROM digital_development_artifact_versions WHERE artifact_set_id=$2 AND version=$3`,[prior,ref.id,ref.version]);
+   await db.query(`INSERT INTO digital_development_execution_facts(fact_id,source_id,task_id,kind,payload,actor_id)
+    VALUES($1,$2,$3,'纸样完成',$4,$5)`,[randomUUID(),sourceId,prior,{taskId:prior,artifactRef:adopted,cutId:cut.taskId},worker.actorId]);
+   expect(await basis()).toMatchObject([{taskId:cut.taskId,...adopted,round:1,inherited:false}]);
+   const setup={resource:{kind:'source' as const,id:sourceId},routeId:randomUUID(),routeVersion:2,kind:'development_pattern' as const,assigneeId:worker.actorId,occurrence:2};
+   const next=await tasks.createWithClient(db,f.root,setup);
+   expect((await db.query('SELECT route_version,occurrence FROM digital_production_tasks WHERE task_id=$1',[next.taskId])).rows)
+    .toEqual([{route_version:2,occurrence:3}]);
+   await expect(tasks.createWithClient(db,f.root,setup)).rejects.toThrow('本轮该节点任务已经存在');
+  }finally{await db.query('ROLLBACK');db.release();}
  });
- it("S12 supplements a paper without blocking genuine legacy round 2 (deferred false)",async()=>{
-  await exercisePatternSupplement(false);
+ it('R06 original completion returns an existing paper task to its recorded cut without creating another task',async()=>{
+  const p=await prepare('无'),published=await artifact(p),{sourceId,worker}=p;
+  await execution.complete(worker,sourceId,{taskId:p.paper.taskId,note:'TEST 纸样',attachmentIds:[],artifactRef:{id:published.artifactSetId,version:published.version,scopeRef:'整款'}},randomUUID());
+  const cut=(await execution.read(worker,sourceId)).tasks.find(t=>t.taskKind==='development_cutting')!;
+  const db=await f.db.connect();
+  let prior:string;
+  try{
+   await db.query('BEGIN');
+   const route=(await db.query('SELECT route_instance_id FROM digital_production_tasks WHERE task_id=$1',[cut.taskId])).rows[0];
+   await tasks.setConditionWithClient(db,f.root,cut.taskId,'handover_received',false,undefined,'TEST recorded handover');
+   prior=(await tasks.createWithClient(db,f.root,{resource:{kind:'source',id:sourceId},kind:'development_pattern',routeId:route.route_instance_id,routeVersion:1,assigneeId:worker.actorId,occurrence:2})).taskId;
+   await db.query(`INSERT INTO digital_production_task_events(event_id,task_id,resource_kind,resource_id,event_kind,actor_id,occurred_at,time_quality,payload)
+    VALUES($1,$2,'source',$3,'纸样资料补缺',$4,now(),'现场登记',$5)`,[randomUUID(),prior,sourceId,worker.actorId,{cutId:cut.taskId}]);
+   await tasks.setConditionWithClient(db,f.root,prior,'materials_ready',true,undefined);
+   await tasks.setConditionWithClient(db,f.root,prior,'handover_received',true,undefined);
+   expect(await recordedPaperCut(db,sourceId,prior)).toBe(cut.taskId);
+   expect(await recordedPaperCut(db,sourceId,p.paper.taskId)).toBeNull();
+   await db.query('COMMIT');
+  }catch(err){await db.query('ROLLBACK');throw err;}finally{db.release();}
+  const before=await execution.read(worker,sourceId);
+  expect(before.tasks.find(t=>t.taskId===cut.taskId)?.state).toBe('blocked');
+  const newer=await artifact(p,{taskId:prior,expectedVersion:published.version});
+  const ref={id:newer.artifactSetId,version:newer.version,scopeRef:'整款'};
+  await execution.complete(worker,sourceId,{taskId:prior,note:'TEST 原纸样交接',attachmentIds:[],artifactRef:ref},randomUUID());
+  const after=await execution.read(worker,sourceId);
+  expect(after.tasks.map(t=>t.taskId).sort()).toEqual(before.tasks.map(t=>t.taskId).sort());
+  expect(after.tasks.find(t=>t.taskId===cut.taskId)?.state).toBe('ready');
+  await execution.complete(worker,sourceId,{taskId:cut.taskId,attachmentIds:[],note:'TEST 裁板完成'},randomUUID());
+  expect(await completedCuttingBasis(f.db,sourceId,[cut.taskId])).toMatchObject([{taskId:cut.taskId,...ref}]);
+  expect((await execution.read(f.root,sourceId)).tasks.filter(t=>t.taskKind==='development_sewing'&&t.state==='ready')).toHaveLength(1);
  });
- it("S12 refreshes completed positioning for the supplemented paper and dispatches on that exact new evidence",async()=>{
+ it("R06 cutting preserves both frozen positions (deferred true)",async()=>{
+  await exerciseOriginalPaper(true);
+ });
+ it("R06 cutting leaves a genuine next round available (deferred false)",async()=>{
+  await exerciseOriginalPaper(false);
+ });
+ it("R06 original cutting keeps the completed positioning and supports dispatch",async()=>{
   const p=await prepare('印花'),published=await artifact(p);
   const {sourceId,designer,worker}=p;
   await execution.complete(worker,sourceId,{taskId:p.paper.taskId,note:'TEST 纸样',attachmentIds:[],artifactRef:{id:published.artifactSetId,version:published.version,scopeRef:'整款'}},randomUUID());
@@ -848,18 +917,12 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await technical.completePosition(designer,sourceId,{taskId,artifactSetId:published.artifactSetId,artifactVersion,attachmentIds:[attachmentId],note:'TEST 定位确认'},randomUUID());
   };
   await confirm(position.taskId,published.version);
-  const prior=original.technical!.artifacts.find(a=>a.status==='published')!;
-  const basis={kind:'尺寸',version:prior.version,artifactSetId:prior.artifactSetId};
-  const request=await technical.requestMissing(worker,sourceId,{...basis,taskId:cut.taskId,detail:'袖口'},randomUUID());
-  await technical.fillMissing(worker,sourceId,{...basis,taskId:request.taskId,name:'袖口',values:prior.body.baseSizeTable.sizes.map(()=>'12')},randomUUID());
   await execution.complete(worker,sourceId,{taskId:cut.taskId,attachmentIds:[],note:'TEST 原裁板完成'},randomUUID());
   const updated=await execution.read(designer,sourceId);
   const renewed=updated.tasks.filter(t=>t.taskKind==='development_positioning'&&t.state==='ready');
-  expect(renewed).toHaveLength(1);expect(renewed[0]!.taskId).not.toBe(position.taskId);
+  expect(renewed).toHaveLength(0);expect(updated.tasks.filter(t=>t.taskKind==='development_positioning')).toHaveLength(1);
   const dispatch=updated.tasks.find(t=>t.taskKind==='development_craft_dispatch')!;
   const submit={taskId:dispatch.taskId,note:'TEST 定位后发工艺',result:'通过' as const,craftExecution:'内部' as const,nextAssigneeId:null,sentDate:null,trackingNo:null};
-  await expect(execution.route(designer,sourceId,submit,randomUUID())).rejects.toMatchObject({statusCode:409});
-  await confirm(renewed[0]!.taskId,published.version+1);
   await execution.route(designer,sourceId,submit,randomUUID());
   expect((await execution.read(worker,sourceId)).tasks.filter(t=>t.taskKind==='development_printing'&&t.state==='ready')).toHaveLength(1);
  });

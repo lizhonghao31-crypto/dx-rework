@@ -101,24 +101,34 @@ export function DigitalDevelopmentPanel({sourceId,onClose,initialRound,embedded=
   const base=`sources/${sourceId}/development`;
   const applySheet=(value:DevelopmentSheet)=>{setSheet(value);onRead?.(value,selectedRound);};
   const productionReadback=useContext(ProductionReadback);
+  // The current designer page can remount this panel while its opening GET
+  // is in flight. The workbench has already validated the saved source and
+  // current round. Never let the earlier GET replace that accepted sheet.
+  const appliedProduction=useRef<DevelopmentSheet|null>(null);
   useLayoutEffect(()=>{
-    if(!productionReadback||!directEdit||!sheet||sheet.status!=='published')return;
+    if(!productionReadback||!directEdit||sheet&&sheet.status!=='published')return;
     productionReadback.current=value=>{
-      if(writing.current||dirty||busy||correcting||revision||pendingRevision||value.version<sheet.version||
-       value.sourceId!==sourceId||value.roundNumber!==sheet.roundNumber||!value.document)return false;
+      if(writing.current||dirty||busy||correcting||revision||pendingRevision||
+       value.status!=='published'||value.sourceId!==sourceId||!value.document||
+       (sheet?value.version<sheet.version||value.roundNumber!==sheet.roundNumber:
+        selectedRound!==undefined&&selectedRound!==(value.roundNumber??1)))return false;
+      appliedProduction.current=value;
       applySheet(value);installDocument(value.document);return true;
     };
     return ()=>{productionReadback.current=null;};
   });
   useEffect(()=>{
     let live=true;
+    const opened=appliedProduction.current;
     if(directEdit)setRoundsRead(false);
     void digitalRequest<DevelopmentSheet>(`${base}${selectedRound?`?round=${selectedRound}`:""}`).then(value=>{
       if(!live)return;
-      applySheet(value);
-      installDocument(value.document??initial());
-      setDirty(false);
-      setError("");
+      if(appliedProduction.current===opened){
+        applySheet(value);
+        installDocument(value.document??initial());
+        setDirty(false);
+        setError("");
+      }
       if(value.status==="published")void digitalRequest<Rounds>(`${base}/rounds`).then(data=>{
         if(!live)return;
         setRounds(data);

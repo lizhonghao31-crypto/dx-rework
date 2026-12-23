@@ -3,13 +3,15 @@ import type {PoolClient} from 'pg';
 type Basis={taskId:string;id:string;version:number;scopeRef:string;round:number;inherited:boolean};
 
 /** The paper completion names the published set/version. A carried pattern
- * instead has an explicit adoption row. Never infer a version from the head. */
+ * instead has an explicit adoption row. An already completed cut may also name an
+ * intervening paper version in a recorded completion. Never infer it from the head. */
 export async function completedCuttingBasis(db:Pick<PoolClient,'query'>,sourceId:string,ids:string[]){
  if(!ids.length)return [];
  const rows=await db.query<Basis>(`
   WITH cuts AS (
    SELECT t.task_id,t.route_version,(SELECT f.task_id FROM digital_development_execution_facts f
      JOIN digital_production_tasks p ON p.task_id=f.task_id
+     JOIN digital_production_task_access pa ON pa.task_id=p.task_id AND pa.source_id=f.source_id AND pa.task_kind='development_pattern'
      WHERE f.source_id=$1 AND f.kind='纸样完成' AND f.payload->>'cutId'=t.task_id::text AND p.state='completed'
        AND p.route_version=t.route_version AND p.route_instance_id=t.route_instance_id ORDER BY f.sequence DESC LIMIT 1) AS supplement FROM digital_production_tasks t
     JOIN digital_production_task_access a USING(task_id)

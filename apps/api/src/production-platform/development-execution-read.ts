@@ -1,4 +1,3 @@
-import {missingLinks} from './development-missing-pattern.js';
 import {completedCuttingBasis} from './development-cutting-basis.js';
 import {developmentCraftCompletionBasis,developmentPricedCraftKind} from './development-craft-completion-basis.js';
 import {boardOnlyContinuity,continuingNativeCraftTasks} from './development-board-craft-continuity.js';
@@ -190,7 +189,6 @@ export async function readDevelopmentExecutionSnapshot(
     return {
       ...(sheet.canEdit?{trialPhotos:trials.flatMap(t=>t.returned?[{taskId:t.taskId,photoIds:t.returned}]:[])}:{}),
       ...(trialTasks.length?{trialTasks}:{}),
-      ...(technical.enrolled?{missingPaper:await missingLinks(db,sourceId,tasks.filter(t=>t.taskKind==='development_pattern'&&t.state!=='completed'&&t.state!=='cancelled').map(t=>t.taskId))}:{}),
       ...(technical.enrolled&&cuts.length?{cuttingBasis:await completedCuttingBasis(db,sourceId,cuts)}:{}),
       ...(shippingDisplay?{shippingDisplay}:{}),
       technical,

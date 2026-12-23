@@ -1,4 +1,3 @@
-import {missingLinks} from './development-missing-pattern.js';
 import {startTailRepair} from './development-tail-repair.js';
 import {validateTailReports} from './development-inspection-evidence.js';
 import {accessoryReceipt} from './development-accessory-supplement.js';
@@ -14,7 +13,7 @@ import {readDevelopmentExecutionSnapshot} from "./development-execution-read.js"
 import {businessNow} from '../acceptance-clock/business-time.js';
 import {developmentOccurrence} from './development-occurrence.js';
 import {publishedTechnicalArtifact,technicalEnrollment,matchesPatternSource} from './development-technical-repository.js';
-import {DevelopmentTechnicalService} from './development-technical-service.js';
+import {DevelopmentTechnicalService,recordedPaperCut} from './development-technical-service.js';
 import type {DevelopmentUploadPurpose} from '@dx-rework/contracts/digital-development-technical';
 import { externalPatternRecords, recordExternalPatternFact } from "./development-external-pattern-facts.js";
 import {reopenDevelopmentMaterials,assertReopenedReturnIssues} from './development-material-reopen.js';
@@ -322,7 +321,6 @@ export class DevelopmentExecutionService {
     return this.command(actor,sourceId,"complete",key,input,async db=>{
       await new DigitalProductionAccessPolicy(db).assert(actor,"task",input.taskId,"execute");const task=await this.task(db,sourceId,input.taskId);
       if(!["development_pattern","development_cutting"].includes(task.task_kind)||task.state!=="ready")fail("当前任务不具备完工条件");await this.fabricReady(db,sourceId);
-      if(task.task_kind==='development_pattern'&&(await missingLinks(db,sourceId,[input.taskId])).length)fail('请从原补缺入口交回裁板');
       const current=await this.forms().read(actor,sourceId,db);
       const latest=current.latestRoundNumber??current.roundNumber??1;
       const sheet=task.route_version!==latest&&await canContinueBoardWork(db,sourceId,task.route_version,latest,task.task_kind)?
@@ -342,8 +340,13 @@ export class DevelopmentExecutionService {
         }
       }else await this.assertUploadPurpose(db,sourceId,input.attachmentIds,"工艺开发板");
       if(input.attachmentIds.length)await this.forms().bindFiles(db,actor,sourceId,{...sheet.document!,files:input.attachmentIds.map(attachmentId=>({attachmentId,kind:"工艺开发板"}))});
-      await this.fact(db,actor,sourceId,input.taskId,task.task_kind==="development_pattern"?"纸样完成":"裁板完成",input);
+      const cutId=task.task_kind==='development_pattern'?await recordedPaperCut(db,sourceId,input.taskId):null;
+      await this.fact(db,actor,sourceId,input.taskId,task.task_kind==="development_pattern"?"纸样完成":"裁板完成",cutId?{...input,cutId}:input);
       await this.tasks().setConditionWithClient(db,actor,input.taskId,"business_recorded",true,undefined,input.note);await this.tasks().completeWithClient(db,actor,input.taskId,{note:input.note},`work:${key}`);
+      if(cutId){
+        await this.tasks().setConditionWithClient(db,actor,cutId,"handover_received",true,undefined,"纸样完成并交裁板");
+        return {taskId:input.taskId,state:"completed"};
+      }
       if(task.task_kind==='development_pattern')await new DevelopmentTechnicalService(this.database,this.enabled).ensurePositionWithClient(db,actor,sourceId,input.taskId);
       if(task.task_kind==="development_pattern"&&task.route_version===1){
         const next=(await db.query("SELECT d.task_id FROM digital_production_task_dependencies d JOIN digital_production_task_access a USING(task_id) WHERE d.predecessor_id=$1 AND a.task_kind='development_cutting'",[input.taskId])).rows[0];
