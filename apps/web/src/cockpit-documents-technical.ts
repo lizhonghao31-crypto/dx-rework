@@ -63,7 +63,7 @@ export async function quotationDirectory(order:OrderJourney,read:CockpitDocument
  const base=`digital-production/${kind==='order'?'orders':'sources'}/${id}/quotation`,data=row(await read(base,signal)),resource=row(data.resource);
  check(resource.kind===kind&&resource.id===id);requireFields(data,['quoteId','version','versions','rows','fullCost']);check(nullableText(data.quoteId)&&Number.isSafeInteger(data.version)&&num(data.version)>=0&&typeof data.fullCost==='boolean');checkedRows(data.rows);check(Array.isArray(data.versions)&&data.versions.every(positiveValue));
  if(!data.quoteId)return result([]);
- const versions=data.fullCost?data.versions as number[]:[],make=(version:number,historical:boolean):CockpitDocumentEntry=>({id:`quotation:${data.quoteId}:${version}`,label:`${historical?'客户确认版':'当前报价协作'} v${version}`,url:`/ui/digital-quotation?kind=${kind}&id=${id}${historical?`&quoteVersion=${version}`:''}`,note:historical?'历史客户确认金额与口径保留，不用内部 IE 价替代':'用量和价格沿原报价表分工',load:{kind:'quotation',path:base+(historical?`?version=${version}`:''),id,version,resourceKind:kind}});
+ const versions=data.fullCost?data.versions as number[]:[],make=(version:number,historical:boolean):CockpitDocumentEntry=>({id:`quotation:${data.quoteId}:${version}`,label:`${historical?'客户确认版':'当前报价'} v${version}`,note:historical?'历史客户确认金额与口径保留，不用内部 IE 价替代':'按本版原始用量及价格查看',load:{kind:'quotation',path:base+(historical?`?version=${version}`:''),id,version,resourceKind:kind}});
  const entries=versions.map(v=>make(v,true));if(!versions.includes(num(data.version)))entries.unshift(make(num(data.version),false));return result(entries);
 }
 export async function loadTechnicalEntry(entry:CockpitDocumentEntry,read:CockpitDocumentReader,signal:AbortSignal):Promise<CockpitDocumentEntry|undefined>{

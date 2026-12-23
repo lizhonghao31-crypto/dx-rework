@@ -135,15 +135,15 @@ export async function readWorkbenchQuotation(db:ReadDatabase,quote:AssembledQuot
   const reasons=[...technical];
   if(!quote.document.rows.length||audited.some(row=>!row.hasIdentity))reasons.push('待核对实际报价明细及单位');
   if(audited.some(row=>row.kind==='ie'&&!row.hasPrice))reasons.push('待IE加工价');
-  if(audited.some(row=>row.kind==='material'&&!row.hasPrice))reasons.push(quote.assembly?'请核对开发资料中的材料单价和计价单位':'待物料单价或价格负责人');
+  if(audited.some(row=>row.kind==='material'&&!row.hasPrice))reasons.push(quote.assembly?'请核对开发资料中的材料单价和计价单位':'请核对原材料单价');
   if(quote.assembly)for(const {row,kind,hasPrice} of audited){
     if(kind!=='craft'||hasPrice)continue;
     const owner=quote.assignments.find(item=>item.rowId===row.rowId);
     const role=owner?.priceRole==='embroidery_washing_merchandiser'?'洗水跟单':'工艺师傅';
     reasons.push(row.name+'待'+role+'报价');
   }
-  if(audited.some(row=>row.kind==='processing'&&!row.hasPrice))reasons.push('待工序单价或价格负责人');
-  if(!technical.length&&audited.some(row=>!row.hasUsage))reasons.push('待补齐单件用量或技术用量负责人');
+  if(audited.some(row=>row.kind==='processing'&&!row.hasPrice))reasons.push('待原岗位报工序单价');
+  if(!technical.length&&audited.some(row=>!row.hasUsage))reasons.push('请在原资料中补齐单件用量');
   if(result.counts.returned)reasons.push('待修改已退回的报价字段');
   if(result.counts.resubmitted)reasons.push('待复核已重新提交的报价字段');
   if(unmapped||result.counts.pendingCraftApproval)reasons.push('待工艺审批');
@@ -152,7 +152,7 @@ export async function readWorkbenchQuotation(db:ReadDatabase,quote:AssembledQuot
   const canMeasure=unitCost!==null&&quote.document.rows.length>0;
   const readiness:QuotationReadiness={canMeasure,
     canConfirm:canMeasure&&quotationComplete(quote)&&result.status==='awaiting_customer_confirmation'&&!reasons.length,
-    reasons:reasons.length||canMeasure?reasons:['待补齐用量、价格或负责人员']};
+    reasons:reasons.length||canMeasure?reasons:['待核对单件用量和报价依据']};
   const rows:DesignerQuotationStatus['rows']=audited.map(({row,hasIdentity,hasUsage,hasPrice},i)=>{
     const state=states[i]!;
     return {rowId:row.rowId,state:state.reviews.includes('returned')?'returned':!hasIdentity||!hasUsage||unresolvedRows.has(row.rowId)?'needs_information':

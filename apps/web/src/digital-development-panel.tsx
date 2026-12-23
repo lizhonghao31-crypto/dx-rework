@@ -8,7 +8,6 @@ import {DevelopmentAccessoryForecastForm,DevelopmentMaterialEventForm} from './d
 import {ProductionReadinessPanel} from './production-readiness-panel.js';
 import {useOrderTimeApplication} from './order-time-application.js';
 import {useTodoContentRead} from './todo-content-read.js';
-import {quotationHref} from './digital-quotation-panel.js';
 import {DevelopmentAmendmentHistory} from "./development-amendment-history.js";
 import {developmentInheritedLabels as inheritedLabels} from './development-round-context.js';
 import {useDocumentUploadPreviews} from "./document-upload-previews.js";
@@ -382,7 +381,7 @@ export function DigitalDevelopmentPanel({sourceId,onClose,initialRound,embedded=
     {boardDraft&&sheet&&<DevelopmentBoardRevisionDialog key={`${sourceId}:${boardDraft.payload.basedOnRound}`}
      sheet={sheet} draft={boardDraft} publicationBlock={storedRevisionBlock} choices={rounds.boardCommentImages??[]} onClose={()=>setBoardDraft(null)}
      onSaved={saved=>setRounds(previous=>({...previous,draft:saved}))} onPublished={boardPublished}/>}
-    {sheet?.canEdit&&!embedded&&!directEdit&&<a className="dx-button dx-button--secondary" href={quotationHref({kind:'source',id:sourceId},window.location.pathname+window.location.search)}>客户报价协作</a>}{previews.view}<DocumentErrors issues={issues} error={error}/>{error&&!pendingRevision&&<Button disabled={busy} onClick={()=>void reload()}>重新载入</Button>}{revisionReceipt&&<p role="status">{revisionReceipt}</p>}{timeApplication.dialog}
+    {previews.view}<DocumentErrors issues={issues} error={error}/>{error&&!pendingRevision&&<Button disabled={busy} onClick={()=>void reload()}>重新载入</Button>}{revisionReceipt&&<p role="status">{revisionReceipt}</p>}{timeApplication.dialog}
     {print.error&&<p role="alert">{print.error}</p>}
     {pdfVersion&&!printBlocked&&!correcting&&print.overflowIdentity===developmentPdfPrintIdentity(pdfVersion)&&<DevelopmentPdfOverflowDownload version={pdfVersion}/>}
     {!sheet&&<p>正在读取开发单</p>}

@@ -32,14 +32,14 @@ describe("finance secondary navigation", () => {
     expect(app).not.toContain("FinancePage");
     const shell = await readFile("apps/web/src/components.tsx", "utf8");
     const groups = shell.slice(shell.indexOf("const desktopNavigationGroups"), shell.indexOf("const roleLabels"));
-    const positions = ["设计开发工作台", "产品开发打板", "大货产前准备", "外发定价&选厂", "订单开裁", "裁后工艺与发厂", "订单返工", "供应商中心", "样衣管理", "financeGroup", "平台管理"].map(name => groups.indexOf(name));
+    const positions = ["设计开发工作台", "产品开发打板", "外发定价&选厂", "订单开裁", "裁后工艺与发厂", "订单返工", "供应商中心", "样衣管理", "financeGroup", "平台管理"].map(name => groups.indexOf(name));
     expect(positions.every((position, index) => position >= 0 && (!index || position > positions[index - 1]!))).toBe(true);
     expect(shell).toContain("<NavigationGroupMenu group={financeGroup}");
   });
 });
 
-describe("desktop preparation quotation navigation", () => {
-  const quotation = { name: "客户报价协作", description: "按原分工报价", href: "/ui/digital-quotation", activeKey: "customer-quote" };
+describe("desktop navigation without a collaboration shortcut", () => {
+  const quotation = { name: "二次工艺报价与选厂", description: "按岗位报价", href: "/ui/secondary-craft-quotation", activeKey: "craft-pricing" };
   const otherDestination = { name: "其他准备入口", description: "原组的其他目的地", href: "/ui/preparation-other", activeKey: "preparation-other" };
 
   function renderDesktop(entries: readonly (typeof quotation)[], active: string) {
@@ -55,18 +55,12 @@ describe("desktop preparation quotation navigation", () => {
     return Array.from(doc.querySelectorAll(".desktop-navigation > :not(.desktop-navigation__global)"));
   }
 
-  it("renders one original quotation link in its desktop group position with a single focus stop", () => {
-    const [previous, direct, next] = renderDesktop([quotation], quotation.activeKey);
-    expect(previous?.querySelector("summary")?.textContent).toContain("产品开发打板");
-    expect(next?.querySelector("summary")?.textContent).toContain("外发定价&选厂");
-    expect(direct?.querySelectorAll("a[href],summary,[tabindex]")).toHaveLength(1);
-    const link = direct?.querySelector("a");
-    expect(link?.getAttribute("href")).toBe("/rework/ui/digital-quotation");
-    expect(link?.textContent).toContain("大货产前准备");
-    expect(link?.textContent).toContain("客户报价协作");
-    expect(link?.getAttribute("aria-current")).toBe("page");
-    expect(link?.querySelector(".dx-nav-item")?.classList.contains("is-active")).toBe(true);
-    expect(renderDesktop([quotation], "其他页面")[1]?.querySelector("a")?.hasAttribute("aria-current")).toBe(false);
+  it("uses the standard group layout even with a single authorized role entry", () => {
+    const [,group]=renderDesktop([quotation],quotation.activeKey);
+    expect(group?.querySelectorAll('summary')).toHaveLength(1);
+    expect(group?.querySelectorAll('a')).toHaveLength(1);
+    expect(group?.querySelector('a')?.getAttribute('href')).toBe('/rework/ui/secondary-craft-quotation');
+    expect(group?.textContent).not.toContain("客户报价协作");
   });
 
   it("preserves the hidden desktop preparation group when no destination is authorized", () => {
@@ -82,7 +76,7 @@ describe("desktop preparation quotation navigation", () => {
     expect(group?.hasAttribute("open")).toBe(true);
     expect(group?.querySelector("summary strong")?.textContent).toBe("大货产前准备");
     expect(Array.from(group?.querySelectorAll("a[href]") ?? [], link => link.getAttribute("href"))).toEqual([
-      "/rework/ui/digital-quotation", "/rework/ui/preparation-other",
+      "/rework/ui/secondary-craft-quotation", "/rework/ui/preparation-other",
     ]);
     expect(group?.querySelector('a[aria-current="page"]')?.getAttribute("href")).toBe("/rework/ui/preparation-other");
     expect(renderDesktop([otherDestination], "其他页面")[1]?.tagName).toBe("DETAILS");

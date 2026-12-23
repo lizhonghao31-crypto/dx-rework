@@ -1,3 +1,4 @@
+import {quotationHistory} from '../helpers/quotation-history.js';
 import {approvedSecondaryCraftRows} from '../../apps/api/src/production-platform/secondary-craft-quotation.js';
 import {businessNow} from '../../apps/api/src/acceptance-clock/business-time.js';
 import {createHash,randomUUID} from 'node:crypto';
@@ -80,7 +81,7 @@ check('enforces the joint R4/R6 workflow on actual signed roles and original con
   let sheet=await quotes.read(designer,resource);
   const ieRow=sheet.rows.find(row=>row.category==='IE加工')!;
   expect(ieRow.assignment.priceAssigneeId).toBeNull();
-  await quotes.fillRow(ie,resource,ieRow.rowId,{expectedVersion:sheet.version,unitPrice:'5'},key());
+  await quotes.saveIePrice(ie,resource,ieRow.rowId,{expectedVersion:sheet.version,unitPrice:'5'},key());
   sheet=await quotes.read(designer,resource);
   const embroidery=sheet.rows.find(row=>row.name==='绣花')!,printing=sheet.rows.find(row=>row.name==='印花')!;
   expect([embroidery.assignment.priceAssigneeId,printing.assignment.priceAssigneeId]).toEqual([null,null]);
@@ -125,7 +126,7 @@ check('enforces the joint R4/R6 workflow on actual signed roles and original con
   expect(new Set(makerDirectory.map((item:{rowId:string})=>item.rowId))).toEqual(new Set([embroidery.rowId,printing.rowId]));
   expect(makerDirectory).toMatchObject([{resource,orderRush:true},{resource,orderRush:true}]);
   const quoteList=h.base+'/api/digital-production/quotations';
-  expect((await (await makerSession.get(quoteList)).json()).items).toContainEqual(expect.objectContaining({resource,orderRush:true}));
+  expect((await makerSession.get(quoteList)).status()).toBe(404);
   expect((await makerSession.get(external+'/attachments/'+board,{maxRedirects:0})).status()).toBe(302);
   expect((await makerSession.get(external+'/attachments/'+photo,{maxRedirects:0})).status()).toBe(404);
   const exactStyleImage=external+'/style-image/'+photo+'?documentVersion='+published.version;
@@ -145,7 +146,7 @@ check('enforces the joint R4/R6 workflow on actual signed roles and original con
    await write(makerSession,409,external+'/draft',{...terms,supplierId:denied},key(),'PUT');
    await write(makerSession,409,external+'/submit',{...terms,supplierId:denied});
   }
-  await write(makerSession,409,quotation+`/rows/${embroidery.rowId}`,{expectedVersion:sheet.version,unitPrice:'2'});
+  await write(makerSession,404,quotation+`/rows/${embroidery.rowId}`,{expectedVersion:sheet.version,unitPrice:'2'});
   await write(makerSession,403,external+'/draft',{...terms,attachmentIds:[photo]},key(),'PUT');
   await renderAuthorizedQuotationImages(makerTab.context,f.storage);
   await makerPage.goto(center);
@@ -330,14 +331,14 @@ check('enforces the joint R4/R6 workflow on actual signed roles and original con
   const manualResource={kind:'order' as const,id:manual.productionOrderId},manualRow=key();
   const manualDocument={...sheet.document!,rows:[{rowId:manualRow,section:'外发工序' as const,category:'工艺',name:'手工印花报价',
    specification:'按原报价单位',unit:'米',supplier:'',unitPrice:'',consumption:''}]};
-  let manualQuote=await quotes.save(designer,manualResource,{expectedVersion:0,document:manualDocument,assignments:[
+  let manualQuote=await quotationHistory(db).seed(designer,manualResource,{expectedVersion:0,document:manualDocument,assignments:[
    {rowId:manualRow,technicalAssigneeId:maker.actorId,priceAssigneeId:maker.actorId,priceRole:'pattern_room_worker'},
-  ]},key());
-  manualQuote=await quotes.fillRow(maker,manualResource,manualRow,{expectedVersion:manualQuote.version,consumption:'1.5'},key());
+  ]});
+  manualQuote=await quotationHistory(db).prior(maker,manualResource,manualRow,{expectedVersion:manualQuote.version,consumption:'1.5'});
   const manualBase=`${h.base}/api/digital-production/orders/${manual.productionOrderId}/quotation`;
   const manualCraft=manualBase+'/secondary-craft/'+manualRow;
   expect((await currentDirectory(makerSession)).map((item:{rowId:string})=>item.rowId)).toContain(manualRow);
-  await write(makerSession,409,manualBase+'/rows/'+manualRow,{expectedVersion:manualQuote.version,unitPrice:'7'});
+  await write(makerSession,404,manualBase+'/rows/'+manualRow,{expectedVersion:manualQuote.version,unitPrice:'7'});
   const manualConfirmation={expectedVersion:manualQuote.version,customerCode:'PD',customerConfirmedTotal:'30',amountScope:'per_piece',
    quantity:null,quantityUnit:'件',currency:'人民币',taxBasis:'excludes_tax',sourceKind:'explicit_customer_confirmation',
    sourceField:'customerConfirmedTotal',templateVersion:'online-quotation-v1',evidenceNote:'TEST 手工报价原单',confirmedAt:new Date().toISOString()};
@@ -1146,13 +1147,13 @@ check('keeps the new commercial writes locked with the exact pre-R6 schema',asyn
    lines:[{color:'黑',customerDeliveryDate:minimumInitialCustomerDate(),sizes:[{size:'M',quantity:5}]}],
   }),key());
   const resource={kind:'order' as const,id:order.productionOrderId};
-  const quotes=new DigitalQuotationService(h.db,true),rowId=key();
-  const sheet=await quotes.save(designer,resource,{expectedVersion:0,document:{
+  const rowId=key();
+  const sheet=await quotationHistory(h.db).seed(designer,resource,{expectedVersion:0,document:{
    fabricType:'',productCategory:'上衣',monthSeries:'',date:null,currency:'人民币',freight:'',cm:'',salePrice:'',
    outsourcingScope:'',outsourcingUnitPrice:'',imageAttachmentIds:[],rows:[
     {rowId,section:'主料',category:'',name:'TEST 面料',specification:'',unit:'米',supplier:'',consumption:'',unitPrice:'10'},
    ],
-  },assignments:[{rowId,technicalAssigneeId:null,priceAssigneeId:designer.actorId,priceRole:'sample_designer'}]},key());
+  },assignments:[{rowId,technicalAssigneeId:null,priceAssigneeId:designer.actorId,priceRole:'sample_designer'}]});
   const tab=await h.open(designer.actorId,1165,{},'/ui/home');
   try{
    const base=`${h.base}/api/digital-production/orders/${resource.id}/quotation`;

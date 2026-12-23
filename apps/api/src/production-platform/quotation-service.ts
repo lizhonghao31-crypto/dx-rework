@@ -2,17 +2,16 @@ import {productionTrials} from './production-trials.js';
 import {activeCraftReworkPricing,inCraftRequote} from './secondary-craft-rework-basis.js';
 import {developmentCraftCompletionBasis,pricedCraftWorkAtStep} from './development-craft-completion-basis.js';
 import {secondaryCraftExecutionStep,secondaryCraftReworkExecutionStep} from './secondary-craft-order-history.js';
-import {assertWholeOrderActive,wholeOrderActiveSql,wholeSourceActive} from './whole-order-visibility.js';
+import {assertWholeOrderActive,wholeSourceActive} from './whole-order-visibility.js';
 import {DigitalBudgetService} from './budget-service.js';
-import {quotationMaterialConsumptionBasis,quotationMaterialUnitBasis,effectiveMaterialPriceBasis} from './quotation-material-unit.js';
-import {isDeepStrictEqual} from 'node:util';
+import {quotationMaterialUnitBasis,effectiveMaterialPriceBasis} from './quotation-material-unit.js';
 import {applyQuotationBasis,assembleQuotation,planQuotationBasis,quotationComplete,type AssembledQuotation} from './quotation-assembly.js';
 import type {DevelopmentMaterial} from '@dx-rework/contracts/digital-development';
 import {createHash,randomUUID} from 'node:crypto';
 import type {Pool,PoolClient} from 'pg';
 import type {z} from 'zod';
 import {BudgetDocumentSchema,type BudgetDocument} from '@dx-rework/contracts/digital-budget';
-import {quotationPriceValid,QuotationConfirmedPricingSnapshotSchema,QuotationConfirmationSchema,SaveQuotationSchema,QuotationRowInputSchema,SaveQuotationPricingDraftSchema,QuotationLineReviewCommandSchema,
+import {quotationPriceValid,QuotationConfirmedPricingSnapshotSchema,QuotationConfirmationSchema,IePriceInputSchema,MaterialPricingUnitSchema,SaveQuotationPricingDraftSchema,QuotationLineReviewCommandSchema,
  calculateQuotationPricing,quotationExact,
  type QuotationLineReviewCommand,type QuotationResource,type QuotationAssignment,type QuotationConsumptionSource,type QuotationSheet} from '@dx-rework/contracts/digital-quotation';
 import {acceptanceBusinessContext,acceptanceIncludesNative,businessNow} from '../acceptance-clock/business-time.js';
@@ -26,7 +25,6 @@ import {designerQuotationPolicy,ensureQuotationBudget,workbenchCommercialOrderPo
 import {shareApprovedDesignVersions} from './development-electronic-handover.js';
 import {ieProcessingViewer,readIeProcessingDirectory,readIeProcessingPriceReview} from './ie-processing-directory.js';
 import {readIeProcessingBasis,quotationStyleImage} from './quotation-display-basis.js';
-import {readDevelopmentOrderRush,type RushIdentity} from './development-order-rush.js';
 import {isDevelopmentMaterialPrice,assertCurrentWorkbenchTechnicalUse,applyWorkbenchLineReview,assertNoOpenQuotationReviews,persistWorkbenchPricing,readWorkbenchQuotation,workbenchCost} from './quotation-workbench.js';
 import {approvedSecondaryCraftRows,decideSecondaryCraft,hasUnmappedSecondaryCraft,releasedCraftRows,requiredCraftRows,saveSecondaryCraft,secondaryCraftDetail,secondaryCraftDirectory,secondaryCraftReady} from './secondary-craft-quotation.js';
 import {secondaryCraftDecisionAuthorityReady} from './secondary-craft-approval-authority.js';
@@ -36,13 +34,10 @@ import {readIeQuotationStyleNames} from './ie-quotation-style-names.js';
 import {positioningFileKind,readSecondaryCraftPositioning} from './secondary-craft-positioning.js';
 
 type Database=Pick<Pool|PoolClient,'query'>;
-type PriceSource={actorId:string;role:string;version:number;recordedAt:string;documentPriceHash?:string;unitCorrectionVersion?:number};
 type QuoteRow=AssembledQuotation;
 const conflict=(message:string,code='QUOTATION_CONFLICT'):never=>{throw new ApplicationError(code,message,409);};
 const enabledRoles=['sample_designer','order_merchandiser','pattern_room_worker','ie_reviewer','embroidery_washing_merchandiser','owner_group','production_management'];
 const readRoles=[...enabledRoles,'pmc'];
-type QuoteDirectoryRow={source_id:string|null;production_order_id:string|null;rush_source_id:string|null;style_no:string;customer_code:string|null;
- source_designer:string|null;primary_merchandiser_id:string|null;version:number|null;confirmed_version:number|null;confirmed_snapshot_version:number|null;assignments:QuotationAssignment[]|null};
 function ownsPriceRole(quote:QuoteRow|null|undefined,assignment:QuotationAssignment|undefined,roles:ReadonlySet<string>){
  // A price return is actionable only while the same row is still owned
  // by the pricing role. A legacy material assignment cannot reopen it.
@@ -93,7 +88,7 @@ export class DigitalQuotationService{
   const policy=orderId?await workbenchCommercialOrderPolicy(db,orderId):row.workbench_commercial_policy;
   const workbenchPolicy=policy===designerQuotationPolicy;
   const confirm=structure||(!workbenchPolicy&&primaryMerchandiser);
-  const sourceDocument=quote?.assembly&&sourceId&&(structure||roles.has('pattern_room_worker'))?await developmentDocumentRow(db,sourceId):undefined;
+  const sourceDocument=quote?.assembly&&sourceId&&structure?await developmentDocumentRow(db,sourceId):undefined;
   return {row,sourceDocument,designerId:sourceDesigner,orderId,sourceId,quote,roles,full,customerCode:order?.customer_code??row.customer_code??null,structure,confirm,workbenchPolicy};
  }
  async workbenchPreview(actor:TrustedActorContext,resource:QuotationResource){
@@ -234,8 +229,6 @@ export class DigitalQuotationService{
   const assignments=(snapshot?.assignments??q?.assignments??[]) as QuotationAssignment[];
   const assembly=(original&&snapshot?snapshot.assembly??undefined:snapshot?.assembly??q?.assembly) as AssembledQuotation['assembly'];
   const sources=(snapshot?.consumption_sources??q?.consumption_sources??{}) as Record<string,QuotationConsumptionSource>;
-  const userIds=[...new Set(assignments.flatMap(a=>[a.technicalAssigneeId,a.priceAssigneeId]).filter((v):v is string=>Boolean(v)))];
-  const names=new Map<string,string>((userIds.length?(await db.query('SELECT id,display_name FROM app_users WHERE id=ANY($1::uuid[])',[userIds])).rows:[]).map(u=>[u.id,u.display_name]));
   const confirmed=snapshot??(q?.confirmed_version?(await db.query("SELECT confirmation,confirmed_by_internal,to_jsonb(v)->'workbench_pricing' AS workbench_pricing FROM digital_quotation_versions v WHERE quote_id=$1 AND version=$2" ,[q.quote_id,q.confirmed_version])).rows[0]:null);
   const confirmation=confirmed?.confirmation??null;
   const confirmedBy=c.full&&c.workbenchPolicy&&confirmed?.confirmed_by_internal
@@ -287,19 +280,15 @@ export class DigitalQuotationService{
     ...(amountBasis.secondaryCraftDecisionId?{decisionId:amountBasis.secondaryCraftDecisionId}:{})}:undefined;
    return [{...row,...(!c.full&&!price&&row.poPrices?{poPrices:undefined}:{}),...(priceBasis?{priceBasis}:{}),...(secondaryCraft&&(price||secondaryHistory)?{secondaryCraftEntry:true}:{}),...(basis?.craftRef?{craftBasis:{stage:basis.stage,...basis.craftRef}}:{}),unitPrice:c.full||price?row.unitPrice:null,consumption:row.consumption,assignment:a,
     technicalUsage:basis?.kind==='material'?'required' as const:basis?.kind==='ie'||basis?.kind==='craft'?'not_applicable' as const:a.technicalAssigneeId||row.section!=='外发工序'&&!assembly?'required' as const:'unknown' as const,
-    technicalAssigneeName:a.technicalAssigneeId?names.get(a.technicalAssigneeId)??null:null,priceAssigneeName:basis?.kind!=='material'&&a.priceAssigneeId?names.get(a.priceAssigneeId)??null:null,
-    canEditConsumption:c.sourceDocument?.document?.materialUsageSource!=='published_pattern'&&active&&version===undefined&&(!q?.assembly||q.assembly.rows[row.rowId]?.kind==='material')&&(isRootActor(actor)||technical),canEditPrice:active&&version===undefined&&!secondaryCraft&&(isRootActor(actor)||price),canEditPricingUnit:active&&version===undefined&&this.creationEnabled&&c.structure&&basis?.kind==='material'&&c.sourceDocument?.status==='published'&&c.sourceDocument.document.materials.some((m:DevelopmentMaterial)=>m.materialId===basis.sourceRef),...(c.full&&assembly?.materialPricingUnits?.[row.rowId]?{pricingUnitSource:{sourceUnit:assembly.materialPricingUnits[row.rowId]!.sourceUnit,version:assembly.materialPricingUnits[row.rowId]!.version,recordedAt:assembly.materialPricingUnits[row.rowId]!.recordedAt}}:{}),consumptionSource:sources[row.rowId]??null}];
+    canEditPrice:active&&version===undefined&&a.priceRole==='ie_reviewer'&&(isRootActor(actor)||price),canEditPricingUnit:active&&version===undefined&&this.creationEnabled&&c.structure&&basis?.kind==='material'&&c.sourceDocument?.status==='published'&&c.sourceDocument.document.materials.some((m:DevelopmentMaterial)=>m.materialId===basis.sourceRef),...(c.full&&assembly?.materialPricingUnits?.[row.rowId]?{pricingUnitSource:{sourceUnit:assembly.materialPricingUnits[row.rowId]!.sourceUnit,version:assembly.materialPricingUnits[row.rowId]!.version,recordedAt:assembly.materialPricingUnits[row.rowId]!.recordedAt}}:{}),consumptionSource:sources[row.rowId]??null}];
   });
-  const technicalConsumptionOptions:NonNullable<QuotationSheet['technicalConsumptionOptions']>=[];
-  const canReadOptions=rows.some(row=>row.canEditConsumption);
-  const checkUnits=new Map(rows.filter(row=>assembly?.rows[row.rowId]?.kind==='material'&&(c.structure||row.canEditConsumption)&&Boolean(row.unit)&&row.consumption===''&&row.consumptionSource===null).map(row=>[row.rowId,row.unit]));
+  const checkUnits=new Map(rows.filter(row=>assembly?.rows[row.rowId]?.kind==='material'&&c.structure&&Boolean(row.unit)&&row.consumption===''&&row.consumptionSource===null).map(row=>[row.rowId,row.unit]));
   const unitMismatches=new Set<string>(),matchingUnits=new Set<string>();
-  if(version===undefined&&c.sourceId&&(canReadOptions||checkUnits.size)){
+  if(version===undefined&&c.sourceId&&checkUnits.size){
    const source=c.sourceDocument??await developmentDocumentRow(db,c.sourceId),artifact=source?await publishedTechnicalArtifact(db,c.sourceId,source.round_number??1):null;
    if(source?.document&&artifact&&artifact.row.document_fingerprint===technicalDocumentFingerprint(source.document))for(const r of artifact.artifact.body.consumptionRows){
     const material=source.document.materials.find((m:DevelopmentMaterial)=>m.materialId===r.materialId);
     if(!material||!r.unit||r.consumption==='')continue;
-    if(canReadOptions)technicalConsumptionOptions.push({artifactSetId:artifact.artifact.artifactSetId,artifactVersion:artifact.artifact.version,materialId:r.materialId,name:material.name,unit:r.unit,consumption:r.consumption});
     const quoteUnit=checkUnits.get(r.materialId);
     if(quoteUnit)(r.unit===quoteUnit?matchingUnits:unitMismatches).add(r.materialId);
    }
@@ -310,7 +299,7 @@ export class DigitalQuotationService{
   }]):[];
   const presentation=q&&c.full&&version===undefined
    ?{styleName:styleName??null,round:q.assembly?.roundNumber??null,sourceVersion:q.assembly?.sourceVersion??null}:undefined;
-  return {...(c.full&&assembly?.priorCraftRows?{priorCraftRows:Object.values(assembly.priorCraftRows).map(value=>({row:value.row,stage:value.ref.stage}))}:{}),...((original?assembly:q?.assembly)?{automatic:true,complete:quotationComplete({...q!,document:doc!,assignments,consumption_sources:sources,price_sources:snapshot?.price_sources??q!.price_sources,assembly:assembly!})}:{}),...(workbenchReadiness?{workbenchReadiness}:{}),...(designerStatus?{designerStatus,confirmedPricing}:{}),technicalConsumptionOptions,quoteId:q?.quote_id??null,resource,productionOrderId:c.orderId,sourceId:c.sourceId,designStyleNo:c.row.design_style_no,designerId:c.designerId,customerCode:c.customerCode,
+  return {...(c.full&&assembly?.priorCraftRows?{priorCraftRows:Object.values(assembly.priorCraftRows).map(value=>({row:value.row,stage:value.ref.stage}))}:{}),...((original?assembly:q?.assembly)?{automatic:true,complete:quotationComplete({...q!,document:doc!,assignments,consumption_sources:sources,price_sources:snapshot?.price_sources??q!.price_sources,assembly:assembly!})}:{}),...(workbenchReadiness?{workbenchReadiness}:{}),...(designerStatus?{designerStatus,confirmedPricing}:{}),quoteId:q?.quote_id??null,resource,productionOrderId:c.orderId,sourceId:c.sourceId,designStyleNo:c.row.design_style_no,designerId:c.designerId,customerCode:c.customerCode,
    ...(presentation?{presentation}:{}),
    version:version??q?.version??0,status:(version!==undefined||Boolean(q)&&q?.version===q?.confirmed_version)?'confirmed':'draft',confirmedVersion:q?.confirmed_version??null,
    versions:c.full&&q?(await db.query('SELECT version FROM digital_quotation_versions WHERE quote_id=$1 ORDER BY version DESC',[q.quote_id])).rows.map(x=>x.version):[],
@@ -339,53 +328,6 @@ export class DigitalQuotationService{
    const result=await this.read(actor,resource,db,version,true);
    await db.query('COMMIT');return result;
   }catch(error){await db.query('ROLLBACK');throw error;}finally{db.release();}
- }
- async list(actor:TrustedActorContext){
-  const db=await this.database.connect();
-  try{
-   await db.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
-   const active=await quotationRoles(db,actor,readRoles);
-   // Keep the original native candidate order and cap before resolving the exact scope.
-   const rows=(await db.query<QuoteDirectoryRow>(`WITH candidates AS (SELECT q.quote_id,q.source_id,q.production_order_id,q.updated_at FROM digital_quotation_documents q
-   WHERE (q.source_id IS NULL OR ${await wholeOrderActiveSql(db,'source','q.source_id')})
-   AND ($1::boolean OR EXISTS(SELECT 1 FROM jsonb_array_elements(q.assignments) a WHERE ($5::boolean AND a->>'technicalAssigneeId'=$2::text) OR (a->>'priceRole'<>'sample_designer' AND a->>'priceRole'=ANY($6::text[])))
-   OR EXISTS(SELECT 1 FROM digital_production_orders o WHERE o.production_order_id=q.production_order_id AND (($3::boolean AND o.created_by=$2::uuid) OR ($4::boolean AND o.primary_merchandiser_id=$2::uuid)))
-   OR ($3::boolean AND EXISTS(SELECT 1 FROM digital_production_sources s WHERE s.source_id=q.source_id AND s.created_by=$2::uuid)))
-   ORDER BY q.updated_at DESC LIMIT 100)
-   SELECT c.source_id,c.production_order_id,s.source_id AS rush_source_id,CASE WHEN c.production_order_id IS NULL THEN s.design_style_no ELSE o.design_style_no END AS style_no,
-    coalesce(o.customer_code,s.customer_code) AS customer_code,CASE WHEN s.source_id IS NULL THEN o.created_by ELSE s.created_by END AS source_designer,
-    o.primary_merchandiser_id,quote.version,quote.confirmed_version,confirmed.version AS confirmed_snapshot_version,quote.assignments
-   FROM candidates c LEFT JOIN digital_production_orders o ON o.production_order_id=c.production_order_id OR (c.production_order_id IS NULL AND o.source_id=c.source_id)
-   LEFT JOIN digital_production_sources s ON s.source_id=CASE WHEN c.production_order_id IS NULL THEN c.source_id ELSE o.source_id END
-   JOIN digital_quotation_documents quote ON quote.quote_id=c.quote_id
-   LEFT JOIN digital_quotation_versions confirmed ON confirmed.quote_id=quote.quote_id AND confirmed.version=quote.confirmed_version
-   ORDER BY c.updated_at DESC`,[isRootActor(actor)||active.has('owner_group')||active.has('production_management')||active.has('pmc'),actor.actorId,active.has('sample_designer'),active.has('order_merchandiser'),active.has('pattern_room_worker'),[...active].filter(r=>['sample_designer','ie_reviewer','embroidery_washing_merchandiser','pattern_room_worker'].includes(r))])).rows;
-   const items=[],rushIdentities:RushIdentity[]=[];
-   for(const row of rows){
-    const resource:QuotationResource=row.production_order_id?{kind:'order',id:row.production_order_id}:{kind:'source',id:row.source_id!};
-    if(!await acceptanceIncludesNative(this.database,resource.id,db))continue;
-    try{await acceptanceBusinessContext()?.assertScope(resource);}catch(error){if(error instanceof ApplicationError&&error.statusCode===404)continue;throw error;}
-    if(!quotationAuthority(actor,active,row.source_designer,row.primary_merchandiser_id,row.assignments??[]).allowed)continue;
-    items.push({resource,designStyleNo:row.style_no,customerCode:row.customer_code,version:row.version??0,
-     confirmedVersion:row.confirmed_snapshot_version,status:row.version!==null&&row.version===row.confirmed_version?'confirmed' as const:'draft' as const});
-    if(row.rush_source_id)rushIdentities.push({sourceId:row.rush_source_id,orderId:resource.kind==='order'?resource.id:null});
-   }
-   // The original no-source directory path stays metadata-only. Read just the
-   // rush marker for exact linked sources in the already authorized result.
-   const rush=await readDevelopmentOrderRush(db,rushIdentities);
-   const projected=items.map(item=>rush.has(`${item.resource.kind}:${item.resource.id}`)?{...item,orderRush:true as const}:item);
-   await db.query('COMMIT');return {items:projected};
-  }catch(error){await db.query('ROLLBACK');throw error;}finally{db.release();}
- }
- async participants(actor:TrustedActorContext,resource:QuotationResource){
-  const c=await this.context(this.database,actor,resource);if(!c.structure)digitalForbidden();
-  const users=(await this.database.query(`SELECT DISTINCT u.id,u.display_name AS name,a.role_code AS role FROM app_users u JOIN user_role_assignments a ON a.user_id=u.id AND a.revoked_at IS NULL
-   JOIN business_roles r ON r.role_code=a.role_code AND r.enabled WHERE u.enabled AND NOT coalesce((to_jsonb(u)->>'manual_access_disabled')::boolean,false)
-   AND a.role_code=ANY($1::text[]) AND EXISTS(SELECT 1 FROM identity_mappings i WHERE i.user_id=u.id AND i.active AND i.employed)
-   ORDER BY u.display_name,u.id`,[['pattern_room_worker','ie_reviewer','embroidery_washing_merchandiser']])).rows;
-  // Respect Acceptance actor isolation as well as employment/role state.
-  const result=[];for(const user of users)if(await new DigitalProductionAccessPolicy(this.database).activeRole(user.id,user.role))result.push(user);
-  return {items:result};
  }
  async ieProcessingDirectory(actor:TrustedActorContext,input:Parameters<typeof readIeProcessingDirectory>[2],target?:{quoteId:string;rowId:string}){
   const db=await this.database.connect();
@@ -417,6 +359,12 @@ export class DigitalQuotationService{
    // requests before competing with a session refresh for unrelated role rows.
    if(action==='workbench-pricing-draft'&&(c.designerId!==actor.actorId||!c.roles.has('sample_designer')))digitalForbidden();
    if(action==='refresh-basis'&&!c.structure)digitalForbidden();
+   if(action.startsWith('ie-price:')&&!isRootActor(actor)){
+    const row=c.quote?.assignments.find(a=>a.rowId===action.slice('ie-price:'.length));
+    const technical=row?.technicalAssigneeId===actor.actorId&&c.roles.has('pattern_room_worker');
+    if(!c.full&&!technical&&!ownsPriceRole(c.quote,row,c.roles))digitalNotFound();
+    if(!c.roles.has('ie_reviewer'))digitalForbidden();
+   }
    for(const role of c.roles){
     if(action.startsWith('secondary-craft:')&&action.endsWith(':decision')&&role==='owner_group')continue;
     if(!await new DigitalProductionAccessPolicy(db).lockActiveRole(actor.actorId,role))digitalForbidden();
@@ -461,117 +409,47 @@ export class DigitalQuotationService{
    return stored.version;
   });
  }
- async save(actor:TrustedActorContext,resource:QuotationResource,input:z.infer<typeof SaveQuotationSchema>,key:string){
-  input=SaveQuotationSchema.parse(input);
-  return this.command(actor,resource,'save',key,input,async(db,c)=>{
-   if(!c.structure)digitalForbidden();
-   const current=await this.requireCurrentBasis(db,actor,c,input.expectedVersion,'报价版本已更新，请保留输入并读取最新版本');
-   if(!current?.assembly&&input.document.rows.some(row=>row.productionScope))conflict("适用 PO 取自原设计资料，不能手填");
-   if(current?.assembly){
-    if(!isDeepStrictEqual(input.document,current.document))conflict('自动报价明细来自本单资料；材料单价取自开发资料，IE 与工艺由对应岗位报价');
-    for(const a of input.assignments){
-     const old=current.assignments.find(value=>value.rowId===a.rowId)!,ref=current.assembly.rows[a.rowId]!;
-     if(!old||!ref||a.priceAssigneeId!==old.priceAssigneeId)conflict('按当前报价岗位办理，不可指定报价人');
-     if(ref.kind==='ie'&&(a.priceRole!=='ie_reviewer'||a.technicalAssigneeId!==null)||ref.kind==='material'&&(a.priceRole!=='sample_designer'||a.priceAssigneeId!==old.priceAssigneeId)||ref.kind==='craft'&&!(ref.stage==='bulk'&&ref.craftRef)&&!(ref.sourceRef.includes('内洗')||ref.sourceRef.includes('外洗'))&&!isDeepStrictEqual(a,old))conflict('工艺沿原实际派工；材料单价取自开发资料，IE加工价由IE填写');
-     if(ref.kind==='craft'&&(a.priceRole!==old.priceRole||a.technicalAssigneeId!==null))conflict('请保留原工艺报价岗位');
-     if(a.technicalAssigneeId&&!(isRootActor(actor)&&a.technicalAssigneeId===actor.actorId)&&!await new DigitalProductionAccessPolicy(db).lockActiveRole(a.technicalAssigneeId,'pattern_room_worker'))conflict('用量负责人岗位已失效');
-    }
-    const document=structuredClone(current.document),prices={...current.price_sources},sources={...current.consumption_sources};
-    for(const a of input.assignments){const old=current.assignments.find(value=>value.rowId===a.rowId)!,row=document.rows.find(value=>value.rowId===a.rowId)!;
-     if(a.technicalAssigneeId!==old.technicalAssigneeId){row.consumption='';delete sources[row.rowId];}
-    }
-    await db.query('UPDATE digital_quotation_documents SET version=version+1,document=$2,assignments=$3,price_sources=$4,consumption_sources=$5 WHERE quote_id=$1',[current.quote_id,JSON.stringify(document),JSON.stringify(input.assignments),JSON.stringify(prices),JSON.stringify(sources)]);
-    const assembled=await assembleQuotation(db,c.sourceId!,actor.actorId,current.version+1);
-    if(!isDeepStrictEqual(assembled?.assignments,input.assignments))conflict('人员已在原总委派中确定，请从原任务更改');
-    return;
-   }
-
-   for(const original of current?.document.rows??[]){
-    if(original.poPrices&&!isDeepStrictEqual(input.document.rows.find(row=>row.rowId===original.rowId),original))
-     conflict('已批准分 PO 洗水价格只能从原报价岗位修改');
-   }
-   const sources:Record<string,QuotationConsumptionSource>={},priceSources:Record<string,PriceSource>={};
-   for(const row of input.document.rows){
-    if(row.poPrices&&!isDeepStrictEqual(row,current?.document.rows.find(old=>old.rowId===row.rowId)))
-     conflict('分 PO 洗水价格须由原岗位报价并审批');
-    const assignment=input.assignments.find(a=>a.rowId===row.rowId)!;
-    if(row.section==='外发工序'&&assignment.priceRole==='sample_designer')conflict('外发工序价格须指定IE或工艺报价岗位');
-    if(row.section!=='外发工序'&&(assignment.priceRole!=='sample_designer'||assignment.priceAssigneeId!==c.designerId))conflict('面辅料价格由本单设计填写');
-    if(assignment.technicalAssigneeId&&!(isRootActor(actor)&&assignment.technicalAssigneeId===actor.actorId)&&!await new DigitalProductionAccessPolicy(db).lockActiveRole(assignment.technicalAssigneeId,'pattern_room_worker'))conflict('用量负责人须为有效技术纸样岗位');
-    if(assignment.priceAssigneeId&&!(isRootActor(actor)&&assignment.priceAssigneeId===actor.actorId)&&!await new DigitalProductionAccessPolicy(db).lockActiveRole(assignment.priceAssigneeId,assignment.priceRole))conflict('报价负责人岗位无效或已停用');
-    const old=current?.document.rows.find(r=>r.rowId===row.rowId),oldAssignment=current?.assignments.find(a=>a.rowId===row.rowId);
-    const changedBasis=Boolean(old)&&(row.unit!==old!.unit||row.name!==old!.name||row.specification!==old!.specification||row.section!==old!.section||oldAssignment?.technicalAssigneeId!==assignment.technicalAssigneeId);
-    if(changedBasis&&row.consumption!=='')conflict('物料、规格、单位或用量负责人改变后须清空原用量，由技术重新填写');
-    if(!isRootActor(actor)&&(row.consumption!==''&&(!changedBasis&&row.consumption!==(old?.consumption??''))||row.section==='外发工序'&&row.unitPrice!==(old?.unitPrice??'')&&row.unitPrice!==''))digitalForbidden();
-    if(row.unitPrice!==''&&row.unitPrice!==old?.unitPrice&&!quotationPriceValid(row.unitPrice))conflict('报价单价最多两位小数');
-    if(row.section==='外发工序'&&oldAssignment?.priceAssigneeId!==assignment.priceAssigneeId&&row.unitPrice!=='')conflict('工艺报价改派后须清空原价，由新的报价负责人填写');
-    if(changedBasis&&row.section==='外发工序'&&row.unitPrice!=='')conflict('工艺或计价单位变更后须由负责报价岗位重新填写价格');
-    if(row.consumption!==''&&current?.consumption_sources[row.rowId])sources[row.rowId]=current.consumption_sources[row.rowId]!;
-    if(row.unitPrice!=='')priceSources[row.rowId]=old?.unitPrice===row.unitPrice&&!changedBasis&&current?.price_sources[row.rowId]?current.price_sources[row.rowId]!:{actorId:actor.actorId,role:isRootActor(actor)?'root_superuser':'sample_designer',version:(current?.version??0)+1,recordedAt:businessNow().toISOString()};
-   }
-   // Removing a priced/consumption row is an explicit new draft, never an edit to the confirmed snapshot.
-   const id=current?.quote_id??randomUUID(),version=(current?.version??0)+1;
-   await db.query(`INSERT INTO digital_quotation_documents(quote_id,source_id,production_order_id,version,document,assignments,consumption_sources,price_sources,updated_by)
-    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT(quote_id) DO UPDATE SET version=EXCLUDED.version,document=EXCLUDED.document,assignments=EXCLUDED.assignments,consumption_sources=EXCLUDED.consumption_sources,price_sources=EXCLUDED.price_sources,updated_by=EXCLUDED.updated_by,updated_at=CURRENT_TIMESTAMP`,[id,c.sourceId,c.orderId,version,JSON.stringify(input.document),JSON.stringify(input.assignments),JSON.stringify(sources),JSON.stringify(priceSources),actor.actorId]);
-  });
- }
- async fillRow(actor:TrustedActorContext,resource:QuotationResource,rowId:string,input:z.infer<typeof QuotationRowInputSchema>,key:string){
-  input=QuotationRowInputSchema.parse(input);
-  return this.command(actor,resource,`row:${rowId}`,key,input,async(db,c)=>{
+ async saveIePrice(actor:TrustedActorContext,resource:QuotationResource,rowId:string,raw:z.infer<typeof IePriceInputSchema>,key:string){
+  const input=IePriceInputSchema.parse(raw);
+  return this.command(actor,resource,`ie-price:${rowId}`,key,input,async(db,c)=>{
    const stored=c.quote??digitalNotFound(),a=stored.assignments.find(a=>a.rowId===rowId)??digitalNotFound();
-   const tech=a.technicalAssigneeId===actor.actorId&&c.roles.has('pattern_room_worker'),price=ownsPriceRole(stored,a,c.roles);
-   if(!c.full&&!tech&&!price)digitalNotFound();
-   if((input.consumption!==undefined||input.artifactConsumption)&&!isRootActor(actor)&&!tech||input.unitPrice!==undefined&&!isRootActor(actor)&&!price)digitalForbidden();
-   if(c.sourceDocument?.document?.materialUsageSource==='published_pattern'&&(input.consumption!==undefined||input.artifactConsumption))conflict('单件用量请在本轮纸样任务保存');
-   if(input.pricingUnit!==undefined&&!c.structure)digitalForbidden();
+   if(a.priceRole!=='ie_reviewer'||(!isRootActor(actor)&&!ownsPriceRole(stored,a,c.roles)))digitalForbidden();
    const q=await this.requireCurrentBasis(db,actor,c,input.expectedVersion,'报价版本已更新，请核对当前行后再提交')??digitalNotFound();
    const row=q.document.rows.find(r=>r.rowId===rowId)??digitalNotFound();
-   if(row.poPrices)conflict('分 PO 洗水费按件核算，请沿原报价岗位修改');
-   const component=q.assembly?.rows[rowId];
-   if(input.unitPrice!==undefined&&(await releasedCraftRows(db,q)).some(value=>value.rowId===rowId))
-    conflict('请在本项二次工艺报价入口送审，批准后再采用单价');
-   if(input.unitPrice&& !quotationPriceValid(input.unitPrice))conflict('报价单价最多两位小数');
-   if(input.unitPrice&& (component?.kind==='ie'||a.priceRole==='ie_reviewer')&&quotationExact(input.unitPrice)===0n)conflict('IE 加工报价必须大于 0');
-   if(component&&component.kind!=='material'&&(input.consumption!==undefined||input.artifactConsumption))conflict('材料价格从原开发资料读取；IE与工艺均按每件单价计入，不重复填写用量');
+   if(row.section!=='外发工序'||row.poPrices||q.assembly&&q.assembly.rows[rowId]?.kind!=='ie')digitalForbidden();
+   if(!quotationPriceValid(input.unitPrice))conflict('报价单价最多两位小数');
+   if(quotationExact(input.unitPrice)===0n)conflict('IE 加工报价必须大于 0');
+   const version=q.version+1,priceSources={...q.price_sources,[rowId]:{actorId:actor.actorId,role:isRootActor(actor)?'root_superuser':'ie_reviewer',version,recordedAt:businessNow().toISOString()}};
+   const document={...q.document,rows:q.document.rows.map(r=>r.rowId===rowId?{...r,unitPrice:input.unitPrice}:r)};
+   await db.query('UPDATE digital_quotation_documents SET version=$2,document=$3,price_sources=$4,updated_by=$5,updated_at=CURRENT_TIMESTAMP WHERE quote_id=$1',[q.quote_id,version,JSON.stringify(document),JSON.stringify(priceSources),actor.actorId]);
+   if(q.assembly&&c.sourceId)await assembleQuotation(db,c.sourceId,actor.actorId,version);
+  });
+ }
+ async correctPricingUnit(actor:TrustedActorContext,resource:QuotationResource,rowId:string,raw:z.infer<typeof MaterialPricingUnitSchema>,key:string){
+  const input=MaterialPricingUnitSchema.parse(raw);
+  return this.command(actor,resource,`pricing-unit:${rowId}`,key,input,async(db,c)=>{
+   if(!c.structure)digitalForbidden();
+   const q=await this.requireCurrentBasis(db,actor,c,input.expectedVersion,'报价版本已更新，请核对当前行后再提交')??digitalNotFound();
+   const row=q.document.rows.find(r=>r.rowId===rowId)??digitalNotFound(),component=q.assembly?.rows[rowId];
    const version=q.version+1,sources={...q.consumption_sources},priceSources={...q.price_sources};
-   const unit=input.pricingUnit??row.unit,unitChanged=unit!==row.unit;
+   const unit=input.pricingUnit,unitChanged=unit!==row.unit;
    let assembly=q.assembly,priceBasis=component?.priceBasis;
-   if(input.pricingUnit!==undefined){
-    if(!c.structure)digitalForbidden();
-    const material=c.sourceDocument?.document?.materials.find((m:DevelopmentMaterial)=>m.materialId===component?.sourceRef) as DevelopmentMaterial|undefined;
-    if(!assembly||component?.kind!=='material'||c.sourceDocument?.status!=='published'||!material)conflict('请从原已发布开发单的自动材料报价补正计价单位');
-    const materialPricingUnits={...assembly!.materialPricingUnits};
-    if(unit===(material!.pricingUnit??''))delete materialPricingUnits[rowId];
-    else if(unitChanged||!materialPricingUnits[rowId])materialPricingUnits[rowId]={unit,sourceUnit:material!.pricingUnit??'',materialBasis:quotationMaterialUnitBasis(material!),actorId:actor.actorId,version,recordedAt:businessNow().toISOString()};
-    assembly={...assembly!,materialPricingUnits};
-    // requireCurrentBasis verified this exact assembly. Resending its unit
-    // must keep the identity the reader uses for a legacy price override.
-    priceBasis=effectiveMaterialPriceBasis(material!,unit,{material:material!,unit:row.unit,priceBasis});
-    // Only this command's explicitly authorized quantity may bind to the new
-    // unit. A unit-only correction still invalidates the old quantity basis.
-    if(unitChanged&&(input.consumption!==undefined||input.artifactConsumption))assembly.rows={...assembly.rows,[rowId]:{...component!,basis:quotationMaterialConsumptionBasis(material!,unit,technicalDocumentFingerprint({...c.sourceDocument!.document,craft:'无',washing:'免洗'}),a.technicalAssigneeId)}};
-    if(unitChanged){
-     delete sources[rowId];
-     const original=priceSources[rowId];
-     if(original&&original.documentPriceHash!==undefined&&original.documentPriceHash===component!.priceBasis)priceSources[rowId]={...original,documentPriceHash:priceBasis,unitCorrectionVersion:version};
-     await db.query("INSERT INTO audit_events(id,request_id,actor_id,action,entity_type,entity_id,after_state) VALUES($1,$2,$3,'quotation_material_unit_corrected','customer_quotation',$4,$5)",[randomUUID(),actor.requestId,actor.actorId,q.quote_id,JSON.stringify({sourceId:c.sourceId,materialId:material!.materialId,sourceVersion:c.sourceDocument!.version,quoteVersion:version,beforeUnit:row.unit,unit,consumptionInvalidated:true})]);
-    }
+   const material=c.sourceDocument?.document?.materials.find((m:DevelopmentMaterial)=>m.materialId===component?.sourceRef) as DevelopmentMaterial|undefined;
+   if(!assembly||component?.kind!=='material'||c.sourceDocument?.status!=='published'||!material)conflict('请从原已发布开发单的自动材料报价补正计价单位');
+   const materialPricingUnits={...assembly!.materialPricingUnits};
+   if(unit===(material!.pricingUnit??''))delete materialPricingUnits[rowId];
+   else if(unitChanged||!materialPricingUnits[rowId])materialPricingUnits[rowId]={unit,sourceUnit:material!.pricingUnit??'',materialBasis:quotationMaterialUnitBasis(material!),actorId:actor.actorId,version,recordedAt:businessNow().toISOString()};
+   assembly={...assembly!,materialPricingUnits};
+   // requireCurrentBasis verified this exact assembly. Resending its unit
+   // must keep the identity the reader uses for a legacy price override.
+   priceBasis=effectiveMaterialPriceBasis(material!,unit,{material:material!,unit:row.unit,priceBasis});
+   if(unitChanged){
+    delete sources[rowId];
+    const original=priceSources[rowId];
+    if(original&&original.documentPriceHash!==undefined&&original.documentPriceHash===component!.priceBasis)priceSources[rowId]={...original,documentPriceHash:priceBasis,unitCorrectionVersion:version};
+    await db.query("INSERT INTO audit_events(id,request_id,actor_id,action,entity_type,entity_id,after_state) VALUES($1,$2,$3,'quotation_material_unit_corrected','customer_quotation',$4,$5)",[randomUUID(),actor.requestId,actor.actorId,q.quote_id,JSON.stringify({sourceId:c.sourceId,materialId:material!.materialId,sourceVersion:c.sourceDocument!.version,quoteVersion:version,beforeUnit:row.unit,unit,consumptionInvalidated:true})]);
    }
-   let adoptedConsumption:string|undefined;
-   if(input.artifactConsumption){
-    if(!c.sourceId)conflict('本报价尚无开发技术来源，可继续按真实技术数据直接填写');
-    const source=await developmentDocumentRow(db,c.sourceId!),artifact=source?await publishedTechnicalArtifact(db,c.sourceId!,source.round_number??1):null,ref=input.artifactConsumption;
-    if(!source?.document||!artifact||artifact.artifact.artifactSetId!==ref.id||artifact.artifact.version!==ref.version||artifact.row.document_fingerprint!==technicalDocumentFingerprint(source.document))conflict('技术成果已变版，请重新读取后显式采用');
-    const consumption=artifact!.artifact.body.consumptionRows.find(r=>r.materialId===ref.materialId);
-    if(!consumption||!unit.trim()||consumption.unit!==unit.trim())conflict('该物料或单位与本报价行不符，请核对；不自动换算单位');
-    if(component&&ref.materialId!==component.sourceRef)conflict('技术用量必须对应同一物料标识，不能按名称或相同单位替换');
-    if(!['主料','辅料'].includes(row.section))conflict('物料用量成果仅用于对应材料行，工序用量仍按实际技术填写');
-    adoptedConsumption=consumption!.consumption;sources[rowId]={kind:'technical_artifact',actorId:actor.actorId,version,recordedAt:businessNow().toISOString(),artifactRef:{id:ref.id,version:ref.version,materialId:ref.materialId}};
-   }
-   if(input.consumption!==undefined){if(!unit)conflict('请设计先填写物料单位');sources[rowId]={kind:'technical_manual',actorId:actor.actorId,version,recordedAt:businessNow().toISOString()};}
-   if(input.unitPrice!==undefined)priceSources[rowId]={actorId:actor.actorId,role:isRootActor(actor)?'root_superuser':a.priceRole,version,recordedAt:businessNow().toISOString(),...(component?.kind==='material'&&priceBasis!==undefined?{documentPriceHash:priceBasis,...(unitChanged?{unitCorrectionVersion:version}:{})}:{} )};
-   if(input.consumption===''&&!q.assembly)delete sources[rowId];if(input.unitPrice===''&&!q.assembly)delete priceSources[rowId];
-   const document={...q.document,rows:q.document.rows.map(r=>r.rowId===rowId?{...r,unit,...(unitChanged?{consumption:''}:{}),...(adoptedConsumption!==undefined?{consumption:adoptedConsumption}:input.consumption!==undefined?{consumption:input.consumption}:{}),...(input.unitPrice!==undefined?{unitPrice:input.unitPrice}:{})}:r)};
+   const document={...q.document,rows:q.document.rows.map(r=>r.rowId===rowId?{...r,unit,...(unitChanged?{consumption:''}:{})}:r)};
    await db.query(`UPDATE digital_quotation_documents SET version=$2,document=$3,consumption_sources=$4,price_sources=$5,updated_by=$6${q.assembly?',assembly=$7':''},updated_at=CURRENT_TIMESTAMP WHERE quote_id=$1`,[q.quote_id,version,JSON.stringify(document),JSON.stringify(sources),JSON.stringify(priceSources),actor.actorId,...(q.assembly?[JSON.stringify(assembly)]:[])]);
    if(q.assembly&&c.sourceId)await assembleQuotation(db,c.sourceId,actor.actorId,version);
   });

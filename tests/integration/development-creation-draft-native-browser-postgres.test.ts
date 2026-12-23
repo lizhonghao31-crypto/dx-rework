@@ -1051,8 +1051,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     expect(quote.status(),await quote.text()).toBe(200);
     expect(await quote.json()).toMatchObject({customerCode:'PD',designStyleNo:orderNumber,sourceId,productionOrderId,quoteId:expect.any(String)});
     const directory=await page.request.get(h.base+'/api/digital-production/quotations');
-    expect(directory.status(),await directory.text()).toBe(200);
-    expect((await directory.json()).items).toContainEqual(expect.objectContaining({customerCode:'PD',designStyleNo:orderNumber}));
+    expect(directory.status()).toBe(404);
     const accessory=design.document!.materials.find(item=>item.name==='银色拉链')!;
     const worker=h.f.people['pattern-room-worker']!;
     const artifact=await publishedTechnicalFixture(h.db,h.f.root,sourceId,design.document!,design.version,worker.actorId,
@@ -4651,10 +4650,9 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
 
    const api=h.base+'/api/digital-production',quotePath=api+'/sources/'+sourceId+'/quotation';
    const quotations=new DigitalQuotationService(h.db,true),ieActor=h.f.people.ie!;
-   const activeList=()=>h.f.runtime.run(scene,actor,()=>quotations.list(actor));
    const ieList=(target?:{quoteId:string;rowId:string})=>h.f.runtime.run(scene,ieActor,
     ()=>quotations.ieProcessingDirectory(ieActor,{page:1,search:style,state:'all'},target));
-   expect((await activeList()).items).toEqual(expect.arrayContaining([expect.objectContaining({resource:{kind:'source',id:sourceId}})]));
+   expect(quotations).not.toHaveProperty('list');
    // Native targeted processing entry and direct authorized price write.
    const ie=await h.open(h.f.people.ie!.actorId,1165,{},'/ui/digital-production');
    try{
@@ -4686,10 +4684,9 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     const history=await h.f.runtime.run(scene,actor,()=>quotations.readSnapshot(actor,{kind:'source',id:sourceId}));
     expect(history).toMatchObject({version:2,canStructure:false,canConfirm:false,
      rows:expect.arrayContaining([expect.objectContaining({rowId:ieRow,canEditPrice:false})])});
-    expect((await activeList()).items).not.toEqual(expect.arrayContaining([expect.objectContaining({resource:{kind:'source',id:sourceId}})]));
     expect(await ieList({quoteId,rowId:ieRow})).toMatchObject({total:0,items:[]});
     expect(await ieList()).toMatchObject({total:0,items:[]});
-    const price=await ie.context.request.post(quotePath+'/rows/'+ieRow,{headers:{'idempotency-key':randomUUID()},data:{expectedVersion:2,unitPrice:'10'}});
+    const price=await ie.context.request.post(quotePath+'/ie-price/'+ieRow,{headers:{'idempotency-key':randomUUID()},data:{expectedVersion:2,unitPrice:'10'}});
     expect(price.status(),await price.text()).toBe(410);
    }finally{await ie.close();}
    expect(await before()).toEqual(original);

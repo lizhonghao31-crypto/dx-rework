@@ -8,7 +8,7 @@ import {Table,type TableColumn} from '@astryxdesign/core/Table';
 import {TextInput} from '@astryxdesign/core/TextInput';
 import {z} from 'zod';
 import {formatBusinessDecimal} from '@dx-rework/contracts/business-display';
-import {IeProcessingDirectorySchema,IeProcessingEntrySchema,IeProcessingQuerySchema,IeProcessingStateSchema,QuotationResourceSchema,QuotationRowInputSchema,quotationPriceValid,
+import {IeProcessingDirectorySchema,IeProcessingEntrySchema,IeProcessingQuerySchema,IeProcessingStateSchema,QuotationResourceSchema,IePriceInputSchema,quotationPriceValid,
  UnifiedIeDirectoryPageSchema,UnifiedIeDirectoryQuerySchema,type UnifiedIeDirectoryEntry,type UnifiedIeDirectoryQuery,
  type IeProcessingEntry,type IeProcessingQuery} from '@dx-rework/contracts/digital-quotation';
 import type {ManagementReworkRow} from '@dx-rework/contracts/reporting';
@@ -141,14 +141,14 @@ function ProcessingPriceDetail({selection,back}:{selection:z.infer<typeof entryI
  const save=()=>{
   if(saving.current||feedback.uncertain||!sheet||!canEdit||read.waiting||!changed)return;
   if(draft!.trim()&&(!quotationPriceValid(draft!.trim())||Number(draft!.trim())===0)){setFieldError("IE 加工报价必须大于 0，最多两位小数");return;}
-  const parsed=QuotationRowInputSchema.safeParse({expectedVersion:sheet.version,unitPrice:draft!.trim()});
+  const parsed=IePriceInputSchema.safeParse({expectedVersion:sheet.version,unitPrice:draft!.trim()});
   if(!parsed.success){setFieldError(parsed.error.issues[0]?.message??'请核对本行单价。');return;}
   const key=createClientRequestId(),actor=sessionCacheVersion();
   void feedback.run(async()=>{
    if(actor!==sessionCacheVersion())throw new SubmissionRequestError('登录身份已变化，请回到原账号核对。','FORBIDDEN',403);
    saving.current=true;
    try{
-    const next=await quotationRequest(`${base}/rows/${rowId}`,resource,'POST',parsed.data,key);
+    const next=await quotationRequest(`${base}/ie-price/${rowId}`,resource,'POST',parsed.data,key);
     if(actor!==sessionCacheVersion())throw Error('登录身份已变化，原回执待核。');
     if(next.quoteId!==quoteId||!next.rows.some(item=>item.rowId===rowId))throw Error('未收到所选报价行的回执。');
     feedback.confirmed();setReceipt(next.commandReceipt!.appliedVersion);read.refreshSilently();

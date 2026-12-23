@@ -372,12 +372,8 @@ async function originalWarehouseReadiness(db:Pool){
    sourceDocumentVersion:draft.version,recipientId:primary.actorId};
   await expect(service.record(designer,resource,handover,randomUUID())).rejects.toMatchObject({statusCode:409});
   await expect(service.authorizeAttachmentUpload(designer,resource)).rejects.toMatchObject({statusCode:409});
-  const quoteRow=randomUUID();
-  await expect(new DigitalQuotationService(f.db,true).save(designer,resource,{expectedVersion:0,
-   document:{fabricType:'针织',productCategory:'上衣',monthSeries:'',date:null,currency:'人民币',freight:'',cm:'',salePrice:'',
-    outsourcingScope:'',outsourcingUnitPrice:'',imageAttachmentIds:[],rows:[{rowId:quoteRow,section:'主料',category:'',
-     name:'TEST棉布',specification:'TEST',unit:'米',supplier:'TEST',consumption:'',unitPrice:''}]},
-   assignments:[{rowId:quoteRow,technicalAssigneeId:null,priceAssigneeId:designer.actorId,priceRole:'sample_designer'}]},randomUUID()))
+  await expect(new DigitalQuotationService(f.db,true).correctPricingUnit(designer,resource,
+   document.materials[0]!.materialId,{expectedVersion:1,pricingUnit:'米'},randomUUID()))
    .rejects.toMatchObject({code:'QUOTATION_CONFLICT',statusCode:409});
   expect((await f.db.query('SELECT 1 FROM digital_quotation_documents WHERE source_id=$1',[sourceId])).rowCount).toBe(0);
   await expect(f.db.query(`INSERT INTO digital_preparation_material_versions

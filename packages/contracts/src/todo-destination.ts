@@ -50,10 +50,6 @@ export function todoDestination(descriptor:TodoRouteDescriptor):string {
       path = "/ui/digital-production";
       query.set("shortLead", route.entityId);
       break;
-    case "digital_order_quotation":
-      path = "/ui/digital-quotation";
-      query.set("kind", "order");query.set("id", route.entityId);
-      break;
     case "digital_secondary_craft_order":
     case "digital_secondary_craft_source":
       path="/ui/secondary-craft-quotation";

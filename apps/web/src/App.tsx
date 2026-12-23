@@ -43,7 +43,6 @@ const CockpitProductionSettings=lazyBusinessPage(()=>import('./cockpit-productio
 const DigitalAnalysisPage=lazyBusinessPage(()=>import('./digital-analysis-page.js').then(module=>({default:module.DigitalAnalysisPage})));
 const DigitalCockpitPage=lazyBusinessPage(()=>import('./digital-cockpit-page.js').then(module=>({default:module.DigitalCockpitPage})));
 const DeliveryCalendarPage=lazyBusinessPage(()=>import('./delivery-calendar-page.js').then(module=>({default:module.DeliveryCalendarPage})));
-const DigitalQuotationPage=lazyBusinessPage(()=>import('./digital-quotation-panel.js').then(module=>({default:module.DigitalQuotationPage})));
 const IeProcessingCenter=lazyBusinessPage(()=>import('./ie-processing-center.js').then(module=>({default:module.IeProcessingCenter})));
 const IeReworkReturn=lazyBusinessPage(()=>import('./ie-processing-center.js').then(module=>({default:module.IeReworkReturn})));
 const SecondaryCraftQuotationPage=lazyBusinessPage(()=>import('./secondary-craft-quotation-page.js').then(module=>({default:module.SecondaryCraftQuotationPage})));
@@ -331,7 +330,6 @@ function routeContent(navigation:InternalLocation){
   let page;
   if (path === "/ui/digital-analysis") page = <Shell active="digital-analysis" appearance="digital"><ProductionWorkspace><DigitalAnalysisPage navigation={navigation} /></ProductionWorkspace></Shell>;
   else if (path === "/ui/digital-cockpit") page = <Shell active="生产管理座舱" appearance="digital"><ProductionWorkspace>{new URLSearchParams(search).get("workspace")==="delivery"?<DeliveryCalendarPage key={search}/>:new URLSearchParams(search).get("workspace")==="settings" ? <CockpitProductionSettings/> : ["pattern","preparation"].includes(new URLSearchParams(search).get("workspace")??"") ? <DigitalPatternWorkspace key={search}/> : ["factory"].includes(new URLSearchParams(search).get("workspace") ?? "") ? <DigitalProductionWorkspace key={search} kind={new URLSearchParams(search).get("workspace") === "factory" ? "factory" : "preparation"}/> : <DigitalCockpitPage key={search} deliveryReturn={deliveryReturnPath(new URLSearchParams(search).get('deliveryReturn'),import.meta.env.BASE_URL)??undefined} />}</ProductionWorkspace></Shell>;
-  else if(path === "/ui/digital-quotation") page = <Shell active="客户报价协作" appearance="digital"><ProductionWorkspace><DigitalQuotationPage key={search}/></ProductionWorkspace></Shell>;
   else if(path === "/ui/ie-processing") page = <Shell active="IE 报价与核价中心" appearance="digital"><ProductionWorkspace><IeProcessingCenter search={search}/></ProductionWorkspace></Shell>;
   else if(path === "/ui/secondary-craft-quotation") page = <Shell active="二次工艺报价与选厂" appearance="digital"><ProductionWorkspace><SecondaryCraftQuotationPage search={search}/></ProductionWorkspace></Shell>;
   else if (path === "/ui/digital-production"&&new URLSearchParams(search).get('workspace')==='warehouse')
@@ -417,7 +415,6 @@ function routeContent(navigation:InternalLocation){
 
   const owner = { requiredRole: "owner_group" } as const;
 
-  if(path === "/ui/digital-quotation")return <AuthGate requiredAnyOf={["sample_designer","order_merchandiser","pattern_room_worker","ie_reviewer","embroidery_washing_merchandiser","production_management","pmc","owner_group"].map(requiredRole=>({requiredRole}))}>{page}</AuthGate>;
   if(path === "/ui/ie-processing")return <AuthGate requiredAnyOf={IE_PROCESSING_ROLES.map(requiredRole=>({requiredRole}))}>{page}</AuthGate>;
   if(path === "/ui/secondary-craft-quotation")return <AuthGate requiredAnyOf={["sample_designer","pattern_room_worker","embroidery_washing_merchandiser","owner_group"].map(requiredRole=>({requiredRole}))}>{page}</AuthGate>;
   if(path === "/ui/digital-pattern-room")return <AuthGate requiredAnyOf={[...DIGITAL_PRODUCTION_ROLES.map(requiredRole=>({requiredRole})),...patternRoomOrderRequirements,...patternRoomPriceRequirements,...patternRoomCreateRequirements]}>{page}</AuthGate>;

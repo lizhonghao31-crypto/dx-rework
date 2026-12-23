@@ -1,3 +1,4 @@
+import {quotationHistory} from '../helpers/quotation-history.js';
 import {secondaryCraftHref} from '../../apps/web/src/secondary-craft-quotation-page.js';
 import {beijingCalendarDate,DigitalOrderCreateSchema,minimumInitialCustomerDate} from '@dx-rework/contracts/digital-production';
 import {calculateBudget,type BudgetDocument} from '@dx-rework/contracts/digital-budget';
@@ -93,9 +94,9 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const document:BudgetDocument={fabricType:'针织',productCategory:'上衣',monthSeries:'',date,currency:'人民币',
    freight:'40',cm:'',salePrice:'',outsourcingScope:'车缝',outsourcingUnitPrice:'',imageAttachmentIds:[],
    rows:[{rowId,section:'外发工序',category:'洗水',name:'TEST 订单原洗水',specification:'',unit:'件',supplier:'',unitPrice:'',consumption:''}]};
-  const saved=await quotes.save(designer,resource,{expectedVersion:0,document,assignments:[{
-   rowId,technicalAssigneeId:worker.actorId,priceAssigneeId:maker.actorId,priceRole:'embroidery_washing_merchandiser'}]},randomUUID());
-  await quotes.fillRow(worker,resource,rowId,{expectedVersion:saved.version,consumption:'1'},randomUUID());
+  const saved=await quotationHistory(db).seed(designer,resource,{expectedVersion:0,document,assignments:[{
+   rowId,technicalAssigneeId:worker.actorId,priceAssigneeId:maker.actorId,priceRole:'embroidery_washing_merchandiser'}]});
+  await quotationHistory(db).prior(worker,resource,rowId,{expectedVersion:saved.version,consumption:'1'});
   const detail=await quotes.readSecondaryCraft(maker,resource,rowId);
   expect(detail.poLines?.map(row=>row.quantity)).toEqual([40,60]);
   const body={expectedVersion:0,mode:'in_house' as const,supplierId:null,unit:'件',unitPrice:'2',applicableQuantity:null,note:'',attachmentIds:[],
