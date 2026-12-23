@@ -13,7 +13,7 @@ import {mkdtemp,mkdir,readFile,rm,writeFile} from "node:fs/promises";
 import {join,resolve,extname} from "node:path";
 import {tmpdir} from "node:os";
 import {build} from "vite";
-import type {Browser,Route,chromium as Chromium} from "playwright-core";
+import type {Browser,Request as BrowserRequest,Route,chromium as Chromium} from "playwright-core";
 import {loadConfig} from "@dx-rework/config";
 import {buildApp} from "../../apps/api/src/app.js";
 import {CuttingSourceService} from '../../apps/api/src/cutting/cutting-source-service.js';
@@ -270,11 +270,21 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect(await panel.evaluate(el=>el.nextElementSibling?.querySelector('h2')?.textContent)).toBe('操作记录');
    await panel.getByText('补每件用量',{exact:true}).click();
    await panel.getByLabel('每件用量（粒）').fill('4');
-   // Check the real write and the version returned by this screen before
-   // the two independent stale and wrong-role attempts compete for the source.
+   // Initial readers (including ?round=...) may still be in flight. Match
+   // the first current-sheet request STARTED after the PUT response. Never
+   // filter by status, body or expected version: a stale read must fail.
+   const sourcePath=route.slice(0,route.lastIndexOf('/'));
+   const postSaveReads=new WeakSet<BrowserRequest>();
+   let acknowledged=false;
+   page.on('request',request=>{
+    if(acknowledged&&request.method()==='GET'&&request.url().endsWith(sourcePath))postSaveReads.add(request);
+   });
    const [updated,detail]=await Promise.all([
-    page.waitForResponse(r=>r.request().method()==='PUT'&&r.url().endsWith(route)),
-    page.waitForResponse(r=>r.request().method()==='GET'&&new URL(r.url()).pathname===route.slice(0,route.lastIndexOf('/'))),
+    page.waitForResponse(r=>{
+     if(r.request().method()!=='PUT'||!r.url().endsWith(route))return false;
+     acknowledged=true;return true;
+    }),
+    page.waitForResponse(r=>postSaveReads.has(r.request())),
     panel.getByText('确认补每件用量',{exact:true}).click(),
    ]);
    expect(updated.status(),await updated.text()).toBe(200);
