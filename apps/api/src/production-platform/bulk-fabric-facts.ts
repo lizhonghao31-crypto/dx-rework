@@ -3,6 +3,10 @@ import type {PoolClient} from 'pg';
 import {BulkFabricBatchRefSchema,type FabricMaterialReport,type BulkPreparationSheet,type BulkMaterialsDispatch} from '@dx-rework/contracts/bulk-preparation';
 import {businessNow} from '../acceptance-clock/business-time.js';
 import {receiptId,readWarehouseFabricInspection,warehouseFabricReportLots} from './warehouse-fabric-report-lots.js';
+// Prior reports stored the whole order's first receipt directly in arrivedAt.
+export function fabricOrderArrival(report:{orderFirstReceiptAt?:string|null;arrivedAt:string|null}){
+ return report.orderFirstReceiptAt??report.arrivedAt;
+}
 export async function bulkFabricFacts(db:Pick<PoolClient,'query'>,orderId:string){
  const reports=(await db.query(`SELECT event_id,payload,occurred_at,actor_id,recorded_at,time_quality FROM digital_production_task_events
    WHERE resource_kind='order' AND resource_id=$1 AND event_kind='bulk_fabric_report'

@@ -4,7 +4,7 @@ import type {PoolClient} from 'pg';
 import type {SlaNodeFact,SlaPlan} from '@dx-rework/domain/digital-sla-plan';
 import {readBulkPreshrinkRequirement,type BulkPreshrinkRequirement} from './bulk-preshrink-requirement.js';
 import {validateDigitalSlaSnapshot} from '@dx-rework/contracts/digital-sla';
-import {bulkFabricFacts} from './bulk-fabric-facts.js';
+import {bulkFabricFacts,fabricOrderArrival} from './bulk-fabric-facts.js';
 import {bulkTaskTiming} from './bulk-task-timing.js';
 /** Read native facts only. No new SLA fact copy and no guessed cutter receipt. */
 export async function bulkSlaEvidence(db:Pick<PoolClient,'query'>,orderId:string){
@@ -19,8 +19,9 @@ export async function bulkSlaEvidence(db:Pick<PoolClient,'query'>,orderId:string
   const finish=completed&&'materialReports' in fabric
    ?[...fabric.materialReports].sort((a,b)=>Date.parse(b.inspectedAt)-Date.parse(a.inspectedAt))[0]
    :fabric.report;
+  const start=fabricOrderArrival(fabric.report);
   result.fabric_inspection={evidence:`task-event:${finish?.reportId??fabric.report.reportId}`,businessCompleted:completed,
-   ...(fabric.report.arrivedAt?{startedAt:fabric.report.arrivedAt}:{}),...(completed&&finish?.inspectedAt?{completedAt:finish.inspectedAt}:{}),
+   ...(start?{startedAt:start}:{}),...(completed&&finish?.inspectedAt?{completedAt:finish.inspectedAt}:{}),
    ...(value?.kind==='duration'?{standardMinutes:value.minutes}:{})};
  }
  const basis=(await db.query(`SELECT p.*,v.published_at,v.document FROM digital_instruction_documents d

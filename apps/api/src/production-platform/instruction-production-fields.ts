@@ -46,13 +46,13 @@ export function assertInstructionEdit(sheet:InstructionSheet,doc:Doc,admin=false
  if(!sheet.productionFieldsLocked)return;
  if(!equal(craft(doc),craft(sheet.document))&&!(admin&&bulkAppend(doc,sheet.document)))reject('工艺');
  if(sheet.sourceRound===null&&!equal(directSpecs(doc),directSpecs(sheet.document)))reject('交接规格');
- if(!equal(materials(doc),materials(sheet.document)))reject('面辅料和单耗');
+ if(!equal(materials(doc),materials(sheet.document)))reject('面辅料和单件用量');
  if(!sheet.legacyManualSizes&&!equal(sizes(doc),sizes(sheet.document))&&!(sheet.technicalSizeTable&&equal(sizes(doc),sizes(sheet.technicalSizeTable))))reject('技术尺寸');
 }
 
 export function assertInstructionRelease(doc:Doc,source:Doc,technical:InstructionSheet['technicalSizeTable'],previous?:Doc,admin=false){
  if(!equal(craft(doc),craft(source))&&!(bulkAppend(doc,source)&&(admin||previous&&equal(craft(doc),craft(previous)))))reject('工艺');
- if(!equal(materials(doc),materials(source)))reject('面辅料和单耗');
+ if(!equal(materials(doc),materials(source)))reject('面辅料和单件用量');
  if(technical){
   if(!equal(sizes(doc),sizes(technical)))reject('技术尺寸');
  }else if(!equal(sizes(doc),sizes(source))&&!(previous&&equal(sizes(doc),sizes(previous))))reject('技术尺寸');

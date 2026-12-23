@@ -81,7 +81,7 @@ export function ProductionChangePanel({sheet,changed}:{sheet:DevelopmentSheet;ch
     busy={busy} readonly={false} writing={writing} quantityInput="" setQuantityInput={()=>{}} sizeQuantityInputs={[]} setSizeQuantityInputs={()=>{}}
     measurementIds={{current:[]}} successfulUploads={{current:new Map()}} imageUrl={()=>''} upload={async()=>{}} fileKind="款图" setFileKind={()=>{}} issue={()=>undefined}/>}
    {action==='补每件用量'&&<label>每件用量（{target?.quantityUnit}）<input inputMode="decimal" value={usage} onChange={e=>setUsage(e.target.value)}/></label>}
-   {next&&<p>{estimate?(pieces?pieces+" 件预计用料成本 ":"每件预计用料成本 ")+estimate+" 元（按当前单耗）":"单价和每件用量齐全后计价，采购总量不作单耗。"}</p>}
+   {next&&<p>{estimate?(pieces?pieces+" 件预计用料成本 ":"每件预计用料成本 ")+estimate+" 元（按当前单件用量）":"单价和单件用量填齐后计算，采购总量不作为单件用量。"}</p>}
    {target&&purchases?.filter(p=>p.materialId===target.materialId).map(p=>
     <p key={[p.recordId,p.materialId,p.lineId].join("/")}>{lines.find(l=>l.lineId===p.lineId)?.poNumber||"共用"} · {p.unit} · 待收 {p.pending??"待核"} · 已收未发 {p.unissued??"待核"} · 已发 {p.issued??"待核"}</p>)}
    {(hasCut||hasApproval)&&<p>已有{hasCut?"实裁记录":"审批依据"}，本次调整不撤销原合同或已执行数量。</p>}

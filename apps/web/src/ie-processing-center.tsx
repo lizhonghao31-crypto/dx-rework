@@ -357,8 +357,10 @@ function UnifiedIeDirectory({location,readDirectory}:{location:UnifiedIeLocation
  useForegroundWait(read.foregroundKey);
  useDirectoryReturn(read.value!==null,location.focus);
  const columns:TableColumn<UnifiedIeDirectoryEntry>[]=[
-  {key:'orderId',header:'订单 ID／款号',renderCell:row=>{
-   const href=unifiedIeOriginalHref(unifiedPaths,query,row),label=row.orderId??row.styleNo??'查看原记录';
+  {key:'orderId',header:'订单号／款号',renderCell:row=>{
+   const href=unifiedIeOriginalHref(unifiedPaths,query,row),label=row.kind==='processing_quote'
+    ?row.styleNo?.trim()||'查看原记录'
+    :row.orderId??row.styleNo??'查看原记录';
    return href?<><Link id={resultLinkId(unifiedIeEntryKey(row))} href={href}>{label}</Link><OrderRushBadge value={row.orderRush}/></>:label;
   }},
   {key:'customerCode',header:'客户',renderCell:row=>row.customerCode??'—'},
@@ -375,7 +377,7 @@ function UnifiedIeDirectory({location,readDirectory}:{location:UnifiedIeLocation
  return <section aria-label="IE 报价与核价目录">
   <Stack id="ie-center-search" direction="horizontal" gap={3} wrap="wrap">
    <div onCompositionStart={live.onCompositionStart} onCompositionEnd={live.onCompositionEnd}>
-    <TextInput label="搜索订单 ID、原款号、PO 或客户" value={draft} onChange={setDraft}
+    <TextInput label="搜索订单号、原款号、PO 或客户" value={draft} onChange={setDraft}
      {...(draft.length>100?{status:{type:'error',message:'请输入不超过 100 字的搜索内容'}}:{})}/>
    </div>
    <Selector label="报价状态" value={state} options={Object.entries(unifiedIeStateLabel).map(([value,label])=>({value,label}))}

@@ -19,7 +19,7 @@ export function costSourceIssue(doc:BudgetDocument,source:BudgetDocument){
   if(!item)return '预算缺少原报价明细：'+label;
   if(!item.unit.trim()||!row.unit.trim())return label+'缺少计价单位';
   if(!item.consumption||!row.consumption||quotationExact(item.consumption)<=0n||quotationExact(row.consumption)<=0n)
-   return label+'缺少有效单耗';
+   return label+'缺少有效单件用量';
   if(!item.unitPrice||!row.unitPrice)return label+'缺少单价';
   if(!isDeepStrictEqual(row,item))return label+'与原报价不一致，须沿用原报价明细';
  }

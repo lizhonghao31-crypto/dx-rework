@@ -1678,6 +1678,18 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
    await ieTab.page.getByRole('button',{name:'搜索',exact:true}).click();
    await ieTab.page.getByRole('link',{name:own.styleNo,exact:true}).waitFor();
    expect(await ieTab.page.getByRole('link',{name:other.styleNo,exact:true}).count()).toBe(0);
+   const page=ieTab.page;
+   await page.goto(h.base+'/ui/ie-processing?directory=unified&kind=processing_quote&page=1');
+   const directory=page.getByRole('region',{name:'IE 报价与核价目录'});
+   await directory.getByRole('textbox',{name:/搜索订单/}).fill(po);
+   const original=directory.locator(`[id="ie-center-work-processing_quote:${own.quoteId}:${own.rowId}"]`);
+   const second=directory.locator(`[id="ie-center-work-processing_quote:${other.quoteId}:${other.rowId}"]`);
+   await page.waitForResponse(r=>r.url().includes('/quotations/ie-directory?')&&new URL(r.url()).searchParams.get('search')===po);
+   expect.soft(await original.innerText()).toBe(own.styleNo);
+   expect.soft(await second.innerText()).toBe(other.styleNo);
+   const [opened]=await Promise.all([page.waitForResponse(r=>new URL(r.url()).pathname===`/api/digital-production/quotations/ie-processing/${own.quoteId}/${own.rowId}`),original.click()]);
+   expect(opened.status()).toBe(200);
+   expect((await opened.json()).resource).toEqual(own.resource);
   }finally{await Promise.all([ieTab.close(),rootTab.close(),designerTab.close()]);}
  });
  it('filters three real IE candidate sets before global pagination and retains the original department scopes',async()=>{
@@ -1742,7 +1754,7 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
    await renderAuthorizedQuotationImages(tab.context,f.storage);
    const page=tab.page,list=page.getByRole('region',{name:'IE 报价与核价目录'});
    const link=(kind:string,objectId:string,entryId=objectId)=>page.locator(`[id="ie-center-work-${kind}:${objectId}:${entryId}"]`);
-   const search=list.getByRole('textbox',{name:'搜索订单 ID、原款号、PO 或客户'});
+   const search=list.getByRole('textbox',{name:'搜索订单号、原款号、PO 或客户'});
    try{
     const url=h.base+'/api/digital-production/quotations/ie-directory';
     const authorized=await page.request.get(url+'?kind=all&page=2');

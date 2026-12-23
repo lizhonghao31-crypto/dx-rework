@@ -2510,6 +2510,25 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await page.setViewportSize({width:390,height:844});await page.screenshot({path:join(evidence,'completed-external-paper-390.png'),fullPage:true});
   }catch(error){await page.screenshot({path:join(evidence,'failed-preview-regression.png'),fullPage:true});await writeFile(join(evidence,'failed-preview-regression.txt'),await page.locator('body').innerText());await writeFile(join(evidence,'failed-preview-error.txt'),String(error));throw error;}finally{releaseFinalPeople();await context.close();}
  });
+ it('R08 shows the designer the single-piece quantity and no review promise on original shipping',async()=>{
+  const ctx=await browser.newContext({viewport:{width:1165,height:840}});
+  try{
+   await ctx.addCookies([{name:'dx_rework_session',value:await loginRole('sample-designer'),url:base}]);
+   const page=await ctx.newPage();page.setDefaultTimeout(8000);
+   await page.goto(base+'/ui/digital-production?workspace=designer&section=workspace&development='+commentSourceId);
+   const panel=page.getByRole('region',{name:'订单生产信息增减',exact:true});
+   await panel.locator('summary').first().click();
+   await panel.getByText('增加配布',{exact:true}).click();
+   expect.soft(await panel.innerText()).toContain('采购总量不作为单件用量');
+   await page.goto(base+`/ui/digital-production?task=${commentShippingId}&taskView=handle`);
+   await page.getByText('登记实际客户样板确认',{exact:true}).click();
+   await page.getByText('客户评语与最终批复',{exact:true}).click();
+   const kind=page.getByLabel('反馈性质',{exact:true});
+   await kind.selectOption('final');
+   expect(await kind.locator('option:checked').innerText()).toBe('本轮最终评语 / 批复');
+   expect(await kind.inputValue()).toBe('final');
+  }finally{await ctx.close();}
+ });
  it('captures and supplements the original customer approval date in the authenticated App without creating another review',async()=>{
   const context=await browser.newContext({viewport:{width:1165,height:1003}});await context.addCookies([{name:'dx_rework_session',value:tokens.get('root')!,url:base}]);const page=await context.newPage();page.setDefaultTimeout(12000);
   try{

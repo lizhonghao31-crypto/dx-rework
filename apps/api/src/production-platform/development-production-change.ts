@@ -84,12 +84,12 @@ export async function changeProductionMaterial(db:PoolClient,pool:Pool,actor:Tru
  if(input.action!=='增加'&&(!prior||isDevelopmentMaterialPlaceholder(prior)))fail("请选择本单有效的面辅料");
  let next:DevelopmentMaterial|undefined;
  if(input.action==="补每件用量"){
-   if(prior?.category!=="辅料"||!prior.quantityUnit||prior.quantityUnit!==prior.pricingUnit||prior.designerUsage===input.usage)fail("请核对原辅料、单耗和计价单位");
+   if(prior?.category!=="辅料"||!prior.quantityUnit||prior.quantityUnit!==prior.pricingUnit||prior.designerUsage===input.usage)fail("请核对原辅料、单件用量和计价单位");
    next={...prior,designerUsage:input.usage};
  }else if(input.action!=="取消"){
    const item=input.material;
    if(item.available||!item.requiredThisRound||item.sampleAttachmentId||item.consumption||prior&&item.category!==prior.category)
-     fail("请从本单选择材料。实收和技术单耗由原岗位办理");
+     fail("请从本单选择材料。实收和技术单件用量由原岗位办理");
    const ids=input.lineIds;
    if(lines.length&&!ids.length)fail("请指定本单适用 PO");
    const owned=productionScope(lines,ids).productionScope?.lines??lines;

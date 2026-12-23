@@ -16,7 +16,7 @@ import {businessNow,ContextBusinessClock} from '../acceptance-clock/business-tim
 import {captureOrderTimeline} from './fixed-order-adoption.js';
 import {BulkMaterialsDispatchSchema,type BulkMaterialsDispatch} from '@dx-rework/contracts/bulk-preparation';
 import {bulkFabricFacts} from "./bulk-fabric-facts.js";
-import {BulkFabricReportSchema,BulkFabricDecisionSchema,type BulkFabricReport,type BulkFabricDecision} from "@dx-rework/contracts/bulk-preparation";
+import {inspectedFabricArrival,BulkFabricReportSchema,BulkFabricDecisionSchema,type BulkFabricReport,type BulkFabricDecision} from "@dx-rework/contracts/bulk-preparation";
 import { createHash, randomUUID } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
 import type { BulkPatternCardPage, BulkPatternCardSummary, BulkPatternCardTask, BulkDispatch, BulkCompletion, BulkPreparationSheet, BulkWorkroomFilter, BulkWorkroomResult } from "@dx-rework/contracts/bulk-preparation";
@@ -404,6 +404,7 @@ export class BulkPreparationService {
    const now=businessNow().toISOString();
    const inspection=adopted?await readWarehouseFabricInspection(db,id,input.inspectedAt??now,now):null;
    if(input.receiptBatches&&!adopted)fail('本单尚无可核的原验布及收料依据');
+   let reportArrival=inspection?.evidence.firstReceiptAt??null;
    if(inspection){
     if(inspection.evidence.writePaused)fail(inspection.evidence.writePaused);
     if(inspection.cutover){
@@ -411,17 +412,17 @@ export class BulkPreparationService {
      if(input.expectedWarehouseBasisRevision!==present?.evidence.basisRevision)fail('原收布依据已变化，请重新读取本单实际批次');
      if(input.receiptBatches&&input.inspectedAt&&!validInspectionSelection(present?.evidence.lots??[],input.receiptBatches,input.inspectedAt))
       fail('本次验布只能引用当时已到仓的当前实际批次');
-     if(input.arrivedAt&&input.arrivedAt!==inspection.evidence.firstReceiptAt)fail('验布表不能另行登记或订正实收');
      if(!input.inspectedAt||!input.result||!input.receiptBatches)fail('请按本次实际验布选择原收料批次和检验结论');
     }
     if(!inspection.evidence.eligible)fail(inspection.evidence.reasons.join('；'));
     const currentReceipt=await currentPreparationMaterial(db,id,'fabric_receipt');
     if(!inspection.cutover&&(currentReceipt?.version??0)!==(input.expectedReceiptVersion??0))fail('实际到仓记录已变化，请刷新当前物料版本');
-    if(input.arrivedAt&&input.arrivedAt!==inspection.evidence.firstReceiptAt)fail('记录的到仓时间与原有效实收批次不符，不能从验布表订正到仓');
     if(input.result||input.inspectedAt||input.receiptBatches){
      if(!input.inspectedAt||!input.receiptBatches||!validInspectionSelection(inspection.evidence.lots??[],input.receiptBatches,input.inspectedAt))
       fail('验布须选择本单当前实际批次，不能使用已订正或其它物料的批次');
+     reportArrival=inspectedFabricArrival(inspection.evidence.lots??[],input.receiptBatches!);
     }
+    if(input.arrivedAt&&input.arrivedAt!==reportArrival)fail('记录的到仓时间与原有效实收批次不符，不能从验布表订正到仓');
    }else if(adopted){
     const priorReceipt=await currentPreparationMaterial(db,id,'fabric_receipt');
     if((priorReceipt?.version??0)!==(input.expectedReceiptVersion??0))fail('实际到仓记录已变化，请刷新当前物料版本');
@@ -435,7 +436,7 @@ export class BulkPreparationService {
    if(prior.report?.receiptBatches&&!input.receiptBatches)fail('原报告引用了实际收料批次，请重新选择本次验布范围');
    await db.query(`INSERT INTO digital_production_task_events(event_id,resource_kind,resource_id,event_kind,actor_id,occurred_at,time_quality,corrects_event_id,payload)
      VALUES($1,'order',$2,'bulk_fabric_report',$3,$4,$5,$6,$7)`,[randomUUID(),id,actor.actorId,input.inspectedAt,input.inspectedAt?'补报未核实':'缺失',input.expectedReportId,JSON.stringify({...input,...(receiptRef?{receiptRef}:{}),
-      ...(inspection?{warehouseInspection:true,arrivedAt:inspection.evidence.firstReceiptAt}:{}),snapshotId:prior.report?.snapshotId??(await this.gates(db,id)).snapshotId})]);
+      ...(inspection?{warehouseInspection:true,arrivedAt:reportArrival,orderFirstReceiptAt:inspection.evidence.firstReceiptAt}:{}),snapshotId:prior.report?.snapshotId??(await this.gates(db,id)).snapshotId})]);
    await this.sync(db,actor,id);
   });
  }

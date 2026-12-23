@@ -1,3 +1,5 @@
+import {bulkSlaEvidence} from '../../apps/api/src/production-platform/bulk-sla-evidence.js';
+import {readSeriesPlanFacts} from '../../apps/api/src/production-platform/series-plan-facts.js';
 import {ProductionTrials} from '../../apps/web/src/production-trials.js';
 import {FactoryBatchPanel} from '../../apps/web/src/factory-batch-panel.js';
 import {DigitalDevelopmentService} from '../../apps/api/src/production-platform/development-service.js';
@@ -1577,45 +1579,85 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
   }finally{await tab.close();}
  });
  it('R07 selects actual cloth evidence without carrying a main fabric result into the new lining',async()=>{
-  const f=h.f;
-  const sample=await warehouseOriginalIssueFixture(f,{fabricPurchase:true,secondFabric:true,
+  const f={...h.f,scene:()=>h.f.scene('2026-11-19T04:21:00Z')};
+  const first='2026-11-19T04:20:00.000Z',second='2026-11-19T04:21:00.000Z';
+  const sample=await warehouseOriginalIssueFixture(f,{fabricPurchase:true,secondFabric:true,investmentAt:first,
    exerciseFabric:async({service,bulk,warehouse,orderId})=>{
-    const resource={kind:'order' as const,id:orderId},at=businessNow().toISOString();
+    const resource={kind:'order' as const,id:orderId};
     const rows=(await service.warehouseReceiptWork(warehouse,resource)).filter(row=>row.kind==='fabric_receipt');
     expect(rows).toHaveLength(2);
     let prior:string|null=null;
     for(const row of rows.sort((a,b)=>Number(a.name.includes('配布'))-Number(b.name.includes('配布')))){
-     const saved=await service.recordWarehouseReceiptBatch(warehouse,resource,{kind:row.kind,scopeRef:row.scopeRef,
-      materialId:row.materialId,lineId:row.lineId,unit:'米',supplierId:row.basis.supplierId,investment:row.purchase.original,
-      materialFingerprint:row.basis.adoptedRef,expectedReceiptVersion:0,quantity:'500',occurredAt:at,note:'TEST 各自实收',evidenceIds:[]},randomUUID());
-     const lot=saved.history.find(entry=>entry.warehouseReceipt?.materialId===row.materialId)!;
-     if(prior){
-      const tab=await h.open(warehouse.actorId,1165,{},'/ui/digital-production?bulk='+orderId);
-      try{
-       const page=tab.page;page.setDefaultTimeout(12000);
-       await page.getByText(/^面料验布 · /).first().click();
-       const report=page.getByRole('group',{name:'验布报告',exact:true});
-       const main=report.getByRole('checkbox',{name:/TEST棉布/}),lining=report.getByRole('checkbox',{name:/配布/});
-       const note=report.getByLabel('检验情况'),inspected=report.getByLabel('验布完成（北京时间）'),result=report.getByRole('combobox');
+     const at=prior?second:first;
+     for(const [expectedReceiptVersion,quantity] of (prior?['8']:['22','30','78']).entries()){
+      await service.recordWarehouseReceiptBatch(warehouse,resource,{kind:row.kind,scopeRef:row.scopeRef,
+       materialId:row.materialId,lineId:row.lineId,unit:'米',supplierId:row.basis.supplierId,investment:row.purchase.original,
+       materialFingerprint:row.basis.adoptedRef,expectedReceiptVersion,quantity,occurredAt:at,note:'TEST 各自实收',evidenceIds:[]},randomUUID());
+     }
+     const tab=await h.open(warehouse.actorId,1165,{},'/ui/digital-production?bulk='+orderId);
+     try{
+      const page=tab.page;page.setDefaultTimeout(12000);
+      await page.getByText(/^面料验布 · /).first().click();
+      const report=page.getByRole('group',{name:'验布报告',exact:true});
+      const main=report.getByRole('checkbox',{name:/TEST棉布/}),lining=report.getByRole('checkbox',{name:/配布/});
+      const note=report.getByLabel('检验情况'),inspected=report.getByLabel('验布完成（北京时间）'),result=report.getByRole('combobox');
+      const arrival=report.getByLabel('到仓时间（北京时间）',{exact:true});
+      const local=prior?'2026-11-19T12:21':'2026-11-19T12:20';
+      if(prior){
        await lining.check();
+       expect.soft(await arrival.inputValue()).toBe(local);
        expect(await inspected.inputValue()).toBe('');expect(await result.inputValue()).toBe('');expect(await note.inputValue()).toBe('');
        await note.fill('TEST 新布未保存');await result.selectOption('不合格');
        await lining.uncheck();await main.check();
+       expect(await arrival.inputValue()).toBe('2026-11-19T12:20');
        expect(await note.inputValue()).toBe('TEST 主布原报告');expect(await result.inputValue()).toBe('合格');
        expect(await inspected.inputValue()).not.toBe('');
        await lining.check();
        expect(await note.inputValue()).toBe('');expect(await result.inputValue()).toBe('');
        await main.uncheck();expect(await inspected.inputValue()).toBe('');
-      }finally{await tab.close();}
-     }
-     const after=await bulk.reportFabric(warehouse,orderId,{expectedReportId:prior,expectedReceiptVersion:0,material:row.name,
-       arrivedAt:at,inspectedAt:at,result:'合格',note:prior?'TEST 配布独立报告':'TEST 主布原报告',
-       receiptBatches:[{materialId:row.materialId,receipt:{recordId:lot.recordId,version:lot.version}}]},randomUUID());
-     prior=after.fabric!.report!.reportId;
+      }
+      expect.soft(await arrival.inputValue()).toBe(local);
+      expect(await arrival.evaluate(node=>(node as HTMLInputElement).readOnly)).toBe(true);
+      await inspected.fill(local);await result.selectOption('合格');await note.fill(prior?'TEST 配布独立报告':'TEST 主布原报告');
+      const posted=page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/fabric-report'));
+      await report.getByRole('button',{name:'保存验布报告',exact:true}).click();
+      const response=await posted;expect(response.status(),(await response.text()).slice(0,200)).toBe(200);
+      const payload=response.request().postDataJSON();
+      const after=(await bulk.read(warehouse,orderId)).fabric!;
+      const saved=(await f.db.query("SELECT payload FROM digital_production_task_events WHERE resource_id=$1 AND event_id=$2 AND event_kind='bulk_fabric_report'",[orderId,after.report!.reportId])).rows[0]!.payload;
+      expect(saved.receiptBatches).toHaveLength(prior?1:3);
+      expect(saved.receiptBatches).toEqual(payload.receiptBatches);
+      for(const ref of saved.receiptBatches)expect(ref.materialId).toBe(row.materialId);
+      expect.soft([payload.arrivedAt,saved.arrivedAt,after.report!.arrivedAt]).toEqual([at,at,at]);
+      expect(after.warehouseInspection!.firstReceiptAt).toBe(first);
+      expect(after.usable).toBe(Boolean(prior));
+      if(prior){
+       await expect(bulk.reportFabric(warehouse,orderId,{...payload,expectedReportId:after.report!.reportId,arrivedAt:first},randomUUID()))
+        .rejects.toThrow('记录的到仓时间与原有效实收批次不符');
+       const history=await bulk.documentHistory(warehouse,orderId);
+       const reports=history.items.filter(item=>item.kind==='bulk_fabric_report');
+       expect(reports).toHaveLength(2);
+       expect(reports.find(item=>item.eventId===prior)?.payload).toMatchObject({arrivedAt:first,note:'TEST 主布原报告',result:'合格'});
+       expect(reports.find(item=>item.eventId===after.report!.reportId)?.payload).toMatchObject({arrivedAt:second,note:'TEST 配布独立报告'});
+       await page.reload();
+       await page.getByText('面料验布 · 已合格',{exact:true}).click();
+       await page.getByRole('button',{name:'更正验布报告'}).click();
+       await lining.check();
+       expect(await arrival.inputValue()).toBe(local);
+       expect(await note.inputValue()).toBe('TEST 配布独立报告');
+       await lining.uncheck();await main.check();
+       expect(await arrival.inputValue()).toBe('2026-11-19T12:20');
+       expect(await note.inputValue()).toBe('TEST 主布原报告');
+      }
+      prior=after.report!.reportId;
+     }finally{await tab.close();}
     }
    }});
   const actual=await sample.bulk.read(sample.warehouse,sample.id);
   expect(actual.fabric!.materialReports!.map(item=>item.note).sort()).toEqual(['TEST 主布原报告','TEST 配布独立报告'].sort());
+  expect((await bulkSlaEvidence(f.db,sample.id)).facts.fabric_inspection).toMatchObject({startedAt:first,completedAt:second});
+  const series=await readSeriesPlanFacts(f.db,sample.id,null,'PD');
+  expect(series.facts.find(row=>row.key==='fabric_receipt'&&row.scopeRef==='whole')?.occurredAt).toBe(first);
  });
  it('S06 saves one fabric report with more than 100 current receipts from the warehouse page',async()=>{
   const f=h.f,p=await warehouseOriginalIssueFixture(f,{fabricPurchase:true,firstFabricReceipt:'1'});
