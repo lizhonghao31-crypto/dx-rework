@@ -39,6 +39,7 @@ describe("0244 existing Acceptance update", () => {
     const probe = (sha: string) => spawnSync("bash", ["-ec", 'prior="$1"\n' + check, "--", sha]).status;
     expect(probe("80572ab1f8b121681b66dce39d4ede86c203d2a6ec46edc3a487ef1dc2e24ad2")).toBe(0);
     expect(probe("265d7a2fb6cbd4c8b553c93b41935b0ade25d9566cd9eaaed8b0c334846c66fd")).toBe(0);
+    expect(probe("7f60f8b31505c7c707416f8c1eac503f980f9aaa839e2fb8b00d893e846090c8")).toBe(0);
     expect(probe("0".repeat(64))).not.toBe(0);
   });
 
@@ -54,6 +55,13 @@ describe("0244 existing Acceptance update", () => {
       '*) return 1;; esac; }\n' + rules, "--", diff, changed,
     ], { encoding: "utf8" });
     expect(probe(files.join("\n")).status).toBe(0);
+    const pins = files.map(file => execFileSync("git", ["hash-object", file], {encoding:"utf8"}).trim());
+    const actual = (a:string,b:string) => spawnSync("bash", ["-euc",
+      'B=candidate; changes="$1"; git_remote(){ if [[ "$2" == candidate:vitest.config.ts ]];then echo "$ordinary";else echo "$business";fi; }\n' + rules,
+      "--", files.join("\n")], {env:{...process.env,ordinary:a,business:b}}).status;
+    expect(actual(pins[0]!,pins[1]!)).toBe(0);
+    expect(actual(pins[0]!,"0f2a817a889f3730c94aa1046a9408d66bccddde")).not.toBe(0);
+    expect(actual("c8b16a51c511b32a2a92003817fa02f46c57a578",pins[1]!)).not.toBe(0);
     for (const file of files) {
       for (const changed of files) {
         const rejected = probe(file, changed);

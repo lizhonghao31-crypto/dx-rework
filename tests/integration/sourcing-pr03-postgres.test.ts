@@ -1,3 +1,5 @@
+import scheduleMigration from "../../apps/api/migrations/0249_sourcing_settlement_schedule.sql";
+import { TodoService } from "../../apps/api/src/todos/service.js";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { SourcingContractScheduleService } from "../../apps/api/src/sourcing/sourcing-contract-schedule.js";
 import {accessoryReceiptFixture} from '../helpers/production-readiness-fixture.js';
@@ -89,7 +91,6 @@ import { ReceivingService } from "../../apps/api/src/receiving/receiving-service
 import { SourcingContractService } from "../../apps/api/src/sourcing/sourcing-contract-service.js";
 import * as contractPdf from "../../apps/api/src/sourcing/sourcing-contract-pdf.js";
 import { SourcingContractReturnService } from "../../apps/api/src/sourcing/sourcing-contract-return-service.js";
-import { TodoService } from "../../apps/api/src/todos/service.js";
 import { registerTodoRoutes } from "../../apps/api/src/todos/routes.js";
 import { TodoProjectionService } from "../../apps/api/src/todos/projection-service.js";
 import { TodoDeliveryWorker } from "../../apps/api/src/todos/delivery-worker.js";
@@ -6077,14 +6078,21 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
       expect(after).toEqual({...prior,assignee_id:["sourcing_preparation","bulk_cutting_external","bulk_ship_sample"].includes(prior.task_kind)&&!["completed","cancelled"].includes(prior.state)?final:prior.assignee_id});
     }
     expect(afterFinalTasks.filter(row=>["bulk_cutting_external","bulk_ship_sample"].includes(row.task_kind)&&!["completed","cancelled"].includes(row.state)).every(row=>row.assignee_id===final)).toBe(true);
-    for(const kind of ["transfer","price"] as const){
+    const sqlBytes=await readFile(process.cwd()+scheduleMigration);
+    const ledger=await database.query("SELECT checksum FROM schema_migrations WHERE version=$1",["0249_sourcing_settlement_schedule"]);
+    expect(ledger.rows[0].checksum).toBe(createHash("sha256").update(sqlBytes).digest("hex"));
+    for(const kind of ["schedule","transfer","price"] as const){
       const beforePrimary=(await identity.read(rootActor(),id)).primaryMerchandiserId!,target=beforePrimary===next?third:next;
-      if(kind==="transfer")await currentService.requestFactoryChange(ownerActor(),caseId,{supplierId:replacementFactoryId,unitPrice:"5.25",changeReason:"TEST transfer current primary"},randomUUID());
+      if(kind==="schedule"){
+        const pdf=(await contractService.getCurrent(rootActor(),caseId)).item!;
+        await contractService.schedule.request(managerActor(),caseId,{expectedContractDocumentId:pdf.sourcingContractDocumentId,
+          expectedFingerprint:pdf.snapshotFingerprint!,estimatedCutPieceSendDate:"2026-10-19",reason:"TEST schedule current primary"},randomUUID());
+      }else if(kind==="transfer")await currentService.requestFactoryChange(ownerActor(),caseId,{supplierId:replacementFactoryId,unitPrice:"5.25",changeReason:"TEST transfer current primary"},randomUUID());
       else{
         const basis=await currentService.getCase(readerActor(),caseId),pdf=(await contractService.getCurrent(rootActor(),caseId)).item!;
         await currentService.requestPriceReapplication(managerActor(),caseId,{unitPrice:"5.00",changeReason:"TEST price current primary",expectedDecisionId:basis.decision!.sourcingDecisionId,expectedContractDocumentId:pdf.sourcingContractDocumentId},randomUUID());
       }
-      const category=kind==="transfer"?"sourcing_transfer_contract_return":"sourcing_price_contract_return";
+      const category=kind==="schedule"?"sourcing_schedule_contract_return":kind==="transfer"?"sourcing_transfer_contract_return":"sourcing_price_contract_return";
       const currentRows=(await todoRows()).filter(row=>row.category===category&&row.status==="pending"),named=currentRows.find(row=>row.recipient_user_id===beforePrimary)!;
       expect(currentRows.map(row=>row.recipient_user_id).sort()).toEqual([beforePrimary,second].sort());
       await access.assignMerchandiser(rootActor(),id,target,await currentVersion());

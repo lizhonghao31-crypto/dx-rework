@@ -521,6 +521,51 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect(h.hash((await context.cookies()).find(cookie=>cookie.name==='dx_rework_session')!.value)).toBe(before);
   }finally{await context.close();}
  });
+ it('10-A moves the pending schedule return from the personnel dialog to the new primary without restarting it',async()=>{
+  const f=h.fixture,manager=f.people['production-management']!,old=f.people.merchandiser!;
+  const {id,caseId}=await h.runInScene(()=>f.bulkReady('无',undefined,1,f.sourcing,{stylePrefix:h.prefix+'HANDOVER-'}));
+  const successor=randomUUID(),name='TEST transfer successor';
+  await f.db.query('INSERT INTO app_users(id,display_name,enabled) VALUES($1,$2,true)',[successor,name]);
+  await f.db.query("INSERT INTO identity_mappings(id,user_id,provider,corp_id,provider_user_id,union_id,active,employed,last_verified_at) VALUES($1,$2,'dingtalk','anchor-test',$3,$4,true,true,CURRENT_TIMESTAMP)",
+   [randomUUID(),successor,'uat-home-'+successor,'uat-union-home-'+successor]);
+  await f.access.assignRole({...f.root,authorizationCapability:'access:admin',authorizationCapabilities:['access:admin']},
+   {userId:successor,roleCode:'order_merchandiser',reason:'TEST existing role for schedule handover'});
+  const path='/ui/sourcing/orders/'+caseId,api='/api/sourcing/cases/'+caseId;
+  const tasks=async()=>(await f.db.query("SELECT todo_id,recipient_user_id,due_at,source_event_id,dedupe_key FROM rework_todos WHERE entity_id=$1 AND category='sourcing_schedule_contract_return' AND status='pending'",[caseId])).rows;
+  const {page,context}=await h.open(manager.actorId,{},1280,1,{path});
+  const evidence=process.env.M01_SETTINGS_NATIVE_EVIDENCE;
+  try{
+   page.setDefaultTimeout(30000);
+   await page.getByRole('button',{name:'修改交期',exact:true}).click();
+   await page.getByLabel('预计裁片发出日期',{exact:true}).fill('2026-10-31');
+   await page.getByLabel('改期原因',{exact:true}).fill('TEST 原工厂交接');
+   const generated=page.waitForResponse(r=>r.url().endsWith(api+'/contract/schedule-dates')&&r.request().method()==='POST');
+   await page.getByRole('button',{name:'保存并生成新合同'}).click();
+   const response=await generated;expect(response.status(),await response.text()).toBe(200);
+   const revised=(await response.json()).item;expect(revised.status).toBe('ready');
+   const before=await tasks();expect(before).toHaveLength(1);expect(before[0].recipient_user_id).toBe(old.actorId);
+   await page.goto(h.base+h.path({selected:id}));
+   await page.getByRole('button',{name:'调整主跟单',exact:true}).click();
+   const dialog=page.getByRole('dialog',{name:'调整主跟单',exact:true});
+   await dialog.getByRole('combobox',{name:'主跟单 *',exact:true}).fill(name);
+   await dialog.getByRole('option',{name,exact:true}).click();
+   const saving=page.waitForResponse(r=>r.url().endsWith('/orders/'+id+'/merchandiser')&&r.request().method()!=='GET');
+   await dialog.getByRole('button',{name:'保存',exact:true}).click();
+   const saved=await saving;expect(saved.ok(),await saved.text()).toBe(true);
+   await dialog.waitFor({state:'hidden'});
+   await expect.poll(()=>page.locator('[data-identity-fact="merchandiser"]').innerText(),{timeout:30000}).toContain(name);
+   const after=await tasks();expect(after).toEqual([{...before[0],recipient_user_id:successor}]);
+   if(evidence)await writeFile(join(evidence,'10-A-reassigned.json'),JSON.stringify({id,caseId,contract:revised.sourcingContractDocumentId,before,after},null,2));
+   const incoming=await h.open(successor,{},1180,1,{path});
+   try{
+    await incoming.page.getByText(revised.contractNumber,{exact:true}).first().waitFor();
+    await incoming.page.getByRole('button',{name:'上传回签合同',exact:true}).waitFor();
+    const status=await incoming.page.request.get(h.base+api+'/contract-return');
+    expect(await status.json()).toMatchObject({canUpload:true,currentContractDocumentId:revised.sourcingContractDocumentId});
+    if(evidence)await incoming.page.screenshot({path:join(evidence,'10-A-incoming.png'),fullPage:true});
+   }finally{await incoming.context.close();}
+  }finally{await context.close();}
+ },testExecutionConfig.correctnessTimeoutMs);
  it('R5 assigns the missing primary in the original order personnel UI, rejects an ordinary merchandiser and continues genuine owner approval',async()=>{
   const f=h.fixture,native=new SourcingService(f.db,undefined,undefined,undefined,f.contracts),stop=new Error('TEST keep genuine owner approval pending');
   let orderId='',caseId='';const original=native.recordManagementDecision.bind(native);

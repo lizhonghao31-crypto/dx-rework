@@ -719,7 +719,7 @@
     {"version": "0248_restore_warehouse_receiving", "checksum": "0f3861cc2eafc36651a4fb8ee73c79478f9f49239fbd359b0d5f8fb8431e9bd4", "strategy": "quiesce-backup-transactional-ddl", "tables": ["public.role_capabilities"], "triggerTables": ["public.role_capabilities"], "schema": "public", "onlineCompatible": false, "rollback": "restart-previous-only-if-entire-history-unchanged"},
   {
     "version": "0249_sourcing_settlement_schedule",
-    "checksum": "69f662c56adc1bd89624fc3e688457c81746230b31161a672860606616a5bcb0",
+    "checksum": "4bb969e389c1dfaa884a174b5a3048819d381482e7cfad1b7ee535f653dc2ed4",
     "strategy": "quiesce-backup-transactional-ddl",
     "schema": "public",
     "tables": [

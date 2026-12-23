@@ -261,9 +261,10 @@ BEGIN
      OR old_row.entity_type<>'sourcing_case' OR old_row.required_role<>'order_merchandiser'
      OR old_row.route_descriptor->>'routeName'<>'sourcing_detail'
      OR old_row.route_descriptor->>'entityId' IS DISTINCT FROM old_row.entity_id
-     OR NOT ((old_row.category='sourcing_contract_return' AND old_row.required_capability='sourcing:contract:record')
+     OR NOT ((old_row.category IN ('sourcing_contract_return','sourcing_transfer_contract_return','sourcing_price_contract_return','sourcing_schedule_contract_return') AND old_row.required_capability='sourcing:contract:record')
          OR (old_row.category='sourcing_merchandiser_correction' AND old_row.required_capability='sourcing:inquiry:create'))
-     OR old_row.dedupe_key !~ ('^sourcing:'||old_row.entity_id||':(return|correction):[0-9]+$')
+     OR NOT (old_row.dedupe_key ~ ('^sourcing:'||old_row.entity_id||':(return|correction):[0-9]+$')
+       OR old_row.dedupe_key ~ ('^sourcing:'||old_row.entity_id||':(transfer-return|price-return|schedule-return):[0-9a-f-]{36}:[0-9a-f-]{36}$'))
      OR new_row.delegation_id IS NOT NULL OR new_row.blocked_at IS NOT NULL OR new_row.blocked_reason IS NOT NULL
      OR (to_jsonb(new_row)-ARRAY['recipient_user_id','delegation_id','status','blocked_at','blocked_reason','version','updated_at'])
         IS DISTINCT FROM (to_jsonb(old_row)-ARRAY['recipient_user_id','delegation_id','status','blocked_at','blocked_reason','version','updated_at'])
