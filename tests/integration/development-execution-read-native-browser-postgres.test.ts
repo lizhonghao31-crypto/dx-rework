@@ -3723,7 +3723,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   expect(revise.body).toContain('不能登记或改写实到');
   expect((await new DevelopmentRoundService(f.db,true).read(actor,prepared.id)).draft).toBeNull();
  });
- it('S12 sends a missing size from cutting to the same pattern maker and restores only the original cut',async()=>{
+ it('R06 original cutter cannot create extra paper tasks and releases one sewing task through the signed page',async()=>{
   tokens.set('pattern-room-worker',await loginRole('pattern-room-worker'));
   const {id}=await preparedBoardOutput(undefined,true,true);
   const state=await execution.read(f.root,id),cut=state.tasks.find(t=>t.taskKind==='development_cutting')!;
@@ -3735,82 +3735,30 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    const page=await ctx.newPage();page.setDefaultTimeout(12000);
    const show=(taskId:string)=>page.goto(base+'/ui/digital-production?task='+taskId+'&taskView=handle');
    await show(cut.taskId);
-   await page.getByRole('button',{name:'缺纸样资料',exact:true}).click();
-   await page.getByLabel('具体缺项').fill('袖口 M 码');
-   const sent=page.waitForResponse(r=>r.url().endsWith('/technical/request-missing')&&r.request().method()==='POST');
-   await page.getByRole('button',{name:'交原纸样师傅补齐'}).click();
-   const response=await sent;expect(await response.text()).not.toContain('error');expect(response.ok()).toBe(true);
-   const {taskId}=await response.json();
-   const held=await execution.read(actor,id);
-   const request={taskId:cut.taskId,kind:'尺寸',detail:'袖口 M 码',version:prior.version,artifactSetId:prior.artifactSetId};
-   const technical=execution.technicalEvidenceService();
-   await expect(technical.requestMissing(actor,id,request,randomUUID())).rejects.toThrow();
-   await expect(technical.fillMissing(f.people['development-clerk']!,id,{taskId,kind:'尺寸',version:prior.version,artifactSetId:prior.artifactSetId,name:'袖口',values:['20']},randomUUID())).rejects.toThrow();
-   const board=async()=>await get('pattern-room-supervisor','/digital-production/workspaces/pattern?scope=all&search='+encodeURIComponent(state.sheet.designStyleNo));
-   const pending=await board();
-   expect(pending.statusCode).toBe(200);
-   expect(pending.json().items).toEqual(expect.arrayContaining([expect.objectContaining({node:expect.objectContaining({instanceId:taskId,label:'纸样补缺'})})]));
-   expect((await get('pattern-room-worker','/digital-production/tasks/'+taskId)).body).toContain('纸样补缺');
-   expect(held.tasks.find(t=>t.taskId===cut.taskId)?.state).toBe('blocked');
-   expect(held.tasks.filter(t=>t.taskKind==='development_pattern'&&t.state==='ready').map(t=>t.taskId)).toEqual([taskId]);
-   await expect(execution.complete(actor,id,{taskId:cut.taskId,note:'TEST stale',attachmentIds:[]},randomUUID())).rejects.toThrow();
-   await show(taskId);
-   await page.getByText('袖口 M 码',{exact:true}).waitFor();
-   await page.getByLabel('补充部位').fill('袖口');
-   await page.getByLabel('补充尺寸 M').fill('20');
-   const completed=page.waitForResponse(r=>r.url().endsWith('/technical/fill-missing')&&r.request().method()==='POST');
-   await page.getByRole('button',{name:'补齐并交回裁板'}).click();
-   const result=await completed;expect(await result.text()).not.toContain('error');expect(result.ok()).toBe(true);
-   const restored=await execution.read(actor,id);
-   expect(restored.tasks.find(t=>t.taskId===cut.taskId)?.state).toBe('ready');
-   expect((await board()).body).not.toContain('纸样补缺');
-   await expect(technical.requestMissing(actor,id,request,randomUUID())).rejects.toThrow();
-   const after=restored.technical!.artifacts.find(a=>a.status==='published'&&a.version===prior.version+1)!;
-   expect(after.body.baseSizeTable.measurements.at(-1)).toMatchObject({name:'袖口',values:['20']});
-   expect(after.body.consumptionRows).toEqual(prior.body.consumptionRows);
-   expect(after.body.pltAttachmentIds).toEqual(prior.body.pltAttachmentIds);
-   await execution.complete(actor,id,{taskId:cut.taskId,note:'TEST 实际采用补缺版',attachmentIds:[]},randomUUID());
+   const submit=page.getByRole('button',{name:'裁板做好，交给下一位',exact:true});
+   await submit.waitFor();
+   expect(await page.getByRole('button',{name:'缺纸样资料'}).count()).toBe(0);
+   const endpoint=base+'/api/digital-production/sources/'+id+'/execution/';
+   for(const path of ['request-missing','request-missing','fill-missing']){
+    const response=await page.request.post(endpoint+'technical/'+path,{headers:{'idempotency-key':randomUUID()},data:{
+     taskId:cut.taskId,kind:'尺寸',detail:'袖口 M 码',version:prior.version,artifactSetId:prior.artifactSetId}});
+    expect(response.status()).toBe(404);
+   }
+   const board=await get('pattern-room-supervisor','/digital-production/workspaces/pattern?scope=all&search='+encodeURIComponent(state.sheet.designStyleNo));
+   expect(board.statusCode).toBe(200);
+   expect(board.body).toContain(cut.taskId);
+   expect(board.body).not.toContain('纸样补缺');
+   await page.reload();
+   await submit.waitFor();
+   const saved=page.waitForResponse(r=>r.url().endsWith('/execution/complete')&&r.request().method()==='POST');
+   await submit.click();
+   const result=await saved;
+   expect(result.status(),await result.text()).toBe(200);
    const final=await execution.read(f.root,id);
-   expect(final.cuttingBasis?.filter(b=>b.taskId===cut.taskId).map(b=>b.version)).toEqual([after.version]);
-   expect(final.sheet.roundNumber).toBe(1);
-  }finally{await ctx.close();}
- });
- it('S12 attaches an additional PLT to the same paper, preserving original price inputs and version',async()=>{
-  const {id}=await preparedBoardOutput(undefined,true,true);
-  const actor=f.people['pattern-room-worker']!,state=await execution.read(actor,id);
-  const cut=state.tasks.find(t=>t.taskKind==='development_cutting')!;
-  const prior=state.technical!.artifacts.find(a=>a.status==='published')!,api=execution.technicalEvidenceService();
-  const input={taskId:cut.taskId,kind:'文件',version:prior.version,artifactSetId:prior.artifactSetId,detail:'袖片 PLT'};
-  const key=randomUUID();
-  const [sent,again]=await Promise.all([api.requestMissing(actor,id,input,key),api.requestMissing(actor,id,input,key)]);
-  expect(sent).toEqual(again);
-  const ctx=await browser.newContext({viewport:{width:1165,height:920}});
-  await ctx.route('**/*',async route=>{
-   const request=route.request(),url=new URL(request.url());
-   if(url.origin===base||['data:','blob:'].includes(url.protocol))return route.continue();
-   if(url.origin!=='https://private.example.test'||request.method()!=='POST')return route.abort();
-   // Only the private object store is synthetic; intent, finalization, source
-   // access, technical versions and completion use the original authenticated API.
-   const form=await new Response(request.postDataBuffer(),{headers:{'content-type':request.headers()['content-type']!}}).formData();
-   const key=String(form.get('key')),file=form.get('file') as File,bytes=new Uint8Array(await file.arrayBuffer()),sha256=createHash('sha256').update(bytes).digest('hex');
-   expect(f.storage.signed.some(grant=>grant.method==='POST'&&grant.objectKey===key)).toBe(true);expect(sha256).toBe(form.get('x-oss-meta-sha256'));
-   await f.storage.writeImmutable(key,bytes,{mimeType:file.type,sha256});await route.fulfill({status:204,headers:{'access-control-allow-origin':'*'}});
-  });
-  try{
-   await ctx.addCookies([{name:'dx_rework_session',value:tokens.get('pattern-room-worker')!,url:base}]);
-   const page=await ctx.newPage();page.setDefaultTimeout(12000);
-   await page.goto(base+'/ui/digital-production?task='+sent.taskId+'&taskView=handle');
-   await page.getByLabel('补充 PLT 原件').setInputFiles({name:'TEST-extra-sleeve.plt',mimeType:'application/octet-stream',buffer:Buffer.from('IN;SP1;PU1,1;PD102,101;SP0;')});
-   const completed=page.waitForResponse(r=>r.url().endsWith('/technical/fill-missing')&&r.request().method()==='POST');
-   await page.getByRole('button',{name:'补齐并交回裁板'}).click();
-   const response=await completed;expect(response.status(),await response.text()).toBe(200);
-   const ready=await execution.read(actor,id);
-   expect(ready.tasks.find(t=>t.taskId===cut.taskId)?.state).toBe('ready');
-   const body=ready.technical!.artifacts.find(a=>a.version===prior.version+1)!.body;
-   expect(body.pltAttachmentIds).toHaveLength(prior.body.pltAttachmentIds.length+1);
-   expect(body.pltAttachmentIds.slice(0,-1)).toEqual(prior.body.pltAttachmentIds);
-   expect(body.baseSizeTable).toEqual(prior.body.baseSizeTable);
-   expect(body.consumptionRows).toEqual(prior.body.consumptionRows);
+   expect(final.cuttingBasis?.filter(b=>b.taskId===cut.taskId).map(b=>b.version)).toEqual([prior.version]);
+   expect(final.tasks.filter(t=>t.taskKind==='development_pattern')).toHaveLength(1);
+   expect(final.tasks.filter(t=>t.taskKind==='development_sewing')).toHaveLength(1);
+   expect((await execution.read(actor,id)).technical?.artifacts.find(a=>a.version===prior.version)?.body).toEqual(prior.body);
   }finally{await ctx.close();}
  });
  it('S11 keeps completed cutting on the adopted paper and excludes a later report from the earlier document',async()=>{

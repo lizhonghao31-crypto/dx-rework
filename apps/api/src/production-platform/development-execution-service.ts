@@ -1,4 +1,3 @@
-import {missingLinks} from './development-missing-pattern.js';
 import {startTailRepair} from './development-tail-repair.js';
 import {validateTailReports} from './development-inspection-evidence.js';
 import {accessoryReceipt} from './development-accessory-supplement.js';
@@ -322,7 +321,6 @@ export class DevelopmentExecutionService {
     return this.command(actor,sourceId,"complete",key,input,async db=>{
       await new DigitalProductionAccessPolicy(db).assert(actor,"task",input.taskId,"execute");const task=await this.task(db,sourceId,input.taskId);
       if(!["development_pattern","development_cutting"].includes(task.task_kind)||task.state!=="ready")fail("当前任务不具备完工条件");await this.fabricReady(db,sourceId);
-      if(task.task_kind==='development_pattern'&&(await missingLinks(db,sourceId,[input.taskId])).length)fail('请从原补缺入口交回裁板');
       const current=await this.forms().read(actor,sourceId,db);
       const latest=current.latestRoundNumber??current.roundNumber??1;
       const sheet=task.route_version!==latest&&await canContinueBoardWork(db,sourceId,task.route_version,latest,task.task_kind)?
