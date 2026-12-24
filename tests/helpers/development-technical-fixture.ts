@@ -64,3 +64,18 @@ export async function priorSizeResult(pool:Pool,actor:TrustedActorContext,taskId
   await db.query('COMMIT');
  }catch(error){await db.query('ROLLBACK');throw error;}finally{db.release();}
 }
+
+// Old released versions could contain technical accessory quantities. Build only
+// this immutable test input. Current paper writes must still reject these rows.
+export async function legacyPatternRows(db:Pool,artifactSetId:string,version:number,rows:{materialId:string;unit:string;consumption:string}[]){
+ const result=await db.query(`WITH saved AS (
+  INSERT INTO digital_development_artifact_versions
+   (artifact_set_id,version,source_id,round_number,scope_ref,task_id,status,document_version,document_fingerprint,body,created_by,created_at)
+  SELECT artifact_set_id,version+1,source_id,round_number,scope_ref,task_id,status,document_version,document_fingerprint,
+   jsonb_set(body,'{consumptionRows}',$3::jsonb),created_by,created_at
+  FROM digital_development_artifact_versions WHERE artifact_set_id=$1 AND version=$2 AND status='published'
+  RETURNING artifact_set_id,version
+ ) UPDATE digital_development_artifact_heads h SET current_version=s.version,published_version=s.version
+   FROM saved s WHERE h.artifact_set_id=s.artifact_set_id AND h.current_version=$2`,[artifactSetId,version,JSON.stringify(rows)]);
+ if(result.rowCount!==1)throw Error('TEST missing published legacy pattern');
+}

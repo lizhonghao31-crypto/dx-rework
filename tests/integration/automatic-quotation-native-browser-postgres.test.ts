@@ -2003,7 +2003,9 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
   const materialId=randomUUID(),otherId=randomUUID(),draft=initialDevelopmentDocument();
   draft.quantity=1;draft.sizes=['M'];draft.sampleSize='M';draft.sizeQuantities=[1];draft.measurements=[{name:'胸围',values:['50']}];
   const main={...draft.materials[0]!,materialId,category:'主布' as const,label:'主布',name:'TEST冲突主料',supplier:'TEST',specification:'40支',width:'150',weight:'200',composition:'棉',color:'黑',requiredThisRound:true,available:true,pricingUnit:'米',unitPrice:'20'};
-  draft.materials=[main,{...main,materialId:otherId,category:'辅料',label:'辅料',name:'TEST匹配辅料',unitPrice:'19.75'}];
+  const trimId=randomUUID(),trim={materialId:trimId,unit:'米',consumption:'1'};
+  draft.materials=[main,{...main,materialId:trimId,category:'配布',label:'配布',name:'TEST匹配配布'},
+   {...main,materialId:otherId,category:'辅料',label:'辅料',name:'TEST匹配辅料',unitPrice:'19.75',quantityUnit:'米',designerUsage:'1'}];
   draft.files=[{attachmentId:await h.f.image(designer),kind:'款图'}];
   const saved=await forms.save(designer,source.sourceId,{expectedVersion:0,document:DevelopmentDocumentSchema.parse(draft)},randomUUID());
   await forms.publish(designer,source.sourceId,saved.version,randomUUID());
@@ -2019,13 +2021,14 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
   const initial=await publishedTechnicalFixture(h.db,h.f.root,source.sourceId,publish.document!,publish.version,worker.actorId);
   const artifact=(await technical.read(h.f.root,source.sourceId)).artifacts.find(row=>row.artifactSetId===initial?.artifactSetId&&row.version===initial?.version)!;
   const write=(version:number,consumptionRows:typeof artifact.body.consumptionRows)=>technical.saveArtifact(h.f.root,source.sourceId,{taskId:artifact.taskId,expectedDocumentVersion:publish.version,expectedVersion:version,scopeRef:'整款',action:'publish',body:{...artifact.body,consumptionRows}},randomUUID());
-  const mismatch=await write(artifact.version,[{materialId,unit:'码',consumption:'1.5'},{materialId:otherId,unit:'米',consumption:'1'}]);
+  const mismatch=await write(artifact.version,[{materialId,unit:'码',consumption:'1.5'},trim]);
   const current=await quotes.read(designer,resource);
   expect(current.rows.find(row=>row.rowId===materialId)).toMatchObject({unit:'米',unitPrice:'20',consumption:'',consumptionSource:null,technicalConsumptionIssue:'unit_mismatch'});
-  expect(current.rows.find(row=>row.rowId===otherId)).toMatchObject({unit:'米',unitPrice:'19.75',consumption:'1',consumptionSource:{kind:'technical_artifact'}});
+  expect(current.rows.find(row=>row.rowId===trimId)).toMatchObject({unit:'米',unitPrice:'20',consumption:'1',consumptionSource:{kind:'technical_artifact'}});
+  expect(current.rows.find(row=>row.rowId===otherId)).toMatchObject({unit:'米',unitPrice:'19.75',consumption:'1',consumptionSource:{kind:'designer_usage'}});
   expect(current.rows.filter(row=>row.technicalConsumptionIssue).map(row=>row.rowId)).toEqual([materialId]);
-  expect(current.designerStatus).toMatchObject({state:'needs_information',completed:1,rows:expect.arrayContaining([
-   {rowId:materialId,state:'needs_information'},{rowId:otherId,state:'complete'},
+  expect(current.designerStatus).toMatchObject({state:'needs_information',completed:2,rows:expect.arrayContaining([
+   {rowId:materialId,state:'needs_information'},{rowId:trimId,state:'complete'},{rowId:otherId,state:'complete'},
   ])});
   const designerTab=await h.open(designer.actorId,1165,{},'/ui/digital-production?workspace=designer&section=workspace&development='+source.sourceId);
   try{
@@ -2033,7 +2036,7 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
    await area.locator(':scope > summary').click();
    await area.getByRole('row').filter({hasText:'TEST冲突主料'}).getByText('缺资料',{exact:true}).waitFor();
    await area.getByRole('row').filter({hasText:'TEST匹配辅料'}).getByText('已填有效',{exact:true}).waitFor();
-   await area.getByText(/已完成 1\//).waitFor();
+   await area.getByText(/已完成 2\//).waitFor();
   }finally{await designerTab.close();}
 
   expect(current).not.toHaveProperty('technicalConsumptionOptions');
@@ -2049,7 +2052,7 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
    expect(await tab.page.getByRole('button',{name:'客户确认报价',exact:true}).isDisabled()).toBe(true);
    expect(await otherRow.innerText()).toContain('19.75');
    expect(await tab.page.locator('#quote-cost-reference').innerText()).toContain('成本资料待补齐');
-   await write(mismatch.version,[{materialId:otherId,unit:'米',consumption:'1'}]);
+   await write(mismatch.version,[trim]);
    await tab.page.getByRole('button',{name:'重新读取报价',exact:true}).click();
    await mainRow.waitFor();await expect.poll(()=>mainRow.getByText(hint,{exact:true}).count()).toBe(0);
    expect((await quotes.read(designer,resource)).rows.find(row=>row.rowId===materialId)).toMatchObject({consumption:'',unitPrice:'20',consumptionSource:null});
@@ -2378,7 +2381,8 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
     await statusPanel.getByText('客户已确认',{exact:true}).waitFor();
     const amountPanel=customerArea.locator('#quote-cost-reference');
     const frozenFields=amountPanel.locator('.quotation-workbench-price-fields');
-    expect(await frozenFields.locator('strong').allTextContents()).toEqual(['¥ 40.00','105%','13%']);
+    expect(await frozenFields.locator('strong').allTextContents()).toEqual(['¥ 40.00','105%','13%','¥ 2.00']);
+    expect(await frozenFields.locator('.qp-profit').innerText()).toContain('成本利润率 5.0%');
     expect(await frozenFields.locator('[data-selected=true]').innerText()).toContain('42.00');
     await confirmedBasis.screenshot({path:join(h.evidence,'quote-receipt-net.png')});
     expect(await readSheet()).toMatchObject({designerStatus:{state:'confirmed',version:frozen,confirmedVersion:frozen},
@@ -2478,7 +2482,8 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
     expect(actualZero).toMatchObject(zeroSnapshot);
     expect(await readSheet()).toMatchObject({version:zeroCost.version,confirmedPricing:zeroSnapshot});
     expect(await readSheet(d.page,'?version='+zeroCost.version)).toMatchObject({version:zeroCost.version,confirmedPricing:zeroSnapshot});
-    await expect.poll(()=>frozenFields.locator('strong').allTextContents()).toEqual(['¥ 0.00','—','13%']);
+    await expect.poll(()=>frozenFields.locator('strong').allTextContents()).toEqual(['¥ 0.00','—','13%','¥ 7.50']);
+    expect(await frozenFields.locator('.qp-profit').innerText()).toContain('成本利润率 —');
     await expect.poll(()=>frozenFields.locator('[data-selected=true]').innerText()).toContain('7.50');
     expect(await confirmedBasis.innerText()).toContain('TEST 成本真实为零，客户另明确确认 7.5');
     expect(await readSheet(d.page,'?version='+frozen)).toMatchObject({version:frozen,
@@ -2512,7 +2517,8 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
     await modify.waitFor();
     expect(await readSheet()).toMatchObject({confirmedVersion:zeroCost.version+2,confirmedPricing:{customerUnitPrice:'52',grossUnitPrice:'58.76'}});
     await d.page.getByLabel('查看报价版本',{exact:true}).selectOption(String(zeroCost.version));
-    await expect.poll(()=>frozenFields.locator('strong').allTextContents()).toEqual(['¥ 0.00','—','13%']);
+    await expect.poll(()=>frozenFields.locator('strong').allTextContents()).toEqual(['¥ 0.00','—','13%','¥ 7.50']);
+    expect(await frozenFields.locator('.qp-profit').innerText()).toContain('成本利润率 —');
     await expect.poll(()=>frozenFields.locator('[data-selected=true]').innerText()).toContain('7.50');
     expect(await confirmedBasis.innerText()).toContain('TEST 成本真实为零，客户另明确确认 7.5');
     expect(await modify.count()).toBe(0);

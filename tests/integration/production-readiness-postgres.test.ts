@@ -72,7 +72,7 @@ import {randomUUID} from 'node:crypto';
 import {beforeAll,afterAll,describe,it,expect,vi} from 'vitest';
 import {businessAnchorFixture} from '../helpers/business-anchor-fixture.js';
 import {r5RoleFixture} from '../helpers/r5-role-fixture.js';
-import {confirmedTechnicalFixture,publishedTechnicalFixture} from '../helpers/development-technical-fixture.js';
+import {confirmedTechnicalFixture,legacyPatternRows,publishedTechnicalFixture} from '../helpers/development-technical-fixture.js';
 import {bulkSlaEvidence} from '../../apps/api/src/production-platform/bulk-sla-evidence.js';
 import {bulkFabricDecisionTodos} from '../../apps/api/src/production-platform/bulk-fabric-todos.js';
 import {warehouseOriginalIssueFixture} from '../helpers/warehouse-original-issue-fixture.js';
@@ -116,7 +116,7 @@ async function originalWarehouseReadiness(db:Pool){
   }));
   return {supplier,supplierReference};
  };
- const setup=async(withZipper=false)=>{
+ const setup=async(withZipper=false,designerUsage?:string)=>{
   const designer=f.people['sample-designer']!,primary=f.people.merchandiser!,warehouse=f.people.warehouse!,style=`TEST-P05-${randomUUID()}`,photo=await f.image(designer);
   const source=await identity.createSource(designer,{developmentType:'头版',designStyleNo:style,temporaryStyleNo:null,customerCode:'PD'},randomUUID());
   const document=documentFixture(photo);
@@ -127,7 +127,7 @@ async function originalWarehouseReadiness(db:Pool){
    document.customerOrderDraft={withOrder:false,order:{customerCode:'PD',productGroup:'男装',salesYear:2027,salesSeries:'P09',requiresColorMatching:false,
     designStyleNo:style,temporaryStyleNo:null,orderDate:'2027-01-01',contractDeliveryDate:null,lines:[{poNumber:null,formalStyleNo:null,temporaryStyleNo:null,color:'黑',colorForeign:null,deliveryDate:null,sizes:[{size:'M',quantity:'10'}]}]}};
    document.materials.push({...document.materials[0]!,materialId:randomUUID(),category:'辅料',label:'辅料',name:'银色拉链',color:'银色',
-    quantity:'100',quantityUnit:'条',pricingUnit:'条',unitPrice:'1',consumption:'',designerHasMaterial:true});
+    quantity:'100',quantityUnit:'条',pricingUnit:'条',unitPrice:'1',consumption:'',...(designerUsage?{designerUsage}:{}),designerHasMaterial:true});
   }
   const saved=await forms.save(designer,source.sourceId,{expectedVersion:0,document},randomUUID());await forms.publish(designer,source.sourceId,saved.version,randomUUID());
   const resource:PreparationResource={kind:'source',id:source.sourceId};
@@ -148,8 +148,16 @@ async function originalWarehouseReadiness(db:Pool){
   expect(initial.document.accessories[0]?.consumption).toBe('');
   const input={orderVersion:created.version,sourceRound:initial.sourceRound,document:{...initial.document,styleName:'TEST拉链',category:'上衣',date:beijingCalendarDate(businessNow()),preshrink:'无需预缩' as const,remarks:'跟单已填'}};
   if(priorDraft)await instruction.save(p.primary,id,{...input,expectedVersion:0},randomUUID());
+  // Keep the old client scenario. Only a prior published version can carry
+  // technical zipper usage. Re-publish its fabric through the current API.
+  const fabricRows=[{materialId:p.document.materials[0]!.materialId,unit:'米',consumption:'2'}];
   await publishedTechnicalFixture(f.db,f.root,p.sourceId,p.document,(await forms.read(p.designer,p.sourceId)).version,
-   f.people['pattern-room-worker']!.actorId,undefined,undefined,1,p.document.materials.map(m=>({materialId:m.materialId,unit:m.quantityUnit??'米',consumption:'2'})));
+   f.people['pattern-room-worker']!.actorId,undefined,undefined,1,fabricRows);
+  const first=(await publishedTechnicalArtifact(f.db,p.sourceId,1))!.artifact;
+  await legacyPatternRows(f.db,first.artifactSetId,first.version,[...fabricRows,{materialId:zipper.materialId,unit:'条',consumption:'2'}]);
+  const technical=new DevelopmentTechnicalService(f.db,true);
+  await technical.saveArtifact(f.root,p.sourceId,{taskId:first.taskId,expectedVersion:first.version+1,
+   expectedDocumentVersion:first.documentVersion,scopeRef:'整款',action:'publish',body:{...first.body,consumptionRows:fabricRows}},randomUUID());
   const current=await instruction.read(p.primary,id);
   const originalPattern=(await publishedTechnicalArtifact(f.db,p.sourceId,1))!;
   const lookup=publishedMaterialUsages(originalPattern);
@@ -185,8 +193,12 @@ async function originalWarehouseReadiness(db:Pool){
     materialId:zipper.materialId,adoptedRef:preparationHash(scope),unit:'条'},ready.lines)).toEqual({quantity:'20',unit:'条'});
   expect((await forms.read(p.designer,p.sourceId)).document?.materials.find(m=>m.materialId===zipper.materialId)?.quantity).toBe('100');
   const artifact=originalPattern.artifact;
-  await new DevelopmentTechnicalService(f.db,true).saveArtifact(f.root,p.sourceId,{taskId:artifact.taskId,expectedVersion:artifact.version,
-   expectedDocumentVersion:artifact.documentVersion,scopeRef:'整款',action:'publish',body:{...artifact.body,consumptionRows:artifact.body.consumptionRows.map(row=>row.materialId===zipper.materialId?{...row,consumption:'3'}:row)}},randomUUID());
+  const later=artifact.body.consumptionRows.map(row=>row.materialId===zipper.materialId?{...row,consumption:'3'}:row);
+  await expect(technical.saveArtifact(f.root,p.sourceId,{taskId:artifact.taskId,expectedVersion:artifact.version,
+   expectedDocumentVersion:artifact.documentVersion,scopeRef:'整款',action:'publish',body:{...artifact.body,consumptionRows:later}},randomUUID()))
+   .rejects.toThrow('辅料由设计师填写');
+  await legacyPatternRows(f.db,artifact.artifactSetId,artifact.version,later);
+  expect((await publishedTechnicalArtifact(f.db,p.sourceId,1))!.artifact.body.consumptionRows).toContainEqual({materialId:zipper.materialId,unit:'条',consumption:'3'});
   expect((await publishedTechnicalArtifact(f.db,p.sourceId,1))!.artifact.version).toBeGreaterThan(artifact.version);
   const original=await instruction.read(p.primary,id,f.db,published.publishedVersion!,true);
   expect(original.document.accessories[0]).toMatchObject({consumption:'2',patternRevision:current.patternRevision});
@@ -203,17 +215,17 @@ async function originalWarehouseReadiness(db:Pool){
  });
  it('applies the explicit accessories source decision on reread and save',async()=>{
   for(const action of ['retain','adopt'] as const){
-   const p=await setup(true),created=await order(p),id=created.productionOrderId;
+   const p=await setup(true,'2'),created=await order(p),id=created.productionOrderId;
    const worker=f.people['pattern-room-worker']!.actorId;
    const original=await forms.read(p.designer,p.sourceId);
    const publishUsage=async(sheet:typeof original,round:number,consumption:string)=>{
     await publishedTechnicalFixture(f.db,f.root,p.sourceId,sheet.document!,sheet.version,worker,undefined,undefined,round,
-     sheet.document!.materials.map(row=>({materialId:row.materialId,unit:row.quantityUnit!,consumption})));
+     sheet.document!.materials.filter(row=>row.category!=='辅料').map(row=>({materialId:row.materialId,unit:row.quantityUnit!,consumption})));
    };
    await publishUsage(original,1,'2');
    const first=await instruction.read(p.primary,id);
    await instruction.save(p.primary,id,{expectedVersion:first.version,orderVersion:created.version,sourceRound:first.sourceRound,document:first.document},randomUUID());
-   const next=structuredClone(original.document!);next.materials[1]!.specification='第二轮规格';
+   const next=structuredClone(original.document!);next.materials[1]!.specification='第二轮规格';next.materials[1]!.designerUsage='3';
    next.materials[1]!.materialId=randomUUID();
    await historicalBoardPublicationFixture(f.db,p.designer,p.sourceId,{basedOnRound:1,document:next,
     origin:'内部发现',customerComment:'',internalProblem:'TEST 第二轮辅料规格',explanation:'TEST 纸样重新发布',categories:['版型'],affectedNodes:['纸样','裁板','车板'],outputKind:'整件样板'},false);
