@@ -23,7 +23,7 @@ type Pending = {
   schedule_change_id: string; base_document_id: string; base_fingerprint: string; reserved_document_id: string;
   reserved_number: string; content: ContractContent; reason: string;
   po_dates:{lineId:string;date:string;expectedVersion:number;oldDate:string}[];
-  attempt_id: string; status: Schedule["status"]; retryable: boolean;
+  attempt_id: string; generation_day: string; status: Schedule["status"]; retryable: boolean;
 };
 type Current = {
   sourcing_contract_document_id: string; snapshot_fingerprint: string | null;
@@ -72,6 +72,7 @@ export class SourcingContractScheduleService {
   }
   private async attempt(db: Pick<Pool,"query">, caseId: string, id?: string) {
     return (await db.query<Pending>(`SELECT s.*,
+      to_char(s.attempt_started_at AT TIME ZONE 'Asia/Shanghai','YYYY-MM-DD') AS generation_day,
       COALESCE((SELECT e.after_state->'poDates' FROM operation_events e WHERE e.event_id=s.request_event_id),'[]'::jsonb) AS po_dates,
       s.status='failed' OR s.status='generating' AND s.attempt_started_at<=clock_timestamp()-interval '5 minutes' AS retryable
       FROM sourcing_contract_schedule_changes s
@@ -217,7 +218,9 @@ export class SourcingContractScheduleService {
     try {
       // A manually edited legacy document uses the full-content renderer, regardless of the stored template number.
       const {templateVersion}=await loadContractContent(this.database,change.base_document_id);
-      const frozen:ContractPdfSnapshot={...change.content,templateVersion};
+      // The header belongs to this generation attempt (including a retry). The original
+      // contract date and both signatures remain part of the unmodified legal content.
+      const frozen:ContractPdfSnapshot={...change.content,templateVersion,generatedOn:change.generation_day};
       const snapshot=await hydrateContractContentImages(this.attachments,caseId,frozen);
       const attachment=await this.attachments.storeGenerated(actor,{filename:`${change.reserved_number}.pdf`,mimeType:"application/pdf",
         content:await renderSourcingContractPdf(snapshot),entityType:STAGING_PDF,entityId:attemptId});

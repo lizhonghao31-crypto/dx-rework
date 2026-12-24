@@ -1,346 +1,105 @@
 {
   "version": 1,
-  "base": "5d3fbb7c0442320b234529ba6caa1cbaa8fc96cf",
-  "sourceFingerprint": "85a53239349054972040d31d41efdc16a4e5bb1b61c32c27f0b76f63813f4d3a",
+  "base": "aff96180ac9bca907f38c62a74019e9389a4006b",
+  "sourceFingerprint": "1815f0b69b46c9924b5d2d1844ed60118380de0eaffc11f557c15edf7b52b2e6",
   "risk": "full",
   "checks": [
     {
-      "id": "pg4",
+      "id": "unit1",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/sourcing-pr03-postgres.test.ts tests/integration/contract-return-clock-postgres.test.ts -t Mother\\ PR05\\ hands\\ over\\ real\\ digital\\|10-A\\  --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/a/pg4.json",
-      "testedHead": "879e0340769ff1c143931d0245a43b0f6afc745f",
-      "sourceFingerprint": "0c7783c0dd4e9717d7e5c0f014c48fa8bdc5fa9c5bfcad9c3bccad8976b3f5eb",
-      "cwd": "/tmp/dx10/a/src",
-      "startedAt": "2026-12-23T16:01:52.907Z",
-      "endedAt": "2026-12-23T16:04:37.057Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/sourcing-node-history.test.ts tests/unit/sourcing-price-presentation.test.ts tests/unit/sourcing-pc-form-approval-contract.test.ts tests/unit/sourcing-governed-components.test.ts tests/unit/sourcing-number-presentation.test.ts tests/unit/sourcing-mobile-workspace.test.ts tests/unit/sourcing-role-visibility.test.ts tests/unit/sourcing-role-aware-factory-change-ui.test.ts tests/unit/sourcing-finance-readonly-contract.test.ts tests/unit/sourcing-finance-todo-routing-contract.test.ts tests/unit/sourcing-ssp04-line-price-contract.test.ts tests/unit/sourcing-contract-return-state.test.ts tests/unit/sourcing-contract-layout.test.ts tests/unit/sourcing-contract-v2-pdf.test.ts tests/unit/sourcing-contract-history-scope.test.ts tests/unit/sourcing-ssp05-contract-pdf.test.ts tests/unit/sourcing-transfer-delivery.test.ts tests/unit/sourcing-detail-identity.test.ts tests/unit/sourcing-pr3-todo-contract.test.ts tests/unit/my-todos-navigation.test.ts tests/unit/merchandiser-work-candidates.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/af/unit1.json",
+      "testedHead": "aff96180ac9bca907f38c62a74019e9389a4006b",
+      "sourceFingerprint": "1815f0b69b46c9924b5d2d1844ed60118380de0eaffc11f557c15edf7b52b2e6",
+      "cwd": "/tmp/dx10/af/src",
+      "startedAt": "2026-12-23T18:48:45.515Z",
+      "endedAt": "2026-12-23T18:50:24.183Z",
       "exitCode": 0,
-      "passed": 6,
-      "failed": 0,
-      "skipped": 167,
-      "log": "/tmp/dx10/a/pg4.log",
-      "logSha256": "683793693b3bbdc5b81b3280bcd0891dc47965640374f219de60489d15ccb6ff",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "806bd90020822803ea448bf0e82bf2e91eb6d60ec4b303eb6a3e0a3713b7cdc3"
-        }
-      ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。数据库中核对改期、转厂、调价回签在更换主跟单时保留原任务和时钟，旧页财务保护、金额270、指定PO改期、合同原件和最新回签。",
-      "inputPaths": [
-        "apps",
-        "packages",
-        "tests",
-        "scripts/deploy",
-        "scripts/acceptance",
-        "scripts/migration-lib.mjs",
-        "scripts/migration-history-policy.mjs",
-        "scripts/migration-branches.json",
-        "scripts/migration-main-extensions.json",
-        "package.json",
-        "package-lock.json",
-        "tsconfig.base.json",
-        "vitest.business-chain.config.ts",
-        "vitest.config.ts"
-      ],
-      "inputFingerprint": "0feffaeb8ed88f8a984bd3f46d84a31615b836d28fa45aea2ce92c7fcdf05e91"
-    },
-    {
-      "id": "ledger4",
-      "kind": "tests",
-      "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/current-migration-manifest-checksum.test.ts tests/unit/acceptance-maintenance-generator.test.ts tests/unit/recovery244-update.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/a/ledger4.json",
-      "testedHead": "879e0340769ff1c143931d0245a43b0f6afc745f",
-      "sourceFingerprint": "0c7783c0dd4e9717d7e5c0f014c48fa8bdc5fa9c5bfcad9c3bccad8976b3f5eb",
-      "cwd": "/tmp/dx10/a/src",
-      "startedAt": "2026-12-23T16:04:37.594Z",
-      "endedAt": "2026-12-23T16:04:46.152Z",
-      "exitCode": 0,
-      "passed": 21,
+      "passed": 104,
       "failed": 0,
       "skipped": 0,
-      "log": "/tmp/dx10/a/ledger4.log",
-      "logSha256": "ce906954f7128836d186a200938e450d77c63464fe9358617c12b8de0bb922d5",
+      "log": "/tmp/dx10/af/unit1.log",
+      "logSha256": "c6899b226f700172cdafc5885b1b0a1e4d9e8ac9c062c5a9fd92588fee63a19f",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "6f3bda287b87ecf80b5862f92464c3c307e29e3dec95af337de9e9c13504ec4a"
+          "sha256": "8a4883816c7dce99bc5a6d156d765c5a011eb8ad2515c0b9cf697f995ab0d9b2"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。0249 追加迁移与原账本校验、Acceptance 维护清单、测试站原更新及回退保护。补核两套已审测试配置必须成对。",
-      "inputPaths": [
-        "apps",
-        "packages",
-        "tests",
-        "scripts/deploy",
-        "scripts/acceptance",
-        "scripts/migration-lib.mjs",
-        "scripts/migration-history-policy.mjs",
-        "scripts/migration-branches.json",
-        "scripts/migration-main-extensions.json",
-        "package.json",
-        "package-lock.json",
-        "tsconfig.base.json",
-        "vitest.business-chain.config.ts",
-        "vitest.config.ts"
-      ],
-      "inputFingerprint": "0feffaeb8ed88f8a984bd3f46d84a31615b836d28fa45aea2ce92c7fcdf05e91"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。027 同款色分厂后的原单、本厂数量、金额和 IE 比价，归档历史、合同排版、回签待办、转厂、角色权限与手机端展示。"
     },
     {
-      "id": "ui9",
+      "id": "bound",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/sourcing-detail-native-browser-postgres.test.ts -t 10-A\\ mixed --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/a/ui9.json",
-      "testedHead": "879e0340769ff1c143931d0245a43b0f6afc745f",
-      "sourceFingerprint": "0c7783c0dd4e9717d7e5c0f014c48fa8bdc5fa9c5bfcad9c3bccad8976b3f5eb",
-      "cwd": "/tmp/dx10/a/src",
-      "startedAt": "2026-12-23T16:02:05.006Z",
-      "endedAt": "2026-12-23T16:04:18.407Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/sourcing-detail-native-browser-postgres.test.ts tests/integration/sourcing-pr03-postgres.test.ts -t 10-A\\ uniform\\|10-A\\ retains\\ the\\ price-change\\|10-A\\ reads\\ each\\|publishes\\ only\\ the\\ scheduled\\ dates --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/af/bound.json",
+      "testedHead": "aff96180ac9bca907f38c62a74019e9389a4006b",
+      "sourceFingerprint": "1815f0b69b46c9924b5d2d1844ed60118380de0eaffc11f557c15edf7b52b2e6",
+      "cwd": "/tmp/dx10/af/src",
+      "startedAt": "2026-12-23T18:52:31.615Z",
+      "endedAt": "2026-12-23T18:55:36.384Z",
       "exitCode": 0,
-      "passed": 1,
+      "passed": 4,
       "failed": 0,
-      "skipped": 13,
-      "log": "/tmp/dx10/a/ui9.log",
-      "logSha256": "21045053a128368e5eae489fa235c41bee9518081cbb70259e4e0233e0340998",
+      "skipped": 164,
+      "log": "/tmp/dx10/af/bound.log",
+      "logSha256": "90e01408011d0fc99f3a0e35e36cb0246140c875db8a51096cbc4bbf8d159c87",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "f3525f437e7acdfaf699f9b842a72d7bd94a6b111b66f2d857aefcabee333b81"
+          "sha256": "d5b6037d8a3d77c02b905a0da37126a635a81d90ccdcad72be7decbea291a3ec"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。真实 Chromium 从供应链总监改期到跟单查看，财务按同一单两厂实际提交并读回原厂350、新厂860，合计1210。过时合同拒绝核账，跟单越权被拒。两种新厂批准价为同单预置合成依据。",
-      "inputPaths": [
-        "apps",
-        "packages",
-        "tests",
-        "scripts/deploy",
-        "scripts/acceptance",
-        "scripts/migration-lib.mjs",
-        "scripts/migration-history-policy.mjs",
-        "scripts/migration-branches.json",
-        "scripts/migration-main-extensions.json",
-        "package.json",
-        "package-lock.json",
-        "tsconfig.base.json",
-        "vitest.business-chain.config.ts",
-        "vitest.config.ts"
-      ],
-      "inputFingerprint": "0feffaeb8ed88f8a984bd3f46d84a31615b836d28fa45aea2ce92c7fcdf05e91"
-    },
-    {
-      "id": "drillpolicy",
-      "kind": "tests",
-      "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/full-gate-risk-map.test.ts -t maps\\ migration\\,\\ deployment\\ and\\ changed\\ PostgreSQL\\ tests\\ explicitly --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/a/drillpolicy.json",
-      "testedHead": "458fb2cb331fa0a91c6afec766d1b72680e39f61",
-      "sourceFingerprint": "85a53239349054972040d31d41efdc16a4e5bb1b61c32c27f0b76f63813f4d3a",
-      "cwd": "/tmp/dx10/a/src",
-      "startedAt": "2026-12-23T16:29:49.527Z",
-      "endedAt": "2026-12-23T16:29:53.324Z",
-      "exitCode": 0,
-      "passed": 1,
-      "failed": 0,
-      "skipped": 142,
-      "log": "/tmp/dx10/a/drillpolicy.log",
-      "logSha256": "dfc224c3c3061d77fb6defc845374b6732443611206655f930be481f3eba9d7e",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "af9c9e75877fda20f5529e48c2f8ad1e17eee8e3192468ebf3dd142ae890d851"
-        }
-      ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。维护演练仍归部署敏感范围，未跳过检查。原低权限演练单独运行，原始执行记录单列。"
-    },
-    {
-      "id": "entry5",
-      "kind": "tests",
-      "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/sourcing-pr03-postgres.test.ts -t Mother\\ PR05\\ hands\\ over\\ real\\ digital --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/a/entry5.json",
-      "testedHead": "fd7511a53d81595787e7d5b05c575b43d34acbf6",
-      "sourceFingerprint": "85a53239349054972040d31d41efdc16a4e5bb1b61c32c27f0b76f63813f4d3a",
-      "cwd": "/tmp/dx10/a/src",
-      "startedAt": "2026-12-23T16:36:14.991Z",
-      "endedAt": "2026-12-23T16:37:00.989Z",
-      "exitCode": 0,
-      "passed": 1,
-      "failed": 0,
-      "skipped": 151,
-      "log": "/tmp/dx10/a/entry5.log",
-      "logSha256": "9e1f67a0fe912bd1fb549a47a2f57c533cfcd7fbff4ebe3b8794595d6762070a",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "8abf0272658536d641613f0dda25e9789c75bc94dfd0a7103509dca6d578c5d4"
-        }
-      ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。最终审核预检要求整份源码指纹一致，按同版另跑受影响的原入口主跟单交接一项，与上述 6 项里一项重复，不重复计算。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。真实 Chromium 从跟单待办分别打开调价、转厂、改期合同，财务核原厂、合法改新厂交期、再核新厂、归档后比对原凭证。PostgreSQL 复核生成日期与旧件、原厂核账后仅一行客户交期获批、新厂再核账及工厂 PDF 隔离。"
     }
   ],
   "rules": [
     {
-      "rule": "10-A 按生产份额及该段最后批准的合同逐行核账。财务只核已见版本。同厂改期生成成功才生效，保留原合同及客户交期。",
-      "source": "Eric 已批 V6.4 第 1 批 01-01 到 01-06。承接原同厂改期和分厂核对。",
+      "rule": "10-A 补正。跟单看到实际合同变更原因，改期 PDF 使用本次生成日期。分厂数量、IE 比价及核账标题按本厂读取，财务历史按每笔核账时各 PO 已生效的客户交期读取。",
+      "source": "V6.4 第一批 01-01 至 01-03 的 025、027 现场反馈，仅补正五处事实来源与展示。历史凭证、授权、锁账和工厂合同信息边界不变。",
       "reads": [
-        "apps/api/migrations/0241_release_recovery_structure.sql",
         "apps/api/src/sourcing/sourcing-service.ts",
-        "apps/api/src/sourcing/sourcing-contract-service.ts",
-        "apps/api/src/sourcing/factory-settlement-service.ts",
-        "apps/api/src/production-platform/po-factory-date-adapter.ts",
-        "apps/web/src/sourcing-detail-read.ts",
-        "apps/web/src/sourcing-workspace-page.tsx",
-        "apps/web/src/factory-settlement-panel.tsx",
-        "apps/web/src/sourcing-node-history-page.tsx",
         "apps/api/src/sourcing/sourcing-contract-content.ts",
         "apps/api/src/sourcing/sourcing-transfer-contract-todos.ts",
-        "scripts/ci/acceptance-maintenance-drill.mjs"
+        "apps/api/migrations/0236_sourcing_contract_schedule_dates.sql",
+        "apps/api/migrations/0246_po_customer_delivery_date.sql",
+        "apps/api/migrations/0249_sourcing_settlement_schedule.sql",
+        "apps/web/src/sourcing-order-date-facts.tsx",
+        "packages/contracts/src/sourcing.ts"
       ],
       "oldTests": [
         "tests/integration/sourcing-pr03-postgres.test.ts",
         "tests/integration/sourcing-detail-native-browser-postgres.test.ts",
-        "tests/integration/development-execution-read-native-browser-postgres.test.ts",
-        "tests/unit/sourcing-price-presentation.test.ts",
-        "tests/integration/contract-return-clock-postgres.test.ts",
-        "tests/integration/m01-cockpit-home-native-browser-postgres.test.ts",
-        "tests/unit/full-gate-risk-map.test.ts"
+        "tests/unit/sourcing-node-history.test.ts",
+        "tests/unit/sourcing-contract-return-state.test.ts",
+        "tests/unit/sourcing-price-presentation.test.ts"
       ],
-      "initialization": "隔离 Chromium、PG16，合成黑40件、蓝60件。原厂留10和20，新厂接30和40。另准备新厂分别14和11元的两行对照合同。",
-      "expectation": "同单原厂150+200=350，新厂420+440=860，实际核对30+70=100件，总计1210。实际批准价改为9元时原厂留量核到270。转厂入口目前仅支持统一价格，测试按同一订单准备预先批准的两行数据，实际生成合同、核账和回看。",
-      "dateAndPermission": "供应链总监持原外发写权限改期，跟单签回不改价。财务旧页不能核新版。改期只改工厂履约时间，新合同就绪才生成对应待办，保留原历史和旧厂访问边界。",
+      "initialization": "以 0249 隔离数据库、原迁移与合成身份生成样本。保留改期前合同日期与签字。另一单从双 PO 实裁、发厂、报量、转厂到逐厂核账，仅在两次核账之间申请并批准一个 PO 的客户交期。",
+      "expectation": "原单 110 件与新厂 80 件分列，新厂 720 元和同份额 IE 800 元可比。实办原厂 350 元凭证在现厂改期后保留，现厂 770 元。客户交期仅按对应历史事实显示，缺证据仍不详，工厂 PDF 不出现客户交期。",
+      "dateAndPermission": "改期合同以北京时间记录生成日，合同原始日期和签字保留。财务记录以 reconciled_at、订单及稳定 PO 行标识回看生效日期，原厂核账不阻断在途现厂合法改期，现厂已核账仍锁定。保留原审批及查看范围。",
       "writes": [
-        "apps/api/migrations/0249_sourcing_settlement_schedule.sql",
-        "apps/api/src/platform/migration-manifest.json",
-        "apps/api/src/production-platform/merchandiser-work-candidates.ts",
         "apps/api/src/production-platform/po-factory-date-adapter.ts",
-        "apps/api/src/sourcing/factory-settlement-service.ts",
-        "apps/api/src/sourcing/sourcing-case-mapping.ts",
         "apps/api/src/sourcing/sourcing-case-read.ts",
-        "apps/api/src/sourcing/sourcing-contract-content.ts",
-        "apps/api/src/sourcing/sourcing-contract-return-service.ts",
+        "apps/api/src/sourcing/sourcing-contract-pdf.ts",
         "apps/api/src/sourcing/sourcing-contract-schedule.ts",
-        "apps/api/src/sourcing/sourcing-contract-service.ts",
-        "apps/api/src/sourcing/sourcing-routes.ts",
-        "apps/api/src/sourcing/sourcing-service.ts",
-        "apps/api/src/sourcing/sourcing-transfer-contract-todos.ts",
-        "apps/api/src/todos/service.ts",
         "apps/web/src/factory-settlement-panel.tsx",
         "apps/web/src/my-todos-page.tsx",
-        "apps/web/src/sourcing-detail-read.ts",
         "apps/web/src/sourcing-node-history-page.tsx",
         "apps/web/src/sourcing-price-presentation.ts",
-        "apps/web/src/sourcing-schedule-form.tsx",
         "apps/web/src/sourcing-workspace-page.tsx",
-        "apps/web/src/sourcing-workspace.css",
-        "packages/contracts/src/sourcing.ts",
-        "packages/contracts/src/todo-presentation.ts",
-        "packages/contracts/src/todos.ts",
-        "scripts/ci/acceptance-maintenance-drill.mjs",
-        "scripts/deploy/acceptance-migration-requirements.json",
-        "scripts/deploy/main-maintenance-plans.json",
-        "scripts/deploy/update-recovery244.sh",
-        "tests/helpers/sourcing-split-price-fixture.ts",
-        "tests/integration/contract-return-clock-postgres.test.ts",
-        "tests/integration/development-execution-read-native-browser-postgres.test.ts",
-        "tests/integration/m01-cockpit-home-native-browser-postgres.test.ts",
         "tests/integration/sourcing-detail-native-browser-postgres.test.ts",
         "tests/integration/sourcing-pr03-postgres.test.ts",
-        "tests/unit/recovery244-update.test.ts",
-        "tests/unit/sourcing-price-presentation.test.ts",
-        "vitest.business-chain.config.ts",
-        "vitest.config.ts",
-        "apps/api/migrations/0249_sourcing_settlement_schedule.sql#sourcing_execution_settlements",
-        "apps/api/migrations/0249_sourcing_settlement_schedule.sql#guard_sourcing_reconciliation_insert",
-        "apps/api/migrations/0249_sourcing_settlement_schedule.sql#guard_sourcing_current_contract",
-        "apps/api/migrations/0249_sourcing_settlement_schedule.sql#sourcing_schedule_original_content",
-        "apps/api/migrations/0249_sourcing_settlement_schedule.sql#guard_sourcing_schedule_record",
-        "apps/api/migrations/0249_sourcing_settlement_schedule.sql#digital_merchandiser_todo_transfer",
-        "apps/api/migrations/0249_sourcing_settlement_schedule.sql#sourcing_contract_return_business_state",
-        "apps/api/src/platform/migration-manifest.json#0249_sourcing_settlement_schedule",
-        "apps/api/src/sourcing/factory-settlement-service.ts#reconcileFactory",
-        "apps/api/src/sourcing/sourcing-service.ts#recordFinanceReconciliation",
-        "apps/api/src/sourcing/sourcing-contract-schedule.ts#SourcingContractScheduleService",
-        "apps/api/src/sourcing/sourcing-contract-schedule.ts#scheduleFactoryPoDates",
-        "apps/api/src/production-platform/po-factory-date-adapter.ts#scheduleFactoryPoDates"
+        "tests/unit/sourcing-node-history.test.ts"
       ],
       "checks": [
-        "pg4",
-        "ledger4",
-        "ui9",
-        "drillpolicy",
-        "entry5"
+        "unit1",
+        "bound"
       ],
       "newTests": [
-        "tests/helpers/sourcing-split-price-fixture.ts",
-        "tests/integration/contract-return-clock-postgres.test.ts",
-        "tests/integration/development-execution-read-native-browser-postgres.test.ts",
-        "tests/integration/m01-cockpit-home-native-browser-postgres.test.ts",
         "tests/integration/sourcing-detail-native-browser-postgres.test.ts",
         "tests/integration/sourcing-pr03-postgres.test.ts",
-        "tests/unit/recovery244-update.test.ts",
-        "tests/unit/sourcing-price-presentation.test.ts"
+        "tests/unit/sourcing-node-history.test.ts"
       ]
-    }
-  ],
-  "authorizationScope": [
-    {
-      "path": "apps/api/migrations/0249_sourcing_settlement_schedule.sql",
-      "action": "added",
-      "kind": "migration",
-      "symbols": [
-        "sourcing_execution_settlements",
-        "guard_sourcing_reconciliation_insert",
-        "guard_sourcing_current_contract",
-        "sourcing_schedule_original_content",
-        "guard_sourcing_schedule_record",
-        "digital_merchandiser_todo_transfer",
-        "sourcing_contract_return_business_state"
-      ],
-      "behavior": "仅追加0249，留存核对逐行依据，按本段合同守护核账，改期及签回按生效版衔接。"
-    },
-    {
-      "path": "apps/api/src/platform/migration-manifest.json",
-      "action": "modified",
-      "kind": "migration",
-      "symbols": [
-        "0249_sourcing_settlement_schedule"
-      ],
-      "behavior": "只加0249序号与校验值。"
-    },
-    {
-      "path": "apps/api/src/sourcing/factory-settlement-service.ts",
-      "action": "modified",
-      "kind": "core-write",
-      "symbols": [
-        "reconcileFactory"
-      ],
-      "behavior": "旧厂留量按批准价逐行核对，记录对应合同和工厂份额。"
-    },
-    {
-      "path": "apps/api/src/sourcing/sourcing-service.ts",
-      "action": "modified",
-      "kind": "core-write",
-      "symbols": [
-        "recordFinanceReconciliation"
-      ],
-      "behavior": "财务记录绑定实际所见的合同与份额，保留一致和差异处理。"
-    },
-    {
-      "path": "apps/api/src/sourcing/sourcing-contract-schedule.ts",
-      "action": "added",
-      "kind": "core-write",
-      "symbols": [
-        "SourcingContractScheduleService",
-        "scheduleFactoryPoDates"
-      ],
-      "behavior": "按原权限提交、重试或撤销同厂改期，PDF成功后才启用。"
-    },
-    {
-      "path": "apps/api/src/production-platform/po-factory-date-adapter.ts",
-      "action": "modified",
-      "kind": "core-write",
-      "symbols": [
-        "scheduleFactoryPoDates"
-      ],
-      "behavior": "只更新有效合同内选中的 PO 工厂日期，客户交期保持不变。"
     }
   ]
 }

@@ -12,7 +12,12 @@ export async function factoryPoLines(db:Db,caseId:string,at:string|null=null,sna
   const source=(await db.query("SELECT COALESCE(to_jsonb(sourcing_cases)->>'workflow_generation','legacy') AS workflow_generation FROM sourcing_cases WHERE sourcing_case_id=$1",[caseId])).rows[0];
   if(source?.workflow_generation!=="digital_production_v1")return null;
   const rows=(await db.query(`SELECT link.production_order_id,line.line_id,child.child_line_key::integer AS position,
-    line.formal_style_no,line.color,line.factory_date_version,(CASE WHEN line.customer_date_version>0 THEN line.customer_delivery_date END)::text AS customer,
+    line.formal_style_no,line.color,line.factory_date_version,
+    CASE WHEN $2::timestamptz IS NULL THEN CASE WHEN line.customer_date_version>0 THEN line.customer_delivery_date END
+      ELSE (SELECT fact.new_date FROM digital_po_date_changes fact
+        WHERE fact.production_order_id=line.production_order_id AND fact.line_id=line.line_id
+          AND fact.date_kind='customer' AND fact.created_at<=$2::timestamptz
+        ORDER BY fact.version DESC LIMIT 1) END::text AS customer,
     CASE WHEN $2::timestamptz IS NULL AND $3::uuid IS NULL THEN line.factory_delivery_date
       ELSE (SELECT fact.new_date FROM digital_po_date_changes fact WHERE fact.line_id=line.line_id AND fact.date_kind='factory'
         AND fact.created_at<=COALESCE((SELECT approved_at FROM sourcing_approval_snapshots WHERE sourcing_approval_snapshot_id=$3),$2::timestamptz)

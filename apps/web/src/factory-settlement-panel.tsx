@@ -47,7 +47,7 @@ export function FactorySettlementPanel({sourcingCaseId,currentDecisionId}:{sourc
 }
 export function SettlementLines({lines}:{lines:Item["lines"]}){
   return (
-     <ResponsiveFactsTable caption="旧厂逐款核对明细" mobileLayout="compact"
+     <ResponsiveFactsTable caption="本次核账明细" mobileLayout="compact"
        rows={lines} rowKey={line=>line.position} columns={[
          {key:"style",label:"款号",mobileHeading:true,render:line=>line.styleNo},
          {key:"color",label:"颜色",mobileHeading:true,render:line=>line.color??"—"},

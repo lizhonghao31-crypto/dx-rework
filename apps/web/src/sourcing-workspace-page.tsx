@@ -29,7 +29,7 @@ import { moduleCanWrite } from "./member-module-policy.js";
 import { todoReturnPath } from "./todo-query-state.js";
 import { cockpitReturnPath } from "./digital-journey-cockpit-model.js";
 import {WorkAnalysisPanel} from "./work-analysis-panel.js";
-import { factoryChangeTotalPreview, isNewSourcingPrice, newSourcingPriceDisplay, historicalSourcingPrice, sourcingPriceSummary, sourcingLinePricing, sourcingDeleteConfirmation, sourcingDecisionNeedsReason } from "./sourcing-price-presentation.js";
+import { sourcingFactoryBasis, factoryChangeTotalPreview, isNewSourcingPrice, newSourcingPriceDisplay, historicalSourcingPrice, sourcingPriceSummary, sourcingLinePricing, sourcingDeleteConfirmation, sourcingDecisionNeedsReason } from "./sourcing-price-presentation.js";
 import { NavigationIcon } from "./navigation-icons.js";
 import {
   CraftCatalogListResponseSchema,
@@ -1235,23 +1235,21 @@ const sourcingWorkflowNodeHref = (
   return `${pageUrl(`ui/sourcing/orders/${sourcingCaseId}`)}?${params}`;
 };
 
-function sourcingDetailPriceDelta(item:SourcingCaseSummary){
-  const comparableIeTotal=item.ieQuote&&item.decision?.sourceType==='factory_change'
-    ?item.ieQuote.linePrices.length?linesTotalPreview(item.ieQuote.linePrices.filter(price=>item.decision!.linePrices.some(line=>line.position===price.position)),item.lineItems.map(line=>({...line,quantity:item.decision!.linePrices.find(price=>price.position===line.position)?.quantity??0}))):totalPreview(item.ieQuote.unitPrice,item.decision.quantity)
-    :item.ieQuote?.totalAmount;
-  return item.decision&&comparableIeTotal&&comparableIeTotal!=='—'?subtractFixedPoint(item.decision.totalAmount,comparableIeTotal,2,fixedBusinessCurrency):null;
+function sourcingDetailPriceDelta(item:SourcingCaseSummary, ieTotal:string|undefined){
+  return item.decision && ieTotal ? subtractFixedPoint(item.decision.totalAmount,ieTotal,2,fixedBusinessCurrency) : null;
 }
 
-function SourcingDetailFacts({item,ownerTotalDelta,approvalProposedDate=null}:{
-  item:SourcingCaseSummary;ownerTotalDelta:string|null;approvalProposedDate?:string|null;
+function SourcingDetailFacts({item,basis,approvalProposedDate=null}:{
+  item:SourcingCaseSummary;basis:ReturnType<typeof sourcingFactoryBasis>;approvalProposedDate?:string|null;
 }){
+  const ownerTotalDelta=sourcingDetailPriceDelta(item,basis.ieTotal);
   return (
         <KeyFacts className="sourcing-key-facts" aria-label="外发定价选厂订单核心信息">
           <div><dt>跟单</dt><dd>{item.merchandiserName ?? "历史未维护"}</dd></div>
           <div className="sourcing-key-facts__factory"><dt>当前方案工厂</dt><dd>{item.decision?.supplierName ?? "待选厂"}</dd></div>
           <div><dt>订单总数量</dt><dd>{formatBusinessDecimal(item.orderQuantity)} 件</dd></div>
           <div><dt>当前方案生产总额</dt><dd>{item.decision ? fixedBusinessCurrency(item.decision.totalAmount) : "—"}</dd></div>
-          <div><dt>IE 总额</dt><dd>{item.ieQuote ? fixedBusinessCurrency(item.ieQuote.totalAmount) : "—"}</dd></div>
+          <div><dt>{basis.split ? "本厂份额 IE 金额" : "IE 总额"}</dt><dd>{basis.ieTotal ? fixedBusinessCurrency(basis.ieTotal) : "—"}</dd></div>
           <div><dt>较 IE 总额变化</dt><dd className={ownerTotalDelta?.startsWith("-") ? "sourcing-price-lower" : undefined}>{ownerTotalDelta ?? "—"}</dd></div>
           <div className="sourcing-key-facts__date"><dt>预计裁片发出</dt><dd>{item.estimatedCutPieceSendDate ?? "历史未维护"}</dd></div>
           <SourcingOrderDateFacts item={item} approvalProposedDate={approvalProposedDate} />
@@ -1681,7 +1679,7 @@ function OrderDetailPage({
         badge={early?STATUS_LABELS[early.status]:"外发定价&选厂"} badgePlacement="subtitle" />
       </div>
       {early?<div className="sourcing-detail-layout sourcing-reference-layout">
-        <SourcingDetailFacts item={early} ownerTotalDelta={sourcingDetailPriceDelta(early)} />
+        <SourcingDetailFacts item={early} basis={sourcingFactoryBasis(early)} />
         {read.readOnly.attachments?<SourcingOrderPhotos attachments={attachments} previewUrl={attachment=>attachmentUrl(attachment.attachmentId,"preview")} onPreview={setSelectedImage}/>:null}
         {earlyContract?.status==="ready"&&earlyContract.pdfAttachmentId&&canReadContractData?<section className="sourcing-contract-bar" aria-label="系统合同">
           <h2>系统合同</h2>
@@ -1751,7 +1749,8 @@ function OrderDetailPage({
   const selectedState: SourcingWorkflowNodeState = item.status === "closed" || selectedIndex < step
     ? "completed"
     : selectedIndex === step ? "current" : "future";
-  const ownerTotalDelta=sourcingDetailPriceDelta(item);
+  const basis=sourcingFactoryBasis(item);
+  const ownerTotalDelta=sourcingDetailPriceDelta(item,basis.ieTotal);
   const transferQuantity=factoryRemainingLines?.reduce((sum,line)=>sum+line.quantity,0)??item.orderQuantity;
   const transferTotal=factoryChangeTotalPreview(factoryChangeDraft.unitPrice,factoryRemainingLines?factoryRemainingLines.filter(line=>line.quantity>0).map(line=>line.quantity):[item.orderQuantity]);
   const ownerCraftSummary = <span className="sourcing-owner-craft-summary">承包内容包括 <strong>{item.processes.length ? item.processes.join("、") : "未填写"}</strong>；裁床工序为 <strong>{item.decision?.cuttingProcess === "in_house" ? "本厂裁" : item.decision?.cuttingProcess === "outsourced" ? "外厂裁" : item.decision?.cuttingProcess === "other" ? `其它：${item.decision.cuttingProcessOther ?? "未填写"}` : "未填写"}</strong>。</span>;
@@ -1801,7 +1800,7 @@ function OrderDetailPage({
   const quoteEntryView = item.status === "pending_ie_quote" && selectedNode === "ie_quote" && canQuote;
   const orderLineItems = (<div className="order-layout-line-items" tabIndex={0} role="group" aria-label="款式明细横向滚动">
               <ResponsiveFactsTable caption="款式明细" mobileLayout="compact" rows={item.lineItems} rowKey={line => line.position}
-              totals={{ style: "合计", quantity: `${formatBusinessDecimal(item.orderQuantity)} 件`, amount: item.decision ? fixedBusinessCurrency(item.decision.totalAmount) : "—" }}
+              totals={{ style: "合计", quantity: `${formatBusinessDecimal(item.orderQuantity)} 件`, ...basis.totals, amount: item.decision ? fixedBusinessCurrency(item.decision.totalAmount) : "—" }}
               columns={[
                 {
                   key: "style", label: "款号", mobileHeading: true,
@@ -1809,7 +1808,7 @@ function OrderDetailPage({
                     const alternate = line.alternateStyleNo && line.alternateStyleNo !== line.styleNo ? line.alternateStyleNo : null;
                     const historical = line.externalUnitPrice
                       && !sourcingLinePricing(item.ieQuote, line.position, item.lineItems.length)
-                      && !sourcingLinePricing(item.decision, line.position, item.lineItems.length)
+                      && !basis.price(line.position)
                       ? line.externalUnitPrice : null;
                     return <>{line.styleNo || "—"}{alternate || historical ? <details className="sourcing-style-secondary">
                       <summary>补充信息</summary>
@@ -1817,10 +1816,10 @@ function OrderDetailPage({
                       {historical ? <small>原登记加工价：{historicalSourcingPrice(historical)}</small> : null}
                     </details> : null}</>;
                   },
-                  render: line => <>{line.styleNo || "—"}{line.alternateStyleNo && line.alternateStyleNo !== line.styleNo ? <small>代用：{line.alternateStyleNo}</small> : null}{line.externalUnitPrice && !sourcingLinePricing(item.ieQuote, line.position, item.lineItems.length) && !sourcingLinePricing(item.decision, line.position, item.lineItems.length) ? <small>原登记加工价：{historicalSourcingPrice(line.externalUnitPrice)}</small> : null}</>,
+                  render: line => <>{line.styleNo || "—"}{line.alternateStyleNo && line.alternateStyleNo !== line.styleNo ? <small>代用：{line.alternateStyleNo}</small> : null}{line.externalUnitPrice && !sourcingLinePricing(item.ieQuote, line.position, item.lineItems.length) && !basis.price(line.position) ? <small>原登记加工价：{historicalSourcingPrice(line.externalUnitPrice)}</small> : null}</>,
                 },
                 { key: "color", label: "颜色", mobileHeading: true, render: line => line.color ?? "历史未维护" },
-                { key: "quantity", label: "数量", render: line => `${formatBusinessDecimal(line.quantity)} 件` },
+                { key: "quantity", label: basis.split ? "原订单数量" : "数量", render: line => `${formatBusinessDecimal(line.quantity)} 件` },
                 ...("daxingUnitPrice" in item ? [{ key: "budget", label: "预算价", render: (line: SourcingCaseSummary["lineItems"][number]) => item.daxingUnitPrice ? <span className="sourcing-budget-price-value">
                   {formatBusinessCurrency(item.daxingUnitPrice)}
                   {canCorrectBudget && line.position === item.lineItems[0]?.position ? <button type="button" className="sourcing-budget-price-correct"
@@ -1831,8 +1830,9 @@ function OrderDetailPage({
                   return <><span className="sourcing-date-token">{line.factoryDeliveryDate ?? "尚未生效"}</span>{proposal&&proposal!==line.factoryDeliveryDate?<small>{item.approvalSnapshot?"原申请日期：":"审批提议："}<span className="sourcing-date-token">{proposal}</span></small>:null}</>;
                 }}]:[]),
                 { key: "ie", label: "IE 单价", render: line => { const price = sourcingLinePricing(item.ieQuote, line.position, item.lineItems.length); return price ? historicalSourcingPrice(price.unitPrice) : "—"; } },
-                { key: "production", label: "生产单价", render: line => { const price = sourcingLinePricing(item.decision, line.position, item.lineItems.length); return price ? historicalSourcingPrice(price.unitPrice) : "—"; } },
-                { key: "amount", label: "本款金额", render: line => { const price = sourcingLinePricing(item.decision, line.position, item.lineItems.length); return price?.totalAmount ? fixedBusinessCurrency(price.totalAmount) : "—"; } },
+                ...basis.columns,
+                { key: "production", label: "生产单价", render: line => { const price = basis.price(line.position); return price ? historicalSourcingPrice(price.unitPrice) : "—"; } },
+                { key: "amount", label: "本款金额", render: line => { const price = basis.price(line.position); return price?.totalAmount ? fixedBusinessCurrency(price.totalAmount) : "—"; } },
               ]} />
             </div>);
   return (
@@ -1872,7 +1872,7 @@ function OrderDetailPage({
       {item.ieQuote?.adoptedFromBudget&&<p className="sourcing-order-meta">已采用前置 IE 报价 · 已发布预算 v{item.ieQuote.adoptedFromBudget.budgetVersion}。直接进入原生产管理选厂。</p>}
       {!item.decision && item.processes.length > 0 ? <p className="sourcing-order-meta">工艺及承包范围：{item.processes.join("、")}</p> : null}
       <div className="sourcing-detail-layout sourcing-reference-layout">
-        <SourcingDetailFacts item={item} ownerTotalDelta={ownerTotalDelta} approvalProposedDate={ownerReview?.proposal?.deliveryDate??null} />
+        <SourcingDetailFacts item={item} basis={basis} approvalProposedDate={ownerReview?.proposal?.deliveryDate??null} />
         <div className="sourcing-supporting-overview">
           <SourcingOrderPhotos attachments={attachments} previewUrl={attachment => attachmentUrl(attachment.attachmentId, "preview")} onPreview={setSelectedImage} uploadControl={canSupplementImages&&!writeBlocked ? <SourcingImageSupplementUploader sourcingCaseId={sourcingCaseId} currentAttachmentCount={attachments.length} onUploaded={load} /> : null} />
           <section className="sourcing-workflow-section" aria-label="订单流程">
@@ -1901,14 +1901,14 @@ function OrderDetailPage({
           <div className={`order-layout-main${selectedNode === "owner" ? " sourcing-owner-workspace" : ""}`}>{selectedNode === "owner" ? <header className="sourcing-order-workspace-heading"><h2>老板审批</h2>{!item.decision ? <p>请核对价格、加工厂及交期，确认后审批。</p> : null}</header> : null}
 
             {item.decision ? <DecisionSummary title={selectedNode === "owner" ? "审批摘要" : "选厂摘要"}>
-              <p className="sourcing-owner-decision__lead">生产管理建议由 <strong>{item.decision.supplierName}</strong> 承接 <strong>{formatBusinessDecimal(item.decision.quantity)} 件</strong>，生产总额 <strong>{fixedBusinessCurrency(item.decision.totalAmount)}</strong>，相对 IE 总额变化{item.decision.sourceType==='factory_change'?'（按转入同份额）':''} <strong>{ownerTotalDelta ?? "—"}</strong>。</p>
+              <p className="sourcing-owner-decision__lead">生产管理建议由 <strong>{item.decision.supplierName}</strong> 承接 <strong>{formatBusinessDecimal(item.decision.quantity)} 件</strong>，生产总额 <strong>{fixedBusinessCurrency(item.decision.totalAmount)}</strong>，相对 IE 总额变化{basis.split?'（按转入同份额）':''} <strong>{ownerTotalDelta ?? "—"}</strong>。</p>
               <p>{ownerCraftSummary}</p>
               {item.decision.sourceType === "factory_change" || item.decision.quantity !== item.orderQuantity ? <p>主订单共 {formatBusinessDecimal(item.orderQuantity)} 件；本次方案涉及 {formatBusinessDecimal(item.decision.quantity)} 件{item.decision.sourceType === "factory_change" ? "（转厂方案）" : ""}。</p> : null}
               {item.decision.decisionReason ? <p>生产管理说明：{item.decision.decisionReason}</p> : null}
               {selectedNode === "owner" && selectedState === "current" ? <p>请核对价格、加工厂及交期，确认后审批。</p> : null}
             </DecisionSummary> : null}
             {!financialReadView && !quoteEntryView ? orderLineItems : null}
-            {item.decision?.sourceType === "factory_change" && item.lineItems.length > 1 && item.lineItems.some(line => !item.decision?.linePrices.some(price => price.position === line.position)) ? <p className="sourcing-price-note">转厂后按统一生产单价执行，部分款式缺少逐款金额记录，生产总额见合计。</p> : null}
+            {item.decision?.sourceType === "factory_change" && item.lineItems.length > 1 && item.lineItems.some(line => !item.decision?.linePrices.some(price => price.position === line.position)) ? <p className="sourcing-price-note">本厂仅按承接的款色和数量计价，未列入本次方案的款色不计入本厂合计。</p> : null}
             <section id="node-workspace" className="sourcing-node-workspace" aria-label="节点办理区">
                 {!returnOpen&&!budgetCorrectionOpen&&!financeDifferenceOpen?<SubmissionFeedback feedback={feedback} busy={busy||contractUploading}/>:null}
                 {ownerReadWarning}

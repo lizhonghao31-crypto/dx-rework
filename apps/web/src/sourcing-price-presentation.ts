@@ -67,6 +67,37 @@ export function sourcingLinePricing(pricing: Readonly<{
   return lineCount === 1 ? { unitPrice: pricing.unitPrice, totalAmount: pricing.totalAmount } : null;
 }
 
+/** A transfer (and any later repricing) covers only the quantities in the decision. */
+export function sourcingFactoryBasis(item: Pick<SourcingCaseSummary, "decision" | "ieQuote" | "lineItems" | "orderQuantity">) {
+  const {decision, ieQuote, lineItems, orderQuantity} = item;
+  const split = decision !== null && decision.quantity !== orderQuantity;
+  const byPosition = new Map(decision?.linePrices.map(line => [line.position, line]));
+  const price = (position: number) => split
+    ? byPosition.get(position) ?? null
+    : sourcingLinePricing(decision, position, lineItems.length);
+
+  // Compare like quantities. Never use a blended order price for a missing PO.
+  function comparableIeTotal() {
+    if (!split || !ieQuote) return ieQuote?.totalAmount;
+    if (decision.linePrices.reduce((sum, row) => sum + row.quantity, 0) !== decision.quantity) return;
+    const lines = [];
+    for (const row of decision.linePrices) {
+      const quoted = ieQuote.linePrices.find(line => line.position === row.position);
+      if (!quoted && lineItems.length !== 1) return;
+      lines.push({quantity:row.quantity, unitPrice:quoted?.unitPrice ?? ieQuote.unitPrice});
+    }
+    try { return calculateSourcingLinesTotalExact(lines); } catch { return undefined; }
+  }
+  const quantityText = (line:{position:number;quantity:number}) => {
+    const count = split ? byPosition.get(line.position)?.quantity : line.quantity;
+    return count === undefined ? "—" : formatBusinessDecimal(count) + " 件";
+  };
+  return { split, price, quantityText, ieTotal:comparableIeTotal(),
+    totals:split ? {allocated:formatBusinessDecimal(decision.quantity) + " 件"} : {},
+    columns:split ? [{ key:"allocated", label:"本厂承接数量", render:quantityText }] : [],
+  };
+}
+
 export function sourcingDeleteConfirmation(item: SourcingCaseSummary): string {
   const styles = item.lineItems.map((line) => `${line.styleNo} / ${line.color ?? "历史未维护颜色"}`).join("、");
   return `确认删除此外发订单？\n款色：${styles}\n供应商：${item.decision?.supplierName ?? "尚未选厂"}\n数量：${formatBusinessDecimal(item.orderQuantity)} 件\n订单号：${item.erpOrderNo}\n删除后从外发业务入口隐藏并关闭相关待办，历史证据保留。关联生产单不会自动作为测试记录排除，需单独核对。\n辅助标识：${item.sourcingCaseId}`;

@@ -6650,7 +6650,7 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
     const id=await reviewedContractCase("SCHEDULE-PDF",currentService);
     const oldDraft=await contractService.content.get(rootActor(),id);
     const manualId=await contractService.content.save(rootActor(),id,{...oldDraft,
-      content:{...oldDraft.content,contractNumber:"TEST-MANUAL-SCHEDULE-OLD",partyASigningDate:"2026-10-01"}},randomUUID());
+      content:{...oldDraft.content,contractNumber:"TEST-MANUAL-SCHEDULE-OLD",contractDate:"2021-02-03",partyASigningDate:"2026-10-01"}},randomUUID());
     await contractService.generateIfReady(rootActor(),id,manualId);
     const old=(await contractService.getCurrent(managerActor(),id)).item!;
     const manual=await contractService.content.get(rootActor(),id);
@@ -6721,6 +6721,9 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
       expect(signedDownload).toHaveBeenCalledWith(expect.any(String),expect.objectContaining({filename:`${current.contractNumber}.pdf`,disposition:"attachment"}));
     } finally {signedDownload.mockRestore();}
     expect(resultingPdf.text).toContain(current.contractNumber);
+    const stamp=(await database.query("SELECT to_char(generated_at AT TIME ZONE 'Asia/Shanghai','YYYY-MM-DD') AS day FROM sourcing_contract_documents WHERE sourcing_contract_document_id=$1",[current.sourcingContractDocumentId])).rows[0].day;
+    expect(resultingPdf.text.replace(/\s/g,"")).toContain("生成日期："+stamp);
+    expect((await pdf(old.pdfAttachmentId!)).text).toContain("2021-02-03");
     expect(resultingPdf.text).not.toContain("TEST-MANUAL-SCHEDULE-OLD");
     expect(resultingPdf.text).toContain(input.deliveryDate);
     expect(resultingPdf.text).toContain(input.estimatedCutPieceSendDate);
@@ -6805,6 +6808,10 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
       if(outcome==="cancelled") await ctrl.cancel(managerActor(),id,pending!.id,randomUUID());
       expect(await reserved()).toEqual([{...original,status:outcome}]);
       const current=(await contractService.getCurrent(managerActor(),id)).item!;
+      if(outcome==="published"){
+        const successful=await database.query("SELECT to_char(attempt_started_at AT TIME ZONE 'Asia/Shanghai','YYYY-MM-DD') AS day FROM sourcing_contract_schedule_changes WHERE reserved_document_id=$1",[current.sourcingContractDocumentId]);
+        expect((await pdf(current.pdfAttachmentId!)).text.replace(/\s/g,"")).toContain("生成日期："+successful.rows[0].day);
+      }
       expect(current.sourcingContractDocumentId).toBe(outcome==="published"?original.reserved_document_id:old.sourcingContractDocumentId);
       expect(await currentService.getCase(readerActor(),id)).toMatchObject({deliveryDate:"2026-10-22",
         estimatedCutPieceSendDate:outcome==="published"?"2026-10-22":"2026-10-04"});
@@ -7358,6 +7365,48 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
     expect(todos).toHaveLength(1);expect(todos[0].dedupe_key).toContain(doc);
     await currentService.recordFinanceReconciliation(financeActor(),id,{result:"match"},randomUUID());
     expect((await database.query("SELECT status FROM rework_todos WHERE todo_id=$1",[todos[0].todo_id])).rows[0].status).toBe("completed");
+  });
+
+  it("10-A reads each factory receipt at its own approved customer date without exposing it in the factory PDF",async()=>{
+    const primary=merchandiserActor(),root=rootActor(),flow=new FactoryFlowService(database);
+    const ready=(await exerciseBulkPreparation(database,await budgetFixture(),service,attachments,
+      {primary,manager:managerActor(),owner:ownerActor(),ie:ieActor(),root},factoryId,craftId("净色车缝"),"none",
+      {cuttingProcess:"in_house",stopAtReady:true,secondaryCraft:"无"}))!;
+    const {caseId,id}=ready;
+    for(const row of (await database.query("SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1",[caseId])).rows){
+      await physicalCuttingLabelsFixture(database,root,row.cutting_order_id,100);
+      await ready.cutting.record({...root,authorizationCapability:"cutting:records:create"},row.cutting_order_id,
+        {pieceCount:1,actualCutCount:100,attachmentIds:[await readyCuttingSheet(root.actorId)]},randomUUID());
+    }
+    const warehouse=ready.people.warehouse_receiver!;
+    const shipped=await flow.dispatch(warehouse,id,{expectedRevision:(await flow.read(warehouse,id)).revision,
+      supplierId:factoryId,occurredAt:new Date().toISOString(),note:"TEST发厂"},randomUUID());
+    const reporting=new ProductionReportingService(database);
+    const businessDate=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Shanghai"}).format(new Date());
+    for(const [position,quantity] of [[1,10],[2,20]] as const)
+      await reporting.report(root,shipped.productionId!,{position,quantity,businessDate},randomUUID());
+    await service.requestFactoryChange(managerActor(),caseId,{supplierId:replacementFactoryId,unitPrice:"5",changeReason:"TEST余量转厂"},randomUUID());
+    const prior=(await service.readFactorySettlements(financeActor(),caseId)).items.find(row=>!row.currentFactory)!;
+    await service.recordFinanceReconciliation(financeActor(),caseId,{factoryDecisionId:prior.decisionId,
+      expectedContractDocumentId:prior.documentId,expectedAllocation:prior.allocation,result:"match"},randomUUID());
+    const read=()=>service.nodeHistory(readerActor(),caseId,"finance");
+    const first=await read();
+    const instruction=new ProductionInstructionService(database,true);
+    const before=await instruction.read(primary,id);
+    const target=before.customerPoDates![0]!;
+    const changes=await instruction.requestDate(primary,id,{orderVersion:before.currentOrderVersion,reason:"TEST仅黑色变更客户交期",
+      changes:[{lineId:target.lineId,expectedVersion:target.version,date:"2026-11-25"}]},randomUUID());
+    await instruction.decideDate(root,id,changes.dateRequests.find(row=>row.status==="待批准")!.requestId,true,randomUUID());
+    const doc=(await contractService.getCurrent(managerActor(),caseId)).item!;
+    await service.recordFinanceReconciliation(financeActor(),caseId,{expectedContractDocumentId:doc.sourcingContractDocumentId,result:"match"},randomUUID());
+    const past=await service.nodeHistory(readerActor(),caseId,"finance",first.entry.entryId),latest=await read();
+    expect(past.entry).toEqual(first.entry);
+    expect(past.settlement).toEqual(first.settlement);
+    expect([past.entry.totalAmount,latest.entry.totalAmount]).toEqual(["165.00","850.00"]);
+    expect((await pdf(doc.pdfAttachmentId!)).text).not.toMatch(/2026-11-20|2026-11-25/);
+    for (const snapshot of [past,latest])expect(snapshot.item.lineItems.map(line=>line.factoryDeliveryDate)).toEqual(["2026-11-10","2026-11-10"]);
+    expect([past,latest].map(row=>row.item.lineItems.map(line=>line.customerDeliveryDate))).toEqual([
+      ["2026-11-20","2026-11-20"],["2026-11-25","2026-11-20"]]);
   });
 
   it("10-A commits only the chosen PO factory date together with the ready PDF",async()=>{
