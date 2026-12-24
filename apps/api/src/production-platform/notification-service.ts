@@ -1,3 +1,4 @@
+import {recoverMaterialHandoffs} from './development-handoff-recovery.js';
 import {sewingReceipts} from './development-sewing-receipt.js';
 import {appendPatchTriage,patchTriageTodos,routedPatchTasks} from './development-patch-work.js';
 import {developmentClockReading} from './development-clock-reading.js';
@@ -147,6 +148,7 @@ export class DigitalProductionNotificationService {
     await this.transaction(async client=>{
       const allPeople=await this.people(client),context=acceptanceBusinessContext(),people=context?await Promise.all(allPeople.map(async p=>await context.acceptsActor(p.actorId)?p:null)).then(rows=>rows.filter((p):p is TrustedActorContext=>p!==null)):allPeople;
       const unified=await arrangementsAvailable(client);
+      await recoverMaterialHandoffs(client,this.database,people,id=>acceptanceIncludesNative(this.database,id,client));
       if ((await client.query("SELECT to_regclass('digital_development_documents') AS table_name")).rows[0]?.table_name) await projectDevelopmentNotices(client,people,businessNow(),id=>acceptanceIncludesNative(this.database,id));
       const scopeFilter=acceptanceClockReaderEnabled(this.database)?`${context?'AND EXISTS':'AND NOT EXISTS'}(SELECT 1 FROM digital_production_task_access a
         JOIN acceptance_sla_clock_resources m ON m.resource_kind=CASE WHEN a.production_order_id IS NULL THEN 'source' ELSE 'order' END

@@ -430,15 +430,14 @@ export async function loadOrderTimeOperation(database:Pool,db:DB,actor:TrustedAc
   check.requiredMinutes=check.expectedEnd?Math.max(0,(Date.parse(check.expectedEnd)-Date.parse(time.now))/60000):null;
   check.forecastQuality=unresolvedNativeRemainder?'lower_bound':check.expectedEnd?'conditional':'unknown';
  }
- if(unconfirmedFabric.length){
+ // Formal orders precede procurement. Keep the computed deadline result,
+ // including real gaps, approval requirements and any known material dates.
+ const formalAdmission=includesProduction&&(operation.kind==='development_publish'||operation.kind==='confirm_order');
+ if(unconfirmedFabric.length&&!formalAdmission){
   check.coverage.push(`${unconfirmedFabric.join('、')}的实际到料待跟单核实，板房核配仍以原文员确认实物为准`);
   if(check.expectedEnd)check.forecastQuality='lower_bound';
   const developmentOnly=operation.kind==='development_publish'&&!includesProduction;
-  const formalAdmission=includesProduction&&(operation.kind==='development_publish'||operation.kind==='confirm_order');
-  if(formalAdmission||check.feasibility==='sufficient'||check.feasibility==='not_applicable'){
-   // Accepting a known delay cannot stand in for missing material facts when
-   // this approval would create a formal order in the same transaction.
-   if(formalAdmission&&check.feasibility==='insufficient')check.coverage.push('已核实的安排也存在交期缺口，补齐资料后仍须按原时效审批办理');
+  if(check.feasibility==='sufficient'||check.feasibility==='not_applicable'){
    if(developmentOnly)check.publicationMayProceedWithUnconfirmedFabric=true;
    check.feasibility='unknown';
    check.lateMinutes=null;

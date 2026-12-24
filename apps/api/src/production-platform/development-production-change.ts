@@ -118,6 +118,6 @@ export async function changeProductionMaterial(db:PoolClient,pool:Pool,actor:Tru
  const change:Change={field:input.action==='补每件用量'?'designerUsage':'productionMaterial',before:prior?.name??'',after:next?.name??'',
    ...(prior?{previousId:prior.materialId}:{}),...(next?{materialId:next.materialId}:{}),...("lineIds" in input?{lineIds:input.lineIds}:{})};
  const result=await appendProductionChange(db,actor,sourceId,input,document,input.action+(next?.name??prior!.name),[change]);
- if(input.action!=='补每件用量')await followUp(db,pool,actor,sourceId,input.roundNumber);
+ if(input.action!=='补每件用量'&&input.action!=='增加')await followUp(db,pool,actor,sourceId,input.roundNumber);
  return result;
 }

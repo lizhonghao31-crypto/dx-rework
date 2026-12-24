@@ -418,7 +418,7 @@ export type DevelopmentSheet = DevelopmentPrintDetails & {
   materialForecastOnly?:boolean;
   materialForecastBlocked?:string;
   metadata?:JourneyDocumentMetadata;
-  materialReadiness?:Array<{usage?:"use"|"unused"|"pending";required?:boolean;materialId:string;available:boolean;verified:boolean;missing:string[];evidenceId:string|null}>;
+  materialReadiness?:Array<{handoffOnly?:true;usage?:"use"|"unused"|"pending";required?:boolean;materialId:string;available:boolean;verified:boolean;missing:string[];evidenceId:string|null}>;
   productionOrderId?:string|null;
   sourceId: string; designStyleNo: string; temporaryStyleNo: string | null; customerCode: string | null; customerLabel?:string;
   developmentType: string; designerName: string; version: number; status: "draft" | "published";

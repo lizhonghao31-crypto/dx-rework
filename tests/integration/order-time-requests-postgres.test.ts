@@ -258,11 +258,11 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect((await forms.read(draft.actor,draft.sourceId)).document?.materials[1]?.available).toBe(false);
   });
  });
- it.each([false,true])('Acceptance R2 refuses to apply the fabric exception to a publication that would create the formal order, known late=%s',async(knownLate)=>{
+ it.each([false,true])('B3 formal admission keeps real deadlines without demanding fabric receipt, known late=%s',async(knownLate)=>{
   const actor=f.people['sample-designer']!,settings=await identity.orderNumberSettings(f.root);
   if(!settings.values.designers.some(row=>row.userId===actor.actorId))await identity.saveOrderNumberSettings(f.root,{...settings.values,
    expectedVersion:settings.version,designers:[...settings.values.designers,{userId:actor.actorId,code:'LH'}]},randomUUID());
-  const scene=await f.scene('2027-01-08T00:00:00.000Z');
+  const scene=await f.scene(knownLate?'2027-01-08T15:59:00.000Z':'2027-01-08T00:00:00.000Z');
   await f.runtime.run(scene,f.root,async()=>{
    const draft=await make(knownLate?'2027-01-08':null,true,'免洗',true),before=await forms.read(draft.actor,draft.sourceId);
    if(draft.operation.kind!=='development_publish')throw Error('TEST original publication required');
@@ -278,14 +278,21 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    const operation={...draft.operation,input:{...draft.operation.input,expectedVersion:saved.version}};
    const check=await requests.check(draft.actor,operation);
    expect(check.customerDates).toContainEqual(expect.objectContaining({date:formalDue}));
-   expect(check).toMatchObject({feasibility:'unknown',forecastQuality:'lower_bound'});
+   expect(check.coverage.join('')).not.toContain('实际到料待跟单核实');
+   expect(check.feasibility).toBe(knownLate?'insufficient':'sufficient');
    expect(check.publicationMayProceedWithUnconfirmedFabric).toBeUndefined();
-   const pending=await requests.submit(draft.actor,{operation,fingerprint:check.fingerprint,reason:'TEST 原合并发布转正申请'},randomUUID());
-   const current=await requests.read(f.root,pending.requestId);
-   await expect(requests.apply(f.root,pending.requestId,{expectedVersion:current.version,fingerprint:current.check.fingerprint,
-    overrides:{},acceptLate:true},randomUUID())).rejects.toMatchObject({code:'ORDER_TIME_INPUT_REQUIRED'});
-   expect((await forms.read(draft.actor,draft.sourceId)).status).toBe('draft');
-   expect((await f.db.query('SELECT 1 FROM digital_production_orders WHERE source_id=$1',[draft.sourceId])).rowCount).toBe(0);
+   if(knownLate){
+    const pending=await requests.submit(draft.actor,{operation,fingerprint:check.fingerprint,reason:'TEST 原合并发布转正申请'},randomUUID());
+    const current=await requests.read(f.root,pending.requestId);
+    await expect(requests.apply(f.root,pending.requestId,{expectedVersion:current.version,fingerprint:current.check.fingerprint,
+     overrides:{},acceptLate:false},randomUUID())).rejects.toMatchObject({code:'ORDER_TIME_LATE_CONFIRMATION'});
+    expect((await forms.read(draft.actor,draft.sourceId)).status).toBe('draft');
+    expect((await f.db.query('SELECT 1 FROM digital_production_orders WHERE source_id=$1',[draft.sourceId])).rowCount).toBe(0);
+   }else{
+    const sheet=await forms.publish(draft.actor,draft.sourceId,operation.input.expectedVersion,randomUUID(),operation.input.patternOrder);
+    expect(sheet.status).toBe('published');
+    expect(sheet.document?.materials[0]?.available).toBe(false);
+   }
   });
  });
  it('delivers one captured pre-deadline reminder through the real bounded todo scheduler, preserving later reminder counters and mute',async()=>{

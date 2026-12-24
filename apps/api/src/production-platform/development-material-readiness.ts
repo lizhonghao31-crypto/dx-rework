@@ -1,6 +1,6 @@
 import {developmentFabricReportScope} from '@dx-rework/contracts/digital-development-execution';
 import {developmentAmendmentsAvailable} from "./development-amendment-repository.js";
-import {appliedVerification,effectiveVerificationDocument} from "./development-material-verification.js";
+import {verificationScope} from "./development-material-verification.js";
 import {isDevelopmentMaterialPlaceholder,isEarlyMaterialException, type DevelopmentDocument} from '@dx-rework/contracts/digital-development';
 import type {DevelopmentCheck} from '@dx-rework/contracts/digital-development-execution';
 import type {Pool, PoolClient} from 'pg';
@@ -9,7 +9,7 @@ import {developmentWorkflowVersion} from './development-sla-enrollment.js';
 
 type CheckRow = DevelopmentCheck['items'][number];
 type Evidence = {id:string;kind:string;items?:CheckRow[];materialId?:string;at:string};
-export type MaterialReadiness = {materialId:string;usage?:"use"|"unused"|"pending";name:string;required:boolean;earlyException:boolean;earlyAllowed:boolean;verified:boolean;available:boolean;supplyAvailable:boolean;missing:string[];evidenceId:string|null};
+export type MaterialReadiness = {handoffOnly?:true;materialId:string;usage?:"use"|"unused"|"pending";name:string;required:boolean;earlyException:boolean;earlyAllowed:boolean;verified:boolean;available:boolean;supplyAvailable:boolean;missing:string[];evidenceId:string|null};
 const dimensions = ['physical','quantity','color','specification'] as const;
 const labels = {physical:'实物',quantity:'数量',color:'颜色',specification:'规格'};
 
@@ -69,20 +69,23 @@ export async function materialReadiness(db:Pick<Pool|PoolClient,'query'>,sourceI
   const hasRounds=Boolean(saved.revision)||saved.latest_round_number>1||Boolean((await db.query("SELECT to_regclass('digital_development_rounds') AS relation")).rows[0]?.relation);
   const events=(await db.query(`SELECT event_id AS id,material_id AS "materialId",action AS kind,created_at AS at
     FROM digital_development_material_events WHERE source_id=$1 ${hasRounds?`AND (route_version=$2 OR route_version=(SELECT t.route_version FROM digital_production_tasks t JOIN digital_production_task_access a USING(task_id) WHERE t.task_id=$3 AND a.source_id=$1 AND t.state='completed'))`:''} ORDER BY sequence`,hasRounds?[sourceId,roundNumber,inherited]:[sourceId])).rows;
-  const materials=effectiveMaterials(await effectiveVerificationDocument(db,sourceId,roundNumber,saved.document as DevelopmentDocument),[...facts.map(f=>({...f,at:new Date(f.at).toISOString(),items:f.payload.items??[]})),...events.map(e=>({...e,at:new Date(e.at).toISOString()}))],Boolean(await developmentWorkflowVersion(db,sourceId)));
-  const applied=await appliedVerification(db,sourceId,roundNumber,saved.document);
-  if(applied)for(const material of materials){const row=applied.find(r=>r.materialId===material.materialId);if(row)material.usage=row.invalidated.length?'pending':row.usage;if(row&&(row.usage==='pending'||row.invalidated.length)){material.available=false;material.earlyAllowed=false;material.missing.push(...(row.invalidated.length?row.invalidated:['本轮材料使用情况待文员确认']));}}
-  // New sewing items awaiting the original clerk do not reopen pattern or cutting.
+  const {document,entries:applied,handoff}=await verificationScope(db,sourceId,roundNumber,saved.document);
+  const materials=effectiveMaterials(document,[...facts.map(f=>({...f,at:new Date(f.at).toISOString(),items:f.payload.items??[]})),...events.map(e=>({...e,at:new Date(e.at).toISOString()}))],Boolean(await developmentWorkflowVersion(db,sourceId)));
+  for(const m of materials)if(handoff.has(m.materialId))m.handoffOnly=true;
+  if(applied)for(const material of materials){if(material.handoffOnly)continue;const row=applied.find(r=>r.materialId===material.materialId);if(row)material.usage=row.invalidated.length?'pending':row.usage;if(row&&(row.usage==='pending'||row.invalidated.length)){material.available=false;material.earlyAllowed=false;material.missing.push(...(row.invalidated.length?row.invalidated:['本轮材料使用情况待文员确认']));}}
+  // Replacement sewing items awaiting the original clerk do not reopen pattern or cutting.
   if(applied&&materials.some(m=>m.usage==="pending")){
     const added=new Set((await db.query(`SELECT x->>'materialId' AS id FROM digital_development_amendments a,
       LATERAL jsonb_array_elements(a.changes) x WHERE source_id=$1 AND round_number=$2 AND x->>'field'='productionMaterial'`,[sourceId,roundNumber])).rows.map(r=>r.id));
     for(const m of materials)if(m.usage==="pending"&&m.earlyException&&added.has(m.materialId)&&!m.evidenceId){
-      m.earlyAllowed=true;m.missing=["新增辅料待文员核实实收"];
+      m.earlyAllowed=true;m.missing=["更换辅料待文员核实实收"];
     }
   }
   if(!applied&&await developmentAmendmentsAvailable(db)){
-    const amended=(await db.query("SELECT published_at FROM digital_development_amendments WHERE source_id=$1 AND round_number=$2 ORDER BY document_version DESC LIMIT 1",[sourceId,roundNumber])).rows[0];
-    if(amended)for(const material of materials)if(saved.document.materials.some((row:DevelopmentDocument["materials"][number])=>row.materialId===material.materialId&&!isDevelopmentMaterialPlaceholder(row))){material.required=true;material.usage="pending";material.available=false;material.earlyAllowed=false;material.missing.push("资料已补正，原核验缺少可沿用依据，请文员重新确认本轮使用及四项");}
+    const amended=(await db.query(`SELECT 1 FROM digital_development_amendments a WHERE source_id=$1 AND round_number=$2
+      AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(a.changes) x WHERE x->>'field'='productionMaterial'
+        AND x ? 'materialId' AND NOT (x ? 'previousId')) LIMIT 1`,[sourceId,roundNumber])).rows[0];
+    if(amended)for(const material of materials)if(!material.handoffOnly&&saved.document.materials.some((row:DevelopmentDocument["materials"][number])=>row.materialId===material.materialId&&!isDevelopmentMaterialPlaceholder(row))){material.required=true;material.usage="pending";material.available=false;material.earlyAllowed=false;material.missing.push("资料已补正，原核验缺少可沿用依据，请文员重新确认本轮使用及四项");}
   }
   const reports=(await db.query(`SELECT f.fact_id AS id,f.payload->'scope' AS scope,f.payload->'materialIds' AS "materialIds" FROM digital_development_execution_facts f
     WHERE f.source_id=$1 AND f.kind='面料报告' AND f.payload->>'recommendation'='建议停用'
