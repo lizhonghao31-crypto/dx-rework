@@ -1,3 +1,4 @@
+import {appendProductionChange} from "../../apps/api/src/production-platform/development-production-change.js";
 import { releaseManifest, releaseSqlUrl } from '../helpers/release-history.mjs';
 import {vi as correctnessBudget} from 'vitest';
 import {testExecutionConfig} from '../../scripts/test-execution-config.mjs';
@@ -364,6 +365,38 @@ const url=process.env.TEST_DATABASE_URL;
   await employees.disableAccess(actor("root"),ids.designer,"TEST失效身份拒绝");try{await expect(amendments.save(actor("designer"),f.sourceId,{...input,expectedDraftVersion:1},randomUUID())).rejects.toMatchObject({statusCode:403});}finally{await employees.restoreAccess(actor("root"),ids.designer,"TEST恢复身份供其他用例");}
   expect(await count()).toBe(0);expect((await tasks.read(actor("designer"),f.supply.taskId)).state).toBe("ready");
   await tasks.controlResource(actor("designer"),{kind:"source",id:f.sourceId},"pause","TEST暂停保护",randomUUID());await expect(amendments.save(actor("designer"),f.sourceId,{...input,expectedDraftVersion:1},randomUUID())).rejects.toThrow("暂停或取消");await tasks.controlResource(actor("designer"),{kind:"source",id:f.sourceId},"resume","TEST恢复",randomUUID());await tasks.controlResource(actor("designer"),{kind:"source",id:f.sourceId},"cancel","TEST取消保护",randomUUID());await expect(amendments.save(actor("designer"),f.sourceId,{...input,expectedDraftVersion:1},randomUUID())).rejects.toThrow("暂停或取消");expect(await count()).toBe(0);
+ });
+ it("B3 retains the specific returned addition until its existing receipt is completed",async()=>{
+  // Reconstruct the pre-upgrade combination: a real open return and the original
+  // production addition history. A second addition was never returned.
+  const f=await prepare("physical",true,true,"supply");
+  const other={...f.document.materials[1]!,materialId:randomUUID(),name:"TEST 线下交接"};
+  const document={...f.sheet.document!,materials:[...f.sheet.document!.materials,other]};
+  const client=await db.connect();
+  try{
+   await client.query("BEGIN");
+   await appendProductionChange(client,actor("designer"),f.sourceId,{roundNumber:1,expectedDocumentVersion:f.sheet.version},
+    document,"TEST 历史增料",document.materials.slice(1).map(m=>({field:"productionMaterial",materialId:m.materialId,before:"",after:m.name})));
+   await client.query("COMMIT");
+  }catch(error){await client.query("ROLLBACK");throw error;
+  }finally{client.release();}
+  const before=await materialReadiness(db,f.sourceId,1);
+  expect(before.materials.find(m=>m.materialId===other.materialId)?.handoffOnly).toBe(true);
+  expect(before.materials.find(m=>m.materialId===f.materialId)?.handoffOnly).toBeUndefined();
+  const result=await amendments.submit(actor("designer"),f.sourceId,{taskId:f.supply.taskId,roundNumber:1,
+   expectedDocumentVersion:(await forms.read(actor("designer"),f.sourceId)).version,expectedDraftVersion:0},randomUUID());
+  const current=await execution.read(actor("clerk"),f.sourceId);
+  const entries=current.materialVerification!.entries.map(({materialId})=>({materialId,usage:"use" as const,physical:true,quantity:true,color:true,specification:true,note:"",confirmedWith:""}));
+  expect(entries.map(e=>e.materialId)).toEqual(f.document.materials.map(m=>m.materialId));
+  const input={taskId:result.taskId,expectedDocumentVersion:current.sheet.version,expectedVersion:current.materialVerification!.version,entries};
+  const missing=entries.map(e=>({...e,physical:e.materialId!==f.materialId}));
+  const draft=await execution.saveMaterials(actor("clerk"),f.sourceId,{...input,entries:missing},randomUUID());
+  const check={taskId:result.taskId,result:"通过" as const,note:"TEST 旧退回继续办理"};
+  await expect(execution.check(actor("clerk"),f.sourceId,{...check,expectedVerificationVersion:draft.version,items:missing},randomUUID())).rejects.toThrow("逐项核实实到");
+  const saved=await execution.saveMaterials(actor("clerk"),f.sourceId,{...input,expectedVersion:draft.version},randomUUID());
+  await execution.check(actor("clerk"),f.sourceId,{...check,expectedVerificationVersion:saved.version,items:entries},randomUUID());
+  expect((await materialReadiness(db,f.sourceId,1)).sewingReady).toBe(true);
+  expect((await execution.read(actor("clerk"),f.sourceId)).tasks.filter(t=>t.taskKind==="development_material_recheck"&&t.state==="ready")).toHaveLength(0);
  });
  it("keeps data correction and clerk receipt separate on a mixed material return",async()=>{
   const f=await prepare("specification",true);

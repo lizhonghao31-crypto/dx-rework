@@ -17,7 +17,15 @@ async function handoffIds(db:DB,sourceId:string,round:number){
  const result=await db.query<{id:string}>(`SELECT x->>'materialId' AS id
    FROM digital_development_amendments a CROSS JOIN LATERAL jsonb_array_elements(a.changes) x
    WHERE a.source_id=$1 AND a.round_number<=$2 AND x->>'field'='productionMaterial'
-     AND x ? 'materialId' AND NOT (x ? 'previousId')`,[sourceId,round]);
+     AND x ? 'materialId' AND NOT (x ? 'previousId')
+     -- Keep a real pre-upgrade return on the original supply/recheck task until it closes.
+     AND NOT EXISTS (
+       SELECT 1 FROM digital_development_execution_facts f
+       JOIN digital_production_tasks t ON t.task_id=f.task_id
+       WHERE f.source_id=a.source_id AND t.route_version=$2 AND t.state IN ('pending','ready','blocked')
+         AND f.kind='补料复核' AND (
+           (f.payload->'receiptMaterialIds') ? (x->>'materialId')
+           OR f.payload->'returnRequirements'->'issues' @> jsonb_build_array(jsonb_build_object('materialId',x->>'materialId'))))`,[sourceId,round]);
  return new Set(result.rows.map(row=>row.id));
 }
 export async function readMaterialVerification(db:DB,sourceId:string,round:number,document:DevelopmentDocument,documentVersion:number,checkTaskId?:string):Promise<MaterialVerification|null>{
