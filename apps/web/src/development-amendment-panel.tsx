@@ -39,10 +39,7 @@ export function DevelopmentAmendmentPanel({sourceId,taskId,onSubmitted}:{sourceI
  const change=(patch:Partial<DevelopmentDocument>)=>{setDocument(current=>current?{...current,...patch}:current);setDirty(true);setNotice("");};
  const material=(id:string,patch:Partial<DevelopmentMaterial>,offer?:MaterialOffer)=>change({materials:document!.materials.map(m=>{
   if(m.materialId!==id)return m;
-  const next=materialAfterSupplierEdit(m,patch,offer);
-  // The supplier selection is independent of the shared auxiliary's identity.
-  if(!Object.hasOwn(patch,"auxiliaryCatalog")&&["name","specification","auxiliaryKind","category"].some(key=>Object.hasOwn(patch,key)))delete next.auxiliaryCatalog;
-  return next;
+  return materialAfterSupplierEdit(m,patch,offer);
  })});
  const removeAttachment=async(attachmentId:string)=>{
   if(!document||writing.current||uncertain)return;

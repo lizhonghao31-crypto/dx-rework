@@ -10,6 +10,26 @@ import type {WarehouseReceiptBasis} from '../../apps/api/src/production-platform
 
 const units={purchase:'包',stock:'粒',usage:'粒',stockPerPurchase:'100'};
 describe('B1 物料计价、库存与单件用量',()=>{
+ const button={materialId:randomUUID(),category:'辅料',auxiliaryKind:'普通辅料',name:'TEST 纽扣',specification:'12mm',supplier:'A',designerUsage:'4',
+  auxiliaryCatalog:{id:randomUUID(),version:1,usageUnit:'粒'},unitPrice:'35',unitBasis:units,quantityUnit:'包',pricingUnit:'包'} as DevelopmentMaterial;
+ it('换资料库物料时，粒不能沿用为米，同单位仍保留本单单件用量',()=>{
+  const ref={id:randomUUID(),version:1};
+  const tape={auxiliaryCatalog:ref,name:'TEST 带子',unitBasis:{purchase:'米',stock:'米',usage:'米'},quantityUnit:'米',pricingUnit:'米',unitPrice:'1.2'};
+  expect(materialAfterSupplierEdit(button,tape)).not.toHaveProperty('designerUsage');
+  const missing={...button,unitBasis:undefined};
+  expect(materialAfterSupplierEdit(missing,tape)).not.toHaveProperty('designerUsage');
+  expect(materialAfterSupplierEdit(button,{auxiliaryCatalog:{...ref,usageUnit:'粒'},unitBasis:{...units,stockPerPurchase:'80'}}))
+   .toMatchObject({designerUsage:'4',unitBasis:{stockPerPurchase:'80'}});
+ });
+ it('补料更改辅料种类，原目录及换算同时失效，重填价格不带旧依据',()=>{
+  const next=materialAfterSupplierEdit(button,{auxiliaryKind:'拉链'});
+  const edited=materialAfterSupplierEdit(next,{unitPrice:'1.5'});
+  expect(edited).not.toHaveProperty('unitBasis');
+  expect(edited).not.toHaveProperty('auxiliaryCatalog');
+  expect(edited).not.toHaveProperty('designerUsage');
+  expect(edited.unitPrice).toBe('1.5');
+  expect(materialAfterSupplierEdit(button,{auxiliaryKind:button.auxiliaryKind})).toEqual(button);
+ });
  it('单位按物料类型隔离，价格必填且最多两位',()=>{
   expect(new Set(fabricUnits).size).toBe(10);
   expect(new Set(accessoryUnits).size).toBe(36);

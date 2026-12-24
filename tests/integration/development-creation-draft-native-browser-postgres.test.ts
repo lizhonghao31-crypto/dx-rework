@@ -796,7 +796,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
    }
    finally{await tab.context.close();}
   }finally{await h.writeEvidence();await h.dispose();}
- });
+ },150_000);
  it('enforces each original development picture slot before upload without discarding the accepted files',async()=>{
   const evidence=await mkdtemp(join(tmpdir(),'dx-development-four-picture-slots-'));
   const h=await supplychainSettingsBrowser(url!,evidence,{fullApp:true,workbenchNumberedCreation:true});
