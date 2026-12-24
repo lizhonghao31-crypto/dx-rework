@@ -2,7 +2,7 @@
   "version": 1,
   "base": "49fa76cbfc36e91ad29b2732f78b65c03b73b5e0",
   "risk": "full",
-  "sourceFingerprint": "aaa4b1d810dd17cc06a649ca65c6d3d0870808e2303f0c50618930a304514861",
+  "sourceFingerprint": "c1fad03bd50e94d24336690961825c030baa2ce39caaa37f3ff53b5e88a575d5",
   "checks": [
     {
       "id": "safety",
@@ -10,23 +10,23 @@
       "status": "passed",
       "exitCode": 0,
       "command": "node_modules/.bin/vitest run --silent=passed-only --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/order-time-requests-postgres.test.ts tests/integration/development-amendment-postgres.test.ts tests/integration/development-sla-enrollment-postgres.test.ts -t Acceptance\\ R2\\|B3\\ formal\\ admission\\|keeps\\ sewing\\ fixed\\|D08\\ \\|keeps\\ data\\ correction\\ and\\ clerk\\ receipt\\|clears\\ accessory\\ reminders\\|saves\\ without\\ changing\\ official\\ data\\|requires\\ explicit\\ late\\ confirmation\\|B3\\ retains\\|hands\\ off\\ a --testTimeout=240000 --hookTimeout=240000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/b3fix/safety.json",
-      "testedHead": "524b4112bf2f23c4fcce63e39183c52f6639adb5",
-      "sourceFingerprint": "aaa4b1d810dd17cc06a649ca65c6d3d0870808e2303f0c50618930a304514861",
+      "testedHead": "a48edcad421832f1e5782ee10385fe5e3b844e0c",
+      "sourceFingerprint": "c1fad03bd50e94d24336690961825c030baa2ce39caaa37f3ff53b5e88a575d5",
       "cwd": "/tmp/dx10/b3fix/src",
-      "startedAt": "2026-12-24T14:30:57Z",
-      "endedAt": "2026-12-24T14:33:06Z",
-      "passed": 19,
+      "startedAt": "2026-12-24T14:50:33Z",
+      "endedAt": "2026-12-24T14:52:07Z",
+      "passed": 20,
       "failed": 0,
       "skipped": 73,
       "log": "/tmp/dx10/b3fix/safety.log",
-      "logSha256": "4f8551188ade27a5d06c95d1df7c15c8a11ebf6f2471fe027f9910db9492dba3",
+      "logSha256": "ad66bcfe8087e85f3e1b0ec408ad8dc7858f51a07819b64ec3c0e9418ea3b4f2",
       "resultReports": [
         {
-          "sha256": "d60ccf6d451092618c46ee1216ee9c7dc07c5bdf7cc7f30992dd3d3dc7786583",
+          "sha256": "ba7911bed1014a02d8bc19b7db43e47260177702978e92fee85314ca0b5d5d52",
           "format": "vitest-json"
         }
       ],
-      "context": "Node 22.22.2，隔离 PostgreSQL 16.14 合成数据。正式建单不需要到料，真实交期不足原审批，欠辅料日期和已在手、原核料退回、旧版增项已实际退回待补的原记录可继续办理、质量限制、时钟与提醒保持。"
+      "context": "Node 22.22.2，隔离 PostgreSQL 16.14 合成数据。正式建单不需要到料，真实交期不足原审批，欠辅料日期和已在手、原核料退回、旧版增项已实际退回待补实物、待改规格的原记录可继续办理、质量限制、时钟与提醒保持。"
     },
     {
       "id": "native",
@@ -34,19 +34,19 @@
       "status": "passed",
       "exitCode": 0,
       "command": "node_modules/.bin/vitest run --silent=passed-only --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-execution-read-native-browser-postgres.test.ts -t R05A\\ saves\\ new\\ fabric\\|S08\\ \\|R06\\ original\\ cutter\\|inherits\\ the\\ original\\ verified\\ material --testTimeout=240000 --hookTimeout=240000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/b3fix/native.json",
-      "testedHead": "524b4112bf2f23c4fcce63e39183c52f6639adb5",
-      "sourceFingerprint": "aaa4b1d810dd17cc06a649ca65c6d3d0870808e2303f0c50618930a304514861",
+      "testedHead": "a48edcad421832f1e5782ee10385fe5e3b844e0c",
+      "sourceFingerprint": "c1fad03bd50e94d24336690961825c030baa2ce39caaa37f3ff53b5e88a575d5",
       "cwd": "/tmp/dx10/b3fix/src",
-      "startedAt": "2026-12-24T14:33:07Z",
-      "endedAt": "2026-12-24T14:36:54Z",
+      "startedAt": "2026-12-24T14:56:21Z",
+      "endedAt": "2026-12-24T14:59:20Z",
       "passed": 7,
       "failed": 0,
       "skipped": 58,
       "log": "/tmp/dx10/b3fix/native.log",
-      "logSha256": "583de4f49e69a2f8bb667cbadde8c24d367eaa8e46d24e4b9e251872a61d42aa",
+      "logSha256": "c3a25f6bd2e47d9245a5824c4861ca1d0762edd79d650f477ab484410ff441a4",
       "resultReports": [
         {
-          "sha256": "93977d5f06f05856c7ebd26c4e483a59b40de4211798812eb81a98ea9e424d06",
+          "sha256": "d8bdbdabe2861cb99fb75ae88abe79fc9fdf847a8be2a1fbeb2f60ddb7d5b125",
           "format": "vitest-json"
         }
       ],
@@ -58,47 +58,95 @@
       "status": "passed",
       "exitCode": 0,
       "command": "node_modules/.bin/vitest run --silent=passed-only --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts tests/integration/development-technical-postgres.test.ts -t blocks\\ the\\ next\\ board\\ round\\|M05\\ lets\\ paper --testTimeout=240000 --hookTimeout=240000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/b3fix/cycle4.json",
-      "testedHead": "524b4112bf2f23c4fcce63e39183c52f6639adb5",
-      "sourceFingerprint": "aaa4b1d810dd17cc06a649ca65c6d3d0870808e2303f0c50618930a304514861",
+      "testedHead": "a48edcad421832f1e5782ee10385fe5e3b844e0c",
+      "sourceFingerprint": "c1fad03bd50e94d24336690961825c030baa2ce39caaa37f3ff53b5e88a575d5",
       "cwd": "/tmp/dx10/b3fix/src",
-      "startedAt": "2026-12-24T14:36:58Z",
-      "endedAt": "2026-12-24T14:40:35Z",
+      "startedAt": "2026-12-24T14:52:08Z",
+      "endedAt": "2026-12-24T14:56:06Z",
       "passed": 2,
       "failed": 0,
       "skipped": 134,
       "log": "/tmp/dx10/b3fix/cycle4.log",
-      "logSha256": "50b57c1bf72d54937b4c07a5fa55f06fbd82b394df71c9d3fcc08e6025384ac1",
+      "logSha256": "61316bd0a993866e37425ca80ed2a8f4832d6e107c2e04f80f0631ac1f782c3f",
       "resultReports": [
         {
-          "sha256": "7734a8221c6d7e1c14caab27777f91516e25c7d3373a9aa3160aaee967ec8b5e",
+          "sha256": "6f8e8a0f8358994d78ef01fe8e69d7fbda6a5ea5738c5b37db8ea644efd5d5d2",
           "format": "vitest-json"
         }
       ],
       "context": "Node 22.22.2，隔离 PostgreSQL 16.14 合成数据。第 3 轮原任务、模拟旧阻断恢复两次、师傅待办及主管看板、裁板交车板再到尾查和设计师。初次欠两项辅料，部分实收后新增和第二批实收，未收齐不放车板。"
     },
     {
-      "id": "originals",
+      "id": "formal",
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
-      "command": "node_modules/.bin/vitest run --silent=passed-only --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/fixed-timeline-native-browser-postgres.test.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts -t fixed\\ timeline\\ choices\\ through\\ the\\ original\\ production\\ App\\ and\\ AuthService\\ saves\\ the\\ actual\\ chosen\\ craft\\ order\\ as\\ a\\ native\\ draft\\ and\\ restores\\ it\\ at1165px\\|C2\\ G2\\ numbered\\ preorder\\ native\\ entry\\ resumes\\ an\\ unnumbered\\ draft\\,\\ recovers\\ preorder\\ publication\\ and\\ formally\\ confirms\\ the\\ same\\ numbered\\ source\\|preorder\\ material\\ investment\\ on\\ the\\ original\\ signed\\ App\\ converts\\ the\\ original\\ preorder\\ in\\ the\\ wizard\\ and\\ keeps\\ its\\ handover\\,\\ procurement\\,\\ attachments\\ and\\ time\\|preorder\\ material\\ investment\\ on\\ the\\ original\\ signed\\ App\\ lets\\ the\\ actual\\ merchandiser\\ enter\\ from\\ My\\ Tasks\\,\\ save\\ real\\ procurement\\ and\\ keep\\ the\\ draft\\ unpublished\\ and\\ untimed\\|numbers\\ new\\ pure\\ and\\ confirmed\\ orders --testTimeout=240000 --hookTimeout=240000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/b3fix/originals.json",
-      "testedHead": "524b4112bf2f23c4fcce63e39183c52f6639adb5",
-      "sourceFingerprint": "aaa4b1d810dd17cc06a649ca65c6d3d0870808e2303f0c50618930a304514861",
+      "command": "node_modules/.bin/vitest run --silent=passed-only --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts -t numbers\\ new\\ pure\\ and\\ confirmed\\ orders --testTimeout=240000 --hookTimeout=240000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/b3fix/formal.json",
+      "testedHead": "a48edcad421832f1e5782ee10385fe5e3b844e0c",
+      "sourceFingerprint": "c1fad03bd50e94d24336690961825c030baa2ce39caaa37f3ff53b5e88a575d5",
       "cwd": "/tmp/dx10/b3fix/src",
-      "startedAt": "2026-12-24T14:38:48Z",
-      "endedAt": "2026-12-24T14:45:30Z",
-      "passed": 5,
+      "startedAt": "2026-12-24T15:03:53Z",
+      "endedAt": "2026-12-24T15:06:38Z",
+      "passed": 1,
       "failed": 0,
-      "skipped": 68,
-      "log": "/tmp/dx10/b3fix/originals.log",
-      "logSha256": "07817fb05825c8e1d2875156e52af51ee1e01c872717ff40cc50e534c3c0edcd",
+      "skipped": 64,
+      "log": "/tmp/dx10/b3fix/formal.log",
+      "logSha256": "8ef57a1d616da7f9e87f0fb57121a182fa08fe51bf7f584574b7590f87049275",
       "resultReports": [
         {
-          "sha256": "238a19d93c0e1be0c606119558941aab67973cac473198d6395bd7b83ee4b0cb",
+          "sha256": "e610084241c208361af0202a3cb54981fa654d7a25860a02fd05198e1450a242",
           "format": "vitest-json"
         }
       ],
-      "context": "Node 22.22.2，隔离 PostgreSQL 16.14 合成数据。原版选出的四个受影响入口及带基础配布的直接正式发布，包括预下单转正、跟单投料、原设计师入口与车间资料。"
+      "context": "Node 22.22.2，隔离 PostgreSQL 16.14 合成数据。设计师从建单页完成纯开发和带配布直接正式发布，核对原正式记录、交接、重开与打印。"
+    },
+    {
+      "id": "numbered",
+      "kind": "tests",
+      "status": "passed",
+      "exitCode": 0,
+      "command": "node_modules/.bin/vitest run --silent=passed-only --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts -t C2\\ G2\\ numbered\\ preorder\\ native\\ entry\\ resumes\\ an\\ unnumbered\\ draft\\,\\ recovers\\ preorder\\ publication\\ and\\ formally\\ confirms\\ the\\ same\\ numbered\\ source --testTimeout=240000 --hookTimeout=240000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/b3fix/numbered.json",
+      "testedHead": "a48edcad421832f1e5782ee10385fe5e3b844e0c",
+      "sourceFingerprint": "c1fad03bd50e94d24336690961825c030baa2ce39caaa37f3ff53b5e88a575d5",
+      "cwd": "/tmp/dx10/b3fix/src",
+      "startedAt": "2026-12-24T15:06:40Z",
+      "endedAt": "2026-12-24T15:08:57Z",
+      "passed": 1,
+      "failed": 0,
+      "skipped": 64,
+      "log": "/tmp/dx10/b3fix/numbered.log",
+      "logSha256": "5a801bf676e553c72218a1f24f6de360112576ec26a7ba76c757c2c01a14c873",
+      "resultReports": [
+        {
+          "sha256": "0f506e0298656e0273b1bd121405062c00e6c49bd9d7e010db247ea1e4558eeb",
+          "format": "vitest-json"
+        }
+      ],
+      "context": "Node 22.22.2，隔离 PostgreSQL 16.14 合成数据。原草稿恢复并发布预下单，从同一编号确认正式订单。"
+    },
+    {
+      "id": "pinned",
+      "kind": "tests",
+      "status": "passed",
+      "exitCode": 0,
+      "command": "node_modules/.bin/vitest run --silent=passed-only --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/fixed-timeline-native-browser-postgres.test.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts -t fixed\\ timeline\\ choices\\ through\\ the\\ original\\ production\\ App\\ and\\ AuthService\\ saves\\ the\\ actual\\ chosen\\ craft\\ order\\ as\\ a\\ native\\ draft\\ and\\ restores\\ it\\ at1165px\\|preorder\\ material\\ investment\\ on\\ the\\ original\\ signed\\ App\\ converts\\ the\\ original\\ preorder\\ in\\ the\\ wizard\\ and\\ keeps\\ its\\ handover\\,\\ procurement\\,\\ attachments\\ and\\ time\\|preorder\\ material\\ investment\\ on\\ the\\ original\\ signed\\ App\\ lets\\ the\\ actual\\ merchandiser\\ enter\\ from\\ My\\ Tasks\\,\\ save\\ real\\ procurement\\ and\\ keep\\ the\\ draft\\ unpublished\\ and\\ untimed --testTimeout=240000 --hookTimeout=240000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/b3fix/pinned.json",
+      "testedHead": "a48edcad421832f1e5782ee10385fe5e3b844e0c",
+      "sourceFingerprint": "c1fad03bd50e94d24336690961825c030baa2ce39caaa37f3ff53b5e88a575d5",
+      "cwd": "/tmp/dx10/b3fix/src",
+      "startedAt": "2026-12-24T15:06:40Z",
+      "endedAt": "2026-12-24T15:09:34Z",
+      "passed": 3,
+      "failed": 0,
+      "skipped": 5,
+      "log": "/tmp/dx10/b3fix/pinned.log",
+      "logSha256": "178d4fe4d4904f10455ed8ff22165a0735b2a7ed9bc121dea5fcce57042a24f2",
+      "resultReports": [
+        {
+          "sha256": "246e8c17b1f5c5c54a9411f1050d520cdafd3fb492ed7a1493fe3dc083b43906",
+          "format": "vitest-json"
+        }
+      ],
+      "context": "Node 22.22.2，隔离 PostgreSQL 16.14 合成数据。基线固定的跟单原待办、投料、预下单转正及工艺顺序草稿，保留原档案和附件。"
     }
   ],
   "rules": [
@@ -161,7 +209,9 @@
         "safety",
         "native",
         "cycle4",
-        "originals"
+        "formal",
+        "numbered",
+        "pinned"
       ]
     }
   ],
