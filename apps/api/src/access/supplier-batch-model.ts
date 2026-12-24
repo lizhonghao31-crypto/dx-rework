@@ -8,7 +8,7 @@ export type SupplierBatchProfile = Omit<CreateSupplier, "changeReason"> & { supp
 export const supplierNameKey = (name: string) => name.trim().replace(/\s+/g, " ").toLocaleLowerCase("zh-CN");
 const typeNames: Record<string, CreateSupplier["supplierType"]> = {
   factory: "factory", "加工厂": "factory", embroidery_washing: "embroidery_washing", "印绣花 / 洗水厂": "embroidery_washing",
-  fabric: "fabric", "面料商": "fabric", other: "other", "其他供应商": "other",
+  fabric: "fabric", "面料商": "fabric", "面辅料供应商":"fabric", other: "other", "其他供应商": "other",
 };
 const blank = (value: unknown) => value === undefined || value === null || value === "" || (Array.isArray(value) && value.length === 0);
 const value = (input: unknown): SupplierBatchValue => input === undefined ? null : input as SupplierBatchValue;
@@ -48,6 +48,11 @@ export function planSupplierBatchRow(cells: SupplierBatchCell[], catalog: readon
       const capacity = Number(text(field));
       if (!Number.isSafeInteger(capacity) || capacity <= 0 || capacity > 1_000_000_000) return fail("常规日产能须为 1 至 10 亿的整数");
       supplied.dailyCapacity = capacity;
+    } else if(field==="supplyScope"){
+      if((type??target?.supplierType)!=="fabric")return fail("仅面辅料供应商填写供应范围");
+      const selected=text(field).split(/[、,，]/).map(v=>v.trim());
+      if(selected.some(v=>v!=="面料"&&v!=="辅料")||new Set(selected).size!==selected.length)return fail("供应范围请填面料、辅料或两者");
+      supplied.supplyScope=selected;
     } else if (field === "supportedCrafts") {
       const crafts = text(field).split(/[、,，]/).map(item => item.trim());
       if (crafts.some(item => !item) || new Set(crafts).size !== crafts.length) return fail("工艺不能包含空项或重复项");

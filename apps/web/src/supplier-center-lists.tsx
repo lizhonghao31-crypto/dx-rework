@@ -23,7 +23,7 @@ export function SupplierDirectoryList({ suppliers, disabled, onSelect }: ListPro
     <thead><tr><th scope="col">供应商 / 编码</th><th scope="col">工艺与常规产能</th><th scope="col">状态 / 资料完整度</th><th scope="col">查看</th></tr></thead>
     <tbody>{suppliers.map(supplier => <tr key={supplier.supplierId}>
       <td><SupplierName supplier={supplier} /><small>{SUPPLIER_TYPE_LABELS[supplier.supplierType]}</small></td>
-      <td data-label="工艺与常规产能"><span>{supplier.supportedCrafts.join("、") || "工艺尚未维护"}</span><small>{supplier.dailyCapacity === null ? "产能尚未维护" : `${supplier.dailyCapacity.toLocaleString("zh-CN")} 件 / 日`}</small></td>
+      <td data-label="工艺与常规产能">{supplier.supplierType==='fabric'&&<small>{supplier.supplyScope?.join('、')||'范围未细分'}</small>}<span>{supplier.supportedCrafts.join("、") || "工艺尚未维护"}</span><small>{supplier.dailyCapacity === null ? "产能尚未维护" : `${supplier.dailyCapacity.toLocaleString("zh-CN")} 件 / 日`}</small></td>
       <td data-label="资料状态"><SupplierStatus supplier={supplier} /></td>
       <td className="supplier-records__action"><Button disabled={disabled} aria-label={`查看 ${supplier.supplierName}`} onClick={() => onSelect(supplier.supplierId)}>查看</Button></td>
     </tr>)}</tbody>

@@ -32,7 +32,7 @@ export function SupplierApplicationSnapshot({ profile }: { profile: SupplierOnbo
   const fields: [string, string | number | null | undefined][] = [
     ["供应商名称", profile.supplierName], ["供应商类型", SUPPLIER_TYPE_LABELS[profile.supplierType]], ["联系人", profile.contactPerson], ["联系电话", profile.contactPhone],
     ["地址", profile.address], ["收款人", profile.payeeName], ["收款账号", profile.bankAccount], ["开户行", profile.bankName],
-    ["合同主体名称", profile.contractEntityName], ["乙方代表", profile.partyBRepresentative], ["可承接工艺", profile.supportedCrafts.join("、")],
+    ...(profile.supplierType==='fabric'?[["供应范围",profile.supplyScope?.join('、')||'范围未细分'] as [string,string]]:[]),["合同主体名称", profile.contractEntityName], ["乙方代表", profile.partyBRepresentative], ["可承接工艺", profile.supportedCrafts.join("、")],
     ["常规日产能", profile.dailyCapacity], ["备注", profile.notes],
   ];
   const groups = [

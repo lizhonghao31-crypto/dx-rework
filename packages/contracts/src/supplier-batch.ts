@@ -5,7 +5,7 @@ export const SUPPLIER_BATCH_COLUMNS = [
   ["active", "启用状态"], ["contactPerson", "联系人"], ["contactPhone", "联系电话"],
   ["address", "地址"], ["contractEntityName", "合同主体"], ["partyBRepresentative", "乙方代表"],
   ["payeeName", "收款人"], ["bankAccount", "收款账号"], ["bankName", "开户行"],
-  ["supportedCrafts", "可承接工艺"], ["dailyCapacity", "常规日产能"], ["notes", "备注"],
+  ["supportedCrafts", "可承接工艺"], ["dailyCapacity", "常规日产能"], ["notes", "备注"], ["supplyScope", "供应范围"],
 ] as const;
 export type SupplierBatchField = typeof SUPPLIER_BATCH_COLUMNS[number][0];
 export const SUPPLIER_REQUIRED_FIELDS = [

@@ -1,3 +1,4 @@
+import type {MaterialOffer} from '@dx-rework/contracts/auxiliary-catalog';
 import {formatBusinessDecimal} from '@dx-rework/contracts/business-display';
 import {developmentMaterialLineTotal,type DevelopmentMaterial} from '@dx-rework/contracts/digital-development';
 
@@ -17,13 +18,32 @@ export function supplierChanged(before:DevelopmentMaterial,after:DevelopmentMate
  return before.supplier!==after.supplier||before.supplierReference?.supplierId!==after.supplierReference?.supplierId||
   before.supplierReference?.version!==after.supplierReference?.version;
 }
-export function materialAfterSupplierEdit(before:DevelopmentMaterial,patch:Partial<DevelopmentMaterial>){
+function usageUnit(row:DevelopmentMaterial){
+ return row.unitBasis?.usage??row.auxiliaryCatalog?.usageUnit??row.quantityUnit;
+}
+export function materialAfterSupplierEdit(before:DevelopmentMaterial,patch:Partial<DevelopmentMaterial>,offer?:MaterialOffer){
  const next={...before,...patch};
  if(patch.supplier!==undefined&&patch.supplier!==before.supplier&&!Object.hasOwn(patch,'supplierReference'))delete next.supplierReference;
- if(before.category==='辅料'&&before.unitPrice&&(before.supplierReference||before.supplier.trim())&&
-  supplierChanged(before,next)){
-  next.unitPrice='';
+ if(Object.hasOwn(patch,'auxiliaryCatalog')){
+  if(!patch.supplierReference&&patch.supplier==='')delete next.supplierReference;
+  if(!patch.unitBasis)delete next.unitBasis;
   delete next.lineTotal;
+  if(usageUnit(before)!==usageUnit(next))delete next.designerUsage;
+  return next;
  }
+ const unitChanged=before.quantityUnit!==next.quantityUnit||before.pricingUnit!==next.pricingUnit&&Boolean(before.pricingUnit);
+ const changed=before.name!==next.name||before.specification!==next.specification||before.category!==next.category||before.auxiliaryKind!==next.auxiliaryKind;
+ if(supplierChanged(before,next)||unitChanged||changed){
+  if(before.unitPrice!==undefined)next.unitPrice='';
+  delete next.lineTotal;
+  delete next.unitBasis;
+  if(changed||unitChanged)delete next.auxiliaryCatalog;
+  if(offer){
+   next.unitPrice=offer.price;next.unitBasis=offer.units;
+   next.pricingUnit=next.quantityUnit=offer.units.purchase;
+  }
+  if(usageUnit(before)!==usageUnit(next))delete next.designerUsage;
+ }
+
  return next;
 }

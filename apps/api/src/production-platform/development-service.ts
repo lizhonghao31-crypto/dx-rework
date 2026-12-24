@@ -84,9 +84,9 @@ export class DigitalDevelopmentService {
     return { ...source, lifecycle, can_edit: owner && this.creationEnabled, can_view_order_draft: owner || Boolean(lifecycle?.is_draft&&originalDesigner) };
   }
   async authorizeUpload(actor: TrustedActorContext, sourceId: string) { await this.source(this.database, actor, sourceId, true); }
-  async materialSuppliers(actor:TrustedActorContext,search:string){
+  async materialSuppliers(actor:TrustedActorContext,search:string,kind?:"面料"|"辅料"){
     if(!this.creationEnabled||!isRootActor(actor)&&!await new DigitalProductionAccessPolicy(this.database).activeRole(actor.actorId,'sample_designer'))digitalForbidden();
-    return readDevelopmentMaterialSuppliers(this.database,search);
+    return readDevelopmentMaterialSuppliers(this.database,search,kind);
   }
   async authorizeAttachmentRead(actor:TrustedActorContext,sourceId:string){await this.source(this.database,actor,sourceId);}
   async canDownload(actor: TrustedActorContext, sourceId: string, attachmentId: string,db:Database=this.database): Promise<boolean> {
@@ -491,8 +491,8 @@ export class DigitalDevelopmentService {
           conflict('工艺布片必须沿用原客户，请重新打开原草稿');
         if(order&&order.designStyleNo!==source.design_style_no)conflict('工艺布片订单ID与原单不一致');
       }
-      await validateAuxiliaryReferences(db,document,row?.document);
       await validateDevelopmentMaterialSuppliers(db,document,row?.document,{catalog});
+      await validateAuxiliaryReferences(db,document,row?.document);
       await validateSpecialCraftChoices(db,document.craftSteps??[],row?.document?.craftSteps??[],'development');
       await this.bindFiles(db, actor, sourceId, document);
       await db.query(`INSERT INTO digital_development_documents(source_id,version,status,document,updated_by) VALUES($1,$4,'draft',$2,$3)
@@ -604,7 +604,7 @@ export class DigitalDevelopmentService {
       const planningErrors=[...(document.materialUsageSource?creationOrderIssues(order):[]),...developmentCreationBasicsIssues(document),
         ...developmentPreparationQuantityIssues(document,true),...developmentAuxiliaryPlanningPublishIssues(document)];
       if(planningErrors.length)throw new ApplicationError('VALIDATION_ERROR',planningErrors.map(issue=>issue.message).join('；'),400);
-      await validateDevelopmentMaterialSuppliers(db,document,document,{catalog:true,publish:true});
+      await validateDevelopmentMaterialSuppliers(db,document,document,{catalog:true,publish:true,fresh:true});
       const fabrics=document.materials.filter(material=>material.category!=='辅料'&&(material.name.trim()||material.quantity.trim()||material.supplier.trim()));
       if(!fabrics.length||fabrics.some(material=>!material.name.trim()||!material.supplier.trim()||!/^\s*(?:\d+(?:\.\d+)?|\.\d+)/.test(material.quantity)||Number.parseFloat(material.quantity)<=0))
         conflict('请填写备料面料、实际布量及供应商');
@@ -672,7 +672,7 @@ export class DigitalDevelopmentService {
         }
       }
       if (errors.length) throw new ApplicationError("VALIDATION_ERROR", errors.join("；"), 400);
-      await validateDevelopmentMaterialSuppliers(db,row.document,row.document,{catalog:Boolean(numberedPreorder||row.document.materialSupplierCatalog),publish:true});
+      await validateDevelopmentMaterialSuppliers(db,row.document,row.document,{catalog:Boolean(numberedPreorder||row.document.materialSupplierCatalog),publish:true,fresh:Boolean(row.document.materialSupplierCatalog)});
       if(row.document.customerOrderDraft?.withOrder){
         // This is development publication, not formal PO confirmation. Preserve incomplete
         // ordering data for the later strict createOrder command without inventing sizes.

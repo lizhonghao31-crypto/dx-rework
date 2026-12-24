@@ -739,5 +739,21 @@
     ],
     "onlineCompatible": false,
     "rollback": "restart-previous-only-if-entire-history-unchanged"
+  },
+  {
+    "version": "0250_material_catalog",
+    "checksum": "9bd4c902a2c84f79759eb244c03a180c6823bc4bac7a51d095052c09db229aa6",
+    "strategy": "quiesce-backup-transactional-ddl",
+    "schema": "public",
+    "tables": [
+      "public.supplier_catalog_versions",
+      "public.auxiliary_catalog_items",
+      "public.auxiliary_catalog_versions",
+      "public.current_supplier_catalog"
+    ],
+    "functions": [],
+    "languages": [],
+    "onlineCompatible": false,
+    "rollback": "restart-previous-only-if-entire-history-unchanged"
   }
 ]

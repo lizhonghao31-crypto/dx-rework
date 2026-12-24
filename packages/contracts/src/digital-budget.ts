@@ -1,3 +1,4 @@
+import {UnitBasisSchema,materialRequirement} from "./material-profile.js";
 import { z } from "zod";
 import type {JourneyDocumentMetadata} from "./digital-production-journey.js";
 import type {BudgetQuoteComparison} from './digital-quotation.js';
@@ -22,7 +23,7 @@ export type PoPriceLine=z.infer<typeof PoPriceLineSchema>;
 export const BudgetRowSchema = z.object({
   rowId: z.string().uuid(), section: z.enum(BUDGET_SECTIONS), category: short,
   name: short, specification: short, unit: short, supplier: short,
-  consumption: optionalDecimal, unitPrice: optionalDecimal, poPrices: PoPricesSchema.optional(),
+  unitBasis:UnitBasisSchema.optional(),consumption: optionalDecimal, unitPrice: optionalDecimal, poPrices: PoPricesSchema.optional(),
   productionScope:z.object({total:z.number().int().positive().safe(),lines:z.array(PoPriceLineSchema.omit({unitPrice:true})).min(1).max(1000)}).strict().optional(),
 }).strict();
 export const BudgetDocumentSchema = z.object({
@@ -33,6 +34,8 @@ export const BudgetDocumentSchema = z.object({
   outsourcingScope: z.string().trim().max(1000), outsourcingUnitPrice: optionalDecimal,
   imageAttachmentIds: z.array(z.string().uuid()).max(8),
 }).strict().superRefine((doc, ctx) => {
+  for(const [index,r] of doc.rows.entries())if(r.unitBasis&&(r.unitBasis.purchase!==r.unit||r.section==='外发工序'))
+    ctx.addIssue({code:'custom',path:['rows',index],message:'请核对原物料计价单位'});
   const scope=doc.rows.find(row=>row.poPrices)?.poPrices;
   const pieces=scope?.reduce((n,p)=>n+p.quantity,0)??doc.rows.find(r=>r.productionScope)?.productionScope?.total;
   for(const [index,row] of doc.rows.entries())if(row.productionScope){
@@ -108,9 +111,12 @@ export function calculateBudget(document: Pick<BudgetDocument,'rows'|'cm'|'freig
   const mean=(amount:bigint)=>exact((amount<0n?amount-pieces/2n:amount+pieces/2n)/pieces);
   const totals: Record<BudgetRow["section"], bigint> = { 主料: 0n, 辅料: 0n, 外发工序: 0n };
   const rows = document.rows.map(row => {
+    const applicable=row.productionScope?BigInt(row.productionScope.lines.reduce((n,p)=>n+p.quantity,0)):pieces;
     const amount=row.poPrices
       ?row.poPrices.reduce((sum,item)=>sum+scaled(item.unitPrice)*INPUT_SCALE*BigInt(item.quantity),0n)
-      :scaled(row.consumption)*scaled(row.unitPrice)*(row.productionScope?BigInt(row.productionScope.lines.reduce((n,p)=>n+p.quantity,0)):pieces);
+      :row.unitBasis&&row.consumption&&row.unitPrice
+       ?materialRequirement(row.unitBasis,row.consumption,applicable.toString(),row.unitPrice).costScaled
+       :scaled(row.consumption)*scaled(row.unitPrice)*applicable;
     totals[row.section] += amount;
     return {rowId:row.rowId,amount:mean(amount),...(row.poPrices||row.productionScope?{orderAmount:exact(amount)}:{})};
   });

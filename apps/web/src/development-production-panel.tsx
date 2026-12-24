@@ -1,17 +1,18 @@
+import {materialRequirement,type UnitBasis} from '@dx-rework/contracts/auxiliary-catalog';
 import type {ProductionReceipt} from './production-readback.js';
 import {ProductionTrials} from "./production-trials.js";
 import {useRef,useState} from 'react';
 import {Button} from '@dx-rework/ui';
-import {ChangeProductionMaterialSchema,isDevelopmentMaterialPlaceholder,type DevelopmentMaterial,type DevelopmentSheet} from '@dx-rework/contracts/digital-development';
+import {ChangeProductionMaterialSchema,missingMaterialConversion,isDevelopmentMaterialPlaceholder,type DevelopmentMaterial,type DevelopmentSheet} from '@dx-rework/contracts/digital-development';
 import {createClientRequestId} from './client-request-id.js';
 import {digitalRequest,DigitalRequestError} from './digital-production-api.js';
 import {createDevelopmentMaterial,DevelopmentDocumentFields} from './development-document-fields.js';
 import './development-production-panel.css';
 
-function projectedCost(unitPrice:string|undefined,usage:string|undefined,count:number){
+function projectedCost(unitPrice:string|undefined,usage:string|undefined,count:number,units?:UnitBasis){
  if(!unitPrice||!usage||!count||!/^\d{1,9}(?:\.\d{1,2})?$/.test(unitPrice)||!/^\d{1,9}(?:\.\d{1,6})?$/.test(usage))return null;
  const scaled=(s:string)=>BigInt(s.split('.')[0]!+(s.split('.')[1]??'').padEnd(6,'0'));
- const amount=scaled(usage)*scaled(unitPrice)*BigInt(count);
+ const amount=units?materialRequirement(units,usage,String(count),unitPrice).costScaled:scaled(usage)*scaled(unitPrice)*BigInt(count);
  return (amount/1000000000000n).toString()+'.'+(amount%1000000000000n).toString().padStart(12,'0').replace(/0+$/,'').padEnd(2,'0');
 }
 const display=(row:DevelopmentMaterial)=>[row.name,row.specification,row.category==='辅料'?row.samplePurpose??'车缝':'',row.supplier].filter(Boolean).join(' · ');
@@ -38,7 +39,7 @@ export function ProductionChangePanel({sheet,changed}:{sheet:DevelopmentSheet;ch
    ...(category==='辅料'?{samplePurpose:prior?.samplePurpose??'车缝'}:{quantityUnit:'米',pricingUnit:'米'})}:undefined);
  };
  const pieces=lines.filter(l=>selected.includes(l.lineId)).reduce((sum,l)=>sum+l.quantity,0);
- const estimate=next&&projectedCost(next.unitPrice,next.designerUsage,pieces||1);
+ const estimate=next&&!missingMaterialConversion(next)?projectedCost(next.unitPrice,next.designerUsage,pieces||1,next.unitBasis):null;
  async function save(){
   if(writing.current||done)return;
   setError('');
@@ -67,7 +68,7 @@ export function ProductionChangePanel({sheet,changed}:{sheet:DevelopmentSheet;ch
    {(['主布','配布','辅料'] as const).map(category=><Button key={category} type="button" onClick={()=>start('增加',undefined,category)}>增加{category}</Button>)}
   </div>
   {document.materials.filter(m=>!isDevelopmentMaterialPlaceholder(m)).map(m=><div key={m.materialId} className="production-amend-row">
-   <div><strong>{display(m)}</strong><small>{m.quantity} {m.quantityUnit} {m.designerUsage&&' · 每件 '+m.designerUsage+m.quantityUnit}</small></div>
+   <div><strong>{display(m)}</strong><small>{m.quantity} {m.quantityUnit} {m.designerUsage&&' · 每件 '+m.designerUsage+(m.unitBasis?.usage??m.quantityUnit)}</small></div>
    {m.category==='辅料'&&<Button type="button" onClick={()=>start('补每件用量',m)}>补每件用量</Button>}
    <Button type="button" onClick={()=>start('更换',m)}>更换</Button>
    <Button type="button" onClick={()=>start('取消',m)}>取消使用</Button>
@@ -80,7 +81,7 @@ export function ProductionChangePanel({sheet,changed}:{sheet:DevelopmentSheet;ch
     document={{...document,materialSupplierCatalog:true,materials:[next]}} edit={patch=>{if(patch.materials?.[0])setNext(patch.materials[0]);}}
     busy={busy} readonly={false} writing={writing} quantityInput="" setQuantityInput={()=>{}} sizeQuantityInputs={[]} setSizeQuantityInputs={()=>{}}
     measurementIds={{current:[]}} successfulUploads={{current:new Map()}} imageUrl={()=>''} upload={async()=>{}} fileKind="款图" setFileKind={()=>{}} issue={()=>undefined}/>}
-   {action==='补每件用量'&&<label>每件用量（{target?.quantityUnit}）<input inputMode="decimal" value={usage} onChange={e=>setUsage(e.target.value)}/></label>}
+   {action==='补每件用量'&&<label>每件用量（{target?.unitBasis?.usage??target?.quantityUnit}）<input inputMode="decimal" value={usage} onChange={e=>setUsage(e.target.value)}/></label>}
    {next&&<p>{estimate?(pieces?pieces+" 件预计用料成本 ":"每件预计用料成本 ")+estimate+" 元（按当前单件用量）":"单价和单件用量填齐后计算，采购总量不作为单件用量。"}</p>}
    {target&&purchases?.filter(p=>p.materialId===target.materialId).map(p=>
     <p key={[p.recordId,p.materialId,p.lineId].join("/")}>{lines.find(l=>l.lineId===p.lineId)?.poNumber||"共用"} · {p.unit} · 待收 {p.pending??"待核"} · 已收未发 {p.unissued??"待核"} · 已发 {p.issued??"待核"}</p>)}

@@ -8,6 +8,7 @@ export type SupplierSummary = Readonly<{
   version: number;
   supplierName: string;
   active: boolean;
+  supplyScope?: ("面料"|"辅料")[]|undefined;
   supportedCrafts: string[];
   dailyCapacity: number | null;
   contractDataMissing: string[];
@@ -17,7 +18,7 @@ export type SupplierSummary = Readonly<{
 export const SUPPLIER_TYPE_LABELS: Record<SupplierSummary["supplierType"], string> = {
   factory: "加工厂",
   embroidery_washing: "印绣花 / 洗水厂",
-  fabric: "面料商",
+  fabric: "面辅料供应商",
   other: "其他供应商",
 };
 
@@ -72,7 +73,7 @@ export function filterSupplierDirectory(
       supplier.supplierName,
       supplier.supplierCode,
       SUPPLIER_TYPE_LABELS[supplier.supplierType],
-      ...supplier.supportedCrafts,
+      ...(supplier.supplyScope??[]),...supplier.supportedCrafts,
     ].join(" ").toLocaleLowerCase("zh-CN").includes(query);
   });
 }

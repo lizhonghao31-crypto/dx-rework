@@ -47,7 +47,7 @@ export function AuxiliaryCatalogHistory({item,exactVersion,session,onClose}:{ite
    {key:'auxiliaryKind',header:'种类'},
    {key:'specification',header:'原规格',renderCell:row=>row.specification||'未填写'},
    ...(result.items.some(row=>row.referencePricing!==undefined)?[{key:'referencePricing' as const,header:'原参考价 / 单位',
-    renderCell:(row:(typeof result.items)[number])=>row.referencePricing?`${row.referencePricing.amount} 元 / ${row.referencePricing.unit}`:'未记录'}]:[]),
+    renderCell:(row:(typeof result.items)[number])=>row.profile?.offers.length?row.profile.offers.map(o=>`${o.name} · ${o.price} 元 / ${o.units.purchase}`).join('，'):row.referencePricing?`${row.referencePricing.amount} 元 / ${row.referencePricing.unit}`:'未记录'}]:[]),
    {key:'action',header:'变更',renderCell:row=>actions[row.action]??'历史变更'},
    {key:'reason',header:'原因',renderCell:row=>row.reason||'未记录'},
    {key:'changedBy',header:'操作人',renderCell:row=>row.changedBy||'未记录'},

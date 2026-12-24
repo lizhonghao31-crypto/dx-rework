@@ -29,7 +29,7 @@ export function technicalInspectionDocument(doc:DevelopmentDocument|null|undefin
  const table=technical.currentSizes?.table??artifact.body.baseSizeTable;
  return technicalMakingDocument(doc,table);
 }
-const blankBody=(doc:DevelopmentDocument):TechnicalArtifactBody=>({pltAttachmentIds:[],consumptionRows:doc.materials.filter(m=>m.name||m.supplier).map(m=>({materialId:m.materialId,unit:'',consumption:''})),baseSizeTable:{unit:doc.unit,baseSize:doc.sampleSize,sizes:doc.sizes,measurements:doc.measurements.filter(m=>m.name).map(m=>({pointId:createClientRequestId(),name:m.name,values:m.values,tolerance:'',method:''})),gradingNote:'',templateRef:null},note:'',basedOnFinalComment:null});
+const blankBody=(doc:DevelopmentDocument):TechnicalArtifactBody=>({pltAttachmentIds:[],consumptionRows:doc.materials.filter(m=>m.name||m.supplier).map(m=>({materialId:m.materialId,unit:m.unitBasis?.usage??'',consumption:''})),baseSizeTable:{unit:doc.unit,baseSize:doc.sampleSize,sizes:doc.sizes,measurements:doc.measurements.filter(m=>m.name).map(m=>({pointId:createClientRequestId(),name:m.name,values:m.values,tolerance:'',method:''})),gradingNote:'',templateRef:null},note:'',basedOnFinalComment:null});
 const at=(date:string)=>new Date(date).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'});
 type Sizes=TechnicalArtifactBody['baseSizeTable'];
 function SizeFields({table,setTable}:{table:Sizes;setTable:(patch:Partial<Sizes>)=>void}){

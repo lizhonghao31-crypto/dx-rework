@@ -10,7 +10,7 @@ export const SupplierOnboardingProfileSchema = CreateSupplierSchema.omit({ suppl
   bankAccount: z.string().trim().min(1, "请填写收款账号").max(100),
   bankName: z.string().trim().min(1, "请填写开户行").max(200),
   supportedCrafts: CreateSupplierSchema.shape.supportedCrafts.unwrap().refine(value => value.length > 0, "请填写支持工艺"),
-}).strict();
+}).strict().refine(p=>!p.supplyScope||p.supplierType==="fabric","仅面辅料供应商填写供应范围");
 export const SupplierOnboardingVersionSchema = z.object({ version: z.number().int().positive() }).strict();
 export const SupplierOnboardingReturnSchema = SupplierOnboardingVersionSchema.extend({ reason: z.string().trim().min(1, "请填写退回原因").max(500) }).strict();
 export const SupplierOnboardingResubmitSchema = SupplierOnboardingVersionSchema.extend({ profile: SupplierOnboardingProfileSchema }).strict();

@@ -81,7 +81,7 @@ export function DevelopmentDesignerCorrection({sourceId,round,version,document,n
     {!row.quantity.trim()?<DevelopmentEntryText label={`${row.name||row.category} 备料数量`} visibleLabel isRequired isDisabled={editingDisabled}
       value={materials[row.materialId]?.quantity??''} onChange={quantity=>setMaterials(current=>({...current,[row.materialId]:{...current[row.materialId],quantity}}))}/>:
      <output>{row.quantity}</output>}
-    {row.category!=='辅料'?<output>米</output>:row.quantityUnit?<output>{row.quantityUnit}</output>:
+    {row.category!=='辅料'?<output>{row.quantityUnit||'米'}</output>:row.quantityUnit?<output>{row.quantityUnit}</output>:
      <Selector label={`${row.name||row.category} 数量单位`} size="sm" isRequired isDisabled={editingDisabled} placeholder="请选择"
       value={materials[row.materialId]?.quantityUnit??''} options={[...DEVELOPMENT_AUXILIARY_QUANTITY_UNITS]}
       onChange={quantityUnit=>setMaterials(current=>({...current,[row.materialId]:{...current[row.materialId],quantityUnit}}))}/>}

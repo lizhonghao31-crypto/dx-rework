@@ -310,7 +310,7 @@ export type QuotationRowDelta={kind:'up'|'down'|'equal'|'new'|'unmatched';amount
 export function quotationRowDelta(row:BudgetRow,baseline:BudgetRow|undefined):QuotationRowDelta{
   if(!baseline)return {kind:'new',amount:null,percent:null,label:'新增'};
   if(row.rowId!==baseline.rowId||row.section!==baseline.section||row.name!==baseline.name||row.specification!==baseline.specification||row.unit!==baseline.unit||[row.consumption,row.unitPrice,baseline.consumption,baseline.unitPrice].includes(''))return {kind:'unmatched',amount:null,percent:null,label:'未匹配口径'};
-  const amount=(r:BudgetRow)=>r.productionScope||r.poPrices?quotationExact(calculateBudget({rows:[r],cm:'',freight:'',salePrice:''}).cost):
+  const amount=(r:BudgetRow)=>r.unitBasis||r.productionScope||r.poPrices?quotationExact(calculateBudget({rows:[r],cm:'',freight:'',salePrice:''}).cost):
     quotationExact(r.consumption)*quotationExact(r.unitPrice)/SCALE;
   const before=amount(baseline),delta=amount(row)-before;
   if(delta===0n)return {kind:'equal',amount:'0',percent:before===0n?null:'0.00',label:'— 持平'};

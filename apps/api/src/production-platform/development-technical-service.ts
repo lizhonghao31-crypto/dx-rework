@@ -149,7 +149,7 @@ export class DevelopmentTechnicalService {
    if(isDevelopmentMaterialPlaceholder(m))return [];
    const old=artifact.body.consumptionRows.find(row=>row.materialId===m.materialId);
    if(m.category==='辅料'&&!old&&m.designerUsage&&m.pricingUnit===m.quantityUnit)return [];
-   const unit=m.quantityUnit||m.pricingUnit||old?.unit||'';
+   const unit=m.unitBasis?.usage||m.quantityUnit||m.pricingUnit||old?.unit||'';
    const ids=scopes[m.materialId];
    const scope=ids?.length?lines.filter(l=>ids.includes(l.lineId)).map(l=>[l.poNumber,l.color,l.quantity+' 件'].filter(Boolean).join(' ')).join('、'):m.garmentColor||'全部 PO';
    return [{materialId:m.materialId,name:m.name||m.label,scope,unit,consumption:old?.unit===unit?old.consumption:''}];

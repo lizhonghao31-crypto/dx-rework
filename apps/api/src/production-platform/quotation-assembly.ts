@@ -95,7 +95,8 @@ export async function planQuotationBasis(db:PoolClient,sourceId:string,appliedVe
   const prior=old?.document.rows.find(r=>r.rowId===id),same=matches(id,basis,()=>digest([old!.assembly!.roundNumber,m.materialId,m.name,m.specification,unit,technicalDocumentFingerprint(legacyDocument!),tech]))
    &&(!legacyDocument||old?.assembly?.rows[id]?.dependencyVersion===2||commercialFingerprint(legacyDocument)===commercialFingerprint(document))
     ||Boolean(productionEdit&&legacyDocument&&priorById.has(id)&&old?.assembly?.rows[id]?.basis===quotationMaterialConsumptionBasis(m,unit,commercialFingerprint(legacyDocument),tech));
-  const sourceConsumption=materialUsage(id,unit);
+  const conversion=m.unitBasis&&m.unitBasis.purchase===unit&&m.unitBasis.usage!==unit?m.unitBasis:undefined;
+  const sourceConsumption=materialUsage(id,conversion?.usage??unit);
   const artifactRevision=artifact?`${artifact.artifact.artifactSetId}:${artifact.artifact.version}`:'';
   const keepManual=document.materialUsageSource!=='published_pattern'&&same&&old?.consumption_sources[id]?.kind==='technical_manual'&&old.assembly?.rows[id]?.artifactRevision===artifactRevision;
   let consumption='';
@@ -125,7 +126,7 @@ export async function planQuotationBasis(db:PoolClient,sourceId:string,appliedVe
   // The old assignment is part of the commercial fingerprint. Retain its
   // stored value without granting a pricing task or changing an existing version.
   const legacyOwner=old?.assembly?.rows[id]?.kind==='material'?old.assignments.find(a=>a.rowId===id)?.priceAssigneeId:null;
-  add({...productionScope(lines,scopes[id]),rowId:id,section:m.category==='辅料'?'辅料':'主料',category:m.category,name:m.name,specification:m.specification,unit,supplier:m.supplier,consumption,unitPrice},
+  add({...productionScope(lines,scopes[id]),...(conversion?{unitBasis:conversion}:{}),rowId:id,section:m.category==='辅料'?'辅料':'主料',category:m.category,name:m.name,specification:m.specification,unit,supplier:m.supplier,consumption,unitPrice},
    {rowId:id,technicalAssigneeId:tech,priceAssigneeId:legacyOwner??null,priceRole:'sample_designer'},
    {kind:'material',sourceRef:id,basis,dependencyVersion:2,stage:'development',artifactRevision,priceBasis});
  }

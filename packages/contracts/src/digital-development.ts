@@ -3,6 +3,7 @@ import { InitialCustomerOrderDraftSchema,type InitialCustomerOrderDraft } from "
 import {CraftStepChoiceSchema,CraftStepChoicesSchema,ProductionRoutePlanSchema,craftLegacyLabel,craftStepIdentity,craftStepLabel,type CraftStepChoice} from './digital-craft.js';
 import type {JourneyDocumentMetadata} from "./digital-production-journey.js";
 import { z } from "zod";
+import {UnitBasisSchema,MaterialKindSchema,accessoryUnits,fabricUnits} from "./material-profile.js";
 import {AuxiliaryReferenceSchema} from "./auxiliary-catalog.js";
 
 const text = z.string().trim().max(1000);
@@ -67,7 +68,7 @@ export type SaveDevelopmentDesignerCorrection=z.infer<typeof SaveDevelopmentDesi
 
 
 
-export const DevelopmentMaterialSupplierOptionSchema=z.object({
+export const DevelopmentMaterialSupplierOptionSchema=z.object({supplyScope:z.array(MaterialKindSchema).optional(),
   supplierId:z.uuid(),code:short,name:z.string().min(1).max(200),version:z.number().int().positive(),
 }).strict();
 export type DevelopmentMaterialSupplierOption=z.infer<typeof DevelopmentMaterialSupplierOptionSchema>;
@@ -77,6 +78,7 @@ export const DevelopmentMaterialSchema = z.object({
   lineTotal: z.string().max(128).regex(/^\d+(?:\.\d+)?$/).optional(),
   supplierReference:z.object({supplierId:z.uuid(),version:z.number().int().positive()}).strict().optional(),
   auxiliaryCatalog:AuxiliaryReferenceSchema.optional(),
+  unitBasis:UnitBasisSchema.optional(),expense:z.enum(['车缝辅料','尾部辅料']).optional(),
   garmentColor: short.optional(),
   part: short.optional(),
   quantityUnit: short.optional(),
@@ -93,7 +95,12 @@ export const DevelopmentMaterialSchema = z.object({
 }).strict().superRefine((value, context) => {
   if((value.samplePurpose||value.designerUsage)&&value.category!=="辅料")context.addIssue({code:"custom",path:["samplePurpose"],message:"用途和设计单件用量仅用于辅料"});
   if(value.designerUsage&&(!value.pricingUnit||value.quantityUnit!==value.pricingUnit))context.addIssue({code:"custom",path:["designerUsage"],message:"每件用量须与计价单位一致"});
-  if(value.auxiliaryCatalog&&value.category!=="辅料")context.addIssue({code:"custom",path:["auxiliaryCatalog"],message:"仅辅料可以引用共享辅料目录"});
+  if(value.unitBasis){
+   const units:readonly string[]=value.category==="辅料"?accessoryUnits:fabricUnits;
+   if([value.unitBasis.purchase,value.unitBasis.stock,value.unitBasis.usage].some(u=>!units.includes(u))||value.quantityUnit!==value.unitBasis.purchase||value.pricingUnit!==value.unitBasis.purchase)
+    context.addIssue({code:"custom",path:["quantityUnit"],message:"物料换算与本行单位不一致"});
+  }
+  if(value.expense&&value.category!=="辅料")context.addIssue({code:"custom",path:["expense"],message:"面料不能采用辅料分类"});
   if (value.auxiliaryKind && value.category !== "辅料") context.addIssue({code:"custom",path:["auxiliaryKind"],message:"仅辅料可以设置辅料类型"});
   if (value.designerHasMaterial!==undefined && value.category !== "辅料") context.addIssue({code:"custom",path:["designerHasMaterial"],message:"仅辅料可以填写设计已有实物计划"});
 });
@@ -274,6 +281,10 @@ export const ChangeProductionMaterialSchema=z.discriminatedUnion("action",[
 export type ChangeProductionMaterial=z.infer<typeof ChangeProductionMaterialSchema>;
 export type DevelopmentMaterial = z.infer<typeof DevelopmentMaterialSchema>;
 /** Compare only proven units, then multiply the unrounded decimal strings. */
+export function missingMaterialConversion(m:DevelopmentMaterial){
+ const usage=m.auxiliaryCatalog?.usageUnit;
+ return usage&&!m.unitBasis&&usage!==m.quantityUnit?`缺少该供应商的换算，请在物料资料库补充每${m.quantityUnit}有多少${usage}后重选`:'';
+}
 export function developmentMaterialLineTotal(material:Pick<DevelopmentMaterial,"quantity"|"quantityUnit"|"unitPrice"|"pricingUnit">):string|null{
   const price=material.unitPrice?.trim(),priceUnit=material.pricingUnit?.trim();
   if(!price||!priceUnit||!(/^(?:0|[1-9]\d{0,9})(?:\.\d{1,6})?$/.test(price)))return null;
@@ -443,7 +454,7 @@ export function developmentWorkbenchPublishIssues(sheet:WorkbenchDevelopmentShee
     .map(([field,label])=>({field,label,message:`请填写或选择${label}`}));
 }
 
-export const DEVELOPMENT_AUXILIARY_QUANTITY_UNITS=['个','米','条','箱','粒'] as const;
+export const DEVELOPMENT_AUXILIARY_QUANTITY_UNITS=accessoryUnits;
 export function isDevelopmentAuxiliaryQuantityUnit(value:string){
  return DEVELOPMENT_AUXILIARY_QUANTITY_UNITS.some(unit=>unit===value);
 }
@@ -502,7 +513,7 @@ export function developmentPreparationQuantityIssues(document:Pick<DevelopmentDo
    if(!row.color.trim())add('color','须填写材料颜色');
    if(!row.unitPrice?.trim())add('unitPrice','须填写单价');
    if(row.category!=='辅料'&&!row.name.trim())add('name','须填写品名');
-   const unit=row.category==='辅料'?row.quantityUnit?.trim():'米';
+   const unit=row.quantityUnit?.trim()||(row.category==='辅料'?'':'米');
    if(!unit||row.pricingUnit&&row.pricingUnit!==unit)add('quantityUnit','请核对数量单位与计价单位');
   }
   if(row.category==='辅料'&&!row.name.trim())add('name','须填写辅料品名');
@@ -513,8 +524,8 @@ export function developmentPreparationQuantityIssues(document:Pick<DevelopmentDo
   const parts=/^([0-9]+(?:\.[0-9]+)?)\s*([^0-9.\s]*)$/.exec(quantity);
   if(!parts||!Number.isFinite(Number(parts[1]))||Number(parts[1])<=0){add('quantity','备料数量须为正数');continue;}
   const writtenUnit=parts[2]??'',physicalUnit=unit||writtenUnit;
-  const valid=row.category==='辅料'?isDevelopmentAuxiliaryQuantityUnit(physicalUnit):physicalUnit===''||physicalUnit==='米';
-  if(!valid||(unit&&writtenUnit&&unit!==writtenUnit))add('quantityUnit',row.category==='辅料'?`请选择有效数量单位（${DEVELOPMENT_AUXILIARY_QUANTITY_UNITS.join('、')}），并核对原单位`:'面料数量单位为米，请核对原单位');
+  const valid=row.category==='辅料'?isDevelopmentAuxiliaryQuantityUnit(physicalUnit):physicalUnit===''||fabricUnits.some(u=>u===physicalUnit);
+  if(!valid||(unit&&writtenUnit&&unit!==writtenUnit))add('quantityUnit',row.category==='辅料'?`请选择有效数量单位（${DEVELOPMENT_AUXILIARY_QUANTITY_UNITS.join('、')}），并核对原单位`:'请选择有效面料单位，并核对原单位');
  }
  return issues;
 }

@@ -706,6 +706,7 @@ export class AccessMasterDataService {
       supplier_name: string;
       active: boolean;
       address: string | null;
+      supply_scope: ("面料"|"辅料")[]|null;
       supported_crafts: string[];
       daily_capacity: number | null;
       contract_entity_name: string | null;
@@ -716,7 +717,7 @@ export class AccessMasterDataService {
       created_at: Date;
     }>(
       `SELECT supplier_id,supplier_code,supplier_type,version,supplier_name,active,address,
-              supported_crafts,daily_capacity,contract_entity_name,party_b_representative,
+              supply_scope,supported_crafts,daily_capacity,contract_entity_name,party_b_representative,
               payee_name,bank_account,bank_name,created_at
        FROM current_supplier_catalog
        WHERE ($1::boolean OR active=true) ${supplierIds?"AND supplier_id=ANY($2::uuid[])":""}
@@ -730,6 +731,7 @@ export class AccessMasterDataService {
       version: row.version,
       supplierName: row.supplier_name,
       active: row.active,
+      ...(row.supply_scope?{supplyScope:row.supply_scope}:{}),
       supportedCrafts: row.supported_crafts,
       dailyCapacity: row.daily_capacity,
       contractDataMissing: this.contractDataMissing(row),
@@ -754,6 +756,7 @@ export class AccessMasterDataService {
       payee_name: string | null;
       bank_account: string | null;
       bank_name: string | null;
+      supply_scope: ("面料"|"辅料")[]|null;
       supported_crafts: string[];
       daily_capacity: number | null;
       change_reason: string;
@@ -763,7 +766,7 @@ export class AccessMasterDataService {
       `SELECT supplier_id,supplier_code,supplier_type,version,supplier_name,active,
               notes,contact_person,contact_phone,address,contract_entity_name,
               party_b_representative,payee_name,bank_account,bank_name,
-              supported_crafts,daily_capacity,change_reason,changed_by,created_at
+              supply_scope,supported_crafts,daily_capacity,change_reason,changed_by,created_at
        FROM current_supplier_catalog
        WHERE supplier_id=$1`,
       [supplierId],
@@ -790,6 +793,7 @@ export class AccessMasterDataService {
       payee_name: string | null;
       bank_account: string | null;
       bank_name: string | null;
+      supply_scope: ("面料"|"辅料")[]|null;
       supported_crafts: string[];
       daily_capacity: number | null;
       change_reason: string;
@@ -801,7 +805,7 @@ export class AccessMasterDataService {
               version.contact_person,version.contact_phone,version.address,
               version.contract_entity_name,version.party_b_representative,
               version.payee_name,version.bank_account,version.bank_name,
-              version.supported_crafts,version.daily_capacity,version.change_reason,
+              version.supply_scope,version.supported_crafts,version.daily_capacity,version.change_reason,
               version.changed_by,version.created_at
        FROM supplier_catalog_items item
        JOIN supplier_catalog_versions version ON version.supplier_id=item.supplier_id
@@ -1278,7 +1282,9 @@ export class AccessMasterDataService {
 
   async previewSupplierBatch(actor: TrustedActorContext, rows: SupplierBatchCell[][]): Promise<SupplierBatchRow[]> {
     if (!canMaintainSuppliers(actor)) throw new ApplicationError("FORBIDDEN", "无供应商维护权限", 403);
-    if (JSON.stringify(rows[0]) !== JSON.stringify(SUPPLIER_BATCH_COLUMNS.map(([, label]) => label))) {
+    const labels=SUPPLIER_BATCH_COLUMNS.map(([,label])=>label);
+    const legacy=JSON.stringify(rows[0])===JSON.stringify(labels.slice(0,-1))&&rows.every(r=>r.length<labels.length);
+    if (!legacy&&JSON.stringify(rows[0]) !== JSON.stringify(labels)) {
       throw new ApplicationError("VALIDATION_ERROR", "列名或顺序与模板不一致，请使用标准模板", 400);
     }
     const catalog = await this.supplierBatchCatalog();
@@ -1350,12 +1356,13 @@ export class AccessMasterDataService {
         payee_name: string | null;
         bank_account: string | null;
         bank_name: string | null;
+        supply_scope: ("面料"|"辅料")[]|null;
         supported_crafts: string[];
         daily_capacity: number | null;
       }>(
         `SELECT version,supplier_name,active,notes,contact_person,contact_phone,address,
                 contract_entity_name,party_b_representative,payee_name,bank_account,
-                bank_name,supported_crafts,daily_capacity
+                bank_name,supply_scope,supported_crafts,daily_capacity
          FROM current_supplier_catalog WHERE supplier_id=$1`,
         [supplierId],
       );
@@ -1381,6 +1388,7 @@ export class AccessMasterDataService {
         payeeName: input.payeeName === undefined ? previous.payee_name : input.payeeName,
         bankAccount: input.bankAccount === undefined ? previous.bank_account : input.bankAccount,
         bankName: input.bankName === undefined ? previous.bank_name : input.bankName,
+        ...((input.supplyScope??previous.supply_scope)?{supplyScope:input.supplyScope??previous.supply_scope!}:{}),
         supportedCrafts: input.supportedCrafts ?? previous.supported_crafts,
         dailyCapacity: input.dailyCapacity === undefined ? previous.daily_capacity : input.dailyCapacity,
         changeReason: input.changeReason,
@@ -1636,6 +1644,8 @@ export class AccessMasterDataService {
     version: number,
     input: Omit<ReviseSupplier, "expectedVersion">,
   ): Promise<void> {
+    if(input.supplyScope&&!(await client.query("SELECT 1 FROM supplier_catalog_items WHERE supplier_id=$1 AND supplier_type='fabric'",[supplierId])).rowCount)
+      throw new ApplicationError("VALIDATION_ERROR","仅面辅料供应商填写供应范围",400);
     const authorizationCapability = actor.authorizationCapability === "supplier_profile:write"
       || actor.authorizationCapabilities?.includes("supplier_profile:write") === true
       ? "supplier_profile:write"
@@ -1647,12 +1657,14 @@ export class AccessMasterDataService {
          set_config('dx_rework.supplier_version_authorization_capability',$3,true)`,
       [randomUUID(), actor.requestId, authorizationCapability],
     );
+    // Only scoped material suppliers need the 0250 column. Keep the original
+    // insert for factories and for records created before the upgrade.
     await client.query(
       `INSERT INTO supplier_catalog_versions(
          supplier_id,version,supplier_name,active,notes,contact_person,contact_phone,address,
          contract_entity_name,party_b_representative,payee_name,bank_account,bank_name,
-         supported_crafts,daily_capacity,change_reason,changed_by
-       ) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
+         supported_crafts,daily_capacity,change_reason,changed_by${input.supplyScope ? ",supply_scope" : ""}
+       ) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17${input.supplyScope ? ",$18" : ""})`,
       [
         supplierId,
         version,
@@ -1671,6 +1683,7 @@ export class AccessMasterDataService {
         input.dailyCapacity ?? null,
         input.changeReason,
         actor.actorId,
+        ...(input.supplyScope ? [input.supplyScope] : []),
       ],
     );
   }
@@ -1709,6 +1722,7 @@ export class AccessMasterDataService {
     payee_name: string | null;
     bank_account: string | null;
     bank_name: string | null;
+    supply_scope: ("面料"|"辅料")[]|null;
     supported_crafts: string[];
     daily_capacity: number | null;
     change_reason: string;
@@ -1726,6 +1740,7 @@ export class AccessMasterDataService {
       contactPerson: row.contact_person,
       contactPhone: row.contact_phone,
       address: row.address,
+      ...(row.supply_scope?{supplyScope:row.supply_scope}:{}),
       supportedCrafts: row.supported_crafts,
       dailyCapacity: row.daily_capacity,
       contractDataMissing: this.contractDataMissing(row),

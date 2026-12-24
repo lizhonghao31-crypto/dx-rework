@@ -40,7 +40,7 @@ export class AccessDirectoryQuery{
       AND ($3::text='' OR $3=ANY(s.supported_crafts))
       AND ($4::text='all' OR ($4='missing')=(
         coalesce(s.address,'')='' OR coalesce(s.contract_entity_name,'')='' OR coalesce(s.party_b_representative,'')='' OR coalesce(s.payee_name,'')='' OR coalesce(s.bank_account,'')='' OR coalesce(s.bank_name,'')=''))
-      AND ($5::text='' OR position(lower($5::text) in lower(concat_ws(' ',s.supplier_name,s.supplier_code,($7::jsonb->>s.supplier_type),array_to_string(s.supported_crafts,' '))))>0)
+      AND ($5::text='' OR position(lower($5::text) in lower(concat_ws(' ',s.supplier_name,s.supplier_code,($7::jsonb->>s.supplier_type),array_to_string(s.supported_crafts,' '),array_to_string(s.supply_scope,' '))))>0)
    ), selected AS MATERIALIZED (
     SELECT supplier_id FROM matched ORDER BY supplier_name,supplier_code LIMIT 15 OFFSET $6
    )

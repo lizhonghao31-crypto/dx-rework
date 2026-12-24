@@ -33,7 +33,10 @@ describe('workbench creation data rules',()=>{
    expect(developmentPreparationQuantityIssues({materials:[legacy]},true)).toEqual([]);
    expect(developmentMaterialLineTotal(legacy)).toBe('4.2');
   }
-  for(const patch of [{quantity:'12个'},{pricingUnit:'个'},{quantityUnit:'包',pricingUnit:'包'}]){
+  const byPack={...button,quantityUnit:'包',pricingUnit:'包'};
+  expect(developmentPreparationQuantityIssues({materialUsageSource:'published_pattern',materials:[byPack]},true)).toEqual([]);
+  expect(developmentMaterialLineTotal(byPack)).toBe('4.2');
+  for(const patch of [{quantity:'12个'},{pricingUnit:'个'},{quantityUnit:'包',pricingUnit:'粒'},{quantityUnit:'未知',pricingUnit:'未知'}]){
    const row={...button,...patch};
    expect(developmentPreparationQuantityIssues({materialUsageSource:'published_pattern',materials:[row]},true).map(i=>i.field)).toContain('quantityUnit');
   }

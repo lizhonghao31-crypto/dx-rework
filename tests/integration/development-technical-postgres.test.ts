@@ -129,8 +129,8 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   if(options.catalogReferencePrice){
    const material=document.materials.find(row=>row.materialId===accessoryId)!;
    const catalog=new AuxiliaryCatalogService(f.db,new RootAuthority(f.db,'anchor-test','uat-root'));
-   const entry=await catalog.create(designer,{name:`TEST 参考辅料 ${randomUUID()}`,specification:material.specification,auxiliaryKind:'普通辅料',referencePricing:{amount:'99',unit:'件'}},randomUUID());
-   material.name=entry.name;
+   const entry=await catalog.create(designer,{name:`TEST 参考辅料 ${randomUUID()}`,specification:material.specification,auxiliaryKind:'普通辅料',profile:{kind:'辅料',expense:'车缝辅料',units:{purchase:'件',stock:'件',usage:'件'},offers:[]},referencePricing:{amount:'99',unit:'件'}},randomUUID());
+   material.name=entry.name;material.expense='车缝辅料';material.unitBasis=entry.profile!.units;material.quantityUnit='件';
    material.auxiliaryCatalog={id:entry.id,version:entry.version,referencePricing:entry.referencePricing??null};
   }
   if(options.automatic){document.quotationMode='automatic_v1';document.materials=document.materials.map(m=>({...m,pricingUnit:m.category==='辅料'?'件':options.missingPricingUnit?'':'米',unitPrice:m.category==='辅料'?'2':'20'}));}
