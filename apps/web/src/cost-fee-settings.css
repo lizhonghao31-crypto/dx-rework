@@ -1,0 +1,6 @@
+.cost-fee-settings{max-width:60rem;padding:1rem;color:inherit}
+.cost-fee-settings form>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr));gap:1rem;margin-block:1rem}
+.cost-fee-settings label{display:grid;gap:.5rem;font-weight:600}
+.cost-fee-settings input{width:100%;box-sizing:border-box;border:1px solid #aebfcd;border-radius:.5rem;padding:.65rem;font:inherit;font-variant-numeric:tabular-nums}
+.cost-fee-settings button{min-height:2.75rem}
+.cost-fee-settings button[type=submit]{border:0;background:#1759a7;color:white;border-radius:.5rem;padding-inline:1rem}

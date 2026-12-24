@@ -1,3 +1,4 @@
+import {CostFeesSchema} from '@dx-rework/contracts/digital-quotation';
 import {QualityDirectoryQuerySchema,WarehouseNativeTaskQuerySchema} from '@dx-rework/contracts/production-readiness';
 import {SettingsCalculationSchema,SettingsSetSaveSchema,SettingsSetDraftSchema,SettingsSetBasisSchema,SettingsSetPublishSchema,SettingsSetRestoreSchema} from '@dx-rework/contracts/sla-settings-sets';
 import {SpecialCraftSaveSchema} from '@dx-rework/contracts/digital-craft';
@@ -55,6 +56,9 @@ export function registerDigitalTaskRoutes(app: FastifyInstance, dependencies: Di
   const orderSelection=z.object({orderId:z.string().uuid(),configurationVersion:z.number().int().positive(),parameterKeys:z.array(z.string()).min(1).max(DIGITAL_SLA_PARAMETERS.length),reason:z.string().trim().min(1).max(1000)}).strict();
   const sets='/digital-production/sla-settings/sets';
   const timeSettings='/digital-production/order-time-settings';
+  const fees='/digital-production/cost-fee-settings';
+  app.get(fees,async request=>service.specialCraftLibrary().readFees(await actor(request)));
+  app.post(fees,async request=>service.specialCraftLibrary().saveFees(await actor(request),parse(CostFeesSchema,request.body),key(request)));
   const crafts='/digital-production/special-craft-library';
   app.get(crafts+'/choices',async request=>service.specialCraftLibrary().choices(await actor(request)));
   app.get(crafts,async request=>service.specialCraftLibrary().list(await actor(request)));

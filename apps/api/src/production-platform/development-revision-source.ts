@@ -1,3 +1,4 @@
+import {freezeCostFees} from './cost-fee-settings.js';
 import {assembleQuotation} from './quotation-assembly.js';
 import {randomUUID} from 'node:crypto';
 import type {PoolClient} from 'pg';
@@ -36,6 +37,7 @@ export async function createIndependentDevelopmentRevision(db:PoolClient,actor:T
   VALUES($1,$2,$3,$4,$5,$6${managed?',true':''}${reserved?',true':''}${hasCommercialPolicy?',$7':''}${numbered?(hasCommercialPolicy?',$8':',$7'):''})`,
  [sourceId,parent.created_by,parent.development_type,style,parent.temporary_style_no,parent.customer_code,
   ...(hasCommercialPolicy?[root.workbench_commercial_policy]:[]),...(numbered?[rootId]:[])]);
+ await freezeCostFees(db,sourceId,parentId);
  await db.query(`INSERT INTO digital_development_revision_sources(source_id,parent_source_id,root_source_id,revision_number,parent_round,origin,customer_comment,explanation,categories,affected_nodes,output_kind,created_by${boardOnly?',board_only':''})
   VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12${boardOnly?',true':''})`,[sourceId,parentId,rootId,number,input.basedOnRound,input.origin,input.customerComment,input.explanation,input.categories,input.affectedNodes,input.outputKind,actor.actorId]);
  const eventId=randomUUID();

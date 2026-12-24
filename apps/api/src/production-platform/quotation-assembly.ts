@@ -1,3 +1,4 @@
+import {bondingPriceKey} from '@dx-rework/contracts/digital-quotation';
 import {developmentSourceLifecycle} from './development-source-lifecycle.js';
 import {wholeSourceActive} from './whole-order-visibility.js';
 import {currentCraftRanges,checkedRange} from "./production-craft-scope.js";
@@ -21,7 +22,7 @@ import {businessNow} from '../acceptance-clock/business-time.js';
 
 export type CraftPriceOrigin={rowId:string;scopeId:string;round:number;sourceVersion:number}&
  ({kind:'instruction';quoteId:string;instructionVersion:number;designSourceId:string;designRound:number;designVersion:number;boardStepId?:string}|{kind:'board';quoteId:string;stepId:string});
-export type PriceSource={actorId:string;role:string;version:number;recordedAt:string;documentPriceHash?:string;unitCorrectionVersion?:number;secondaryCraftDecisionId?:string;craftPriceOrigin?:CraftPriceOrigin};
+export type PriceSource={finishingUnitPrice?:string;actorId:string;role:string;version:number;recordedAt:string;documentPriceHash?:string;unitCorrectionVersion?:number;secondaryCraftDecisionId?:string;craftPriceOrigin?:CraftPriceOrigin};
 export type AssembledQuotation={quote_id:string;source_id:string|null;production_order_id:string|null;version:number;confirmed_version:number|null;document:BudgetDocument;assignments:QuotationAssignment[];consumption_sources:Record<string,QuotationConsumptionSource>;price_sources:Record<string,PriceSource>;assembly?:QuotationAssembly|null};
 /** The original approval is carried separately from any new local revision.
  * Only a current exact craft row may use the stored provenance to read it. */
@@ -159,6 +160,16 @@ export async function planQuotationBasis(db:PoolClient,sourceId:string,appliedVe
    {rowId:id,technicalAssigneeId:null,priceAssigneeId:worker,priceRole},{kind,sourceRef:key,basis,dependencyVersion:2,...(stage==='bulk'?{assignmentVersion:same?old?.assembly?.rows[id]?.assignmentVersion??old?.version??nextVersion:nextVersion}:{}),stage,...(craftRef?{craftRef}:{})});
  };
  component('ie:processing','IE加工单价','ie','ie_reviewer');
+ // One price revision, one IE work item. Only sewing is an outsourcing reference.
+ const sewingId=rowId(sourceId,'ie:processing'),sewing=prices[sewingId];
+ if(sewing?.finishingUnitPrice!==undefined){
+  const key='ie:finishing',id=rowId(sourceId,key);
+  prices[id]=sewing;
+  add({rowId:id,section:'外发工序',category:'尾部',name:'尾部',specification:'',unit:'件',supplier:'',consumption:'1',unitPrice:sewing.finishingUnitPrice},
+   {rowId:id,technicalAssigneeId:null,priceAssigneeId:null,priceRole:'ie_reviewer'},
+   {kind:'processing',sourceRef:key,basis:refs[sewingId]!.basis,stage:'development',dependencyVersion:2});
+ }
+ if(document.bondingPrice)component(bondingPriceKey,'压胶','craft','bonding_worker');
  const steps:CraftStepChoice[]=document.craftSteps??(document.craft==='无'?[]:document.craft==='印绣花'?[{craftKind:'embroidery',sequence:1},{craftKind:'printing',sequence:2}]:[{craftKind:document.craft==='印花'?'printing':'embroidery',sequence:1}]);
  // Formal production may add its own special craft. Only the exact adopted
  // development step can carry its original approval across the stage boundary.
@@ -284,7 +295,7 @@ export async function assembleQuotation(db:PoolClient,sourceId:string,actorId:st
 
 export function quotationHasPrice(q:AssembledQuotation,row:BudgetRow,assignment:QuotationAssignment|undefined){
  return Boolean(row.unitPrice!==''&&q.price_sources[row.rowId]&&
-  (q.assembly?.rows[row.rowId]?.kind==='material'||!q.assembly&&assignment?.priceRole==='sample_designer'||assignment&&['ie_reviewer','pattern_room_worker','embroidery_washing_merchandiser'].includes(assignment.priceRole)&&[assignment.priceRole,'root_superuser'].includes(q.price_sources[row.rowId]!.role)));
+  (q.assembly?.rows[row.rowId]?.kind==='material'||!q.assembly&&assignment?.priceRole==='sample_designer'||assignment&&['ie_reviewer','pattern_room_worker','embroidery_washing_merchandiser','bonding_worker'].includes(assignment.priceRole)&&[assignment.priceRole,'root_superuser'].includes(q.price_sources[row.rowId]!.role)));
 }
 
 export function quotationComplete(q:AssembledQuotation){

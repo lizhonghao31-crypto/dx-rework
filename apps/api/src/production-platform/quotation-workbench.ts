@@ -193,6 +193,7 @@ function fieldTarget(quote:AssembledQuotation,rowId:string,field:QuotationReview
   const row=quote.document.rows.find(value=>value.rowId===rowId)??digitalNotFound();
   const assignment=quote.assignments.find(value=>value.rowId===rowId)??digitalNotFound();
   const kind=rowKind(quote,row,assignment)??conflict('报价行的业务来源待核');
+  if(quote.assembly?.rows[rowId]?.sourceRef==='ie:finishing')conflict('尾部与车缝由 IE 一并报价，请从加工单价行退回');
   if(field==='consumption'&&quote.assembly&&kind!=='material')conflict('按件计价的 IE 或工艺行没有独立用量办理');
   if(isDevelopmentMaterialPrice(quote,rowId,field))conflict('材料单价取自开发资料，无需退回报价');
   // The receipt records the prior author. A new price is owned by its actual author.

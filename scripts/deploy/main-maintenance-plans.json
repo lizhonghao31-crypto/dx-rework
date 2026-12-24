@@ -755,5 +755,20 @@
     "languages": [],
     "onlineCompatible": false,
     "rollback": "restart-previous-only-if-entire-history-unchanged"
+  },
+  {
+    "version": "0251_cost_fee_defaults",
+    "checksum": "6745699c308af8bfe0ca84c9fc610868ac8e6b12276002131ab0365e31346e13",
+    "strategy": "quiesce-backup-transactional-ddl",
+    "schema": "public",
+    "tables": [
+      "public.business_roles",
+      "public.capability_catalog",
+      "public.role_capabilities"
+    ],
+    "functions": [],
+    "languages": [],
+    "onlineCompatible": false,
+    "rollback": "restart-previous-only-if-entire-history-unchanged"
   }
 ]

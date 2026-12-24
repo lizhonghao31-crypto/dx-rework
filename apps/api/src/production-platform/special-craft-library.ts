@@ -1,3 +1,5 @@
+import type {CostFees} from '@dx-rework/contracts/digital-quotation';
+import {costFees,saveFees} from './cost-fee-settings.js';
 import {SPECIAL_CRAFT_ADOPTION_ENABLED} from './special-craft-activation.js';
 import {DigitalProductionAccessPolicy,digitalForbidden} from './access-policy.js';
 import {isRootActor} from '../access/business-authority.js';
@@ -26,6 +28,10 @@ export class SpecialCraftLibraryService{
    else await assertSlaSettingsReadActor(db,actor);
    const result=await work(db);await db.query('COMMIT');return result;
   }catch(error){await db.query('ROLLBACK');throw error;}finally{db.release();}
+ }
+ readFees(actor:TrustedActorContext){return this.transaction(actor,false,costFees);}
+ saveFees(actor:TrustedActorContext,input:CostFees,key:string){
+  return this.transaction(actor,true,db=>saveFees(db,actor,input,key));
  }
  async choices(actor:TrustedActorContext){
   const db=await this.database.connect();try{

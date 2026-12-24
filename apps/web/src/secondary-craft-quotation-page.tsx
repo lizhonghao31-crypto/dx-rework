@@ -170,12 +170,12 @@ function CraftDetail({resource,rowId,initialVersion,browse}:{resource:QuotationR
     {formBasis&&<CraftForm key={path+query} original={formBasis} readPending={read.waiting||Boolean(read.error)} path={path} onBlocked={setBlocked}
      onSaved={item=>setReceipt({original:read.value!,item})}/>}
    </section>
-   <section aria-label="完工提交"><h2>完工提交</h2>
+   {!stable?.priceOnly&&<section aria-label="完工提交"><h2>完工提交</h2>
     {work?<SecondaryCraftCompletionRegion key={work.taskId??work.stepId} {...work} canShowAction={Boolean(stable&&!stable.historical&&!version)}
      compositionReadPending={read.waiting||Boolean(read.error)} completionPriceBlocked={stable?.display?.completionPriceBlocked===true}
      onRecheckPrice={read.refreshSilently}/>
      :<p>{visible?.historical?'所选报价历史版只读，当前工艺可从原办理记录查看。':visible?'本道原任务未对应独立的开发工艺步骤，请按原流程办理。':read.error?'报价资料读取失败，未能核对本道任务。':'正在核对本道完工资料…'}</p>}
-   </section>
+   </section>}
   </div>
  </Surface>;
 }

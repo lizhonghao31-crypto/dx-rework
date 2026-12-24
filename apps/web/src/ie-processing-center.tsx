@@ -127,6 +127,7 @@ function ProcessingPriceDetail({selection,back}:{selection:z.infer<typeof entryI
  const read=useForegroundRead(resource.id,target,load);
  useForegroundWait(read.foregroundKey);
  const [draft,setDraft]=useState<string|null>(null),[busy,setBusy]=useState(false),[fieldError,setFieldError]=useState(''),[receipt,setReceipt]=useState<number|null>(null);
+ const [tail,setTail]=useState<string|null>(null);
  const [resent,setResent]=useState(false);
  const saving=useRef(false),feedback=useSubmissionFeedback(setBusy);
  const sheet=read.value?.sheet,row=sheet?.rows.find(row=>row.rowId===rowId),canEdit=Boolean(read.value?.canEdit&&row?.canEditPrice);
@@ -135,13 +136,15 @@ function ProcessingPriceDetail({selection,back}:{selection:z.infer<typeof entryI
  const sizeColumns:TableColumn<NonNullable<typeof basis>['measurements'][number]>[]=basis?[
   {key:'name',header:`尺寸项（${basis.sizeUnit}）`},...basis.sizes.map((size,index)=>({key:`size-${index}`,header:size,renderCell:(measure:NonNullable<typeof basis>['measurements'][number])=>measure.values[index]||'—'})),
  ]:[];
- const price=receipt===null?(row?.unitPrice??''):(draft??row?.unitPrice??'');
- const changed=draft!==null&&draft!==(row?.unitPrice??'')&&receipt===null;
+ const price=draft??row?.unitPrice??'';
+ const tailPrice=tail??row?.finishingUnitPrice??'';
+ const changed=receipt===null&&(draft!==null&&draft!==(row?.unitPrice??'')||tail!==null&&tail!==(row?.finishingUnitPrice??''));
  useDigitalDetailNavigationGuard(changed||feedback.uncertain,busy,saving,'本行报价仍有未保存内容或待核回执，确定离开？');
  const save=()=>{
   if(saving.current||feedback.uncertain||!sheet||!canEdit||read.waiting||!changed)return;
-  if(draft!.trim()&&(!quotationPriceValid(draft!.trim())||Number(draft!.trim())===0)){setFieldError("IE 加工报价必须大于 0，最多两位小数");return;}
-  const parsed=IePriceInputSchema.safeParse({expectedVersion:sheet.version,unitPrice:draft!.trim()});
+  if(price.trim()&&(!quotationPriceValid(price.trim())||Number(price.trim())===0)){setFieldError("IE 加工报价必须大于 0，最多两位小数");return;}
+  if((tailPrice.trim()||row?.finishingUnitPrice)&&(!quotationPriceValid(tailPrice.trim())||Number(tailPrice.trim())===0)){setFieldError('尾部报价必须大于 0，最多两位小数');return;}
+  const parsed=IePriceInputSchema.safeParse({expectedVersion:sheet.version,unitPrice:price.trim(),...(tailPrice.trim()?{finishingUnitPrice:tailPrice.trim()}:{})});
   if(!parsed.success){setFieldError(parsed.error.issues[0]?.message??'请核对本行单价。');return;}
   const key=createClientRequestId(),actor=sessionCacheVersion();
   void feedback.run(async()=>{
@@ -207,7 +210,7 @@ function ProcessingPriceDetail({selection,back}:{selection:z.infer<typeof entryI
     </>:<p>本行没有关联可核的开发资料。</p>}
    </section>
    <section aria-label="填写加工单价" className="ie-quotation-card ie-quotation-price">
-   <h3>填写加工单价</h3>
+   <h3>车缝与尾部报价</h3>
    {review&&<div aria-label="本行退回重核">
     <p>{review.status==='resubmitted'||resent?'已重报，待复核':'退回重核'} · {review.reason}</p>
     {review.status==='returned'&&!resent&&(review.canResubmit?<Button label="重报本行核价" isDisabled={busy||changed||feedback.uncertain||read.waiting} onClick={resubmit}/>
@@ -215,11 +218,14 @@ function ProcessingPriceDetail({selection,back}:{selection:z.infer<typeof entryI
    </div>}
    <form onSubmit={event=>{event.preventDefault();save();}}>
     <Stack gap={2} maxWidth={480}>
-     <TextInput label="加工单价" inputMode="decimal" placeholder="请输入加工单价" value={receipt!==null?price:draft??price}
+     <TextInput label="加工单价" inputMode="decimal" placeholder="请输入加工单价" value={price}
       isDisabled={read.waiting||busy||feedback.uncertain||!canEdit||receipt!==null}
       onChange={value=>{setDraft(value);setFieldError('');}}
       {...(fieldError?{status:{type:'error',message:fieldError}}:{})}/>
-     <span className="ie-quotation-unit">元 / 件</span>
+     <TextInput label="尾部单价" inputMode="decimal" placeholder="无此项可留空"
+      value={tailPrice} isDisabled={read.waiting||busy||feedback.uncertain||!canEdit||receipt!==null}
+      onChange={value=>{setTail(value);setFieldError('');}}/>
+     <span className="ie-quotation-unit">元 / 件 · 加工单价仅填车缝，尾部另计。</span>
      {canEdit&&receipt===null&&<div><Button type="submit" label="保存加工单价" variant="primary" isDisabled={!changed||busy||feedback.uncertain||read.waiting}/></div>}
     </Stack>
    </form>

@@ -416,7 +416,7 @@ function routeContent(navigation:InternalLocation){
   const owner = { requiredRole: "owner_group" } as const;
 
   if(path === "/ui/ie-processing")return <AuthGate requiredAnyOf={IE_PROCESSING_ROLES.map(requiredRole=>({requiredRole}))}>{page}</AuthGate>;
-  if(path === "/ui/secondary-craft-quotation")return <AuthGate requiredAnyOf={["sample_designer","pattern_room_worker","embroidery_washing_merchandiser","owner_group"].map(requiredRole=>({requiredRole}))}>{page}</AuthGate>;
+  if(path === "/ui/secondary-craft-quotation")return <AuthGate requiredAnyOf={["sample_designer","pattern_room_worker","embroidery_washing_merchandiser","bonding_worker","owner_group"].map(requiredRole=>({requiredRole}))}>{page}</AuthGate>;
   if(path === "/ui/digital-pattern-room")return <AuthGate requiredAnyOf={[...DIGITAL_PRODUCTION_ROLES.map(requiredRole=>({requiredRole})),...patternRoomOrderRequirements,...patternRoomPriceRequirements,...patternRoomCreateRequirements]}>{page}</AuthGate>;
   if(path==='/ui/digital-analysis'&&new URLSearchParams(navigation.search).get('view')==='production')return <AuthGate requiredAnyOf={DIGITAL_PRODUCTION_ROLES.map(requiredRole=>({requiredRole,requiredCapability:'report:view'}))}>{page}</AuthGate>;
   if (path === "/ui/digital-production"&&new URLSearchParams(navigation.search).get('workspace')==='warehouse')

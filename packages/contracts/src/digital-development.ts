@@ -162,6 +162,7 @@ export const DevelopmentDocumentSchema = z.object({
   stitchDensity: text, washingIroning: text, washingMethod: text.optional(), ironing: text.optional(), packaging: text,
   formalSizes: short, casualSizes: short, mainLabel: z.boolean(), mainLabelMethod: text,
   sizeLabel: z.boolean(), careLabel: z.boolean(), instructions: text,
+  bondingPrice: z.literal(true).optional(),
   craft: z.enum(["无", "印花", "绣花", "印绣花", "特殊工艺"]), washing: z.enum(["免洗", "内洗", "外洗"]),
   craftSteps: CraftStepChoicesSchema.optional(),
   craftOrderConfirmed: z.literal(true).optional(),
