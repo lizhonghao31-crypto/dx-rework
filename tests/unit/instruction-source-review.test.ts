@@ -89,6 +89,10 @@ it('keeps exact legacy whole-order demand across a multi-color republication wit
  const inherited={...initialInstruction(),accessories:[row]};
  const check=(garmentColors:string,consumption='2',part='原标记')=>captureWarehouseInstructionDemand({order,round:1,inherited,document:{...inherited,accessories:[{...row,group:'包装',garmentColors,part,consumption}]},materials:[material],artifact})!.rows;
  expect(check('红、蓝')).toHaveLength(1);
+ const authored={...inherited,accessories:[{...row,consumption:'4'}]};
+ const designerDemand=captureWarehouseInstructionDemand({order,round:1,inherited:authored,document:authored,
+  materials:[{...material,designerUsage:'4',quantityUnit:'粒',pricingUnit:'粒'}],artifact,scopes:{[materialId]:[order.lines[0]!.lineId]}});
+ expect(designerDemand?.rows).toMatchObject([{perPiece:'4',unit:'粒',lineIds:[order.lines[0]!.lineId]}]);
  expect(check('','2','前襟')).toHaveLength(1);
  expect(check('红')).toHaveLength(0);expect(check('红、蓝','4')).toHaveLength(0);expect(check('红、蓝','2','后背')).toHaveLength(0);
 });

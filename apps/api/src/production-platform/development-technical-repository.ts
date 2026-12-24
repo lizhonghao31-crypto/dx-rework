@@ -83,7 +83,12 @@ export async function matchesPatternSource(db:TechnicalDB,sourceId:string,round:
  const original=pattern.artifact.inheritedFrom
   ?(await db.query(round===1?'SELECT document FROM digital_development_documents WHERE source_id=$1':'SELECT document FROM digital_development_rounds WHERE source_id=$1 AND round_number=$2',round===1?[sourceId]:[sourceId,round])).rows[0]
   :await developmentDocumentSnapshot(db,sourceId,round,pattern.artifact.documentVersion);
- return !!original?.document&&expected===technicalDocumentFingerprint({...document,craft:original.document.craft,washing:original.document.washing});
+ if(!original?.document)return false;
+ // The designer owns accessory quantities. Only ignore those rows when the
+ // immutable artifact and the currently selected fabrics still agree.
+ const prior:DevelopmentDocument=original.document;
+ const materials=[...document.materials.filter(m=>m.category!=='辅料'),...prior.materials.filter(m=>m.category==='辅料')];
+ return expected===technicalDocumentFingerprint({...document,materials,craft:prior.craft,washing:prior.washing});
 }
 
 /** Only the published technical basis can make a pattern quantity effective. */

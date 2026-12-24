@@ -25,7 +25,7 @@ export async function publishedTechnicalFixture(db:Pool,root:TrustedActorContext
  const bytes=Buffer.from('IN;SP1;PU0,0;PD10,10;SP0;'),sha256=createHash('sha256').update(bytes).digest('hex'),execution=new DevelopmentExecutionService(db,true),technical=new DevelopmentTechnicalService(db,true);let plt:string;
  if(attachments&&storage){const intent=await attachments.createTechnicalPlotUploadIntent(root,sourceId,taskId,{filename:'TEST-prerequisite.plt',mimeType:'application/octet-stream',sizeBytes:bytes.length,sha256});plt=intent.attachmentId;await execution.recordUploadPurpose(root,sourceId,plt,'纸样成果',taskId);await storage.writeImmutable(intent.objectKey,bytes,{mimeType:'application/octet-stream',sha256});await attachments.finalize(root,plt);}
  else{plt=randomUUID();await db.query("INSERT INTO attachments(attachment_id,object_key,original_filename,mime_type,size_bytes,sha256,uploaded_by,status,ready_at) VALUES($1,$2,'TEST-prerequisite.plt','application/octet-stream',$3,$4,$5,'ready',CURRENT_TIMESTAMP)",[plt,`TEST-ready-plot/${plt}`,bytes.length,sha256,root.actorId]);await execution.recordUploadPurpose(root,sourceId,plt,'纸样成果',taskId);}
- return technical.saveArtifact(root,sourceId,{taskId,expectedDocumentVersion:documentVersion,expectedVersion:0,scopeRef:'整款',action,body:{pltAttachmentIds:[plt],consumptionRows:consumptionRows??document.materials.filter(m=>m.name.trim()).map(m=>({materialId:m.materialId,unit:m.category==='辅料'&&m.quantityUnit||'米',consumption:'1'})),baseSizeTable:{unit:document.unit,baseSize:document.sampleSize,sizes:document.sizes,measurements:document.measurements.map(m=>({pointId:randomUUID(),name:m.name,values:m.values,tolerance:'',method:''})),gradingNote:'TEST explicit native production prerequisite',templateRef:null},note:'TEST production fixture prerequisite',basedOnFinalComment:null}},randomUUID());
+ return technical.saveArtifact(root,sourceId,{taskId,expectedDocumentVersion:documentVersion,expectedVersion:0,scopeRef:'整款',action,body:{pltAttachmentIds:[plt],consumptionRows:consumptionRows??document.materials.filter(m=>m.category!=='辅料'&&m.name.trim()).map(m=>({materialId:m.materialId,unit:'米',consumption:'1'})),baseSizeTable:{unit:document.unit,baseSize:document.sampleSize,sizes:document.sizes,measurements:document.measurements.map(m=>({pointId:randomUUID(),name:m.name,values:m.values,tolerance:'',method:''})),gradingNote:'TEST explicit native production prerequisite',templateRef:null},note:'TEST production fixture prerequisite',basedOnFinalComment:null}},randomUUID());
 }
 export async function confirmedTechnicalFixture(db:Pool,root:TrustedActorContext,sourceId:string,document:DevelopmentDocument,documentVersion:number,workerId:string,attachments?:AttachmentService,storage?:Pick<FakeObjectStorage,'writeImmutable'>,roundNumber=1){
  if(!await technicalEnrollment(db,sourceId)){await new DevelopmentExecutionService(db,true).customerSample(root,sourceId,{routeVersion:roundNumber,note:'TEST historical customer confirmation'},randomUUID());return;}
@@ -63,4 +63,19 @@ export async function priorSizeResult(pool:Pool,actor:TrustedActorContext,taskId
   await tasks.completeWithClient(db,actor,taskId,{note},randomUUID());
   await db.query('COMMIT');
  }catch(error){await db.query('ROLLBACK');throw error;}finally{db.release();}
+}
+
+// Old released versions could contain technical accessory quantities. Build only
+// this immutable test input. Current paper writes must still reject these rows.
+export async function legacyPatternRows(db:Pool,artifactSetId:string,version:number,rows:{materialId:string;unit:string;consumption:string}[]){
+ const result=await db.query(`WITH saved AS (
+  INSERT INTO digital_development_artifact_versions
+   (artifact_set_id,version,source_id,round_number,scope_ref,task_id,status,document_version,document_fingerprint,body,created_by,created_at)
+  SELECT artifact_set_id,version+1,source_id,round_number,scope_ref,task_id,status,document_version,document_fingerprint,
+   jsonb_set(body,'{consumptionRows}',$3::jsonb),created_by,created_at
+  FROM digital_development_artifact_versions WHERE artifact_set_id=$1 AND version=$2 AND status='published'
+  RETURNING artifact_set_id,version
+ ) UPDATE digital_development_artifact_heads h SET current_version=s.version,published_version=s.version
+   FROM saved s WHERE h.artifact_set_id=s.artifact_set_id AND h.current_version=$2`,[artifactSetId,version,JSON.stringify(rows)]);
+ if(result.rowCount!==1)throw Error('TEST missing published legacy pattern');
 }

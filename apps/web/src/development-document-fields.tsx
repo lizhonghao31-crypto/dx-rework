@@ -359,7 +359,7 @@ export function DevelopmentDocumentFields({customerCode,styleProvided=false,sing
               label:[`局部图 ${ordinal+1}`,fileIdentity?.(file.attachmentId)?.filename].filter(Boolean).join(' · ')}))]}
             onChange={value=>changeMaterial(index,{sampleAttachmentId:value||null})}/>}
           {auxiliary&&<Selector label={`${label} 用途`} value={item.samplePurpose??"车缝"} options={["车缝","吊牌","包装"]} isDisabled={readonly||busy} onChange={value=>changeMaterial(index,{samplePurpose:value as DevelopmentMaterial["samplePurpose"]})}/>}
-          {auxiliary&&(singleMaterial||item.expense)&&!readonly&&<label>单件用量（{item.unitBasis?.usage||item.auxiliaryCatalog?.usageUnit||unit}）<input aria-label="辅料每件用量" inputMode="decimal" value={item.designerUsage??""} disabled={busy} onChange={event=>changeMaterial(index,{designerUsage:event.target.value||undefined})}/></label>}
+          {auxiliary&&!readonly&&<label>单件用量（{item.unitBasis?.usage||item.auxiliaryCatalog?.usageUnit||unit}）<input aria-label="辅料每件用量" inputMode="decimal" value={item.designerUsage??""} disabled={busy} onChange={event=>changeMaterial(index,{designerUsage:event.target.value||undefined})}/></label>}
           {auxiliary&&!readonly&&auxiliaryPlanning&&<Selector label={`${label} 已有实物（设计填写）`} size="sm" isDisabled={busy}
             value={item.designerHasMaterial===undefined?'':item.designerHasMaterial?'yes':'no'}
             options={[{value:'yes',label:'是'},{value:'no',label:'否'}]} onChange={value=>{if(value==='yes'||value==='no')changeMaterial(index,{designerHasMaterial:value==='yes'});}}/>}

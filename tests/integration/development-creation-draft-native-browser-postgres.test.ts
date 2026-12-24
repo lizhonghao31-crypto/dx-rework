@@ -146,7 +146,7 @@ async function boardOutputSteps(h:BoardOutputBrowser,sourceId:string,round:numbe
   await h.f.storage.writeImmutable(plt.objectKey,bytes,{mimeType:'application/octet-stream',sha256});await h.f.attachments.finalize(worker,plt.attachmentId);
   const values=doc.document!.measurements.map(m=>({name:m.name,values:m.values}));
   const artifact=await send(workerTab,'/technical/artifacts',{taskId:paper.taskId,expectedDocumentVersion:doc.version,expectedVersion:0,scopeRef:'整款',action:'publish',body:{
-   pltAttachmentIds:[plt.attachmentId],consumptionRows:doc.document!.materials.filter(m=>m.name.trim()).map(m=>({materialId:m.materialId,unit:'米',consumption:'1'})),
+   pltAttachmentIds:[plt.attachmentId],consumptionRows:doc.document!.materials.filter(m=>m.category!=='辅料'&&m.name.trim()).map(m=>({materialId:m.materialId,unit:'米',consumption:'1'})),
    baseSizeTable:{unit:'cm',baseSize:'M',sizes:['M'],measurements:values.map(m=>({...m,pointId:randomUUID(),tolerance:'',method:''})),gradingNote:'TEST 本轮基码',templateRef:null},note:'TEST 实际纸样成果',basedOnFinalComment:null}});
   await send(workerTab,'/complete',{taskId:paper.taskId,attachmentIds:[],artifactRef:{id:artifact.artifactSetId,version:artifact.version,scopeRef:'整款'},note:'TEST 原纸样完工'});
   await send(workerTab,'/complete',{taskId:(await task('development_cutting')).taskId,attachmentIds:[],note:'TEST 原裁板完工'});
@@ -924,6 +924,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     await zipper.getByRole('combobox',{name:/单位/}).click();
     await page.getByRole('option',{name:'条',exact:true}).click();
     await zipper.locator('input[id$="-unitPrice"]').fill('0.8');
+    await zipper.getByLabel('辅料每件用量').fill('2');
     await zipper.getByRole('combobox',{name:/已有实物/}).click();
     await page.getByRole('option',{name:'是',exact:true}).click();
     await wizardNext(page);
@@ -1055,11 +1056,13 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     const accessory=design.document!.materials.find(item=>item.name==='银色拉链')!;
     const worker=h.f.people['pattern-room-worker']!;
     const artifact=await publishedTechnicalFixture(h.db,h.f.root,sourceId,design.document!,design.version,worker.actorId,
-      undefined,undefined,1,[{materialId:accessory.materialId,unit:'条',consumption:''}],'save');
+      undefined,undefined,1,design.document!.materials.filter(m=>m.category!=='辅料'&&m.name).map(m=>({materialId:m.materialId,unit:'米',consumption:'1'})),'save');
+    expect(accessory.designerUsage).toBe('2');
     const paperTask=(await h.db.query('SELECT task_id FROM digital_development_artifact_versions WHERE artifact_set_id=$1 AND version=$2',[artifact!.artifactSetId,artifact!.version])).rows[0].task_id;
     const paper=await h.open(worker.actorId,1165,{},`/ui/digital-production?task=${paperTask}&taskView=handle`);
     try{
-      await paper.page.getByLabel('第1项单件用量').fill('2');
+      await paper.page.getByLabel('第1项单件用量').fill('1.2');
+      expect(await paper.page.getByLabel('添加本单物料').innerText()).not.toContain('银色拉链');
       await paper.page.getByLabel('尺码列（逗号或顿号分隔）').fill('M');
       await paper.page.getByLabel('基码',{exact:true}).selectOption('M');
       const table=paper.page.getByRole('region',{name:'技术基码尺寸表，可横向查看'});
@@ -1079,7 +1082,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     const instruction=await h.open(owner,1165,{},`/ui/digital-production?instruction=${productionOrderId}`);
     try{
       await instruction.page.getByRole('button',{name:/^车缝辅料/}).first().click();
-      const value=instruction.page.getByLabel('纸样单件用量');
+      const value=instruction.page.getByLabel('辅料单件用量');
       await value.waitFor();expect(await value.textContent()).toBe('2');
     }finally{await instruction.context.close();}
 

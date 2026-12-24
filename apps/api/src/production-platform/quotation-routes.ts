@@ -1,3 +1,4 @@
+import {DesignCostsSchema} from '@dx-rework/contracts/digital-quotation';
 import type {FastifyInstance,FastifyRequest} from 'fastify';
 import {z} from 'zod';
 import {IeProcessingQuerySchema,QuotationResourceSchema,IePriceInputSchema,MaterialPricingUnitSchema,QuotationConfirmationSchema,
@@ -52,6 +53,8 @@ export function registerQuotationRoutes(app:FastifyInstance,deps:DigitalIdentity
   parse(z.object({}).strict(),request.query);
   return service.workbenchPreview(await actor(request),resource(request));
  });
+ app.put(`${base}/design-costs`,async request=>service.saveDesignCosts(await actor(request),resource(request),
+  parse(DesignCostsSchema,request.body),key(request)));
  app.put(`${base}/workbench-pricing`,async request=>service.saveWorkbenchPricingDraft(await actor(request),resource(request),
   parse(SaveQuotationPricingDraftSchema,request.body),key(request)));
  app.post(`${base}/workbench-review`,async request=>service.reviewWorkbenchLine(await actor(request),resource(request),

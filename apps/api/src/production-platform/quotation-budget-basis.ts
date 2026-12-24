@@ -1,3 +1,4 @@
+import {productionLines} from './production-change-scope.js';
 import {isDeepStrictEqual} from 'node:util';
 import {costSourceIssue,refreshCostRows} from './budget-cost-source.js';
 import type {Pool,PoolClient} from 'pg';
@@ -121,7 +122,15 @@ export async function ensureQuotationBudget(db:PoolClient,orderId:string,actorId
  if(candidates.length>1)throw new ApplicationError('QUOTATION_RESOURCE_CONFLICT','订单与开发来源各有独立报价，不能自动合并或覆盖确认依据；请先核对原报价',409);
  const quote=candidates[0];
  if(!quote)return;
- if(!quote.production_order_id)await db.query('UPDATE digital_quotation_documents SET production_order_id=$2 WHERE quote_id=$1',[quote.quote_id,orderId]);
+ if(!quote.production_order_id){
+  await db.query('UPDATE digital_quotation_documents SET production_order_id=$2 WHERE quote_id=$1',[quote.quote_id,orderId]);
+  // The customer may have accepted a per-piece price before sending the PO.
+  // Attach only the actual count to the live view. Frozen quotes stay as issued.
+  if(quote.assembly?.costSheet){
+   const pieces=(await productionLines(db,orderId)).reduce((sum,line)=>sum+line.quantity,0);
+   if(pieces)await db.query("UPDATE digital_quotation_documents SET assembly=jsonb_set(assembly,'{costSheet,pieces}',to_jsonb($2::bigint)) WHERE quote_id=$1",[quote.quote_id,pieces]);
+  }
+ }
  if(!quote.confirmed_version)return;
  const rule=(await db.query("SELECT to_jsonb(rule)->>'workbench_commercial_policy' AS policy FROM digital_commercial_order_rules rule WHERE production_order_id=$1",[orderId])).rows[0];
  if(!rule)return; // Explicit historical adoption is separate; never infer consent.

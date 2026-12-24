@@ -53,9 +53,9 @@ export async function warehouseOriginalIssueFixture(f:Awaited<ReturnType<typeof 
   const material={materialId:randomUUID(),category:'主布' as const,label:'主布',name:'TEST棉布',supplier:supplierName,supplierReference:supplier,
    unitPrice:'1',quantityUnit:'米',pricingUnit:'米',specification:'TEST',quantity:'1',width:'150',weight:'200',composition:'棉',color:'黑',consumption:'1',requiredThisRound:false,available:false,expectedDate:null};
   const fabrics=options?.secondFabric?[material,{...material,materialId:randomUUID(),category:'配布' as const,label:'配布',name:'TEST 配布'}]:[material];
-  const accessory={...material,materialId:randomUUID(),category:'辅料' as const,label:'腰部用绳',name:'TEST 腰绳',quantity:'520',quantityUnit:'米',expectedDate:'2026-11-20',requiredThisRound:true};
+  const accessory={...material,materialId:randomUUID(),category:'辅料' as const,label:'腰部用绳',name:'TEST 腰绳',designerUsage:'1',quantity:'520',quantityUnit:'米',expectedDate:'2026-11-20',requiredThisRound:true};
   const split=options?.splitPrint,steps=split?[{craftKind:'printing' as const,sequence:1}]:[];
-  if(split)Object.assign(accessory,{quantity:'200',quantityUnit:'粒',pricingUnit:'粒',consumption:'2',name:'TEST 纽扣'});
+  if(split)Object.assign(accessory,{quantity:'200',quantityUnit:'粒',pricingUnit:'粒',consumption:'2',designerUsage:'2',name:'TEST 纽扣'});
   const draft=await design.save(designer,sourceId,{expectedVersion:0,document:{...doc,...(split?{craft:'印花' as const,craftSteps:steps}:{}),workbenchSheet:numberedDevelopmentSheetFixture('TEST 真实批次版单',true),patternCategoryId:category.price_id,materials:[...fabrics,accessory],
    productionPlanning:{craftSteps:steps,preshrink:false},customerOrderDraft:{withOrder:true,stage:'preorder',order:InitialCustomerOrderDraftSchema.parse({customerCode:'PD',productGroup:'男装',
     salesYear:2027,salesSeries:'P02',requiresColorMatching:false,designStyleNo:'',temporaryStyleNo:null,orderDate:'',contractDeliveryDate:null,primaryMerchandiserId:primary.actorId,lines:[{color:'',deliveryDate:null,sizes:[{size:'',quantity:''}]}]})}}},randomUUID());
@@ -89,7 +89,7 @@ export async function warehouseOriginalIssueFixture(f:Awaited<ReturnType<typeof 
   if(split){
    const published=await design.read(designer,sourceId);
    await publishedTechnicalFixture(f.db,root,sourceId,published.document!,published.version,f.people['pattern-room-worker']!.actorId,
-    undefined,undefined,1,[{materialId:material.materialId,unit:'米',consumption:'1.2'},{materialId:accessory.materialId,unit:'粒',consumption:'2'}]);
+    undefined,undefined,1,[{materialId:material.materialId,unit:'米',consumption:'1.2'}]);
    const info=await preparation.read(primary,source);
    await preparation.record(primary,source,{kind:'material_investment',scopeRef:'whole',expectedVersion:0,state:'ready',occurredAt:now,
     note:'TEST 按两条原PO投料',quantities:info.lines.flatMap(line=>[
