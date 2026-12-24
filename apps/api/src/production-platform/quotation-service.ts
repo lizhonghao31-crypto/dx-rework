@@ -423,7 +423,8 @@ export class DigitalQuotationService{
    if(row.section!=='外发工序'||row.poPrices||q.assembly&&q.assembly.rows[rowId]?.kind!=='ie')digitalForbidden();
    if(!quotationPriceValid(input.unitPrice))conflict('报价单价最多两位小数');
    if(quotationExact(input.unitPrice)===0n)conflict('IE 加工报价必须大于 0');
-   const finishing=input.finishingUnitPrice??q.price_sources[rowId]?.finishingUnitPrice;
+   // Omission is a sewing-only edit. An explicit null removes the derived charge.
+   const finishing=input.finishingUnitPrice===undefined?q.price_sources[rowId]?.finishingUnitPrice:input.finishingUnitPrice??undefined;
    if(finishing!==undefined&&(!q.assembly||!c.sourceId||!quotationPriceValid(finishing)||quotationExact(finishing)===0n))
     conflict('尾部报价必须大于 0，最多两位小数');
    const version=q.version+1,priceSources={...q.price_sources,[rowId]:{...(finishing!==undefined?{finishingUnitPrice:finishing}:{}),actorId:actor.actorId,role:isRootActor(actor)?'root_superuser':'ie_reviewer',version,recordedAt:businessNow().toISOString()}};

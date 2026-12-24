@@ -12,7 +12,7 @@ export type QuotationAssignment=z.infer<typeof QuotationAssignmentsSchema>[numbe
 export type QuotationMaterialPricingUnit={unit:string;sourceUnit:string;materialBasis:string;actorId:string;version:number;recordedAt:string};
 /** Stable provenance for automatic rows; prices stay in the protected document. */
 export type QuotationAssembly={schemaVersion:1;sourceVersion:number;roundNumber:number;fingerprint:string;materialPricingUnits?:Record<string,QuotationMaterialPricingUnit>;priorCraftRows?:Record<string,{row:BudgetRow;assignment:QuotationAssignment;priceSource?:{actorId:string;role:string;version:number;recordedAt:string;documentPriceHash?:string;secondaryCraftDecisionId?:string};ref:QuotationAssembly["rows"][string]}>;rows:Record<string,{kind:'material'|'ie'|'craft'|'processing';sourceRef:string;basis:string;dependencyVersion?:2;assignmentVersion?:number;stage:'development'|'bulk';craftRef?:{libraryId:string;libraryVersion:number;stepId:string|null};artifactRevision?:string;priceBasis?:string}>};
-export const IePriceInputSchema=z.object({expectedVersion:z.number().int().positive(),unitPrice:QuotationDecimalSchema,finishingUnitPrice:QuotationDecimalSchema.optional()}).strict();
+export const IePriceInputSchema=z.object({expectedVersion:z.number().int().positive(),unitPrice:QuotationDecimalSchema,finishingUnitPrice:QuotationDecimalSchema.nullable().optional()}).strict();
 export const MaterialPricingUnitSchema=z.object({expectedVersion:z.number().int().positive(),pricingUnit:z.string().trim().min(1,'请填写真实计价单位').max(100)}).strict();
 // Validate new quotes on write. Legacy snapshots and cost quantities retain their precision.
 export const quotationPriceValid=(value:string)=>/^(?:0|[1-9]\d{0,9})(?:\.\d{1,2})?$/.test(value);

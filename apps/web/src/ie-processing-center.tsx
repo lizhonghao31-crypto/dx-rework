@@ -143,8 +143,8 @@ function ProcessingPriceDetail({selection,back}:{selection:z.infer<typeof entryI
  const save=()=>{
   if(saving.current||feedback.uncertain||!sheet||!canEdit||read.waiting||!changed)return;
   if(price.trim()&&(!quotationPriceValid(price.trim())||Number(price.trim())===0)){setFieldError("IE 加工报价必须大于 0，最多两位小数");return;}
-  if((tailPrice.trim()||row?.finishingUnitPrice)&&(!quotationPriceValid(tailPrice.trim())||Number(tailPrice.trim())===0)){setFieldError('尾部报价必须大于 0，最多两位小数');return;}
-  const parsed=IePriceInputSchema.safeParse({expectedVersion:sheet.version,unitPrice:price.trim(),...(tailPrice.trim()?{finishingUnitPrice:tailPrice.trim()}:{})});
+  if(tailPrice.trim()&&(!quotationPriceValid(tailPrice.trim())||Number(tailPrice.trim())===0)){setFieldError('尾部报价必须大于 0，最多两位小数');return;}
+  const parsed=IePriceInputSchema.safeParse({expectedVersion:sheet.version,unitPrice:price.trim(),...(tail!==null?{finishingUnitPrice:tail.trim()||null}:{})});
   if(!parsed.success){setFieldError(parsed.error.issues[0]?.message??'请核对本行单价。');return;}
   const key=createClientRequestId(),actor=sessionCacheVersion();
   void feedback.run(async()=>{

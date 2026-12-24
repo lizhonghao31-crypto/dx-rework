@@ -140,5 +140,35 @@ const url=process.env.TEST_DATABASE_URL;
   expect(confirmedIeBudgetBasis(stored)).toMatchObject({rowId:ieRow.rowId,unitPrice:'15.5',actorId:ie.actorId});
   expect(after.rows.filter(r=>r.canEditPrice)).toEqual([]);
   expect((await h.db.query('SELECT revision FROM digital_secondary_craft_quote_revisions WHERE quote_id=$1 AND row_id=$2 ORDER BY revision',[x.initial.quoteId,bond.rowId])).rows).toEqual([{revision:1},{revision:2}]);
+  // A sewing-only client must not erase the other amount. Only an intentional
+  // clear at the original IE entry removes the charge, including its source.
+  await quotes.saveIePrice(ie,x.resource,ieRow.rowId,{expectedVersion:after.version,unitPrice:'15.50'},randomUUID());
+  expect(quotationExact(workbenchCost(await dbQuote())!)).toBe(quotationExact('21.50'));
+  const correction=await open(ie.actorId,pagePath);
+  try{
+   const p=correction.page;
+   await p.getByRole('link',{name:x.number,exact:true}).click();
+   const finishing=p.getByRole('textbox',{name:'尾部单价',exact:true});
+   await finishing.waitFor();
+   expect(await finishing.inputValue()).toBe('1.00');
+   await finishing.fill('');
+   const [saved]=await Promise.all([p.waitForResponse(r=>r.url().endsWith('/ie-price/'+ieRow.rowId)&&r.request().method()==='POST'),
+    p.getByRole('button',{name:'保存加工单价'}).click()]);
+   expect(saved.status(),await saved.text()).toBe(200);
+   await p.goto(h.base+pagePath);
+   await p.getByRole('link',{name:x.number,exact:true}).click();
+   expect(await finishing.inputValue()).toBe('');
+   expect(await p.getByRole('textbox',{name:'加工单价',exact:true}).inputValue()).toBe('15.50');
+  }catch(e){
+   console.log((await correction.page.locator('body').innerText()).slice(-450));
+   throw e;
+  }finally{await correction.close();}
+  const cleared=await dbQuote(),snapshot=await x.read();
+  expect(cleared.price_sources[ieRow.rowId].finishingUnitPrice).toBeUndefined();
+  const finishingId=after.rows.find(r=>r.ieFinishing)!.rowId;
+  expect(cleared.price_sources[finishingId]).toBeUndefined();
+  expect(snapshot.rows.some(r=>r.ieFinishing)).toBe(false);
+  expect(snapshot.rows.find(r=>r.rowId===bond.rowId)?.unitPrice).toBe('5');
+  expect(quotationExact(workbenchCost(cleared)!)).toBe(quotationExact('20.50'));
  }finally{await h.writeEvidence();await h.dispose();}
 },180_000);
