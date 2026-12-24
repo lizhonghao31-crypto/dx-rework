@@ -57,20 +57,20 @@
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/cost-fee-native-browser-postgres.test.ts -t B3 --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/b3/b3flow.json",
-      "testedHead": "195cba6f5b15163d8d01ff155fdbe9868c749ee5",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/cost-fee-native-browser-postgres.test.ts -t B3 --silent=passed-only --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/b3/b3receipt.json",
+      "testedHead": "69d926e2f77710ecf61ff23fbe553e42efc47544",
       "sourceFingerprint": "3ffff200394821c161e6d131f343d815725a8c2c7b7b19f4421e3bb5c6c70b6e",
       "cwd": "/tmp/dx10/b3/src",
-      "startedAt": "2026-12-24T07:39:00.406Z",
-      "endedAt": "2026-12-24T07:40:56.333Z",
+      "startedAt": "2026-12-24T07:46:51.670Z",
+      "endedAt": "2026-12-24T07:48:07.856Z",
       "passed": 1,
       "failed": 0,
       "skipped": 1,
-      "log": "/tmp/dx10/b3/b3flow.log",
-      "logSha256": "ad2dab7515709c858ad2f2a8e67ee3e8b2198346d22696fac318ab416afe1710",
+      "log": "/tmp/dx10/b3/b3receipt.log",
+      "logSha256": "8a80ddde45d20007ccedeeac9a5b7beeb4b739cbae07f947c795cae3053957e8",
       "resultReports": [
         {
-          "sha256": "d61a778c22579e1cf38faece1edb7f3c3fb3b872bc29b6b8e8e1f7adfe925fc7",
+          "sha256": "8276be4ca359fedb77daf0849427f6ae67f1d7000654c934abaf1f10504b48ef",
           "format": "vitest-json"
         }
       ],
