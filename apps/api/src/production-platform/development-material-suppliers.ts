@@ -4,15 +4,18 @@ import {ApplicationError} from '../platform/errors.js';
 
 type Queryable=Pick<Pool|PoolClient,'query'>;
 type SupplierRow={supply_scope?:("面料"|"辅料")[]|null;supplier_id:string;supplier_code:string;supplier_name:string;version:number};
-const eligibleMaterials=`SELECT supplier_id,supplier_code,supplier_name,version,supply_scope
- FROM current_supplier_catalog WHERE supplier_type='fabric' AND active=true`;
+// Older catalog views predate the optional scope. Project it as JSON so those
+// rows remain unclassified, with the same active/type/version checks.
+const eligibleMaterials=`SELECT supplier_id,supplier_code,supplier_name,version,
+ to_jsonb(supplier)->'supply_scope' AS supply_scope
+ FROM current_supplier_catalog supplier WHERE supplier_type='fabric' AND active=true`;
 const option=(row:SupplierRow):DevelopmentMaterialSupplierOption=>({...(row.supply_scope?{supplyScope:row.supply_scope}:{}),supplierId:row.supplier_id,code:row.supplier_code,name:row.supplier_name,version:row.version});
 
 /** The caller must authenticate at the original designer creation scope. */
 export async function readDevelopmentMaterialSuppliers(db:Queryable,search:string,kind?:"面料"|"辅料"){
  const {rows}=await db.query<SupplierRow>(eligibleMaterials+` AND
   ($1='' OR strpos(lower(supplier_code||' '||supplier_name),lower($1))>0)
-  ${kind?"AND (supply_scope IS NULL OR $2=ANY(supply_scope))":""}
+  ${kind?"AND (to_jsonb(supplier)->>'supply_scope' IS NULL OR (to_jsonb(supplier)->'supply_scope') ? $2::text)":""}
   ORDER BY supplier_name,supplier_code,supplier_id LIMIT 20`,[search.trim(),...(kind?[kind]:[])]);
  return rows.map(option);
 }

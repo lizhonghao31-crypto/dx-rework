@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "cdd3ddcff76ac00a17b11259d5fbb46b31be42ce",
-  "sourceFingerprint": "172234b29faeef2cc5151902a5a1225d7541ffbc3ccfdc3a3d90543830b88b3d",
+  "sourceFingerprint": "0457e35de948a2b79a5efef97f08e76aa7b30eec750338fce482ae49f06d05e9",
   "risk": "full",
   "checks": [
     {
@@ -10,19 +10,19 @@
       "status": "passed",
       "exitCode": 0,
       "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/material-profile.test.ts tests/unit/quotation-material-unit.test.ts tests/unit/digital-budget.test.ts tests/unit/warehouse-adopted-demand.test.ts tests/unit/supplier-batch.test.ts tests/unit/current-migration-manifest-checksum.test.ts tests/unit/recovery244-update.test.ts tests/unit/workbench-material-amount.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/b1/money.json",
-      "testedHead": "35345d7863383cf49a294d521390b5dc391d66b6",
-      "sourceFingerprint": "172234b29faeef2cc5151902a5a1225d7541ffbc3ccfdc3a3d90543830b88b3d",
+      "testedHead": "f1b27ba338d1c8f671cf7a25b959a854a9a48551",
+      "sourceFingerprint": "0457e35de948a2b79a5efef97f08e76aa7b30eec750338fce482ae49f06d05e9",
       "cwd": "/tmp/dx10/b1/src",
-      "startedAt": "2026-12-24T03:44:20.186Z",
-      "endedAt": "2026-12-24T03:44:35.118Z",
+      "startedAt": "2026-12-24T04:02:04.263Z",
+      "endedAt": "2026-12-24T04:02:16.371Z",
       "passed": 58,
       "failed": 0,
       "skipped": 0,
       "log": "/tmp/dx10/b1/money.log",
-      "logSha256": "0c4c0446abd0f10a127de7249c19eeb5e6d5d7c0e4f72cb9c7fc4ee35a49e851",
+      "logSha256": "5857e2a365632956a4f853c015cb54947c56580d0615344d0d5f6413ffa05356",
       "resultReports": [
         {
-          "sha256": "bea8f79a866ee44c7a7aa56a831681c6b308f221150e5e5338ba2c412314fb49",
+          "sha256": "9a25367b71095f65584f91e47b492f7ae1ae76c4f99aefc85574474f9edf2840",
           "format": "vitest-json"
         }
       ],
@@ -34,19 +34,19 @@
       "status": "passed",
       "exitCode": 0,
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/auxiliary-catalog-postgres.test.ts tests/integration/supplier-maintenance-postgres.test.ts tests/integration/development-technical-postgres.test.ts -t B1\\ \\|PR03\\ assembles\\ exact\\ native\\ materials --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/b1/role.json",
-      "testedHead": "35345d7863383cf49a294d521390b5dc391d66b6",
-      "sourceFingerprint": "172234b29faeef2cc5151902a5a1225d7541ffbc3ccfdc3a3d90543830b88b3d",
+      "testedHead": "f1b27ba338d1c8f671cf7a25b959a854a9a48551",
+      "sourceFingerprint": "0457e35de948a2b79a5efef97f08e76aa7b30eec750338fce482ae49f06d05e9",
       "cwd": "/tmp/dx10/b1/src",
-      "startedAt": "2026-12-24T03:44:35.228Z",
-      "endedAt": "2026-12-24T03:45:57.307Z",
+      "startedAt": "2026-12-24T04:02:16.417Z",
+      "endedAt": "2026-12-24T04:03:18.988Z",
       "passed": 3,
       "failed": 0,
       "skipped": 83,
       "log": "/tmp/dx10/b1/role.log",
-      "logSha256": "e5aa9c7fee6c8df81b685124ce759b209f9b960f71742de0fea2ac455625d0a0",
+      "logSha256": "4ac595835f4017c21c0d506cf5ca62b3a337d75564803854b28f94b13841431c",
       "resultReports": [
         {
-          "sha256": "bba2e8e94741357cd224f5c64ed39fc5bd0f5f65c8ef052ea36d530fe8ad4b69",
+          "sha256": "07076745e1065f425984768550366c909243f9e86936cd345895c4e0a433cdaf",
           "format": "vitest-json"
         }
       ],
@@ -58,19 +58,19 @@
       "status": "passed",
       "exitCode": 0,
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/material-library-native-browser-postgres.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/b1/b1flow.json",
-      "testedHead": "35345d7863383cf49a294d521390b5dc391d66b6",
-      "sourceFingerprint": "172234b29faeef2cc5151902a5a1225d7541ffbc3ccfdc3a3d90543830b88b3d",
+      "testedHead": "f1b27ba338d1c8f671cf7a25b959a854a9a48551",
+      "sourceFingerprint": "0457e35de948a2b79a5efef97f08e76aa7b30eec750338fce482ae49f06d05e9",
       "cwd": "/tmp/dx10/b1/src",
-      "startedAt": "2026-12-24T03:45:57.868Z",
-      "endedAt": "2026-12-24T03:47:55.972Z",
+      "startedAt": "2026-12-24T04:03:19.049Z",
+      "endedAt": "2026-12-24T04:04:58.282Z",
       "passed": 1,
       "failed": 0,
       "skipped": 0,
       "log": "/tmp/dx10/b1/b1flow.log",
-      "logSha256": "d7e79abd4d0d8df42ee81e1ef1266ccff80f8457a6fd9bf5d40166e8ed481400",
+      "logSha256": "ba7ae6fe533d8be65a208b2b501cd2b7af0736657daaed9a4101cc1b20a1fd11",
       "resultReports": [
         {
-          "sha256": "e3c4dc73b29f6d3d47c5ee621b4aeb71dc8ca206ab80b6f526f80827d0e01042",
+          "sha256": "94892bd46a769424abbb7b05e8880cbb8f67f2a8dbbac0ae3fae22db1af65342",
           "format": "vitest-json"
         }
       ],
@@ -82,23 +82,47 @@
       "status": "passed",
       "exitCode": 0,
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts tests/integration/fixed-timeline-native-browser-postgres.test.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts -t fixed\\\\\\ timeline\\\\\\ choices\\\\\\ through\\\\\\ the\\\\\\ original\\\\\\ production\\\\\\ App\\\\\\ and\\\\\\ AuthService\\\\\\ saves\\\\\\ the\\\\\\ actual\\\\\\ chosen\\\\\\ craft\\\\\\ order\\\\\\ as\\\\\\ a\\\\\\ native\\\\\\ draft\\\\\\ and\\\\\\ restores\\\\\\ it\\\\\\ at1165px\\|C2\\\\\\ G2\\\\\\ numbered\\\\\\ preorder\\\\\\ native\\\\\\ entry\\\\\\ resumes\\\\\\ an\\\\\\ unnumbered\\\\\\ draft\\,\\\\\\ recovers\\\\\\ preorder\\\\\\ publication\\\\\\ and\\\\\\ formally\\\\\\ confirms\\\\\\ the\\\\\\ same\\\\\\ numbered\\\\\\ source\\|preorder\\\\\\ material\\\\\\ investment\\\\\\ on\\\\\\ the\\\\\\ original\\\\\\ signed\\\\\\ App\\\\\\ converts\\\\\\ the\\\\\\ original\\\\\\ preorder\\\\\\ in\\\\\\ the\\\\\\ wizard\\\\\\ and\\\\\\ keeps\\\\\\ its\\\\\\ handover\\,\\\\\\ procurement\\,\\\\\\ attachments\\\\\\ and\\\\\\ time\\|preorder\\\\\\ material\\\\\\ investment\\\\\\ on\\\\\\ the\\\\\\ original\\\\\\ signed\\\\\\ App\\\\\\ lets\\\\\\ the\\\\\\ actual\\\\\\ merchandiser\\\\\\ enter\\\\\\ from\\\\\\ My\\\\\\ Tasks\\,\\\\\\ save\\\\\\ real\\\\\\ procurement\\\\\\ and\\\\\\ keep\\\\\\ the\\\\\\ draft\\\\\\ unpublished\\\\\\ and\\\\\\ untimed --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/b1/original4.json",
-      "testedHead": "35345d7863383cf49a294d521390b5dc391d66b6",
-      "sourceFingerprint": "172234b29faeef2cc5151902a5a1225d7541ffbc3ccfdc3a3d90543830b88b3d",
+      "testedHead": "f1b27ba338d1c8f671cf7a25b959a854a9a48551",
+      "sourceFingerprint": "0457e35de948a2b79a5efef97f08e76aa7b30eec750338fce482ae49f06d05e9",
       "cwd": "/tmp/dx10/b1/src",
-      "startedAt": "2026-12-24T03:48:07.406Z",
-      "endedAt": "2026-12-24T03:53:09.393Z",
+      "startedAt": "2026-12-24T04:03:28.777Z",
+      "endedAt": "2026-12-24T04:07:49.448Z",
       "passed": 4,
       "failed": 0,
       "skipped": 69,
       "log": "/tmp/dx10/b1/original4.log",
-      "logSha256": "41c153c8fbbe57972699906724aa26c48a6353aca1608c017d7062526f94fc7d",
+      "logSha256": "6a527e6cd74b245ca0048a411714c09fedf14c3df67272b940a94568af56bb68",
       "resultReports": [
         {
-          "sha256": "41ab1b57496d97256d473615dccb2389474a36dd15fa21e3e73d10a0e5f70e3e",
+          "sha256": "a2b2b643317ad3cf89ec9c72337a8b8c2682e55352bf159071b860fa237930f3",
           "format": "vitest-json"
         }
       ],
       "context": "Node 22.22.2，数据库用例使用本地隔离 PostgreSQL 16.14 合成样本。基线选中的四项原页面实办。工艺顺序草稿、预下单发布及转正、跟单从本人待办投料，以及转正后交接、采购、附件与时间保留。"
+    },
+    {
+      "id": "pg1",
+      "kind": "tests",
+      "status": "passed",
+      "exitCode": 0,
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts -t recovers\\ only\\ the\\ original\\ eligible\\ shell\\|retains\\ original\\ material\\ records\\|reuses\\ a\\ legacy\\ provisional\\ identity --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/b1/pg1.json",
+      "testedHead": "f1b27ba338d1c8f671cf7a25b959a854a9a48551",
+      "sourceFingerprint": "0457e35de948a2b79a5efef97f08e76aa7b30eec750338fce482ae49f06d05e9",
+      "cwd": "/tmp/dx10/b1/src",
+      "startedAt": "2026-12-24T04:01:51.577Z",
+      "endedAt": "2026-12-24T04:03:28.608Z",
+      "passed": 3,
+      "failed": 0,
+      "skipped": 62,
+      "log": "/tmp/dx10/b1/pg1.log",
+      "logSha256": "070ac1050619c74f2e7e4b42359c286654090781635b9a3b764ec9165e1146df",
+      "resultReports": [
+        {
+          "sha256": "ecb734ebd7b49aa63e7a489363727959431d1a6b8eca5db41d176f4abda82643",
+          "format": "vitest-json"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用本地隔离 PostgreSQL 16.14 合成样本。首轮 pg-1 历史草稿 3 项同报建厂缺列。建厂改回原字段后旧单有一家料商仍在保存时读到缺列。按 0295、0302 和 0316 真实旧结构复验三项及原有身份、历史投料、归档待办和时钟保护。"
     },
     {
       "id": "qc",
@@ -106,19 +130,19 @@
       "status": "passed",
       "exitCode": 0,
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/qc-progress-retirement-postgres.test.ts -t retires\\ a\\ genuine\\ previous-schema --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/b1/qc.json",
-      "testedHead": "35345d7863383cf49a294d521390b5dc391d66b6",
-      "sourceFingerprint": "172234b29faeef2cc5151902a5a1225d7541ffbc3ccfdc3a3d90543830b88b3d",
+      "testedHead": "f1b27ba338d1c8f671cf7a25b959a854a9a48551",
+      "sourceFingerprint": "0457e35de948a2b79a5efef97f08e76aa7b30eec750338fce482ae49f06d05e9",
       "cwd": "/tmp/dx10/b1/src",
-      "startedAt": "2026-12-24T03:43:12.861Z",
-      "endedAt": "2026-12-24T03:44:05.310Z",
+      "startedAt": "2026-12-24T04:05:08.161Z",
+      "endedAt": "2026-12-24T04:05:51.156Z",
       "passed": 1,
       "failed": 0,
       "skipped": 9,
       "log": "/tmp/dx10/b1/qc.log",
-      "logSha256": "8a43bf8aa526be8dadd98142be3d03283a2ccdedde279fde51410c2a0a41a5a3",
+      "logSha256": "354dfb1062d6f81db9daf047bc7a325b61f5691549a900c6cdc4b8b8b4e14af4",
       "resultReports": [
         {
-          "sha256": "dd5b672ddc2b575427603db592468f8975849e4af8a9d38e6ecc16876a7fc09d",
+          "sha256": "a361a93af4c14dd4de3867b0baf86a066e8f1d185c996d971a8be3d200dca3d7",
           "format": "vitest-json"
         }
       ],
@@ -130,19 +154,19 @@
       "status": "passed",
       "exitCode": 0,
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/access-postgres.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/b1/access.json",
-      "testedHead": "35345d7863383cf49a294d521390b5dc391d66b6",
-      "sourceFingerprint": "172234b29faeef2cc5151902a5a1225d7541ffbc3ccfdc3a3d90543830b88b3d",
+      "testedHead": "f1b27ba338d1c8f671cf7a25b959a854a9a48551",
+      "sourceFingerprint": "0457e35de948a2b79a5efef97f08e76aa7b30eec750338fce482ae49f06d05e9",
       "cwd": "/tmp/dx10/b1/src",
-      "startedAt": "2026-12-24T03:47:55.990Z",
-      "endedAt": "2026-12-24T03:48:07.069Z",
+      "startedAt": "2026-12-24T04:04:58.329Z",
+      "endedAt": "2026-12-24T04:05:08.155Z",
       "passed": 11,
       "failed": 0,
       "skipped": 0,
       "log": "/tmp/dx10/b1/access.log",
-      "logSha256": "96539d4025c6c085e25597895315644f0101360371d6f8deb9eb6a26a8a5fda8",
+      "logSha256": "7cae777cd1c863f22ebb3c76a2c8eb269f57a6b0d6eb50c1916cbf3f299d5eff",
       "resultReports": [
         {
-          "sha256": "5e80b12c33a9ca7782cb9e07aaf8b29e1a60c4d003172df2e02d10a9e99b0f7f",
+          "sha256": "123ebc54cbad8eb92ffdec4b3b8b3b007f24ee362a4e6153fb3800417ed661a1",
           "format": "vitest-json"
         }
       ],
@@ -154,19 +178,19 @@
       "status": "passed",
       "exitCode": 0,
       "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/full-gate-risk-map.test.ts tests/unit/workbench-creation-data.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/b1/non.json",
-      "testedHead": "35345d7863383cf49a294d521390b5dc391d66b6",
-      "sourceFingerprint": "172234b29faeef2cc5151902a5a1225d7541ffbc3ccfdc3a3d90543830b88b3d",
+      "testedHead": "f1b27ba338d1c8f671cf7a25b959a854a9a48551",
+      "sourceFingerprint": "0457e35de948a2b79a5efef97f08e76aa7b30eec750338fce482ae49f06d05e9",
       "cwd": "/tmp/dx10/b1/src",
-      "startedAt": "2026-12-24T03:44:12.756Z",
-      "endedAt": "2026-12-24T03:44:20.125Z",
+      "startedAt": "2026-12-24T04:01:58.438Z",
+      "endedAt": "2026-12-24T04:02:04.206Z",
       "passed": 148,
       "failed": 0,
       "skipped": 0,
       "log": "/tmp/dx10/b1/non.log",
-      "logSha256": "28129b3f76ee9847981bd498208348e56bc407533beee91fb10274a004032dde",
+      "logSha256": "24864f99daf86235caa2d2597eb2bcda6a07fb2b56aaf75c8a126496b7e74fcb",
       "resultReports": [
         {
-          "sha256": "1452dc410f9fea1851934c9b6977b723eaab08e6de398a4cdeb1ab36e523749c",
+          "sha256": "cb7807626361069e84bc3712abe57d378dd1787e8e820c95c7f794f695dc17c0",
           "format": "vitest-json"
         }
       ],
@@ -307,6 +331,7 @@
         "role",
         "b1flow",
         "original4",
+        "pg1",
         "qc",
         "access",
         "non"
