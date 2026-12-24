@@ -1657,12 +1657,14 @@ export class AccessMasterDataService {
          set_config('dx_rework.supplier_version_authorization_capability',$3,true)`,
       [randomUUID(), actor.requestId, authorizationCapability],
     );
+    // Only scoped material suppliers need the 0250 column. Keep the original
+    // insert for factories and for records created before the upgrade.
     await client.query(
       `INSERT INTO supplier_catalog_versions(
          supplier_id,version,supplier_name,active,notes,contact_person,contact_phone,address,
          contract_entity_name,party_b_representative,payee_name,bank_account,bank_name,
-         supply_scope,supported_crafts,daily_capacity,change_reason,changed_by
-       ) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`,
+         supported_crafts,daily_capacity,change_reason,changed_by${input.supplyScope ? ",supply_scope" : ""}
+       ) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17${input.supplyScope ? ",$18" : ""})`,
       [
         supplierId,
         version,
@@ -1677,11 +1679,11 @@ export class AccessMasterDataService {
         input.payeeName ?? null,
         input.bankAccount ?? null,
         input.bankName ?? null,
-        input.supplyScope ?? null,
         input.supportedCrafts ?? [],
         input.dailyCapacity ?? null,
         input.changeReason,
         actor.actorId,
+        ...(input.supplyScope ? [input.supplyScope] : []),
       ],
     );
   }

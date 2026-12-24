@@ -131,6 +131,17 @@ runWithPostgres("role permissions and versioned master data", () => {
       new URL("../../apps/api/migrations/0143_sourcing_supplier_profile_foundation.sql", import.meta.url),
       "utf8",
     ));
+    // This access-only schema omits the auxiliary and customer catalogs.
+    // Apply both supplier statements from the same migration as the full database.
+    const materialCatalog = await readFile(
+      new URL("../../apps/api/migrations/0250_material_catalog.sql", import.meta.url),
+      "utf8",
+    );
+    const auxiliaryStart = materialCatalog.indexOf("ALTER TABLE auxiliary_catalog_items");
+    const supplierView = materialCatalog.indexOf("CREATE OR REPLACE VIEW current_supplier_catalog AS");
+    if (auxiliaryStart < 1 || supplierView <= auxiliaryStart) throw new Error("Unexpected 0250 supplier migration layout");
+    await database.query(materialCatalog.slice(0, auxiliaryStart));
+    await database.query(materialCatalog.slice(supplierView));
     for (const [index, userId] of userIds.entries()) {
       await database.query(
         "INSERT INTO app_users(id,display_name,enabled) VALUES($1,$2,true)",
