@@ -952,5 +952,28 @@
     "creates": [],
     "execute": [],
     "sequences": []
+  },
+  "0250_material_catalog": {
+    "checksum": "9bd4c902a2c84f79759eb244c03a180c6823bc4bac7a51d095052c09db229aa6",
+    "tables": [
+      "supplier_catalog_versions",
+      "auxiliary_catalog_items",
+      "auxiliary_catalog_versions",
+      "current_supplier_catalog"
+    ],
+    "functions": [],
+    "references": [
+      "digital_production_customers",
+      "operation_events"
+    ],
+    "insert": [],
+    "update": [],
+    "creates": [
+      "material_pack_versions"
+    ],
+    "execute": [
+      "guard_production_order_root_immutable"
+    ],
+    "sequences": []
   }
 }

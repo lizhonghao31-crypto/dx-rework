@@ -20,10 +20,8 @@ async function createFromPage(page:Page,name:string,price?:{amount:string;unit:s
  await dialog.getByRole('textbox',{name:'辅料品名',exact:true}).fill(name);
  await dialog.getByRole('textbox',{name:'规格',exact:true}).fill('TEST 原规格');
  expect(await dialog.getByRole('textbox',{name:/供应方|供应商/}).count()).toBe(0);
- if(price){
-  await dialog.getByRole('textbox',{name:'参考单价（人民币、不含税）',exact:true}).fill(price.amount);
-  await dialog.getByRole('textbox',{name:'参考价计价单位',exact:true}).fill(price.unit);
- }
+ await dialog.getByLabel('计价单位',{exact:true}).selectOption(price?.unit??'个');
+ await dialog.getByLabel('未税单价',{exact:true}).fill(price?.amount??'1');
  const receipt=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/master-data/auxiliaries'&&response.request().method()==='POST');
  await dialog.getByRole('button',{name:'保存共享目录',exact:true}).click();
  const response=await receipt;expect(response.status(),await response.text()).toBe(200);
@@ -95,7 +93,7 @@ async function createFromPage(page:Page,name:string,price?:{amount:string;unit:s
     await row.getByRole('combobox',{name:/^单位/}).click();
     await page.getByRole('option',{name:'个',exact:true}).click();
     const price=row.getByRole('textbox',{name:/辅料 单价/});
-    expect(await price.inputValue()).toBe('2.35');await price.fill('0.8');
+    expect(await price.inputValue()).toBe('');await price.fill('0.8');
     await row.getByText('9.6 元',{exact:true}).waitFor();
     const buttons=materials.getByRole('region',{name:'辅料 4',exact:true});
     await materials.getByRole('button',{name:'选择辅料 4',exact:true}).click();
@@ -204,7 +202,7 @@ async function createFromPage(page:Page,name:string,price?:{amount:string;unit:s
    const created=await identity.createSource(designer,{designStyleNo:name,temporaryStyleNo:null,customerCode:'PD',developmentType:'头版'},randomUUID(),true);
    const photo=await h.f.image(designer),materialId=randomUUID();
    const document={...initialDevelopmentDocument(),...(active?{quantity:1}:{}),materials:[{materialId,category:'辅料' as const,label:'TEST辅料',name:entry?.name??'TEST 待选料',specification:entry?.specification??'',supplier:entry?'TEST 原订单供应商':'',auxiliaryKind:entry?.auxiliaryKind??'普通辅料' as const,
-    ...(entry?{auxiliaryCatalog:{id:entry.id,version:entry.version,referencePricing:entry.referencePricing}}:{}),
+    ...(entry?{expense:'车缝辅料' as const,quantityUnit:entry.profile!.units.purchase,unitBasis:entry.profile!.units,auxiliaryCatalog:{id:entry.id,version:entry.version,referencePricing:entry.referencePricing}}:{}),
     ...(entry?.referencePricing?{unitPrice:entry.referencePricing.amount,pricingUnit:entry.referencePricing.unit}:{}),
     width:'',weight:'',composition:'',consumption:'',color:'TEST 黑',quantity:'1',requiredThisRound:false,available:false,expectedDate:active?'2027-01-01':null}],files:[{attachmentId:photo,kind:'款图' as const}]};
    const saved=await forms.save(designer,created.sourceId,{expectedVersion:0,document},randomUUID());
@@ -238,15 +236,15 @@ async function createFromPage(page:Page,name:string,price?:{amount:string;unit:s
    const response=await renamed;expect(response.status(),await response.text()).toBe(200);current=await response.json();await editor.waitFor({state:'hidden'});
    await tab.page.getByRole('row').filter({hasText:current.name}).getByRole('button',{name:'修改参考价',exact:true}).click();
    const pricing=tab.page.getByRole('dialog',{name:'修改参考价',exact:true});
-   await pricing.getByRole('textbox',{name:'参考单价（人民币、不含税）',exact:true}).fill('2.35');
-   await pricing.getByRole('textbox',{name:'参考价计价单位',exact:true}).fill('枚');
+   await pricing.getByLabel('计价单位',{exact:true}).selectOption('枚');
+   await pricing.getByLabel('未税单价',{exact:true}).fill('2.35');
    await pricing.getByRole('textbox',{name:'本次变更原因',exact:true}).fill('TEST 参考价改版');
    const priced=tab.page.waitForResponse(r=>new URL(r.url()).pathname===`/api/master-data/auxiliaries/${old.id}/reference-pricing`&&r.request().method()==='POST');
    await pricing.getByRole('button',{name:'保存共享目录',exact:true}).click();
    const confirmed=await priced;expect(confirmed.status(),await confirmed.text()).toBe(200);current=await confirmed.json();
    expect(current.referencePricing).toEqual({amount:'2.35',unit:'枚'});
    await pricing.waitFor({state:'hidden'});
-   await tab.page.getByRole('row').filter({hasText:current.name}).getByRole('cell',{name:'2.4 元 / 枚',exact:true}).waitFor();
+   await tab.page.getByRole('row').filter({hasText:current.name}).getByRole('cell',{name:'2.35 元 / 枚',exact:true}).waitFor();
    const directory=await tab.page.evaluate(async name=>{const r=await fetch('/api/master-data/auxiliaries?'+new URLSearchParams({q:name}));if(!r.ok)throw Error('Directory read failed '+r.status);return r.json();},old.name);
    expect(directory.items).toEqual([current]);
    const adoptedTab=await h.open(designer.actorId,1165,{},'/ui/digital-production?'+new URLSearchParams({
@@ -396,7 +394,7 @@ async function createFromPage(page:Page,name:string,price?:{amount:string;unit:s
    const page=tab.page;
    await page.evaluate(async()=>{
     for(let index=0;index<16;index++){
-     const response=await fetch('/api/master-data/auxiliaries',{method:'POST',headers:{'content-type':'application/json','idempotency-key':crypto.randomUUID()},body:JSON.stringify({name:'TEST-PAGE-'+crypto.randomUUID(),specification:'TEST',auxiliaryKind:'普通辅料'})});
+     const response=await fetch('/api/master-data/auxiliaries',{method:'POST',headers:{'content-type':'application/json','idempotency-key':crypto.randomUUID()},body:JSON.stringify({name:'TEST-PAGE-'+crypto.randomUUID(),specification:'TEST',auxiliaryKind:'普通辅料',profile:{kind:'辅料',expense:'车缝辅料',units:{purchase:'个',stock:'个',usage:'个'},offers:[]},referencePricing:{amount:'1',unit:'个'}})});
      if(!response.ok)throw Error('Native catalog setup failed '+response.status);
     }
    });
@@ -440,6 +438,7 @@ async function createFromPage(page:Page,name:string,price?:{amount:string;unit:s
    const confirmation=page.getByRole('alertdialog').filter({hasText:'目录资料尚未保存'});
    await confirmation.getByRole('button',{name:'取消',exact:true}).click();
    expect(await editor.getByRole('textbox',{name:'辅料品名',exact:true}).inputValue()).toBe(name);
+   await editor.getByLabel('未税单价',{exact:true}).fill('1.25');
    await editor.getByRole('button',{name:'保存共享目录',exact:true}).click();
    await editor.getByRole('button',{name:'核对原目录回执',exact:true}).click();
    await editor.waitFor({state:'hidden'});

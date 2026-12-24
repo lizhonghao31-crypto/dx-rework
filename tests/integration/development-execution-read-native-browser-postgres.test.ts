@@ -1917,6 +1917,9 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
        await page.getByRole('button',{name:'TEST-RETURN-NEW · TEST-RETURN-NEW'}).click();
       };
       await choose('主布 A');
+      const fabricPrice=editor.getByLabel('核实供应商单价（元/米）');
+      expect(await fabricPrice.inputValue()).toBe('');
+      await fabricPrice.fill('12.80');
       await choose('TEST 必需纽扣');
       const price=editor.getByLabel('核实供应商单价（元/粒）');
       expect(await price.inputValue()).toBe('');
@@ -1950,6 +1953,8 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
      expect.objectContaining({taskKind:'development_material_recheck',state:'ready',assigneeId:clerk.actorId})]));
     if(next){
      expect(after.sheet.document?.materials[0]).toMatchObject({supplier:'TEST-RETURN-NEW',supplierReference:{supplierId:next.supplierId,version:next.version}});
+     expect(after.sheet.document?.materials[0]).not.toHaveProperty('unitPrice');
+     expect((await forms.read(designer,sourceId)).document?.materials[0]).toMatchObject({supplierReference:next,unitPrice:'12.80',pricingUnit:'米'});
      expect(after.sheet.document?.materials[1]).not.toHaveProperty('unitPrice');
      expect((await forms.read(designer,sourceId)).document?.materials[1]).toMatchObject({materialId:accessoryId,supplierReference:next,unitPrice:'0.37',pricingUnit:'粒'});
      expect(after.sheet.document?.materials[2]).toMatchObject({name:'TEST 补料棉',supplierReference:{supplierId:next.supplierId,version:next.version}});

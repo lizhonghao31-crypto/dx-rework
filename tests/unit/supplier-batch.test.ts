@@ -12,6 +12,16 @@ const plan = (values: Partial<Record<SupplierBatchField, SupplierBatchCell>>, ca
 const body = (row: ReturnType<typeof plan>, confirmedFields: SupplierBatchField[] = []): SupplierBatchApply => ({ cells: row.cells, supplierCode: row.supplierCode, expectedSupplierId: row.supplierId, expectedVersion: row.version, confirmedFields });
 
 describe("supplier batch identity and merge rules", () => {
+  it("识别原面料商模板，范围仅允许面辅料商并按两类独立保存",()=>{
+    const legacy=plan({...complete,supplierType:"面料商"});
+    expect(legacy.status).toBe("create");
+    expect(supplierBatchPayload(legacy,body(legacy))).not.toHaveProperty("supplyScope");
+    const both=plan({...complete,supplierType:"面辅料供应商",supplyScope:"面料、辅料"});
+    expect(both.status).toBe("create");
+    expect(supplierBatchPayload(both,body(both))).toMatchObject({supplierType:"fabric",supplyScope:["面料","辅料"]});
+    expect(plan({...complete,supplyScope:"辅料"}).status).toBe("error");
+    expect(plan({...complete,supplierType:"面辅料供应商",supplyScope:"面料、其他"}).status).toBe("error");
+  });
   it("creates complete new suppliers while keeping account text and existing single-entry requirements", () => {
     const row = plan(complete);
     expect(row.status).toBe("create");

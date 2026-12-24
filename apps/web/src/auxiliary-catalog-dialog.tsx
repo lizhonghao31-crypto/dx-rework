@@ -1,3 +1,5 @@
+import {MaterialProfileEditor,newProfile} from './material-profile-editor.js';
+import type {MaterialKind} from '@dx-rework/contracts/auxiliary-catalog';
 import {ListPagination} from './list-pagination.js';
 import {beginForegroundWait} from "./foreground-loading.js";
 import {useEffect,useRef,useState} from 'react';
@@ -22,7 +24,7 @@ import {useDigitalDetailNavigationGuard} from './use-digital-detail-navigation-g
 import './auxiliary-catalog-dialog.css';
 type Action='create'|'rename'|'disable'|'reference-pricing';
 const actionTitles={create:'新增辅料',rename:'改名',disable:'停用','reference-pricing':'修改参考价'} as const;
-const priceText=(price:AuxiliaryItem['referencePricing'])=>price?`¥${price.amount} / ${price.unit}`:'未记录';
+
 function PageButton({children,disabled,variant='secondary',...props}:{children:string;disabled?:boolean;variant?:'primary'|'secondary'|'destructive';size?:'sm';type?:'button'|'submit';onClick?():void}){
  return <AstryxButton {...props} label={children} isDisabled={Boolean(disabled)} variant={variant}/>;
 }
@@ -34,7 +36,7 @@ function initialQuery(page:boolean){
  const parsed=AuxiliaryQuerySchema.safeParse({q:params.get('q')??'',page:params.get('page')??1,includeInactive:params.get('includeInactive')??'false'});
  return parsed.success?parsed.data:AuxiliaryQuerySchema.parse({});
 }
-export function AuxiliaryCatalogDialog({onSelect,onClose,disabled=false,presentation='dialog',selectionOnly=false,embeddedPage=false}:{onSelect?:((item:AuxiliaryItem)=>void|boolean|Promise<boolean>)|undefined;onClose():void;disabled?:boolean;presentation?:'dialog'|'page';selectionOnly?:boolean;embeddedPage?:boolean}){
+export function AuxiliaryCatalogDialog({catalogKind='辅料',onSelect,onClose,disabled=false,presentation='dialog',selectionOnly=false,embeddedPage=false}:{catalogKind?:MaterialKind;onSelect?:((item:AuxiliaryItem)=>void|boolean|Promise<boolean>)|undefined;onClose():void;disabled?:boolean;presentation?:'dialog'|'page';selectionOnly?:boolean;embeddedPage?:boolean}){
  const pageView=presentation==='page',ActionButton=pageView?PageButton:Button;
  const initial=useRef(initialQuery(pageView&&!embeddedPage));
  const [search,setSearch]=useState(initial.current.q),q=useDebouncedValue(search.trim(),250),[page,setPage]=useState(initial.current.page),[includeInactive,setIncludeInactive]=useState(initial.current.includeInactive),[refresh,setRefresh]=useState(0);
@@ -43,16 +45,19 @@ export function AuxiliaryCatalogDialog({onSelect,onClose,disabled=false,presenta
  const [busy,setBusy]=useState(false),[unknown,setUnknown]=useState(false),writing=useRef(false),confirming=useRef(false),input=useRef<HTMLInputElement>(null);
  const [action,setAction]=useState<Action|null>(null),[source,setSource]=useState<AuxiliaryItem|null>(null);
  const [name,setName]=useState(''),[specification,setSpecification]=useState(''),[kind,setKind]=useState<AuxiliaryItem['auxiliaryKind']>('普通辅料'),[reason,setReason]=useState('');
- const [referenceAmount,setReferenceAmount]=useState(''),[referenceUnit,setReferenceUnit]=useState('');
+ const [referenceAmount,setReferenceAmount]=useState(''),[profile,setProfile]=useState(()=>newProfile(catalogKind));
+ const referenceUnit=profile.units.purchase;
+ const title=(a:Action)=>a==='create'?'新增'+catalogKind:actionTitles[a];
  const editorInitial=useRef(''),[historyItem,setHistoryItem]=useState<AuxiliaryItem|null>(null);
- const [reading,setReading]=useState(true);
+ const form=useRef<HTMLFormElement>(null);
+ const [reading,setReading]=useState(true),[photoBusy,setPhotoBusy]=useState(false);
  const quietRead=useRef(false),pendingRead=useRef(false);
  const applied=search.trim()===q;
- const requestKey=JSON.stringify([q,page,includeInactive,refresh]),currentResult=applied&&resultKey===requestKey;
- const attempt=useRef<{action:Action;path:string;body:unknown;key:string}|null>(null),locked=disabled||busy||unknown||reading||!currentResult;
+ const requestKey=JSON.stringify([catalogKind,q,page,includeInactive,refresh]),currentResult=applied&&resultKey===requestKey;
+ const attempt=useRef<{action:Action;path:string;body:unknown;key:string}|null>(null),locked=disabled||busy||unknown||photoBusy||reading||!currentResult;
  const canReadReferencePricing=result?.canReadReferencePricing===true;
  const canManage=result?.canManage===true&&!selectionOnly;
- const dirty=action!==null&&JSON.stringify({name,specification,kind,reason,referenceAmount,referenceUnit})!==editorInitial.current;
+ const dirty=action!==null&&JSON.stringify({name,specification,kind,reason,referenceAmount,profile})!==editorInitial.current;
  useDigitalDetailNavigationGuard(unknown||dirty,busy,writing,unknown?'共享辅料操作结果仍未确认，离开不会撤销提交并会丢失本页重试标识。仍要离开？':'共享辅料资料尚未保存，仍要离开？');
  useEffect(()=>{if(!pageView)input.current?.focus();},[pageView]);
  useEffect(()=>{
@@ -64,7 +69,7 @@ export function AuxiliaryCatalogDialog({onSelect,onClose,disabled=false,presenta
   if(!applied){setReading(true);return;}
   const abort=new AbortController(),finish=quietRead.current?()=>{}:beginForegroundWait();
   quietRead.current=false;pendingRead.current=true;setReading(true);setReadError('');
-  void request(`?${new URLSearchParams({q,page:String(page),includeInactive:String(includeInactive)})}`,'GET',undefined,undefined,abort.signal)
+  void request(`?${new URLSearchParams({...(catalogKind==='面料'?{kind:catalogKind}:{}),q,page:String(page),includeInactive:String(includeInactive)})}`,'GET',undefined,undefined,abort.signal)
    .then(data=>{if(!abort.signal.aborted){setResult(AuxiliaryPageSchema.parse(data));setResultKey(requestKey);}})
    .catch(error=>{
     if(abort.signal.aborted)return;
@@ -75,18 +80,26 @@ export function AuxiliaryCatalogDialog({onSelect,onClose,disabled=false,presenta
     if(!abort.signal.aborted){pendingRead.current=false;setReading(false);}
    });
   return()=>{abort.abort();finish();pendingRead.current=false;};
- },[q,page,includeInactive,refresh,applied,requestKey]);
+ },[q,page,includeInactive,refresh,applied,requestKey,catalogKind]);
  const canDiscard=async()=>!(unknown||dirty)||await confirmInApp(unknown?'目录提交仍未确认，离开不会撤销操作，并会丢失本页核对标识。仍要继续？':'目录资料尚未保存，仍要放弃本次编辑？',pageView?{presentation:'astryx'}:{});
  const edit=async(next:Action,item:AuxiliaryItem|null=null)=>{
   if(locked||!await canDiscard()||writing.current)return;
-  const values={name:item?.name??search.trim(),specification:item?.specification??'',kind:item?.auxiliaryKind??'普通辅料',reason:'',referenceAmount:item?.referencePricing?.amount??'',referenceUnit:item?.referencePricing?.unit??''};
-  editorInitial.current=JSON.stringify(values);setAction(next);setSource(item);setName(values.name);setSpecification(values.specification);setKind(values.kind);setReason('');setReferenceAmount(values.referenceAmount);setReferenceUnit(values.referenceUnit);setError('');attempt.current=null;
+  const values={name:item?.name??search.trim(),specification:item?.specification??'',kind:item?.auxiliaryKind??'普通辅料',reason:'',referenceAmount:item?.referencePricing?.amount??'',profile:item?.profile??newProfile(catalogKind,item?.referencePricing?.unit)};
+  editorInitial.current=JSON.stringify(values);setAction(next);setSource(item);setName(values.name);setSpecification(values.specification);setKind(values.kind);setReason('');setReferenceAmount(values.referenceAmount);setProfile(values.profile);setError('');attempt.current=null;
  };
- const complete=(item:AuxiliaryItem)=>{setUnknown(false);attempt.current=null;setAction(null);setSource(null);setNotice(onSelect?`共享辅料“${item.name}”的目录操作已取得回执；订单资料尚未保存。请搜索并选择当前有效条目。`:`共享辅料“${item.name}”的目录操作已保存；历史订单资料快照保持不变。`);quietRead.current=true;setRefresh(x=>x+1);};
+ const complete=async(item:AuxiliaryItem)=>{
+  if(action==='create'&&onSelect){
+   // Adoption may open a confirmation inside this native modal. Do not
+   // unmount its host until the designer has accepted or cancelled.
+   try{
+    if(await onSelect(item)!==false){setUnknown(false);attempt.current=null;onClose();return;}
+   }catch{setError('物料已保存，尚未带入本行，请在目录中重选。');}
+  }
+  setUnknown(false);attempt.current=null;setAction(null);setSource(null);setNotice(onSelect?`${catalogKind}“${item.name}”已保存，当前订单请另行保存。`:`${catalogKind}“${item.name}”的目录操作已保存；历史订单资料快照保持不变。`);quietRead.current=true;setRefresh(x=>x+1);};
  const showKnownError=(operation:Action,issue:BusinessDialogIssue)=>{if(pageView)void businessErrorInApp(actionTitles[operation],[issue]);else setError(issue.message);};
  const send=async(prior:NonNullable<typeof attempt.current>)=>{
   if(writing.current)return;writing.current=true;setBusy(true);setError('');
-  try{complete(AuxiliaryItemSchema.parse(await request(prior.path,'POST',prior.body,prior.key)));}
+  try{await complete(AuxiliaryItemSchema.parse(await request(prior.path,'POST',prior.body,prior.key)));}
   catch(error){
    const uncertain=unknown||!(error instanceof CatalogError)||error.status===null||error.status===408||error.status>=500;
    setUnknown(uncertain);
@@ -96,15 +109,18 @@ export function AuxiliaryCatalogDialog({onSelect,onClose,disabled=false,presenta
   finally{writing.current=false;setBusy(false);}
  };
  const recover=async(retry=false)=>{const prior=attempt.current;if(!prior||writing.current)return;writing.current=true;setBusy(true);setError('');
-  try{const data=await request(`/receipt?${new URLSearchParams({action:prior.action,key:prior.key})}`);if(data.receipt){complete(AuxiliaryItemSchema.parse(data.receipt));return;}if(!retry){setError('尚未查到原目录回执，结果仍未确认；请稍后核对，或沿原标识重试。');return;}}
+  try{const data=await request(`/receipt?${new URLSearchParams({action:prior.action,key:prior.key})}`);if(data.receipt){await complete(AuxiliaryItemSchema.parse(data.receipt));return;}if(!retry){setError('尚未查到原目录回执，结果仍未确认；请稍后核对，或沿原标识重试。');return;}}
   catch(error){setError(`原目录操作仍未确认：${error instanceof Error?error.message:'服务暂未响应'}。请保留原标识。`);return;}
   finally{writing.current=false;setBusy(false);}
   await send(prior);
  };
  const submit=async()=>{if(locked||!action||confirming.current)return;
-  const referencePricing=referenceAmount.trim()||referenceUnit.trim()?{amount:referenceAmount.trim(),unit:referenceUnit.trim()}:null;
-  const body=action==='create'?CreateAuxiliarySchema.safeParse({name,specification,auxiliaryKind:kind,...(canReadReferencePricing?{referencePricing}:{})})
-   :action==='reference-pricing'?ChangeAuxiliaryReferencePricingSchema.safeParse({expectedVersion:source?.version,referencePricing,reason}):action==='rename'?RenameAuxiliarySchema.safeParse({expectedVersion:source?.version,name,reason}):DisableAuxiliarySchema.safeParse({expectedVersion:source?.version,reason});
+  if((action==='create'||action==='rename')&&!name.trim()){
+   setError('请填写品名');window.document.querySelector<HTMLInputElement>('.auxiliary-catalog-editor form input')?.focus();return;
+  }
+  const referencePricing=!profile.offers.length?{amount:referenceAmount.trim(),unit:referenceUnit.trim()}:null;
+  const body=action==='create'?CreateAuxiliarySchema.safeParse({profile,name,specification,auxiliaryKind:kind,...(canReadReferencePricing?{referencePricing}:{})})
+   :action==='reference-pricing'?ChangeAuxiliaryReferencePricingSchema.safeParse({profile,expectedVersion:source?.version,referencePricing,reason}):action==='rename'?RenameAuxiliarySchema.safeParse({expectedVersion:source?.version,name,reason}):DisableAuxiliarySchema.safeParse({expectedVersion:source?.version,reason});
   if(!body.success){showKnownError(action,{type:'format',message:body.error.issues[0]?.message??'请核对目录资料'});return;}
   if(action==='disable'){
    confirming.current=true;
@@ -115,48 +131,58 @@ export function AuxiliaryCatalogDialog({onSelect,onClose,disabled=false,presenta
   if(!attempt.current||attempt.current.path!==path||JSON.stringify(attempt.current.body)!==JSON.stringify(body.data))attempt.current={action,path,body:body.data,key:createClientRequestId()};await send(attempt.current);
  };
  const discardEditor=async()=>{
-  if(busy||disabled||confirming.current||!await canDiscard()||writing.current)return;
+  if(busy||photoBusy||disabled||confirming.current||!await canDiscard()||writing.current)return;
   setAction(null);setSource(null);setUnknown(false);setError('');attempt.current=null;
  };
- const close=async()=>{if(busy||disabled||!await canDiscard()||writing.current)return;onClose();};
+ const close=async()=>{if(busy||photoBusy||disabled||!await canDiscard()||writing.current)return;onClose();};
  const choose=async(item:AuxiliaryItem)=>{if(locked||!await canDiscard()||writing.current)return;if(await onSelect?.(item)!==false)onClose();};
  const actions=(item:AuxiliaryItem)=>pageView?<div className="auxiliary-catalog-row-actions">
   {onSelect&&<div><PageButton type="button" size="sm" variant="primary" disabled={locked||!item.active||Boolean(item.mergedInto)}
-    onClick={()=>void choose(item)}>选择此辅料</PageButton></div>}
+    onClick={()=>void choose(item)}>{'选择此'+catalogKind}</PageButton></div>}
   <div>{canManage&&!item.mergedInto&&<PageButton type="button" size="sm" disabled={locked} onClick={()=>void edit('rename',item)}>改名</PageButton>}</div>
   <div>{canManage&&!item.mergedInto&&item.active&&canReadReferencePricing&&<PageButton type="button" size="sm" disabled={locked} onClick={()=>void edit('reference-pricing',item)}>修改参考价</PageButton>}</div>
   <div>{canManage&&!item.mergedInto&&item.active&&<PageButton type="button" size="sm" variant="destructive" disabled={locked} onClick={()=>void edit('disable',item)}>停用</PageButton>}</div>
   <div><PageButton type="button" size="sm" disabled={locked} onClick={()=>setHistoryItem(item)}>版本历史</PageButton></div>
  </div>:<div className="auxiliary-catalog-actions">
-  {onSelect&&<ActionButton type="button" disabled={locked||!item.active||Boolean(item.mergedInto)} onClick={()=>void choose(item)}>选择此辅料</ActionButton>}
+  {onSelect&&<ActionButton type="button" disabled={locked||!item.active||Boolean(item.mergedInto)} onClick={()=>void choose(item)}>{'选择此'+catalogKind}</ActionButton>}
   {canManage&&!item.mergedInto&&<>
    <ActionButton type="button" disabled={locked} onClick={()=>void edit('rename',item)}>改名</ActionButton>
    {item.active&&canReadReferencePricing&&<ActionButton type="button" disabled={locked} onClick={()=>void edit('reference-pricing',item)}>修改参考价</ActionButton>}
    {item.active&&<ActionButton type="button" disabled={locked} onClick={()=>void edit('disable',item)}>停用</ActionButton>}
   </>}
  </div>;
+ const catalogPrice=(item:AuxiliaryItem)=>{
+  const p=item.profile,preferred=p?.offers.find(o=>o.supplierId===p.preferred);
+  if(preferred)return preferred.price+' 元 / '+preferred.units.purchase;
+  if(p&&item.referencePricing)return item.referencePricing.amount+' 元 / '+item.referencePricing.unit;
+  return auxiliaryPriceText(item.referencePricing);
+ };
  const columns=[
-  {key:'name',header:'名称'},
-  {key:'auxiliaryKind',header:'种类'},
+  {key:'name',header:'名称',renderCell:(item:AuxiliaryItem)=><>{item.profile?.thumbnail&&<img alt="物料图片" width={36} src={item.profile.thumbnail}/>}{item.name}</>},
+  {key:'auxiliaryKind',header:'种类',renderCell:(item:AuxiliaryItem)=>item.profile?.expense??item.profile?.kind??item.auxiliaryKind},
   {key:'specification',header:'规格',renderCell:(item:AuxiliaryItem)=>item.specification||'未填写'},
-  ...(canReadReferencePricing?[{key:'referencePricing',header:'参考价 / 单位',renderCell:(item:AuxiliaryItem)=>auxiliaryPriceText(item.referencePricing)}]:[]),
+  ...(canReadReferencePricing?[{key:'referencePricing',header:'参考价 / 单位',renderCell:catalogPrice}]:[]),
   {key:'version',header:'版本'},
   {key:'active',header:'状态',renderCell:(item:AuxiliaryItem)=>item.mergedInto?'已合并':item.active?'有效':'已停用'},
   {key:'id',header:'操作',width:pixel(188),renderCell:actions},
  ];
- const editor=action&&<form onSubmit={event=>{event.preventDefault();event.stopPropagation();void submit();}}>
-  {!pageView&&<h3>{action==='create'?'直接新增共享辅料':actionTitles[action]}</h3>}
-  {source&&<div className="auxiliary-catalog-comparison"><div><h3>原辅料</h3><p>{source.name} · 版本 {source.version}</p><p>{source.auxiliaryKind} · 规格：{source.specification||'未填写'}</p></div></div>}
-  {(action==='create'||action==='rename')&&<CatalogField page={pageView} label="辅料品名" value={name} onChange={setName} disabled={locked} maxLength={100}/>}
+ const editor=action&&<form ref={form} onInvalid={e=>{
+   e.preventDefault();
+   const field=e.target as HTMLInputElement;
+   if(field.form?.querySelector('input:invalid')!==field)return;
+   field.focus();
+   setError(field.value?'未税单价最多两位小数，请核对输入':'请填'+(field.getAttribute('aria-label')??'必填项'));
+  }} onSubmit={event=>{event.preventDefault();event.stopPropagation();void submit();}}>
+  {!pageView&&<h3>{action==='create'?'新增{catalogKind}':actionTitles[action]}</h3>}
+  {source&&<div className="auxiliary-catalog-comparison"><div><h3>原{catalogKind}</h3><small>编号 {source.id}</small><p>{source.name} · 版本 {source.version}</p><p>{source.profile?.expense??source.profile?.kind??source.auxiliaryKind} · 规格：{source.specification||'未填写'}</p></div></div>}
+  {action==='create'&&<span className="material-required">* 必填 品名、计价单位、未税单价{catalogKind==='辅料'?'、费用分类':''}</span>}
+  {(action==='create'||action==='rename')&&<CatalogField page={pageView} label={catalogKind+"品名"} value={name} onChange={setName} disabled={locked} maxLength={100}/>}
   {action==='create'&&<>
    <CatalogField page={pageView} label="规格" value={specification} onChange={setSpecification} disabled={locked} maxLength={100}/>
-   {pageView?<Selector label="辅料分类" value={kind} options={['普通辅料','拉链','扁机']} onChange={value=>setKind(value as typeof kind)} isDisabled={locked}/>:<label>辅料分类<select value={kind} disabled={locked} onChange={event=>setKind(event.target.value as typeof kind)}>{['普通辅料','拉链','扁机'].map(value=><option key={value}>{value}</option>)}</select></label>}
+   {catalogKind==='辅料'&&(pageView?<Selector label="辅料分类" value={kind} options={['普通辅料','拉链','扁机']} onChange={value=>setKind(value as typeof kind)} isDisabled={locked}/>:<label>辅料分类<select value={kind} disabled={locked} onChange={event=>setKind(event.target.value as typeof kind)}>{['普通辅料','拉链','扁机'].map(value=><option key={value}>{value}</option>)}</select></label>)}
   </>}
-  {(action==='reference-pricing'||action==='create'&&canReadReferencePricing)&&<>
-   {action==='reference-pricing'&&<p>原参考价：{priceText(source?.referencePricing)}</p>}
-   <CatalogField page={pageView} label="参考单价（人民币、不含税）" value={referenceAmount} onChange={setReferenceAmount} disabled={locked} maxLength={17}/>
-   <CatalogField page={pageView} label="参考价计价单位" value={referenceUnit} onChange={setReferenceUnit} disabled={locked} maxLength={100}/>
-  </>}
+  {(action==='reference-pricing'||action==='create')&&
+   <MaterialProfileEditor setReading={setPhotoBusy} profile={profile} change={setProfile} price={referenceAmount} changePrice={setReferenceAmount} disabled={locked}/>}
   {action==='disable'&&<p>停用后不能用于新选料，已保存的订单资料与历史版本继续保留。</p>}
   {action!=='create'&&(pageView?<TextArea label="本次变更原因" value={reason} onChange={setReason} isDisabled={locked} maxLength={500}/>:<label>本次变更原因<textarea value={reason} disabled={locked} maxLength={500} onChange={event=>setReason(event.target.value)}/></label>)}
   {error&&<p role="alert">{error}</p>}
@@ -166,34 +192,34 @@ export function AuxiliaryCatalogDialog({onSelect,onClose,disabled=false,presenta
   </section>}
   <div className="auxiliary-catalog-actions">
    <ActionButton type="button" disabled={busy} onClick={()=>void discardEditor()}>取消本次编辑</ActionButton>
-   <ActionButton type="submit" variant="primary" disabled={locked}>{busy?'保存目录中…':'保存共享目录'}</ActionButton>
+   <ActionButton type="button" variant="primary" disabled={locked} onClick={()=>{if(form.current?.reportValidity())void submit();}}>{busy?'保存目录中…':onSelect&&action==='create'?'保存并带入':'保存共享目录'}</ActionButton>
   </div>
  </form>;
  const content=<section className={pageView?'dx-designer-astryx auxiliary-catalog-page':'auxiliary-catalog-dialog'}>
   {pageView&&<style data-designer-style="astryx-v0.7.16">{designerAstryxCss}</style>}
-  <header>{pageView?<h1>{embeddedPage?'辅料':'共享辅料目录'}</h1>:<h2>{onSelect?'选择共享辅料':'共享辅料目录'}</h2>}{onSelect&&<p>选择只填入本行资料；本轮是否使用仍由文员核料确认。</p>}</header>
+  <header>{pageView?<h1>{embeddedPage?catalogKind:catalogKind==='面料'?'面料库':'共享辅料目录'}</h1>:<h2>{onSelect?'选择共享'+catalogKind:'共享辅料目录'}</h2>}{onSelect&&<p>选择后带入当前行，保存订单后生效。</p>}</header>
   <div className="auxiliary-catalog-search">
    {pageView?<CatalogField page label="搜索品名或规格" value={search} maxLength={100} disabled={busy} onChange={value=>{setSearch(value);setPage(1);}}/>:<label>搜索品名或规格<input ref={input} value={search} maxLength={100} disabled={busy} onChange={event=>{setSearch(event.target.value);setPage(1);}}/></label>}
    <label><input type="checkbox" checked={includeInactive} disabled={busy} onChange={event=>{setIncludeInactive(event.target.checked);setPage(1);}}/>显示停用及已合并记录</label>
-   {canManage&&<ActionButton type="button" variant={pageView?'primary':'secondary'} disabled={locked} onClick={()=>void edit('create')}>{pageView?'新增辅料':'直接新增辅料'}</ActionButton>}
+   {canManage&&canReadReferencePricing&&<ActionButton type="button" variant={pageView?'primary':'secondary'} disabled={locked} onClick={()=>void edit('create')}>{onSelect?'新增并带入':'新增'+catalogKind}</ActionButton>}
   </div>
   {notice&&<p role="status">{notice}</p>}
   {readError&&<p role="alert">{readError}<ActionButton type="button" disabled={busy||reading} onClick={()=>{if(!pendingRead.current)setRefresh(value=>value+1);}}>重新读取目录</ActionButton></p>}
-  {!result&&!readError&&<p role="status">正在读取共享辅料…</p>}
+  {!result&&!readError&&<p role="status">正在读取{catalogKind}…</p>}
   {pageView?<div className="auxiliary-catalog-table" aria-busy={reading||!currentResult}><div className="auxiliary-catalog-table-canvas"><Table data={result?.items??[]} idKey="id" columns={columns} density="balanced" textOverflow="wrap" aria-label={embeddedPage?"辅料目录":"共享辅料目录"} rowIndexStart={(page-1)*(result?.pageSize??15)+1}/></div></div>:<div className="auxiliary-catalog-results">{result?.items.map(item=><article key={item.id}>
-   <div><strong>{item.name}</strong><span>{item.auxiliaryKind} · 规格：{item.specification||'未填写'} · v{item.version}</span>{canReadReferencePricing&&<small>参考价：{priceText(item.referencePricing)}</small>}{!item.active&&<small>{item.mergedInto?'已合并，保留原引用':'已停用，旧订单快照保留'}</small>}</div>{actions(item)}
+   <div><strong>{item.name}</strong><span>{item.profile?.expense??item.profile?.kind??item.auxiliaryKind} · 规格：{item.specification||'未填写'} · v{item.version}</span>{canReadReferencePricing&&<small>参考价：{catalogPrice(item)}</small>}{!item.active&&<small>{item.mergedInto?'已合并，保留原引用':'已停用，旧订单快照保留'}</small>}</div>{actions(item)}
   </article>)}</div>}
-  {result&&!reading&&currentResult&&!result.items.length&&<p>没有匹配的辅料。{selectionOnly?'可换关键词。':'可换关键词，或由有权岗位直接新增。'}</p>}
+  {result&&!reading&&currentResult&&!result.items.length&&<p>没有匹配的{catalogKind}。{selectionOnly?'可换关键词。':'可换关键词，或由有权岗位直接新增。'}</p>}
   {result&&<ListPagination page={page} totalPages={!reading&&currentResult&&!readError?Math.max(1,Math.ceil(result.total/result.pageSize)):null} total={!reading&&currentResult&&!readError?result.total:null} busy={busy||reading||!currentResult} onPageChange={setPage} ariaLabel="辅料目录分页"/>}
   {pageView&&action?<Dialog isOpen onOpenChange={open=>{if(!open)void discardEditor();}} className="dx-designer-astryx auxiliary-catalog-editor">
    <style data-designer-style="astryx-v0.7.16">{designerAstryxCss}</style>
-   <DialogHeader title={actionTitles[action]} onOpenChange={open=>{if(!open)void discardEditor();}}/>
+   <DialogHeader title={title(action)} onOpenChange={open=>{if(!open)void discardEditor();}}/>
    {editor}
   </Dialog>:editor}
   {historyItem&&<AuxiliaryCatalogHistory key={historyItem.id} item={historyItem} onClose={()=>setHistoryItem(null)}/>}
-  {(!pageView||embeddedPage)&&<footer><ActionButton type="button" disabled={busy||disabled} onClick={()=>void close()}>关闭辅料选择</ActionButton></footer>}
+  {(!pageView||embeddedPage)&&<footer><ActionButton type="button" disabled={busy||disabled} onClick={()=>void close()}>{'关闭'+catalogKind+'选择'}</ActionButton></footer>}
  </section>;
- if(embeddedPage)return <Dialog isOpen onOpenChange={open=>{if(!open)void close();}} aria-label="辅料选择"
+ if(embeddedPage)return <Dialog isOpen onOpenChange={open=>{if(!open)void close();}} aria-label={catalogKind+'选择'}
    className="dx-designer-astryx auxiliary-catalog-full-selection" width="100vw">{content}</Dialog>;
- return pageView?content:createPortal(<PatternDialog title="共享辅料" busy={busy||disabled} onClose={()=>void close()}>{content}</PatternDialog>,document.body);
+ return pageView?content:createPortal(<PatternDialog title={catalogKind==="面料"?"面料选择":"共享辅料"} busy={busy||disabled} onClose={()=>void close()}>{content}</PatternDialog>,document.body);
 }

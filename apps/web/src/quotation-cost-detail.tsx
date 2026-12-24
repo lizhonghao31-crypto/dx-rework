@@ -23,8 +23,8 @@ export function QuotationCostDetail({sheet,correctUnit,complete,frozen}: {sheet:
     return <tr key={row.rowId}>
      <td><span>{row.category||row.section}</span> <b>{row.name}</b> <small>{row.specification}</small></td>
      <td data-name="供应方">{row.productionScope&&<small>{row.productionScope.lines.map(p=>p.poNumber||p.color).join('、')} · {row.productionScope.lines.reduce((n,p)=>n+p.quantity,0)} 件</small>}{row.supplier||'—'}</td>
-     <td data-name="单件用量">{row.technicalConsumptionIssue?<small>已发布技术用量单位与本行计价单位不符，请核对。</small>:row.consumption?row.consumption+' '+row.unit:'待填写'}</td>
-     <td data-name="单价">{row.poPrices?row.poPrices.map(p=><div key={p.lineId}>{p.poNumber} {p.color} · {p.quantity} 件 × {quotedMoney(p.unitPrice)}</div>):quotedMoney(row.unitPrice)}</td>
+     <td data-name="单件用量">{row.technicalConsumptionIssue?<small>已发布技术用量单位与本行计价单位不符，请核对。</small>:row.consumption?row.consumption+' '+(row.unitBasis?.usage??row.unit):'待填写'}</td>
+     <td data-name="单价">{row.poPrices?row.poPrices.map(p=><div key={p.lineId}>{p.poNumber} {p.color} · {p.quantity} 件 × {quotedMoney(p.unitPrice)}</div>):quotedMoney(row.unitPrice)}{row.unitBasis&&' / '+row.unit}</td>
      <td data-name="单件成本"><b>{complete.has(row.rowId)?quotedMoney(amount):'—'}</b></td>
      <td data-name="价格来源">{basis?origins[basis.origin]:frozen?'已确认报价':'待补齐'}
       {complete.size!==sheet.rows.length&&<div><StatusBadge tone={status.tone}>{status.label}</StatusBadge></div>}</td>

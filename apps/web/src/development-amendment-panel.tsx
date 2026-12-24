@@ -1,5 +1,8 @@
 import {developmentAttachmentSlots,developmentAttachmentLimitMessage} from '@dx-rework/contracts/digital-development';
 import {useTodoContentRead} from './todo-content-read.js';
+import {missingMaterialConversion} from '@dx-rework/contracts/digital-development';
+import {selectedMaterial} from './material-selection.js';
+import type {MaterialOffer} from '@dx-rework/contracts/auxiliary-catalog';
 import {materialAfterSupplierEdit,supplierChanged} from "./workbench-material-amount.js";
 import {DevelopmentMaterialSupplierPicker} from "./development-material-supplier-picker.js";
 import {AuxiliaryCatalogDialog} from "./auxiliary-catalog-dialog.js";
@@ -34,9 +37,9 @@ export function DevelopmentAmendmentPanel({sourceId,taskId,onSubmitted}:{sourceI
  const load=async()=>{setBusy(true);try{const next=await digitalRequest<DevelopmentAmendmentContext>(`${base}?taskId=${taskId}`);setContext(next);setDocument(next.draft?.document??next.document);setReason(next.draft?.reason??"");setDraftVersion(next.draft?.version??0);setDirty(false);setError("");}catch(cause){setError(cause instanceof Error?cause.message:"补正资料未读取成功，请重试");}finally{setBusy(false);}};
  useEffect(()=>{let active=true;void digitalRequest<DevelopmentAmendmentContext>(`${base}?taskId=${taskId}`).then(next=>{if(active){setContext(next);setDocument(next.draft?.document??next.document);setReason(next.draft?.reason??"");setDraftVersion(next.draft?.version??0);setDirty(false);setError("");}}).catch(cause=>{if(active)setError(cause.message);});return()=>{active=false;};},[sourceId,taskId]);
  const change=(patch:Partial<DevelopmentDocument>)=>{setDocument(current=>current?{...current,...patch}:current);setDirty(true);setNotice("");};
- const material=(id:string,patch:Partial<DevelopmentMaterial>)=>change({materials:document!.materials.map(m=>{
+ const material=(id:string,patch:Partial<DevelopmentMaterial>,offer?:MaterialOffer)=>change({materials:document!.materials.map(m=>{
   if(m.materialId!==id)return m;
-  const next=materialAfterSupplierEdit(m,patch);
+  const next=materialAfterSupplierEdit(m,patch,offer);
   // The supplier selection is independent of the shared auxiliary's identity.
   if(!Object.hasOwn(patch,"auxiliaryCatalog")&&["name","specification","auxiliaryKind","category"].some(key=>Object.hasOwn(patch,key)))delete next.auxiliaryCatalog;
   return next;
@@ -104,17 +107,17 @@ export function DevelopmentAmendmentPanel({sourceId,taskId,onSubmitted}:{sourceI
  {!submitted&&!context.materialForecastOnly&&<div><p>实物到货登记位置：本任务“本单资料 → 开发单 → 轮次与记录 → 本轮物料记录”。登记后返回当前办理，再提交文员复核。</p>{documentEntries&&<Button type="button" disabled={busy||uncertain} onClick={openMaterialRecords}>打开本单物料记录</Button>}</div>}
  {!submitted&&quickSupply&&<div><p>{context.directSupplyMode==="legacy"?"旧退回未分项，保留原补料后交文员复核路径；不会改写正式资料，也不代表原资料问题已解决。":"本次只需补齐 / 更换实物，无需另存资料草稿。"}{context.materialForecastOnly?"由文员从原核料入口复核实物。":"请先在本单物料记录登记，再提交文员复核。"}</p><Button type="button" variant="primary" disabled={busy||uncertain} onClick={()=>void run(true)}>{context.materialForecastOnly?'提交补料并交文员复核':'补料已记录，交文员复核'}</Button></div>}
  {!submitted&&context.document.materialSupplierCatalog&&supplierTarget?.taskId===taskId&&context.taskId===taskId&&context.sourceId===sourceId&&
-  <DevelopmentMaterialSupplierPicker key={supplierTarget.materialId} disabled={busy||uncertain} onClose={()=>setSupplierTarget(null)} onChoose={selected=>{
+  <DevelopmentMaterialSupplierPicker material={document.materials.find(m=>m.materialId===supplierTarget.materialId)} key={supplierTarget.materialId} disabled={busy||uncertain} onClose={()=>setSupplierTarget(null)} onChoose={(selected,offer)=>{
    if(writing.current||uncertain||!document.materials.some(m=>m.materialId===supplierTarget.materialId))return;
-   material(supplierTarget.materialId,{supplier:selected.name,supplierReference:{supplierId:selected.supplierId,version:selected.version}});
+   material(supplierTarget.materialId,{supplier:selected.name,supplierReference:{supplierId:selected.supplierId,version:selected.version}},offer);
    setSupplierTarget(null);
   }}/>}
- {!submitted&&auxiliaryMaterialId&&<AuxiliaryCatalogDialog disabled={busy||uncertain} onClose={()=>setAuxiliaryMaterialId(null)} onSelect={selected=>{if(!writing.current&&!uncertain)material(auxiliaryMaterialId,{name:selected.name,specification:selected.specification,auxiliaryKind:selected.auxiliaryKind,auxiliaryCatalog:{id:selected.id,version:selected.version}});}}/>}{!submitted&&<fieldset disabled={busy||uncertain}><div className="development-material-group">{document.materials.map(m=><section key={m.materialId} id={`amendment-${m.materialId}`} tabIndex={-1}><h4>{m.name||m.label||m.category}</h4><label>材料类型<select value={m.category} onChange={event=>{const category=event.target.value as DevelopmentMaterial["category"];const next={...m,category};if(category!=="辅料"){delete next.auxiliaryKind;delete next.auxiliaryCatalog;}change({materials:document.materials.map(row=>row.materialId===m.materialId?next:row)});}}>{["主布","配布","辅料"].map(value=><option key={value}>{value}</option>)}</select></label>{m.category==="辅料"&&<label>辅料种类<select value={m.auxiliaryKind??"普通辅料"} onChange={event=>material(m.materialId,{auxiliaryKind:event.target.value as NonNullable<DevelopmentMaterial["auxiliaryKind"]>})}>{["普通辅料","拉链","扁机"].map(value=><option key={value}>{value}</option>)}</select></label>}
- <div className="development-basic-grid">{m.category==="辅料"&&m.unitPrice!==undefined&&
-   context.document.materials.some(old=>old.materialId===m.materialId&&old.unitPrice&&
-    (supplierChanged(old,m)||old.unitPrice!==m.unitPrice))&&
+ {!submitted&&auxiliaryMaterialId&&<AuxiliaryCatalogDialog catalogKind={document.materials.find(m=>m.materialId===auxiliaryMaterialId)?.category==='辅料'?'辅料':'面料'} disabled={busy||uncertain} onClose={()=>setAuxiliaryMaterialId(null)} onSelect={selected=>{if(!writing.current&&!uncertain)material(auxiliaryMaterialId,selectedMaterial(selected,document.materials.find(m=>m.materialId===auxiliaryMaterialId)));}}/>}{!submitted&&<fieldset disabled={busy||uncertain}><div className="development-material-group">{document.materials.map(m=><section key={m.materialId} id={`amendment-${m.materialId}`} tabIndex={-1}><h4>{m.name||m.label||m.category}</h4><label>材料类型<select value={m.category} onChange={event=>{const category=event.target.value as DevelopmentMaterial["category"];const next=materialAfterSupplierEdit(m,{category});delete next.expense;delete next.designerUsage;delete next.samplePurpose;if(category!=="辅料"){delete next.auxiliaryKind;delete next.auxiliaryCatalog;}change({materials:document.materials.map(row=>row.materialId===m.materialId?next:row)});}}>{["主布","配布","辅料"].map(value=><option key={value}>{value}</option>)}</select></label>{m.category==="辅料"&&<label>辅料种类<select value={m.auxiliaryKind??"普通辅料"} onChange={event=>material(m.materialId,{auxiliaryKind:event.target.value as NonNullable<DevelopmentMaterial["auxiliaryKind"]>})}>{["普通辅料","拉链","扁机"].map(value=><option key={value}>{value}</option>)}</select></label>}
+ <div className="development-basic-grid">{missingMaterialConversion(m)&&<small role="alert">{missingMaterialConversion(m)}</small>}{m.unitPrice!==undefined&&
+   !context.document.materials.some(old=>old.materialId===m.materialId&&
+    !supplierChanged(old,m)&&old.unitPrice===m.unitPrice&&old.auxiliaryCatalog?.id===m.auxiliaryCatalog?.id&&old.auxiliaryCatalog?.version===m.auxiliaryCatalog?.version)&&
    <label>核实供应商单价（元{m.pricingUnit||m.quantityUnit?'/'+(m.pricingUnit||m.quantityUnit):''}）<input inputMode="decimal" value={m.unitPrice}
-    onChange={event=>material(m.materialId,{unitPrice:event.target.value})}/></label>}{m.category==="辅料"&&<div className="development-auxiliary-selection"><strong>{m.name||"尚未选择辅料"}</strong><Button type="button" disabled={busy||uncertain} onClick={()=>setAuxiliaryMaterialId(m.materialId)}>搜索或新增共享辅料</Button>{m.auxiliaryCatalog&&<small>已保存目录版本 {m.auxiliaryCatalog.version} 的资料快照</small>}</div>}{
+    onChange={event=>material(m.materialId,{unitPrice:event.target.value})}/></label>}<div className="development-auxiliary-selection"><strong>{m.name||"尚未选择"+m.category}</strong><Button type="button" disabled={busy||uncertain} onClick={()=>setAuxiliaryMaterialId(m.materialId)}>{m.category==="辅料"?"搜索或新增共享辅料":"搜索或新增面料"}</Button>{m.auxiliaryCatalog&&<small>已保存目录版本 {m.auxiliaryCatalog.version} 的资料快照</small>}</div>{
   fields.map(field=>field==="supplier"&&context.document.materialSupplierCatalog?
    <label key={field}>供应方
     <Button id={`amendment-${m.materialId}-supplier`} type="button" aria-label={`补正 ${m.label||m.category} 供应方`}

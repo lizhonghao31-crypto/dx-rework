@@ -49,7 +49,7 @@ export async function enrollPreparation(db:PreparationDB,resource:PreparationRes
   VALUES($1,$2,$3,1,$4,$5,$6,$7,$8,$8,$9,$10)`,[randomUUID(),resource.kind,resource.id,PREPARATION_RULE_VERSION,`creation:${creationEventId}`,'新建档案采用本次产前规则；没有补造物料、批复或完成事实',JSON.stringify({draftMinutes:1440,finalMinutes:1440}),actorId,creationEventId,JSON.stringify({now:businessNow().toISOString(),scenarioId:acceptanceBusinessContext()?.scenarioId??null})]);
 }
 type InvestmentMaterial=Pick<DevelopmentMaterial,'materialId'|'category'|'name'|'quantity'|'color'|'specification'|'supplier'>
- &Partial<Pick<DevelopmentMaterial,'width'|'weight'|'composition'|'supplierReference'|'quantityUnit'|'garmentColor'>>
+ &Partial<Pick<DevelopmentMaterial,'width'|'weight'|'composition'|'supplierReference'|'quantityUnit'|'garmentColor'|'unitBasis'>>
  &{instructionSpecifications?:readonly string[]};
 
 export function instructionInvestmentMaterials(document:Pick<InstructionDocument,'fabrics'|'accessories'|'fabricType'|'composition'>):InvestmentMaterial[]{
@@ -75,7 +75,7 @@ export async function directInvestmentInstruction(db:PreparationDB,orderId:strin
 export function preparationInvestmentScope(materials:readonly InvestmentMaterial[],origin:'source'|'instruction'='source'){
  const rows=materials.filter(row=>row.name.trim()&&(origin==='instruction'||row.quantity.trim()))
   .map(row=>[row.materialId,row.category,row.name,row.quantity,row.color,row.specification,row.supplier,
-   ...(origin==='source'?[row.width??'',row.weight??'',row.composition??'']:row.instructionSpecifications??[])] as const)
+   ...(origin==='source'?[row.width??'',row.weight??'',row.composition??'',...(row.unitBasis?[JSON.stringify([row.unitBasis.purchase,row.unitBasis.stock,row.unitBasis.usage,row.unitBasis.stockPerPurchase,row.unitBasis.usagePerStock])]:[])]:row.instructionSpecifications??[])] as const)
   .sort((a,b)=>a[0].localeCompare(b[0],'en'));
  return {rows,fingerprint:preparationHash(rows),fabric:rows.some(row=>row[1]==='主布'||row[1]==='配布'),accessories:rows.some(row=>row[1]==='辅料')};
 }

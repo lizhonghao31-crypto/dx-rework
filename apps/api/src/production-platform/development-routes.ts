@@ -99,10 +99,10 @@ export function registerDevelopmentRoutes(app: FastifyInstance, dependencies: Di
   app.post(`${base}/publish`, async request => {const input=parse(PublishDevelopmentSchema,request.body);return service.publish(await actor(request), id(request,"sourceId"), input.expectedVersion, key(request),input.patternOrder);});
   if(dependencies.creationEnabled&&dependencies.workbenchNumberedCreation){
     app.get('/digital-production/development/material-suppliers',async(request,reply)=>{
-      const trusted=await actor(request),query=parse(z.object({q:z.string().trim().max(100).default('')}).strict(),request.query);
+      const trusted=await actor(request),query=parse(z.object({kind:z.enum(['面料','辅料']).optional(),q:z.string().trim().max(100).default('')}).strict(),request.query);
       dependencies.service.assertSourceCreation(trusted);
       reply.header('cache-control','private, no-store');
-      return {items:await service.materialSuppliers(trusted,query.q)};
+      return {items:await service.materialSuppliers(trusted,query.q,query.kind)};
     });
     app.post(`${base}/convert-to-preorder`,async request=>service.convertToPreorder(
       await actor(request),id(request,'sourceId'),parse(ConvertDevelopmentPreorderSchema,request.body),key(request)));

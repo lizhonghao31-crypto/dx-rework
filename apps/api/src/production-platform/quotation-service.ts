@@ -282,7 +282,7 @@ export class DigitalQuotationService{
     technicalUsage:basis?.kind==='material'?'required' as const:basis?.kind==='ie'||basis?.kind==='craft'?'not_applicable' as const:a.technicalAssigneeId||row.section!=='外发工序'&&!assembly?'required' as const:'unknown' as const,
     canEditPrice:active&&version===undefined&&a.priceRole==='ie_reviewer'&&(isRootActor(actor)||price),canEditPricingUnit:active&&version===undefined&&this.creationEnabled&&c.structure&&basis?.kind==='material'&&c.sourceDocument?.status==='published'&&c.sourceDocument.document.materials.some((m:DevelopmentMaterial)=>m.materialId===basis.sourceRef),...(c.full&&assembly?.materialPricingUnits?.[row.rowId]?{pricingUnitSource:{sourceUnit:assembly.materialPricingUnits[row.rowId]!.sourceUnit,version:assembly.materialPricingUnits[row.rowId]!.version,recordedAt:assembly.materialPricingUnits[row.rowId]!.recordedAt}}:{}),consumptionSource:sources[row.rowId]??null}];
   });
-  const checkUnits=new Map(rows.filter(row=>assembly?.rows[row.rowId]?.kind==='material'&&c.structure&&Boolean(row.unit)&&row.consumption===''&&row.consumptionSource===null).map(row=>[row.rowId,row.unit]));
+  const checkUnits=new Map(rows.filter(row=>assembly?.rows[row.rowId]?.kind==='material'&&c.structure&&Boolean(row.unit)&&row.consumption===''&&row.consumptionSource===null).map(row=>[row.rowId,row.unitBasis?.usage??row.unit]));
   const unitMismatches=new Set<string>(),matchingUnits=new Set<string>();
   if(version===undefined&&c.sourceId&&checkUnits.size){
    const source=c.sourceDocument??await developmentDocumentRow(db,c.sourceId),artifact=source?await publishedTechnicalArtifact(db,c.sourceId,source.round_number??1):null;
@@ -433,6 +433,7 @@ export class DigitalQuotationService{
    const row=q.document.rows.find(r=>r.rowId===rowId)??digitalNotFound(),component=q.assembly?.rows[rowId];
    const version=q.version+1,sources={...q.consumption_sources},priceSources={...q.price_sources};
    const unit=input.pricingUnit,unitChanged=unit!==row.unit;
+   if(row.unitBasis&&unitChanged)throw new ApplicationError('VALIDATION_ERROR','请从原物料核对换算，不能单改计价单位',400);
    let assembly=q.assembly,priceBasis=component?.priceBasis;
    const material=c.sourceDocument?.document?.materials.find((m:DevelopmentMaterial)=>m.materialId===component?.sourceRef) as DevelopmentMaterial|undefined;
    if(!assembly||component?.kind!=='material'||c.sourceDocument?.status!=='published'||!material)conflict('请从原已发布开发单的自动材料报价补正计价单位');

@@ -7,6 +7,7 @@ export type SupplierImportRecord = Readonly<{
   supplierCode: string;
   supplierType: "factory" | "embroidery_washing" | "fabric" | "other";
   supplierName: string;
+  supplyScope?:string[];
   active: boolean;
   version: number;
 }>;
@@ -14,6 +15,7 @@ export type SupplierImportRecord = Readonly<{
 export type SupplierImportData = Readonly<{
   systemCode: string;
   supplierName: string;
+  supplyScope?:string[];
   supplierType: SupplierImportRecord["supplierType"];
   active: boolean;
   supplierId?: string;
@@ -49,7 +51,7 @@ type ImportApi = Readonly<{
 
 const matches = (record: SupplierImportRecord, data: SupplierImportData): boolean =>
   record.supplierCode === data.systemCode && record.supplierType === data.supplierType
-  && record.supplierName === data.supplierName && record.active === data.active;
+  && record.supplierName === data.supplierName && record.active === data.active&&(!data.supplyScope||data.supplyScope.join("、")===record.supplyScope?.join("、"));
 
 /** Sequential, non-atomic execution. Stop at the first failure; never resubmit successful rows. */
 export async function executeSupplierImport(

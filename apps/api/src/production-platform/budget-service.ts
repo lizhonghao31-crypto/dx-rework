@@ -214,7 +214,7 @@ export class DigitalBudgetService {
       const inputBasis=await readBudgetQuoteComparison(db,orderId,{...row,document:input.document});
       const ie=await readBudgetIeAdoption(db,orderId,row);
       const document=await linkedPrices(db,orderId,budgetWithIePrice(input.document,ie),inputBasis,true);
-      if(ie.required)assertCostSource(document,inputBasis.baseline);
+      if(ie.required||document.rows.some(item=>item.unitBasis)||inputBasis.baseline?.rows.some(item=>item.unitBasis))assertCostSource(document,inputBasis.baseline);
       await this.bindFiles(db, actor, orderId, document);
       await db.query(`INSERT INTO digital_budget_documents(production_order_id,version,status,document,updated_by) VALUES($1,1,'draft',$2,$3)
         ON CONFLICT(production_order_id) DO UPDATE SET version=digital_budget_documents.version+1,status='draft',document=EXCLUDED.document,updated_by=EXCLUDED.updated_by,updated_at=CURRENT_TIMESTAMP,published_at=NULL`, [orderId, JSON.stringify(document), actor.actorId]);

@@ -11,6 +11,7 @@ import {beforeAll,afterAll,describe,it,expect} from 'vitest';
 import {ownedPostgresSchema,createOwnedPostgresSchema,releaseOwnedPostgresSchema} from '../helpers/owned-postgres-schema.js';
 import {AuxiliaryCatalogService,validateAuxiliaryReferences} from '../../apps/api/src/access/auxiliary-catalog-service.js';
 import {registerAuxiliaryCatalogRoutes} from '../../apps/api/src/access/auxiliary-catalog-routes.js';
+import {CreateSupplierSchema} from '@dx-rework/contracts';
 import {RootAuthority} from '../../apps/api/src/access/root-authority.js';
 import {AccessMasterDataService} from '../../apps/api/src/access/service.js';
 import {EmployeeAccessService} from '../../apps/api/src/access/employee-access-service.js';
@@ -27,7 +28,8 @@ const url=process.env.TEST_DATABASE_URL;
  const capabilities=new Map<string,string[]>();
  const rootAuthority=new RootAuthority(db,'TEST',`TEST-${ids.get('root_superuser')}`),service=new AuxiliaryCatalogService(db,rootAuthority),forms=new DigitalDevelopmentService(db,true),identity=new DigitalProductionIdentityService(db,true);
  const actor=(role='sample_designer'):TrustedActorContext=>({actorId:ids.get(role)!,actorRoles:[role],authorizationCapability:'auxiliary_catalog:write',authorizationCapabilities:capabilities.get(role)??[],requestId:'TEST-P06'});
- const value=(name='TEST-'+randomUUID(),specification='TEST规格')=>({name,specification,auxiliaryKind:'扁机' as const});
+ const profile=(unit='件')=>({kind:'辅料' as const,expense:'车缝辅料' as const,units:{purchase:unit,stock:unit,usage:unit},offers:[]});
+ const value=(name='TEST-'+randomUUID(),specification='TEST规格')=>({name,specification,auxiliaryKind:'扁机' as const,profile:profile(),referencePricing:{amount:'1',unit:'件'}});
  const list=(q='',includeInactive=false,page=1,who=actor())=>service.list(who,AuxiliaryQuerySchema.parse({q,includeInactive:String(includeInactive),page}));
  beforeAll(async()=>{
   await createOwnedPostgresSchema(admin,schema);await db.query('CREATE TABLE schema_migrations(version text PRIMARY KEY,checksum char(64) NOT NULL,applied_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP)');
@@ -39,6 +41,24 @@ const url=process.env.TEST_DATABASE_URL;
   for(const role of roles)capabilities.set(role,(await db.query<{capability:string}>('SELECT capability FROM role_capabilities WHERE role_code=$1',[role])).rows.map(row=>row.capability));
  },testExecutionConfig.correctnessTimeoutMs);
  afterAll(async()=>{await db.end();await releaseOwnedPostgresSchema(admin,schema);await admin.end();});
+ it('B1 强制核对物料类别、供货范围、有效版本及价格，拒绝手动借用另一供方换算',async()=>{
+  const vendors=new AccessMasterDataService(db,'TEST');
+  for(const [code,type,scope,active] of [['factory','factory',null,true],['scope','fabric',['面料'],true],['disabled','fabric',['辅料'],false],['valid','fabric',['辅料'],true]] as const){
+   const name='TEST-B1-'+code;
+   const vendor=await vendors.createSupplier(actor('root_superuser'),CreateSupplierSchema.parse({supplierCode:name.toUpperCase(),supplierName:name,supplierType:type,...(scope?{supplyScope:scope}:{}),active,changeReason:'TEST B1 新增'}));
+   const units={purchase:'包',stock:'粒',usage:'粒',stockPerPurchase:'100'};
+   const offer={...vendor,units,price:'35',name};
+   const item={...value(),referencePricing:null,profile:{...profile(),units,offers:[offer],preferred:vendor.supplierId}};
+   if(code!=='valid'){
+    await expect(service.create(actor(),item,randomUUID())).rejects.toMatchObject({statusCode:409});
+    continue;
+   }
+   for(const bad of [{...offer,version:2},{...offer,units:{...units,stockPerPurchase:'80'}}])
+    await expect(service.create(actor(),{...item,profile:{...item.profile,offers:[bad]}},randomUUID())).rejects.toMatchObject({statusCode:409});
+   await expect(service.create(actor(),{...item,profile:{...item.profile,offers:[{...offer,price:'35.001'}]}},randomUUID())).rejects.toMatchObject({name:'ZodError'});
+   expect((await service.create(actor(),item,randomUUID())).profile).toEqual(item.profile);
+  }
+ });
  it('allows exactly the five authorized identities to perform all four operations, without approval or extra capabilities',async()=>{
   for(const role of [...AUXILIARY_CATALOG_ROLES,'root_superuser']){const who=actor(role),first=await service.create(who,value(),randomUUID()),other=await service.create(who,value(),randomUUID());
    const renamed=await service.rename(who,first.id,{expectedVersion:first.version,name:first.name+'改名',reason:'TEST改名'},randomUUID());expect(renamed.version).toBe(2);
@@ -93,10 +113,11 @@ const url=process.env.TEST_DATABASE_URL;
   expect((await db.query('SELECT version,supplier FROM auxiliary_catalog_items WHERE auxiliary_id=$1',[legacy.id])).rows).toEqual([{version:1,supplier:oldSupplier}]);
  });
  it('stores reference pricing by exact version and keeps catalog access separate from cost visibility',async()=>{
-  const original=await service.create(actor(),{...value(),referencePricing:{amount:'0',unit:'套'}},randomUUID());
+  const original=await service.create(actor(),{...value(),profile:profile('套'),referencePricing:{amount:'0',unit:'套'}},randomUUID());
   expect((await db.query('SELECT supplier FROM auxiliary_catalog_items WHERE auxiliary_id=$1',[original.id])).rows).toEqual([{supplier:''}]);
   expect((await db.query('SELECT supplier FROM auxiliary_catalog_versions WHERE auxiliary_id=$1 AND version=1',[original.id])).rows).toEqual([{supplier:''}]);
-  const key=randomUUID(),next={expectedVersion:1,referencePricing:{amount:'2.350001',unit:'枚'},reason:'TEST 目录参考价改版'};
+  const key=randomUUID(),next={expectedVersion:1,profile:profile('枚'),referencePricing:{amount:'2.35',unit:'枚'},reason:'TEST 目录参考价改版'};
+  await expect(service.changeReferencePricing(actor(),original.id,{...next,referencePricing:{amount:'2.350001',unit:'枚'}},randomUUID())).rejects.toMatchObject({statusCode:409});
   const changed=await service.changeReferencePricing(actor(),original.id,next,key);
   expect(changed).toMatchObject({version:2,referencePricing:next.referencePricing});
   expect(await service.changeReferencePricing(actor(),original.id,next,key)).toEqual(changed);
@@ -108,9 +129,9 @@ const url=process.env.TEST_DATABASE_URL;
   expect((await service.history(withoutCost,original.id,1)).items.every(row=>row.referencePricing===undefined)).toBe(true);
   expect((await service.receipt(withoutCost,'reference-pricing',key)).receipt?.referencePricing).toBeUndefined();
   await expect(service.changeReferencePricing(withoutCost,original.id,{...next,expectedVersion:2},randomUUID())).rejects.toMatchObject({statusCode:403});
-  const cleared=await service.changeReferencePricing(actor(),original.id,{expectedVersion:2,referencePricing:null,reason:'TEST 参考价待定'},randomUUID());
-  expect(cleared).toMatchObject({version:3,referencePricing:null});
-  expect((await service.history(actor(),original.id,1)).items.map(row=>row.referencePricing)).toEqual([null,next.referencePricing,{amount:'0',unit:'套'}]);
+  await expect(service.changeReferencePricing(actor(),original.id,{...next,expectedVersion:2,referencePricing:null,reason:'TEST 必填未税价'},randomUUID())).rejects.toMatchObject({statusCode:409});
+  await expect(service.create(withoutCost,value(),randomUUID())).rejects.toMatchObject({statusCode:403});
+  expect((await service.history(actor(),original.id,1)).items.map(row=>row.referencePricing)).toEqual([next.referencePricing,{amount:'0',unit:'套'}]);
  });
  it('rejects stale versions, foreign combinations, self/cyclic merges and preserves every old-name chain',async()=>{
   const a=await service.create(actor(),value(),randomUUID()),b=await service.create(actor(),value(),randomUUID()),c=await service.create(actor(),value(),randomUUID());
@@ -129,7 +150,7 @@ const url=process.env.TEST_DATABASE_URL;
  it('preserves real order snapshots after rename/merge/disable and refuses new stale or invented references',async()=>{
   const entry=await service.create(actor(),value(),randomUUID()),source=await identity.createSource(actor(),{designStyleNo:'TEST-P06-'+randomUUID(),temporaryStyleNo:null,customerCode:null,developmentType:'头版'},randomUUID()),file=randomUUID();
   await db.query("INSERT INTO attachments(attachment_id,object_key,original_filename,mime_type,size_bytes,sha256,uploaded_by,status,ready_at) VALUES($1,$2,'TEST.png','image/png',1,$3,$4,'ready',CURRENT_TIMESTAMP)",[file,`TEST-P06/${file}`,'a'.repeat(64),actor().actorId]);
-  const document={...initialDevelopmentDocument(),quantity:1,sizes:['M','L'],sampleSize:'M',sizeQuantities:[1,0],measurements:initialDevelopmentDocument().measurements.map(row=>({...row,values:['50','50']})),materials:[{materialId:randomUUID(),category:'辅料' as const,label:'TEST辅料',auxiliaryKind:entry.auxiliaryKind,auxiliaryCatalog:{id:entry.id,version:entry.version},name:entry.name,supplier:'TEST 原订单供应商',specification:entry.specification,width:'',weight:'',composition:'',consumption:'',color:'',quantity:'1',requiredThisRound:true,available:false,expectedDate:'2026-12-01'}],files:[{attachmentId:file,kind:'款图' as const}]};
+  const document={...initialDevelopmentDocument(),quantity:1,sizes:['M','L'],sampleSize:'M',sizeQuantities:[1,0],measurements:initialDevelopmentDocument().measurements.map(row=>({...row,values:['50','50']})),materials:[{materialId:randomUUID(),category:'辅料' as const,label:'TEST辅料',expense:'车缝辅料' as const,quantityUnit:'件',pricingUnit:'件',unitBasis:profile().units,auxiliaryKind:entry.auxiliaryKind,auxiliaryCatalog:{id:entry.id,version:entry.version},name:entry.name,supplier:'TEST 原订单供应商',specification:entry.specification,width:'',weight:'',composition:'',consumption:'',color:'',quantity:'1',requiredThisRound:true,available:false,expectedDate:'2026-12-01'}],files:[{attachmentId:file,kind:'款图' as const}]};
   const saved=await forms.save(actor(),source.sourceId,{expectedVersion:0,document},randomUUID()),published=await forms.publish(actor(),source.sourceId,saved.version,randomUUID());
   const draftSource=await identity.createSource(actor(),{designStyleNo:'TEST-P06-'+randomUUID(),temporaryStyleNo:null,customerCode:null,developmentType:'头版'},randomUUID());
   const draft=await forms.save(actor(),draftSource.sourceId,{expectedVersion:0,document:{...document,files:[]}},randomUUID());
@@ -139,7 +160,10 @@ const url=process.env.TEST_DATABASE_URL;
   await expect(forms.save(actor('order_merchandiser'),draftSource.sourceId,{expectedVersion:draft.version+1,document:draft.document!},randomUUID())).rejects.toMatchObject({statusCode:403});
   const next=await identity.createSource(actor(),{designStyleNo:'TEST-P06-'+randomUUID(),temporaryStyleNo:null,customerCode:null,developmentType:'头版'},randomUUID());
   await expect(forms.save(actor(),next.sourceId,{expectedVersion:0,document:{...document,files:[]}},randomUUID())).rejects.toMatchObject({statusCode:409});expect((await forms.read(actor(),next.sourceId)).document).toBeNull();
-  const client=await db.connect();try{await client.query('BEGIN');await validateAuxiliaryReferences(client,published.document!,published.document!);await expect(validateAuxiliaryReferences(client,{...document,materials:document.materials.map(m=>({...m,auxiliaryCatalog:{id:randomUUID(),version:1}}))})).rejects.toMatchObject({statusCode:409});await client.query('ROLLBACK');}finally{client.release();}
+  const client=await db.connect();try{await client.query('BEGIN');await validateAuxiliaryReferences(client,published.document!,published.document!);
+   const changedVendor={...published.document!,materials:published.document!.materials.map(row=>({...row,supplierReference:{supplierId:randomUUID(),version:1}}))};
+   await expect(validateAuxiliaryReferences(client,changedVendor,published.document!)).rejects.toMatchObject({statusCode:409});
+   await expect(validateAuxiliaryReferences(client,{...document,materials:document.materials.map(m=>({...m,auxiliaryCatalog:{id:randomUUID(),version:1}}))})).rejects.toMatchObject({statusCode:409});await client.query('ROLLBACK');}finally{client.release();}
  });
  it('reads the same immutable version history under every original catalog role, with bounded pages and denied unrelated readers',async()=>{
   const original=await service.create(actor(),value(),randomUUID());

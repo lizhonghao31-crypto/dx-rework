@@ -30,6 +30,7 @@ type Craft = Readonly<{
 type Supplier = Readonly<{
   supplierId: string;
   supplierCode: string;
+  supplyScope?:string[];
   supplierType: "factory" | "embroidery_washing" | "fabric" | "other";
   version: number;
   supplierName: string;
@@ -86,7 +87,7 @@ type ImportPreview = Readonly<{
 const supplierTypeLabels: Record<Supplier["supplierType"], string> = {
   factory: "加工厂",
   embroidery_washing: "印绣花 / 洗水厂",
-  fabric: "面料商",
+  fabric: "面辅料供应商",
   other: "其他供应商",
 };
 
@@ -98,6 +99,7 @@ const supplierTypeByLabel = new Map<string, Supplier["supplierType"]>([
   ["印绣花洗水", "embroidery_washing"],
   ["embroidery_washing", "embroidery_washing"],
   ["面料商", "fabric"],
+  ["面辅料供应商", "fabric"],
   ["fabric", "fabric"],
   ["其他供应商", "other"],
   ["other", "other"],
@@ -445,7 +447,7 @@ export function MasterDataPage({ view = "crafts" }: { view?: MasterDataView }) {
 
   const downloadSupplierTemplate = () => downloadCsv(
     "返工系统-供应商批量导入模板.csv",
-    ["系统编码", "供应商名称", "供应商类型", "启用状态"],
+    ["系统编码", "供应商名称", "供应商类型", "启用状态", "供应范围"],
     [],
   );
   const downloadProcessTemplate = () => downloadCsv(
@@ -455,12 +457,12 @@ export function MasterDataPage({ view = "crafts" }: { view?: MasterDataView }) {
   );
   const exportSuppliers = () => downloadCsv(
     "返工系统-供应商当前资料.csv",
-    ["系统编码", "供应商名称", "供应商类型", "启用状态"],
+    ["系统编码", "供应商名称", "供应商类型", "启用状态", "供应范围"],
     suppliers.map((supplier) => [
       supplier.supplierCode,
       supplier.supplierName,
       supplierTypeLabels[supplier.supplierType],
-      supplier.active ? "是" : "否",
+      supplier.active ? "是" : "否",supplier.supplyScope?.join("、")??"",
     ]),
   );
   const loadAllProcesses = () => json<Process[]>("master-data/processes?includeInactive=true");
@@ -506,17 +508,22 @@ export function MasterDataPage({ view = "crafts" }: { view?: MasterDataView }) {
       const supplierTypeValue = supplierTypeByLabel.get(typeText) ?? null;
       const activeValue = parseActive(valueAt(row, activeIndex));
       if (!supplierNameValue) return { rowNumber, action: "error", message: "供应商名称不能为空。" };
-      if (!supplierTypeValue) return { rowNumber, action: "error", message: "供应商类型只能填写：加工厂、印绣花 / 洗水厂、面料商、其他供应商。" };
+      if (!supplierTypeValue) return { rowNumber, action: "error", message: "供应商类型只能填写：加工厂、印绣花 / 洗水厂、面辅料供应商、其他供应商。" };
       if (activeValue === null) return { rowNumber, action: "error", message: "启用状态请填写“是”或“否”。" };
       const key = systemCode ? `code:${normalized(systemCode)}` : `new:${supplierTypeValue}:${normalized(supplierNameValue)}`;
       if (seen.has(key)) return { rowNumber, action: "error", message: "文件内存在重复记录。" };
       seen.add(key);
-      const data: SupplierImportData = { systemCode, supplierName: supplierNameValue, supplierType: supplierTypeValue, active: activeValue };
+      const scopeIndex=columnIndex(headers,"供应范围");
+      const scope=scopeIndex<0?"":valueAt(row,scopeIndex);
+      const supplyScope=scope.split(/[、,，]/).map(s=>s.trim());
+      if(scope&&(supplierTypeValue!=="fabric"||supplyScope.some(v=>v!=="面料"&&v!=="辅料")||new Set(supplyScope).size!==supplyScope.length))
+        return {rowNumber,action:"error",message:"仅面辅料供应商可填供应范围，请核对面料、辅料"};
+      const data: SupplierImportData = { ...(scope?{supplyScope}:{}),systemCode, supplierName: supplierNameValue, supplierType: supplierTypeValue, active: activeValue };
       if (systemCode) {
         const existing = catalog.find((supplier) => supplier.supplierCode === systemCode);
         if (!existing) return { rowNumber, action: "error", message: "系统编码不存在；新增记录请把系统编码留空。", supplier: data };
         if (existing.supplierType !== supplierTypeValue) return { rowNumber, action: "error", message: "既有供应商类型不能通过批量导入修改。", supplier: data };
-        if (existing.supplierName === supplierNameValue && existing.active === activeValue) {
+        if (existing.supplierName === supplierNameValue && existing.active === activeValue&&(!scope||existing.supplyScope?.join("、")===supplyScope.join("、"))) {
           return { rowNumber, action: "skip", message: "与当前资料一致。", supplier: data };
         }
         return { rowNumber, action: "update", message: `将更新版本 ${existing.version}。`, supplier: { ...data, supplierId: existing.supplierId, expectedVersion: existing.version } };
@@ -634,11 +641,11 @@ export function MasterDataPage({ view = "crafts" }: { view?: MasterDataView }) {
           create: (data, changeReason) => json("master-data/suppliers", {
             method: "POST",
             body: JSON.stringify({ supplierCode: data.systemCode, supplierType: data.supplierType,
-              supplierName: data.supplierName, active: data.active, changeReason }),
+              supplierName: data.supplierName, active: data.active,supplyScope:data.supplyScope, changeReason }),
           }),
           update: (data, changeReason) => json(`master-data/suppliers/${data.supplierId}/versions`, {
             method: "POST",
-            body: JSON.stringify({ supplierName: data.supplierName, active: data.active,
+            body: JSON.stringify({ supplierName: data.supplierName, active: data.active,supplyScope:data.supplyScope,
               expectedVersion: data.expectedVersion, changeReason }),
           }),
         }, (rowNumber, result) => setPreview((current) => current && current.kind === "supplier"
@@ -797,7 +804,7 @@ export function MasterDataPage({ view = "crafts" }: { view?: MasterDataView }) {
                 <article key={supplier.supplierId} className="master-data-row">
                   <div>
                     <h3>{supplier.supplierName}</h3>
-                    <p>{supplier.supplierCode} · {supplierTypeLabels[supplier.supplierType]} · 版本 {supplier.version}</p>
+                    <p>{supplier.supplierCode} · {supplierTypeLabels[supplier.supplierType]}{supplier.supplierType==="fabric"?" · "+(supplier.supplyScope?.join("、")||"范围未细分"):""} · 版本 {supplier.version}</p>
                   </div>
                   <StatusBadge tone={supplier.active ? "success" : "warning"}>{supplier.active ? "启用" : "停用"}</StatusBadge>
                   {canWriteSuppliers ? <div className="master-data-actions">

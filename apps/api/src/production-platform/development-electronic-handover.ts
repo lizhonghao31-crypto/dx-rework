@@ -38,7 +38,7 @@ function materialBasis(document:Pick<DevelopmentDocument,'materials'>){
  const rows=document.materials.filter(row=>row.requiredThisRound||row.name.trim());
  if(!rows.length||rows.some(row=>!row.name.trim()||!row.supplier.trim()||!row.quantity.trim()||!row.quantityUnit?.trim()))return null;
  return preparationHash(rows.map(row=>[row.materialId,row.category,row.name,row.supplier,row.quantity,row.quantityUnit,
-  row.color,row.specification,row.part??'',row.garmentColor??'',row.width,row.weight,row.composition,row.sampleAttachmentId??null,
+  row.color,row.specification,row.part??'',row.garmentColor??'',row.width,row.weight,row.composition,row.sampleAttachmentId??null,...(row.unitBasis?[JSON.stringify([row.unitBasis.purchase,row.unitBasis.stock,row.unitBasis.usage,row.unitBasis.stockPerPurchase,row.unitBasis.usagePerStock])]:[]),
  ]).sort(([a],[b])=>String(a).localeCompare(String(b),'en')));
 }
 

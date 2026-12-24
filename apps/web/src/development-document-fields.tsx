@@ -15,11 +15,14 @@ import type {AuxiliaryItem} from '@dx-rework/contracts/auxiliary-catalog';
 import {AttachmentIdentity,type AttachmentIdentityData} from './attachment-identity.js';
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@dx-rework/ui";
-import { DEVELOPMENT_AUXILIARY_QUANTITY_UNITS, isDevelopmentAuxiliaryQuantityUnit, DEVELOPMENT_MEASUREMENTS, type DevelopmentDocument, type DevelopmentMaterial, type DevelopmentMaterialSupplierOption, developmentMaterialPriceIdentityIssue, hasDevelopmentMaterialPricing, isDevelopmentMaterialPlaceholder, developmentCraftRequirementOptions, usesDevelopmentMaterialPlanning } from "@dx-rework/contracts/digital-development";
+import { missingMaterialConversion, DEVELOPMENT_AUXILIARY_QUANTITY_UNITS, isDevelopmentAuxiliaryQuantityUnit, DEVELOPMENT_MEASUREMENTS, type DevelopmentDocument, type DevelopmentMaterial, type DevelopmentMaterialSupplierOption, developmentMaterialPriceIdentityIssue, hasDevelopmentMaterialPricing, isDevelopmentMaterialPlaceholder, developmentCraftRequirementOptions, usesDevelopmentMaterialPlanning } from "@dx-rework/contracts/digital-development";
 import { washingChoiceLabel } from "./digital-workspace-copy.js";
 import { removeDevelopmentSize, moveDevelopmentSize, developmentMakingQuantityError, developmentAttachmentReferences } from "./digital-development-editing.js";
 import { createClientRequestId } from "./client-request-id.js";
 import { confirmInApp } from "./system-dialog.js";
+import {MaterialPacks} from './material-packs.js';
+import {packAdditions,selectedMaterial} from './material-selection.js';
+import {fabricUnits,type MaterialOffer} from '@dx-rework/contracts/auxiliary-catalog';
 import {materialAfterSupplierEdit,workbenchMaterialAmount} from './workbench-material-amount.js';
 import { DocumentTableScroll, DocumentField, DocumentSection, DocumentSectionGroup, DocumentAddRow, focusDocumentField } from "./document-editor.js";
 type FileKind = DevelopmentDocument["files"][number]["kind"];
@@ -32,7 +35,7 @@ type Props = {
  creationView?:"sheet"|"requirements"|"preorder"|undefined;
  investmentOnly?:{existingIds:ReadonlySet<string>};
  showPreorderFabricWidth?:boolean|undefined;
- materialSupplierCatalog?:boolean;
+ materialSupplierCatalog?:boolean;customerCode?:string;
  designerInput?:boolean;craftControls?:ReactNode;craftReadOnly?:boolean;legacyRevisionCraft?:{pending:LegacyCraftPending;onPending:(value:LegacyCraftPending)=>void}|undefined;separateCraftBoards?:boolean;
  writing:{current:boolean};quantityInput:string;setQuantityInput:(value:string)=>void;
  measurementIds:{current:string[]};successfulUploads:{current:Map<string,string>};
@@ -45,7 +48,7 @@ const material=createDevelopmentMaterial;
 const fileKinds=["款图","局部图","菲林","工艺开发板"] as const;
 const originalFileLabels:Record<FileKind,string>={款图:"主款图",局部图:"局部图",菲林:"菲林图",工艺开发板:"工艺开发板"};
 const labels = {interlining:"朴号",placketInterlining:"门筒朴",sewingThread:"车缝线",buttonholeThread:"纽门线",stitchDensity:"针距",washingMethod:"洗水方法",ironing:"整烫方法",packaging:"包装方法",formalSizes:"正装尺码",casualSizes:"休闲尺码",mainLabelMethod:"主唛车法",instructions:"制作说明"} as const;
-export function DevelopmentDocumentFields({styleProvided=false,singleMaterial=false,fixedCraft=false,materialFactsReadonly=false,boardRevision=false,boardMakingFromRows=false,document,edit,readonly,busy,writing,quantityInput,setQuantityInput,measurementIds,successfulUploads,imageUrl,upload,fileKind:storedFileKind,setFileKind,issue,patternSection,uploadHelp,templateResetKey,attachmentPageSize,fileIdentity,metadataPath,downloadFile,legacyFileLabels=false,sizeQuantityInputs,setSizeQuantityInputs,sectionStart=1,basicDetailsExternal=false,creationView,investmentOnly,showPreorderFabricWidth=false,materialSupplierCatalog=false,designerInput=false,craftControls,craftReadOnly=false,legacyRevisionCraft,separateCraftBoards=false,locatingField}:Props){
+export function DevelopmentDocumentFields({customerCode,styleProvided=false,singleMaterial=false,fixedCraft=false,materialFactsReadonly=false,boardRevision=false,boardMakingFromRows=false,document,edit,readonly,busy,writing,quantityInput,setQuantityInput,measurementIds,successfulUploads,imageUrl,upload,fileKind:storedFileKind,setFileKind,issue,patternSection,uploadHelp,templateResetKey,attachmentPageSize,fileIdentity,metadataPath,downloadFile,legacyFileLabels=false,sizeQuantityInputs,setSizeQuantityInputs,sectionStart=1,basicDetailsExternal=false,creationView,investmentOnly,showPreorderFabricWidth=false,materialSupplierCatalog=false,designerInput=false,craftControls,craftReadOnly=false,legacyRevisionCraft,separateCraftBoards=false,locatingField}:Props){
   const [materialDialog,setMaterialDialog]=useState(false),[showAllPictures,setShowAllPictures]=useState(false);
   const [largePicture,setLargePicture]=useState<string|null>(null);
   const [requestedFocus,setRequestedFocus]=useState<{id:string}|null>(null);
@@ -128,17 +131,19 @@ export function DevelopmentDocumentFields({styleProvided=false,singleMaterial=fa
     onFocusCapture:()=>{fillingMaterialName.current=!item.name.trim()&&!item.auxiliaryCatalog?item.materialId:null;},
     onBlurCapture:()=>{if(fillingMaterialName.current===item.materialId)fillingMaterialName.current=null;},
   });
-  const changeMaterial=(index:number,patch:Partial<DevelopmentMaterial>)=>edit({materials:document.materials.map((item,i)=>{
+  const changeMaterial=(index:number,patch:Partial<DevelopmentMaterial>,offer?:MaterialOffer)=>edit({materials:document.materials.map((item,i)=>{
     if(i!==index)return item;
-    const next=materialAfterSupplierEdit(item,patch);
-    const identityFields=item.auxiliaryCatalog?["name","specification","auxiliaryKind"] as const:["name","specification","auxiliaryKind","supplier"] as const;
+    const next=materialAfterSupplierEdit(item,patch,offer);
+    const identityFields=["name","specification","auxiliaryKind"] as const;
     const changedIdentity=identityFields.some(key=>Object.hasOwn(patch,key)&&patch[key]!==item[key]);
     if(changedIdentity&&!Object.hasOwn(patch,"auxiliaryCatalog")){
       delete next.auxiliaryCatalog;
       const completingName=Object.hasOwn(patch,"name")&&fillingMaterialName.current===item.materialId;
-      if(!completingName){
+      if(completingName){
+        if(item.unitPrice!==undefined)next.unitPrice=item.unitPrice;
+      }else{
         if(item.unitPrice!==undefined)next.unitPrice="";
-        if(item.pricingUnit!==undefined)next.pricingUnit="";
+        if(item.pricingUnit!==undefined)next.pricingUnit=next.quantityUnit??"";
       }
     }
     return next;
@@ -153,10 +158,10 @@ export function DevelopmentDocumentFields({styleProvided=false,singleMaterial=fa
     </span>:<DocumentField id={id} label={label} value={item.supplier} column="supplier" readonly={readonly}
       disabled={busy} onValue={value=>changeMaterial(index,{supplier:value})} issue={error}/>;
   };
-  const pickSupplier=(selected:DevelopmentMaterialSupplierOption)=>{
+  const pickSupplier=(selected:DevelopmentMaterialSupplierOption,offer?:MaterialOffer)=>{
     const index=document.materials.findIndex(row=>row.materialId===supplierMaterialId);
     if(index<0||writing.current)return;
-    changeMaterial(index,{supplier:selected.name,supplierReference:{supplierId:selected.supplierId,version:selected.version}});
+    changeMaterial(index,{supplier:selected.name,supplierReference:{supplierId:selected.supplierId,version:selected.version}},offer);
     setSupplierMaterialId(null);
   };
   const chooseAuxiliary=async(selected:AuxiliaryItem)=>{
@@ -164,20 +169,15 @@ export function DevelopmentDocumentFields({styleProvided=false,singleMaterial=fa
     if(!current||writing.current)return false;
     const prior=current.auxiliaryCatalog;
     if(prior?.id===selected.id&&prior.version===selected.version)return true;
-    const nextPrice=selected.referencePricing;
+    const chosen=selectedMaterial(selected,current);
+    const nextPrice={amount:chosen.unitPrice,unit:chosen.pricingUnit};
     if(prior||current.unitPrice){
       const showPrice=(amount:string|undefined,unit:string|undefined)=>amount?amount+(unit?` 元 / ${unit}`:" 元"):"未记录";
       const before=showPrice(current.unitPrice,current.pricingUnit);
       const after=showPrice(nextPrice?.amount,nextPrice?.unit);
-      if(!await confirmInApp(`采用所选辅料版本？本单 ${before} · ${prior?`目录版本 ${prior.version}`:"无目录版本"} → ${after} · 目录版本 ${selected.version}`)||writing.current)return false;
+      if(!await confirmInApp(`采用所选${current.category==='辅料'?'辅料':'面料'}版本？本单 ${before} · ${prior?`目录版本 ${prior.version}`:"无目录版本"} → ${after} · 目录版本 ${selected.version}`,inlineMaterials?{presentation:"astryx"}:{})||writing.current)return false;
     }
-    changeMaterial(index,{
-      name:selected.name,specification:selected.specification,auxiliaryKind:selected.auxiliaryKind,
-      auxiliaryCatalog:{id:selected.id,version:selected.version,...(nextPrice!==undefined?{referencePricing:nextPrice}:{})},
-      ...(nextPrice?{unitPrice:nextPrice.amount,pricingUnit:nextPrice.unit}:{
-        ...(current.unitPrice!==undefined?{unitPrice:""}:{}),...(current.pricingUnit!==undefined?{pricingUnit:""}:{}),
-      }),
-    });
+    changeMaterial(index,chosen);
     return true;
   };
   const materialPriceFields=(item:DevelopmentMaterial,index:number)=>{
@@ -194,7 +194,8 @@ export function DevelopmentDocumentFields({styleProvided=false,singleMaterial=fa
     </div>)}
     {issue&&<small role="status">{issue}</small>}
     {creationView&&<small data-material-total={item.materialId} title={amount?.exact}>总价 {amount?`${amount.label} 元`:'待核'}</small>}
-    {item.auxiliaryCatalog?.referencePricing&&<small>目录参考价：{item.auxiliaryCatalog.referencePricing.amount} 元 / {item.auxiliaryCatalog.referencePricing.unit}</small>}
+    {missingMaterialConversion(item)&&<small role="alert">{missingMaterialConversion(item)}</small>}
+   {item.auxiliaryCatalog?.referencePricing&&<small>目录参考价：{item.auxiliaryCatalog.referencePricing.amount} 元 / {item.auxiliaryCatalog.referencePricing.unit}</small>}
    </>;
   };
   const field=(key:keyof DevelopmentDocument,label:string,maxLength=100,multiline=false)=><label>{label}<DocumentField id={`development-${key}`} label={label} value={String(document[key]??"")} onValue={value=>edit({[key]:value})} readonly={readonly} disabled={busy} maxLength={maxLength} multiline={multiline} issue={issue(`development-${key}`)}/></label>;
@@ -307,7 +308,7 @@ export function DevelopmentDocumentFields({styleProvided=false,singleMaterial=fa
       const auxiliary=item.category==='辅料',label=item.label||item.category;
       const retained=investmentOnly?.existingIds.has(item.materialId);
       const id=(name:string)=>`development-${item.materialId}-${name}`;
-      const rawUnit=item.quantityUnit?.trim()||'',unit=auxiliary?rawUnit:'米';
+      const rawUnit=item.quantityUnit?.trim()||'',unit=auxiliary?rawUnit:rawUnit||'米';
       const amount=workbenchMaterialAmount(item);
       const priceIdentityIssue=readonly||creationView?null:developmentMaterialPriceIdentityIssue(item);
       const input=(key:'name'|'specification'|'quantity'|'width'|'weight'|'composition'|'color'|'garmentColor'|'part'|'consumption'|'label'|'unitPrice',name:string,marker='（选填）')=>{
@@ -324,8 +325,8 @@ export function DevelopmentDocumentFields({styleProvided=false,singleMaterial=fa
         <header><h3>{creationView?[label,item.name].filter(Boolean).join(' '):`${item.category} · ${item.name||index+1}`}</h3>{!singleMaterial&&!readonly&&<DevelopmentEntryAction type="button" disabled={busy} onClick={async()=>{
           if(await confirmInApp(`删除${item.name||label}？`)&&!writing.current)edit({materials:document.materials.filter(row=>row.materialId!==item.materialId)});
         }}>删除</DevelopmentEntryAction>}</header>
-        {auxiliary&&!readonly&&<div className="development-auxiliary-selection">
-          <DevelopmentEntryAction type="button" aria-label={`选择辅料 ${index+1}`} disabled={busy} onClick={()=>setAuxiliaryMaterialId(item.materialId)}>搜索或新增辅料</DevelopmentEntryAction>
+        {!readonly&&!retained&&<div className="development-auxiliary-selection">
+          <DevelopmentEntryAction type="button" aria-label={`选择${auxiliary?'辅料':'面料'} ${index+1}`} disabled={busy} onClick={()=>setAuxiliaryMaterialId(item.materialId)}>{auxiliary?'搜索或新增辅料':'搜索或新增面料'}</DevelopmentEntryAction>
           {item.auxiliaryCatalog&&<small>原目录版本 {item.auxiliaryCatalog.version}</small>}
         </div>}
         <div className="development-material-inline-grid">
@@ -338,12 +339,13 @@ export function DevelopmentDocumentFields({styleProvided=false,singleMaterial=fa
           <div>{auxiliary?<Selector id={id('quantityUnit')} label={creationView?'单位':`${label} 数量单位`} isRequired={Boolean(creationView)} placeholder="请选择" size="sm" isDisabled={busy||readonly}
             value={rawUnit} options={[...DEVELOPMENT_AUXILIARY_QUANTITY_UNITS,...(rawUnit&&!isDevelopmentAuxiliaryQuantityUnit(rawUnit)?[rawUnit]:[])]}
             onChange={value=>{if(!isDevelopmentAuxiliaryQuantityUnit(value))return;
-              changeMaterial(index,{quantityUnit:value,...(!item.pricingUnit||!item.unitPrice||item.pricingUnit===value?{pricingUnit:value}:{})});
-            }}/> :<><DevelopmentRequiredLabel label={creationView?'单位':'数量单位'} required={Boolean(creationView)}/><output id={id('quantityUnit')}>米</output></>}
+              changeMaterial(index,{quantityUnit:value,pricingUnit:value});
+            }}/> :<Selector id={id('quantityUnit')} label={label+' 计量单位'} value={unit} options={[...fabricUnits]} size="sm" isDisabled={busy||readonly||Boolean(retained)} onChange={value=>changeMaterial(index,{quantityUnit:value,pricingUnit:value})}/>}
             {issue(id('quantityUnit'))&&<small role="alert">{issue(id('quantityUnit'))}</small>}</div>
           <div>{input('unitPrice',`单价（元${unit?'/'+unit:''}）`,creationView?' *':'（选填）')}
+            {missingMaterialConversion(item)&&<small role="alert">{missingMaterialConversion(item)}</small>}
             {priceIdentityIssue&&<small role="status">{priceIdentityIssue}</small>}
-            {(item.pricingUnit&&unit&&item.pricingUnit!==unit||!auxiliary&&rawUnit&&rawUnit!=='米')&&<small role="status">原单位与当前物理单位不同，请核对后明确采用。
+            {(item.pricingUnit&&unit&&item.pricingUnit!==unit)&&<small role="status">原单位与当前物理单位不同，请核对后明确采用。
               {!readonly&&<DevelopmentEntryAction type="button" disabled={busy} onClick={async()=>{
                 if(await confirmInApp(`确认本行数量与价格使用${unit}？不换算原数值。`)&&!writing.current)
                   changeMaterial(index,{quantityUnit:unit,pricingUnit:unit});
@@ -357,7 +359,7 @@ export function DevelopmentDocumentFields({styleProvided=false,singleMaterial=fa
               label:[`局部图 ${ordinal+1}`,fileIdentity?.(file.attachmentId)?.filename].filter(Boolean).join(' · ')}))]}
             onChange={value=>changeMaterial(index,{sampleAttachmentId:value||null})}/>}
           {auxiliary&&<Selector label={`${label} 用途`} value={item.samplePurpose??"车缝"} options={["车缝","吊牌","包装"]} isDisabled={readonly||busy} onChange={value=>changeMaterial(index,{samplePurpose:value as DevelopmentMaterial["samplePurpose"]})}/>}
-          {auxiliary&&singleMaterial&&<label>每件用量（选填）<input aria-label="辅料每件用量" inputMode="decimal" value={item.designerUsage??""} disabled={busy} onChange={event=>changeMaterial(index,{designerUsage:event.target.value||undefined})}/></label>}
+          {auxiliary&&(singleMaterial||item.expense)&&!readonly&&<label>单件用量（{item.unitBasis?.usage||item.auxiliaryCatalog?.usageUnit||unit}）<input aria-label="辅料每件用量" inputMode="decimal" value={item.designerUsage??""} disabled={busy} onChange={event=>changeMaterial(index,{designerUsage:event.target.value||undefined})}/></label>}
           {auxiliary&&!readonly&&auxiliaryPlanning&&<Selector label={`${label} 已有实物（设计填写）`} size="sm" isDisabled={busy}
             value={item.designerHasMaterial===undefined?'':item.designerHasMaterial?'yes':'no'}
             options={[{value:'yes',label:'是'},{value:'no',label:'否'}]} onChange={value=>{if(value==='yes'||value==='no')changeMaterial(index,{designerHasMaterial:value==='yes'});}}/>}
@@ -367,9 +369,20 @@ export function DevelopmentDocumentFields({styleProvided=false,singleMaterial=fa
         </div>
         {!investmentOnly&&(!creationView||item.sampleAttachmentId||item.auxiliaryCatalog?.referencePricing)&&<p>{!creationView&&(auxiliary?'实际到料由文员核验':'面料由跟单跟进，实际核料由文员确认')}
           {item.sampleAttachmentId&&<> · <a href={imageUrl(item.sampleAttachmentId)} target="_blank" rel="noreferrer">查看原实样</a></>}
-          {item.auxiliaryCatalog?.referencePricing&&` · 目录参考价：${item.auxiliaryCatalog.referencePricing.amount} 元 / ${item.auxiliaryCatalog.referencePricing.unit}`}</p>}
+          {missingMaterialConversion(item)&&<small role="alert">{missingMaterialConversion(item)}</small>}
+   {item.auxiliaryCatalog?.referencePricing&&` · 目录参考价：${item.auxiliaryCatalog.referencePricing.amount} 元 / ${item.auxiliaryCatalog.referencePricing.unit}`}</p>}
       </section>;
     })}
+    {!singleMaterial&&!onlyFabric&&!readonly&&customerCode&&!investmentOnly&&<details>
+     <summary>带入客户辅料包</summary>
+     <MaterialPacks key={customerCode} customerCode={customerCode} apply={rows=>{
+      const added=packAdditions(document.materials,rows.map(({item,usage,part})=>({...material('辅料','辅料'),
+       ...selectedMaterial(item),designerUsage:usage,part})));
+      if(added.length+document.materials.length>100||busy)return '未带入，请核对材料数量和保存状态';
+      if(added.length)edit({materials:[...document.materials,...added]});
+      return `新增 ${added.length} 项，保留已有 ${rows.length-added.length} 项`;
+     }}/>
+    </details>}
     {!singleMaterial&&!readonly&&<div className="development-actions">
       {(onlyAuxiliary?['辅料'] as const:onlyFabric?['主布','配布'] as const:['主布','配布','辅料'] as const).map(category=><DevelopmentEntryAction
         key={category} type="button" className="dx-doc-add-row budget-controls" disabled={busy||document.materials.length>=100}
@@ -386,17 +399,17 @@ export function DevelopmentDocumentFields({styleProvided=false,singleMaterial=fa
           </DocumentSection>);
   const labelSection=<DocumentSection id="development-labels" title="唛类">            <section><div>{(["mainLabel","sizeLabel","careLabel"] as const).map((key,index)=><div key={key}>{flag(`development-${key}`,["主唛","码唛","洗水唛"][index]!,document[key],value=>edit({[key]:value}))}</div>)}{field("mainLabelMethod","主唛车法",1000,true)}</div></section></DocumentSection>;
   if(investmentOnly)return <DocumentSection id="development-conversion-materials" title="本次投料">
-    {supplierMaterialId&&!readonly&&<DevelopmentMaterialSupplierPicker key={supplierMaterialId} disabled={busy} onChoose={pickSupplier} onClose={()=>setSupplierMaterialId(null)}/>}
+    {supplierMaterialId&&!readonly&&<DevelopmentMaterialSupplierPicker material={document.materials.find(m=>m.materialId===supplierMaterialId)} key={supplierMaterialId} disabled={busy} onChoose={pickSupplier} onClose={()=>setSupplierMaterialId(null)}/>}
     {inlineMaterialFields(false,true)}
   </DocumentSection>;
   if(singleMaterial)return <div className="development-document-layout development-document-layout--creation">
-    {supplierMaterialId&&!readonly&&<DevelopmentMaterialSupplierPicker key={supplierMaterialId} disabled={busy} onChoose={pickSupplier} onClose={()=>setSupplierMaterialId(null)}/>}
-    {auxiliaryMaterialId&&!readonly&&<AuxiliaryCatalogDialog disabled={busy} presentation={inlineMaterials?'page':'dialog'} embeddedPage={inlineMaterials} onClose={()=>setAuxiliaryMaterialId(null)} onSelect={chooseAuxiliary}/>}
+    {supplierMaterialId&&!readonly&&<DevelopmentMaterialSupplierPicker material={document.materials.find(m=>m.materialId===supplierMaterialId)} key={supplierMaterialId} disabled={busy} onChoose={pickSupplier} onClose={()=>setSupplierMaterialId(null)}/>}
+    {auxiliaryMaterialId&&!readonly&&<AuxiliaryCatalogDialog catalogKind={document.materials.find(m=>m.materialId===auxiliaryMaterialId)?.category==='辅料'?'辅料':'面料'} disabled={busy} presentation={inlineMaterials?'page':'dialog'} embeddedPage={inlineMaterials} onClose={()=>setAuxiliaryMaterialId(null)} onSelect={chooseAuxiliary}/>}
     {inlineMaterialFields()}
   </div>;
   return <div className={`development-document-layout development-document-layout--grouped${creationView?" development-document-layout--creation":""}`}>
-    {supplierMaterialId&&!readonly&&<DevelopmentMaterialSupplierPicker key={supplierMaterialId} disabled={busy} onChoose={pickSupplier} onClose={()=>setSupplierMaterialId(null)}/>}
-    {auxiliaryMaterialId&&!readonly&&<AuxiliaryCatalogDialog disabled={busy} presentation={inlineMaterials?'page':'dialog'} embeddedPage={inlineMaterials} onClose={()=>setAuxiliaryMaterialId(null)} onSelect={chooseAuxiliary}/>}
+    {supplierMaterialId&&!readonly&&<DevelopmentMaterialSupplierPicker material={document.materials.find(m=>m.materialId===supplierMaterialId)} key={supplierMaterialId} disabled={busy} onChoose={pickSupplier} onClose={()=>setSupplierMaterialId(null)}/>}
+    {auxiliaryMaterialId&&!readonly&&<AuxiliaryCatalogDialog catalogKind={document.materials.find(m=>m.materialId===auxiliaryMaterialId)?.category==='辅料'?'辅料':'面料'} disabled={busy} presentation={inlineMaterials?'page':'dialog'} embeddedPage={inlineMaterials} onClose={()=>setAuxiliaryMaterialId(null)} onSelect={chooseAuxiliary}/>}
 <DocumentSectionGroup chapters={boardRevision?["development-revision-making","development-basic","development-labels"]:["development-images","development-basic","development-labels"]} title={boardRevision?"本轮开发资料":requirements?"开发需求":currentInput?"款图与制作说明":`${sectionStart} · 款图与制作说明`}>
 {boardRevision&&<DocumentSection id="development-revision-making" title="制作说明">{field("instructions","制作说明（选填）",1000,true)}</DocumentSection>}
 {!boardRevision&&!requirements&&<DocumentSection id="development-images" title="款图与制作说明" {...((light||workbench)?{detail:`共 ${document.files.length} 个附件`}:{detail:"主款图发布必填；其它附件与说明选填"})}>

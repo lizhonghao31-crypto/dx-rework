@@ -8,8 +8,11 @@ const correctionSchema=z.object({unit:z.string().trim().min(1).max(100),sourceUn
 
 /** Commercial correction follows this physical material, never another row or a
  * later source unit. Scheduling, task assignment and other crafts are unrelated. */
+function conversion({unitBasis:u}:DevelopmentMaterial){
+ return u?[[u.purchase,u.stock,u.usage,u.stockPerPurchase,u.usagePerStock]]:[];
+}
 export function quotationMaterialUnitBasis(material:DevelopmentMaterial){
- return digest([material.materialId,material.category,material.name,material.specification,material.width,material.weight,material.composition,material.color]);
+ return digest([material.materialId,material.category,material.name,material.specification,material.width,material.weight,material.composition,material.color,...conversion(material)]);
 }
 export function quotationMaterialPricingUnit(material:DevelopmentMaterial,raw:QuotationMaterialPricingUnit|undefined){
  if(!raw)return undefined;
@@ -33,5 +36,5 @@ export function effectiveMaterialPriceBasis(material:DevelopmentMaterial,unit:st
  return quotationMaterialPriceBasis(prior.material,prior.unit)===current?prior.priceBasis:current;
 }
 export function quotationMaterialConsumptionBasis(material:DevelopmentMaterial,unit:string,commercialFingerprint:string,technicalAssigneeId:string|null){
- return digest([material.materialId,material.name,material.specification,unit,commercialFingerprint,technicalAssigneeId]);
+ return digest([material.materialId,material.name,material.specification,unit,commercialFingerprint,technicalAssigneeId,...conversion(material)]);
 }

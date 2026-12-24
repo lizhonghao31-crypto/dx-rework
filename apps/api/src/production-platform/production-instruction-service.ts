@@ -108,7 +108,7 @@ export class ProductionInstructionService {
     const garmentColors=[...new Set(order.lines.map(line=>line.color))];
     document.accessories=source.materials.filter(item=>item.category==='辅料').map(item=>{
       const linked=usePattern&&count.get(item.materialId)===1;
-      const usage=linked&&item.quantityUnit===item.pricingUnit?materialUsage?.(item.materialId,item.quantityUnit??''):undefined;
+      const usage=linked&&item.quantityUnit===item.pricingUnit?materialUsage?.(item.materialId,item.unitBasis?.usage??item.quantityUnit??''):undefined;
       // The garment list identifies the scope of one accessory. It does
       // not assign its material swatch to any of the order's fabric cells.
       return {id:materialRef(item.materialId),group:"待分类",garmentColors:scopes[item.materialId]?.length&&selected(item.materialId).length<order.lines.length?selected(item.materialId).map(l=>[l.poNumber,l.color].filter(Boolean).join(" ")).join("、"):item.garmentColor?.trim()||garmentColors.join("、"),

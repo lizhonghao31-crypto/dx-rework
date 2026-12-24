@@ -8,6 +8,9 @@ export function SupplierProfileForm({draft,onDraft,busy,ready,creating,onSave,on
   <fieldset disabled={busy||!ready}><legend>基础与联系</legend>
    {field('supplierName','供应商名称',200,true)}
    <label>供应商类型 *<select disabled={!creating} value={draft.supplierType} onChange={e=>onDraft({...draft,supplierType:e.target.value as SupplierDraft['supplierType']})}>{Object.entries(SUPPLIER_TYPE_LABELS).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
+   {draft.supplierType==='fabric'&&<fieldset className="is-wide"><legend>供应范围{!draft.supplyScope?'（范围未细分）':''}</legend>
+    {(['面料','辅料'] as const).map(kind=><label key={kind}><input type="checkbox" checked={draft.supplyScope?.includes(kind)??false} onChange={event=>onDraft({...draft,supplyScope:event.target.checked?[...(draft.supplyScope??[]),kind]:(draft.supplyScope??[]).filter(v=>v!==kind)})}/>{kind}</label>)}
+   </fieldset>}
    {!application ? <><label>供应商编码{creating?'（选填）':''}<input disabled={!creating} maxLength={32} pattern="[A-Z0-9][A-Z0-9_-]{1,31}" placeholder={creating?'留空自动生成':undefined} value={draft.supplierCode} onChange={e=>onDraft({...draft,supplierCode:e.target.value})}/></label>
    <label>启用状态 *<select value={draft.active?'active':'inactive'} onChange={e=>onDraft({...draft,active:e.target.value==='active'})}><option value="active">启用</option><option value="inactive">停用</option></select></label></> : null}
    {field('contactPerson','联系人',100,true)}{field('contactPhone','联系电话',50,true)}{field('address','地址',500,true,true)}

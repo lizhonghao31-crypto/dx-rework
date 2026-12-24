@@ -76,7 +76,7 @@ async function currentTechnicalUse(db:ReadDatabase,quote:AssembledQuotation){
   }
   const retained=await effectivePatternUsages(db,quote.source_id,round,source.document,artifact);
   const unresolvedRows=new Set(material.filter(row=>{
-    if(retained(row.rowId,row.unit)?.consumption!==row.consumption)return true;
+    if(retained(row.rowId,row.unitBasis?.usage??row.unit)?.consumption!==row.consumption)return true;
     const adopted=quote.consumption_sources[row.rowId];
     return adopted?.kind!=='technical_artifact'||adopted.artifactRef?.id!==artifact.artifact.artifactSetId
       ||adopted.artifactRef.version!==artifact.artifact.version||adopted.artifactRef.materialId!==quote.assembly!.rows[row.rowId]?.sourceRef;
