@@ -1,3 +1,4 @@
+import {freezeCostFees} from './cost-fee-settings.js';
 import { customerPoDate, previousOrderPayload, normalizeCustomerPoDate } from "@dx-rework/contracts/digital-production";
 import {convertedPreorderMaterials} from './development-current-materials.js';
 import {creationOrderIssues,developmentCreationBasicsIssues,developmentPreparationQuantityIssues} from '@dx-rework/contracts/digital-development';
@@ -190,6 +191,7 @@ export class DigitalProductionIdentityService {
       (source_id,created_by,development_type,design_style_no,temporary_style_no,customer_code${managed?',order_time_managed':''}${draft?',draft_reserved':''}${generated?',workbench_generated_number':''}${deferred?',workbench_numbering_deferred':''})
       VALUES($1,$2,$3,$4,$5,$6${managed?',true':''}${draft?',true':''}${generated?',true':''}${deferred?',true':''})`,
     [id, actor.actorId, input.developmentType, input.designStyleNo, input.temporaryStyleNo, input.customerCode]);
+    await freezeCostFees(client,id);
     if (input.designStyleNo && (await client.query("SELECT to_regclass('digital_design_code_registry') AS relation")).rows[0]?.relation)
       await client.query("INSERT INTO digital_design_code_registry(code_key,source_id,code,created_by) VALUES($1,$2,$3,$4)",
         [digitalPoKey(input.designStyleNo), id, input.designStyleNo, actor.actorId]);

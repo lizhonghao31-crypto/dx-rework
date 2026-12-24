@@ -1,3 +1,4 @@
+import {bondingPriceKey} from '@dx-rework/contracts/digital-quotation';
 import {isDeepStrictEqual} from 'node:util';
 import {washingPriceLines,matchesWashingPrices,verifyPoRates} from './quotation-po-prices.js';
 import {quotationPriceValid} from '@dx-rework/contracts/digital-quotation';
@@ -230,6 +231,10 @@ async function ordinaryTargets(db:Pick<PoolClient,'query'>,quote:AssembledQuotat
     attachmentIds:requirement?.attachmentIds??[],instructions:[requirement?.part,requirement?.specification,requirement?.instructions].filter(Boolean).join(' ')}];
   }
   if(ref.stage==='development'&&source&&document){
+   if(ref.sourceRef===bondingPriceKey&&document.bondingPrice&&common.role==='bonding_worker'){
+    return [{...common,scopeId:sourceId,sourceVersion:source.version,attachmentIds:[],instructions:'',
+     basis:fingerprint([sourceId,assembly.roundNumber,ref.stage,bondingPriceKey])}];
+   }
    if(ref.sourceRef===`craft:${document.washing}`&&document.washing!=='免洗'){
     return [{...common,scopeId:sourceId,sourceVersion:source.version,attachmentIds:[],instructions:document.washingMethod??'',
      basis:fingerprint([sourceId,assembly.roundNumber,ref.stage,ref.sourceRef,document.washingMethod??document.washingIroning])}];
@@ -460,7 +465,7 @@ type DirectoryQuote=AssembledQuotation&{style_no:string;people:Record<string,str
 
 export async function secondaryCraftDirectory(db:Pick<PoolClient,'query'>,actor:TrustedActorContext,roles:ReadonlySet<string>):Promise<SecondaryCraftList>{
  if(!await secondaryCraftReady(db))return {ready:false,items:[]};
- const makerRoles=['pattern_room_worker','embroidery_washing_merchandiser'].filter(role=>roles.has(role));
+ const makerRoles=['pattern_room_worker','embroidery_washing_merchandiser','bonding_worker'].filter(role=>roles.has(role));
  const approver=await approvalAuthority(db,actor,roles);
  if(!makerRoles.length&&!approver)return {ready:true,items:[]};
  const {rows}=await db.query<DirectoryQuote>(`SELECT q.*,coalesce(o.design_style_no,s.design_style_no) style_no,

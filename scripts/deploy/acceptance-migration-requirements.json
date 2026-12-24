@@ -975,5 +975,28 @@
       "guard_production_order_root_immutable"
     ],
     "sequences": []
+  },
+  "0251_cost_fee_defaults": {
+    "checksum": "6745699c308af8bfe0ca84c9fc610868ac8e6b12276002131ab0365e31346e13",
+    "tables": [
+      "business_roles",
+      "capability_catalog",
+      "role_capabilities"
+    ],
+    "functions": [],
+    "references": [
+      "app_users",
+      "digital_production_sources"
+    ],
+    "insert": [],
+    "update": [],
+    "creates": [
+      "digital_cost_fee_versions",
+      "digital_source_cost_fees"
+    ],
+    "execute": [
+      "guard_production_order_root_immutable"
+    ],
+    "sequences": []
   }
 }

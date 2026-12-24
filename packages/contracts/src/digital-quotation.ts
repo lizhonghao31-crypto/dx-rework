@@ -6,13 +6,13 @@ export const QuotationResourceSchema=z.object({kind:z.enum(['source','order']),i
 export type QuotationResource=z.infer<typeof QuotationResourceSchema>;
 export const QuotationAssignmentsSchema=z.array(z.object({
   rowId:z.string().uuid(),technicalAssigneeId:z.string().uuid().nullable(),
-  priceAssigneeId:z.string().uuid().nullable(),priceRole:z.enum(['sample_designer','ie_reviewer','embroidery_washing_merchandiser','pattern_room_worker']),
+  priceAssigneeId:z.string().uuid().nullable(),priceRole:z.enum(['sample_designer','ie_reviewer','embroidery_washing_merchandiser','pattern_room_worker','bonding_worker']),
 }).strict()).max(300);
 export type QuotationAssignment=z.infer<typeof QuotationAssignmentsSchema>[number];
 export type QuotationMaterialPricingUnit={unit:string;sourceUnit:string;materialBasis:string;actorId:string;version:number;recordedAt:string};
 /** Stable provenance for automatic rows; prices stay in the protected document. */
-export type QuotationAssembly={schemaVersion:1;sourceVersion:number;roundNumber:number;fingerprint:string;materialPricingUnits?:Record<string,QuotationMaterialPricingUnit>;priorCraftRows?:Record<string,{row:BudgetRow;assignment:QuotationAssignment;priceSource?:{actorId:string;role:string;version:number;recordedAt:string;documentPriceHash?:string;secondaryCraftDecisionId?:string};ref:QuotationAssembly["rows"][string]}>;rows:Record<string,{kind:'material'|'ie'|'craft';sourceRef:string;basis:string;dependencyVersion?:2;assignmentVersion?:number;stage:'development'|'bulk';craftRef?:{libraryId:string;libraryVersion:number;stepId:string|null};artifactRevision?:string;priceBasis?:string}>};
-export const IePriceInputSchema=z.object({expectedVersion:z.number().int().positive(),unitPrice:QuotationDecimalSchema}).strict();
+export type QuotationAssembly={schemaVersion:1;sourceVersion:number;roundNumber:number;fingerprint:string;materialPricingUnits?:Record<string,QuotationMaterialPricingUnit>;priorCraftRows?:Record<string,{row:BudgetRow;assignment:QuotationAssignment;priceSource?:{actorId:string;role:string;version:number;recordedAt:string;documentPriceHash?:string;secondaryCraftDecisionId?:string};ref:QuotationAssembly["rows"][string]}>;rows:Record<string,{kind:'material'|'ie'|'craft'|'processing';sourceRef:string;basis:string;dependencyVersion?:2;assignmentVersion?:number;stage:'development'|'bulk';craftRef?:{libraryId:string;libraryVersion:number;stepId:string|null};artifactRevision?:string;priceBasis?:string}>};
+export const IePriceInputSchema=z.object({expectedVersion:z.number().int().positive(),unitPrice:QuotationDecimalSchema,finishingUnitPrice:QuotationDecimalSchema.nullable().optional()}).strict();
 export const MaterialPricingUnitSchema=z.object({expectedVersion:z.number().int().positive(),pricingUnit:z.string().trim().min(1,'请填写真实计价单位').max(100)}).strict();
 // Validate new quotes on write. Legacy snapshots and cost quantities retain their precision.
 export const quotationPriceValid=(value:string)=>/^(?:0|[1-9]\d{0,9})(?:\.\d{1,2})?$/.test(value);
@@ -35,7 +35,7 @@ export const QuotationConfirmationSchema=z.object({
 export type QuotationConfirmation=z.infer<typeof QuotationConfirmationSchema>&{netUnitPrice?:string};
 export type QuotationConsumptionSource={kind:'technical_manual'|'technical_artifact'|'designer_usage';actorId:string;version:number;recordedAt:string;artifactRef?:{id:string;version:number;materialId?:string}};
 export type QuotationRowPriceBasis={version:number;origin:'development_document'|'ie_price'|'approved_craft'|'responsible_price';decisionId?:string};
-export type QuotationVisibleRow=Omit<BudgetRow,'unitPrice'|'consumption'> & {secondaryCraftEntry?:boolean;priceBasis?:QuotationRowPriceBasis;craftBasis?:{stage:'development'|'bulk';libraryId:string;libraryVersion:number;stepId:string|null};unitPrice:string|null;consumption:string|null;assignment:QuotationAssignment;technicalUsage?:'required'|'not_applicable'|'unknown';canEditPrice:boolean;canEditPricingUnit?:boolean;pricingUnitSource?:{sourceUnit:string;version:number;recordedAt:string};consumptionSource:QuotationConsumptionSource|null;technicalConsumptionIssue?:'unit_mismatch'};
+export type QuotationVisibleRow=Omit<BudgetRow,'unitPrice'|'consumption'> & {finishingUnitPrice?:string;ieFinishing?:boolean;secondaryCraftEntry?:boolean;priceBasis?:QuotationRowPriceBasis;craftBasis?:{stage:'development'|'bulk';libraryId:string;libraryVersion:number;stepId:string|null};unitPrice:string|null;consumption:string|null;assignment:QuotationAssignment;technicalUsage?:'required'|'not_applicable'|'unknown';canEditPrice:boolean;canEditPricingUnit?:boolean;pricingUnitSource?:{sourceUnit:string;version:number;recordedAt:string};consumptionSource:QuotationConsumptionSource|null;technicalConsumptionIssue?:'unit_mismatch'};
 export const IeProcessingStateSchema=z.enum(['waiting','awaiting_price','priced']);
 export const IeProcessingQuerySchema=z.object({page:z.coerce.number().int().min(1).max(100_000).default(1),
  search:z.string().trim().max(100).default(''),state:z.union([z.literal('all'),IeProcessingStateSchema]).default('all')}).strict();
@@ -106,6 +106,7 @@ export const QuotationConfirmedPricingSnapshotSchema=z.discriminatedUnion('statu
 ]);
 export type QuotationConfirmedPricingSnapshot=z.infer<typeof QuotationConfirmedPricingSnapshotSchema>;
 export type QuotationSheet={
+  defaultCostFees?:CostFees;
   priorCraftRows?:Array<{row:BudgetRow;stage:'development'|'bulk'}>;
   automatic?:boolean;
   requiresWorkbenchPricing?:true;
@@ -319,3 +320,11 @@ export function quotationRowDelta(row:BudgetRow,baseline:BudgetRow|undefined):Qu
   const percent=`${rounded/100n}.${(rounded%100n).toString().padStart(2,'0')}`;
   return {kind:delta>0n?'up':'down',amount:quotationAmount(delta),percent,label:`${delta>0n?'↑':'↓'} ${percent}%`};
 }
+
+export const costFeeLabels=['缝纫线','运输费','纸箱','装箱','裁剪'] as const;
+export const CostFeesSchema=z.object({
+ version:z.number().int().positive(),
+ amounts:z.record(z.enum(costFeeLabels),QuotationDecimalSchema.refine(quotationPriceValid,'金额最多两位小数')),
+}).strict();
+export type CostFees=z.infer<typeof CostFeesSchema>;
+export const bondingPriceKey='craft:bonding';

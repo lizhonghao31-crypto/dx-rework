@@ -1,3 +1,4 @@
+import {CostFeeSettings} from './cost-fee-settings.js';
 import {useForegroundWait} from "./foreground-loading.js";
 import {useEffect,useState,type ReactNode} from 'react';
 import {registerSessionInvalidator,sessionCacheVersion} from './auth-session.js';
@@ -13,7 +14,7 @@ import './order-time-settings.css';
 // three approved business workspaces below.
 export type SlaSettingsTab='standard'|'reminders'|'development';
 const noAuthorityChange=()=>undefined;
-const baseTabs=[['settings','时效设置'],['calculation','时效演算'],['customers','客户跟单'],['crafts','特殊工艺库']] as const;
+const baseTabs=[['settings','时效设置'],['calculation','时效演算'],['customers','客户跟单'],['crafts','特殊工艺库'],['fees','核价默认费用']] as const;
 type Tab=typeof baseTabs[number][0]|'risks';
 function SettingsWorkspaces({readOnly,customerControl,riskControl,onAuthorityChanged,onHistoryChange}:{readOnly:boolean;customerControl?:ReactNode;riskControl?:ReactNode;onAuthorityChanged():void;onHistoryChange?(open:boolean):void}){
  const tabs:readonly (readonly [Tab,string])[]=riskControl?[...baseTabs,['risks','生产风险提醒']]:baseTabs;
@@ -33,6 +34,7 @@ function SettingsWorkspaces({readOnly,customerControl,riskControl,onAuthorityCha
   {!timeSettings&&!timeError&&<p role="status">正在读取设置…</p>}
   <div role="tabpanel" id="sla-panel-settings" aria-labelledby="sla-tab-settings" hidden={tab!=='settings'}>{timeSettings&&(enhanced?<OrderTimeStandardEditor initial={timeSettings} readOnly={readOnly} onAuthorityChanged={onAuthorityChanged} onSaved={setTimeSettings}/>:<SlaSettingsSetEditor readOnly={readOnly} onAuthorityChanged={onAuthorityChanged} onHistoryChange={setHistoryOpen}/>)}</div>
   <div role="tabpanel" id="sla-panel-calculation" aria-labelledby="sla-tab-calculation" hidden={tab!=='calculation'}>{calculationVisited&&timeSettings&&(enhanced?<OrderTimeCalculator initial={timeSettings}/>:<SlaIndependentCalculator onAuthorityChanged={onAuthorityChanged}/>)}</div>
+  {tab==='fees'&&<div role="tabpanel" id="sla-panel-fees" aria-labelledby="sla-tab-fees"><CostFeeSettings readOnly={readOnly}/></div>}
   {craftsVisited&&<div hidden={tab!=='crafts'} role="tabpanel" id="sla-panel-crafts" aria-labelledby="sla-tab-crafts"><SpecialCraftLibrary readOnly={readOnly} onAuthorityChanged={onAuthorityChanged}/></div>}
   <div role="tabpanel" id="sla-panel-customers" aria-labelledby="sla-tab-customers" hidden={tab!=='customers'}>{customerControl??<p>当前岗位无权读取客户跟单配置。</p>}</div>
  </div>;

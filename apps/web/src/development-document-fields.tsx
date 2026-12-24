@@ -512,6 +512,10 @@ export function DevelopmentDocumentFields({customerCode,styleProvided=false,sing
     :fixedCraftFacts&&hasDevelopmentCraftFacts(document)?<DevelopmentCraftReadout document={document}/>:craftControls}
     separateCraftBoards={separateCraftBoards} readonly={readonly||craftReadOnly} fixedAttachments={boardRevision} disabled={busy} downloadFile={downloadFile}
     draftsOnly={requirements&&!readonly} upload={upload} viewFile={imageUrl} fileIdentity={fileIdentity} metadataPath={metadataPath}/>}
+{(!creationView||requirements)&&!investmentOnly&&(readonly||boardRevision||craftReadOnly
+ ?document.bondingPrice&&<p>压胶报价 · 已选</p>
+ :<label className="development-bonding-quote"><input type="checkbox" disabled={busy} checked={Boolean(document.bondingPrice)}
+ onChange={e=>edit({bondingPrice:e.target.checked?true:undefined})}/> 需要压胶报价</label>)}
 {requirements&&dimensions}
 {(!creationView||requirements)&&compactSection("制作要求",`已填 ${Object.keys(labels).filter(key=>Boolean(document[key as keyof typeof labels])).length} 项`,<DocumentSection id="development-craft" title={currentInput?"制作要求":`${sectionStart+2} · 工艺要求`}><div className="development-craft-groups">
             {currentInput&&!readonly?<div className="development-making-grid">
