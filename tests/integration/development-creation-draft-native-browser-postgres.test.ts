@@ -96,7 +96,7 @@ async function boardOutputActors(h:BoardOutputBrowser){
   actor.authorizationCapabilities=[...new Set([...(actor.authorizationCapabilities??[]),...rows.map(r=>r.capability as string)])];
  }
 }
-async function boardOutputSteps(h:BoardOutputBrowser,sourceId:string,round:number,designerTab:Awaited<ReturnType<BoardOutputBrowser['open']>>,printing=false,beforePaper?:(tab:Awaited<ReturnType<BoardOutputBrowser['open']>>,taskId:string)=>Promise<void>){
+async function boardOutputSteps(h:BoardOutputBrowser,sourceId:string,round:number,designerTab:Awaited<ReturnType<BoardOutputBrowser['open']>>,printing=false,beforePaper?:(tab:Awaited<ReturnType<BoardOutputBrowser['open']>>,taskId:string)=>Promise<void>,cutFromTodo?:(page:Page,taskId:string)=>Promise<void>){
  const root=h.f.root,worker=h.f.people['pattern-room-worker']!,clerk=h.f.people['development-clerk']!;
  const inspector=Object.values(h.f.people).find(p=>p.actorRoles.includes('pattern_room_tail_inspector'))!;
  const native=h.patternOrders!,execution=new DevelopmentExecutionService(h.db,true,native),tasks=new DigitalProductionTaskService(h.db);
@@ -149,7 +149,9 @@ async function boardOutputSteps(h:BoardOutputBrowser,sourceId:string,round:numbe
    pltAttachmentIds:[plt.attachmentId],consumptionRows:doc.document!.materials.filter(m=>m.category!=='辅料'&&m.name.trim()).map(m=>({materialId:m.materialId,unit:'米',consumption:'1'})),
    baseSizeTable:{unit:'cm',baseSize:'M',sizes:['M'],measurements:values.map(m=>({...m,pointId:randomUUID(),tolerance:'',method:''})),gradingNote:'TEST 本轮基码',templateRef:null},note:'TEST 实际纸样成果',basedOnFinalComment:null}});
   await send(workerTab,'/complete',{taskId:paper.taskId,attachmentIds:[],artifactRef:{id:artifact.artifactSetId,version:artifact.version,scopeRef:'整款'},note:'TEST 原纸样完工'});
-  await send(workerTab,'/complete',{taskId:(await task('development_cutting')).taskId,attachmentIds:[],note:'TEST 原裁板完工'});
+  const cutId=(await task('development_cutting')).taskId;
+  if(cutFromTodo)await cutFromTodo(workerTab.page,cutId);
+  else await send(workerTab,'/complete',{taskId:cutId,attachmentIds:[],note:'TEST 原裁板完工'});
   if(printing){
    const designer=h.f.people['sample-designer']!,resource={kind:'source' as const,id:sourceId},quote=new DigitalQuotationService(h.db,true);
    const row=(await quote.read(worker,resource)).rows.find(row=>row.name==='印花')!;
@@ -313,8 +315,8 @@ async function fillRequiredWorkbenchSheet(page:Page){
  }
 }
 const fabricWidthField=(page:Page,category:'主布'|'配布')=>page.getByRole('region',{name:new RegExp(`^${category}(?: [A-Z])? \\d+$`)}).first();
-async function fillOriginalFabricWidthSample(page:Page,category:'主布'|'配布',width:string,supplierOption?:string){
- const fabric=fabricWidthField(page,category);
+async function fillOriginalFabricWidthSample(page:Page,category:'主布'|'配布',width:string,supplierOption?:string,added=false){
+ const fabric=added?page.getByRole('region',{name:/^配布 \d+$/}).last():fabricWidthField(page,category);
  const input=(field:string)=>fabric.locator(`input[id$="-${field}"]`);
  await input('name').fill(`TEST 幅宽 ${category}`);
  await input('specification').fill('40支');
@@ -915,7 +917,8 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     const zipper=page.getByRole('region',{name:/^辅料 \d+/}).last();
     await h.f.access.createSupplier(h.f.root,CreateSupplierSchema.parse({supplierCode:'TEST-ZIP',supplierName:'TEST 拉链供应商',supplierType:'fabric',changeReason:'原采购入口核验'}));
     await fillOriginalFabricWidthSample(page,'主布','','TEST 拉链供应商 · TEST-ZIP');
-    await fillOriginalFabricWidthSample(page,'配布','130 cm','TEST 拉链供应商 · TEST-ZIP');
+    await page.getByRole('button',{name:/添加配布$/}).click();
+    await fillOriginalFabricWidthSample(page,'配布','130 cm','TEST 拉链供应商 · TEST-ZIP',true);
     await zipper.getByRole('button',{name:'辅料 供应商',exact:true}).click();
     await page.getByRole('button',{name:'TEST 拉链供应商 · TEST-ZIP',exact:true}).click();
     await zipper.locator('input[id$="-name"]').fill('银色拉链');
@@ -1802,6 +1805,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
    const tab=await h.open(designer.actorId,1440,{},`/ui/digital-production?workspace=designer&section=workspace&development=${sourceId}`);
    try{
     const page=tab.page,button=page.getByRole('button',{name:'发起复版',exact:true}),dialog=page.getByRole('dialog',{name:'复版编辑',exact:true});
+    page.setDefaultTimeout(30000);
     await button.waitFor();
     if(await button.isEnabled()){
      await button.click();await dialog.waitFor();
@@ -1898,10 +1902,62 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
       WHERE a.source_id=$1 AND t.route_version>1`,[sourceId])).rows;
     expect(taskKinds.map(row=>row.task_kind)).not.toEqual(expect.arrayContaining(['development_shipping']));
     expect(taskKinds.every(row=>!/(craft|washing|shipping)/.test(row.task_kind))).toBe(true);
+    const flow=new DevelopmentExecutionService(h.db,true,h.patternOrders!),worker=h.f.people['pattern-room-worker']!;
+    const supplier=await h.f.access.createSupplier(root,CreateSupplierSchema.parse({supplierCode:'TEST-B3-R3',supplierName:'TEST 新里布行',supplierType:'fabric',changeReason:'TEST 第三轮新增'}));
+    const thirdResult=await boardOutputSteps(h,sourceId,3,tab,false,undefined,async(maker,cutId)=>{
+     maker.setDefaultTimeout(30000);
+     const current=async()=>(await flow.read(root,sourceId)).tasks.filter(t=>t.routeVersion===3);
+     const original=(await current()).find(t=>t.taskId===cutId)!;
+     expect(original.state).toBe('ready');
+     const basis=await forms.read(designer,sourceId);
+     const material={...doc.materials[0]!,category:'配布' as const,name:'TEST 黑色里布',supplier:'TEST 新里布行',supplierReference:supplier,
+      consumption:'',available:false,requiredThisRound:true,pricingUnit:'米',unitPrice:'5',weight:'200'};
+     await forms.changeProductionMaterial(designer,sourceId,{action:'增加',roundNumber:3,expectedDocumentVersion:basis.version,material,lineIds:[],lines:[]},randomUUID());
+     const expectSame=async()=>{
+      const rows=await current();
+      expect(rows.filter(t=>t.taskKind==='development_cutting')).toMatchObject([{taskId:cutId,assigneeId:worker.actorId,state:'ready',enteredAt:original.enteredAt,dueAt:original.dueAt}]);
+      expect(rows.filter(t=>['development_materials','development_material_recheck'].includes(t.taskKind))).toHaveLength(0);
+     };
+     await expectSame();
+     // Restore the exact persisted pre-fix hold, then exercise the normal server scan twice.
+     const client=await h.db.connect();
+     try{
+      await client.query("BEGIN");
+      await new DigitalProductionTaskService(h.db).setConditionWithClient(client,designer,cutId,'materials_ready',false,undefined,'TEST 原版追加配布阻断');
+      await client.query("COMMIT");
+     }finally{client.release();}
+     expect((await current()).find(t=>t.taskId===cutId)?.state).toBe('blocked');
+     const inbox=new DigitalProductionNotificationService(h.db);
+     await inbox.runOnce();await inbox.runOnce();await expectSame();
+     const mine=(await inbox.todos(worker)).filter(t=>t.todoId===cutId);
+     expect(mine).toHaveLength(1);
+     const board=await h.open(h.f.people['pattern-room-supervisor']!.actorId,1440,{},'/ui/digital-pattern-room');
+     try{
+      await board.page.locator('.pattern-task-card').filter({hasText:'做裁板'}).waitFor();
+      await board.page.screenshot({path:join(evidence,'b3-board-cut.png')});
+      await maker.goto(h.base+'/ui/my-tasks');
+      await maker.getByText(mine[0]!.taskTitle,{exact:true}).first().click();
+      await maker.waitForURL('**/*task='+cutId+'*');
+      await maker.getByRole('button',{name:'裁板做好，交给下一位',exact:true}).waitFor();
+      expect(await maker.locator('body').innerText()).not.toContain('本轮材料使用情况待文员确认');
+      expect((await flow.read(worker,sourceId)).materialReadiness.find(m=>m.handoffOnly)).toMatchObject({required:false,verified:false,available:false,missing:[]});
+      await maker.screenshot({path:join(evidence,'b3-todo-cut.png')});
+      const done=maker.waitForResponse(r=>r.url().endsWith('/execution/complete')&&r.request().method()==='POST');
+      await maker.getByRole('button',{name:'裁板做好，交给下一位',exact:true}).click();
+      const response=await done;expect(response.status(),await response.text()).toBe(200);
+      await board.page.reload();
+      await board.page.locator('.pattern-task-card').filter({hasText:'做车缝'}).waitFor();
+      await board.page.screenshot({path:join(evidence,'b3-board-sewing.png')});
+      expect((await current()).filter(t=>t.taskKind==='development_sewing')).toMatchObject([{state:'ready',assigneeId:worker.actorId}]);
+      expect((await inbox.todos(worker)).filter(t=>t.todoId===cutId)).toHaveLength(0);
+     }finally{await board.close();}
+    });
+    await thirdResult.tail();await thirdResult.handover();
+    expect(await counts()).toEqual({development:[2,3],native:3,waiting:0});
     await writeFile(join(evidence,'same-source-rounds-confirmed.json'),JSON.stringify({sourceId,nativeOrderId:link.order_id,after:await counts()}));
    }finally{await tab.close();}
   }finally{await h.writeEvidence();await h.dispose();}
- },180_000);
+ },300_000);
  it('opens the original board revision with the latest saved ordinary feedback from the same order',async()=>{
   const evidence=await mkdtemp(join(tmpdir(),'dx-board-ordinary-feedback-'));
   const h=await supplychainSettingsBrowser(url!,evidence,{fullApp:true,workbenchNumberedCreation:true,orderTimeFlow:true});

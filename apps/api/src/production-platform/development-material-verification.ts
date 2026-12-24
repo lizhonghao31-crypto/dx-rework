@@ -10,10 +10,39 @@ import {ApplicationError} from "../platform/errors.js";
 type DB=Pick<Pool|PoolClient,"query">;
 type Stored=MaterialVerificationEntry&{basis:DevelopmentMaterial;changedBy:string;changedAt:string};
 export const verificationAvailable=async(db:DB)=>Boolean((await db.query("SELECT to_regclass('digital_development_material_verifications') AS relation")).rows[0]?.relation);
+// Only additions from the designer's production amendment are handed over offline.
+// A replacement also has a new id, but carries previousId and retains the original checks.
+async function handoffIds(db:DB,sourceId:string,round:number){
+ if(!await developmentAmendmentsAvailable(db))return new Set<string>();
+ const result=await db.query<{id:string}>(`SELECT x->>'materialId' AS id
+   FROM digital_development_amendments a CROSS JOIN LATERAL jsonb_array_elements(a.changes) x
+   WHERE a.source_id=$1 AND a.round_number<=$2 AND x->>'field'='productionMaterial'
+     AND x ? 'materialId' AND NOT (x ? 'previousId')
+     -- Keep a real pre-upgrade return on the original supply/recheck task until it closes.
+     AND NOT EXISTS (
+       SELECT 1 FROM digital_development_execution_facts f
+       JOIN digital_production_tasks t ON t.task_id=f.task_id
+       WHERE f.source_id=a.source_id AND t.route_version=$2 AND f.kind='补料复核'
+         -- A document-only correction has no receipt ids. Its completed supply
+         -- points to the exact successor check in the same source and round.
+         AND (t.state IN ('pending','ready','blocked') OR (t.state='completed' AND EXISTS (
+           SELECT 1 FROM digital_development_execution_facts link
+           JOIN digital_production_tasks next ON next.task_id::text=link.payload->>'nextTaskId'
+           JOIN digital_production_task_access acc ON acc.task_id=next.task_id
+           WHERE link.source_id=f.source_id AND link.task_id=f.task_id AND link.kind='补料复核'
+             AND acc.source_id=f.source_id AND acc.task_kind='development_material_recheck'
+             AND next.route_version=$2 AND next.state IN ('pending','ready','blocked'))))
+         AND (
+           (f.payload->'receiptMaterialIds') ? (x->>'materialId')
+           OR f.payload->'returnRequirements'->'issues' @> jsonb_build_array(jsonb_build_object('materialId',x->>'materialId'))))`,[sourceId,round]);
+ return new Set(result.rows.map(row=>row.id));
+}
 export async function readMaterialVerification(db:DB,sourceId:string,round:number,document:DevelopmentDocument,documentVersion:number,checkTaskId?:string):Promise<MaterialVerification|null>{
  if(!await verificationAvailable(db))return null;
  const saved=(await db.query("SELECT * FROM digital_development_material_verifications WHERE source_id=$1 AND round_number=$2",[sourceId,round])).rows[0];
  const old:Stored[]=saved?.entries??[];
+ const handoff=await handoffIds(db,sourceId,round);
+ document={...document,materials:document.materials.filter(m=>!handoff.has(m.materialId))};
  const entries=verificationRows(document,old);
  // A historical submitted exclusion stays historical. Never promote an old clerk draft to a decision.
  const historical=verificationRows(document,saved?.applied_entries??[]);
@@ -95,8 +124,13 @@ export async function appliedVerification(db:DB,sourceId:string,round:number,doc
  }
  return row?.applied_entries?verificationRows(document,row.applied_entries):null;
 }
+export async function verificationScope(db:DB,sourceId:string,round:number,document:DevelopmentDocument){
+ const handoff=await handoffIds(db,sourceId,round);
+ const entries=await appliedVerification(db,sourceId,round,{...document,materials:document.materials.filter(m=>!handoff.has(m.materialId))});
+ const materials=document.materials.map(m=>({...m,requiredThisRound:!handoff.has(m.materialId)&&
+   (entries?entries.some(e=>e.materialId===m.materialId&&e.usage!=="unused"):m.requiredThisRound)}));
+ return {document:{...document,materials},entries,handoff};
+}
 export async function effectiveVerificationDocument(db:DB,sourceId:string,round:number,document:DevelopmentDocument){
- const entries=await appliedVerification(db,sourceId,round,document);
- if(!entries)return document;
- return {...document,materials:document.materials.map(m=>({...m,requiredThisRound:entries.some(e=>e.materialId===m.materialId&&e.usage!=="unused")}))};
+ return (await verificationScope(db,sourceId,round,document)).document;
 }

@@ -366,7 +366,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect((await f.db.query("SELECT count(*)::int n FROM digital_development_amendments WHERE source_id=$1 AND amendment_kind='designer_correction'",[own.id])).rows[0].n).toBe(2);
   } finally {await ctx.close();}
  },60000);
- it("S08 only sewing items hold the existing assignment. A cancelled shortage releases once with no repeat clerk or wage",async()=>{
+ it("S08 later additions keep the original sewing assignment without a second check or wage",async()=>{
   const designer=f.people['sample-designer']!,worker=f.people['pattern-room-worker']!;
   const prepared=await prepareDevelopment(true,undefined,true,false,'TEST-S08-BOARD-',document=>{
    Object.assign(document,{sampleSize:'M',sizes:['M'],sizeQuantities:[1],measurements:[{name:'袖长',values:['6']}]});
@@ -399,8 +399,8 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   expect((await read()).tasks.find(t=>t.taskId===sewing.taskId)?.state).toBe('ready');
   added.push(await add('车缝'));
   const held=await read();
-  expect(held.tasks.find(t=>t.taskId===sewing.taskId)?.state).not.toBe('ready');
-  expect(held.tasks.filter(t=>t.taskKind==='development_material_recheck'&&t.state==='ready')).toHaveLength(1);
+  expect(held.tasks.find(t=>t.taskId===sewing.taskId)?.state).toBe('ready');
+  expect(held.tasks.filter(t=>t.taskKind==='development_material_recheck'&&t.state==='ready')).toHaveLength(0);
   for(const materialId of added.reverse()){
    const sheet=await forms.read(designer,id);
    const input={roundNumber:1,expectedDocumentVersion:sheet.version,action:'取消' as const,materialId,lines:[]};
@@ -506,7 +506,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect((await execution.read(f.root,id)).tasks.filter(t=>t.taskKind==='development_pattern')).toMatchObject([{state:'ready'}]);
   }finally{await Promise.all([page,maker,clerk].map(p=>p.context().close()));}
  },90000);
- it('S08 adds scoped auxiliary with actual supplier from the original designer panel and hands one verification to the clerk',async()=>{
+ it('S08 adds scoped auxiliary with actual supplier from the original designer panel without adding another clerk verification',async()=>{
   const {id}=await prepareHandling();
   const supplier=await f.access.createSupplier(f.root,CreateSupplierSchema.parse({supplierCode:'TEST-S8-UI',supplierName:'TEST-S8-UI',supplierType:'fabric',changeReason:'TEST 核料'}));
   const ctx=await browser.newContext({viewport:{width:1165,height:840}});
@@ -541,18 +541,9 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    const read=await execution.read(f.root,id);
    expect(read.sheet.document!.materials.at(-1)).toMatchObject({name:'TEST 黑纽扣',supplierReference:supplier,quantity:'100',designerUsage:'4',unitPrice:'0.35',available:false});
    const checks=read.tasks.filter(t=>t.taskKind==='development_material_recheck'&&t.state==='ready');
-   expect(checks).toHaveLength(1);
-   expect(checks[0]!.assigneeId).toBe(read.tasks.find(t=>t.taskKind==='development_materials')!.assigneeId);
+   expect(checks).toHaveLength(0);
    expect(read.tasks.filter(t=>t.taskKind==='development_pattern')).toMatchObject([{state:'ready'}]);
-   const clerk=await browser.newContext();
-   try{
-    await clerk.addCookies([{name:'dx_rework_session',value:await loginRole('development-clerk'),url:base}]);
-    const verification=await clerk.newPage();verification.setDefaultTimeout(7000);
-    await verification.goto(base+'/ui/digital-production?task='+checks[0]!.taskId+'&taskView=handle');
-    const card=verification.getByRole('region',{name:'TEST 黑纽扣核对'});
-    await card.waitFor();expect(await card.getByText('本轮不使用').count()).toBe(0);
-    expect(await card.getByRole('checkbox',{name:/实物已到/}).isChecked()).toBe(false);
-   }finally{await clerk.close();}
+   expect(read.supplementCheckTaskId).toBeNull();
   }finally{await ctx.close();}
  },60000);
  it('Acceptance R3 continues existing independent revision drafts with their original comment and recovers the same result',async()=>{
@@ -2855,12 +2846,13 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   expect(await boardSampleGate(f.db,id,1)).toEqual({roundNumber:1,ready:true,message:null});
   return {id,sheet:initial.sheet};
  };
- it('R05A saves new fabric usage on the original completed pattern without another upload or quotation edit',async()=>{
-  const {id}=await preparedBoardOutput(undefined,true,false,true),worker=f.people['pattern-room-worker']!;
+ it.each([false,true])('R05A saves new fabric usage on the original completed pattern without another upload or quotation edit, before cut=%s',async(beforeCut)=>{
+  const {id}=await preparedBoardOutput(undefined,true,beforeCut,true),worker=f.people['pattern-room-worker']!;
   const technical=new DevelopmentTechnicalService(f.db,true);
   const original=await execution.read(f.root,id),paper=original.tasks.find(t=>t.taskKind==='development_pattern')!;
   const before=(await technical.read(worker,id)).artifacts[0]!;
-  await f.access.createSupplier(f.root,CreateSupplierSchema.parse({supplierCode:'TEST-RA-UI',supplierName:'TEST-RA-UI',supplierType:'fabric',changeReason:'TEST 核料'}));
+  const code=beforeCut?'TEST-RA-CUT':'TEST-RA-UI';
+  await f.access.createSupplier(f.root,CreateSupplierSchema.parse({supplierCode:code,supplierName:code,supplierType:'fabric',changeReason:'TEST 核料'}));
   const ctx=await browser.newContext({viewport:{width:1165,height:840}});
   try{
    await ctx.addCookies([{name:'dx_rework_session',value:await loginRole('sample-designer'),url:base}]);
@@ -2874,8 +2866,8 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await panel.locator('input[id$="-color"]').fill('黑');
    await panel.locator('input[id$="-quantity"]').fill('100');
    await panel.getByRole('button',{name:'配布 供应商',exact:true}).click();
-   await page.getByRole('textbox',{name:'搜索面辅料供应商'}).fill('TEST-RA-UI');
-   await page.getByRole('button',{name:'TEST-RA-UI · TEST-RA-UI'}).click();
+   await page.getByRole('textbox',{name:'搜索面辅料供应商'}).fill(code);
+   await page.getByRole('button',{name:code+' · '+code}).click();
    await panel.locator('input[id$="-unitPrice"]').fill('8');
    for(const [field,value] of [['weight','200'],['composition','棉'],['width','150']] as const){const input=panel.locator('input[id$="-'+field+'"]');if(await input.count())await input.fill(value);}
    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
@@ -2886,6 +2878,8 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await panel.locator('.production-amend-row').filter({hasText:'TEST 黑配布'}).waitFor();
   }finally{await ctx.close();}
   const read=await execution.read(f.root,id),newId=read.sheet.document!.materials.at(-1)!.materialId;
+  expect(read.tasks.filter(t=>t.taskKind==='development_cutting')).toMatchObject([{state:beforeCut?'ready':'completed'}]);
+  expect(read.tasks.filter(t=>t.taskKind==='development_material_recheck')).toHaveLength(0);
   const maker=await browser.newContext({viewport:{width:1165,height:840}});
   try{
    await maker.addCookies([{name:'dx_rework_session',value:await loginRole('pattern-room-worker'),url:base}]);

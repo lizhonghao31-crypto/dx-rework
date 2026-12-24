@@ -48,7 +48,7 @@ export function DevelopmentMaterialVerification({controller,task}:{controller:Re
    </section>
    <p className="material-bulk-scope">全选范围：本轮整页已确认使用且适用的材料，包含下方全部材料。每次只补选一项，不改用途、不覆盖已记录问题；各材料旁可查看排除原因。</p>
    {!verification.bulkRules&&<p role="status">批量核对依据未就绪，请重新读取本页；不会代您判定材料相符。</p>}
-   <div className="material-verification-list">{state!.sheet.document!.materials.map((material,index)=>{
+   <div className="material-verification-list">{state!.sheet.document!.materials.filter(m=>!state!.materialReadiness?.some(row=>row.materialId===m.materialId&&row.handoffOnly)).map((material,index)=>{
     const row=entries.find(item=>item.materialId===material.materialId),saved=requiredEntries.find(item=>item.materialId===material.materialId),name=material.name||material.label||'未命名材料';
     return <section className="material-verification-card" key={material.materialId} aria-label={`${name}核对`}><header><h4>{index+1}. {name}</h4><span>{material.category}{material.samplePurpose?` · ${material.samplePurpose}`:''}</span></header>
      <dl className="material-verification-specs"><div><dt>规格</dt><dd>{material.specification||'未登记'}</dd></div><div><dt>数量</dt><dd>{material.quantity||'未登记'}</dd></div><div><dt>颜色</dt><dd>{material.color||'未登记'}</dd></div>{material.label&&material.label!==material.name&&<div><dt>材料标记</dt><dd>{material.label}</dd></div>}</dl>

@@ -1278,6 +1278,16 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   expect(partiallyReady.state).toBe('pending');
   expect(materialBlockers(partiallyReady)).toEqual([`materials_ready:${secondAccessory}`]);
 
+  // A later addition neither creates a new check nor clears the initial sewing debt.
+  const supplier=await f.access.createSupplier(f.root,CreateSupplierSchema.parse({supplierCode:'TEST-LATER',supplierName:'TEST 新供方',supplierType:'fabric',changeReason:'TEST 线下交接'}));
+  const beforeAdd=await forms.read(p.designer,p.sourceId);
+  const material={...beforeAdd.document!.materials[0]!,materialId:randomUUID(),category:'辅料' as const,samplePurpose:'车缝' as const,
+   name:'TEST 后加滑扣',supplierReference:supplier,supplier:'TEST 新供方',available:false,consumption:'',requiredThisRound:true,
+   quantity:'100',quantityUnit:'粒',pricingUnit:'粒',unitPrice:'0.35',designerHasMaterial:false,expectedDate:'2027-05-20'};
+  await forms.changeProductionMaterial(p.designer,p.sourceId,{action:'增加',roundNumber:1,expectedDocumentVersion:beforeAdd.version,material,lineIds:[],lines:[]},randomUUID());
+  await notices.runOnce();
+  expect((await execution.read(clerk,p.sourceId)).tasks.filter(t=>t.taskKind==='development_material_recheck'&&t.state!=='completed')).toEqual([]);
+  expect(materialBlockers(await readSewing())).toEqual([`materials_ready:${secondAccessory}`]);
   const second=await saveSupplement(first.taskId,[firstAccessory!,secondAccessory!]);
   expect(await accessoryReadiness()).toEqual([true,false]);
   expect(await received()).toEqual(new Set([firstAccessory]));
