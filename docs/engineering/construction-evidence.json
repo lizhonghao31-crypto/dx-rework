@@ -2,7 +2,7 @@
   "version": 1,
   "base": "2e058da843db5ed9b503337645bebba062460561",
   "risk": "full",
-  "sourceFingerprint": "5c7b5d1080e1e159e1a9b75421498d76638cab16bf747bae3469ae6496645919",
+  "sourceFingerprint": "3ffff200394821c161e6d131f343d815725a8c2c7b7b19f4421e3bb5c6c70b6e",
   "checks": [
     {
       "id": "money",
@@ -10,47 +10,47 @@
       "status": "passed",
       "exitCode": 0,
       "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/design-cost-sheet.test.ts tests/unit/instruction-source-review.test.ts tests/unit/full-gate-risk-map.test.ts tests/unit/ie-authorized-directory.test.ts tests/unit/ie-pricing-before-assignment.test.ts tests/unit/quotation-ie-budget-basis.test.ts tests/unit/quotation-pricing-recalculation.test.ts tests/unit/quotation-workbench-confirmation.test.ts tests/unit/secondary-craft-directory-view.test.ts tests/unit/secondary-craft-order-directory.test.ts tests/unit/digital-budget.test.ts tests/unit/customer-quotation.test.ts tests/unit/current-migration-manifest-checksum.test.ts tests/unit/recovery244-update.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/b3/money.json",
-      "testedHead": "2e058da843db5ed9b503337645bebba062460561",
-      "sourceFingerprint": "5c7b5d1080e1e159e1a9b75421498d76638cab16bf747bae3469ae6496645919",
+      "testedHead": "195cba6f5b15163d8d01ff155fdbe9868c749ee5",
+      "sourceFingerprint": "3ffff200394821c161e6d131f343d815725a8c2c7b7b19f4421e3bb5c6c70b6e",
       "cwd": "/tmp/dx10/b3/src",
-      "startedAt": "2026-12-24T07:25:59.946Z",
-      "endedAt": "2026-12-24T07:26:31.488Z",
+      "startedAt": "2026-12-24T07:40:56.361Z",
+      "endedAt": "2026-12-24T07:41:32.185Z",
       "passed": 228,
       "failed": 0,
       "skipped": 0,
       "log": "/tmp/dx10/b3/money.log",
-      "logSha256": "4bb790abff572190f4e039934d73cbc1300ba17735052ac26b549e440cf7998c",
+      "logSha256": "7081c21d7a65bf8231bf0efcb13bd110be591c08b00575b31524f00a68203a30",
       "resultReports": [
         {
-          "sha256": "01faf893512af1e557b8bf7169f9ba6f9a9fb4d6e92558140e57edf991683c14",
+          "sha256": "e82fa939c3cc74c5a1d075a77b06d03b48067b2de79d8ead203dd2a1e43f5ad6",
           "format": "vitest-json"
         }
       ],
       "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 合成样本。核价明细按 PO 计量，米码和金额精度、同名纸箱防重、制单与仓库取原设计用量。原预算保护、IE、客户确认、迁移和更新入口。"
     },
     {
-      "id": "role",
+      "id": "legacy",
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-technical-postgres.test.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts -t PR03\\ assembles\\ exact\\ native\\ materials\\|numbers\\ new\\ pure\\ and\\ confirmed\\ orders\\|quotation\\ dependencies\\ preserve\\ unrelated\\ prices --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/b3/role.json",
-      "testedHead": "2e058da843db5ed9b503337645bebba062460561",
-      "sourceFingerprint": "5c7b5d1080e1e159e1a9b75421498d76638cab16bf747bae3469ae6496645919",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-technical-postgres.test.ts -t B3\\ keeps\\ a\\ legacy\\|PR03\\ assembles\\ exact\\ native\\|R05A\\ preserves\\ the\\ completed\\ positioning\\|quotation\\ dependencies\\ preserve\\ unrelated\\ prices --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/b3/legacy.json",
+      "testedHead": "195cba6f5b15163d8d01ff155fdbe9868c749ee5",
+      "sourceFingerprint": "3ffff200394821c161e6d131f343d815725a8c2c7b7b19f4421e3bb5c6c70b6e",
       "cwd": "/tmp/dx10/b3/src",
-      "startedAt": "2026-12-24T07:29:25.710Z",
-      "endedAt": "2026-12-24T07:32:02.231Z",
-      "passed": 3,
+      "startedAt": "2026-12-24T07:37:49.142Z",
+      "endedAt": "2026-12-24T07:38:53.177Z",
+      "passed": 4,
       "failed": 0,
-      "skipped": 132,
-      "log": "/tmp/dx10/b3/role.log",
-      "logSha256": "8009d59e60ef495ce0d5ba881a0386fcc9536fc772af3d5cb9ab293ca2d298e2",
+      "skipped": 67,
+      "log": "/tmp/dx10/b3/legacy.log",
+      "logSha256": "9d100b3e0bf2ac25676090f73dad917a21bc0c07ba055650e209a3af29c457ee",
       "resultReports": [
         {
-          "sha256": "ac683b79be13c8393fdc911e94404a9e66ef7d100635e5ec72b174131aba7c1e",
+          "sha256": "c6353143bc4ac4b7cea3d19c7216453ccf1d3f96b214726eb8a6cec06cc1e52f",
           "format": "vitest-json"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 合成样本。按设计师、纸样、跟单原入口建单、报价、制单。手填辅料从设计到制单，原纸样不能代改。原 IE、价格和已确认预算冻结。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 合成样本。Review 5043544060 已复现并修正。历史技术成果只留已发布且仍匹配的原辅料，按原入口发布后再保存面料用量，原3件与报价保留，另填9件被拒。设计师辅料单独取值，定位图和预算冻结回归。"
     },
     {
       "id": "b3flow",
@@ -58,19 +58,19 @@
       "status": "passed",
       "exitCode": 0,
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/cost-fee-native-browser-postgres.test.ts -t B3 --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/b3/b3flow.json",
-      "testedHead": "2e058da843db5ed9b503337645bebba062460561",
-      "sourceFingerprint": "5c7b5d1080e1e159e1a9b75421498d76638cab16bf747bae3469ae6496645919",
+      "testedHead": "195cba6f5b15163d8d01ff155fdbe9868c749ee5",
+      "sourceFingerprint": "3ffff200394821c161e6d131f343d815725a8c2c7b7b19f4421e3bb5c6c70b6e",
       "cwd": "/tmp/dx10/b3/src",
-      "startedAt": "2026-12-24T07:23:41.846Z",
-      "endedAt": "2026-12-24T07:25:51.012Z",
+      "startedAt": "2026-12-24T07:39:00.406Z",
+      "endedAt": "2026-12-24T07:40:56.333Z",
       "passed": 1,
       "failed": 0,
       "skipped": 1,
       "log": "/tmp/dx10/b3/b3flow.log",
-      "logSha256": "297ee334ec7470ab664d4cbc1690344e0ee708800c21b79c1ebb527fbf9bfb12",
+      "logSha256": "ad2dab7515709c858ad2f2a8e67ee3e8b2198346d22696fac318ab416afe1710",
       "resultReports": [
         {
-          "sha256": "262d61bf6a59d8d6a968bf5c6933ff0f06d97b07f874f1ee0f8b465bd1e60368",
+          "sha256": "d61a778c22579e1cf38faece1edb7f3c3fb3b872bc29b6b8e8e1f7adfe925fc7",
           "format": "vitest-json"
         }
       ],
@@ -82,19 +82,19 @@
       "status": "passed",
       "exitCode": 0,
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts tests/integration/fixed-timeline-native-browser-postgres.test.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts -t fixed\\\\\\ timeline\\\\\\ choices\\\\\\ through\\\\\\ the\\\\\\ original\\\\\\ production\\\\\\ App\\\\\\ and\\\\\\ AuthService\\\\\\ saves\\\\\\ the\\\\\\ actual\\\\\\ chosen\\\\\\ craft\\\\\\ order\\\\\\ as\\\\\\ a\\\\\\ native\\\\\\ draft\\\\\\ and\\\\\\ restores\\\\\\ it\\\\\\ at1165px\\|C2\\\\\\ G2\\\\\\ numbered\\\\\\ preorder\\\\\\ native\\\\\\ entry\\\\\\ resumes\\\\\\ an\\\\\\ unnumbered\\\\\\ draft\\,\\\\\\ recovers\\\\\\ preorder\\\\\\ publication\\\\\\ and\\\\\\ formally\\\\\\ confirms\\\\\\ the\\\\\\ same\\\\\\ numbered\\\\\\ source\\|preorder\\\\\\ material\\\\\\ investment\\\\\\ on\\\\\\ the\\\\\\ original\\\\\\ signed\\\\\\ App\\\\\\ converts\\\\\\ the\\\\\\ original\\\\\\ preorder\\\\\\ in\\\\\\ the\\\\\\ wizard\\\\\\ and\\\\\\ keeps\\\\\\ its\\\\\\ handover\\,\\\\\\ procurement\\,\\\\\\ attachments\\\\\\ and\\\\\\ time\\|preorder\\\\\\ material\\\\\\ investment\\\\\\ on\\\\\\ the\\\\\\ original\\\\\\ signed\\\\\\ App\\\\\\ lets\\\\\\ the\\\\\\ actual\\\\\\ merchandiser\\\\\\ enter\\\\\\ from\\\\\\ My\\\\\\ Tasks\\,\\\\\\ save\\\\\\ real\\\\\\ procurement\\\\\\ and\\\\\\ keep\\\\\\ the\\\\\\ draft\\\\\\ unpublished\\\\\\ and\\\\\\ untimed --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/b3/original4.json",
-      "testedHead": "2e058da843db5ed9b503337645bebba062460561",
-      "sourceFingerprint": "5c7b5d1080e1e159e1a9b75421498d76638cab16bf747bae3469ae6496645919",
+      "testedHead": "195cba6f5b15163d8d01ff155fdbe9868c749ee5",
+      "sourceFingerprint": "3ffff200394821c161e6d131f343d815725a8c2c7b7b19f4421e3bb5c6c70b6e",
       "cwd": "/tmp/dx10/b3/src",
-      "startedAt": "2026-12-24T07:24:12.527Z",
-      "endedAt": "2026-12-24T07:29:25.694Z",
+      "startedAt": "2026-12-24T07:37:59.709Z",
+      "endedAt": "2026-12-24T07:42:45.967Z",
       "passed": 4,
       "failed": 0,
       "skipped": 69,
       "log": "/tmp/dx10/b3/original4.log",
-      "logSha256": "47cabad5b79ba3696182ea8dc380b72c0ff4f0709bd613b3d908589985be4bda",
+      "logSha256": "30cd4aca4a8f3cf08b74fc761bce918a933cac40803c9ba989e3f478b65dd6b7",
       "resultReports": [
         {
-          "sha256": "2cb3be591dbb3586d3139df2a238dc467f4e974b74cf183367eb83f161ec520a",
+          "sha256": "f4846d11f638d5509b4c739de208dd58c630aa78b13ad622a05ac0b5ded5b2bd",
           "format": "vitest-json"
         }
       ],
@@ -132,6 +132,7 @@
         "apps/web/src/production-instruction-panel.tsx",
         "apps/web/src/quotation-price-form.tsx",
         "apps/web/src/quotation-workbench-pricing.tsx",
+        "docs/engineering/construction-evidence.json",
         "packages/contracts/src/digital-development-technical.ts",
         "packages/contracts/src/digital-quotation.ts",
         "tests/helpers/development-technical-fixture.ts",
@@ -146,8 +147,9 @@
         "apps/api/src/production-platform/quotation-assembly.ts#planQuotationBasis",
         "apps/api/src/production-platform/quotation-assembly.ts#applyQuotationBasis",
         "apps/api/src/production-platform/quotation-budget-basis.ts#ensureQuotationBudget",
+        "apps/api/src/production-platform/development-technical-service.ts#keepPublishedAccessories",
         "apps/api/src/production-platform/development-technical-service.ts#writeArtifact",
-        "apps/api/src/production-platform/development-technical-service.ts#saveArtifact"
+        "apps/api/src/production-platform/development-technical-service.ts#saveUsages"
       ],
       "oldTests": [
         "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
@@ -174,7 +176,7 @@
       ],
       "checks": [
         "money",
-        "role",
+        "legacy",
         "b3flow",
         "original4"
       ]
@@ -215,8 +217,9 @@
       "kind": "core-write",
       "action": "modified",
       "symbols": [
+        "keepPublishedAccessories",
         "writeArtifact",
-        "saveArtifact"
+        "saveUsages"
       ],
       "behavior": "原纸样任务只允许面料用量，发布复版时同步核价。"
     }

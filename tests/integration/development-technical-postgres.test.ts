@@ -638,6 +638,38 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const before=q.version;await quotes.read(p.designer,resource);expect((await quotes.read(p.designer,resource)).version).toBe(before);
  });
 
+ it('B3 keeps a legacy published accessory through fabric-only corrections without accepting user accessory edits',async()=>{
+  const p=await prepare('无',{automatic:true,missingAccessory:true});
+  const quotes=new DigitalQuotationService(f.db,true),resource={kind:'source' as const,id:p.sourceId};
+  const published=await artifact(p);
+  const old={materialId:p.accessoryId!,unit:'件',consumption:'3'};
+  // The prior release allowed a technical accessory. Seed only this old
+  // immutable version, then use the original services for all subsequent actions.
+  await f.db.query(`INSERT INTO digital_development_artifact_versions
+   (artifact_set_id,version,source_id,round_number,scope_ref,task_id,status,document_version,document_fingerprint,body,created_by,created_at)
+   SELECT artifact_set_id,2,source_id,round_number,scope_ref,task_id,status,document_version,document_fingerprint,
+    jsonb_set(body,'{consumptionRows}',(body->'consumptionRows')||$2::jsonb),created_by,created_at
+   FROM digital_development_artifact_versions WHERE artifact_set_id=$1 AND version=1`,[published.artifactSetId,JSON.stringify([old])]);
+  await f.db.query('UPDATE digital_development_artifact_heads SET current_version=2,published_version=2 WHERE artifact_set_id=$1',[published.artifactSetId]);
+  const republished=await artifact(p,{expectedVersion:2});
+  expect(republished.version).toBe(3);
+  await execution.complete(p.worker,p.sourceId,{taskId:p.paper.taskId,attachmentIds:[],note:'TEST 原纸样',
+   artifactRef:{id:published.artifactSetId,version:3,scopeRef:'整款'}},randomUUID());
+  const state=await technical.read(p.worker,p.sourceId),usage=state.patternUsage!;
+  expect(usage.rows.map(r=>r.materialId)).toEqual([p.materialId]);
+  const input={roundNumber:1,documentVersion:p.documentVersion,artifactSetId:published.artifactSetId,artifactVersion:3,
+   taskId:usage.taskId,expectedRevision:0,consumptionRows:[{materialId:p.materialId,unit:'米',consumption:'1.60'}]};
+  await expect(technical.saveUsages(p.worker,p.sourceId,{...input,consumptionRows:[...input.consumptionRows,{...old,consumption:'9'}]},randomUUID())).rejects.toMatchObject({statusCode:409});
+  const saved=await technical.saveUsages(p.worker,p.sourceId,input,randomUUID());
+  expect(saved.version).toBe(4);
+  const after=await technical.read(p.worker,p.sourceId);
+  for(const v of [2,3,4])expect(after.artifacts.find(a=>a.version===v)?.body.consumptionRows).toContainEqual(old);
+  const q=await quotes.read(p.designer,resource);
+  expect(q.costSheet).toBeUndefined();
+  expect(q.document!.rows.find(r=>r.rowId===p.accessoryId)?.consumption).toBe('3');
+  expect(q.document!.rows.find(r=>r.rowId===p.materialId)?.consumption).toBe('1.60');
+ });
+
  it('PR03 rejects cross-source/stale inputs, withdraws superseded formal consumption and keeps unpublished artifact drafts out',async()=>{
   const p=await prepare('无',{automatic:true}),resource={kind:'source' as const,id:p.sourceId},quotes=new DigitalQuotationService(f.db,true);
   const v1=await artifact(p);let q=await quotes.read(p.designer,resource);

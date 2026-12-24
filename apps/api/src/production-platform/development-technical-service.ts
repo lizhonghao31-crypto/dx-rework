@@ -31,6 +31,16 @@ import {positionApplies,currentSizedPattern,effectiveTechnicalEvidence,published
 import {developmentCycleEvidence} from './development-cycle-evidence.js';
 import {DevelopmentTechnicalSettingsService} from './development-technical-settings.js';
 const conflict:(message:string)=>never=message=>{throw new ApplicationError('DEVELOPMENT_TECHNICAL_CONFLICT',message,409);};
+// Former paper records can be the only source of an accessory quantity.
+// Retain just those existing, same-round rows. Neither editor accepts them as input.
+function keepPublishedAccessories(document:NonNullable<DevelopmentSheet['document']>,
+ previous:Awaited<ReturnType<typeof currentSizedPattern>>,body:SaveTechnicalArtifact['body']){
+ if(!previous||previous.artifact.inheritedFrom)return body;
+ const kept=previous.artifact.body.consumptionRows.filter(row=>document.materials.some(m=>
+  m.materialId===row.materialId&&m.category==='辅料'&&!m.designerUsage&&
+  (!m.unitBasis||m.unitBasis.usage===row.unit)));
+ return kept.length?{...body,consumptionRows:[...body.consumptionRows,...kept]}:body;
+}
 const iso=(value:string|Date)=>new Date(value).toISOString();
 
 // A previously recorded handoff may name its original cut by event rather
@@ -180,7 +190,7 @@ export class DevelopmentTechnicalService {
    const expected=(await this.usageRows(db,actor,sourceId,sheet,live,true))??digitalForbidden();
    const rows=input.consumptionRows;
    if(expected.rows.length!==rows.length||expected.rows.some((row,i)=>row.materialId!==rows[i]?.materialId||row.unit!==rows[i]?.unit))conflict('本轮材料或单位已变动，请核对原资料');
-   const body={...artifact.body,consumptionRows:rows};
+   const body=keepPublishedAccessories(document,live,{...artifact.body,consumptionRows:rows});
    const issues=technicalArtifactIssues(body);
    if(issues.length)conflict(issues.join('；'));
    const draft=SaveTechnicalArtifactSchema.parse({taskId:input.taskId,scopeRef:'整款',expectedVersion:artifact.version,expectedDocumentVersion:sheet.version,body,action:'publish'});
@@ -242,7 +252,8 @@ export class DevelopmentTechnicalService {
     JSON.stringify(previous.artifact.body.baseSizeTable)!==JSON.stringify(input.body.baseSizeTable))
     conflict('尺寸已经调整，请重新读取最新记录，通过尺寸表单独保存');
    await this.bindTechnicalFiles(db,actor,sourceId,input.body.pltAttachmentIds,'纸样成果',input.taskId,previous?.artifact.body.pltAttachmentIds);
-   const result=await this.storeArtifact(db,actor,sourceId,input,head,sheet.version,technicalDocumentFingerprint(sheet.document!),task.route_version);
+   const body=keepPublishedAccessories(sheet.document!,previous,input.body);
+   const result=await this.storeArtifact(db,actor,sourceId,{...input,body},head,sheet.version,technicalDocumentFingerprint(sheet.document!),task.route_version);
    if(input.action==='publish')await this.ensurePositionForRound(db,actor,sourceId,task.route_version,task.route_instance_id,input.taskId);
    return result;
  }
