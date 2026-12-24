@@ -2851,7 +2851,8 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const technical=new DevelopmentTechnicalService(f.db,true);
   const original=await execution.read(f.root,id),paper=original.tasks.find(t=>t.taskKind==='development_pattern')!;
   const before=(await technical.read(worker,id)).artifacts[0]!;
-  await f.access.createSupplier(f.root,CreateSupplierSchema.parse({supplierCode:'TEST-RA-UI',supplierName:'TEST-RA-UI',supplierType:'fabric',changeReason:'TEST 核料'}));
+  const code=beforeCut?'TEST-RA-CUT':'TEST-RA-UI';
+  await f.access.createSupplier(f.root,CreateSupplierSchema.parse({supplierCode:code,supplierName:code,supplierType:'fabric',changeReason:'TEST 核料'}));
   const ctx=await browser.newContext({viewport:{width:1165,height:840}});
   try{
    await ctx.addCookies([{name:'dx_rework_session',value:await loginRole('sample-designer'),url:base}]);
@@ -2865,8 +2866,8 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await panel.locator('input[id$="-color"]').fill('黑');
    await panel.locator('input[id$="-quantity"]').fill('100');
    await panel.getByRole('button',{name:'配布 供应商',exact:true}).click();
-   await page.getByRole('textbox',{name:'搜索面辅料供应商'}).fill('TEST-RA-UI');
-   await page.getByRole('button',{name:'TEST-RA-UI · TEST-RA-UI'}).click();
+   await page.getByRole('textbox',{name:'搜索面辅料供应商'}).fill(code);
+   await page.getByRole('button',{name:code+' · '+code}).click();
    await panel.locator('input[id$="-unitPrice"]').fill('8');
    for(const [field,value] of [['weight','200'],['composition','棉'],['width','150']] as const){const input=panel.locator('input[id$="-'+field+'"]');if(await input.count())await input.fill(value);}
    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
