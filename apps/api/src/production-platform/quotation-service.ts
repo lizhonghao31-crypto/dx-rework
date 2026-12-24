@@ -1,3 +1,9 @@
+import {productionImpact} from './production-change-impact.js';
+import {workbenchBoardBrief} from './development-workbench-board-brief.js';
+import {DesignCostsSchema,type DesignCosts,costItemKey} from '@dx-rework/contracts/digital-quotation';
+import {DevelopmentDocumentSchema} from '@dx-rework/contracts/digital-development';
+import {appendProductionChange,currentProductionBasis} from './development-production-change.js';
+import {nativeWorkbenchPreorderPublication} from './development-source-lifecycle.js';
 import {sourceCostFees} from './cost-fee-settings.js';
 import {productionTrials} from './production-trials.js';
 import {activeCraftReworkPricing,inCraftRequote} from './secondary-craft-rework-basis.js';
@@ -189,6 +195,53 @@ export class DigitalQuotationService{
   return {...current,version:current.version+1};
  }
 
+ async saveDesignCosts(actor:TrustedActorContext,resource:QuotationResource,raw:DesignCosts,key:string){
+  const input=DesignCostsSchema.parse(raw);
+  return this.command(actor,resource,'design-costs',key,input,async(db,c)=>{
+   if(!c.confirm||!c.workbenchPolicy||!c.sourceId||c.designerId!==actor.actorId||!c.roles.has('sample_designer'))return digitalForbidden();
+   const sourceId=c.sourceId;
+   const current=await this.requireCurrentBasis(db,actor,c,input.expectedVersion,'核价依据已更新，请重新读取。未覆盖已有记录')??digitalNotFound();
+   if(!current.assembly?.costSheet)return digitalForbidden();
+   const before=await developmentDocumentRow(db,sourceId);
+   const {document,orderId}=await currentProductionBasis(db,sourceId,input);
+   const roleNames=new Set(current.document.rows.filter(r=>r.section==='外发工序'&&!current.assembly!.rows[r.rowId]?.sourceRef?.startsWith('cost:')).map(r=>costItemKey(r.name)));
+   if(input.fees.some(f=>roleNames.has(costItemKey(f.name))))conflict('岗位报价由原岗位维护，不能重复添加');
+   if(input.usages.length){
+    if(input.impact!==(await productionImpact(db,sourceId,orderId)).preview)
+     conflict('投料、收发、实裁或审批记录有变化，请刷新核对后再提交。未覆盖原记录');
+    const preorder=await nativeWorkbenchPreorderPublication(db,sourceId);
+    if(preorder&&!preorder.converted)conflict('预下单不能增减生产信息');
+    const changes=input.usages.map(({materialId,usage})=>{
+     const row=document.materials.find(m=>m.materialId===materialId);
+     if(!row||row.category!=='辅料'||!row.quantityUnit||row.quantityUnit!==row.pricingUnit||
+        !current.assembly!.costSheet!.materials[materialId])return digitalForbidden();
+     const prior=row.designerUsage??'';
+     row.designerUsage=usage;
+     return {field:'designerUsage',previousId:materialId,materialId,before:prior,after:usage};
+    }).filter(change=>change.before!==change.after);
+    if(!DevelopmentDocumentSchema.safeParse(document).success)conflict('请核对辅料单件用量和计价单位');
+    if(changes.length)await appendProductionChange(db,actor,sourceId,input,document,'核价单修改辅料单件用量',changes);
+   }
+   const plan=await planQuotationBasis(db,sourceId,undefined,before,input);
+   if(!plan?.quote.assembly?.costSheet)return conflict('核价依据已变化，请重新核对');
+   if(plan.kind!=='commercial')return conflict('核价内容没有变化，请核对当前资料');
+   const saved=await applyQuotationBasis(db,plan,actor.actorId);
+   if(input.draft){
+    const {input:pricing,record}=input.draft;
+    if(pricing.field==='customerUnitPrice'&&!quotationPriceValid(pricing.value))conflict('报价单价最多两位小数');
+    await persistWorkbenchPricing(db,saved,actor.actorId,pricing,record);
+   }
+   if(input.confirmation){
+    if(!!input.confirmation.reviseConfirmed!==(current.version===current.confirmed_version))conflict('报价已更新，请核对当前版本');
+    const prior={...input.confirmation};
+    delete prior.reviseConfirmed;
+    const context=await this.context(db,actor,resource);
+    await this.confirmCurrent(db,actor,resource,context,{...prior,expectedVersion:saved.version});
+   }
+   return saved.version;
+  });
+ }
+
  async saveWorkbenchPricingDraft(actor:TrustedActorContext,resource:QuotationResource,raw:z.infer<typeof SaveQuotationPricingDraftSchema>,key:string){
   const input=SaveQuotationPricingDraftSchema.parse(raw);
   return this.command(actor,resource,'workbench-pricing-draft',key,input,async(db,context)=>{
@@ -236,7 +289,12 @@ export class DigitalQuotationService{
    ?(await db.query('SELECT display_name FROM app_users WHERE id=$1',[confirmed.confirmed_by_internal])).rows[0]?.display_name:undefined;
   const budget=c.orderId?(await db.query('SELECT version,quote_id,quote_version,status FROM digital_budget_documents WHERE production_order_id=$1',[c.orderId])).rows[0]:null;
   const requiresWorkbenchPricing=Boolean(active&&c.confirm&&q&&version===undefined&&await newWorkbenchQuotation(db,actor,resource,c));
-  const canConfirm=active&&c.confirm&&(!requiresWorkbenchPricing||c.designerId===actor.actorId&&c.roles.has('sample_designer'));
+  const newest=c.sourceDocument?.round_number;
+  const waiting=version===undefined&&assembly?.costSheet&&c.sourceId&&newest&&newest>assembly.roundNumber&&await workbenchBoardBrief(db,c.sourceId,newest);
+  const canConfirm=!waiting&&active&&c.confirm&&(!requiresWorkbenchPricing||c.designerId===actor.actorId&&c.roles.has('sample_designer'));
+  const editableCost=version===undefined&&canConfirm&&c.workbenchPolicy&&c.designerId===actor.actorId&&
+    c.roles.has('sample_designer')&&this.creationEnabled&&assembly?.costSheet;
+  const impact=editableCost&&c.sourceId&&c.orderId?(await productionImpact(db,c.sourceId,c.orderId)).preview:undefined;
   const workbench=active&&c.full&&q&&q.version!==q.confirmed_version&&version===undefined&&(requiresWorkbenchPricing||c.workbenchPolicy)
     ?await readWorkbenchQuotation(db,q,resource,actor.actorId,c.customerCode):undefined;
   const workbenchReadiness=requiresWorkbenchPricing||c.workbenchPolicy&&Boolean(q?.assembly)?workbench?.readiness:undefined;
@@ -303,8 +361,11 @@ export class DigitalQuotationService{
    ?{styleName:styleName??null,round:q.assembly?.roundNumber??null,sourceVersion:q.assembly?.sourceVersion??null}:undefined;
   const defaultCostFees=c.full&&c.sourceId&&version===undefined&&q?.assembly?await sourceCostFees(db,c.sourceId):undefined;
   return {...(c.full&&assembly?.priorCraftRows?{priorCraftRows:Object.values(assembly.priorCraftRows).map(value=>({row:value.row,stage:value.ref.stage}))}:{}),...((original?assembly:q?.assembly)?{automatic:true,complete:quotationComplete({...q!,document:doc!,assignments,consumption_sources:sources,price_sources:snapshot?.price_sources??q!.price_sources,assembly:assembly!})}:{}),...(workbenchReadiness?{workbenchReadiness}:{}),...(designerStatus?{designerStatus,confirmedPricing}:{}),quoteId:q?.quote_id??null,resource,productionOrderId:c.orderId,sourceId:c.sourceId,designStyleNo:c.row.design_style_no,designerId:c.designerId,customerCode:c.customerCode,
+   ...(waiting?{pendingPatternRound:newest}:{}),
    ...(presentation?{presentation}:{}),
    ...(defaultCostFees?{defaultCostFees}:{}),
+   ...(c.full&&assembly?.costSheet&&(!snapshot||snapshot.assembly?.costSheet)?{costSheet:{...assembly.costSheet,...(impact?{impact}:{})},
+    ...(editableCost?{canEditCosts:true as const}:{})}:{}),
    version:version??q?.version??0,status:(version!==undefined||Boolean(q)&&q?.version===q?.confirmed_version)?'confirmed':'draft',confirmedVersion:q?.confirmed_version??null,
    versions:c.full&&q?(await db.query('SELECT version FROM digital_quotation_versions WHERE quote_id=$1 ORDER BY version DESC',[q.quote_id])).rows.map(x=>x.version):[],
    document:c.full?doc??null:null,rows:rows.map(row=>unitMismatches.has(row.rowId)&&!matchingUnits.has(row.rowId)?{...row,technicalConsumptionIssue:'unit_mismatch' as const}:row),assignments:c.full?assignments:rows.map(r=>r.assignment),confirmation:c.full?confirmation:null,...(confirmedBy?{confirmedBy}:{}),...(craftApprovalState?{craftApprovalState}:{}),...(requiresWorkbenchPricing?{requiresWorkbenchPricing:true as const}:{}),
@@ -361,7 +422,7 @@ export class DigitalQuotationService{
    if(c.sourceId)await assertWholeOrderActive(db,'source',c.sourceId);
    // Read access never permits a pricing save or its receipt. Reject these
    // requests before competing with a session refresh for unrelated role rows.
-   if(action==='workbench-pricing-draft'&&(c.designerId!==actor.actorId||!c.roles.has('sample_designer')))digitalForbidden();
+   if((action==='workbench-pricing-draft'||action==='design-costs')&&(c.designerId!==actor.actorId||!c.roles.has('sample_designer')))digitalForbidden();
    if(action==='refresh-basis'&&!c.structure)digitalForbidden();
    if(action.startsWith('ie-price:')&&!isRootActor(actor)){
     const row=c.quote?.assignments.find(a=>a.rowId===action.slice('ie-price:'.length));
@@ -465,7 +526,10 @@ export class DigitalQuotationService{
  }
  async confirm(actor:TrustedActorContext,resource:QuotationResource,input:z.infer<typeof QuotationConfirmationSchema>,key:string){
   input=QuotationConfirmationSchema.parse(input);
-  return this.command(actor,resource,'confirm',key,input,async(db,c)=>{
+  return this.command(actor,resource,'confirm',key,input,(db,c)=>this.confirmCurrent(db,actor,resource,c,input));
+ }
+ private async confirmCurrent(db:PoolClient,actor:TrustedActorContext,resource:QuotationResource,
+   c:Awaited<ReturnType<DigitalQuotationService['context']>>,input:z.infer<typeof QuotationConfirmationSchema>){
    if(!c.confirm)digitalForbidden();if(!c.quote)conflict('请先保存报价');
    if(!c.customerCode||input.customerCode!==c.customerCode)conflict('客户未明确或与原单不一致，先保留报价草稿，不能记录为客户已确认');
    const stale='报价已更新或本版已确认，请读取当前版本';
@@ -513,6 +577,5 @@ export class DigitalQuotationService{
    await db.query('UPDATE digital_quotation_documents SET confirmed_version=$2 WHERE quote_id=$1',[q.quote_id,q.version]);
    if(c.orderId)await ensureQuotationBudget(db,c.orderId,actor.actorId);
    if(c.orderId&&c.sourceId)await shareApprovedDesignVersions(db,actor,c.sourceId);
-  });
  }
 }

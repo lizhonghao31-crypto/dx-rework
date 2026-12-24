@@ -11,6 +11,7 @@ type Anchor='multiplier'|'net'|'gross';
 export type CustomerRecord={confirmedAt:string;evidenceNote:string};
 export type DirectPricing={
  onDirty:(dirty:boolean)=>void;
+ draftCosts?:{cost:string|null;valid:boolean;save:(input?:QuotationPricingInput,record?:CustomerRecord)=>void}|undefined;
  onConfirm:(input:QuotationPricingInput,price:string,record:CustomerRecord)=>void;
  canConfirm:boolean;
 };
@@ -24,16 +25,24 @@ export function quotedMoney(amount:string|null|undefined){
  const [whole,part='']=amount.split('.');
  return whole+'.'+part.padEnd(2,'0');
 }
-function PriceFields({cost,children}:{cost:string|null|undefined;children:ReactNode}){
+function PriceFields({cost,net,children}:{cost:string|null|undefined;net:string|null|undefined;children:ReactNode}){
+ const profit=cost&&net?quotationExact(net)-quotationExact(cost):null;
+ const basis=cost?quotationExact(cost):0n;
+ const ratio=profit===null||!basis?null:((profit<0n?-profit:profit)*1000n+basis/2n)/basis;
  return <div className="quotation-workbench-price-fields">
-  <div>单件成本（不含税）<strong title={cost??'待补齐'}>{cost?'¥ '+quotedMoney(cost):'—'}</strong></div>
+  <div>单件成本（不含税）<strong title={cost??'待补齐'}>{cost?'¥ '+quotedMoney(quotationAmountDisplay(cost)):'—'}</strong></div>
   {children}
+  <div className="qp-profit" data-negative={profit!==null&&profit<0n}>单件利润
+   <strong>{profit===null?'—':'¥ '+quotedMoney(quotationAmountDisplay(quotationAmount(profit)))}</strong>
+   <small>成本利润率 {ratio===null?'—':`${profit!<0n?'-':''}${ratio/10n}.${ratio%10n}%`}</small>
+  </div>
  </div>;
 }
-export function QuotationPriceForm({cost,initial,initialTax,record,disabled,canConfirm,onConfirm,onDirty,onSave,onCancel}:DirectPricing&{
+export function QuotationPriceForm({cost:savedCost,draftCosts,initial,initialTax,record,disabled,canConfirm,onConfirm,onDirty,onSave,onCancel}:DirectPricing&{
  cost:string|null;initial?:QuotationPricingInput|undefined;initialTax?:QuotationPricingInput['tax'];record?:Partial<CustomerRecord>|undefined;disabled:boolean;
  onSave?:(input:QuotationPricingInput,record:CustomerRecord)=>void;onCancel?:()=>void;
 }){
+ const cost=draftCosts?draftCosts.cost:savedCost;
  const group=useId();
  const [anchor,setAnchor]=useState<Anchor>(initial?.field!=='customerUnitPrice'?'multiplier':initial.tax?.grossInput?'gross':'net');
  const [value,setValue]=useState(initial?.value??''),[rate,setRate]=useState(initial?.tax?.rate??initialTax?.rate??'');
@@ -60,7 +69,7 @@ export function QuotationPriceForm({cost,initial,initialTax,record,disabled,canC
  };
  const field=(which:Anchor,label:string,computed:string|null|undefined)=>{
   const raw=which===anchor?value:computed??'';
-  const shown=raw&&which!=='multiplier'&&focused!==which&&quotationPriceValid(raw)?quotedMoney(raw):raw;
+  const shown=raw&&which==='multiplier'&&which!==anchor?quotationAmountDisplay(raw):raw&&which!=='multiplier'&&focused!==which&&quotationPriceValid(raw)?quotedMoney(raw):raw;
   return <input aria-label={label} inputMode="decimal" placeholder="—" value={shown}
    onFocus={event=>event.currentTarget.select()} onBlur={()=>setFocused(null)}
    onChange={e=>{setFocused(which);edit(which,e.target.value);}}/>;
@@ -71,9 +80,9 @@ export function QuotationPriceForm({cost,initial,initialTax,record,disabled,canC
     onChange={()=>{setBasis(mode);onDirty(true);}}/>对客</label></div>
    <div>¥{field(which,label+'（元/件）',amount)}<small>/ 件</small></div>
   </div>;
- const ready=!disabled&&cost!==null&&!!net&&!!selected&&valid;
+ const ready=!disabled&&(!draftCosts||draftCosts.valid)&&cost!==null&&!!net&&!!selected&&valid;
  return <fieldset className="qp-form" disabled={disabled} aria-label="对客报价">
-  <PriceFields cost={cost}>
+  <PriceFields cost={cost} net={net}>
    <label>报价倍率<span>{field('multiplier','报价倍率（%）',result?.multiplierPercent)}%</span></label>
    <label>税率<span><input aria-label="税率（%）" inputMode="decimal" value={rate} placeholder="填写" onChange={e=>{setRate(e.target.value);onDirty(true);}}/>%</span></label>
    {card('excludes_tax','net','不含税价',net)}
@@ -88,9 +97,10 @@ export function QuotationPriceForm({cost,initial,initialTax,record,disabled,canC
   <div className="qp-actions">
    <span aria-live="polite">对客报价 <b>¥ {quotedMoney(selected)}</b> / 件 · {basis==='includes_tax'?'含税':'不含税'} · 整单统一</span>
    {onCancel&&<button type="button" onClick={onCancel}>取消修改</button>}
-   {onSave&&<button type="button" disabled={!ready} onClick={()=>onSave(input,recordInput)}>保存草稿</button>}
+   {draftCosts?<button type="button" disabled={!draftCosts.valid||!!value&&!ready} onClick={()=>draftCosts.save(value?input:undefined,recordInput)}>保存草稿</button>
+     :onSave&&<button type="button" disabled={!ready} onClick={()=>onSave(input,recordInput)}>保存草稿</button>}
    <button type="button" className="qp-main" disabled={!ready||!canConfirm||!recordInput.confirmedAt||!recordInput.evidenceNote}
-    onClick={()=>selected&&onConfirm(input,selected,recordInput)}>客户已确认</button>
+    onClick={()=>selected&&onConfirm(input,selected,recordInput)}>客户确认报价</button>
   </div>
  </fieldset>;
 }
@@ -122,7 +132,7 @@ export function ConfirmedPrice({sheet,disabled,onSave,direct,multiplier}:{
   </div>;
  };
  return <section className="qp-form" id="quote-confirmed-basis" aria-label="对客报价">
-  {price&&record.amountScope==='per_piece'?<PriceFields cost={price.cost}>
+  {price&&record.amountScope==='per_piece'?<PriceFields cost={price.cost} net={price.customerUnitPrice}>
    <div>报价倍率<strong>{multiplier}</strong></div>
    <div>税率<strong>{rate?rate+'%':'—'}</strong></div>
    {card('excludes_tax','不含税价',price?.input.tax?price.customerUnitPrice:record.netUnitPrice)}

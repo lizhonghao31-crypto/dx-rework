@@ -1,0 +1,50 @@
+.quotation-editor .dcs{padding:0;margin:16px 0;min-width:0;border:0;container-type:inline-size;color:#182e4c;font:14px/1.55 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.quotation-editor .dcs *{box-sizing:border-box}
+.quotation-editor .dcs-grid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:16px;margin-bottom:16px}
+.quotation-editor .dcs section{padding:0;overflow:hidden;min-width:0;border-radius:12px;border:1px solid #dbe4f0;background:white}
+.quotation-editor .dcs :is(header,footer){display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:14px 16px}
+.quotation-editor .dcs h3{color:#182e4c;margin:0;font-size:16px}
+.quotation-editor .dcs small{display:block;font-weight:400;color:#556985;font-size:12px}
+.quotation-editor .dcs table{width:100%;border-collapse:separate;border-spacing:0;min-width:0;table-layout:auto;font:inherit}
+.quotation-editor .dcs :is(th,td){padding:9px 12px;vertical-align:middle;overflow-wrap:anywhere;border:0;border-top:1px solid #e7ecf4;text-align:left;background:white;color:inherit}
+.quotation-editor .dcs thead th{background:#f5f8fc;font-size:13px;font-weight:500;color:#506684}
+.quotation-editor .dcs-grid tr>:nth-child(3){text-align:right}
+.quotation-editor .dcs tfoot :is(th,td){background:#f1f6ff;color:#154cac;font-weight:700}
+.quotation-editor .dcs tfoot td{text-align:right}
+.quotation-editor .dcs input{background:white;width:84px;max-width:100%;padding:7px;border:1px solid #bacbe2;border-radius:6px;font:inherit;color:inherit;text-align:right}
+.quotation-editor .dcs input:focus{outline:2px solid #2663da;outline-offset:1px}
+.quotation-editor .dcs-grid tr>td:first-child input{width:132px;text-align:left}
+.quotation-editor .dcs button{border:0;background:none;font:inherit;font-weight:600;color:#1955bc;cursor:pointer;padding:5px}
+.quotation-editor .dcs button:disabled{opacity:.5;cursor:default}
+.quotation-editor .dcs .dcs-badge{display:inline-block;color:#116b5a;background:#e7f7f3;padding:2px 6px;border-radius:4px}
+.quotation-editor .dcs-share{padding:18px}
+.quotation-editor .dcs-share header{padding:0}
+.quotation-editor .dcs-bar{height:7px;border-radius:6px;overflow:hidden;background:#38af9d;margin:14px 0}
+.quotation-editor .dcs-bar i{display:block;background:#245cd7;height:100%}
+.quotation-editor .dcs-scroll{overflow:auto;max-height:65vh;isolation:isolate}
+.quotation-editor .dcs-scroll table{min-width:1020px}
+.quotation-editor .dcs-scroll th{position:sticky;left:0;z-index:1;max-width:160px;box-shadow:1px 0 #e7ecf4}
+.quotation-editor .dcs-scroll thead th{top:0;left:auto;z-index:2;white-space:nowrap}
+.quotation-editor .dcs-scroll thead th:first-child{left:0;z-index:3}
+.quotation-editor .dcs-scroll .dcs-paper{display:inline-block;background:#eef4ff;color:#154cac;padding:5px 10px;border-radius:5px}
+.quotation-editor .dcs-scroll summary{cursor:pointer;color:#1955bc}
+.quotation-editor .dcs footer{background:white;border:1px solid #dbe4f0;border-radius:10px;margin-top:10px}
+.quotation-editor .dcs footer span{margin-right:auto}
+.quotation-editor .dcs footer button:last-child{background:#1955bc;color:white;padding:8px 14px;border-radius:7px}
+.quotation-editor .qp-form .qp-profit{padding:10px 12px;background:#eaf8f4;color:#126e5d;border-radius:9px}
+.quotation-editor .qp-form .qp-profit strong{color:inherit;margin:0}
+.quotation-editor .qp-form .qp-profit[data-negative=true]{color:#a33223;background:#fff2ed}
+@container (max-width:860px){.quotation-editor .dcs-grid{grid-template-columns:minmax(0,1fr)}}
+@container (max-width:460px){.quotation-editor .dcs :is(th,td){padding:8px 5px}.quotation-editor .dcs-grid tr>:nth-child(3){width:78px}.quotation-editor .dcs-grid tr>:nth-child(4){width:24px}.quotation-editor .dcs-scroll th:first-child{max-width:104px}.quotation-editor .dcs input{font-size:16px}}
+.quotation-editor .dcs .dcs-grid table{min-width:0;width:100%;table-layout:fixed}
+.quotation-editor .dcs .dcs-grid tr>:is(:first-child,:nth-child(2)){width:auto;min-width:0}
+.quotation-editor .dcs .dcs-grid tr>:nth-child(3){width:108px}
+.quotation-editor .dcs .dcs-grid tr>:nth-child(4){width:36px;padding:0 5px}
+.quotation-editor .dcs .dcs-grid input{min-width:0;max-width:100%}
+.quotation-editor .dcs .dcs-grid button{min-width:0}
+@container (min-width:830px){.quotation-editor .qp-form .quotation-workbench-price-fields:has(.qp-profit){grid-template-columns:1.04fr .9fr .8fr 1.34fr 1.34fr 1.04fr;gap:10px}}
+@container (max-width:829px){.quotation-editor .qp-form .quotation-workbench-price-fields:has(.qp-profit){grid-template-columns:repeat(6,1fr);gap:10px}
+ .quotation-editor .qp-form .quotation-workbench-price-fields:has(.qp-profit)>*{grid-column:span 2}
+ .quotation-editor .qp-form .quotation-workbench-price-fields:has(.qp-profit)>.qp-card{grid-column:span 3}
+ .quotation-editor .qp-form .quotation-workbench-price-fields .qp-profit{grid-column:1/-1;display:flex;align-items:center;gap:8px;flex-wrap:wrap}}
+@container (max-width:460px){.quotation-editor .dcs .dcs-grid tr>:nth-child(3){width:81px}.quotation-editor .dcs .dcs-grid tr>:nth-child(4){width:28px}}

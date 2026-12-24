@@ -65,7 +65,10 @@ export function captureWarehouseInstructionDemand({order,round,document,inherite
   const lineIds=scopes[row[0]];
   if(matches.length!==1||(!lineIds&&matches[0]!.garmentColor?.trim()))return [];
   if(lineIds&&(!lineIds.length||new Set(lineIds).size!==lineIds.length||lineIds.some(id=>!lines.some(l=>l.lineId===id))))return [];
-  const use=artifact.body.consumptionRows.filter(item=>item.materialId===row[0]);
+  const material=matches[0]!;
+  const use=material.category==='辅料'&&material.designerUsage
+   ?[{unit:material.unitBasis?.usage??material.quantityUnit,consumption:material.designerUsage}]
+   :artifact.body.consumptionRows.filter(item=>item.materialId===row[0]);
   if(use.length!==1||!use[0]!.unit||Number(use[0]!.consumption)<=0)return [];
   const instructionMaterialId=sourcedInstructionMaterialId(order.productionOrderId,order.sourceId!,row[0]);
   const linked=inherited.accessories.find(accessory=>accessory.id===instructionMaterialId);

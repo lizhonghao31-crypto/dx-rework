@@ -222,7 +222,7 @@ async function ordinaryTargets(db:Pick<PoolClient,'query'>,quote:AssembledQuotat
    const target=activeTargets.get(row.rowId);return target?[target]:[];
   }
   const ref=assembly.rows[row.rowId]!,assignment=quote.assignments.find(value=>value.rowId===row.rowId);
-  const common={rowId:row.rowId,label:row.name,round:assembly.roundNumber,stage:ref.stage,
+  const common={rowId:row.rowId,label:row.name,round:ref.quoteRound??assembly.roundNumber,stage:ref.stage,
    role:assignment?.priceRole??'',pricingUnit:'件'};
   const frozen=frozenTargets.get(row.rowId);
   if(frozen){
@@ -233,11 +233,11 @@ async function ordinaryTargets(db:Pick<PoolClient,'query'>,quote:AssembledQuotat
   if(ref.stage==='development'&&source&&document){
    if(ref.sourceRef===bondingPriceKey&&document.bondingPrice&&common.role==='bonding_worker'){
     return [{...common,scopeId:sourceId,sourceVersion:source.version,attachmentIds:[],instructions:'',
-     basis:fingerprint([sourceId,assembly.roundNumber,ref.stage,bondingPriceKey])}];
+     basis:fingerprint([sourceId,common.round,ref.stage,bondingPriceKey])}];
    }
    if(ref.sourceRef===`craft:${document.washing}`&&document.washing!=='免洗'){
     return [{...common,scopeId:sourceId,sourceVersion:source.version,attachmentIds:[],instructions:document.washingMethod??'',
-     basis:fingerprint([sourceId,assembly.roundNumber,ref.stage,ref.sourceRef,document.washingMethod??document.washingIroning])}];
+     basis:fingerprint([sourceId,common.round,ref.stage,ref.sourceRef,document.washingMethod??document.washingIroning])}];
    }
    const original=carriedTargets.get(row.rowId);
    const basis=secondaryCraftDevelopmentBasis({sourceId,version:original?.version??source.version,round:original?.round??assembly.roundNumber,

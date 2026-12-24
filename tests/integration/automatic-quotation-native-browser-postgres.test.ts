@@ -298,7 +298,7 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
     expect(await tab.page.getByLabel('确认依据',{exact:true}).inputValue()).toBe('');
     await tab.page.getByLabel('客户确认时间',{exact:true}).fill('2026-10-20T09:00');
     await tab.page.getByLabel('确认依据',{exact:true}).fill('TEST S02 客户确认新价');
-    await tab.page.getByRole('button',{name:'客户已确认',exact:true}).click();
+    await tab.page.getByRole('button',{name:'客户确认报价',exact:true}).click();
     await expect.poll(async()=>(await quotes.read(designer,resource)).confirmation?.customerConfirmedTotal,{timeout:12000}).toBe('63.56');
     expect((await quotes.read(designer,resource,db,confirmed.version)).confirmation?.customerConfirmedTotal).toBe('56.50');
    }finally{await tab.close();}
@@ -2014,7 +2014,7 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
   try{
    await noPaper.page.getByRole('region',{name:'对客户报价表',exact:true}).locator(':scope > summary').click();
    expect(await noPaper.page.locator('#quote-cost-reference').innerText()).toContain('待正式纸样技术成果');
-   expect(await noPaper.page.getByRole('button',{name:'客户已确认',exact:true}).isDisabled()).toBe(true);
+   expect(await noPaper.page.getByRole('button',{name:'客户确认报价',exact:true}).isDisabled()).toBe(true);
   }finally{await noPaper.close();}
   const initial=await publishedTechnicalFixture(h.db,h.f.root,source.sourceId,publish.document!,publish.version,worker.actorId);
   const artifact=(await technical.read(h.f.root,source.sourceId)).artifacts.find(row=>row.artifactSetId===initial?.artifactSetId&&row.version===initial?.version)!;
@@ -2046,7 +2046,7 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
    const mainRow=tab.page.getByRole('row').filter({hasText:'TEST冲突主料'}),otherRow=tab.page.getByRole('row').filter({hasText:'TEST匹配辅料'});
    await mainRow.getByText(hint,{exact:true}).waitFor();expect(await mainRow.innerText()).toContain('缺资料');
    expect(await otherRow.getByText(hint,{exact:true}).count()).toBe(0);
-   expect(await tab.page.getByRole('button',{name:'客户已确认',exact:true}).isDisabled()).toBe(true);
+   expect(await tab.page.getByRole('button',{name:'客户确认报价',exact:true}).isDisabled()).toBe(true);
    expect(await otherRow.innerText()).toContain('19.75');
    expect(await tab.page.locator('#quote-cost-reference').innerText()).toContain('成本资料待补齐');
    await write(mismatch.version,[{materialId:otherId,unit:'米',consumption:'1'}]);
@@ -2079,7 +2079,7 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
   const quotePage='/ui/digital-production?workspace=designer&section=workspace&area=customer&development='+source.sourceId;
   const budgetApi=(orderId:string)=>`${h.base}/api/digital-production/orders/${orderId}/budget`;
   const confirmationUrl=`${h.base}/api/digital-production/sources/${source.sourceId}/quotation/confirm`;
-  const confirmationButton='客户已确认';
+  const confirmationButton='客户确认报价';
   const operator=await h.open(merch.actorId,1165,{},'/ui/digital-production?budget='+id);
   const first=await h.open(designer.actorId,1165,{},quotePage);
   const second=await first.context.newPage();
@@ -2221,7 +2221,7 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
    expect(await d.page.locator('a[href*="ui/digital-quotation"]').count()).toBe(0);
    expect(original.assignments.every(a=>a.priceAssigneeId===null)).toBe(true);
    expect(await d.page.getByRole('button',{name:'添加主料',exact:true}).count()).toBe(0);
-   expect(await d.page.getByRole('button',{name:'客户已确认',exact:true}).isDisabled()).toBe(true);
+   expect(await d.page.getByRole('button',{name:'客户确认报价',exact:true}).isDisabled()).toBe(true);
    expect(await d.page.locator('.quotation-editor').innerText()).not.toContain('[object Object]');
    expect(await d.page.locator('.quotation-editor').innerText()).not.toContain('sheet.status');
    const line=original.rows.find(row=>row.assignment.priceRole==='ie_reviewer')!;
@@ -2241,7 +2241,7 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
      expectedVersion:published.version,scopeRef:'整款',action:'publish',
      body:{...published.body,consumptionRows:[{materialId,unit:'米',consumption:'1.5'}]}},randomUUID());
     await d.page.getByRole('button',{name:'重新读取报价',exact:true}).click();
-    expect(await d.page.getByRole('button',{name:'客户已确认',exact:true}).isDisabled()).toBe(true);
+    expect(await d.page.getByRole('button',{name:'客户确认报价',exact:true}).isDisabled()).toBe(true);
     await expect.poll(()=>d.page.locator('#quote-cost-reference').innerText()).toContain('¥ 40.00');
     await statusPanel.getByText('待客户确认',{exact:true}).waitFor();
     const liveUrl=h.base+'/api/digital-production/sources/'+source.sourceId+'/quotation';
@@ -2352,7 +2352,7 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
      return route.abort('failed');
     });
     try{
-     await d.page.getByRole('button',{name:'客户已确认',exact:true}).click();
+     await d.page.getByRole('button',{name:'客户确认报价',exact:true}).click();
      const recover=d.page.getByRole('button',{name:'使用原内容核对报价提交',exact:true});
      await recover.waitFor();
      expect(committedStatus).toBe(200);
@@ -2471,7 +2471,7 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
     await d.page.getByLabel('客户确认时间',{exact:true}).fill('2026-10-21T09:00');
     await d.page.getByLabel('确认依据',{exact:true}).fill('TEST 成本真实为零，客户另明确确认 7.5');
     const zeroResponse=d.page.waitForResponse(response=>response.url()===confirmationPath&&response.request().method()==='POST');
-    await d.page.getByRole('button',{name:'客户已确认',exact:true}).click();
+    await d.page.getByRole('button',{name:'客户确认报价',exact:true}).click();
     const zeroReceipt=await zeroResponse;expect(zeroReceipt.status(),await zeroReceipt.text()).toBe(200);
     const actualZero=(await h.db.query('SELECT workbench_pricing FROM digital_quotation_versions WHERE quote_id=$1 AND version=$2',[confirmed.quoteId,zeroCost.version])).rows[0]!.workbench_pricing;
     const zeroSnapshot={quoteVersion:zeroCost.version,status:'zero_cost',cost:'0',customerUnitPrice:'7.5',multiplierPercent:null,exactMultiplierPercent:null};
@@ -2493,7 +2493,7 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
     await expect.poll(async()=> (await readSheet()).version).toBe(zeroCost.version+1);
     expect((await readSheet()).confirmedVersion).toBe(zeroCost.version);
     await expect.poll(()=>gross.inputValue()).toBe('56.50');
-    await d.page.getByRole('button',{name:'客户已确认',exact:true}).click();
+    await d.page.getByRole('button',{name:'客户确认报价',exact:true}).click();
     await modify.waitFor();
     expect(await readSheet()).toMatchObject({confirmedVersion:zeroCost.version+1,confirmedPricing:{customerUnitPrice:'50',grossUnitPrice:'56.50'},
      confirmation:{netUnitPrice:'50',customerConfirmedTotal:'56.50',taxBasis:'includes_tax'}});
@@ -2508,7 +2508,7 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
     await d.page.setViewportSize({width:1165,height:920});
     await modify.click();await price.fill('52');
     await d.page.getByLabel('确认依据',{exact:true}).fill('TEST 最新不含税 52 元');
-    await d.page.getByRole('button',{name:'客户已确认',exact:true}).click();
+    await d.page.getByRole('button',{name:'客户确认报价',exact:true}).click();
     await modify.waitFor();
     expect(await readSheet()).toMatchObject({confirmedVersion:zeroCost.version+2,confirmedPricing:{customerUnitPrice:'52',grossUnitPrice:'58.76'}});
     await d.page.getByLabel('查看报价版本',{exact:true}).selectOption(String(zeroCost.version));

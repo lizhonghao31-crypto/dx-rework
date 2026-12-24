@@ -130,7 +130,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    const material=document.materials.find(row=>row.materialId===accessoryId)!;
    const catalog=new AuxiliaryCatalogService(f.db,new RootAuthority(f.db,'anchor-test','uat-root'));
    const entry=await catalog.create(designer,{name:`TEST 参考辅料 ${randomUUID()}`,specification:material.specification,auxiliaryKind:'普通辅料',profile:{kind:'辅料',expense:'车缝辅料',units:{purchase:'件',stock:'件',usage:'件'},offers:[]},referencePricing:{amount:'99',unit:'件'}},randomUUID());
-   material.name=entry.name;material.expense='车缝辅料';material.unitBasis=entry.profile!.units;material.quantityUnit='件';
+   material.name=entry.name;material.designerUsage='1';material.expense='车缝辅料';material.unitBasis=entry.profile!.units;material.quantityUnit='件';
    material.auxiliaryCatalog={id:entry.id,version:entry.version,referencePricing:entry.referencePricing??null};
   }
   if(options.automatic){document.quotationMode='automatic_v1';document.materials=document.materials.map(m=>({...m,pricingUnit:m.category==='辅料'?'件':options.missingPricingUnit?'':'米',unitPrice:m.category==='辅料'?'2':'20'}));}
@@ -565,7 +565,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   expect(adopted).toMatchObject({unitPrice:'2',auxiliaryCatalog:{referencePricing:{amount:'99',unit:'件'}}});
   expect(technicalDocument.materials.find(row=>row.materialId===p.accessoryId)?.auxiliaryCatalog).toEqual({id:adopted.auxiliaryCatalog!.id,version:adopted.auxiliaryCatalog!.version});
   q=await quotationHistory(f.db).prior(p.worker,resource,p.materialId,{expectedVersion:q.version,consumption:'1.5'});
-  q=await quotationHistory(f.db).prior(p.worker,resource,p.accessoryId!,{expectedVersion:q.version,consumption:'1'});
+  expect(q.rows.find(r=>r.rowId===p.accessoryId)?.consumptionSource?.kind).toBe('designer_usage');
   q=await quotes.saveIePrice(person('ie'),resource,ie.rowId,{expectedVersion:q.version,unitPrice:'10'},randomUUID());
   const approver=await bindFixtureCraftApprover(f);
   await approveFixtureCraftPrice(quotes,p.worker,approver,resource,craft.rowId,'3');
@@ -578,7 +578,8 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   await expect(quotes.saveIePrice(person('ie'),resource,ie.rowId,{expectedVersion:q.version,consumption:'2'} as never,randomUUID())).rejects.toThrow();
   const terms={customerCode:'PD',customerConfirmedTotal:'45',amountScope:'per_piece',quantity:null,quantityUnit:'件',currency:'人民币',taxBasis:'excludes_tax',sourceKind:'explicit_customer_confirmation',sourceField:'customerConfirmedTotal',templateVersion:'online-quotation-v1',evidenceNote:'TEST independently confirmed 45, not assumed from cost',workbenchPricing:{field:'customerUnitPrice',value:'45'},confirmedAt:businessNow().toISOString()};
   await expect(quotes.confirm(p.designer,resource,QuotationConfirmationSchema.parse({...terms,expectedVersion:q.version}),randomUUID())).rejects.toMatchObject({statusCode:409});
-  const body:TechnicalArtifactBody={pltAttachmentIds:[await plot(p)],consumptionRows:[{materialId:p.materialId,unit:'米',consumption:'1.5'},{materialId:p.accessoryId!,unit:'件',consumption:'1'}],baseSizeTable:{unit:'cm',baseSize:'M',sizes:['M'],measurements:[{pointId:randomUUID(),name:'胸围',tolerance:'±1',method:'平量',values:['48']}],gradingNote:'TEST current independently published technical basis',templateRef:null},note:'TEST actual confirmed technical version',basedOnFinalComment:null};
+  const body:TechnicalArtifactBody={pltAttachmentIds:[await plot(p)],consumptionRows:[{materialId:p.materialId,unit:'米',consumption:'1.5'}],baseSizeTable:{unit:'cm',baseSize:'M',sizes:['M'],measurements:[{pointId:randomUUID(),name:'胸围',tolerance:'±1',method:'平量',values:['48']}],gradingNote:'TEST current independently published technical basis',templateRef:null},note:'TEST actual confirmed technical version',basedOnFinalComment:null};
+  await expect(artifact(p,{body:{...body,consumptionRows:[...body.consumptionRows,{materialId:p.accessoryId!,unit:'件',consumption:'1'}]}})).rejects.toThrow('纸样只登记本轮面料');
   const originalArtifact=await artifact(p,{body});
   q=await quotes.read(p.designer,resource);expect(calculateBudget(q.document!).cost).toBe('45');
   expect(q.workbenchReadiness).toEqual({canConfirm:true,canMeasure:true,reasons:[]});
@@ -622,7 +623,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   await expect(quotes.saveIePrice(f.root,resource,p.materialId,priceInput,priceKey)).rejects.toMatchObject({statusCode:403});expect((await quotes.read(p.designer,resource)).version).toBe(version);
   await expect(quotes.confirm(p.designer,resource,{...confirmation,expectedVersion:confirmedVersion},randomUUID())).rejects.toMatchObject({statusCode:409});
   await artifact(p,{expectedVersion:originalArtifact.version,body:{...body,pltAttachmentIds:[await plot(p)],
-   consumptionRows:[{materialId:p.materialId,unit:'米',consumption:'1.6'},{materialId:p.accessoryId!,unit:'件',consumption:'1'}],note:'TEST new source version'}});
+   consumptionRows:[{materialId:p.materialId,unit:'米',consumption:'1.6'}],note:'TEST new source version'}});
   q=await quotes.read(p.designer,resource);expect(calculateBudget(q.document!).cost).toBe('50.2');
   await approveFixtureCraftPrice(quotes,p.worker,approver,resource,craft.rowId,'5');
   q=await quotes.read(p.designer,resource);expect(calculateBudget(q.document!).cost).toBe('52.2');

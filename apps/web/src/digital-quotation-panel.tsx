@@ -1,3 +1,5 @@
+import {costDraft,costConflict,DesignCostTable,projectDesignCosts} from './design-cost-sheet.js';
+import type {DesignCosts} from '@dx-rework/contracts/digital-quotation';
 import {QuotationCostDetail} from './quotation-cost-detail.js';
 import {ConfirmationAmount,ConfirmedPrice,type DirectPricing} from './quotation-price-form.js';
 import {DESIGNER_QUOTATION_STATUS_DISPLAY,DesignerQuotationStatusSchema,type DesignerQuotationStatusCode} from '@dx-rework/contracts/digital-quotation';
@@ -36,7 +38,7 @@ export async function quotationRequest(path:string,resource:QuotationResource,me
  if(method!=='GET'){
   const expected=(body as {expectedVersion?:number}|undefined)?.expectedVersion,applied=value.commandReceipt?.appliedVersion;
   const revising=(body as {reviseConfirmed?:boolean}).reviseConfirmed;
-  const action=path.endsWith('/workbench-pricing')?'workbench-pricing-draft':path.endsWith('/confirm')?'confirm':path.includes('/ie-price/')?`ie-price:${path.split('/').at(-1)}`:`pricing-unit:${path.split('/').at(-1)}`;
+  const action=path.endsWith('/design-costs')?'design-costs':path.endsWith('/workbench-pricing')?'workbench-pricing-draft':path.endsWith('/confirm')?'confirm':path.includes('/ie-price/')?`ie-price:${path.split('/').at(-1)}`:`pricing-unit:${path.split('/').at(-1)}`;
   if(!Number.isSafeInteger(expected)||applied===undefined||value.commandReceipt?.action!==action||applied!==(action==='confirm'&&!revising?expected:expected!+1)||value.version<applied)throw new DigitalRequestError('报价操作回执版本不完整，原输入和请求标识保留',200,'INVALID_RESPONSE');
  }
  return value;
@@ -61,7 +63,7 @@ export function quotationCostRows(sheet:QuotationSheet){
  return {complete,frozen};
 }
 
-export function DigitalQuotationPanel({resource,onChanged,originalSnapshot,designerWorkbench}:{resource:QuotationResource;onChanged?:()=>void;originalSnapshot?:QuotationSheet|undefined;designerWorkbench?:{actorId:string|undefined;productionRevision?:number;roundNumber?:number;onHeadline?:(value:QuotationWorkbenchHeadline)=>void}}){
+export function DigitalQuotationPanel({resource,onChanged,originalSnapshot,designerWorkbench}:{resource:QuotationResource;onChanged?:()=>void;originalSnapshot?:QuotationSheet|undefined;designerWorkbench?:{openMaterials?:(()=>void)|undefined;readMaterials?:(proof:{sourceId:string;version:number})=>void;actorId:string|undefined;productionRevision?:number;roundNumber?:number;onHeadline?:(value:QuotationWorkbenchHeadline)=>void}}){
  const [initialHistory]=useState<{version?:number;error?:string}>(()=>originalSnapshot?{version:originalSnapshot.version}:quotationHistoryFromSearch(window.location.search,resource));
  const [originalSheet,setSheet]=useState<QuotationSheet|null>(null),[document,setDocument]=useState<BudgetDocument>(empty);
  const [rowInputs,setRowInputs]=useState<Record<string,{pricingUnit?:string}>>({});
@@ -86,14 +88,18 @@ export function DigitalQuotationPanel({resource,onChanged,originalSnapshot,desig
    canEditPrice:false,
   })),
  }:originalSheet;
+ const [costEdit,setCostEdit]=useState<DesignCosts|null>(null);
+ const native=sheet?.fullCost&&sheet.document&&sheet.costSheet;
+ const draft=native&&sheet?costEdit??costDraft(sheet,native):null;
+ const preview=native&&draft?projectDesignCosts(sheet!,native,draft):null;
  const productionRevision=designerWorkbench?.productionRevision??0;
  const lastProduction=useRef(productionRevision);
  const pendingUpdate=lastProduction.current!==productionRevision&&!history;
  useEffect(()=>{
-  if(!pendingUpdate||dirty||confirmationDirty||busy||uncertain||writing.current||editingRowId||basisBlocked)return;
+  if(!pendingUpdate||costEdit||dirty||confirmationDirty||busy||uncertain||writing.current||editingRowId||basisBlocked)return;
   lastProduction.current=productionRevision;
   setRetry(value=>value+1);
- },[productionRevision,pendingUpdate,dirty,confirmationDirty,busy,uncertain,editingRowId,basisBlocked]);
+ },[productionRevision,pendingUpdate,costEdit,dirty,confirmationDirty,busy,uncertain,editingRowId,basisBlocked]);
  const readKey=JSON.stringify([base,history,retry]);
  const [readFailure,setReadFailure]=useState<'unavailable'|'forbidden'|null>(null);
  const [displayedRead,setDisplayedRead]=useState<string|null>(null);
@@ -101,11 +107,11 @@ export function DigitalQuotationPanel({resource,onChanged,originalSnapshot,desig
  const refreshing=!initialHistory.error&&settledRead!==readKey;
  const canEditDisplayed=displayedRead===readKey&&!refreshing;
  useForegroundWait(refreshing?readKey:undefined);
- const install=(value:QuotationSheet)=>{setSheet(value);setDocument(value.document??empty());setRowInputs({});setDirty(false);setEditingRowId(null);setConfirmationDirty(false);setLegacyPricingDirty(false);};
- useDigitalDetailNavigationGuard(dirty||confirmationDirty||uncertain,busy,writing,'报价有未保存或结果未确认的修改，离开不会撤销已发送的请求。确定离开？');
+ const install=(value:QuotationSheet)=>{setCostEdit(null);setSheet(value);setDocument(value.document??empty());setRowInputs({});setDirty(false);setEditingRowId(null);setConfirmationDirty(false);setLegacyPricingDirty(false);};
+ useDigitalDetailNavigationGuard(!!costEdit||dirty||confirmationDirty||uncertain,busy,writing,'报价有未保存或结果未确认的修改，离开不会撤销已发送的请求。确定离开？');
  useEffect(()=>registerSessionInvalidator(()=>{
   generation.current++;writing.current=false;operation.current=null;
-  setSheet(null);setDocument(empty());setRowInputs({});
+  setCostEdit(null);setSheet(null);setDocument(empty());setRowInputs({});
   setDisplayedRead(null);setReadFailure(null);setError('');setBusy(false);setDirty(false);
   setEditingRowId(null);setConfirmationDirty(false);setLegacyPricingDirty(false);setUncertain(false);setAdoptedPrice(null);
   setBasisBlocked(false);setPreviousInputs([]);basisRequest.current=null;
@@ -133,13 +139,52 @@ export function DigitalQuotationPanel({resource,onChanged,originalSnapshot,desig
   }).finally(()=>{if(live&&epoch===generation.current)setSettledRead(readKey);});
   return()=>{live=false;generation.current++;};
  },[base,history,readKey,initialHistory.error,originalSnapshot,workbench]);
+ // Never discard a local edit on focus, and never advance an edited row
+ // to a newer version if it has also changed on the server.
+ useEffect(()=>{
+  if(!native||!originalSheet||!workbench||originalSnapshot||history||busy||refreshing||uncertain||basisBlocked||editingRowId)return;
+  let live=true,reading=false;
+  const refresh=async()=>{
+   if(reading||window.document.hidden||writing.current)return;
+   const epoch=generation.current;
+   reading=true;
+   try{
+    const next=await quotationRequest(base,resource);
+    if(!live||epoch!==generation.current||writing.current||next.quoteId!==originalSheet.quoteId||
+     !next.costSheet||next.version<originalSheet.version)return;
+    if(next.version===originalSheet.version&&next.pendingPatternRound===originalSheet.pendingPatternRound&&
+       next.costSheet.roundNumber===native.roundNumber&&next.costSheet.expectedDocumentVersion===native.expectedDocumentVersion&&
+       next.costSheet.pieces===native.pieces&&next.costSheet.impact===native.impact)return;
+    const conflict=costEdit&&costConflict(originalSheet,next,costEdit);
+    if(conflict||confirmationDirty||dirty){
+     setError(`${conflict||'核价依据'}已更新。当前输入已保留，请核对后重新读取。`);
+     return;
+    }
+    if(costEdit)setCostEdit({...costDraft(next,next.costSheet),loss:costEdit.loss,fees:costEdit.fees,usages:costEdit.usages});
+    setSheet(next);setDocument(next.document??empty());
+   }catch(e){
+    if(!live||epoch!==generation.current||writing.current)return;
+    if(e instanceof DigitalRequestError&&[401,403,404].includes(e.status??0)){setSheet(null);setCostEdit(null);}
+    setError('核价资料读取失败，请重新读取');
+   }finally{reading=false;}
+  };
+  window.addEventListener('focus',refresh);
+  window.document.addEventListener('visibilitychange',refresh);
+  return()=>{live=false;window.removeEventListener('focus',refresh);window.document.removeEventListener('visibilitychange',refresh);};
+ },[native,originalSheet,workbench,originalSnapshot,history,busy,refreshing,uncertain,basisBlocked,editingRowId,base,resource,confirmationDirty,costEdit,dirty]);
+ const accepted=(value:QuotationSheet)=>{
+  const changedUsage=costEdit?.usages.length&&value.costSheet&&value.sourceId&&designerWorkbench?.readMaterials;
+  install(value);operation.current=null;
+  if(changedUsage)changedUsage({sourceId:value.sourceId!,version:value.costSheet!.expectedDocumentVersion});
+  else onChanged?.();
+ };
  const mutate=async(path:string,method:string,body:unknown)=>{
   if(originalSnapshot)return;
-  if(confirmationDirty&&sheet?.requiresWorkbenchPricing&&path.includes('/pricing-unit/')&&
+  if(confirmationDirty&&sheet?.requiresWorkbenchPricing&&(path.includes('/pricing-unit/')||path.endsWith('/design-costs')&&!(body as DesignCosts).draft&&!(body as DesignCosts).confirmation)&&
    !await confirmInApp('修改成本会重新计算报价，尚未保存的报价输入会丢失。确定继续？'))return;
   if(!canEditDisplayed||writing.current||uncertain||basisBlocked)return;writing.current=true;setBusy(true);setError('');const epoch=generation.current;
   const op={path,method,body:JSON.parse(JSON.stringify(body)) as unknown,key:createClientRequestId(),startedAt:Date.now()};operation.current=op;
-  try{const value=await quotationRequest(path,resource,method,op.body,op.key);if(epoch!==generation.current)return;install(value);operation.current=null;onChanged?.();}
+  try{const value=await quotationRequest(path,resource,method,op.body,op.key);if(epoch!==generation.current)return;accepted(value);}
   catch(e){if(epoch!==generation.current)return;const unknown=e instanceof DigitalRequestError?e.resultUnknown:unknownWriteResult(e);setUncertain(unknown);if(!unknown)operation.current=null;
    if(e instanceof DigitalRequestError&&e.code==='QUOTATION_BASIS_SYNC_REQUIRED'){
     setBasisBlocked(true);
@@ -161,7 +206,7 @@ export function DigitalQuotationPanel({resource,onChanged,originalSnapshot,desig
   }
   finally{if(epoch===generation.current){writing.current=false;setBusy(false);}}
  };
- const recover=async()=>{const op=operation.current;if(!op||writing.current||!uncertain)return;if(Date.now()-op.startedAt>=SUBMISSION_RECOVERY_WINDOW_MS){setError('已超过原请求安全恢复期限，请核对原报价版本，不能生成新请求重发');return;}const epoch=generation.current;writing.current=true;setBusy(true);try{const value=await quotationRequest(op.path,resource,op.method,op.body,op.key);if(epoch!==generation.current)return;install(value);setUncertain(false);operation.current=null;setError('');onChanged?.();}catch(e){if(epoch===generation.current)setError(e instanceof Error?e.message:'原报价回执仍未确认');}finally{if(epoch===generation.current){writing.current=false;setBusy(false);}}};
+ const recover=async()=>{const op=operation.current;if(!op||writing.current||!uncertain)return;if(Date.now()-op.startedAt>=SUBMISSION_RECOVERY_WINDOW_MS){setError('已超过原请求安全恢复期限，请核对原报价版本，不能生成新请求重发');return;}const epoch=generation.current;writing.current=true;setBusy(true);try{const value=await quotationRequest(op.path,resource,op.method,op.body,op.key);if(epoch!==generation.current)return;accepted(value);setUncertain(false);setError('');}catch(e){if(epoch===generation.current)setError(e instanceof Error?e.message:'原报价回执仍未确认');}finally{if(epoch===generation.current){writing.current=false;setBusy(false);}}};
  const reload=async()=>{
   if(refreshing||writing.current)return;
   if(basisBlocked&&sheet?.quoteId){
@@ -187,7 +232,7 @@ export function DigitalQuotationPanel({resource,onChanged,originalSnapshot,desig
    finally{if(epoch===generation.current){writing.current=false;setBusy(false);}}
    return;
   }
-  if(!uncertain&&(dirty||confirmationDirty)&&!await confirmInApp('重新载入会丢弃本页未保存修改，确定继续？'))return;
+  if(!uncertain&&(costEdit||dirty||confirmationDirty)&&!await confirmInApp('重新载入会丢弃本页未保存修改，确定继续？'))return;
   if(uncertain){try{const current=await quotationRequest(base,resource);setError(`当前报价 v${current.version}，原请求结果仍未确认；输入和请求标识保留`);}catch(e){setError(e instanceof Error?e.message:'读取失败');}return;}
   setRetry(v=>v+1);
  };
@@ -197,8 +242,11 @@ export function DigitalQuotationPanel({resource,onChanged,originalSnapshot,desig
   if(sheet.requiresWorkbenchPricing&&!usingProposal){setError('请先采用当前报价测算，再登记客户实际确认');return;}
   const input=QuotationConfirmationSchema.safeParse({expectedVersion:sheet.version,customerCode:sheet.customerCode,customerConfirmedTotal:confirmedTotal,amountScope:scope,quantity:scope==='order_total'?Number(quantity):null,quantityUnit:'件',currency:'人民币',taxBasis,sourceKind:'explicit_customer_confirmation',sourceField:'customerConfirmedTotal',templateVersion:'online-quotation-v1',evidenceNote:evidence,confirmedAt:confirmedDate?new Date(confirmedDate).toISOString():'',...(usingProposal?{workbenchPricing:adoptedPrice.input}:{})});if(!input.success){setError(input.error.issues[0]?.message??'请补齐客户确认信息');return;}void mutate(`${base}/confirm`,'POST',input.data);};
  const validDocument=BudgetDocumentSchema.safeParse(document),totals=validDocument.success?calculateBudget(validDocument.data):null;
- const workbenchPricing=(ownsQuote||sheet?.requiresWorkbenchPricing&&sheet.canConfirm)&&!history&&sheet?.status==='draft'&&sheet.quoteId;
- const direct:DirectPricing|undefined=sheet?.requiresWorkbenchPricing&&!history&&(!workbench||ownsQuote)?{
+ const workbenchPricing=!sheet?.pendingPatternRound&&(ownsQuote||sheet?.requiresWorkbenchPricing&&sheet.canConfirm)&&!history&&sheet?.status==='draft'&&sheet.quoteId;
+ const saveCosts=(edit:DesignCosts)=>void mutate(`${base}/design-costs`,'PUT',edit);
+ const direct:DirectPricing|undefined=!sheet?.pendingPatternRound&&sheet?.requiresWorkbenchPricing&&!history&&(!workbench||ownsQuote)?{
+  draftCosts:costEdit&&preview?{valid:!preview.error,cost:preview.total?.cost??null,
+   save:(input,record)=>saveCosts({...costEdit,...(input?{draft:{input,record}}:{})})}:undefined,
   onDirty:setConfirmationDirty,canConfirm:sheet.canConfirm||!!sheet.canRevisePrice,
   onConfirm:(input,price,record)=>{
    const proposal=QuotationConfirmationSchema.safeParse({...record,customerCode:sheet.customerCode,expectedVersion:sheet.version,
@@ -206,7 +254,8 @@ export function DigitalQuotationPanel({resource,onChanged,originalSnapshot,desig
     quantityUnit:'件',currency:'人民币',taxBasis:input.tax?.basis,sourceKind:'explicit_customer_confirmation',
     sourceField:'customerConfirmedTotal',templateVersion:'online-quotation-v1',workbenchPricing:input});
    if(!proposal.success){setError('请核对报价和客户确认信息');return;}
-   void mutate(`${base}/confirm`,'POST',proposal.data);
+   if(costEdit)saveCosts({...costEdit,confirmation:proposal.data});
+   else void mutate(`${base}/confirm`,'POST',proposal.data);
   },
  }:undefined;
  const onHeadline=designerWorkbench?.onHeadline;
@@ -235,7 +284,7 @@ export function DigitalQuotationPanel({resource,onChanged,originalSnapshot,desig
    sheet.automatic&&sheet.rows.some(row=>row.assignment.priceRole==='ie_reviewer'&&!row.unitPrice)?'待IE加工价':
    sheet.workbenchReadiness?.canConfirm?'报价资料已齐，待客户确认。':
    sheet.automatic&&sheet.complete===false?'报价资料待补齐。':null:null;
- return <Surface><section className="quotation-editor dx-doc-budget"><DocumentToolbar title={workbench?"对客户报价表":"客户报价表"} status={busy?'提交中':uncertain?'原提交结果待确认':(dirty||confirmationDirty)?'未保存修改':sheet?workbench?`v${sheet.version} · ${sheet.status==='confirmed'?'客户已确认':'报价草稿'}`:'':'读取中'}>
+ return <Surface><section className="quotation-editor dx-doc-budget"><DocumentToolbar title={native?"成本核价单":workbench?"对客户报价表":"客户报价表"} status={busy?'提交中':uncertain?'原提交结果待确认':(costEdit||dirty||confirmationDirty)?'未保存修改':sheet?workbench?`v${sheet.version} · ${sheet.status==='confirmed'?'客户已确认':'报价草稿'}`:'':'读取中'}>
   {sheet&&<QuotationVersionLabels version={sheet.version} confirmedVersion={sheet.status==='confirmed'?sheet.version:sheet.confirmedVersion}/>}
  </DocumentToolbar>{pendingUpdate&&<p role="status">生产资料已更新，当前输入已保留。请核对最新报价。</p>}{error&&<p role="alert">{error}</p>}{uncertain?<><Button disabled={busy} onClick={()=>void recover()}>使用原内容核对报价提交</Button><Button disabled={busy} onClick={()=>void reload()}>仅核对当前版本</Button></>:<Button disabled={busy||refreshing} onClick={()=>void reload()}>{basisBlocked&&sheet?.canStructure?'同步并重新读取报价':'重新读取报价'}</Button>}
  {previousInputs.length>0&&<details><summary>核对上次未保存的输入</summary><p>仅供核对，不会自动覆盖当前报价。</p><ul>{previousInputs.map((value,index)=><li key={index}>{value}</li>)}</ul></details>}
@@ -254,7 +303,7 @@ export function DigitalQuotationPanel({resource,onChanged,originalSnapshot,desig
   {pendingReason&&<p aria-label="当前报价稿办理状态">{pendingReason}</p>}
  </header>}
  {sheet.priorCraftRows?.length&&<details><summary>历史工艺报价（不计入本版金额）</summary><table><thead><tr><th>阶段</th><th>工艺</th><th>单位</th><th>原单价</th></tr></thead><tbody>{sheet.priorCraftRows.map(({row,stage})=><tr key={row.rowId}><td>{stage==='development'?'开发':'大货'}</td><td>{row.name}</td><td>{row.unit}</td><td>{quotationAmountDisplay(row.unitPrice,'未填写')}</td></tr>)}</tbody></table></details>}
- <label>查看报价版本<select aria-label="查看报价版本" disabled={Boolean(originalSnapshot)||busy||uncertain} value={history??''} onChange={async e=>{const next=e.target.value?Number(e.target.value):undefined;if((dirty||confirmationDirty)&&!await confirmInApp('切换版本将丢弃未保存修改，继续？'))return;setHistory(next);}}><option value="">当前报价</option>{sheet.versions.map(v=><option key={v} value={v}>客户确认版 {v}</option>)}</select></label>
+ <label>查看报价版本<select aria-label="查看报价版本" disabled={Boolean(originalSnapshot)||busy||uncertain} value={history??''} onChange={async e=>{const next=e.target.value?Number(e.target.value):undefined;if((costEdit||dirty||confirmationDirty)&&!await confirmInApp('切换版本将丢弃未保存修改，继续？'))return;setHistory(next);}}><option value="">当前报价</option>{sheet.versions.map(v=><option key={v} value={v}>客户确认版 {v}</option>)}</select></label>
  <fieldset className="quotation-read-fields" disabled={!canEditDisplayed||basisBlocked}>
  {workbenchPricing?<div className={workbench?undefined:'dx-designer-astryx quotation-proposal-panel'}>
   {!workbench&&<><style data-designer-style="astryx-v0.7.16">{designerAstryxCss}</style><h3>报价测算 · 拟对客金额</h3></>}
@@ -262,11 +311,15 @@ export function DigitalQuotationPanel({resource,onChanged,originalSnapshot,desig
   refresh={retry} onLegacyEdit={setLegacyPricingDirty} internalStatus={!workbench} disabled={busy||uncertain||dirty} rowNames={new Map(sheet.rows.map(row=>[row.rowId,row.name]))}
   onAdopt={(input,price)=>{setAdoptedPrice({version:sheet.version,input,price});setConfirmedTotal(price);setScope('per_piece');setTaxBasis('excludes_tax');setConfirmationDirty(true);}}/></div>
 :null}
+ {sheet.pendingPatternRound&&<p role="status">等待第 {sheet.pendingPatternRound} 轮纸样。以下为上轮核价，仅供查看。</p>}
  {canEditDisplayed&&sheet.status==='confirmed'&&sheet.fullCost&&sheet.confirmation&&<div id="quote-cost-reference">
   <ConfirmedPrice key={sheet.quoteId+':'+sheet.version+':'+retry+':'+history} direct={direct}
-  multiplier={confirmedPricing?.multiplierPercent?confirmedPricing.multiplierPercent+'%':confirmedPricing?.exactMultiplierPercent?quotationPercentageFraction(confirmedPricing.exactMultiplierPercent)+'%':'—'} disabled={busy||uncertain||dirty} sheet={sheet}
+  multiplier={confirmedPricing?.multiplierPercent?quotationAmountDisplay(confirmedPricing.multiplierPercent)+'%':confirmedPricing?.exactMultiplierPercent?quotationPercentageFraction(confirmedPricing.exactMultiplierPercent)+'%':'—'} disabled={busy||uncertain||dirty} sheet={sheet}
   onSave={(input,record)=>void mutate(`${base}/workbench-pricing`,'PUT',{expectedVersion:sheet.version,input,record,reviseConfirmed:true})}/></div>}
- {costRows&&<QuotationCostDetail sheet={sheet} {...costRows} correctUnit={correctUnit}/>}
+ {native&&draft&&preview?<DesignCostTable sheet={sheet} source={native} draft={draft} preview={preview}
+  edit={setCostEdit} save={()=>saveCosts(draft)} dirty={!!costEdit} disabled={busy||uncertain||!!history||!sameRound||!!sheet.pendingPatternRound}
+  materials={designerWorkbench?.openMaterials} correctUnit={row=>!costEdit&&correctUnit(row)}/>:
+  costRows&&<QuotationCostDetail sheet={sheet} {...costRows} correctUnit={correctUnit}/>}
  {!workbenchPricing&&!workbench&&sheet.fullCost&&sheet.status==='draft'&&<DocumentSection id="quote-cost-reference" title="内部成本参考（不含税）"><p>当前明细暂计：{totals?quotationAmountDisplay(totals.cost):'输入待核'} 元／件。客户确认金额须另按真实确认记录填写，本参考不自动作为客户确认价。</p>{document.rows.some(r=>r.consumption===''||r.unitPrice==='')&&<p>仍有用量或价格待负责岗位填写；暂计金额不表示报价资料已齐。</p>}</DocumentSection>}
  {(!workbench||!sheet.automatic)&&sheet.status==='draft'&&sheet.confirmation&&<details id="quote-confirmed-basis">
    <summary>上次确认 v{sheet.confirmedVersion} · <ConfirmationAmount record={sheet.confirmation}/></summary>

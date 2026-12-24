@@ -85,7 +85,11 @@ export class DevelopmentTechnicalService {
    if(prior&&prior.payload_hash!==hash)conflict('原操作标识不能用于不同内容');
    const result=prior?prior.response as T:await work(db);
    const boardArtifact=!prior&&['artifact','usages'].includes(kind)&&Boolean(await workbenchBoardBrief(db,sourceId,(await this.forms().read(actor,sourceId,db)).latestRoundNumber??1));
-   if(!prior&&['artifact','usages'].includes(kind)&&!boardArtifact)await assembleQuotation(db,sourceId,actor.actorId);
+   // A same-order revision leaves the craft routes alone. Update costing
+   // only on publication, and only for a source with the native cost sheet.
+   const publishBoard=boardArtifact&&(kind==='usages'||(input as {action?:string}).action==='publish')&&
+    (await db.query("SELECT 1 FROM digital_quotation_documents WHERE source_id=$1 AND assembly ? 'costSheet'",[sourceId])).rowCount;
+   if(!prior&&['artifact','usages'].includes(kind)&&(!boardArtifact||publishBoard))await assembleQuotation(db,sourceId,actor.actorId);
    if(!prior&&!boardArtifact&&['artifact','usages','comment','sizes','preparation-basis'].includes(kind))await new BulkPreparationService(this.database).syncSource(db,actor,sourceId);
    if(!prior&&kind==='material-decision')await new BulkPreparationService(this.database).refreshSourceCuttingReadiness(db,actor,sourceId);
    if(!prior)await db.query('INSERT INTO digital_production_commands(actor_id,command,key,payload_hash,response) VALUES($1,$2,$3,$4,$5)',[actor.actorId,command,key,hash,JSON.stringify(result)]);
@@ -148,7 +152,7 @@ export class DevelopmentTechnicalService {
   const rows=sheet.document.materials.flatMap(m=>{
    if(isDevelopmentMaterialPlaceholder(m))return [];
    const old=artifact.body.consumptionRows.find(row=>row.materialId===m.materialId);
-   if(m.category==='辅料'&&!old&&m.designerUsage&&m.pricingUnit===m.quantityUnit)return [];
+   if(m.category==='辅料')return [];
    const unit=m.unitBasis?.usage||m.quantityUnit||m.pricingUnit||old?.unit||'';
    const ids=scopes[m.materialId];
    const scope=ids?.length?lines.filter(l=>ids.includes(l.lineId)).map(l=>[l.poNumber,l.color,l.quantity+' 件'].filter(Boolean).join(' ')).join('、'):m.garmentColor||'全部 PO';
@@ -226,7 +230,7 @@ export class DevelopmentTechnicalService {
     !await canContinueBoardWork(db,sourceId,task.route_version,sheet.latestRoundNumber,task.task_kind))conflict('开发资料或轮次已更新，请先核对当前制作依据');
    const head=(await db.query('SELECT * FROM digital_development_artifact_heads WHERE source_id=$1 AND round_number=$2 AND scope_ref=$3 FOR UPDATE',[sourceId,task.route_version,input.scopeRef])).rows[0];
    if((head?.current_version??0)!==input.expectedVersion)conflict('技术成果已有新版本，请核对后再提交');
-   for(const row of input.body.consumptionRows)if(!sheet.document!.materials.some(m=>m.materialId===row.materialId))conflict('结构用量引用了其它来源或已替换的物料');
+   for(const row of input.body.consumptionRows)if(!sheet.document!.materials.some(m=>m.materialId===row.materialId&&m.category!=='辅料'))conflict('纸样只登记本轮面料单件用量，辅料由设计师填写');
    if(input.body.baseSizeTable.templateRef){
     const ref=input.body.baseSizeTable.templateRef,template=(await db.query('SELECT customer_code FROM digital_development_technical_templates WHERE template_id=$1 AND version=$2',[ref.id,ref.version])).rows[0];
     const customer=(await db.query('SELECT customer_code FROM digital_production_orders WHERE source_id=$1',[sourceId])).rows[0]?.customer_code??sheet.customerCode;
@@ -564,6 +568,21 @@ export class DevelopmentTechnicalService {
   await this.scope(db,sourceId,scope);
   const rows=(await db.query('SELECT * FROM digital_development_artifact_versions WHERE source_id=$1 AND round_number=$2 AND scope_ref=$3 ORDER BY version DESC LIMIT 100',[sourceId,selected,scope])).rows;
   empty.artifacts=rows.map(technicalArtifactDto);
+  // A reference is only an editor default, never an effective artifact.
+  if(!rows.length&&selected>1&&scope==='整款'&&sheet.document&&await workbenchBoardBrief(db,sourceId,selected)&&
+    await this.technicalRole(db,actor,['pattern_room_worker'])){
+   const last=(await publishedTechnicalArtifact(db,sourceId,selected-1))?.artifact;
+   if(last&&!last.inheritedFrom){
+    const old=await developmentDocumentSnapshot(db,sourceId,selected-1,last.documentVersion,true);
+    const current=sheet.document;
+    empty.fabricReference=last.body.consumptionRows.filter(row=>{
+     const a=old?.document.materials.find(m=>m.materialId===row.materialId);
+     const b=current.materials.find(m=>m.materialId===row.materialId);
+     return a&&b&&b.category!=='辅料'&&row.unit===(b.unitBasis?.usage||b.quantityUnit||b.pricingUnit)&&
+      technicalDocumentFingerprint({...current,materials:[a]})===technicalDocumentFingerprint({...current,materials:[b]});
+    });
+   }
+  }
   const inherited=await publishedTechnicalArtifact(db,sourceId,selected,scope);if(inherited&&!empty.artifacts.some(a=>a.artifactSetId===inherited.artifact.artifactSetId&&a.version===inherited.artifact.version))empty.artifacts.push(inherited.artifact);
   if(scope==='整款'&&inherited){
    const live=await currentSizedPattern(db,sourceId,selected);

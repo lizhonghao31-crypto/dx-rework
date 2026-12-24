@@ -63,7 +63,7 @@ export function QuotationWorkbenchPricing({path,quoteId,version,refresh,disabled
 
   const current=read.value;
   const proposal=current.recalculation?current.recalculation.input:current.saved?.input;
-  const notice=current.recalculation?<p role="status">{proposal?'报价依据已更新，已按原倍率重新测算。请核对后再登记客户确认。':
+  const notice=current.recalculation?<p role="status">{proposal?'报价依据已更新，已按原倍率重新测算。请核对后再点「客户确认报价」。':
     current.unitCost===null?'资料补齐后重新测算。':'原报价依据不足，请核对后填写倍率或单价。'}</p>:null;
   const draft=editing?.input??proposal??null;
   const validDraft=draft!==null&&QuotationPricingInputSchema.safeParse(draft).success;

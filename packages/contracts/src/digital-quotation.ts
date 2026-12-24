@@ -11,7 +11,7 @@ export const QuotationAssignmentsSchema=z.array(z.object({
 export type QuotationAssignment=z.infer<typeof QuotationAssignmentsSchema>[number];
 export type QuotationMaterialPricingUnit={unit:string;sourceUnit:string;materialBasis:string;actorId:string;version:number;recordedAt:string};
 /** Stable provenance for automatic rows; prices stay in the protected document. */
-export type QuotationAssembly={schemaVersion:1;sourceVersion:number;roundNumber:number;fingerprint:string;materialPricingUnits?:Record<string,QuotationMaterialPricingUnit>;priorCraftRows?:Record<string,{row:BudgetRow;assignment:QuotationAssignment;priceSource?:{actorId:string;role:string;version:number;recordedAt:string;documentPriceHash?:string;secondaryCraftDecisionId?:string};ref:QuotationAssembly["rows"][string]}>;rows:Record<string,{kind:'material'|'ie'|'craft'|'processing';sourceRef:string;basis:string;dependencyVersion?:2;assignmentVersion?:number;stage:'development'|'bulk';craftRef?:{libraryId:string;libraryVersion:number;stepId:string|null};artifactRevision?:string;priceBasis?:string}>};
+export type QuotationAssembly={costSheet?:DesignCostSheet;schemaVersion:1;sourceVersion:number;roundNumber:number;fingerprint:string;materialPricingUnits?:Record<string,QuotationMaterialPricingUnit>;priorCraftRows?:Record<string,{row:BudgetRow;assignment:QuotationAssignment;priceSource?:{actorId:string;role:string;version:number;recordedAt:string;documentPriceHash?:string;secondaryCraftDecisionId?:string};ref:QuotationAssembly["rows"][string]}>;rows:Record<string,{kind:'material'|'ie'|'craft'|'processing';sourceRef:string;quoteRound?:number;basis:string;dependencyVersion?:2;assignmentVersion?:number;stage:'development'|'bulk';craftRef?:{libraryId:string;libraryVersion:number;stepId:string|null};artifactRevision?:string;priceBasis?:string}>};
 export const IePriceInputSchema=z.object({expectedVersion:z.number().int().positive(),unitPrice:QuotationDecimalSchema,finishingUnitPrice:QuotationDecimalSchema.nullable().optional()}).strict();
 export const MaterialPricingUnitSchema=z.object({expectedVersion:z.number().int().positive(),pricingUnit:z.string().trim().min(1,'请填写真实计价单位').max(100)}).strict();
 // Validate new quotes on write. Legacy snapshots and cost quantities retain their precision.
@@ -107,6 +107,9 @@ export const QuotationConfirmedPricingSnapshotSchema=z.discriminatedUnion('statu
 export type QuotationConfirmedPricingSnapshot=z.infer<typeof QuotationConfirmedPricingSnapshotSchema>;
 export type QuotationSheet={
   defaultCostFees?:CostFees;
+  costSheet?:DesignCostSheet;
+  canEditCosts?:true;
+  pendingPatternRound?:number;
   priorCraftRows?:Array<{row:BudgetRow;stage:'development'|'bulk'}>;
   automatic?:boolean;
   requiresWorkbenchPricing?:true;
@@ -328,3 +331,27 @@ export const CostFeesSchema=z.object({
 }).strict();
 export type CostFees=z.infer<typeof CostFeesSchema>;
 export const bondingPriceKey='craft:bonding';
+
+const designFeePrice=QuotationDecimalSchema.refine(quotationPriceValid,'金额最多两位小数');
+export const DesignCostsSchema=z.object({
+ impact:z.string().length(64).optional(),
+ expectedVersion:z.number().int().positive(),expectedDocumentVersion:z.number().int().positive(),roundNumber:z.number().int().positive(),
+ fees:z.array(z.object({name:z.string().trim().min(1).max(60),unitPrice:designFeePrice}).strict()).max(50),
+ loss:designFeePrice.nullable(),
+ draft:SaveQuotationPricingDraftSchema.pick({input:true,record:true}).optional(),
+ confirmation:QuotationConfirmationSchema.optional(),
+ usages:z.array(z.object({materialId:z.uuid(),usage:QuotationDecimalSchema.refine(v=>quotationExact(v)>0n,'每件用量须大于零')}).strict()).max(100),
+}).strict().superRefine(({fees,usages,confirmation,draft,expectedVersion},ctx)=>{
+ if(confirmation&&(draft||confirmation.expectedVersion!==expectedVersion||!confirmation.workbenchPricing))
+  ctx.addIssue({code:'custom',message:'请按同一版核价资料确认报价'});
+ const names=fees.map(f=>costItemKey(f.name));
+ if(new Set(names).size!==names.length||names.some(n=>['IE','IE加工','车缝','加工','尾部','压胶','另加损耗'].includes(n)))
+  ctx.addIssue({code:'custom',message:'费用不能重复或代替岗位报价'});
+ if(new Set(usages.map(u=>u.materialId)).size!==usages.length)ctx.addIssue({code:'custom',message:'同一辅料不能重复修改'});
+});
+export function costItemKey(name:string){return name.normalize('NFKC').replace(/\s+/gu,'').toUpperCase();}
+export type DesignCosts=z.infer<typeof DesignCostsSchema>;
+export type DesignCostSheet=Pick<DesignCosts,'fees'|'loss'> & {
+ impact?:string;pieces:number|null;roundNumber:number;expectedDocumentVersion:number;
+ materials:Record<string,{group:'车缝辅料'|'尾部辅料'|'面料';color:string;composition:string}>;
+};

@@ -108,13 +108,13 @@ export class ProductionInstructionService {
     const garmentColors=[...new Set(order.lines.map(line=>line.color))];
     document.accessories=source.materials.filter(item=>item.category==='辅料').map(item=>{
       const linked=usePattern&&count.get(item.materialId)===1;
-      const usage=linked&&item.quantityUnit===item.pricingUnit?materialUsage?.(item.materialId,item.unitBasis?.usage??item.quantityUnit??''):undefined;
+      const usage=linked&&!item.designerUsage&&item.quantityUnit===item.pricingUnit?materialUsage?.(item.materialId,item.unitBasis?.usage??item.quantityUnit??''):undefined;
       // The garment list identifies the scope of one accessory. It does
       // not assign its material swatch to any of the order's fabric cells.
       return {id:materialRef(item.materialId),group:"待分类",garmentColors:scopes[item.materialId]?.length&&selected(item.materialId).length<order.lines.length?selected(item.materialId).map(l=>[l.poNumber,l.color].filter(Boolean).join(" ")).join("、"):item.garmentColor?.trim()||garmentColors.join("、"),
         materialColor:item.color,name:item.name,category:"",part:item.part||item.label,specification:item.specification,
-        consumption:usePattern?usage?.consumption??item.designerUsage??'':item.designerUsage??item.consumption,remarks:"",
-        ...(linked?{patternRevision:usage?patternRevision:null}:{})};
+        consumption:item.designerUsage??(usePattern?usage?.consumption??'':item.consumption),remarks:"",
+        ...(linked?{patternRevision:item.designerUsage||usage?patternRevision:null}:{})};
     });
     document.composition = source.materials.filter(item => item.category === "主布").map(item => item.composition).filter(Boolean).join("／");
     return { document, sourceRound: row.round_number ?? 1, sourceVersion:exactVersion??row.version as number,...(usePattern?{patternRevision}:{}) };

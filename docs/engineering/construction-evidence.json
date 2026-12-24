@@ -1,163 +1,153 @@
 {
   "version": 1,
-  "base": "1278fa03a958a275fd01125163ef0e9d3736d9e7",
+  "base": "2e058da843db5ed9b503337645bebba062460561",
   "risk": "full",
-  "sourceFingerprint": "3a57bb8e5ca73e00cb740cb3c9c98086153644608d99f9cb82fe83f860292b25",
+  "sourceFingerprint": "5c7b5d1080e1e159e1a9b75421498d76638cab16bf747bae3469ae6496645919",
   "checks": [
     {
       "id": "money",
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/full-gate-risk-map.test.ts tests/unit/ie-authorized-directory.test.ts tests/unit/ie-pricing-before-assignment.test.ts tests/unit/quotation-ie-budget-basis.test.ts tests/unit/quotation-pricing-recalculation.test.ts tests/unit/quotation-workbench-confirmation.test.ts tests/unit/secondary-craft-directory-view.test.ts tests/unit/secondary-craft-order-directory.test.ts tests/unit/digital-budget.test.ts tests/unit/customer-quotation.test.ts tests/unit/current-migration-manifest-checksum.test.ts tests/unit/recovery244-update.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/b2/money.json",
-      "testedHead": "8534fd437785f219f5eb7699b6fbbcdb0e63163e",
-      "sourceFingerprint": "3a57bb8e5ca73e00cb740cb3c9c98086153644608d99f9cb82fe83f860292b25",
-      "cwd": "/tmp/dx10/b2/src",
-      "startedAt": "2026-12-24T05:30:57.518Z",
-      "endedAt": "2026-12-24T05:31:22.600Z",
-      "passed": 208,
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/design-cost-sheet.test.ts tests/unit/instruction-source-review.test.ts tests/unit/full-gate-risk-map.test.ts tests/unit/ie-authorized-directory.test.ts tests/unit/ie-pricing-before-assignment.test.ts tests/unit/quotation-ie-budget-basis.test.ts tests/unit/quotation-pricing-recalculation.test.ts tests/unit/quotation-workbench-confirmation.test.ts tests/unit/secondary-craft-directory-view.test.ts tests/unit/secondary-craft-order-directory.test.ts tests/unit/digital-budget.test.ts tests/unit/customer-quotation.test.ts tests/unit/current-migration-manifest-checksum.test.ts tests/unit/recovery244-update.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/b3/money.json",
+      "testedHead": "2e058da843db5ed9b503337645bebba062460561",
+      "sourceFingerprint": "5c7b5d1080e1e159e1a9b75421498d76638cab16bf747bae3469ae6496645919",
+      "cwd": "/tmp/dx10/b3/src",
+      "startedAt": "2026-12-24T07:25:59.946Z",
+      "endedAt": "2026-12-24T07:26:31.488Z",
+      "passed": 228,
       "failed": 0,
       "skipped": 0,
-      "log": "/tmp/dx10/b2/money.log",
-      "logSha256": "30c5ee0428ea6acbe20903a0a9a0adfe8ea2b308cad80aa8c213c4d783ab9ab6",
+      "log": "/tmp/dx10/b3/money.log",
+      "logSha256": "4bb790abff572190f4e039934d73cbc1300ba17735052ac26b549e440cf7998c",
       "resultReports": [
         {
-          "sha256": "7f12830918a066dfbf0fe3bd836f866a5253408b3d9f24602b0af4676e739a51",
+          "sha256": "01faf893512af1e557b8bf7169f9ba6f9a9fb4d6e92558140e57edf991683c14",
           "format": "vitest-json"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 合成样本。IE 预算来源、核价精度、工艺列表和原预算保护，权限、正式入口、迁移和更新工具。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 合成样本。核价明细按 PO 计量，米码和金额精度、同名纸箱防重、制单与仓库取原设计用量。原预算保护、IE、客户确认、迁移和更新入口。"
     },
     {
       "id": "role",
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-technical-postgres.test.ts -t PR03\\ assembles\\ exact\\ native\\ materials\\|quotation\\ dependencies\\ preserve\\ unrelated\\ prices --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/b2/role.json",
-      "testedHead": "8534fd437785f219f5eb7699b6fbbcdb0e63163e",
-      "sourceFingerprint": "3a57bb8e5ca73e00cb740cb3c9c98086153644608d99f9cb82fe83f860292b25",
-      "cwd": "/tmp/dx10/b2/src",
-      "startedAt": "2026-12-24T05:32:23.879Z",
-      "endedAt": "2026-12-24T05:32:56.222Z",
-      "passed": 2,
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-technical-postgres.test.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts -t PR03\\ assembles\\ exact\\ native\\ materials\\|numbers\\ new\\ pure\\ and\\ confirmed\\ orders\\|quotation\\ dependencies\\ preserve\\ unrelated\\ prices --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/b3/role.json",
+      "testedHead": "2e058da843db5ed9b503337645bebba062460561",
+      "sourceFingerprint": "5c7b5d1080e1e159e1a9b75421498d76638cab16bf747bae3469ae6496645919",
+      "cwd": "/tmp/dx10/b3/src",
+      "startedAt": "2026-12-24T07:29:25.710Z",
+      "endedAt": "2026-12-24T07:32:02.231Z",
+      "passed": 3,
       "failed": 0,
-      "skipped": 68,
-      "log": "/tmp/dx10/b2/role.log",
-      "logSha256": "ddcdb8b772da3797776db5d4ecc003eb51edd22ce819ed97bc098de5b8223218",
+      "skipped": 132,
+      "log": "/tmp/dx10/b3/role.log",
+      "logSha256": "8009d59e60ef495ce0d5ba881a0386fcc9536fc772af3d5cb9ab293ca2d298e2",
       "resultReports": [
         {
-          "sha256": "0cdd7e3d9d77beb35d2a3fcc9114a37399ae0df31a75a1e58bc423a0694599e4",
+          "sha256": "ac683b79be13c8393fdc911e94404a9e66ef7d100635e5ec72b174131aba7c1e",
           "format": "vitest-json"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 合成样本。原纸样与 IE、工艺定价、已确认预算冻结，原报价在工艺调整、旧版本及数量变动时保持正确。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 合成样本。按设计师、纸样、跟单原入口建单、报价、制单。手填辅料从设计到制单，原纸样不能代改。原 IE、价格和已确认预算冻结。"
     },
     {
-      "id": "b2flow",
+      "id": "b3flow",
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/cost-fee-native-browser-postgres.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/b2/b2flow.json",
-      "testedHead": "8534fd437785f219f5eb7699b6fbbcdb0e63163e",
-      "sourceFingerprint": "3a57bb8e5ca73e00cb740cb3c9c98086153644608d99f9cb82fe83f860292b25",
-      "cwd": "/tmp/dx10/b2/src",
-      "startedAt": "2026-12-24T05:30:52.662Z",
-      "endedAt": "2026-12-24T05:32:16.296Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/cost-fee-native-browser-postgres.test.ts -t B3 --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/b3/b3flow.json",
+      "testedHead": "2e058da843db5ed9b503337645bebba062460561",
+      "sourceFingerprint": "5c7b5d1080e1e159e1a9b75421498d76638cab16bf747bae3469ae6496645919",
+      "cwd": "/tmp/dx10/b3/src",
+      "startedAt": "2026-12-24T07:23:41.846Z",
+      "endedAt": "2026-12-24T07:25:51.012Z",
       "passed": 1,
       "failed": 0,
-      "skipped": 0,
-      "log": "/tmp/dx10/b2/b2flow.log",
-      "logSha256": "a05622f6a37bfdce52c832c9bdbfed37eb594df1bcc02454c3c2ec9ba0968b61",
+      "skipped": 1,
+      "log": "/tmp/dx10/b3/b3flow.log",
+      "logSha256": "297ee334ec7470ab664d4cbc1690344e0ee708800c21b79c1ebb527fbf9bfb12",
       "resultReports": [
         {
-          "sha256": "8c759289d8245ecfcdcfddb2a3ed38b0c3819fcf106a79a39e606b9f0f4e9352",
+          "sha256": "262d61bf6a59d8d6a968bf5c6933ff0f06d97b07f874f1ee0f8b465bd1e60368",
           "format": "vitest-json"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 合成样本。按 Full 51516029662 的双库配置复现普通 CI 库被安全保护拒绝，浏览器用例与原入口测试一致优先使用专用验收测试库。全程保留数据库保护、实办与业务断言。生产管理改裁剪默认费用，新款与原款分别读取，仓管被拒。IE 报 15.50 和尾部 1。压胶师傅报 5，原审批岗手机上退回，重报批准，未批前不能把 5 算作零，获批后三项只计 21.50，外发保留 IE 车缝 15.50。五项默认值单独核 2.20，和岗位价复算 23.70。首审补证在 IE 原页清空尾部 1 元后，审批压胶仍为 5，成本 20.50，重开不恢复旧尾部，旧入口省略时不清值。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 合成样本。实办设计师核价和纸样发布，100 件 3844，税前 56 和 13% 含税 63.28，损耗改为 0.5 后成本 38.24，原确认保持 38.44。明细增删改单独保存。限黑 40 件增加 4 粒，共 56 元，在两个入口交替保存与拒绝过期版本。准备已开复版任务，经原纸样入口真实发布 0.90 米，两轮均为 3975。检查 390 和 1260 宽度。"
     },
     {
       "id": "original4",
       "kind": "tests",
       "status": "passed",
       "exitCode": 0,
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts tests/integration/fixed-timeline-native-browser-postgres.test.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts -t fixed\\\\\\ timeline\\\\\\ choices\\\\\\ through\\\\\\ the\\\\\\ original\\\\\\ production\\\\\\ App\\\\\\ and\\\\\\ AuthService\\\\\\ saves\\\\\\ the\\\\\\ actual\\\\\\ chosen\\\\\\ craft\\\\\\ order\\\\\\ as\\\\\\ a\\\\\\ native\\\\\\ draft\\\\\\ and\\\\\\ restores\\\\\\ it\\\\\\ at1165px\\|C2\\\\\\ G2\\\\\\ numbered\\\\\\ preorder\\\\\\ native\\\\\\ entry\\\\\\ resumes\\\\\\ an\\\\\\ unnumbered\\\\\\ draft\\,\\\\\\ recovers\\\\\\ preorder\\\\\\ publication\\\\\\ and\\\\\\ formally\\\\\\ confirms\\\\\\ the\\\\\\ same\\\\\\ numbered\\\\\\ source\\|preorder\\\\\\ material\\\\\\ investment\\\\\\ on\\\\\\ the\\\\\\ original\\\\\\ signed\\\\\\ App\\\\\\ converts\\\\\\ the\\\\\\ original\\\\\\ preorder\\\\\\ in\\\\\\ the\\\\\\ wizard\\\\\\ and\\\\\\ keeps\\\\\\ its\\\\\\ handover\\,\\\\\\ procurement\\,\\\\\\ attachments\\\\\\ and\\\\\\ time\\|preorder\\\\\\ material\\\\\\ investment\\\\\\ on\\\\\\ the\\\\\\ original\\\\\\ signed\\\\\\ App\\\\\\ lets\\\\\\ the\\\\\\ actual\\\\\\ merchandiser\\\\\\ enter\\\\\\ from\\\\\\ My\\\\\\ Tasks\\,\\\\\\ save\\\\\\ real\\\\\\ procurement\\\\\\ and\\\\\\ keep\\\\\\ the\\\\\\ draft\\\\\\ unpublished\\\\\\ and\\\\\\ untimed --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/b2/original4.json",
-      "testedHead": "8534fd437785f219f5eb7699b6fbbcdb0e63163e",
-      "sourceFingerprint": "3a57bb8e5ca73e00cb740cb3c9c98086153644608d99f9cb82fe83f860292b25",
-      "cwd": "/tmp/dx10/b2/src",
-      "startedAt": "2026-12-24T05:32:56.522Z",
-      "endedAt": "2026-12-24T05:36:43.726Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts tests/integration/fixed-timeline-native-browser-postgres.test.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts -t fixed\\\\\\ timeline\\\\\\ choices\\\\\\ through\\\\\\ the\\\\\\ original\\\\\\ production\\\\\\ App\\\\\\ and\\\\\\ AuthService\\\\\\ saves\\\\\\ the\\\\\\ actual\\\\\\ chosen\\\\\\ craft\\\\\\ order\\\\\\ as\\\\\\ a\\\\\\ native\\\\\\ draft\\\\\\ and\\\\\\ restores\\\\\\ it\\\\\\ at1165px\\|C2\\\\\\ G2\\\\\\ numbered\\\\\\ preorder\\\\\\ native\\\\\\ entry\\\\\\ resumes\\\\\\ an\\\\\\ unnumbered\\\\\\ draft\\,\\\\\\ recovers\\\\\\ preorder\\\\\\ publication\\\\\\ and\\\\\\ formally\\\\\\ confirms\\\\\\ the\\\\\\ same\\\\\\ numbered\\\\\\ source\\|preorder\\\\\\ material\\\\\\ investment\\\\\\ on\\\\\\ the\\\\\\ original\\\\\\ signed\\\\\\ App\\\\\\ converts\\\\\\ the\\\\\\ original\\\\\\ preorder\\\\\\ in\\\\\\ the\\\\\\ wizard\\\\\\ and\\\\\\ keeps\\\\\\ its\\\\\\ handover\\,\\\\\\ procurement\\,\\\\\\ attachments\\\\\\ and\\\\\\ time\\|preorder\\\\\\ material\\\\\\ investment\\\\\\ on\\\\\\ the\\\\\\ original\\\\\\ signed\\\\\\ App\\\\\\ lets\\\\\\ the\\\\\\ actual\\\\\\ merchandiser\\\\\\ enter\\\\\\ from\\\\\\ My\\\\\\ Tasks\\,\\\\\\ save\\\\\\ real\\\\\\ procurement\\\\\\ and\\\\\\ keep\\\\\\ the\\\\\\ draft\\\\\\ unpublished\\\\\\ and\\\\\\ untimed --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/b3/original4.json",
+      "testedHead": "2e058da843db5ed9b503337645bebba062460561",
+      "sourceFingerprint": "5c7b5d1080e1e159e1a9b75421498d76638cab16bf747bae3469ae6496645919",
+      "cwd": "/tmp/dx10/b3/src",
+      "startedAt": "2026-12-24T07:24:12.527Z",
+      "endedAt": "2026-12-24T07:29:25.694Z",
       "passed": 4,
       "failed": 0,
       "skipped": 69,
-      "log": "/tmp/dx10/b2/original4.log",
-      "logSha256": "81a0946ddc35cd889d7a12cfc6dc1516e925503607bc125266a2fbf302d079f3",
+      "log": "/tmp/dx10/b3/original4.log",
+      "logSha256": "47cabad5b79ba3696182ea8dc380b72c0ff4f0709bd613b3d908589985be4bda",
       "resultReports": [
         {
-          "sha256": "978cb1eaf1af65736ad01e1522904d8de1c0b3db1ec926d50d0384c263ac932d",
+          "sha256": "2cb3be591dbb3586d3139df2a238dc467f4e974b74cf183367eb83f161ec520a",
           "format": "vitest-json"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 合成样本。基线选中的原入口。工艺顺序、预下单重开并转正、跟单从本人待办投料，以及转正后采购、附件与时间保留。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 合成样本。基线选出的原工艺顺序、预下单重开、原单转正与跟单原待办投料页面。"
     }
   ],
   "rules": [
     {
-      "rule": "10-B2 按款固定核价默认费用，IE 一次报车缝和尾部，压胶按角色原入口报价，原预算和外发车缝依据不重计。",
-      "source": "Eric 已批准 V6.4 第二批 B2 岗位与设置、02-05、02-06、02-09、02-10，按整合线原门禁推进。",
-      "initialization": "追加 0251 并登记。五项默认共 2.20 元，已有角色不变，旧款不追写。",
-      "expectation": "重复保存与过期提交不多写。IE 与压胶职责分别校验，缺价和退回不入账，资料、原岗位版本和已冻结依据保留。",
-      "dateAndPermission": "沿用原业务时钟、设置权限和工艺审批。压胶仅报价，无裁片或板房流程。普通仓管、板房师傅不能代办。",
+      "rule": "10-B3 设计核价单按原岗位、原来源计算材料和费用，允许原设计师改本款并客户确认报价，复版更新面料。",
+      "source": "Eric 已批准 V6.4 第三批 03-01 至 03-09，明确登记客户确认改成客户确认报价，不改确认订单。",
+      "initialization": "沿用 0251 和 B2 按款固定的设置，不迁移、不回填。",
+      "expectation": "纸样发布面料，用量按同一版本与 PO，设计师填辅料。越权和过期写入被拒，已确认数字与历史预算不被新稿改写。",
+      "dateAndPermission": "原客户确认时间、原任务、按角色核权，既有审批和确认订单节点不变。",
       "reads": [
-        "apps/api/src/production-platform/quotation-ie-budget-basis.ts",
-        "apps/api/src/production-platform/ie-processing-directory.ts",
-        "apps/web/src/digital-quotation-panel.tsx"
+        "apps/api/src/production-platform/quotation-workbench.ts",
+        "apps/api/src/production-platform/development-production-change.ts",
+        "packages/contracts/src/digital-budget.ts"
       ],
       "writes": [
-        "apps/api/migrations/0251_cost_fee_defaults.sql",
-        "apps/api/src/platform/migration-manifest.json",
-        "apps/api/src/production-platform/cost-fee-settings.ts",
-        "apps/api/src/production-platform/development-revision-source.ts",
-        "apps/api/src/production-platform/identity-service.ts",
+        "apps/api/src/production-platform/development-technical-repository.ts",
+        "apps/api/src/production-platform/development-technical-service.ts",
+        "apps/api/src/production-platform/production-instruction-service.ts",
         "apps/api/src/production-platform/quotation-assembly.ts",
+        "apps/api/src/production-platform/quotation-budget-basis.ts",
+        "apps/api/src/production-platform/quotation-routes.ts",
         "apps/api/src/production-platform/quotation-service.ts",
-        "apps/api/src/production-platform/quotation-workbench.ts",
         "apps/api/src/production-platform/secondary-craft-quotation.ts",
-        "apps/api/src/production-platform/special-craft-library.ts",
-        "apps/api/src/production-platform/task-routes.ts",
-        "apps/web/src/App.tsx",
-        "apps/web/src/components.tsx",
-        "apps/web/src/cost-fee-settings.css",
-        "apps/web/src/cost-fee-settings.tsx",
+        "apps/api/src/production-platform/warehouse-instruction-demand.ts",
+        "apps/web/src/design-cost-sheet.css",
+        "apps/web/src/design-cost-sheet.tsx",
+        "apps/web/src/designer-order-workbench.tsx",
         "apps/web/src/development-document-fields.tsx",
-        "apps/web/src/ie-processing-center.tsx",
-        "apps/web/src/secondary-craft-quotation-page.tsx",
-        "apps/web/src/secondary-craft-quotation.css",
-        "apps/web/src/sla-settings-workspace.tsx",
-        "docs/engineering/acceptance-time-sites-20261027.json",
-        "docs/engineering/construction-evidence.json",
-        "packages/contracts/src/business-display.ts",
-        "packages/contracts/src/digital-development.ts",
+        "apps/web/src/development-technical-workspace.tsx",
+        "apps/web/src/digital-quotation-panel.tsx",
+        "apps/web/src/production-instruction-panel.tsx",
+        "apps/web/src/quotation-price-form.tsx",
+        "apps/web/src/quotation-workbench-pricing.tsx",
+        "packages/contracts/src/digital-development-technical.ts",
         "packages/contracts/src/digital-quotation.ts",
-        "packages/contracts/src/secondary-craft-quotation.ts",
-        "scripts/deploy/acceptance-migration-requirements.json",
-        "scripts/deploy/main-maintenance-plans.json",
-        "scripts/test-suite-plan.mjs",
+        "tests/helpers/development-technical-fixture.ts",
+        "tests/integration/automatic-quotation-native-browser-postgres.test.ts",
         "tests/integration/cost-fee-native-browser-postgres.test.ts",
-        "apps/api/migrations/0251_cost_fee_defaults.sql#business_roles",
-        "apps/api/migrations/0251_cost_fee_defaults.sql#capability_catalog",
-        "apps/api/migrations/0251_cost_fee_defaults.sql#role_capabilities",
-        "apps/api/migrations/0251_cost_fee_defaults.sql#digital_cost_fee_versions",
-        "apps/api/migrations/0251_cost_fee_defaults.sql#digital_source_cost_fees",
-        "apps/api/src/platform/migration-manifest.json#0251_cost_fee_defaults",
-        "apps/api/src/production-platform/cost-fee-settings.ts#saveFees",
-        "apps/api/src/production-platform/cost-fee-settings.ts#freezeCostFees",
-        "apps/api/src/production-platform/identity-service.ts#freezeCostFees",
-        "apps/api/src/production-platform/development-revision-source.ts#createIndependentDevelopmentRevision",
-        "apps/api/src/production-platform/quotation-assembly.ts#ie:finishing",
-        "apps/api/src/production-platform/quotation-assembly.ts#bondingPriceKey",
-        "apps/api/src/production-platform/quotation-service.ts#saveIePrice",
-        "apps/api/src/production-platform/secondary-craft-quotation.ts#bondingPriceKey"
+        "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
+        "tests/integration/development-technical-postgres.test.ts",
+        "tests/unit/design-cost-sheet.test.ts",
+        "tests/unit/instruction-source-review.test.ts",
+        "apps/api/src/production-platform/quotation-service.ts#saveDesignCosts",
+        "apps/api/src/production-platform/quotation-service.ts#confirmCurrent",
+        "apps/api/src/production-platform/quotation-assembly.ts#planQuotationBasis",
+        "apps/api/src/production-platform/quotation-assembly.ts#applyQuotationBasis",
+        "apps/api/src/production-platform/quotation-budget-basis.ts#ensureQuotationBudget",
+        "apps/api/src/production-platform/development-technical-service.ts#writeArtifact",
+        "apps/api/src/production-platform/development-technical-service.ts#saveArtifact"
       ],
       "oldTests": [
         "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
@@ -170,6 +160,7 @@
         "tests/unit/full-gate-risk-map.test.ts",
         "tests/unit/ie-authorized-directory.test.ts",
         "tests/unit/ie-pricing-before-assignment.test.ts",
+        "tests/unit/instruction-source-review.test.ts",
         "tests/unit/quotation-ie-budget-basis.test.ts",
         "tests/unit/quotation-pricing-recalculation.test.ts",
         "tests/unit/quotation-workbench-confirmation.test.ts",
@@ -178,94 +169,56 @@
         "tests/unit/secondary-craft-order-directory.test.ts"
       ],
       "newTests": [
-        "tests/integration/cost-fee-native-browser-postgres.test.ts"
+        "tests/integration/cost-fee-native-browser-postgres.test.ts",
+        "tests/unit/design-cost-sheet.test.ts"
       ],
       "checks": [
         "money",
         "role",
-        "b2flow",
+        "b3flow",
         "original4"
       ]
     }
   ],
   "authorizationScope": [
     {
-      "path": "apps/api/migrations/0251_cost_fee_defaults.sql",
-      "kind": "migration",
-      "action": "added",
-      "symbols": [
-        "business_roles",
-        "capability_catalog",
-        "role_capabilities",
-        "digital_cost_fee_versions",
-        "digital_source_cost_fees"
-      ],
-      "behavior": "仅建立压胶师傅报价岗位和对应能力，费用版本及按款引用，不给已有员工赋权。"
-    },
-    {
-      "path": "apps/api/src/platform/migration-manifest.json",
-      "kind": "migration",
-      "action": "modified",
-      "symbols": [
-        "0251_cost_fee_defaults"
-      ],
-      "behavior": "登记新增 0251 的校验值，已有迁移及数据不变。"
-    },
-    {
-      "path": "apps/api/src/production-platform/cost-fee-settings.ts",
-      "kind": "core-write",
-      "action": "added",
-      "symbols": [
-        "saveFees",
-        "freezeCostFees"
-      ],
-      "behavior": "原设置权限写新费率，新开发款引用一次，保留原款版本。"
-    },
-    {
-      "path": "apps/api/src/production-platform/identity-service.ts",
+      "path": "apps/api/src/production-platform/quotation-service.ts",
       "kind": "core-write",
       "action": "modified",
       "symbols": [
-        "freezeCostFees"
+        "saveDesignCosts",
+        "confirmCurrent"
       ],
-      "behavior": "建款沿用原事务取得核价默认费用版本。"
-    },
-    {
-      "path": "apps/api/src/production-platform/development-revision-source.ts",
-      "kind": "core-write",
-      "action": "modified",
-      "symbols": [
-        "createIndependentDevelopmentRevision"
-      ],
-      "behavior": "复版引用原款费用版本。"
+      "behavior": "按本单原设计师、同一资料版本和原确认规则保存本款费用与辅料用量，写入确认时复算。"
     },
     {
       "path": "apps/api/src/production-platform/quotation-assembly.ts",
       "kind": "core-write",
       "action": "modified",
       "symbols": [
-        "ie:finishing",
-        "bondingPriceKey"
+        "planQuotationBasis",
+        "applyQuotationBasis"
       ],
-      "behavior": "加工、尾部、压胶按唯一来源分行，保持原金额和报价防重。"
+      "behavior": "按款计费，读取原纸样面料、设计师辅料与岗位报价，复版同值只更新引用。"
     },
     {
-      "path": "apps/api/src/production-platform/quotation-service.ts",
+      "path": "apps/api/src/production-platform/quotation-budget-basis.ts",
       "kind": "core-write",
       "action": "modified",
       "symbols": [
-        "saveIePrice"
+        "ensureQuotationBudget"
       ],
-      "behavior": "同一次 IE 报价分别保存车缝和尾部，按可见范围返回。"
+      "behavior": "关联原单的 PO 件数，不修改历史确认。"
     },
     {
-      "path": "apps/api/src/production-platform/secondary-craft-quotation.ts",
+      "path": "apps/api/src/production-platform/development-technical-service.ts",
       "kind": "core-write",
       "action": "modified",
       "symbols": [
-        "bondingPriceKey"
+        "writeArtifact",
+        "saveArtifact"
       ],
-      "behavior": "仅压胶报价由压胶师傅经原工艺报价提交，保留原退回审批。"
+      "behavior": "原纸样任务只允许面料用量，发布复版时同步核价。"
     }
   ]
 }

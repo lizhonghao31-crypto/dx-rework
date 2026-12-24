@@ -1,3 +1,7 @@
+import {workbenchBoardBrief} from './development-workbench-board-brief.js';
+import {boardOnlyContinuity} from './development-board-craft-continuity.js';
+import {costFeeLabels,costItemKey,type DesignCosts,type DesignCostSheet} from '@dx-rework/contracts/digital-quotation';
+import {sourceCostFees} from './cost-fee-settings.js';
 import {bondingPriceKey} from '@dx-rework/contracts/digital-quotation';
 import {developmentSourceLifecycle} from './development-source-lifecycle.js';
 import {wholeSourceActive} from './whole-order-visibility.js';
@@ -40,7 +44,7 @@ type QuotationBasisChange={kind:'unchanged'|'source_pointer'|'commercial';quote:
 
 /** Compare the effective source to the stored quote under the caller's lifecycle
  * lock. Calculation never writes, notifies, or changes the stored version. */
-export async function planQuotationBasis(db:PoolClient,sourceId:string,appliedVersion?:number,previousSource?:Awaited<ReturnType<typeof developmentDocumentRow>>):Promise<QuotationBasisChange|undefined>{
+export async function planQuotationBasis(db:PoolClient,sourceId:string,appliedVersion?:number,previousSource?:Awaited<ReturnType<typeof developmentDocumentRow>>,edit?:Pick<DesignCosts,'fees'|'loss'>):Promise<QuotationBasisChange|undefined>{
  if(!await wholeSourceActive(db,sourceId))return;
  const saved=await developmentDocumentRow(db,sourceId);
  if(saved?.document?.quotationMode!=='automatic_v1'||(await developmentSourceLifecycle(db,sourceId))?.is_draft)return;
@@ -59,7 +63,19 @@ export async function planQuotationBasis(db:PoolClient,sourceId:string,appliedVe
  const priorById=new Map(priorMaterials?.map(material=>[material.materialId,material]));
  const scopes=await productionMaterialScopes(db,sourceId,source.production_order_id);
  const ranges=await currentCraftRanges(db,sourceId,source.production_order_id,saved.version);
- const lines=ranges.size||Object.keys(scopes).length?await productionLines(db,source.production_order_id):[];
+ // Only the native designer workflow has a source-frozen set of fees.
+ const defaults=document.workbenchSheet&&document.materialUsageSource==='published_pattern'?await sourceCostFees(db,sourceId):undefined;
+ const lines=defaults||ranges.size||Object.keys(scopes).length?await productionLines(db,source.production_order_id):[];
+ const priorSheet=old?.assembly?.costSheet;
+ const costSheet:DesignCostSheet|undefined=defaults?{
+  roundNumber:round,expectedDocumentVersion:saved.version,
+  pieces:lines.reduce((sum,line)=>sum+line.quantity,0)||null,materials:{},
+  fees:edit?.fees??priorSheet?.fees??costFeeLabels.map(name=>({name,unitPrice:defaults.amounts[name]})),
+  loss:edit?edit.loss:priorSheet?.loss??null,
+ }:undefined;
+ const board=Boolean(costSheet&&round>1&&await workbenchBoardBrief(db,sourceId,round));
+ const carryBoard=Boolean(board&&priorSheet&&priorSheet.roundNumber<round&&
+   await boardOnlyContinuity(db,sourceId,priorSheet.roundNumber,round));
  const productionEdit=old?.assembly?.roundNumber===round&&legacyDocument&&legacySource.version!==saved.version&&
    (await db.query("SELECT 1 FROM digital_development_amendments WHERE source_id=$1 AND document_version=$2 AND changes->0->>'field'='productionMaterial'",[sourceId,saved.version])).rowCount;
  const matches=(id:string,basis:string,legacyBasis:()=>string)=>{
@@ -67,7 +83,7 @@ export async function planQuotationBasis(db:PoolClient,sourceId:string,appliedVe
   return ref?.dependencyVersion===2?ref.basis===basis:Boolean(legacyDocument&&ref?.basis===legacyBasis());
  };
  const artifact=await publishedTechnicalArtifact(db,sourceId,round);
- const validArtifact=artifact&&await matchesPatternSource(db,sourceId,round,document,artifact)?artifact:null;
+ const validArtifact=artifact&&!(board&&artifact.artifact.inheritedFrom)&&await matchesPatternSource(db,sourceId,round,document,artifact)?artifact:null;
  const materialUsage=publishedMaterialUsages(validArtifact);
  const plan=(await db.query("SELECT entries FROM digital_development_round_arrangements WHERE source_id=$1 AND round_number=$2",[sourceId,round])).rows[0]?.entries??{};
  const trials=await productionTrials(db,sourceId);
@@ -97,18 +113,21 @@ export async function planQuotationBasis(db:PoolClient,sourceId:string,appliedVe
    &&(!legacyDocument||old?.assembly?.rows[id]?.dependencyVersion===2||commercialFingerprint(legacyDocument)===commercialFingerprint(document))
     ||Boolean(productionEdit&&legacyDocument&&priorById.has(id)&&old?.assembly?.rows[id]?.basis===quotationMaterialConsumptionBasis(m,unit,commercialFingerprint(legacyDocument),tech));
   const conversion=m.unitBasis&&m.unitBasis.purchase===unit&&m.unitBasis.usage!==unit?m.unitBasis:undefined;
-  const sourceConsumption=materialUsage(id,conversion?.usage??unit);
+  if(costSheet)costSheet.materials[id]={color:m.color,composition:m.composition,
+   group:m.category!=='辅料'?'面料':m.expense??(m.samplePurpose==='包装'||m.samplePurpose==='吊牌'?'尾部辅料':'车缝辅料')};
+  const designerOwned=m.category==='辅料'&&Boolean(costSheet||m.designerUsage);
+  const sourceConsumption=designerOwned?undefined:materialUsage(id,conversion?.usage??unit);
   const artifactRevision=artifact?`${artifact.artifact.artifactSetId}:${artifact.artifact.version}`:'';
   const keepManual=document.materialUsageSource!=='published_pattern'&&same&&old?.consumption_sources[id]?.kind==='technical_manual'&&old.assembly?.rows[id]?.artifactRevision===artifactRevision;
   let consumption='';
-  if(keepManual){consumption=prior?.consumption??'';consumptions[id]=old!.consumption_sources[id]!;}
+  if(!designerOwned&&keepManual){consumption=prior?.consumption??'';consumptions[id]=old!.consumption_sources[id]!;}
   else if(sourceConsumption&&sourceConsumption.consumption!==''&&unit){
    consumption=sourceConsumption.consumption;
    const existing=old?.consumption_sources[id];
    consumptions[id]=same&&existing?.artifactRef?.id===validArtifact!.artifact.artifactSetId&&existing.artifactRef.version===validArtifact!.artifact.version?existing:
     {kind:'technical_artifact',actorId:validArtifact!.artifact.createdBy,version:nextVersion,recordedAt:at,artifactRef:{id:validArtifact!.artifact.artifactSetId,version:validArtifact!.artifact.version,materialId:id}};
   }
-  else if(same&&old?.consumption_sources[id]?.kind==='technical_artifact'&&artifactRevision&&old.assembly?.rows[id]?.artifactRevision===artifactRevision){
+  else if(!designerOwned&&same&&old?.assembly?.roundNumber===round&&old?.consumption_sources[id]?.kind==='technical_artifact'&&artifactRevision&&old.assembly?.rows[id]?.artifactRevision===artifactRevision){
    // A craft-only edit does not revoke an already adopted material quantity.
    // A changed/withdrawn artifact head still requires a valid new source above.
    consumption=prior?.consumption??'';consumptions[id]=old.consumption_sources[id]!;
@@ -123,7 +142,7 @@ export async function planQuotationBasis(db:PoolClient,sourceId:string,appliedVe
   const override=old?.price_sources[id]?.documentPriceHash===priceBasis;
   const unitPrice=override?prior?.unitPrice??'':m.unitPrice??'';
   if(override&&old?.price_sources[id])prices[id]=old.price_sources[id]!;
-  else if(unitPrice!==''&&unit)prices[id]=same&&oldBasis===priceBasis&&prior?.unitPrice===unitPrice&&old?.price_sources[id]?old.price_sources[id]!:{actorId:saved.revision?.updated_by??saved.updated_by??source.created_by,role:'development_document',version:saved.version,recordedAt:at};
+  else if(unitPrice!==''&&unit)prices[id]=(same||carryBoard)&&oldBasis===priceBasis&&prior?.unitPrice===unitPrice&&old?.price_sources[id]?old.price_sources[id]!:{actorId:saved.revision?.updated_by??saved.updated_by??source.created_by,role:'development_document',version:saved.version,recordedAt:at};
   // The old assignment is part of the commercial fingerprint. Retain its
   // stored value without granting a pricing task or changing an existing version.
   const legacyOwner=old?.assembly?.rows[id]?.kind==='material'?old.assignments.find(a=>a.rowId===id)?.priceAssigneeId:null;
@@ -148,7 +167,9 @@ export async function planQuotationBasis(db:PoolClient,sourceId:string,appliedVe
   const existingPrice=old?.price_sources[id];
   const approvedPrice=kind==='craft'&&old&&old.assembly?.roundNumber===round&&existingPrice?.secondaryCraftDecisionId&&!existingPrice.craftPriceOrigin
    &&old.assignments.find(value=>value.rowId===id)?.priceRole===priceRole;
-  const preserve=(same||approvedPrice)&&existingPrice&&!existingPrice.craftPriceOrigin;
+  const carried=carryBoard&&original&&prior&&old?.assembly?.rows[id]?.sourceRef===key;
+  const quoteRound=old?.assembly?.rows[id]?.quoteRound??(carried?old?.assembly?.roundNumber:undefined);
+  const preserve=(same||approvedPrice||carried)&&existingPrice&&!existingPrice.craftPriceOrigin;
   // Even an unchanged commercial fingerprint must bind the actual old
   // approval to its original board/step when entering the new round.
   const carryInherited=Boolean(inheritedPrice&&(!preserve||
@@ -157,7 +178,7 @@ export async function planQuotationBasis(db:PoolClient,sourceId:string,appliedVe
   if(unitPrice!==''){if(carryInherited)prices[id]=inheritedPrice!.priceSource;else if(preserve)prices[id]=existingPrice;}
   add({...coverage(key),rowId:id,section:'外发工序',category:kind==='ie'?'IE加工':'工艺',name,specification:'',unit:'件',supplier:'',consumption:'1',unitPrice,
     ...(preserve&&!carryInherited&&prior?.poPrices?{poPrices:prior.poPrices}:{})},
-   {rowId:id,technicalAssigneeId:null,priceAssigneeId:worker,priceRole},{kind,sourceRef:key,basis,dependencyVersion:2,...(stage==='bulk'?{assignmentVersion:same?old?.assembly?.rows[id]?.assignmentVersion??old?.version??nextVersion:nextVersion}:{}),stage,...(craftRef?{craftRef}:{})});
+   {rowId:id,technicalAssigneeId:null,priceAssigneeId:worker,priceRole},{kind,sourceRef:key,...(quoteRound&&(key===bondingPriceKey||priceRole==='embroidery_washing_merchandiser')?{quoteRound}:{}),basis,dependencyVersion:2,...(stage==='bulk'?{assignmentVersion:same?old?.assembly?.rows[id]?.assignmentVersion??old?.version??nextVersion:nextVersion}:{}),stage,...(craftRef?{craftRef}:{})});
  };
  component('ie:processing','IE加工单价','ie','ie_reviewer');
  // One price revision, one IE work item. Only sewing is an outsourcing reference.
@@ -254,16 +275,39 @@ export async function planQuotationBasis(db:PoolClient,sourceId:string,appliedVe
   component(key,craftStepLabel(step),'craft','pattern_room_worker',{libraryId:step.specialCraft!.id,libraryVersion:step.specialCraft!.version,stepId:adopted?.step_id??null},'bulk',inheritedPrice);
  }
  if(document.washing!=='免洗'){const key=`craft:${document.washing}`;component(key,document.washing,'craft','embroidery_washing_merchandiser');}
+ // Derive billable rows on every assembly. A physical carton (or other named
+ // material) always takes precedence over its per-piece allowance.
+ if(costSheet){
+  const present=new Set(rows.map(r=>costItemKey(r.name)));
+  for(const fee of [...costSheet.fees,...(costSheet.loss===null?[]:[{name:'另加损耗',unitPrice:costSheet.loss}])]){
+   const loss=fee.name==='另加损耗',key=loss?'cost:loss':'cost:fee:'+costItemKey(fee.name);
+   if(!loss&&present.has(costItemKey(fee.name)))continue;
+   const id=rowId(sourceId,key),basis=digest([key,fee.name,fee.unitPrice]),prior=old?.price_sources[id];
+   prices[id]=prior&&old?.assembly?.rows[id]?.basis===basis?prior:
+    {actorId:source.created_by,version:nextVersion,recordedAt:at,role:'design_cost'};
+   add({rowId:id,section:'外发工序',category:loss?'另加损耗':'本款费用',name:fee.name,specification:'',unit:'件',supplier:'',consumption:'1',unitPrice:fee.unitPrice},
+    {rowId:id,priceRole:'sample_designer',priceAssigneeId:null,technicalAssigneeId:null},
+    {kind:'processing',sourceRef:key,basis,stage:'development',dependencyVersion:2});
+  }
+ }
  const output:BudgetDocument={fabricType:old?.document.fabricType??'',productCategory:old?.document.productCategory??document.template,monthSeries:old?.document.monthSeries??'',date:document.orderDate,currency:'人民币',rows,freight:'0',cm:'0',salePrice:'',outsourcingScope:'',outsourcingUnitPrice:'',imageAttachmentIds:[]};
  const priorCraftRows={...old?.assembly?.priorCraftRows};
  for(const [id,ref] of Object.entries(old?.assembly?.rows??{}))if(ref.craftRef&&!refs[id]){
   const row=old!.document.rows.find(row=>row.rowId===id),assignment=old!.assignments.find(a=>a.rowId===id);
   if(row&&assignment)priorCraftRows[id]={row,assignment,ref,...(old!.price_sources[id]?{priceSource:old!.price_sources[id]}:{})};
  }
- const assembly:QuotationAssembly={...(Object.keys(priorCraftRows).length?{priorCraftRows}:{}),schemaVersion:1,sourceVersion:saved.version,roundNumber:round,...(Object.keys(materialPricingUnits).length?{materialPricingUnits}:{}),fingerprint:digest(Object.keys(materialPricingUnits).length?[output,assignments,refs,materialPricingUnits]:[output,assignments,refs]),rows:refs};
+ const assembly:QuotationAssembly={...(costSheet?{costSheet}:{}),...(Object.keys(priorCraftRows).length?{priorCraftRows}:{}),schemaVersion:1,sourceVersion:saved.version,roundNumber:round,...(Object.keys(materialPricingUnits).length?{materialPricingUnits}:{}),fingerprint:digest(Object.keys(materialPricingUnits).length?[output,assignments,refs,materialPricingUnits]:[output,assignments,refs]),rows:refs};
+ // A new paper version with identical commercial inputs updates lineage
+ // only. Never relabel the original customer confirmation or frozen budget.
+ if(carryBoard&&old?.assembly&&validArtifact&&isDeepStrictEqual(old.document,output)
+  &&isDeepStrictEqual(old.price_sources,prices)&&isDeepStrictEqual(old.assignments,assignments)
+  &&isDeepStrictEqual(priorSheet?.materials,costSheet?.materials)
+  &&rows.filter(r=>refs[r.rowId]?.kind==='craft').every(r=>isDeepStrictEqual(refs[r.rowId]?.craftRef,old.assembly?.rows[r.rowId]?.craftRef))){
+  return {kind:'source_pointer',quote:{...old,assembly,consumption_sources:consumptions}};
+ }
  if(old?.assembly&&isDeepStrictEqual(old.document,output)&&isDeepStrictEqual(old.assignments,assignments)
   &&isDeepStrictEqual(old.consumption_sources,consumptions)&&isDeepStrictEqual(old.price_sources,prices)
-  &&isDeepStrictEqual({...old.assembly,sourceVersion:saved.version},assembly)){
+  &&isDeepStrictEqual({...old.assembly,...(priorSheet?{costSheet:{...priorSheet,expectedDocumentVersion:saved.version}}:{}),sourceVersion:saved.version},assembly)){
   if(old.assembly.sourceVersion===saved.version)return {kind:'unchanged',quote:old};
   return {kind:'source_pointer',quote:{...old,assembly}};
  }
@@ -278,7 +322,7 @@ export async function applyQuotationBasis(db:PoolClient,change:QuotationBasisCha
  const quote=change.quote;
  if(change.kind==='unchanged')return quote;
  if(change.kind==='source_pointer'){
-  await db.query('UPDATE digital_quotation_documents SET assembly=$2 WHERE quote_id=$1',[quote.quote_id,JSON.stringify(quote.assembly)]);
+  await db.query('UPDATE digital_quotation_documents SET assembly=$2,consumption_sources=$3 WHERE quote_id=$1',[quote.quote_id,JSON.stringify(quote.assembly),JSON.stringify(quote.consumption_sources)]);
   return quote;
  }
  const result=await db.query(`INSERT INTO digital_quotation_documents(quote_id,source_id,production_order_id,version,document,assignments,consumption_sources,price_sources,assembly,updated_by)
@@ -295,7 +339,8 @@ export async function assembleQuotation(db:PoolClient,sourceId:string,actorId:st
 
 export function quotationHasPrice(q:AssembledQuotation,row:BudgetRow,assignment:QuotationAssignment|undefined){
  return Boolean(row.unitPrice!==''&&q.price_sources[row.rowId]&&
-  (q.assembly?.rows[row.rowId]?.kind==='material'||!q.assembly&&assignment?.priceRole==='sample_designer'||assignment&&['ie_reviewer','pattern_room_worker','embroidery_washing_merchandiser','bonding_worker'].includes(assignment.priceRole)&&[assignment.priceRole,'root_superuser'].includes(q.price_sources[row.rowId]!.role)));
+  (q.assembly?.rows[row.rowId]?.sourceRef.startsWith('cost:')&&q.price_sources[row.rowId]!.role==='design_cost'||
+   q.assembly?.rows[row.rowId]?.kind==='material'||!q.assembly&&assignment?.priceRole==='sample_designer'||assignment&&['ie_reviewer','pattern_room_worker','embroidery_washing_merchandiser','bonding_worker'].includes(assignment.priceRole)&&[assignment.priceRole,'root_superuser'].includes(q.price_sources[row.rowId]!.role)));
 }
 
 export function quotationComplete(q:AssembledQuotation){
