@@ -1,3 +1,4 @@
+import {readMaterialVerification} from "../../apps/api/src/production-platform/development-material-verification.js";
 import {appendProductionChange} from "../../apps/api/src/production-platform/development-production-change.js";
 import { releaseManifest, releaseSqlUrl } from '../helpers/release-history.mjs';
 import {vi as correctnessBudget} from 'vitest';
@@ -366,10 +367,10 @@ const url=process.env.TEST_DATABASE_URL;
   expect(await count()).toBe(0);expect((await tasks.read(actor("designer"),f.supply.taskId)).state).toBe("ready");
   await tasks.controlResource(actor("designer"),{kind:"source",id:f.sourceId},"pause","TEST暂停保护",randomUUID());await expect(amendments.save(actor("designer"),f.sourceId,{...input,expectedDraftVersion:1},randomUUID())).rejects.toThrow("暂停或取消");await tasks.controlResource(actor("designer"),{kind:"source",id:f.sourceId},"resume","TEST恢复",randomUUID());await tasks.controlResource(actor("designer"),{kind:"source",id:f.sourceId},"cancel","TEST取消保护",randomUUID());await expect(amendments.save(actor("designer"),f.sourceId,{...input,expectedDraftVersion:1},randomUUID())).rejects.toThrow("暂停或取消");expect(await count()).toBe(0);
  });
- it("B3 retains the specific returned addition until its existing receipt is completed",async()=>{
+ const prepareReturnedAddition=async(need:"supply"|"document")=>{
   // Reconstruct the pre-upgrade combination: a real open return and the original
   // production addition history. A second addition was never returned.
-  const f=await prepare("physical",true,true,"supply");
+  const f=need==="supply"?await prepare("physical",true,true,"supply"):await prepare("specification",false,true,"document");
   const other={...f.document.materials[1]!,materialId:randomUUID(),name:"TEST 线下交接"};
   const document={...f.sheet.document!,materials:[...f.sheet.document!.materials,other]};
   const client=await db.connect();
@@ -383,6 +384,30 @@ const url=process.env.TEST_DATABASE_URL;
   const before=await materialReadiness(db,f.sourceId,1);
   expect(before.materials.find(m=>m.materialId===other.materialId)?.handoffOnly).toBe(true);
   expect(before.materials.find(m=>m.materialId===f.materialId)?.handoffOnly).toBeUndefined();
+  return f;
+ };
+ it("B3 retains document-only corrections to an earlier addition through the successor check",async()=>{
+  const f=await prepareReturnedAddition("document");
+  const ctx=await amendments.read(actor("designer"),f.sourceId,f.supply.taskId);
+  const document=structuredClone(ctx.document);
+  document.materials.find(m=>m.materialId===f.materialId)!.specification="42支";
+  const base={taskId:f.supply.taskId,roundNumber:1,expectedDocumentVersion:ctx.documentVersion};
+  const draft=await amendments.save(actor("designer"),f.sourceId,{...base,expectedDraftVersion:0,document,reason:"TEST 按退回要求更正规格"},randomUUID());
+  const next=await amendments.submit(actor("designer"),f.sourceId,{...base,expectedDraftVersion:draft.draftVersion},randomUUID());
+  const current=await execution.read(actor("clerk"),f.sourceId);
+  const sheet=current.sheet;
+  const check=await readMaterialVerification(db,f.sourceId,1,sheet.document!,sheet.version,next.taskId);
+  expect(check!.entries.map(row=>row.materialId)).toEqual(f.document.materials.map(m=>m.materialId));
+  expect(check!.entries.find(row=>row.materialId===f.materialId)?.specification).toBe(false);
+  const entries=check!.entries.map(({materialId})=>({materialId,usage:"use" as const,physical:true,quantity:true,color:true,specification:true,note:"",confirmedWith:""}));
+  const input={taskId:next.taskId,expectedDocumentVersion:sheet.version,expectedVersion:check!.version,entries};
+  await expect(execution.saveMaterials(actor("clerk"),f.sourceId,{...input,entries:entries.slice(0,1)},randomUUID())).rejects.toThrow("材料清单已变化");
+  const saved=await execution.saveMaterials(actor("clerk"),f.sourceId,input,randomUUID());
+  await execution.check(actor("clerk"),f.sourceId,{taskId:next.taskId,expectedVerificationVersion:saved.version,items:entries,result:"通过",note:"TEST 原复核完成"},randomUUID());
+  expect((await materialReadiness(db,f.sourceId,1)).materials.find(m=>m.materialId===f.materialId)?.handoffOnly).toBe(true);
+ });
+ it("B3 retains the specific returned addition until its existing receipt is completed",async()=>{
+  const f=await prepareReturnedAddition("supply");
   const result=await amendments.submit(actor("designer"),f.sourceId,{taskId:f.supply.taskId,roundNumber:1,
    expectedDocumentVersion:(await forms.read(actor("designer"),f.sourceId)).version,expectedDraftVersion:0},randomUUID());
   const current=await execution.read(actor("clerk"),f.sourceId);

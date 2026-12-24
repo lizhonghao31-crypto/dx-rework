@@ -22,8 +22,17 @@ async function handoffIds(db:DB,sourceId:string,round:number){
      AND NOT EXISTS (
        SELECT 1 FROM digital_development_execution_facts f
        JOIN digital_production_tasks t ON t.task_id=f.task_id
-       WHERE f.source_id=a.source_id AND t.route_version=$2 AND t.state IN ('pending','ready','blocked')
-         AND f.kind='补料复核' AND (
+       WHERE f.source_id=a.source_id AND t.route_version=$2 AND f.kind='补料复核'
+         -- A document-only correction has no receipt ids. Its completed supply
+         -- points to the exact successor check in the same source and round.
+         AND (t.state IN ('pending','ready','blocked') OR (t.state='completed' AND EXISTS (
+           SELECT 1 FROM digital_development_execution_facts link
+           JOIN digital_production_tasks next ON next.task_id::text=link.payload->>'nextTaskId'
+           JOIN digital_production_task_access acc ON acc.task_id=next.task_id
+           WHERE link.source_id=f.source_id AND link.task_id=f.task_id AND link.kind='补料复核'
+             AND acc.source_id=f.source_id AND acc.task_kind='development_material_recheck'
+             AND next.route_version=$2 AND next.state IN ('pending','ready','blocked'))))
+         AND (
            (f.payload->'receiptMaterialIds') ? (x->>'materialId')
            OR f.payload->'returnRequirements'->'issues' @> jsonb_build_array(jsonb_build_object('materialId',x->>'materialId'))))`,[sourceId,round]);
  return new Set(result.rows.map(row=>row.id));
