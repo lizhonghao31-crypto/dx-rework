@@ -2,7 +2,7 @@
   "version": 1,
   "base": "1278fa03a958a275fd01125163ef0e9d3736d9e7",
   "risk": "full",
-  "sourceFingerprint": "2a3498e805b00b0f2868f1094bc80fb9a6e58f852a7dbe1d88f5f378189e8a99",
+  "sourceFingerprint": "3a57bb8e5ca73e00cb740cb3c9c98086153644608d99f9cb82fe83f860292b25",
   "checks": [
     {
       "id": "money",
@@ -10,19 +10,19 @@
       "status": "passed",
       "exitCode": 0,
       "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/full-gate-risk-map.test.ts tests/unit/ie-authorized-directory.test.ts tests/unit/ie-pricing-before-assignment.test.ts tests/unit/quotation-ie-budget-basis.test.ts tests/unit/quotation-pricing-recalculation.test.ts tests/unit/quotation-workbench-confirmation.test.ts tests/unit/secondary-craft-directory-view.test.ts tests/unit/secondary-craft-order-directory.test.ts tests/unit/digital-budget.test.ts tests/unit/customer-quotation.test.ts tests/unit/current-migration-manifest-checksum.test.ts tests/unit/recovery244-update.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/b2/money.json",
-      "testedHead": "56022a2dc4af7eaf37f83265773d69b45a7909a9",
-      "sourceFingerprint": "2a3498e805b00b0f2868f1094bc80fb9a6e58f852a7dbe1d88f5f378189e8a99",
+      "testedHead": "8534fd437785f219f5eb7699b6fbbcdb0e63163e",
+      "sourceFingerprint": "3a57bb8e5ca73e00cb740cb3c9c98086153644608d99f9cb82fe83f860292b25",
       "cwd": "/tmp/dx10/b2/src",
-      "startedAt": "2026-12-24T05:03:54.388Z",
-      "endedAt": "2026-12-24T05:04:15.882Z",
+      "startedAt": "2026-12-24T05:30:57.518Z",
+      "endedAt": "2026-12-24T05:31:22.600Z",
       "passed": 208,
       "failed": 0,
       "skipped": 0,
       "log": "/tmp/dx10/b2/money.log",
-      "logSha256": "fbb5492df857b0a1a2b55ca0ca0312a6cdf7c37eafc147d8456fa51bbe025575",
+      "logSha256": "30c5ee0428ea6acbe20903a0a9a0adfe8ea2b308cad80aa8c213c4d783ab9ab6",
       "resultReports": [
         {
-          "sha256": "219206980381104be09dbb8f986c4acccfc7e7984e653b6762e5a640fa1127a4",
+          "sha256": "7f12830918a066dfbf0fe3bd836f866a5253408b3d9f24602b0af4676e739a51",
           "format": "vitest-json"
         }
       ],
@@ -34,19 +34,19 @@
       "status": "passed",
       "exitCode": 0,
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-technical-postgres.test.ts -t PR03\\ assembles\\ exact\\ native\\ materials\\|quotation\\ dependencies\\ preserve\\ unrelated\\ prices --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/b2/role.json",
-      "testedHead": "56022a2dc4af7eaf37f83265773d69b45a7909a9",
-      "sourceFingerprint": "2a3498e805b00b0f2868f1094bc80fb9a6e58f852a7dbe1d88f5f378189e8a99",
+      "testedHead": "8534fd437785f219f5eb7699b6fbbcdb0e63163e",
+      "sourceFingerprint": "3a57bb8e5ca73e00cb740cb3c9c98086153644608d99f9cb82fe83f860292b25",
       "cwd": "/tmp/dx10/b2/src",
-      "startedAt": "2026-12-24T05:07:58.073Z",
-      "endedAt": "2026-12-24T05:08:31.258Z",
+      "startedAt": "2026-12-24T05:32:23.879Z",
+      "endedAt": "2026-12-24T05:32:56.222Z",
       "passed": 2,
       "failed": 0,
       "skipped": 68,
       "log": "/tmp/dx10/b2/role.log",
-      "logSha256": "c594702b3ef163bb21b9706599b22dcb36ee2d24d1b26ad42401065712815106",
+      "logSha256": "ddcdb8b772da3797776db5d4ecc003eb51edd22ce819ed97bc098de5b8223218",
       "resultReports": [
         {
-          "sha256": "66b7c9f5ab649161c178837c5d07b05e5fc18c70a554ce4d76515f1ee4225d95",
+          "sha256": "0cdd7e3d9d77beb35d2a3fcc9114a37399ae0df31a75a1e58bc423a0694599e4",
           "format": "vitest-json"
         }
       ],
@@ -58,23 +58,23 @@
       "status": "passed",
       "exitCode": 0,
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/cost-fee-native-browser-postgres.test.ts --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/b2/b2flow.json",
-      "testedHead": "56022a2dc4af7eaf37f83265773d69b45a7909a9",
-      "sourceFingerprint": "2a3498e805b00b0f2868f1094bc80fb9a6e58f852a7dbe1d88f5f378189e8a99",
+      "testedHead": "8534fd437785f219f5eb7699b6fbbcdb0e63163e",
+      "sourceFingerprint": "3a57bb8e5ca73e00cb740cb3c9c98086153644608d99f9cb82fe83f860292b25",
       "cwd": "/tmp/dx10/b2/src",
-      "startedAt": "2026-12-24T05:06:44.947Z",
-      "endedAt": "2026-12-24T05:07:58.053Z",
+      "startedAt": "2026-12-24T05:30:52.662Z",
+      "endedAt": "2026-12-24T05:32:16.296Z",
       "passed": 1,
       "failed": 0,
       "skipped": 0,
       "log": "/tmp/dx10/b2/b2flow.log",
-      "logSha256": "ed66562073c09c4bd31e178fa36e3912fc73ca9ba99e1bec95f31d73d87c28a8",
+      "logSha256": "a05622f6a37bfdce52c832c9bdbfed37eb594df1bcc02454c3c2ec9ba0968b61",
       "resultReports": [
         {
-          "sha256": "13ccbea1541ed77f38cf8060596aa004ce78762fb115564cfc7015bfecec1686",
+          "sha256": "8c759289d8245ecfcdcfddb2a3ed38b0c3819fcf106a79a39e606b9f0f4e9352",
           "format": "vitest-json"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 合成样本。生产管理改裁剪默认费用，新款与原款分别读取，仓管被拒。IE 报 15.50 和尾部 1。压胶师傅报 5，原审批岗手机上退回，重报批准，未批前不能把 5 算作零，获批后三项只计 21.50，外发保留 IE 车缝 15.50。五项默认值单独核 2.20，和岗位价复算 23.70。首审补证在 IE 原页清空尾部 1 元后，审批压胶仍为 5，成本 20.50，重开不恢复旧尾部，旧入口省略时不清值。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 合成样本。按 Full 51516029662 的双库配置复现普通 CI 库被安全保护拒绝，浏览器用例与原入口测试一致优先使用专用验收测试库。全程保留数据库保护、实办与业务断言。生产管理改裁剪默认费用，新款与原款分别读取，仓管被拒。IE 报 15.50 和尾部 1。压胶师傅报 5，原审批岗手机上退回，重报批准，未批前不能把 5 算作零，获批后三项只计 21.50，外发保留 IE 车缝 15.50。五项默认值单独核 2.20，和岗位价复算 23.70。首审补证在 IE 原页清空尾部 1 元后，审批压胶仍为 5，成本 20.50，重开不恢复旧尾部，旧入口省略时不清值。"
     },
     {
       "id": "original4",
@@ -82,19 +82,19 @@
       "status": "passed",
       "exitCode": 0,
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts tests/integration/fixed-timeline-native-browser-postgres.test.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts -t fixed\\\\\\ timeline\\\\\\ choices\\\\\\ through\\\\\\ the\\\\\\ original\\\\\\ production\\\\\\ App\\\\\\ and\\\\\\ AuthService\\\\\\ saves\\\\\\ the\\\\\\ actual\\\\\\ chosen\\\\\\ craft\\\\\\ order\\\\\\ as\\\\\\ a\\\\\\ native\\\\\\ draft\\\\\\ and\\\\\\ restores\\\\\\ it\\\\\\ at1165px\\|C2\\\\\\ G2\\\\\\ numbered\\\\\\ preorder\\\\\\ native\\\\\\ entry\\\\\\ resumes\\\\\\ an\\\\\\ unnumbered\\\\\\ draft\\,\\\\\\ recovers\\\\\\ preorder\\\\\\ publication\\\\\\ and\\\\\\ formally\\\\\\ confirms\\\\\\ the\\\\\\ same\\\\\\ numbered\\\\\\ source\\|preorder\\\\\\ material\\\\\\ investment\\\\\\ on\\\\\\ the\\\\\\ original\\\\\\ signed\\\\\\ App\\\\\\ converts\\\\\\ the\\\\\\ original\\\\\\ preorder\\\\\\ in\\\\\\ the\\\\\\ wizard\\\\\\ and\\\\\\ keeps\\\\\\ its\\\\\\ handover\\,\\\\\\ procurement\\,\\\\\\ attachments\\\\\\ and\\\\\\ time\\|preorder\\\\\\ material\\\\\\ investment\\\\\\ on\\\\\\ the\\\\\\ original\\\\\\ signed\\\\\\ App\\\\\\ lets\\\\\\ the\\\\\\ actual\\\\\\ merchandiser\\\\\\ enter\\\\\\ from\\\\\\ My\\\\\\ Tasks\\,\\\\\\ save\\\\\\ real\\\\\\ procurement\\\\\\ and\\\\\\ keep\\\\\\ the\\\\\\ draft\\\\\\ unpublished\\\\\\ and\\\\\\ untimed --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/b2/original4.json",
-      "testedHead": "56022a2dc4af7eaf37f83265773d69b45a7909a9",
-      "sourceFingerprint": "2a3498e805b00b0f2868f1094bc80fb9a6e58f852a7dbe1d88f5f378189e8a99",
+      "testedHead": "8534fd437785f219f5eb7699b6fbbcdb0e63163e",
+      "sourceFingerprint": "3a57bb8e5ca73e00cb740cb3c9c98086153644608d99f9cb82fe83f860292b25",
       "cwd": "/tmp/dx10/b2/src",
-      "startedAt": "2026-12-24T05:08:31.456Z",
-      "endedAt": "2026-12-24T05:11:50.676Z",
+      "startedAt": "2026-12-24T05:32:56.522Z",
+      "endedAt": "2026-12-24T05:36:43.726Z",
       "passed": 4,
       "failed": 0,
       "skipped": 69,
       "log": "/tmp/dx10/b2/original4.log",
-      "logSha256": "b986c4e51d13b1ed64bd59cdcae35486e0212a48ab8f0ca75ed0d93843ff4380",
+      "logSha256": "81a0946ddc35cd889d7a12cfc6dc1516e925503607bc125266a2fbf302d079f3",
       "resultReports": [
         {
-          "sha256": "b6517b16bc622c97dbc63cab0809c7bec32994fd116fbaed3f9e0f862c07039b",
+          "sha256": "978cb1eaf1af65736ad01e1522904d8de1c0b3db1ec926d50d0384c263ac932d",
           "format": "vitest-json"
         }
       ],

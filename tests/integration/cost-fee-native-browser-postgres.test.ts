@@ -14,7 +14,7 @@ import {bindFixtureCraftApprover} from '../helpers/secondary-craft-approval-fixt
 import {confirmedIeBudgetBasis} from '../../apps/api/src/production-platform/quotation-ie-budget-basis.js';
 import {workbenchCost} from '../../apps/api/src/production-platform/quotation-workbench.js';
 
-const url=process.env.TEST_DATABASE_URL;
+const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATABASE_URL;
 (url?it:it.skip)('B2 核价默认费用、IE 同时报两项、压胶退回重报与设计成本交接',async()=>{
  const evidence=await mkdtemp(join(tmpdir(),'dx-b2-cost-'));
  const h=await supplychainSettingsBrowser(url!,evidence,{fullApp:true,orderTimeFlow:true,unifiedIeDirectory:true,accessCatalog:true});
