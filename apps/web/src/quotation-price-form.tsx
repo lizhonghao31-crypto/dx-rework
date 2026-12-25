@@ -109,16 +109,24 @@ export function ConfirmationAmount({record}:{record:NonNullable<QuotationSheet['
  return <>客户确认{record.amountScope==='per_piece'?'单件金额':'整单总额'}：<span title={`原客户确认金额 ${record.customerConfirmedTotal} 元`}>{quotationAmountDisplay(record.customerConfirmedTotal)}</span> 元 · {record.taxBasis==='excludes_tax'?'不含税':'含税'}{record.quantity?' · '+record.quantity+' 件':''}</>;
 }
 
-export function ConfirmedPrice({sheet,disabled,onSave,direct,multiplier}:{
+export function ConfirmedPrice({sheet,disabled,onSave,direct,multiplier,currentCost}:{
+ currentCost?:string|null|undefined;
  sheet:QuotationSheet;disabled:boolean;onSave:(input:QuotationPricingInput,record:CustomerRecord)=>void;
  direct:DirectPricing|undefined;multiplier:string;
 }){
  const [editing,setEditing]=useState(false);
- const price=sheet.confirmedPricing,record=sheet.confirmation;
+ const carried=sheet.costPrice?.state==='confirmed'?sheet.costPrice.pricing:null;
+ const price=carried??sheet.confirmedPricing,record=sheet.confirmation;
  if(!record)return null;
- const canRevise=direct&&price&&sheet.canRevisePrice;
- if(editing&&canRevise)return <QuotationPriceForm {...direct} initial={price.input.tax?price.input:{field:'customerUnitPrice',value:price.customerUnitPrice}}
-  cost={price.cost} record={record} disabled={disabled} onSave={onSave}
+ const canRevise=direct&&price&&(sheet.canRevisePrice||carried&&sheet.canConfirm);
+ const cost=currentCost===undefined?price?.cost:currentCost;
+ // Preserve the exact selected price (including a directly entered gross price).
+ // Derive only the multiplier and profit from the edited cost.
+ const updated=price&&cost!==price.cost;
+ if(editing&&canRevise)return <QuotationPriceForm {...direct} initial={updated&&price.input.field==='multiplier'
+  ?{...price.input,field:'customerUnitPrice',value:price.customerUnitPrice}
+  :price.input.tax?price.input:{field:'customerUnitPrice',value:price.customerUnitPrice}}
+  cost={cost??null} record={record} disabled={disabled} onSave={onSave}
   onCancel={()=>{setEditing(false);direct.onDirty(false);}}/>;
  // Only the confirmed snapshot can supply the unselected price. Older records
  // may contain a single amount, or even just a whole-order total.
@@ -132,7 +140,7 @@ export function ConfirmedPrice({sheet,disabled,onSave,direct,multiplier}:{
   </div>;
  };
  return <section className="qp-form" id="quote-confirmed-basis" aria-label="对客报价">
-  {price&&record.amountScope==='per_piece'?<PriceFields cost={price.cost} net={price.customerUnitPrice}>
+  {price&&record.amountScope==='per_piece'?<PriceFields cost={cost} net={price.customerUnitPrice}>
    <div>报价倍率<strong>{multiplier}</strong></div>
    <div>税率<strong>{rate?rate+'%':'—'}</strong></div>
    {card('excludes_tax','不含税价',price?.input.tax?price.customerUnitPrice:record.netUnitPrice)}

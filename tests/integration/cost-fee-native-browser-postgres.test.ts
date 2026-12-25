@@ -356,6 +356,48 @@ async function nativeCost(b4:boolean,formal=false,stopped=false,verifyOutput?:Ve
      await panel.getByText(/待财务审核/).first().waitFor();
      return result;
     };
+    const checkHold=async()=>{
+     await page.reload();await enter();
+     await net.waitFor();
+     const financeBox=panel.locator('.cr-design');
+     expect.soft(await financeBox.innerText()).toContain('待客户确认');
+     expect.soft(await financeBox.innerText()).not.toContain('客户已确认报价 · 待送财务');
+     expect.soft(await financeBox.locator('button:enabled').count()).toBe(0);
+     await financeBox.screenshot({path:join(evidence,'price-change.png')});
+    };
+    const reconfirm=async()=>{
+     await panel.getByLabel('客户确认时间',{exact:true}).fill('2026-10-21T09:00');
+     await panel.getByLabel('确认依据',{exact:true}).fill('TEST B4 客户确认变更');
+     const [res]=await Promise.all([page.waitForResponse(r=>r.url().endsWith('/confirm')&&r.request().method()==='POST'),
+      panel.getByRole('button',{name:'客户确认报价',exact:true}).click()]);
+     expect(res.status(),await res.text()).toBe(200);
+     await panel.getByRole('button',{name:'修改报价',exact:true}).waitFor();
+     return res.json();
+    };
+    const checkCostOnly=async(sale:string,tax:string,profit:string)=>{
+     await page.reload();await enter();
+     const status=await panel.locator('.quotation-designer-state').innerText();
+     const price=panel.locator('.qp-form').first();
+     const text=await price.innerText();
+     console.log('B4 cost-only',sourceId,status,text.slice(0,230));
+     expect.soft(status).toContain('客户已确认');
+     expect.soft(await panel.innerText()).not.toContain('待客户确认');
+     for(const value of ['38.24',sale,tax,profit])expect.soft(text).toContain(value);
+     expect.soft(await panel.getByRole('button',{name:'修改报价',exact:true}).count()).toBe(1);
+     await price.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+     await price.screenshot({path:join(evidence,'confirmed-after-edit.png'),animations:'disabled'});
+    };
+    if(!formal){
+     await panel.getByRole('button',{name:'修改报价',exact:true}).click();
+     await net.fill('57');
+     const [change]=await Promise.all([page.waitForResponse(r=>r.url().endsWith('/workbench-pricing')&&r.request().method()==='PUT'),
+      panel.getByRole('button',{name:'保存草稿',exact:true}).click()]);
+     expect(change.status(),await change.text()).toBe(200);
+     await checkHold();
+     expect((await read()).costReviews).toEqual([]);
+     await gross.fill('63.28');
+     expect((await reconfirm()).confirmation.netUnitPrice).toBe('56');
+    }
     const first=await send();
     if(stopped){
      const tasks=new DigitalProductionTaskService(db),target={kind:'order' as const,id:order!.productionOrderId};
@@ -429,6 +471,37 @@ async function nativeCost(b4:boolean,formal=false,stopped=false,verifyOutput?:Ve
       const old=await quotes.originalVersion(designer,resource,confirmed.quoteId,confirmed.version);
       expect(old.confirmation?.customerConfirmedTotal).toBe('63.28');
       expect(old.confirmation?.netUnitPrice).toBe('56');
+      await checkHold();
+      const ack=await reconfirm();
+      expect(ack.confirmation.netUnitPrice).toBe('57');
+      await panel.getByLabel('另加损耗').fill('0.50');
+      await perform('保存成本修改');
+      await checkCostOnly('57.00','64.41','18.76');
+      const current=await send();
+      expect(current).toMatchObject({revision:2,cost:'38.24',orderCost:'3824',net:'57',gross:'64.41',confirmationVersion:ack.version});
+      await reviewer.page.goto(h.base+'/ui/finance/cost-reviews?review='+current.id);
+      await reviewer.page.getByText('审核通过',{exact:true}).click();
+      await reviewer.page.getByText(/核价 v2 · 已通过/).waitFor();
+      await checkCostOnly('57.00','64.41','18.76');
+      expect(await panel.locator('.cr-design').innerText()).toContain('财务已通过');
+      const verified=(await db.query('SELECT snapshot FROM digital_cost_reviews WHERE review_id=$1',[current.id])).rows[0].snapshot;
+      expect(verified).toMatchObject({orderCost:'3824',profit:'18.76',net:'57',gross:'64.41'});
+      // The latest cost has its own version. Saving a change to the tax basis
+      // must not revise the old confirmation or silently approve the new offer.
+      await panel.getByRole('button',{name:'修改报价',exact:true}).click();
+      const taxed=panel.getByLabel('含税价对客',{exact:true});
+      expect(await taxed.isChecked()).toBe(false);
+      await taxed.check();
+      const [taxChange]=await Promise.all([page.waitForResponse(r=>r.url().endsWith('/workbench-pricing')&&r.request().method()==='PUT'),
+       panel.getByRole('button',{name:'保存草稿',exact:true}).click()]);
+      expect(taxChange.status(),await taxChange.text()).toBe(200);
+      await panel.locator('.cr-design').getByText(/待客户确认/).waitFor();
+      await checkHold();
+      expect(await taxed.isChecked()).toBe(true);
+      const changed=await read();
+      expect(changed).toMatchObject({confirmedVersion:ack.version,costPrice:{state:'changed'}});
+      expect(changed.costReviews).toHaveLength(2);
+      expect(changed.costReviews![0]).toMatchObject({status:'approved',id:current.id,net:'57',gross:'64.41'});
       console.log('B4',sourceId,style,'40 + 60 | 3844 | old 56 + tax = 63.28 | new 57 draft | blocked',evidence);
      }finally{await reviewer.close();}
      return;
@@ -465,6 +538,7 @@ async function nativeCost(b4:boolean,formal=false,stopped=false,verifyOutput?:Ve
      expect(await panel.locator('.cr-reason').innerText()).toContain('请核实损耗');
      await panel.getByLabel('另加损耗').fill('0.50');
      await perform('保存成本修改');
+     await checkCostOnly('56.00','63.28','17.76');
      const again=await send();
      expect(again).toMatchObject({revision:2,cost:'38.24',confirmationVersion:first.confirmationVersion});
      await fp.goto(h.base+report);
@@ -540,7 +614,7 @@ async function nativeCost(b4:boolean,formal=false,stopped=false,verifyOutput?:Ve
      await fp.goto(h.base+'/ui/my-tasks');
      await fp.getByText('个人任务',{exact:true}).waitFor();
      expect(await fp.getByText('审核成本核价单 · '+style,{exact:false}).count()).toBe(0);
-     await page.reload();await enter();
+     await checkCostOnly('56.00','63.28','17.76');
      expect(await panel.locator('.cr-design').innerText()).toContain('财务已通过');
      for(const role of ['warehouse_receiver','finance_read','factory_payables']){
       const other=Object.values(f.people).find(person=>person.actorRoles.includes(role))?.actorId??(await h.dedicated(role)).id;
