@@ -454,11 +454,18 @@ if act in ("check", "before-page", "plan-receipt"):
     if act == "plan-receipt":
         assert re.fullmatch(r"\.update244-[\w-]+", b)
         old_rows = history(S)
-        assert old_rows[-1]["version"] == "0247_tail_supervisor_order_receiving"
-        assert history(P(b) / "next") == old_rows + [{
-            "version": "0248_restore_warehouse_receiving",
-            "checksum": "0f3861cc2eafc36651a4fb8ee73c79478f9f49239fbd359b0d5f8fb8431e9bd4",
-        }]
+        cost_review = old_rows[-1]["version"] == "0251_cost_fee_defaults"
+        if cost_review:
+            assert history(P(b) / "next") == old_rows + [{
+                "version": "0252_cost_sheet_reviews",
+                "checksum": "6404240e4eff52eceba6f58a8e93fe3d9d58070b6d733ea2a51d9ad4da4ce327",
+            }]
+        else:
+            assert old_rows[-1]["version"] == "0247_tail_supervisor_order_receiving"
+            assert history(P(b) / "next") == old_rows + [{
+                "version": "0248_restore_warehouse_receiving",
+                "checksum": "0f3861cc2eafc36651a4fb8ee73c79478f9f49239fbd359b0d5f8fb8431e9bd4",
+            }]
     report = sp.check_output(["./ops", "verify"], timeout=30).strip()
     match = re.fullmatch(report_pattern(history(S)), report)
     if not match:
@@ -481,6 +488,17 @@ async function projectReceipt(rows,c,store){
      const expected=auth[key].slice().sort()
      if(!expected.includes("receiving:create"))row[key]=row[key].filter(x=>x!=="receiving:create")
      a.deepEqual(row[key],expected)
+   }
+ }
+}
+// 0252 adds a previously unknown capability to one enabled role only.
+// Keep role membership, payroll permissions, delegations and every other field intact.
+function projectCostReview(rows){
+ for(const row of rows){
+   for(const key of ["capabilities","effectiveWriteCapabilities"]){
+     a.ok(!row[key].includes("cost_sheet:review"))
+     if(row.businessRoles.includes("finance_director"))row[key].push("cost_sheet:review")
+     row[key].sort()
    }
  }
 }
@@ -532,7 +550,10 @@ async function verifyUsers(rows,required,corp,store,c){
    scope_id,valid_from,valid_until, valid_from<=CURRENT_TIMESTAMP AND valid_until>CURRENT_TIMESTAMP AS effective
    FROM delegated_authorizations WHERE revoked_at IS NULL ORDER BY delegation_id`)).rows
  const original=hash(JSON.stringify([rows,grants]))
- if(process.argv[2]==="plan-receipt")await projectReceipt(rows,c,store)
+ if(process.argv[2]==="plan-receipt"){
+   if(process.argv[3]==="0252")projectCostReview(rows)
+   else await projectReceipt(rows,c,store)
+ }
  await c.query("COMMIT")
  const count=rows.filter(row=>row.active && row.employed).length
  console.log(q.rows[0].oid,count,hash(JSON.stringify([rows,grants])),original)
@@ -540,7 +561,7 @@ async function verifyUsers(rows,required,corp,store,c){
 """
     try:
         oid, count, identities, original = sp.check_output(
-            [node, "-", act], input=js.encode(), timeout=30
+            [node, "-", act, "0252" if act == "plan-receipt" and cost_review else "-"], input=js.encode(), timeout=30
         ).split()
     except (sp.SubprocessError, ValueError):
         sys.exit("STOP database, UAT identity or authorization check")
@@ -663,7 +684,8 @@ trap 'exit 130' HUP INT TERM
 next_proof=
 plan_receipt(){
  local predicted
- if [[ $old_schema == 0247_tail_supervisor_order_receiving && $target_schema == 0248_restore_warehouse_receiving ]];then
+ if [[ $old_schema == 0247_tail_supervisor_order_receiving && $target_schema == 0248_restore_warehouse_receiving ]] ||
+    [[ $old_schema == 0251_cost_fee_defaults && $target_schema == 0252_cost_sheet_reviews ]];then
   predicted=$(work plan-receipt "$A" "$old") || return 1
   [[ ${predicted% *} == "$proof" && ${predicted##* } =~ ^[0-9a-f]{64}$ ]] || return 1
   next_proof="${proof% *} ${predicted##* }"
@@ -702,7 +724,7 @@ if [[ $mode == install ]];then
  # Only upgrade a known deployed entry. Retain its exact backup.
  prior=$(sha256sum "$entry"|cut -d' ' -f1)
  if cmp -s "$0" "$entry";then echo 'ALREADY INSTALLED dx-acceptance-244';exit 0;fi
- [[ $prior == 7f60f8b31505c7c707416f8c1eac503f980f9aaa839e2fb8b00d893e846090c8 || $prior == e5f3f7d0f5f2b00d528f2fb6957d1abf092fca5682fa36b2ac7ddc4090506322 || $prior == 80572ab1f8b121681b66dce39d4ede86c203d2a6ec46edc3a487ef1dc2e24ad2 || $prior == 265d7a2fb6cbd4c8b553c93b41935b0ade25d9566cd9eaaed8b0c334846c66fd || $prior == 9820c1c4d2f6c88356b40828a3ee984f11a0111ffaf72959c0601f9a90858b2b || $prior == 190348c78f7a49fa4a5ee23dc97cd97ec099ffc7936be1cbd093750a39056812 ]]
+ [[ $prior == 477411880c4779658bc16f9508edfe1817d58fc0abee4bc26e4fa29556526195 || $prior == 7f60f8b31505c7c707416f8c1eac503f980f9aaa839e2fb8b00d893e846090c8 || $prior == e5f3f7d0f5f2b00d528f2fb6957d1abf092fca5682fa36b2ac7ddc4090506322 || $prior == 80572ab1f8b121681b66dce39d4ede86c203d2a6ec46edc3a487ef1dc2e24ad2 || $prior == 265d7a2fb6cbd4c8b553c93b41935b0ade25d9566cd9eaaed8b0c334846c66fd || $prior == 9820c1c4d2f6c88356b40828a3ee984f11a0111ffaf72959c0601f9a90858b2b || $prior == 190348c78f7a49fa4a5ee23dc97cd97ec099ffc7936be1cbd093750a39056812 ]]
  if [[ ! -e $store/$prior.entry ]];then cp -p "$entry" "$store/$prior.entry";fi
  [[ $(sha256sum "$store/$prior.entry" | cut -d" " -f1) == "$prior" ]]
  same_site check "$A" "$old"
