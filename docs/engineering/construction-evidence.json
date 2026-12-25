@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "0eda6ed2afe255b23714990c9ea3b412fe2927d7",
-  "sourceFingerprint": "fc4bfdf4411124b16c41656843e6f37671e929f480b7c8426cf8bc5b9bf90f5b",
+  "sourceFingerprint": "9400ccbf0982e6a3a0f4345d231afc95d4e3e7b9373a53d9a8e498262918c3e1",
   "risk": "full",
   "checks": [
     {
@@ -9,69 +9,69 @@
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts tests/integration/cost-fee-native-browser-postgres.test.ts -t B5-A --testTimeout=300000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/b5a/native.json",
-      "testedHead": "02b109820eb84067fa4ed012a34cd9337e098df8",
-      "sourceFingerprint": "fc4bfdf4411124b16c41656843e6f37671e929f480b7c8426cf8bc5b9bf90f5b",
+      "testedHead": "90828e8dfa91369593fe7afb4e65fc04ecf05ede",
+      "sourceFingerprint": "9400ccbf0982e6a3a0f4345d231afc95d4e3e7b9373a53d9a8e498262918c3e1",
       "cwd": "/tmp/dx10/b5a/src",
-      "startedAt": "2026-12-25T05:03:09Z",
-      "endedAt": "2026-12-25T05:06:16Z",
+      "startedAt": "2026-12-25T05:12:55Z",
+      "endedAt": "2026-12-25T05:16:49Z",
       "exitCode": 0,
       "passed": 3,
       "failed": 0,
       "skipped": 11,
       "log": "/tmp/dx10/b5a/native.log",
-      "logSha256": "dca602e7f2057a175fb19a7a4779f9b34f5857b3443bc138a92ba9a87593a8b8",
+      "logSha256": "283a4eab3b0a1e481ef075a384d7e6b3249f309e9b2a30eb16c1b4d3d080c056",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "753880c0ce92d6e38361b78718142658a81ef618882908f3595e67f0bfc37853"
+          "sha256": "4e85981749fc840feba2d6151281104c3f05955d4b995d3e2e2002378f5e75aa"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。B5-A 实办。预下单无总量交接，原跟单按30米×12.80申请，财务手机待办退回、再批，分投10和20，原仓库实收20。开发转预下单，两个20并发、重试，提前采购30或20，先核价与先下单，原设计师客户确认及送审，正式采购54或64，黑40专用配布8米，跟单登记、核待办和仓库余量。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。B5-A 实办。预下单无总量交接，原跟单按30米×12.80申请，财务手机待办退回、再批，分投10和20，原仓库实收20。开发转预下单，两个20并发、重试，提前采购30或20，先核价与先下单，原设计师客户确认及送审，正式采购54或64，黑40专用配布8米，跟单登记、核待办和仓库余量。Root 代原跟单申请，实投归原跟单，申请保留操作人并验证仓管越权拒绝。"
     },
     {
       "id": "unit",
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/current-migration-manifest-checksum.test.ts tests/unit/advance-purchases.test.ts tests/unit/preorder-investment-applicability.test.ts tests/unit/cost-review.test.ts tests/unit/design-cost-sheet.test.ts tests/unit/auxiliary-catalog-price.test.ts --testTimeout=300000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/b5a/unit.json",
-      "testedHead": "02b109820eb84067fa4ed012a34cd9337e098df8",
-      "sourceFingerprint": "fc4bfdf4411124b16c41656843e6f37671e929f480b7c8426cf8bc5b9bf90f5b",
+      "testedHead": "90828e8dfa91369593fe7afb4e65fc04ecf05ede",
+      "sourceFingerprint": "9400ccbf0982e6a3a0f4345d231afc95d4e3e7b9373a53d9a8e498262918c3e1",
       "cwd": "/tmp/dx10/b5a/src",
-      "startedAt": "2026-12-25T05:02:16Z",
-      "endedAt": "2026-12-25T05:02:31Z",
+      "startedAt": "2026-12-25T05:12:39Z",
+      "endedAt": "2026-12-25T05:12:55Z",
       "exitCode": 0,
-      "passed": 22,
+      "passed": 23,
       "failed": 0,
       "skipped": 0,
       "log": "/tmp/dx10/b5a/unit.log",
-      "logSha256": "c4c901547c4bc93a1c796b8767bcdb9d9bd44e74c2e6c33685a6e22edb71e251",
+      "logSha256": "950a7f10f7e63a9aba1f84406d472db8860ed06688407caf204605dcb7b474ca",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "ed60321c647cb4edfca72441c529dee1a1ef932a29f4316fd73299edc9a5093f"
+          "sha256": "3505ca632586b42b79485d874fb62915befb430c908077e69e203691724b7997"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。预投额度、单价和供应商版本、数量精度、包装和分 PO 用量、核价金额、原预下单物料沿用与迁移校验。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。预投额度、单价和供应商版本、数量精度、包装和分 PO 用量、核价金额、原预下单物料沿用与迁移校验。按米核算按码采购时填入六位数量，实投补齐、保留原核价金额。"
     },
     {
       "id": "compat",
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts tests/integration/fixed-timeline-native-browser-postgres.test.ts -t converts\\ the\\ original\\ preorder\\|lets\\ the\\ actual\\ merchandiser\\|resumes\\ an\\ unnumbered\\ draft\\|saves\\ the\\ actual\\ chosen\\ craft\\ order --testTimeout=300000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/b5a/compat.json",
-      "testedHead": "02b109820eb84067fa4ed012a34cd9337e098df8",
-      "sourceFingerprint": "fc4bfdf4411124b16c41656843e6f37671e929f480b7c8426cf8bc5b9bf90f5b",
+      "testedHead": "90828e8dfa91369593fe7afb4e65fc04ecf05ede",
+      "sourceFingerprint": "9400ccbf0982e6a3a0f4345d231afc95d4e3e7b9373a53d9a8e498262918c3e1",
       "cwd": "/tmp/dx10/b5a/src",
-      "startedAt": "2026-12-25T05:02:22Z",
-      "endedAt": "2026-12-25T05:07:19Z",
+      "startedAt": "2026-12-25T05:12:44Z",
+      "endedAt": "2026-12-25T05:18:32Z",
       "exitCode": 0,
       "passed": 4,
       "failed": 0,
       "skipped": 70,
       "log": "/tmp/dx10/b5a/compat.log",
-      "logSha256": "7c8eba7b7f158c12ad3982791e8a5fd529cab3d8323ed43d58b308c3813033a8",
+      "logSha256": "a272dfba4751d950aeee425a7fbe086b9a195c37ed26b2473d6d3aa5e21f6776",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "24e46f27cb0360183b275a57cdae65580e9f18e3f63c43ea04e9dee4eefb5312"
+          "sha256": "736266db0d563f0e5821cd3ebb891be10347e50bbcf644dcefadf400eb85722b"
         }
       ],
       "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原编号预下单 C2 发布、补资料和转正，原跟单待办实投，原订单预下单转正、附件与时效保留，时效草稿工艺选择原入口。"
