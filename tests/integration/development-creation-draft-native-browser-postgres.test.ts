@@ -293,6 +293,19 @@ async function changeGarment(page:Page,garment:'上衣'|'裤子',confirm?:boolea
   await warning.waitFor({state:'hidden'});
  }
 }
+async function serveTestStyleUpload(page:Page,h:Awaited<ReturnType<typeof supplychainSettingsBrowser>>){
+await page.context().route('https://private.example.test/**',async route=>{
+  const request=route.request();
+  if(request.method()!=='POST')return route.abort();
+  const form=await new Response(request.postDataBuffer(),{headers:{'content-type':request.headers()['content-type']!}}).formData();
+  const key=String(form.get('key')),file=form.get('file') as File,bytes=new Uint8Array(await file.arrayBuffer());
+  const sha256=createHash('sha256').update(bytes).digest('hex');
+  expect(h.f.storage.signed.some(grant=>grant.method==='POST'&&grant.objectKey===key)).toBe(true);
+  expect(sha256).toBe(form.get('x-oss-meta-sha256'));
+  await h.f.storage.writeImmutable(key,bytes,{mimeType:file.type,sha256});
+  await route.fulfill({status:204,headers:{'access-control-allow-origin':'*'}});
+ });
+}
 async function fillRequiredWorkbenchSheet(page:Page){
  const styleName=page.getByRole('textbox',{name:/款式（品名）|款名（必填）/});
  const board=page.getByRole('combobox',{name:/^板类/});
@@ -794,6 +807,57 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
      const lastReceipt=(await h.db.query<{occurred_at:Date}>("SELECT occurred_at FROM digital_preparation_material_versions WHERE resource_id=$1 AND kind='fabric_receipt' AND version=2",[sourceId])).rows[0];
      expect(lastReceipt?.occurred_at.toISOString()).toBe(receiptTime.occurredAt);
     }finally{await inherited.close();}
+    const receipts=async()=>(await h.db.query(`SELECT resource_id,record_id,version,occurred_at,body FROM digital_preparation_material_versions
+      WHERE resource_id=ANY($1::uuid[]) AND kind='fabric_receipt' ORDER BY version`,[[sourceId,productionOrderId]])).rows;
+    const originalReceipts=await receipts();
+    expect(originalReceipts).toHaveLength(2);
+    // Native pre-order: only the linked development sheet is unfinished.
+    await page.unroute('**/api/digital-production/workspaces/designer?*');
+    await page.goto(h.base+'/ui/digital-production?workspace=designer&section=workspace&development='+sourceId);
+    page.setDefaultTimeout(12000);
+    const number=page.getByRole('textbox',{name:'订单ID',exact:true}).first();
+    await number.waitFor();
+    expect(await number.inputValue()).toBe(issued);
+    expect(await page.getByRole('button',{name:'保存预下单备料资料',exact:true}).count()).toBe(0);
+    expect(await page.getByRole('button',{name:'返回预下单备料'}).count()).toBe(0);
+    await serveTestStyleUpload(page,h);
+    await fabric.locator('input[id$="-composition"]').fill('棉');
+    const {default:sharp}=await import('sharp');
+    await page.locator('#development-images input[type="file"]').setInputFiles({
+     name:'TEST-034.png',mimeType:'image/png',buffer:await sharp({create:{width:50,height:43,channels:3,background:'#456577'}}).png().toBuffer(),
+    });
+    await page.getByRole('button',{name:'主款图（1）',exact:true}).waitFor();
+    await wizardNext(page);
+    await page.getByLabel('建单步骤').getByRole('heading',{name:'开发需求',exact:true}).waitFor();
+    await fillRequiredCraft(page);
+    const making=page.getByRole('table',{name:'颜色尺码与制作件数',exact:true});
+    if(!await making.getByRole('spinbutton').count())await page.getByRole('button',{name:'添加颜色尺码行',exact:true}).click();
+    await making.getByRole('textbox',{name:'第 1 行 颜色',exact:true}).fill('黑');
+    await making.getByRole('textbox',{name:'第 1 行 尺码',exact:true}).fill('M');
+    await making.getByRole('spinbutton',{name:'第 1 行 件数',exact:true}).fill('1');
+    await page.locator('.development-pattern-preparation [aria-haspopup="listbox"]').filter({visible:true}).click();
+    await page.getByRole('listbox').getByRole('option').first().click();
+    await page.getByText(/^执行单价：/).waitFor();
+    const result=page.waitForResponse(r=>r.url().endsWith('/development/publish'));
+    await page.getByRole('button',{name:'提交开发单',exact:true}).click();
+    const response=await result;
+    expect(response.status(),await response.text()).toBe(200);
+    expect(await response.json()).toMatchObject({sourceId,productionOrderId,status:'published',designStyleNo:issued});
+    expect(await purchaseSnapshot()).toEqual(originalPurchase);
+    expect((await h.db.query('SELECT production_order_id FROM digital_production_orders WHERE source_id=$1',[sourceId])).rows).toEqual([{production_order_id:productionOrderId}]);
+    expect((await h.db.query('SELECT created_business_time FROM digital_order_time_subjects WHERE production_order_id=$1',[productionOrderId])).rows[0]?.created_business_time).toEqual(clock);
+    expect(await receipts()).toEqual(originalReceipts);
+    const clerk=h.f.people['development-clerk']!;
+    const actual=await new DevelopmentExecutionService(h.db,true,h.patternOrders).read(clerk,sourceId);
+    const checks=actual.tasks.filter(t=>t.taskKind==='development_materials');
+    expect(checks).toHaveLength(1);
+    expect(checks[0]).toMatchObject({state:'ready',assigneeId:clerk.actorId});
+    const mine=await new DigitalProductionNotificationService(h.db).todos(clerk);
+    expect(mine.filter(t=>t.todoId===checks[0]!.taskId)).toHaveLength(1);
+    const verify=await h.open(clerk.actorId,1165,{},`/ui/digital-production?task=${checks[0]!.taskId}&taskView=handle`);
+    try{await verify.page.getByRole('button',{name:'保存核料输入',exact:true}).waitFor({timeout:12000});}
+    finally{await verify.close();}
+    console.log('034 原单开发已发布',sourceId,issued,productionOrderId);
    }catch(error){
     const body=tab.page.locator('body');
     await writeFile(join(evidence,'preorder-entry-failure.txt'),await body.innerText());
@@ -802,7 +866,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
    }
    finally{await tab.context.close();}
   }finally{await h.writeEvidence();await h.dispose();}
- },150_000);
+ },240_000);
  it('enforces each original development picture slot before upload without discarding the accepted files',async()=>{
   const evidence=await mkdtemp(join(tmpdir(),'dx-development-four-picture-slots-'));
   const h=await supplychainSettingsBrowser(url!,evidence,{fullApp:true,workbenchNumberedCreation:true});
@@ -887,17 +951,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     await page.getByRole('combobox',{name:/^销售系列/}).click();await page.getByRole('option',{name:/^P02 ·/}).click();
     await page.getByRole('combobox',{name:/^辅料是否需要对色/}).click();
     await page.getByRole('option',{name:'无需对色（B路线）',exact:true}).click();
-    await formal.context.route('https://private.example.test/**',async route=>{
-     const request=route.request();
-     if(request.method()!=='POST')return route.abort();
-     const form=await new Response(request.postDataBuffer(),{headers:{'content-type':request.headers()['content-type']!}}).formData();
-     const key=String(form.get('key')),file=form.get('file') as File,bytes=new Uint8Array(await file.arrayBuffer());
-     const sha256=createHash('sha256').update(bytes).digest('hex');
-     expect(h.f.storage.signed.some(grant=>grant.method==='POST'&&grant.objectKey===key)).toBe(true);
-     expect(sha256).toBe(form.get('x-oss-meta-sha256'));
-     await h.f.storage.writeImmutable(key,bytes,{mimeType:file.type,sha256});
-     await route.fulfill({status:204,headers:{'access-control-allow-origin':'*'}});
-    });
+    await serveTestStyleUpload(page,h);
     // Exercise the app's exact-version attachment authorization before substituting
     // the fixture-only object transport. The in-memory bucket has no HTTP endpoint.
     await formal.context.route(/\/api\/digital-production\/sources\/[^/]+\/development\/(?:versions\/[^/]+\/)?attachments\/[^/?]+(?:\?[^#]*)?$/,async route=>{

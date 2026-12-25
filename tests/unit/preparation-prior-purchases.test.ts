@@ -1,6 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import {expect,it} from 'vitest';
-import type {PreparationMaterialFact} from '@dx-rework/contracts/production-readiness';
+import type {PreparationMaterialFact,PurchasePlan} from '@dx-rework/contracts/production-readiness';
 import {validateInvestmentRows,materialBasisChanged,sourceHandoverChanged,currentPreparationMaterials} from '../../apps/api/src/production-platform/preparation-material-repository.js';
 import {deriveWarehouseReceiptWork,warehouseReceiptScope} from '../../apps/api/src/production-platform/warehouse-receipt-projection.js';
 import {freezeMaterialIssueBasis} from '../../apps/api/src/production-platform/warehouse-material-issue.js';
@@ -62,4 +62,21 @@ it('S08 binds procurement to the selected PO even when two orders have the same 
  for(const invalid of [null,second])expect(()=>validateInvestmentRows([row(invalid)],[row(invalid)],handover,lines)).toThrow();
  expect(validateInvestmentRows([row(first)],[row(first)],handover,lines)).toBe(false);
  expect(validateInvestmentRows([row(first),row(third)],[row(third)],handover,lines)).toBe(true);
+});
+
+it('B5-A only a formal plan can supersede the sample colour and never expand an explicit PO',()=>{
+ const id=randomUUID(),black=randomUUID(),blue=randomUUID();
+ const lines=[{line_id:black,color:'黑'},{line_id:blue,color:'蓝'}];
+ const material={materialId:id,category:'主布',garmentColor:'宝蓝',quantityUnit:'米'};
+ const handover={investmentScopeBasis:{materialIds:[id]},handoverMaterials:[material]} as PreparationMaterialFact;
+ const plan={mode:'formal',rows:[{materialId:id,lines:[{lineId:black},{lineId:blue}]}]} as PurchasePlan;
+ const shared=[{lineId:null,materialId:id,name:'棉',unit:'米',quantity:84}];
+ expect(validateInvestmentRows(shared,shared,handover,lines,plan)).toBe(true);
+ for(const mode of ['blocked','advance'] as const){
+  expect(()=>validateInvestmentRows(shared,shared,handover,lines,{...plan,mode})).toThrow(/适用颜色/);
+ }
+ const restricted={...handover,handoverMaterials:[{...handover.handoverMaterials![0]!,productionLineIds:[black]}]};
+ const wrong=[{...shared[0]!,lineId:blue}];
+ expect(()=>validateInvestmentRows(shared,shared,restricted,lines,plan)).toThrow(/扩大/);
+ expect(()=>validateInvestmentRows(wrong,wrong,restricted,lines,plan)).toThrow(/适用颜色/);
 });

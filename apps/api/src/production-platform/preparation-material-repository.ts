@@ -430,7 +430,7 @@ function addPurchases(input:PreparationMaterialRecord,original:Quantity[],prior:
 }
 
 export function validateInvestmentRows(rows:Quantity[],submitted:Quantity[],handover:PreparationMaterialFact,
- lines:{line_id:string;color:string}[]){
+ lines:{line_id:string;color:string}[],plan?:PurchasePlan){
  const ids=new Set(submitted.map(row=>row.materialId));
  const incoming=new Set<string>();
  for(const row of submitted){
@@ -443,10 +443,13 @@ export function validateInvestmentRows(rows:Quantity[],submitted:Quantity[],hand
  for(const id of handover.investmentScopeBasis!.materialIds){
   const material=handover.handoverMaterials?.find(m=>m.materialId===id);
   const group=rows.filter(row=>row.materialId===id);
-  const eligible=lines.filter(l=>material?.productionLineIds?material.productionLineIds.includes(l.line_id):!material?.garmentColor||l.color===material.garmentColor).map(l=>l.line_id);
+  // Use the server's locked plan, never a PO list supplied by the buyer.
+  const approved=plan?.mode==='formal'?plan.rows.find(row=>row.materialId===id):undefined;
+  const range=material?.productionLineIds??approved?.lines.map(l=>l.lineId);
+  const eligible=lines.filter(l=>range?range.includes(l.line_id):!material?.garmentColor||l.color===material.garmentColor).map(l=>l.line_id);
   const shared=group.some(q=>q.lineId===null);
   if(ids.has(id)){
-   if(material?.productionLineIds&&(eligible.length!==material.productionLineIds.length||shared&&eligible.length!==lines.length))
+   if(range&&(eligible.length!==range.length||shared&&eligible.length!==lines.length))
     investmentConflict("请按设计选用范围逐 PO 投料，不能扩大到整单");
    if(new Set(group.map(q=>q.lineId)).size!==group.length||shared&&group.length>1)
     investmentConflict('同一物料不能重复登记或混用共享和逐 PO 采购范围');
@@ -568,7 +571,7 @@ export async function appendPreparationMaterial(db:PreparationDB,context:Awaited
    const retained=input.investmentAddition?original.filter(row=>!row.materialId||!changed.has(row.materialId)):original;
    if(input.investmentAddition)input={...input,quantities:addPurchases(input,retained,prior,scopeBasis,changed)};
    const quantities=corrected??[...new Map([...retained,...input.quantities].map(row=>[investmentRowKey(row),row])).values()];
-   const covered=validateInvestmentRows(quantities,input.quantities,investmentHandover!,context.lines);
+   const covered=validateInvestmentRows(quantities,input.quantities,investmentHandover!,context.lines,plan);
    const {rowOccurrences,materialOccurrences}=investmentQuantitiesWithEvidence(input,prior,scopeBasis,quantities,changed);
    investmentQuantityOccurrences=rowOccurrences;
    investmentMaterialOccurrences=materialOccurrences;
