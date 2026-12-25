@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "0eda6ed2afe255b23714990c9ea3b412fe2927d7",
-  "sourceFingerprint": "9400ccbf0982e6a3a0f4345d231afc95d4e3e7b9373a53d9a8e498262918c3e1",
+  "sourceFingerprint": "0549ad0e4f4847584fb6b20a0fba5c992a0bf4f8de3ab064c99dd4cc25c9c640",
   "risk": "full",
   "checks": [
     {
@@ -9,45 +9,45 @@
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts tests/integration/cost-fee-native-browser-postgres.test.ts -t B5-A --testTimeout=300000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/b5a/native.json",
-      "testedHead": "90828e8dfa91369593fe7afb4e65fc04ecf05ede",
-      "sourceFingerprint": "9400ccbf0982e6a3a0f4345d231afc95d4e3e7b9373a53d9a8e498262918c3e1",
+      "testedHead": "6a2fb26b6cd875878bbb6b4378bbc51f3c15fcc2",
+      "sourceFingerprint": "0549ad0e4f4847584fb6b20a0fba5c992a0bf4f8de3ab064c99dd4cc25c9c640",
       "cwd": "/tmp/dx10/b5a/src",
-      "startedAt": "2026-12-25T05:12:55Z",
-      "endedAt": "2026-12-25T05:16:49Z",
+      "startedAt": "2026-12-25T05:36:22Z",
+      "endedAt": "2026-12-25T05:40:12Z",
       "exitCode": 0,
-      "passed": 3,
+      "passed": 4,
       "failed": 0,
       "skipped": 11,
       "log": "/tmp/dx10/b5a/native.log",
-      "logSha256": "283a4eab3b0a1e481ef075a384d7e6b3249f309e9b2a30eb16c1b4d3d080c056",
+      "logSha256": "3899db1c3d71ae346b25f39d2575df7a7cb323911d8a4726835190a238456b10",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "4e85981749fc840feba2d6151281104c3f05955d4b995d3e2e2002378f5e75aa"
+          "sha256": "0d270720391ea9381f633e41fda7e582a737bc23a72884f455ee545d48ec9b56"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。B5-A 实办。预下单无总量交接，原跟单按30米×12.80申请，财务手机待办退回、再批，分投10和20，原仓库实收20。开发转预下单，两个20并发、重试，提前采购30或20，先核价与先下单，原设计师客户确认及送审，正式采购54或64，黑40专用配布8米，跟单登记、核待办和仓库余量。Root 代原跟单申请，实投归原跟单，申请保留操作人并验证仓管越权拒绝。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。B5-A 实办。预下单无总量交接，原跟单按30米×12.80申请，财务手机待办退回、再批，分投10和20，原仓库实收20。开发转预下单，两个20并发、重试，提前采购30或20，先核价与先下单，原设计师客户确认及送审，正式采购54或64，黑40专用配布8米，跟单登记、核待办和仓库余量。Root 代原跟单申请，实投归原跟单，申请保留操作人并验证仓管越权拒绝。按米给单件用量、按码投料。原目录换算、原界面填入余量、登记采购、仓库读回、剩余归零。有共享实绩后不再提供逐 PO 切换，可填入共享 54 米。另一行未采购可分别选择共享、黑、蓝。"
     },
     {
       "id": "unit",
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/current-migration-manifest-checksum.test.ts tests/unit/advance-purchases.test.ts tests/unit/preorder-investment-applicability.test.ts tests/unit/cost-review.test.ts tests/unit/design-cost-sheet.test.ts tests/unit/auxiliary-catalog-price.test.ts --testTimeout=300000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/b5a/unit.json",
-      "testedHead": "90828e8dfa91369593fe7afb4e65fc04ecf05ede",
-      "sourceFingerprint": "9400ccbf0982e6a3a0f4345d231afc95d4e3e7b9373a53d9a8e498262918c3e1",
+      "testedHead": "6a2fb26b6cd875878bbb6b4378bbc51f3c15fcc2",
+      "sourceFingerprint": "0549ad0e4f4847584fb6b20a0fba5c992a0bf4f8de3ab064c99dd4cc25c9c640",
       "cwd": "/tmp/dx10/b5a/src",
-      "startedAt": "2026-12-25T05:12:39Z",
-      "endedAt": "2026-12-25T05:12:55Z",
+      "startedAt": "2026-12-25T05:33:17Z",
+      "endedAt": "2026-12-25T05:33:41Z",
       "exitCode": 0,
       "passed": 23,
       "failed": 0,
       "skipped": 0,
       "log": "/tmp/dx10/b5a/unit.log",
-      "logSha256": "950a7f10f7e63a9aba1f84406d472db8860ed06688407caf204605dcb7b474ca",
+      "logSha256": "ba290cd0040d0f934751a5ceeda826278c4d12f69f967aa0760af530632eceb1",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "3505ca632586b42b79485d874fb62915befb430c908077e69e203691724b7997"
+          "sha256": "0ba2d4ba61ac9dd253855d820b538b2ef81a421c935cd2698453c9a79f9b1a9f"
         }
       ],
       "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。预投额度、单价和供应商版本、数量精度、包装和分 PO 用量、核价金额、原预下单物料沿用与迁移校验。按米核算按码采购时填入六位数量，实投补齐、保留原核价金额。"
@@ -57,21 +57,21 @@
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts tests/integration/fixed-timeline-native-browser-postgres.test.ts -t converts\\ the\\ original\\ preorder\\|lets\\ the\\ actual\\ merchandiser\\|resumes\\ an\\ unnumbered\\ draft\\|saves\\ the\\ actual\\ chosen\\ craft\\ order --testTimeout=300000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/b5a/compat.json",
-      "testedHead": "90828e8dfa91369593fe7afb4e65fc04ecf05ede",
-      "sourceFingerprint": "9400ccbf0982e6a3a0f4345d231afc95d4e3e7b9373a53d9a8e498262918c3e1",
+      "testedHead": "6a2fb26b6cd875878bbb6b4378bbc51f3c15fcc2",
+      "sourceFingerprint": "0549ad0e4f4847584fb6b20a0fba5c992a0bf4f8de3ab064c99dd4cc25c9c640",
       "cwd": "/tmp/dx10/b5a/src",
-      "startedAt": "2026-12-25T05:12:44Z",
-      "endedAt": "2026-12-25T05:18:32Z",
+      "startedAt": "2026-12-25T05:33:41Z",
+      "endedAt": "2026-12-25T05:39:23Z",
       "exitCode": 0,
       "passed": 4,
       "failed": 0,
       "skipped": 70,
       "log": "/tmp/dx10/b5a/compat.log",
-      "logSha256": "a272dfba4751d950aeee425a7fbe086b9a195c37ed26b2473d6d3aa5e21f6776",
+      "logSha256": "2207c6f18b31e1998c6f0d9de4a05fdf8fc3c51888c7c34cd74edf64e33ba40b",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "736266db0d563f0e5821cd3ebb891be10347e50bbcf644dcefadf400eb85722b"
+          "sha256": "2d6dc6f00f74fb124e6c427b5de1b7528bb223dcdbf6504bcb92f48ab8b043e7"
         }
       ],
       "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原编号预下单 C2 发布、补资料和转正，原跟单待办实投，原订单预下单转正、附件与时效保留，时效草稿工艺选择原入口。"
@@ -129,6 +129,7 @@
         "apps/web/src/purchase-plan.css",
         "apps/web/src/purchase-plan.tsx",
         "packages/contracts/src/digital-development.ts",
+        "packages/contracts/src/material-profile.ts",
         "packages/contracts/src/production-readiness.ts",
         "scripts/deploy/acceptance-migration-requirements.json",
         "scripts/deploy/main-maintenance-plans.json",
