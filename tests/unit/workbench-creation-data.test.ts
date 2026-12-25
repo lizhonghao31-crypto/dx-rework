@@ -53,7 +53,13 @@ describe('workbench creation data rules',()=>{
    const row={...seed,category,name:'TEST',quantity:'100',color:'银色',quantityUnit:category==='辅料'?'条':'米',unitPrice:'0',pricingUnit:category==='辅料'?'条':'米'};
    const issues=(patch:Partial<typeof row>)=>developmentPreparationQuantityIssues({materialUsageSource:'published_pattern',materials:[{...row,...patch}]},false);
    expect(issues({})).toEqual([]);
-   for(const field of ['name','quantity','color','unitPrice'] as const)expect(issues({[field]:''}).map(issue=>issue.field)).toContain(field);
+   // The current designer supplies the material, not a purchase total. A supplied
+   // quantity must still be valid, and legacy required-total documents stay strict.
+   expect(issues({quantity:''})).toEqual([]);
+   expect(developmentPreparationQuantityIssues({materialUsageSource:'published_pattern',materials:[{...row,quantity:''}]},true)).toEqual([]);
+   expect(developmentPreparationQuantityIssues({materials:[{...row,quantity:''}]},true).map(issue=>issue.field)).toContain('quantity');
+   for(const quantity of ['-1','0','abc'])expect(issues({quantity}).map(issue=>issue.field)).toContain('quantity');
+   for(const field of ['name','color','unitPrice'] as const)expect(issues({quantity:'',[field]:''}).map(issue=>issue.field)).toContain(field);
    expect(issues({pricingUnit:'箱'}).map(issue=>issue.field)).toContain('quantityUnit');
   }
   expect(developmentPreparationQuantityIssues({materialUsageSource:'published_pattern',materials:[seed]},true)).toEqual([]);
