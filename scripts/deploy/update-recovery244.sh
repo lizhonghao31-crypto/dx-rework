@@ -4,9 +4,12 @@
 set -Eeuo pipefail
 umask 077
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
-[[ $UID == 0 && $# == 2 && ( $1 == update || $1 == diagnose || $1 == install ) && $2 =~ ^[0-9a-f]{40}$ ]] || exit 64
+[[ $UID == 0 && ( $# == 2 || ( $# == 3 && $1 == update && $3 =~ ^[0-9a-f]{64}$ ) ) ]] || exit 64
+[[ ( $1 == update || $1 == diagnose || $1 == install ) && $2 =~ ^[0-9a-f]{40}$ ]] || exit 64
 mode=$1
 B=$2
+tool_pin=${3:-}
+candidate=
 cd /
 U=dx-acceptance-recovery244.service
 R=/opt/dx-rework-acceptance/recovery244
@@ -641,13 +644,62 @@ pin(){
  [[ $result == "$B"$'\t'"refs/heads/$branch" ]] || { echo 'STOP candidate changed';return 1; }
 }
 cleanup(){
- # Only the two mktemp paths from this invocation. Never scan /tmp or touch backups.
+ # Only the mktemp paths from this invocation.
  if [[ $repository =~ ^/tmp/dx-update-git\.[a-zA-Z0-9]{10}$ ]];then
   rm -rf --one-file-system -- "$repository" || echo "WARN cleanup $repository" >&2
  fi
  if [[ $build =~ ^/tmp/dx-acceptance-source\.[a-zA-Z0-9]{10}$ ]];then
   rm -rf --one-file-system -- "$build" || echo "WARN cleanup $build" >&2
  fi
+}
+# A terminated shell can miss EXIT. Under the three update locks, reclaim
+# only identifiable 244 workspaces, as their owners, before the space check.
+reclaim_stale(){
+ local account
+ for account in dxacceptance dxrework;do
+  runuser -u "$account" -- env -i PATH="$PATH" /usr/bin/python3 -IBS - "$account" "$branch" 7<&- 8>&- 9>&- <<'PY244' || echo "WARN cleanup $account" >&2
+import hashlib, os, re, shutil, stat, sys, time
+from pathlib import Path
+build = sys.argv[1] == "dxacceptance"
+prefix = "dx-acceptance-source" if build else "dx-update-git"
+cutoff = time.time() - 3600
+with open("/proc/self/mountinfo") as info:
+    mounts = {line.split()[4] for line in info}
+
+def marker(path):
+    if path.resolve() != path or not path.is_file() or path.stat().st_size > 262144:
+        return b""
+    return path.read_bytes()
+
+def ours(path):
+    st = path.lstat()
+    if not stat.S_ISDIR(st.st_mode) or st.st_uid != os.getuid() or st.st_gid != 0:
+        return False
+    if stat.S_IMODE(st.st_mode) != 0o700 or st.st_mtime >= cutoff:
+        return False
+    if any(m == str(path) or m.startswith(str(path) + "/") for m in mounts):
+        return False
+    if not build:
+        head = marker(path / ".git/HEAD").strip()
+        return (os.listdir(str(path)) == [".git"] and re.fullmatch(b"[0-9a-f]{40}", head)
+                and marker(path / ".git/refs/remotes/origin" / sys.argv[2]).strip() == head)
+    if set(os.listdir(str(path))) & {".acceptance-preflight", ".git", "site244", "state", "pg16", "prior"}:
+        return False
+    deploy = path / "scripts/deploy"
+    return (b"U=dx-acceptance-recovery244.service" in marker(deploy / "update-recovery244.sh")
+            and hashlib.sha256(marker(deploy / "prepare-acceptance-dependencies.mjs")).hexdigest()
+            == "a5bc50f708934fb9414866c8f4faca3a9e22a910aa97226b91de327e7dab6b06")
+
+for path in Path("/tmp").iterdir():
+    if re.fullmatch(prefix + r"\.[A-Za-z0-9]{10}", path.name):
+        try:
+            if shutil.rmtree.avoids_symlink_attacks and ours(path):
+                shutil.rmtree(str(path))
+                print("CLEANED", path)
+        except (OSError, RuntimeError):
+            print("WARN retained", path, file=sys.stderr)
+PY244
+ done
 }
 start_site(){
  if [[ $(systemctl show -p LoadState --value "$U") == not-found ]];then
@@ -663,6 +715,9 @@ recover(){
  # Bash does not run a second EXIT trap from inside EXIT. Recovery uses the
  # staged site and its backup, never the temporary source or Git checkout.
  cleanup
+ if [[ -n ${candidate:-} && $candidate == "$store"/installer.* ]];then
+  rm -f -- "$candidate" || echo 'WARN installer cleanup' >&2
+ fi
  if ((rc != 0));then
   echo "STOP $phase" >&2
   if ((dirty || maintenance));then
@@ -741,7 +796,8 @@ if [[ $mode == install ]];then
  echo 'INSTALLED dx-acceptance-244'
  exit 0
 fi
-if [[ $A == "$B" ]];then echo "READY $B | ALREADY CURRENT";exit 0;fi
+if [[ $mode == update ]];then reclaim_stale;fi
+if [[ $A == "$B" && -z $tool_pin ]];then echo "READY $B | ALREADY CURRENT";exit 0;fi
 phase=disk
 tmp_kib=$(df -Pk /tmp | awk 'END{print $4}')
 site_kib=$(df -Pk "$R" | awk 'END{print $4}')
@@ -759,6 +815,23 @@ git_remote update-ref --no-deref HEAD "$B"
 git_remote fsck --full --no-reflogs >/dev/null
 git_remote merge-base --is-ancestor "$baseline" "$A"
 git_remote merge-base --is-ancestor "$A" "$B"
+# A tool upgrade requires an independent caller-supplied digest. Never trust
+# a changed root installer merely because it occurs in an application commit.
+if [[ -n $tool_pin ]];then
+ phase=installer
+ candidate=$(mktemp "$store/installer.XXXXXXXXXX")
+ git_remote show "$B:scripts/deploy/update-recovery244.sh" >"$candidate"
+ [[ $(sha256sum "$candidate"|cut -d' ' -f1) == "$tool_pin" ]] || { echo 'STOP installer checksum';exit 1; }
+ chmod 700 "$candidate"
+ # Both commands reacquire the same locks and recheck the site and branch.
+ cleanup
+ repository=
+ exec 7<&- 8>&- 9>&-
+ /bin/bash "$candidate" install "$B"
+ [[ $(sha256sum "$entry"|cut -d' ' -f1) == "$tool_pin" ]]
+ /bin/bash "$candidate" update "$B"
+ exit 0
+fi
 # A schema, dependency or host adapter change needs its own maintenance review.
 phase=compatibility
 changes=$(git_remote diff --name-only --no-renames "$baseline" "$B")

@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
@@ -342,9 +342,9 @@ describe("recovery244 temporary build lifecycle", () => {
     expect(p.stdout).toContain("RESTORED");
   });
   it("identifies insufficient space before fetch and accepts the exact original limits",()=>{
-    const check=tool.slice(tool.indexOf('if [[ $A == "$B" ]];then echo "READY'),tool.indexOf("repository=$(mktemp"));
+    const check=tool.slice(tool.indexOf('if [[ $A == "$B" && -z $tool_pin'),tool.indexOf("repository=$(mktemp"));
     const probe=(tmp:number,site:number)=>spawnSync("bash",["-euc",`
-      A=old B=next R=/site phase=source
+      A=old B=next R=/site phase=source tool_pin=
       df(){ if [[ $2 == /tmp ]];then echo x x x ${tmp};else echo x x x ${site};fi; }
       trap 'echo "$phase"' EXIT
       ${check}
@@ -354,5 +354,87 @@ describe("recovery244 temporary build lifecycle", () => {
       expect(p.status).not.toBe(0);
       expect(p.stdout+p.stderr).toContain("disk");
     }
+  });
+});
+
+describe("recovery244 interrupted builds and pinned tool upgrades",()=>{
+  it("reclaims only old matching builds and Git directories",()=>{
+    const root=mkdtempSync(join(tmpdir(),"recovery244-stale-"));
+    try{
+      const code=tool.slice(tool.indexOf("reclaim_stale(){"),tool.indexOf("start_site(){"));
+      const branch="unified-p-release-recovery-20261214";
+      const run=spawnSync("bash",["-ec",`
+        root=$1 branch=$2
+        cd "$root"
+        umask 077
+        for id in abc1234567 incomplete differentF short1 hasMount01 hasBackup1 justMade01 badMode001;do
+          p=dx-acceptance-source.$id
+          mkdir -p "$p/scripts/deploy" "$p/node_modules"
+          cp "$3" "$p/scripts/deploy/prepare-acceptance-dependencies.mjs"
+          cp "$4" "$p/scripts/deploy/update-recovery244.sh"
+          if [[ $id == incomplete ]];then rm "$p/scripts/deploy/update-recovery244.sh";fi
+          if [[ $id == differentF ]];then echo changed >> "$p/scripts/deploy/prepare-acceptance-dependencies.mjs";fi
+          if [[ $id == badMode001 ]];then chmod 755 "$p";fi
+          if [[ $id == hasBackup1 ]];then mkdir "$p/.acceptance-preflight";fi
+          if [[ $id != justMade01 ]];then touch -d '3 hours ago' "$p";fi
+        done
+        mkdir state
+        touch state/receipt
+        ln -s "$root/state" dx-acceptance-source.abc1234567/node_modules/link
+        ln -s "$root/state" dx-acceptance-source.symlink001
+        for id in original01 otherRef01;do
+          p=dx-update-git.$id
+          mkdir -p "$p/.git/refs/remotes/origin"
+          echo ${before} >"$p/.git/HEAD"
+          echo ${before} >"$p/.git/refs/remotes/origin/$branch"
+          if [[ $id == otherRef01 ]];then mv "$p/.git/refs/remotes/origin/$branch" "$p/.git/refs/remotes/origin/main";fi
+          touch -d '3 hours ago' "$p"
+        done
+        echo "1 2 3 4 $root/dx-acceptance-source.hasMount01/node_modules " >mountinfo
+        runuser(){ shift 3; "$@"; }
+        ${code.replaceAll('"/tmp"','"'+root+'"').replace('"/proc/self/mountinfo"','"'+root+'/mountinfo"').replace('st_gid != 0','st_gid != os.getgid()').replaceAll("7<&- 8>&- 9>&-","")}
+        reclaim_stale
+        reclaim_stale
+      `,"--",root,branch,join(process.cwd(),"scripts/deploy/prepare-acceptance-dependencies.mjs"),join(process.cwd(),path)],{encoding:"utf8"});
+      expect(run.status,run.stderr).toBe(0);
+      expect(existsSync(join(root,"dx-acceptance-source.abc1234567"))).toBe(false);
+      expect(existsSync(join(root,"dx-update-git.original01"))).toBe(false);
+      for(const id of ["incomplete","differentF","short1","hasMount01","hasBackup1","justMade01","badMode001","symlink001"]){
+        expect(existsSync(join(root,"dx-acceptance-source."+id)),id).toBe(true);
+      }
+      for(const item of ["state/receipt","dx-update-git.otherRef01"])expect(existsSync(join(root,item))).toBe(true);
+    }finally{rmSync(root,{recursive:true,force:true});}
+  });
+  it("rejects an invalid installer pin and never upgrades during diagnostics or installation",()=>{
+    for(const [mode,pin] of [["install","a".repeat(64)],["diagnose","a".repeat(64)],["update","abc"],["update",""],["update","A".repeat(64)]]){
+      expect(spawnSync("bash",[path,mode,next,pin]).status).toBe(64);
+    }
+  });
+  it("checks the exact SHA256 before handing the target to the installer and updater",()=>{
+    const block=tool.slice(tool.indexOf('if [[ -n $tool_pin ]]'),tool.indexOf("# A schema, dependency"));
+    const root=mkdtempSync(join(tmpdir(),"recovery244-pin-"));
+    try{
+      const script=`set -euo pipefail
+        store=$1 B=$2 entry=$1/entry
+        touch "$entry"
+        cd "$store"
+        echo 'echo "$1 $2" >>log; if [[ $1 == install ]];then cp "$0" "$entry";fi' >code
+        export entry
+        tool_pin=$(sha256sum code|cut -d' ' -f1)
+        git_remote(){ test "$1 $2" = "show $B:scripts/deploy/update-recovery244.sh";cat code; }
+        build= repository= candidate= phase=installer dirty=0 maintenance=0
+        ${tool.slice(tool.indexOf("cleanup(){"),tool.indexOf("next_proof="))}
+        if [[ $3 == bad ]];then echo '#changed' >>code;fi
+        ${block}
+        exit 13`;
+      const probe=(pin:string)=>spawnSync("bash",["-c",script,"--",root,next,pin],{encoding:"utf8"});
+      expect(probe("bad").status).toBe(1);
+      expect(existsSync(join(root,"log"))).toBe(false);
+      expect(readdirSync(root).filter(p=>p.startsWith("installer."))).toEqual([]);
+      const ok=probe("ok");
+      expect(ok.status,ok.stderr).toBe(0);
+      expect(readdirSync(root).filter(p=>p.startsWith("installer."))).toEqual([]);
+      expect(readFileSync(join(root,"log"),"utf8")).toBe("install "+next+"\nupdate "+next+"\n");
+    }finally{rmSync(root,{recursive:true,force:true});}
   });
 });
