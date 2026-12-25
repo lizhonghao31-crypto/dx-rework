@@ -1,0 +1,116 @@
+import {TodoReadBoundary,useTodoContentRead} from './todo-content-read.js';
+import {useEffect,useRef,useState} from 'react';
+import {createPortal} from 'react-dom';
+import {costLayout,type CostReview,type CostReviewHeader} from '@dx-rework/contracts/digital-quotation';
+import {budgetDisplayAmount as money} from '@dx-rework/contracts/digital-budget';
+import {createWebUrls} from '../url-contract.js';
+import {digitalRequest} from './digital-production-api.js';
+import {createClientRequestId} from './client-request-id.js';
+import './cost-reviews.css';
+
+const urls=createWebUrls(import.meta.env.BASE_URL);
+const base='cost-reviews';
+const state={pending:'待审核',approved:'已通过',returned:'已退回'};
+const endpoint=(id:string,file:string)=>urls.apiUrl(`digital-production/${base}/${id}/${file}`);
+const message=(e:unknown)=>e instanceof Error?e.message:'读取失败，请刷新重试';
+
+function Sheet({review,select,ready}:{review:CostReview;select?:(key:string)=>void;ready?:(ok:boolean)=>void}){
+ return <table className="cr-sheet" aria-label="送审版成本核价单">
+  <colgroup>{[10,14,8,7,10,8,8,6,6,8,15].map((width,i)=><col key={i} style={{width:width+'%'}}/>)}</colgroup>
+  <tbody>{costLayout(review).map((row,i)=><tr key={i}>{row.map((cell,j)=>
+   <td key={j} data-cell={cell.kind} colSpan={cell.span} rowSpan={cell.kind==='image'?5:1}>
+    {cell.kind==='image'&&review.snapshot.image?<img alt="送审款图" src={endpoint(review.id,'image')}
+     onLoad={()=>ready?.(true)} onError={()=>ready?.(false)}/>:cell.rowId&&select?
+      <button type="button" title="选中这行退回" onClick={()=>select(cell.rowId!)}>{cell.text}</button>:cell.text}
+   </td>)}</tr>)}</tbody>
+ </table>;
+}
+
+function Detail({data,refresh}:{data:CostReview;refresh:(r:CostReview)=>void}){
+ const [selected,setSelected]=useState(''),[reason,setReason]=useState(''),[busy,setBusy]=useState(false);
+ const [error,setError]=useState(''),[image,setImage]=useState<boolean|null>(data.snapshot.image?null:true);
+ const lock=useRef(false),box=useRef<HTMLTextAreaElement>(null);
+ const read=useTodoContentRead({routeName:'cost_review',entityId:data.id},true);
+ const pending=data.status==='pending'&&data.active;
+ const decide=async(action:'approve'|'return')=>{
+  if(lock.current)return;
+  lock.current=true;setBusy(true);setError('');
+  try{
+   const result=await digitalRequest<CostReview>(base+'/'+data.id+'/decision','POST',
+    action==='return'?{action,rowId:selected,reason}:{action},createClientRequestId());
+   refresh(result);
+   if(result.status!==(action==='approve'?'approved':'returned'))setError('其他财务已先办理，已显示实际结果。');
+  }catch(e){setError(message(e));}
+  finally{setBusy(false);lock.current=false;}
+ };
+ const choose=(id:string)=>{setSelected(id);requestAnimationFrame(()=>box.current?.focus());};
+ const [print,setPrint]=useState(false);
+ useEffect(()=>{
+  if(!print)return;
+  const clear=()=>setPrint(false);
+  window.addEventListener('afterprint',clear);
+  let active=true;
+  const img=document.querySelector<HTMLImageElement>('.cr-print img');
+  Promise.resolve(img?.decode()).then(()=>{if(active)window.print();}).catch(()=>{clear();setError('请重新读取款图后打印');});
+  return ()=>{active=false;window.removeEventListener('afterprint',clear);};
+ },[print]);
+ return <article ref={read} className="cr-detail">
+  <header><strong>{data.style} · 核价 v{data.revision} · {state[data.status]}</strong>
+   <a download href={endpoint(data.id,'excel')}>导出 Excel</a>
+   <button disabled={!image} onClick={()=>setPrint(true)}>打印内部 A4</button></header>
+  {image===false&&<p role="alert">本版款图读取失败，请重新读取。</p>}
+  <p>客户确认报价 v{data.confirmationVersion} · {new Date(data.snapshot.confirmedAt).toLocaleString()} · {data.snapshot.evidence}</p>
+  {data.previous&&<p>上版 v{data.previous.revision} · {state[data.previous.status]}
+   {data.previous.reason&&' · '+data.previous.rowName+' · '+data.previous.reason}
+   {'　'}成本 {money(data.previous.cost)} → {money(data.cost)} 元/件 · 未税价 {money(data.previous.net)} → {money(data.net)} 元/件</p>}
+  {data.reason&&<p className="cr-reason">退回 · {data.rowName} · {data.reason}</p>}
+  <div className="cr-scroll"><Sheet review={data} ready={setImage} {...(pending?{select:choose}:{})}/></div>
+  {data.status==='pending'&&!data.active&&<p>原单已暂停或取消，仅可查看。</p>}
+  {pending&&<fieldset disabled={busy} className="cr-action">
+   <select aria-label="退回明细" value={selected} onChange={e=>setSelected(e.target.value)}>
+    <option value="">选择需退回的行</option>
+    {data.snapshot.rows.map((row,i)=><option key={row.rowId} value={row.rowId}>{i+1} · {row.name} {row.specification}</option>)}
+   </select>
+   {selected&&<textarea ref={box} placeholder="写明这一行需要修改的原因" aria-label="退回原因" maxLength={500} value={reason} onChange={e=>setReason(e.target.value)}/>}
+   <button disabled={!selected||!reason.trim()} onClick={()=>void decide('return')}>退回设计师</button>
+   <button className="cr-primary" disabled={Boolean(selected)} onClick={()=>void decide('approve')}>审核通过</button>
+  </fieldset>}
+  {error&&<p role="alert">{error}</p>}
+  {print&&createPortal(<div className="cr-print"><Sheet review={data}/></div>,document.body)}
+ </article>;
+}
+
+export default function CostReviews(){return <TodoReadBoundary><CostDirectory/></TodoReadBoundary>;}
+function CostDirectory(){
+ const [id,setId]=useState(()=>new URLSearchParams(location.search).get('review')??'');
+ const [status,setStatus]=useState<CostReviewHeader['status']>('pending'),[q,setQ]=useState('');
+ const [items,setItems]=useState<CostReviewHeader[]>([]),[detail,setDetail]=useState<CostReview|null>(null);
+ const [error,setError]=useState(''),[refresh,setRefresh]=useState(0),[loaded,setLoaded]=useState(false);
+ useEffect(()=>{
+  let active=true;
+  setLoaded(false);setError('');setDetail(null);setItems([]);
+  const query=id?digitalRequest<CostReview>(base+'/'+id).then(r=>{if(active&&r.id===id)setDetail(r);}):
+   digitalRequest<CostReviewHeader[]>(base+'?'+new URLSearchParams({q,status})).then(r=>{if(active)setItems(r);});
+  query.catch(e=>{if(active)setError(message(e));}).finally(()=>{if(active)setLoaded(true);});
+  return ()=>{active=false;};
+ },[id,status,q,refresh]);
+ const open=(review:string)=>{
+  const url=new URL(location.href);
+  url.searchParams.delete('todo');
+  if(review)url.searchParams.set('review',review);else url.searchParams.delete('review');
+  history.replaceState(history.state,'',url);setId(review);
+ };
+ return <main className="cr">
+  <header><h1>成本核价审核</h1>
+   {id?<button onClick={()=>open('')}>返回核价列表</button>:<>
+    {(Object.keys(state) as CostReviewHeader['status'][]).map(key=><button key={key} aria-pressed={status===key} onClick={()=>setStatus(key)}>{state[key]}</button>)}
+    <input aria-label="搜索核价单" placeholder="单号、款号、客户" maxLength={100} value={q} onChange={e=>setQ(e.target.value)}/></>}
+   <button onClick={()=>setRefresh(n=>n+1)}>重新读取</button>
+  </header>
+  {error?<p role="alert">{error}</p>:!loaded?<p>正在读取…</p>:!id?
+   items.length?items.map(r=><button className="cr-row" key={r.id} onClick={()=>open(r.id)}>
+    <strong>{r.style} · v{r.revision}</strong><span>{r.customer} · {r.pieces?r.pieces+' 件':'按单件'}</span>
+    <span>成本 ¥{money(r.cost)} · 未税 ¥{money(r.net)}</span><span>{new Date(r.submittedAt).toLocaleString()} · 查看 →</span>
+   </button>):<p>没有符合条件的核价单</p>:detail&&detail.id===id&&<Detail key={id} data={detail} refresh={r=>{setDetail(r);setStatus(r.status);}}/>}
+ </main>;
+}

@@ -19,6 +19,7 @@ export const TodoRouteDescriptorSchema = z.object({
     "digital_development_arrangement",
     "digital_short_lead",
     "digital_order_time",
+    "cost_review",
     "digital_secondary_craft_order",
     "digital_secondary_craft_source",
     "digital_production_instruction",

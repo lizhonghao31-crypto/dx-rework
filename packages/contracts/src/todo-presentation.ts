@@ -21,6 +21,7 @@ export const todoRouteTaskLabels: Readonly<Record<TodoResponse["route"]["routeNa
   digital_development: "查看开发单",
   digital_short_lead: "办理短交期正式单特批",
   digital_order_time: "办理本单时效",
+  cost_review: "审核成本核价单",
   digital_secondary_craft_order: "审批本项工艺报价",
   digital_secondary_craft_source: "审批本项工艺报价",
   digital_production_task: "办理数字生产任务",
@@ -38,7 +39,7 @@ export const todoTaskHeadingOverrides: Readonly<Record<string, string>> = {
 };
 
 export const todoTaskTitle = (todo: Pick<TodoResponse, "route" | "category" | "taskTitle">): string =>
-  ["digital_production_task","digital_short_lead","digital_order_time","digital_bulk_washing"].includes(todo.route.routeName) && todo.taskTitle
+  ["cost_review","digital_production_task","digital_short_lead","digital_order_time","digital_bulk_washing"].includes(todo.route.routeName) && todo.taskTitle
     ? todo.taskTitle
     : todoTaskHeadingOverrides[todo.category] ?? todoRouteTaskLabels[todo.route.routeName];
 

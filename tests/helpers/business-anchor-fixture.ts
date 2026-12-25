@@ -80,8 +80,8 @@ export async function businessAnchorFixture(url:string,options?:{throughVersion?
   const access=new AccessMasterDataService(db,env.DINGTALK_CORP_ID);
   const supplier=await access.createSupplier(root,CreateSupplierSchema.parse({supplierCode:'TEST-ANCHOR-FACTORY',supplierType:'factory',supplierName:'TEST anchor factory',address:'TEST',contractEntityName:'TEST factory',partyBRepresentative:'TEST',payeeName:'TEST',bankAccount:'TEST0001',bankName:'TEST',changeReason:'TEST isolated native fixture'}));
   const craft=(await access.ensureCrafts(people['production-management']!,{craftNames:['TEST车缝']}))[0]!;
-  const image=async(actor:TrustedActorContext)=>{
-   const bytes=await sharp({create:{width:2,height:2,channels:3,background:'white'}}).png().toBuffer(),id=randomUUID(),key=`TEST-anchor/${id}`,hash=createHash('sha256').update(bytes).digest('hex');
+  const image=async(actor:TrustedActorContext,png?:Buffer)=>{
+   const bytes=png??await sharp({create:{width:2,height:2,channels:3,background:'white'}}).png().toBuffer(),id=randomUUID(),key=`TEST-anchor/${id}`,hash=createHash('sha256').update(bytes).digest('hex');
    await storage.writeImmutable(key,bytes,{mimeType:'image/png',sha256:hash});
    await db.query("INSERT INTO attachments(attachment_id,object_key,original_filename,mime_type,size_bytes,sha256,uploaded_by,status,ready_at) VALUES($1,$2,'TEST.png','image/png',$3,$4,$5,'ready',CURRENT_TIMESTAMP)",[id,key,bytes.length,hash,actor.actorId]);
    return id;

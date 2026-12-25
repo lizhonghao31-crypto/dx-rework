@@ -1,10 +1,16 @@
+import {AuxiliaryCatalogService} from '../../apps/api/src/access/auxiliary-catalog-service.js';
+import {RootAuthority} from '../../apps/api/src/access/root-authority.js';
+import sharp from 'sharp';
 import {CreateSupplierSchema} from '@dx-rework/contracts';
 import {historicalBoardPublicationFixture} from '../helpers/historical-board-publication-fixture.js';
 import {DevelopmentTechnicalService} from '../../apps/api/src/production-platform/development-technical-service.js';
-import {it,expect} from 'vitest';
+import {it,expect,describe} from 'vitest';
+import Fastify from 'fastify';
+import {registerCostReviews} from '../../apps/api/src/production-platform/cost-review-routes.js';
+import {FinanceCostReviews} from '../../apps/api/src/production-platform/cost-review.js';
 import {randomUUID} from 'node:crypto';
 import {join} from 'node:path';
-import {mkdtemp} from 'node:fs/promises';
+import {mkdtemp,readFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {quotationExact,quotationAmount} from '@dx-rework/contracts/digital-quotation';
 import {DevelopmentDocumentSchema} from '@dx-rework/contracts/digital-development';
@@ -181,7 +187,35 @@ import {InitialCustomerOrderDraftSchema} from '@dx-rework/contracts/digital-prod
 import {beijingCalendarDate,DigitalOrderCreateSchema,minimumInitialCustomerDate} from '@dx-rework/contracts/digital-production';
 import {approveFixtureCraftPrice} from '../helpers/secondary-craft-approval-fixture.js';
 
-(url?it:it.skip)('B3 纸样面料、设计师辅料、单件费用、确认报价与冻结版本',async()=>{
+(url?it:it.skip)('B3 纸样面料、设计师辅料、单件费用、确认报价与冻结版本',()=>nativeCost(false),240000);
+type VerifyOutput=(h:Awaited<ReturnType<typeof supplychainSettingsBrowser>>,id:string,token:string,png:Buffer,excel:Buffer)=>Promise<void>;
+describe.skipIf(!url)('财务核价原入口',()=>{
+ it('B4 财务核价单 04-01/02/04/05/08 送审退回、同版决定和复版款图导出',async()=>{
+  await nativeCost(true,false,false,async(h,id,token,png,excel)=>{
+   // Reopen through the same registered endpoints with the actual finance session,
+   // independently of the front-end image cache and browser download handling.
+   const app=Fastify();
+   try{
+    registerCostReviews(app,{service:new DigitalProductionIdentityService(h.db,true),creationEnabled:true,
+     developmentAttachments:h.f.attachments,authenticate:value=>h.auth.authenticate(value)},new FinanceCostReviews(h.db,true));
+    const get=(part:string)=>app.inject({method:'GET',url:'/digital-production/cost-reviews/'+id+'/'+part,
+     headers:{cookie:'dx_rework_session='+token}});
+    const image=await get('image'),workbook=await get('excel');
+    expect(image.statusCode).toBe(200);
+    expect((await sharp(image.rawPayload).raw().toBuffer()).equals(await sharp(png).raw().toBuffer())).toBe(true);
+    expect(workbook.statusCode).toBe(200);
+    expect(workbook.rawPayload.equals(excel)).toBe(true);
+   }finally{await app.close();}
+  });
+ },240000);
+});
+(url?it:it.skip)('B4 正式单 04-03/08 改价未确认和旧页审核',()=>nativeCost(true,true),240000);
+import {createIndependentDevelopmentRevision} from '../../apps/api/src/production-platform/development-revision-source.js';
+import {DevelopmentRevisionSchema} from '@dx-rework/contracts/digital-development-rounds';
+import {WholeOrderDeletionService} from '../../apps/api/src/production-platform/whole-order-deletion-service.js';
+import {DigitalProductionTaskService} from '../../apps/api/src/production-platform/task-service.js';
+(url?it:it.skip)('B4 04-08/09 暂停和取消拦截旧决定，删除后待办、历史和输出均不再可见',()=>nativeCost(true,true,true),240000);
+async function nativeCost(b4:boolean,formal=false,stopped=false,verifyOutput?:VerifyOutput){
  const evidence=await mkdtemp(join(tmpdir(),'dx-b3-cost-'));
  const h=await supplychainSettingsBrowser(url!,evidence,{fullApp:true,orderTimeFlow:true,unifiedIeDirectory:true,accessCatalog:true});
  const {f,db}=h,designer=f.people['sample-designer']!,ie=f.people.ie!,paper=f.people['pattern-room-worker']!,merch=f.people.merchandiser!;
@@ -189,24 +223,48 @@ import {approveFixtureCraftPrice} from '../helpers/secondary-craft-approval-fixt
  try{
   const owner=await bindFixtureCraftApprover(f);
   const bonding=await h.dedicated('bonding_worker');
-  const style='TEST-B3-'+randomUUID(),{sourceId}=await identity.createSource(designer,
+  const style=(b4?'TEST-B4-':'TEST-B3-')+randomUUID();
+  let {sourceId}=await identity.createSource(designer,
    {developmentType:'头版',designStyleNo:style,temporaryStyleNo:null,customerCode:'PD'},randomUUID());
-  const resource={kind:'source' as const,id:sourceId};
   const material=(name:string,category:'主布'|'配布'|'辅料',unitPrice:string,unit:string,quantity:string)=>({
    materialId:randomUUID(),category,label:category,supplier:'TEST 布料厂',name,width:'150',weight:'200',composition:'棉',consumption:'',
    color:'黑',specification:'TEST40支',quantity,quantityUnit:unit,pricingUnit:unit,unitPrice,requiredThisRound:true,available:true,expectedDate:null,
   });
   const main=material('TEST 斜纹棉','主布','12.50','米','84'),extra=material('TEST 里布','配布','3.60','米','30');
-  const button={...material('TEST 纽扣','辅料','0.90','粒','200'),designerUsage:'1',expense:'车缝辅料'};
+  const catalog=new AuxiliaryCatalogService(db,new RootAuthority(db,'anchor-test','uat-root'));
+  const profile={kind:'辅料',expense:'车缝辅料',units:{purchase:'粒',stock:'粒',usage:'粒'},offers:[]};
+  const original=b4&&!formal?await catalog.create(f.root,{name:'TEST 纽扣',specification:'TEST40支',auxiliaryKind:'普通辅料',profile,
+   referencePricing:{amount:'0.90',unit:'粒'}},randomUUID()):null;
+  const png=b4?await sharp(Buffer.from('<svg width="240" height="144"><path d="M60 10H180L200 130H126L120 60L114 130H40Z" fill="#517097"/><path d="M56 28H184M66 29L51 117M174 29L189 117" stroke="#fff" stroke-width="2"/></svg>')).png().toBuffer():undefined;
+  const button={...(original?{auxiliaryCatalog:{id:original.id,version:1},unitBasis:profile.units}:{}),...material('TEST 纽扣','辅料','0.90','粒','200'),designerUsage:'1',expense:'车缝辅料'};
   const tag={...material('TEST 挂牌','辅料','0.66','个','100'),designerUsage:'1',expense:'尾部辅料',samplePurpose:'吊牌'};
   const doc=DevelopmentDocumentSchema.parse({...initialDevelopmentDocument(),template:'上衣',quotationMode:'automatic_v1',
    materialUsageSource:'published_pattern',quantity:1,sizes:['M'],sampleSize:'M',sizeQuantities:[1],bondingPrice:true,
    customerOrderDraft:{withOrder:false,order:InitialCustomerOrderDraftSchema.parse({customerCode:'PD',productGroup:'男装',salesYear:2027,
     salesSeries:'P04',requiresColorMatching:false,designStyleNo:'',temporaryStyleNo:null,orderDate:'',contractDeliveryDate:null,lines:[{color:'',sizes:[{size:'',quantity:''}]}]})},
-   measurements:[{name:'胸围',values:['50']}],files:[{attachmentId:await f.image(designer),kind:'款图'}],
+   measurements:[{name:'胸围',values:['50']}],files:[{attachmentId:await f.image(designer,png),kind:'款图'}],
    workbenchSheet:{version:1,styleName:'TEST 核价',brand:'TEST',referenceNote:'',gender:'男装',boardType:'头版',processingSelected:true,sewingRows:[]},
    materials:[main,extra,button,tag]});
-  const draft=await forms.save(designer,sourceId,{expectedVersion:0,document:doc},randomUUID());
+  let draft=await forms.save(designer,sourceId,{expectedVersion:0,document:doc},randomUUID());
+  if(b4&&!formal){
+   const parent=sourceId,base=await forms.publish(designer,parent,draft.version,randomUUID());
+   const client=await db.connect();
+   try{
+    await client.query('BEGIN');
+    await client.query("SELECT pg_advisory_xact_lock(hashtextextended('digital-production-task-lifecycle-v1',0))");
+    const child=await createIndependentDevelopmentRevision(client,designer,parent,DevelopmentRevisionSchema.parse({
+     basedOnRound:1,origin:'客户新增要求',customerComment:'TEST 沿用原款图',internalProblem:'',explanation:'TEST 独立复版',
+     categories:['尺寸'],affectedNodes:['纸样'],outputKind:'整件样板',document:base.document}));
+    sourceId=child.sourceId;
+    await client.query('COMMIT');
+   }catch(e){await client.query('ROLLBACK');throw e;}finally{client.release();}
+   doc.workbenchSheet!.boardType='复版';
+   doc.workbenchSheet!.sewingRows=[{rowId:randomUUID(),color:'宝蓝',size:'M',quantity:1}];
+   draft=await forms.save(designer,sourceId,{expectedVersion:1,document:doc},randomUUID());
+   expect((await db.query('SELECT original_source_id FROM digital_development_inherited_files WHERE source_id=$1 AND attachment_id=$2',
+    [sourceId,doc.files[0]!.attachmentId])).rows[0]?.original_source_id).toBe(parent);
+  }
+  const resource={kind:'source' as const,id:sourceId};
   const published=await forms.publish(designer,sourceId,draft.version,randomUUID());
   const connection=await db.connect();
   try{
@@ -240,7 +298,7 @@ import {approveFixtureCraftPrice} from '../helpers/secondary-craft-approval-fixt
   const press=before.rows.find(r=>r.name==='压胶')!;
   await approveFixtureCraftPrice(quotes,{...paper,actorId:bonding.id,actorRoles:['bonding_worker']},owner,resource,press.rowId,'5');
   const delivery=minimumInitialCustomerDate();
-  const order=await identity.createOrder(designer,DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',salesYear:2027,salesSeries:'P04',requiresColorMatching:false,
+  const order=b4&&!formal?undefined:await identity.createOrder(designer,DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',salesYear:2027,salesSeries:'P04',requiresColorMatching:false,
    designStyleNo:style,orderDate:beijingCalendarDate(new Date()),primaryMerchandiserId:merch.actorId,
    lines:[{formalPoNo:style+'-1',color:'黑',customerDeliveryDate:delivery,sizes:[{size:'M',quantity:40}]},
     {formalPoNo:style+'-2',color:'蓝',customerDeliveryDate:delivery,sizes:[{size:'M',quantity:60}]}]}),randomUUID(),sourceId);
@@ -255,7 +313,7 @@ import {approveFixtureCraftPrice} from '../helpers/secondary-craft-approval-fixt
    };
    await enter();
    const status=await read(),basis=status.costSheet!;
-   expect(basis.pieces).toBe(100);
+   expect(basis.pieces).toBe(b4&&!formal?null:100);
    const prior={impact:basis.impact,expectedVersion:status.version,expectedDocumentVersion:basis.expectedDocumentVersion,roundNumber:1,
     loss:'0.70',fees:basis.fees,usages:[{materialId:button.materialId,usage:'2'}]};
    await expect(quotes.saveDesignCosts(paper,resource,prior,randomUUID())).rejects.toMatchObject({statusCode:403});
@@ -267,7 +325,7 @@ import {approveFixtureCraftPrice} from '../helpers/secondary-craft-approval-fixt
    await net.fill('56');await panel.getByLabel('税率（%）',{exact:true}).fill('13');
    expect(await gross.inputValue()).toBe('63.28');
    expect(await panel.getByLabel('报价倍率（%）').inputValue()).toBe('145.68');
-   for(const expected of ['14.74','23.70','38.44','17.56','45.7%','3,844.00'])expect(await panel.innerText()).toContain(expected);
+   for(const expected of ['14.74','23.70','38.44','17.56','45.7%',...(b4?[]:['3,844.00'])])expect(await panel.innerText()).toContain(expected);
    await gross.fill('63');await gross.fill('63.28');expect(await panel.getByLabel('含税价对客',{exact:true}).isChecked()).toBe(true);expect(await net.inputValue()).toBe('56.00');
    await panel.getByLabel('客户确认时间',{exact:true}).fill('2026-10-20T09:00');
    await panel.getByLabel('确认依据',{exact:true}).fill('TEST B3 原始确认');
@@ -287,6 +345,221 @@ import {approveFixtureCraftPrice} from '../helpers/secondary-craft-approval-fixt
    expect(confirmed.confirmedPricing.cost).toBe('38.44');
    expect(confirmed.confirmation.netUnitPrice).toBe('56');
    expect(confirmed.confirmation.customerConfirmedTotal).toBe('63.28');
+   if(b4){
+    const finance=await h.dedicated('finance_director'),second=await h.dedicated('finance_director');
+    const send=async()=>{
+     const [res]=await Promise.all([page.waitForResponse(r=>r.url().endsWith('/cost-review')),
+      panel.getByRole('button',{name:'提交财务审核',exact:true}).click()]);
+     expect(res.status(),await res.text()).toBe(200);
+     const result=(await res.json()).costReviews[0];
+     expect(result.status).toBe('pending');
+     await panel.getByText(/待财务审核/).first().waitFor();
+     return result;
+    };
+    const first=await send();
+    if(stopped){
+     const tasks=new DigitalProductionTaskService(db),target={kind:'order' as const,id:order!.productionOrderId};
+     const reviewer=await open(finance.id,'/ui/my-tasks'),p=reviewer.page;
+     try{
+      const row=p.locator('.my-todo-row').filter({hasText:style});
+      const [receipt]=await Promise.all([p.waitForResponse(r=>r.url().endsWith('/'+first.id+'/read')),
+       row.getByText('审核成本核价单 · '+style,{exact:false}).first().click()]);
+      expect(receipt.ok()).toBe(true);
+      await p.getByText('审核通过',{exact:true}).waitFor();
+      const api=h.base+'/api/digital-production/cost-reviews',one=api+'/'+first.id;
+      await tasks.controlResource(merch,target,'pause','TEST 暂停',randomUUID());
+      const [stale]=await Promise.all([p.waitForResponse(r=>r.url().endsWith('/decision')),
+       p.getByText('审核通过',{exact:true}).click()]);
+      expect.soft(stale.status()).toBe(409);
+      await tasks.controlResource(merch,target,'cancel','TEST 取消',randomUUID());
+      const cancel=await p.request.post(one+'/decision',{data:{action:'return',rowId:ieRow.rowId,reason:'TEST 退回'}});
+      expect.soft(cancel.status()).toBe(409);
+      expect.soft((await db.query('SELECT 1 FROM digital_cost_decisions WHERE review_id=$1',[first.id])).rowCount).toBe(0);
+      expect((await p.request.get(one)).status()).toBe(200);
+      await p.reload();
+      await p.getByText('原单已暂停或取消，仅可查看。').waitFor();
+      expect(await p.getByText('审核通过',{exact:true}).count()).toBe(0);
+      const del=new WholeOrderDeletionService(db),preview=await del.preview(f.root,{ids:[target.id]});
+      const result=await del.remove(f.root,{orders:preview.orders.map(({id,revision})=>({id,revision}))},randomUUID());
+      expect(result.results[0]?.status).toBe('deleted');
+      for(const suffix of ['','/excel','/image']){
+       const res=await p.request.get(one+suffix);
+       expect.soft(res.status(),suffix).toBe(410);
+      }
+      for(const status of ['pending','approved','returned']){
+       const list=await p.request.get(api+'?status='+status);
+       expect(list.status()).toBe(200);
+       expect.soft(await list.text()).not.toContain(first.id);
+      }
+      await p.goto(h.base+'/ui/my-tasks');
+      await p.waitForLoadState('networkidle');
+      expect.soft(await row.count()).toBe(0);
+      expect((await db.query('SELECT 1 FROM digital_cost_reviews WHERE review_id=$1',[first.id])).rowCount).toBe(1);
+     }finally{await reviewer.close();}
+     return;
+    }
+    if(formal){
+     expect(first).toMatchObject({revision:1,cost:'38.44',net:'56',gross:'63.28',pieces:100,orderCost:'3844'});
+     const saved=(await db.query('SELECT snapshot FROM digital_cost_reviews WHERE review_id=$1',[first.id])).rows[0].snapshot;
+     expect(saved).toMatchObject({colors:'黑 / 蓝',boardType:'头版'});
+     const sent={confirmationVersion:first.confirmationVersion,expectedVersion:confirmed.version,
+      documentVersion:confirmed.costSheet.expectedDocumentVersion,round:1,previousReview:null};
+     await expect(quotes.sendCosts(designer,resource,sent,randomUUID())).rejects.toMatchObject({statusCode:409});
+     const reviewer=await open(finance.id,'/ui/finance/cost-reviews?review='+first.id);
+     try{
+      await reviewer.page.getByText('审核通过',{exact:true}).waitFor();
+      const direct=h.base+'/api/digital-production/cost-reviews/'+first.id;
+      for(const ext of ['image','excel'])expect((await reviewer.page.request.get(direct+'/'+ext)).status()).toBe(200);
+      await panel.getByRole('button',{name:'修改报价',exact:true}).click();
+      await panel.getByLabel('不含税价（元/件）',{exact:true}).fill('57');
+      const [draft]=await Promise.all([page.waitForResponse(r=>r.url().endsWith('/workbench-pricing')&&r.request().method()==='PUT'),
+       panel.getByRole('button',{name:'保存草稿',exact:true}).click()]);
+      expect(draft.status(),await draft.text()).toBe(200);
+      const next=await read();
+      expect(next.confirmedVersion).toBe(first.confirmationVersion);
+      expect(next.version).toBeGreaterThan(next.confirmedVersion!);
+      const [decision]=await Promise.all([reviewer.page.waitForResponse(r=>r.url().endsWith('/decision')),
+       reviewer.page.getByText('审核通过',{exact:true}).click()]);
+      expect(decision.status(),await decision.text()).toBe(409);
+      await reviewer.page.getByLabel('退回明细').selectOption({index:1});
+      await reviewer.page.getByLabel('退回原因').fill('请核对对客价格');
+      await reviewer.page.getByText('退回设计师',{exact:true}).click();
+      await reviewer.page.locator('.cr-reason').waitFor();
+      await expect(quotes.sendCosts(designer,resource,{...sent,expectedVersion:next.version,previousReview:first.id},randomUUID())).rejects.toThrow('新的客户确认报价');
+      const old=await quotes.originalVersion(designer,resource,confirmed.quoteId,confirmed.version);
+      expect(old.confirmation?.customerConfirmedTotal).toBe('63.28');
+      expect(old.confirmation?.netUnitPrice).toBe('56');
+      console.log('B4',sourceId,style,'40 + 60 | 3844 | old 56 + tax = 63.28 | new 57 draft | blocked',evidence);
+     }finally{await reviewer.close();}
+     return;
+    }
+    expect(first).toMatchObject({revision:1,cost:'38.44',net:'56',gross:'63.28',pieces:null,orderCost:null});
+    const report='/ui/finance/cost-reviews';
+    const f1=await open(finance.id,'/ui/my-tasks'),fp=f1.page;
+    try{
+     const work=fp.locator('.my-todo-row').filter({hasText:style});
+     await work.waitFor();expect(await work.count()).toBe(1);
+     await fp.screenshot({path:join(evidence,'finance-inbox.png'),fullPage:true});
+     const [receipt]=await Promise.all([fp.waitForResponse(r=>r.url().endsWith('/'+first.id+'/read')),
+      work.getByText('审核成本核价单 · '+style,{exact:false}).first().click()]);
+     expect(receipt.ok()).toBe(true);
+     await fp.getByText('退回设计师',{exact:true}).waitFor();
+     expect((await db.query('SELECT production_order_id FROM digital_production_orders WHERE source_id=$1',[sourceId])).rows).toHaveLength(0);
+     expect(fp.url()).toContain(first.id);
+     const item=h.base+'/api/digital-production/cost-reviews/'+first.id;
+     const snapshot=(await (await fp.request.get(item)).json()).snapshot;
+     const parent=(await db.query('SELECT original_source_id FROM digital_development_inherited_files WHERE source_id=$1 AND attachment_id=$2',[sourceId,snapshot.image])).rows[0].original_source_id;
+     expect(parent).not.toBe(sourceId);
+     expect(await quotes.financeCosts.matchesImage(snapshot,{attachmentId:randomUUID(),entityId:sourceId})).toBe(false);
+     expect(await quotes.financeCosts.matchesImage({...snapshot,sourceId:randomUUID()},{attachmentId:snapshot.image,entityId:parent})).toBe(false);
+     const control=new DigitalProductionTaskService(db);
+     await control.controlResource(designer,resource,'pause','TEST 暂停核价',randomUUID());
+     expect((await fp.request.post(item+'/decision',{data:{action:'approve'}})).status()).toBe(409);
+     await control.controlResource(designer,resource,'resume','TEST 继续核价',randomUUID());
+     await fp.getByLabel('退回明细').selectOption({value:confirmed.document.rows.find((r:{category:string})=>r.category==='另加损耗').rowId});
+     await fp.getByLabel('退回原因').fill('请核实损耗');
+     await fp.getByText('退回设计师',{exact:true}).click();
+     await fp.locator('.cr-reason').waitFor();
+     await page.reload();await enter();
+     expect(await panel.locator('.cr-returned').innerText()).toContain('另加损耗');
+     expect(await panel.locator('.cr-reason').innerText()).toContain('请核实损耗');
+     await panel.getByLabel('另加损耗').fill('0.50');
+     await perform('保存成本修改');
+     const again=await send();
+     expect(again).toMatchObject({revision:2,cost:'38.24',confirmationVersion:first.confirmationVersion});
+     await fp.goto(h.base+report);
+     await fp.getByLabel('搜索核价单').fill(style);
+     await fp.locator('.cr-row').filter({hasText:style}).click();
+     await fp.locator('.cr-sheet').waitFor();
+     expect(await fp.locator('.cr-detail').innerText()).toContain('38.44 → 38.24');
+     const tab2=await open(second.id,report+'?review='+again.id);
+     try{
+      await tab2.page.getByLabel('退回明细').selectOption({index:1});
+      await tab2.page.getByLabel('退回原因').fill('旧页');
+      await fp.getByText('审核通过',{exact:true}).click();
+      await fp.getByText(/核价 v2 · 已通过/).waitFor();
+      await tab2.page.getByText('退回设计师',{exact:true}).click();
+      await tab2.page.getByText(/核价 v2 · 已通过/).waitFor();
+     }finally{await tab2.close();}
+     const summary=await db.query('select * from digital_cost_decisions where review_id=$1',[again.id]);
+     expect(summary.rows).toHaveLength(1);expect(summary.rows[0].returned_row).toBeNull();
+     await fp.screenshot({path:join(evidence,'approved.png'),fullPage:true});
+     const output=h.base+'/api/digital-production/cost-reviews/'+again.id;
+     for(const ext of ['image','excel'])expect.soft((await fp.request.get(output+'/'+ext)).status(),ext).toBe(200);
+     await fp.locator('.cr-detail img').evaluate(async el=>{await (el as HTMLImageElement).decode();});
+     const excel=async()=>{const [file]=await Promise.all([fp.waitForEvent('download'),fp.getByText('导出 Excel').click()]);return file;};
+     await (await excel()).saveAs(join(evidence,'review.xlsx'));
+     await fp.evaluate(()=>{window.print=()=>{};});
+     await fp.getByText('打印内部 A4').click();
+     await fp.locator('.cr-print img').evaluate(async el=>{await (el as HTMLImageElement).decode();});
+     await fp.pdf({path:join(evidence,'internal.pdf'),preferCSSPageSize:true,printBackground:false});
+     await fp.evaluate(()=>window.dispatchEvent(new Event('afterprint')));
+     const xlsx=join(evidence,'review.xlsx');
+     const {readSheet}=await import('read-excel-file/node');
+     const rows=await readSheet(xlsx);
+     expect(rows[0]?.[0]).toBe('成本核价单');
+     expect.soft(rows[4]?.[1]).toBe('复版');
+     expect.soft(rows[3]?.[1]).toBe('宝蓝');
+     expect(rows[4]?.[4]).toBe(38.24);
+     expect(rows[5]?.[1]).toBe(17.76);
+     expect(rows[6]?.[1]).toBe(56);expect(rows[6]?.[5]).toBe(63.28);
+     const pdf=await import('pdfjs-dist/legacy/build/pdf.mjs');
+     const job=pdf.getDocument({data:new Uint8Array(await readFile(join(evidence,'internal.pdf')))});
+     try{
+      const doc=await job.promise;
+      expect(doc.numPages).toBe(1);
+      const firstPage=await doc.getPage(1),content=await firstPage.getTextContent();
+      const body=content.items.map(i=>'str' in i?i.str:'').join('');
+      expect.soft(body.replace(/\s/g,'')).toContain('板类复版');
+      expect.soft(body).toContain('宝蓝');
+      for(const amount of ['38.24','17.76','63.28','13%'])expect(body).toContain(amount);
+      const ops=await firstPage.getOperatorList();
+      expect(ops.fnArray.includes(pdf.OPS.paintImageXObject)||ops.fnArray.includes(pdf.OPS.paintInlineImageXObject)).toBe(true);
+     }finally{await job.destroy();}
+     const changed=await catalog.changeReferencePricing(f.root,original!.id,{expectedVersion:1,profile,
+      referencePricing:{amount:'1.80',unit:'粒'},reason:'TEST 新版目录价'},randomUUID());
+     expect(changed.version).toBe(2);
+     const config=await open(h.f.people['production-management']!.actorId,'/ui/digital-cockpit?workspace=settings&fullApp=1');
+     try{
+      await config.page.getByRole('tab',{name:'核价默认费用'}).click();
+      await config.page.getByLabel('裁剪',{exact:true}).fill('1.20');
+      await config.page.getByRole('button',{name:'保存默认费用'}).click();
+      await config.page.getByText('已保存，仅新款使用本版费用。').waitFor();
+     }finally{await config.close();}
+     await fp.reload();await fp.locator('.cr-sheet').waitFor();
+     const frozen=join(evidence,'frozen.xlsx');
+     await (await excel()).saveAs(frozen);
+     expect((await readFile(frozen)).equals(await readFile(xlsx))).toBe(true);
+     const session=(await f1.context.cookies()).find(c=>c.name==='dx_rework_session');
+     expect(session?.value).toBeTruthy();
+     await verifyOutput!(h,again.id,session!.value,png!,await readFile(frozen));
+     const query=h.base+'/api/digital-production/cost-reviews/'+again.id;
+     expect((await (await fp.request.get(query)).json()).snapshot.image).toBe(doc.files[0]!.attachmentId);
+     const originalImage=await fp.request.get(query+'/image');
+     expect((await sharp(await originalImage.body()).raw().toBuffer()).equals(await sharp(png!).raw().toBuffer())).toBe(true);
+     await fp.goto(h.base+'/ui/my-tasks');
+     await fp.getByText('个人任务',{exact:true}).waitFor();
+     expect(await fp.getByText('审核成本核价单 · '+style,{exact:false}).count()).toBe(0);
+     await page.reload();await enter();
+     expect(await panel.locator('.cr-design').innerText()).toContain('财务已通过');
+     for(const role of ['warehouse_receiver','finance_read','factory_payables']){
+      const other=Object.values(f.people).find(person=>person.actorRoles.includes(role))?.actorId??(await h.dedicated(role)).id;
+      const denied=await open(other,'/ui/my-tasks');
+      try{
+       const api=h.base+'/api/digital-production/cost-reviews';
+       for(const suffix of ['?status=approved','/'+again.id,'/'+again.id+'/excel','/'+again.id+'/image']){
+        const response=await denied.page.request.get(api+suffix);
+        expect(response.status(),role+suffix).toBe(403);
+        expect(await response.text()).not.toContain(style);
+       }
+       expect((await denied.page.request.post(api+'/'+again.id+'/decision',{data:{action:'approve'}})).status()).toBe(403);
+      }finally{await denied.close();}
+     }
+     console.log('B4',sourceId,'no PO',first.id,again.id,again.cost,again.net,again.gross,evidence);
+    }catch(error){console.log('finance',fp.url(),(await fp.locator('body').innerText()).slice(-750),h.requests.slice(-3),h.errors);throw error;}
+    finally{await f1.close();}
+    return;
+   }
    expect((await forms.read(designer,sourceId)).document?.materials.find(m=>m.materialId===button.materialId)?.designerUsage).toBe('2');
    await expect(quotes.saveDesignCosts(designer,resource,prior,randomUUID())).rejects.toMatchObject({statusCode:409});
    await page.reload();await enter();
@@ -308,7 +581,7 @@ import {approveFixtureCraftPrice} from '../helpers/secondary-craft-approval-fixt
    expect(saved.costSheet?.fees.map(r=>r.name)).toEqual(['缝纫线','纸箱','装箱','裁剪','测试附加费']);
    expect((await quotes.workbenchPreview(designer,resource)).unitCost).toBe('38.24');
    expect((await db.query('SELECT count(*) FROM digital_quotation_versions WHERE quote_id=$1',[confirmed.quoteId])).rows[0].count).toBe('1');
-   console.log('B3',sourceId,order.productionOrderId,'100 × 38.44 = 3844 | 56 → 63.28 | 38.24 | frozen',confirmed.version,evidence);
+   console.log('B3',sourceId,order!.productionOrderId,'100 × 38.44 = 3844 | 56 → 63.28 | 38.24 | frozen',confirmed.version,evidence);
    const current=await read();
    await quotes.saveDesignCosts(designer,resource,{...prior,expectedVersion:current.version,
     expectedDocumentVersion:current.costSheet!.expectedDocumentVersion,usages:[]},randomUUID());
@@ -378,4 +651,4 @@ import {approveFixtureCraftPrice} from '../helpers/secondary-craft-approval-fixt
   }catch(error){console.log((await tab.page.locator('body').innerText()).slice(-1300),evidence);throw error;}
   finally{await tab.close();}
  }finally{await h.writeEvidence();await h.dispose();}
-},240000);
+}

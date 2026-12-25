@@ -233,3 +233,59 @@ describe("0248 restores warehouse-only receiving at the recovery244 boundary", (
     expect(check(run+'schema=$old_schema; out="29 $schema $digest"; same_site check')).not.toBe(0);
   });
 });
+
+describe("0252 finance review on the existing Acceptance site", () => {
+  it("accepts the 0251 launcher and pins the one added migration to the reviewed SQL", () => {
+    const prior=tool.slice(tool.indexOf(" [[ $prior =="),tool.indexOf(" if [[ ! -e $store/$prior.entry"));
+    expect(spawnSync("bash",["-ec","prior=477411880c4779658bc16f9508edfe1817d58fc0abee4bc26e4fa29556526195\n"+prior]).status).toBe(0);
+    const plan=tool.slice(tool.indexOf("        old_rows = history(S)\n",tool.indexOf('if act == "plan-receipt":')),tool.indexOf('    report = sp.check_output(["./ops"'));
+    const verify=(tamper:string)=>spawnSync("python3",["-IBS","-c",`
+from pathlib import Path as P
+import hashlib
+v="0252_cost_sheet_reviews"
+old=[{"version":"0251_cost_fee_defaults"}]
+new=old+[{"version":v,"checksum":hashlib.sha256(P("apps/api/migrations/"+v+".sql").read_bytes()).hexdigest()}]
+S=P("site244")
+b="backup"
+history=lambda x:old if x==S else new
+${tamper}
+if True:
+    if True:
+${plan}
+assert cost_review
+`]).status;
+    expect(verify("")).toBe(0);
+    for(const drift of ['new[-1]["checksum"]="0"*64','new.append(new[-1])','old[0]["version"]="other"'])expect(verify(drift)).not.toBe(0);
+  });
+  it("projects only the enabled director role, leaves all other grants untouched and rejects prior grants", () => {
+    const project=tool.slice(tool.indexOf("function projectCostReview"),tool.indexOf("async function verifyUsers"));
+    execFileSync(process.execPath,["-e",`
+      const a=require("assert/strict")
+      ${project}
+      const roles=[["finance_director","staff"],["finance_read"],["factory_payables"],["owner_group"]]
+      const rows=roles.map(businessRoles=>({businessRoles,capabilities:["a","z"],effectiveWriteCapabilities:["z"],direct:[],readOnlyModules:["sourcing"]}))
+      const expected=structuredClone(rows)
+      expected[0].capabilities.splice(1,0,"cost_sheet:review")
+      expected[0].effectiveWriteCapabilities.unshift("cost_sheet:review")
+      projectCostReview(rows)
+      a.deepEqual(rows,expected)
+      a.throws(()=>projectCostReview(rows))
+    `]);
+  });
+  it("accepts the predicted proof only on 0252 and requires the old identity set after rollback", () => {
+    const functions=tool.slice(tool.indexOf("next_proof="),tool.indexOf("phase=preflight-service"));
+    const run=(before:string,after:string)=>spawnSync("bash",["-euc",`
+      A=a; old=b; old_schema=0251_cost_fee_defaults; schema=$old_schema
+      target_schema=0252_cost_sheet_reviews; proof="30 $schema before"; digest=${"d".repeat(64)}; out=$proof
+      work(){ if [[ $1 == plan-receipt ]];then echo "$proof $digest";else echo "$out";fi; }
+      ${functions}
+      ${before}
+      plan_receipt; same_site check; schema=$target_schema; out="30 $schema $digest"; same_site before-page
+      ${after}
+    `]).status;
+    expect(run("","schema=$old_schema; out=$proof; same_site check")).toBe(0);
+    expect(run("target_schema=0253_other","")).not.toBe(0);
+    for(const change of ['out="30 $schema drift"','out="29 $schema $digest"','schema=$old_schema; out="30 $schema $digest"'])
+      expect(run("",change+"; same_site check")).not.toBe(0);
+  });
+});

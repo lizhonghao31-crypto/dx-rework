@@ -998,5 +998,28 @@
       "guard_production_order_root_immutable"
     ],
     "sequences": []
+  },
+  "0252_cost_sheet_reviews": {
+    "checksum": "6404240e4eff52eceba6f58a8e93fe3d9d58070b6d733ea2a51d9ad4da4ce327",
+    "tables": [
+      "capability_catalog",
+      "role_capabilities"
+    ],
+    "functions": [],
+    "references": [
+      "app_users",
+      "digital_production_sources",
+      "digital_quotation_versions"
+    ],
+    "insert": [],
+    "update": [],
+    "creates": [
+      "digital_cost_reviews",
+      "digital_cost_decisions"
+    ],
+    "execute": [
+      "guard_production_order_root_immutable"
+    ],
+    "sequences": []
   }
 }

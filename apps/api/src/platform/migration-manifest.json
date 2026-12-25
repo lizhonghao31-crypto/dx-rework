@@ -988,6 +988,7 @@
     {"version": "0248_restore_warehouse_receiving", "checksum": "0f3861cc2eafc36651a4fb8ee73c79478f9f49239fbd359b0d5f8fb8431e9bd4"},
     {"version": "0249_sourcing_settlement_schedule", "checksum": "e4681624ca8583c8f64ab81ae30ce084940843b15079dd4ae6d844706df08db6"},
     {"version": "0250_material_catalog", "checksum": "9bd4c902a2c84f79759eb244c03a180c6823bc4bac7a51d095052c09db229aa6"},
-    {"version": "0251_cost_fee_defaults", "checksum": "6745699c308af8bfe0ca84c9fc610868ac8e6b12276002131ab0365e31346e13"}
+    {"version": "0251_cost_fee_defaults", "checksum": "6745699c308af8bfe0ca84c9fc610868ac8e6b12276002131ab0365e31346e13"},
+    {"version": "0252_cost_sheet_reviews", "checksum": "6404240e4eff52eceba6f58a8e93fe3d9d58070b6d733ea2a51d9ad4da4ce327"}
   ]
 }

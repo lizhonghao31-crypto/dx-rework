@@ -23,7 +23,7 @@ describe("finance secondary navigation", () => {
     expect(financeNavigationEntries(null)).toEqual([]);
     expect(financeNavigationEntries({ id: "a", displayName: "工资会计", businessRoles: ["worker"], capabilities: ["wage:view"] })).toEqual([]);
     expect(financeNavigationEntries({ id: "a", displayName: "会计", businessRoles: ["wage_month_close_accountant"], capabilities: [] })).toEqual([]);
-    expect(financeNavigationEntries({ id: "root", displayName: "Root", isRoot: true, capabilities: [] })).toHaveLength(1);
+    expect(financeNavigationEntries({ id: "root", displayName: "Root", isRoot: true, capabilities: [] }).map(e => e.href)).toEqual(["/ui/finance/cost-reviews", "/ui/wages"]);
   });
   it("preserves legacy routes and the requested group order without a module selection page", async () => {
     const app = await readFile("apps/web/src/App.tsx", "utf8");

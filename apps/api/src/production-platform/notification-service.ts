@@ -1,3 +1,4 @@
+import {costReviewTodos} from './cost-review-todos.js';
 import {recoverMaterialHandoffs} from './development-handoff-recovery.js';
 import {sewingReceipts} from './development-sewing-receipt.js';
 import {appendPatchTriage,patchTriageTodos,routedPatchTasks} from './development-patch-work.js';
@@ -347,6 +348,7 @@ export class DigitalProductionNotificationService {
     appendPatchTriage(result,projection,ready.triage);
     result.push(...await bulkWashingTodos(this.database,actor,projection));
     result.push(...await specialCraftQuotationTodos(this.database,actor,projection));
+    result.push(...await costReviewTodos(this.database,actor,projection));
     result.push(...await secondaryCraftApprovalTodos(this.database,actor,projection));
     result.push(...await orderTimeTodos(this.database,actor,projection),...await shortLeadTodos(this.database,actor,projection));
     result.push(...await materialInvestmentTodos(this.database,actor,projection,undefined,{database:this.database}),...await preparationWindowTodos(this.database,actor,projection),...await preparationMaterialsTodos(this.database,actor,projection),...await bulkFabricDecisionTodos(this.database,actor,projection),...await factoryProductionQcTodos(this.database,actor,new ContextBusinessClock(this.database),projection),...await garmentQualityTodos(this.database,actor,new ContextBusinessClock(this.database),projection));
