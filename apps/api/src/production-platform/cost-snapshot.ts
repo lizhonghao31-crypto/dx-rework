@@ -35,7 +35,7 @@ export async function costSnapshot(db:PoolClient,q:AssembledQuotation,designer:s
  if(active?.round_number!==assembly.roundNumber||active?.version!==assembly.sourceVersion)
   reviewConflict('请先读取本轮最新纸样后再送审');
  const ref=(await db.query(`SELECT v.confirmation,v.workbench_pricing,v.customer_code,
-  s.design_style_no,s.temporary_style_no,coalesce(o.customer_code,s.customer_code) AS customer,
+  s.design_style_no,s.temporary_style_no,s.development_type,coalesce(o.customer_code,s.customer_code) AS customer,
   o.production_order_id,d.pricing AS draft
   FROM digital_quotation_versions v JOIN digital_production_sources s ON s.source_id=$3
   LEFT JOIN digital_production_orders o USING(source_id)
@@ -63,11 +63,13 @@ export async function costSnapshot(db:PoolClient,q:AssembledQuotation,designer:s
  const pieces=lines.reduce((s,l)=>s+l.quantity,0)||null;
  if(pieces!==sheet.pieces||(!pieces&&q.production_order_id))reviewConflict('请核对正式订单分色件数');
  const {document}=source;
+ const boardType=document.workbenchSheet?.boardType??ref.development_type;
+ const colors=lines.length?lines.map(line=>line.color):document.workbenchSheet?.sewingRows.map(row=>row.color)??[];
  const image=quotationStyleImage(sourceId,assembly.sourceVersion,document);
  const basis=createHash('sha256').update(JSON.stringify([assembly.fingerprint,q.consumption_sources,q.price_sources])).digest('hex');
  return {sourceId,orderId:q.production_order_id,version:q.version,basis,style:ref.design_style_no,
   number:ref.temporary_style_no||ref.design_style_no,customer:ref.customer,name:document.workbenchSheet?.styleName||document.template,
-  image:image?.attachmentId??null,colors:[...new Set(lines.map(l=>l.color))].join(' / '),
+  image:image?.attachmentId??null,boardType,colors:[...new Set(colors.filter(Boolean))].join(' / '),
   sheet,rows:q.document.rows,lines,pieces,net,confirmedAt:confirmation.confirmedAt,evidence:confirmation.evidenceNote,rate:tax.rate,taxBasis:tax.basis,gross:pricing.grossUnitPrice??null,
   ...reviewAmounts(q.document,pieces,net)};
 }

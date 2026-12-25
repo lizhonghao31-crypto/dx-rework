@@ -372,7 +372,7 @@ export type CostReviewHeader={
  net:string;gross:string|null;rate:string;taxBasis:QuotationConfirmation['taxBasis'];
 };
 export type CostSnapshot=Pick<CostReviewHeader,'version'|'style'|'customer'|'number'|'cost'|'orderCost'|'pieces'|'net'|'gross'|'rate'|'taxBasis'> & {
- sourceId:string;orderId:string|null;image:string|null;name:string;colors:string;sheet:DesignCostSheet;
+ sourceId:string;orderId:string|null;image:string|null;name:string;boardType:string;colors:string;sheet:DesignCostSheet;
  rows:BudgetRow[];lines:{lineId:string;poNumber:string;color:string;quantity:number}[];
  profit:string;profitRate:string;multiplier:string;basis:string;confirmedAt:string;evidence:string;
 };

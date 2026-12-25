@@ -19,12 +19,11 @@ export function costLayout(review:CostReview){
  const fees=s.rows.filter(r=>r.section==='外发工序'&&r.category!=='另加损耗').sort((a,b)=>position(a)-position(b));
  const materials=raw.filter(r=>r.section!=='外发工序');
  const day=new Date(Date.parse(review.submittedAt)+8*3600000).toISOString().slice(0,10);
- const round=s.sheet.roundNumber;
  rows.push([text('成本核价单',11,'title')],
   [label('成本单号'),text(s.number+' · v'+review.revision,2),label('款号'),text(s.style,4),text('',3,'image')],
   [label('品牌'),text(s.customer,2),label('名称'),text(s.name,4)],
   [label('颜色'),text(s.colors||'—',2),label('核价日期'),text(day,4)],
-  [label('板类'),text(round===1?'头版':'复版 '+(round-1),2),label('成本合计'),price(s.cost,4,true)],
+  [label('板类'),text(s.boardType||'—',2),label('成本合计'),price(s.cost,4,true)],
   [label('利润'),price(s.profit,1,true),label('利润率%'),text(percent(s.profitRate),1,'total'),label('报价'),price(s.net,3,true)],
   [label('未税价'),price(s.net),label('税率'),text(s.rate?s.rate+'%':'—'),label('含税价'),price(s.gross??undefined,2),
    label('报价倍率',2),text(percent(s.multiplier),2)],

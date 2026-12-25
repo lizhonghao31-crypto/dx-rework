@@ -258,6 +258,8 @@ async function nativeCost(b4:boolean,formal=false,stopped=false,verifyOutput?:Ve
     sourceId=child.sourceId;
     await client.query('COMMIT');
    }catch(e){await client.query('ROLLBACK');throw e;}finally{client.release();}
+   doc.workbenchSheet!.boardType='复版';
+   doc.workbenchSheet!.sewingRows=[{rowId:randomUUID(),color:'宝蓝',size:'M',quantity:1}];
    draft=await forms.save(designer,sourceId,{expectedVersion:1,document:doc},randomUUID());
    expect((await db.query('SELECT original_source_id FROM digital_development_inherited_files WHERE source_id=$1 AND attachment_id=$2',
     [sourceId,doc.files[0]!.attachmentId])).rows[0]?.original_source_id).toBe(parent);
@@ -398,6 +400,8 @@ async function nativeCost(b4:boolean,formal=false,stopped=false,verifyOutput?:Ve
     }
     if(formal){
      expect(first).toMatchObject({revision:1,cost:'38.44',net:'56',gross:'63.28',pieces:100,orderCost:'3844'});
+     const saved=(await db.query('SELECT snapshot FROM digital_cost_reviews WHERE review_id=$1',[first.id])).rows[0].snapshot;
+     expect(saved).toMatchObject({colors:'黑 / 蓝',boardType:'头版'});
      const sent={confirmationVersion:first.confirmationVersion,expectedVersion:confirmed.version,
       documentVersion:confirmed.costSheet.expectedDocumentVersion,round:1,previousReview:null};
      await expect(quotes.sendCosts(designer,resource,sent,randomUUID())).rejects.toMatchObject({statusCode:409});
@@ -494,6 +498,8 @@ async function nativeCost(b4:boolean,formal=false,stopped=false,verifyOutput?:Ve
      const {readSheet}=await import('read-excel-file/node');
      const rows=await readSheet(xlsx);
      expect(rows[0]?.[0]).toBe('成本核价单');
+     expect.soft(rows[4]?.[1]).toBe('复版');
+     expect.soft(rows[3]?.[1]).toBe('宝蓝');
      expect(rows[4]?.[4]).toBe(38.24);
      expect(rows[5]?.[1]).toBe(17.76);
      expect(rows[6]?.[1]).toBe(56);expect(rows[6]?.[5]).toBe(63.28);
@@ -504,6 +510,8 @@ async function nativeCost(b4:boolean,formal=false,stopped=false,verifyOutput?:Ve
       expect(doc.numPages).toBe(1);
       const firstPage=await doc.getPage(1),content=await firstPage.getTextContent();
       const body=content.items.map(i=>'str' in i?i.str:'').join('');
+      expect.soft(body.replace(/\s/g,'')).toContain('板类复版');
+      expect.soft(body).toContain('宝蓝');
       for(const amount of ['38.24','17.76','63.28','13%'])expect(body).toContain(amount);
       const ops=await firstPage.getOperatorList();
       expect(ops.fnArray.includes(pdf.OPS.paintImageXObject)||ops.fnArray.includes(pdf.OPS.paintInlineImageXObject)).toBe(true);
