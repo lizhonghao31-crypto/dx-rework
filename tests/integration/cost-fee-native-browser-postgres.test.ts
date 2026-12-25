@@ -187,7 +187,10 @@ import {approveFixtureCraftPrice} from '../helpers/secondary-craft-approval-fixt
 (url?it:it.skip)('B3 纸样面料、设计师辅料、单件费用、确认报价与冻结版本',()=>nativeCost(false),240000);
 (url?it:it.skip)('B4 财务核价单 04-01/02/04/05/08 送审退回、同版决定和导出',()=>nativeCost(true),240000);
 (url?it:it.skip)('B4 正式单 04-03/08 改价未确认和旧页审核',()=>nativeCost(true,true),240000);
-async function nativeCost(b4:boolean,formal=false){
+import {WholeOrderDeletionService} from '../../apps/api/src/production-platform/whole-order-deletion-service.js';
+import {DigitalProductionTaskService} from '../../apps/api/src/production-platform/task-service.js';
+(url?it:it.skip)('B4 04-08/09 暂停和取消拦截旧决定，删除后待办、历史和输出均不再可见',()=>nativeCost(true,true,true),240000);
+async function nativeCost(b4:boolean,formal=false,stopped=false){
  const evidence=await mkdtemp(join(tmpdir(),'dx-b3-cost-'));
  const h=await supplychainSettingsBrowser(url!,evidence,{fullApp:true,orderTimeFlow:true,unifiedIeDirectory:true,accessCatalog:true});
  const {f,db}=h,designer=f.people['sample-designer']!,ie=f.people.ie!,paper=f.people['pattern-room-worker']!,merch=f.people.merchandiser!;
@@ -310,6 +313,45 @@ async function nativeCost(b4:boolean,formal=false){
      return result;
     };
     const first=await send();
+    if(stopped){
+     const tasks=new DigitalProductionTaskService(db),target={kind:'order' as const,id:order!.productionOrderId};
+     const reviewer=await open(finance.id,'/ui/my-tasks'),p=reviewer.page;
+     try{
+      const row=p.locator('.my-todo-row').filter({hasText:style});
+      await row.getByText('审核成本核价单 · '+style,{exact:false}).first().click();
+      await p.getByText('审核通过',{exact:true}).waitFor();
+      const api=h.base+'/api/digital-production/cost-reviews',one=api+'/'+first.id;
+      await tasks.controlResource(merch,target,'pause','TEST 暂停',randomUUID());
+      const [stale]=await Promise.all([p.waitForResponse(r=>r.url().endsWith('/decision')),
+       p.getByText('审核通过',{exact:true}).click()]);
+      expect.soft(stale.status()).toBe(409);
+      await tasks.controlResource(merch,target,'cancel','TEST 取消',randomUUID());
+      const cancel=await p.request.post(one+'/decision',{data:{action:'return',rowId:ieRow.rowId,reason:'TEST 退回'}});
+      expect.soft(cancel.status()).toBe(409);
+      expect.soft((await db.query('SELECT 1 FROM digital_cost_decisions WHERE review_id=$1',[first.id])).rowCount).toBe(0);
+      expect((await p.request.get(one)).status()).toBe(200);
+      await p.reload();
+      await p.getByText('原单已暂停或取消，仅可查看。').waitFor();
+      expect(await p.getByText('审核通过',{exact:true}).count()).toBe(0);
+      const del=new WholeOrderDeletionService(db),preview=await del.preview(f.root,{ids:[target.id]});
+      const result=await del.remove(f.root,{orders:preview.orders.map(({id,revision})=>({id,revision}))},randomUUID());
+      expect(result.results[0]?.status).toBe('deleted');
+      for(const suffix of ['','/excel','/image']){
+       const res=await p.request.get(one+suffix);
+       expect.soft(res.status(),suffix).toBe(410);
+      }
+      for(const status of ['pending','approved','returned']){
+       const list=await p.request.get(api+'?status='+status);
+       expect(list.status()).toBe(200);
+       expect.soft(await list.text()).not.toContain(first.id);
+      }
+      await p.goto(h.base+'/ui/my-tasks');
+      await p.waitForLoadState('networkidle');
+      expect.soft(await row.count()).toBe(0);
+      expect((await db.query('SELECT 1 FROM digital_cost_reviews WHERE review_id=$1',[first.id])).rowCount).toBe(1);
+     }finally{await reviewer.close();}
+     return;
+    }
     if(formal){
      expect(first).toMatchObject({revision:1,cost:'38.44',net:'56',gross:'63.28',pieces:100,orderCost:'3844'});
      const sent={confirmationVersion:first.confirmationVersion,expectedVersion:confirmed.version,
@@ -352,6 +394,11 @@ async function nativeCost(b4:boolean,formal=false){
      await fp.getByText('退回设计师',{exact:true}).waitFor();
      expect((await db.query('SELECT production_order_id FROM digital_production_orders WHERE source_id=$1',[sourceId])).rows).toHaveLength(0);
      expect(fp.url()).toContain(first.id);
+     const control=new DigitalProductionTaskService(db);
+     await control.controlResource(designer,resource,'pause','TEST 暂停核价',randomUUID());
+     const item=h.base+'/api/digital-production/cost-reviews/'+first.id;
+     expect((await fp.request.post(item+'/decision',{data:{action:'approve'}})).status()).toBe(409);
+     await control.controlResource(designer,resource,'resume','TEST 继续核价',randomUUID());
      await fp.getByLabel('退回明细').selectOption({value:confirmed.document.rows.find((r:{category:string})=>r.category==='另加损耗').rowId});
      await fp.getByLabel('退回原因').fill('请核实损耗');
      await fp.getByText('退回设计师',{exact:true}).click();

@@ -31,7 +31,7 @@ function Detail({data,refresh}:{data:CostReview;refresh:(r:CostReview)=>void}){
  const [error,setError]=useState(''),[image,setImage]=useState<boolean|null>(data.snapshot.image?null:true);
  const lock=useRef(false),box=useRef<HTMLTextAreaElement>(null);
  const read=useTodoContentRead({routeName:'cost_review',entityId:data.id},true);
- const pending=data.status==='pending';
+ const pending=data.status==='pending'&&data.active;
  const decide=async(action:'approve'|'return')=>{
   if(lock.current)return;
   lock.current=true;setBusy(true);setError('');
@@ -65,6 +65,7 @@ function Detail({data,refresh}:{data:CostReview;refresh:(r:CostReview)=>void}){
    {'　'}成本 {money(data.previous.cost)} → {money(data.cost)} 元/件 · 未税价 {money(data.previous.net)} → {money(data.net)} 元/件</p>}
   {data.reason&&<p className="cr-reason">退回 · {data.rowName} · {data.reason}</p>}
   <div className="cr-scroll"><Sheet review={data} ready={setImage} {...(pending?{select:choose}:{})}/></div>
+  {data.status==='pending'&&!data.active&&<p>原单已暂停或取消，仅可查看。</p>}
   {pending&&<fieldset disabled={busy} className="cr-action">
    <select aria-label="退回明细" value={selected} onChange={e=>setSelected(e.target.value)}>
     <option value="">选择需退回的行</option>

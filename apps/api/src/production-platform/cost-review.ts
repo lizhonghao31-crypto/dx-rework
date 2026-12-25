@@ -8,12 +8,18 @@ import {isRootActor} from '../access/business-authority.js';
 import {businessNow,acceptanceBusinessContext,acceptanceIncludesNative} from '../acceptance-clock/business-time.js';
 import {DigitalProductionAccessPolicy,digitalForbidden,digitalNotFound} from './access-policy.js';
 import {planQuotationBasis,type AssembledQuotation} from './quotation-assembly.js';
-import {assertWholeOrderActive} from './whole-order-visibility.js';
+import {assertWholeOrderActive,wholeOrderActiveSql} from './whole-order-visibility.js';
 import {costSnapshot,reviewConflict} from './cost-snapshot.js';
 
 type Db=Pick<PoolClient,'query'>;
 type Stored={review_id:string;revision:number;source_id:string;submitted_at:Date;submitted_by:string;confirmation_version:number;
  snapshot:CostSnapshot;reason:string|null;returned_row:string|null;decided_at:Date|null;quote_id:string};
+// A development sheet may have become an order since submission. Check
+// the live relationship, without substituting current data into its snapshot.
+const actionable=`NOT EXISTS(SELECT 1 FROM digital_production_resource_lifecycle l
+ WHERE l.state<>'active' AND ((l.resource_kind='source' AND l.resource_id=r.source_id)
+ OR (l.resource_kind='order' AND l.resource_id IN
+   (SELECT production_order_id FROM digital_production_orders WHERE source_id=r.source_id))))`;
 const records=`SELECT r.*,d.reason,d.returned_row,d.decided_at FROM digital_cost_reviews r
  LEFT JOIN digital_cost_decisions d USING(review_id)`;
 function header(r:Stored):CostReviewHeader{
@@ -51,7 +57,8 @@ export async function pendingReviews(pool:Pool,actor:TrustedActorContext,id?:str
  const list=(await pool.query<Pick<Stored,'source_id'|'revision'|'review_id'|'submitted_at'>&{style:string;number:string}>(`
  SELECT r.source_id,r.review_id,r.revision,r.submitted_at,r.snapshot->>'style' AS style,r.snapshot->>'number' AS number
  FROM digital_cost_reviews r LEFT JOIN digital_cost_decisions d USING(review_id)
- WHERE d.review_id IS NULL AND ($1::uuid IS NULL OR r.review_id=$1) AND
+ WHERE d.review_id IS NULL AND ${actionable} AND ${await wholeOrderActiveSql(pool,'source','r.source_id')}
+ AND ($1::uuid IS NULL OR r.review_id=$1) AND
  ($2 OR EXISTS(SELECT 1 FROM role_capabilities WHERE role_code=$3 AND capability=$4))`,[id??null,isRootActor(actor),costRole,costGrant])).rows;
  const result=[];
  for(const row of list)if(await acceptanceIncludesNative(pool,row.source_id))result.push(row);
@@ -61,8 +68,9 @@ export class FinanceCostReviews{
  constructor(private pool:Pool,private enabled:boolean){}
  async list(actor:TrustedActorContext,status:string,search:string){
   if(!canReview(actor))return digitalForbidden();
-  const rows=await this.pool.query<Stored>(records+` WHERE
-   (CASE WHEN d.decided_at IS NULL THEN 'pending' WHEN d.reason IS NULL THEN 'approved' ELSE 'returned' END)=$1
+  const rows=await this.pool.query<Stored>(records+` WHERE ${await wholeOrderActiveSql(this.pool,'source','r.source_id')}
+   AND (d.decided_at IS NOT NULL OR ${actionable})
+   AND (CASE WHEN d.decided_at IS NULL THEN 'pending' WHEN d.reason IS NULL THEN 'approved' ELSE 'returned' END)=$1
    AND strpos(lower(concat_ws(' ',snapshot->>'number',snapshot->>'style',snapshot->>'customer',
     (SELECT string_agg(l->>'poNumber',' ') FROM jsonb_array_elements(snapshot->'lines') l))),lower($2))>0
    ORDER BY submitted_at DESC,review_id`,[status,search]);
@@ -72,15 +80,17 @@ export class FinanceCostReviews{
  }
  private async load(db:Db,actor:TrustedActorContext,id:string){
   if(!canReview(actor))return digitalForbidden();
-  const row=(await db.query<Stored>(records+' WHERE review_id=$1',[id])).rows[0];
+  const row=(await db.query<Stored&{active:boolean}>(`SELECT r.*,d.reason,d.returned_row,d.decided_at,${actionable} AS active
+    FROM digital_cost_reviews r LEFT JOIN digital_cost_decisions d USING(review_id) WHERE r.review_id=$1`,[id])).rows[0];
   if(!row||!await acceptanceIncludesNative(this.pool,row.source_id))return digitalNotFound();
+  await assertWholeOrderActive(db,'source',row.source_id);
   await acceptanceBusinessContext()?.assertScope({kind:'source',id:row.source_id});
   return row;
  }
  async detail(actor:TrustedActorContext,id:string):Promise<CostReview>{
   const row=await this.load(this.pool,actor,id);
   const prior=row.revision>1?(await this.pool.query<Stored>(records+' WHERE r.quote_id=$1 AND r.revision=$2',[row.quote_id,row.revision-1])).rows[0]:null;
-  return {...header(row),snapshot:row.snapshot,previous:prior?header(prior):null};
+  return {...header(row),active:row.active,snapshot:row.snapshot,previous:prior?header(prior):null};
  }
  async decide(actor:TrustedActorContext,id:string,input:z.infer<typeof CostDecisionSchema>){
   if(!this.enabled||!canReview(actor))return digitalForbidden();
@@ -94,7 +104,7 @@ export class FinanceCostReviews{
    const r=await this.load(db,actor,id);
    // A retry or a second finance tab must read the committed outcome.
    if(!r.decided_at){
-    await assertWholeOrderActive(db,'source',r.source_id);
+    if(!r.active)reviewConflict('原单已暂停或取消，不能审核或退回');
     if(input.action==='return'){
      if(!r.snapshot.rows.some(line=>line.rowId===input.rowId))reviewConflict('请选择本次送审的明细行');
     }else{

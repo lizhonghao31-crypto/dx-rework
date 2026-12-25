@@ -376,5 +376,5 @@ export type CostSnapshot=Pick<CostReviewHeader,'version'|'style'|'customer'|'num
  rows:BudgetRow[];lines:{lineId:string;poNumber:string;color:string;quantity:number}[];
  profit:string;profitRate:string;multiplier:string;basis:string;confirmedAt:string;evidence:string;
 };
-export type CostReview=CostReviewHeader & {snapshot:CostSnapshot;previous:CostReviewHeader|null};
+export type CostReview=CostReviewHeader & {active:boolean;snapshot:CostSnapshot;previous:CostReviewHeader|null};
 export {costLayout,type CostCell} from './cost-layout.js';
