@@ -641,8 +641,13 @@ pin(){
  [[ $result == "$B"$'\t'"refs/heads/$branch" ]] || { echo 'STOP candidate changed';return 1; }
 }
 cleanup(){
- [[ $repository != /tmp/dx-update-git.?????????? ]] || rm -rf -- "$repository"
- [[ $build != /tmp/dx-acceptance-source.?????????? ]] || rm -rf -- "$build"
+ # Only the two mktemp paths from this invocation. Never scan /tmp or touch backups.
+ if [[ $repository =~ ^/tmp/dx-update-git\.[a-zA-Z0-9]{10}$ ]];then
+  rm -rf --one-file-system -- "$repository" || echo "WARN cleanup $repository" >&2
+ fi
+ if [[ $build =~ ^/tmp/dx-acceptance-source\.[a-zA-Z0-9]{10}$ ]];then
+  rm -rf --one-file-system -- "$build" || echo "WARN cleanup $build" >&2
+ fi
 }
 start_site(){
  if [[ $(systemctl show -p LoadState --value "$U") == not-found ]];then
@@ -654,8 +659,10 @@ start_site(){
 recover(){
  local rc=$?
  trap - EXIT
- trap cleanup EXIT
  trap '' HUP INT TERM
+ # Bash does not run a second EXIT trap from inside EXIT. Recovery uses the
+ # staged site and its backup, never the temporary source or Git checkout.
+ cleanup
  if ((rc != 0));then
   echo "STOP $phase" >&2
   if ((dirty || maintenance));then
@@ -724,7 +731,7 @@ if [[ $mode == install ]];then
  # Only upgrade a known deployed entry. Retain its exact backup.
  prior=$(sha256sum "$entry"|cut -d' ' -f1)
  if cmp -s "$0" "$entry";then echo 'ALREADY INSTALLED dx-acceptance-244';exit 0;fi
- [[ $prior == 477411880c4779658bc16f9508edfe1817d58fc0abee4bc26e4fa29556526195 || $prior == 7f60f8b31505c7c707416f8c1eac503f980f9aaa839e2fb8b00d893e846090c8 || $prior == e5f3f7d0f5f2b00d528f2fb6957d1abf092fca5682fa36b2ac7ddc4090506322 || $prior == 80572ab1f8b121681b66dce39d4ede86c203d2a6ec46edc3a487ef1dc2e24ad2 || $prior == 265d7a2fb6cbd4c8b553c93b41935b0ade25d9566cd9eaaed8b0c334846c66fd || $prior == 9820c1c4d2f6c88356b40828a3ee984f11a0111ffaf72959c0601f9a90858b2b || $prior == 190348c78f7a49fa4a5ee23dc97cd97ec099ffc7936be1cbd093750a39056812 ]]
+ [[ $prior == 5bfa88af9f3b58cb97349e7aa345b26b37c698c734557e51f9d530c3f0259d92 || $prior == 477411880c4779658bc16f9508edfe1817d58fc0abee4bc26e4fa29556526195 || $prior == 7f60f8b31505c7c707416f8c1eac503f980f9aaa839e2fb8b00d893e846090c8 || $prior == e5f3f7d0f5f2b00d528f2fb6957d1abf092fca5682fa36b2ac7ddc4090506322 || $prior == 80572ab1f8b121681b66dce39d4ede86c203d2a6ec46edc3a487ef1dc2e24ad2 || $prior == 265d7a2fb6cbd4c8b553c93b41935b0ade25d9566cd9eaaed8b0c334846c66fd || $prior == 9820c1c4d2f6c88356b40828a3ee984f11a0111ffaf72959c0601f9a90858b2b || $prior == 190348c78f7a49fa4a5ee23dc97cd97ec099ffc7936be1cbd093750a39056812 ]]
  if [[ ! -e $store/$prior.entry ]];then cp -p "$entry" "$store/$prior.entry";fi
  [[ $(sha256sum "$store/$prior.entry" | cut -d" " -f1) == "$prior" ]]
  same_site check "$A" "$old"
@@ -735,7 +742,14 @@ if [[ $mode == install ]];then
  exit 0
 fi
 if [[ $A == "$B" ]];then echo "READY $B | ALREADY CURRENT";exit 0;fi
-[[ $(df -Pk /tmp|awk 'END{print $4}') -ge 2500000 && $(df -Pk "$R"|awk 'END{print $4}') -ge 600000 ]]
+phase=disk
+tmp_kib=$(df -Pk /tmp | awk 'END{print $4}')
+site_kib=$(df -Pk "$R" | awk 'END{print $4}')
+if [[ $tmp_kib -lt 2500000 || $site_kib -lt 600000 ]];then
+ phase="disk | /tmp $tmp_kib/2500000 KiB | $R $site_kib/600000 KiB (free/required)"
+ exit 1
+fi
+phase=source
 repository=$(mktemp -d /tmp/dx-update-git.XXXXXXXXXX)
 chown dxrework "$repository"
 git_remote init --quiet --template=

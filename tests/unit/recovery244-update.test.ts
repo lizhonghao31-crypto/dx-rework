@@ -1,4 +1,6 @@
-import { readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
 
@@ -37,6 +39,7 @@ describe("0244 existing Acceptance update", () => {
   it("accepts the installed pre-fix launcher and refuses unknown predecessors", () => {
     const check = tool.slice(tool.indexOf(" [[ $prior =="), tool.indexOf(" if [[ ! -e $store/$prior.entry"));
     const probe = (sha: string) => spawnSync("bash", ["-ec", 'prior="$1"\n' + check, "--", sha]).status;
+    expect(probe("5bfa88af9f3b58cb97349e7aa345b26b37c698c734557e51f9d530c3f0259d92")).toBe(0);
     expect(probe("80572ab1f8b121681b66dce39d4ede86c203d2a6ec46edc3a487ef1dc2e24ad2")).toBe(0);
     expect(probe("265d7a2fb6cbd4c8b553c93b41935b0ade25d9566cd9eaaed8b0c334846c66fd")).toBe(0);
     expect(probe("7f60f8b31505c7c707416f8c1eac503f980f9aaa839e2fb8b00d893e846090c8")).toBe(0);
@@ -287,5 +290,69 @@ assert cost_review
     expect(run("target_schema=0253_other","")).not.toBe(0);
     for(const change of ['out="30 $schema drift"','out="29 $schema $digest"','schema=$old_schema; out="30 $schema $digest"'])
       expect(run("",change+"; same_site check")).not.toBe(0);
+  });
+});
+
+describe("recovery244 temporary build lifecycle", () => {
+  // Use the real EXIT and signal handlers. Only simulate services and the worker.
+  const handlers=tool.slice(tool.indexOf("cleanup(){"),tool.indexOf("next_proof="));
+  const run=(command:string,code:number,keepGit=false)=>{
+    const root=mkdtempSync(join(tmpdir(),"recovery244-"));
+    try{
+      const probe=spawnSync("bash",["-c",`
+        set -Eeuo pipefail
+        cd "$1"
+        A=previous B=next old=previous-hash next_hash=target-hash
+        R=$PWD bak=.update244-test old_schema=old phase=build U=test
+        dirty=0 maintenance=0 snapshot=0 exposed=0
+        repository=$PWD/dx-update-git.1234567890
+        build=$PWD/dx-acceptance-source.ABc1234567
+        mkdir -p "$repository" "$build/node_modules" dx-acceptance-source.0000000000 "$bak/prior" "$bak/pg16" state/attachments
+        touch "$bak/prior/original" "$bak/pg16/backup" state/attachments/keep
+        ln -s "$PWD/state" "$build/node_modules/link"
+        ${handlers.replaceAll('/tmp/',root+'/')}
+        work(){ echo "work $1"; }
+        start_site(){ echo restart; }
+        wait_live(){ return 0; }
+        same_site(){ return 0; }
+        ${command}
+      `,"--",root],{encoding:"utf8"});
+      expect(probe.status,probe.stderr).toBe(code);
+      for(const p of ["dx-acceptance-source.0000000000",".update244-test/prior/original",
+        ".update244-test/pg16/backup","state/attachments/keep"])
+        expect(existsSync(join(root,p)),p).toBe(true);
+      expect(existsSync(join(root,"dx-update-git.1234567890"))).toBe(keepGit);
+      expect(existsSync(join(root,"dx-acceptance-source.ABc1234567"))).toBe(false);
+      return probe;
+    }finally{rmSync(root,{recursive:true,force:true});}
+  };
+  it("removes both workspaces on success and preserves the original build failure code",()=>{
+    run("true",0);
+    expect(run("exit 17",17).stderr).toContain("STOP build");
+  });
+  it("cleans interrupted work and retains the service recovery order and failure status",()=>{
+    run("kill -TERM $$",130);
+    const live="dirty=1;maintenance=1;snapshot=1;phase=verify;";
+    expect(run(live+"exit 9",9).stdout).toContain("work restore\nwork rollback-db\nrestart\nRESTORED");
+    expect(run(live+"work(){ return 1; };exit 9",2).stdout).toContain("STOP restore-files");
+  });
+  it("does not let cleanup errors mask recovery or skip the other directory",()=>{
+    const p=run('rm(){ if [[ "$*" == *dx-update-git.* ]];then return 1;fi;command rm "$@"; };dirty=1;maintenance=1;exit 7',7,true);
+    expect(p.stderr).toContain("WARN");
+    expect(p.stdout).toContain("RESTORED");
+  });
+  it("identifies insufficient space before fetch and accepts the exact original limits",()=>{
+    const check=tool.slice(tool.indexOf('if [[ $A == "$B" ]];then echo "READY'),tool.indexOf("repository=$(mktemp"));
+    const probe=(tmp:number,site:number)=>spawnSync("bash",["-euc",`
+      A=old B=next R=/site phase=source
+      df(){ if [[ $2 == /tmp ]];then echo x x x ${tmp};else echo x x x ${site};fi; }
+      trap 'echo "$phase"' EXIT
+      ${check}
+    `],{encoding:"utf8"});
+    expect(probe(2500000,600000).status).toBe(0);
+    for(const p of [probe(2499999,600000),probe(2500000,599999)]){
+      expect(p.status).not.toBe(0);
+      expect(p.stdout+p.stderr).toContain("disk");
+    }
   });
 });
