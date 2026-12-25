@@ -1,3 +1,4 @@
+import {spawnSync} from 'node:child_process';
 import {it,expect} from 'vitest';
 import {randomUUID} from 'node:crypto';
 import {BudgetDocumentSchema,calculateBudget,budgetDisplayAmount} from '@dx-rework/contracts/digital-budget';
@@ -34,4 +35,11 @@ it('04-09 成本核价与工资、只读及通用导出权限独立',()=>{
    expect(financeNavigationEntries({id:'a',businessRoles:[role],capabilities:caps,displayName:'TEST'}).some(e=>e.href==='/ui/finance/cost-reviews')).toBe(allowed);
   }
  }
+});
+
+it('04-05 核价输出从独立 Node 入口加载，不依赖预先加载物料目录',()=>{
+ const result=spawnSync(process.execPath,['--import','tsx','--input-type=module','-e',
+  'import {costLayout,QuotationDecimalSchema} from "./packages/contracts/src/digital-quotation.ts"; import assert from "node:assert/strict"; assert.equal(typeof costLayout,"function"); assert.equal(QuotationDecimalSchema.parse("0.35"),"0.35")'
+ ],{encoding:'utf8'});
+ expect(result.status,result.stderr).toBe(0);
 });

@@ -1,4 +1,4 @@
-import {fixedRatio} from './auxiliary-catalog.js';
+import {fixedRatio} from './material-profile.js';
 import {calculateBudget,budgetDisplayAmount,type BudgetRow} from './digital-budget.js';
 import type {CostReview} from './digital-quotation.js';
 
