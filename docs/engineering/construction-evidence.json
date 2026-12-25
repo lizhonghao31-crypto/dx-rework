@@ -1,106 +1,119 @@
 {
   "version": 1,
-  "base": "96ea533b57c93a286ab5934d982cbfb1bee3fb26",
-  "sourceFingerprint": "3139307390d7d699003f7460ebd558c635fbdc1fe2717b71f1db9929abafb938",
+  "base": "e58c34f721aafc5c925dbbf7f1310e923e488b21",
+  "sourceFingerprint": "5a752d6b5a43b608a357d1acb1a263aa158a41c4f5e4bf2c70b8e407c18b02e7",
   "risk": "full",
   "checks": [
     {
-      "id": "tool",
+      "id": "native",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/unit/recovery244-update.test.ts tests/unit/acceptance-update-flow.test.ts tests/unit/acceptance-update-policy.test.ts tests/unit/acceptance-update-verification.test.ts tests/unit/acceptance-runtime-path.test.ts tests/unit/acceptance-capacity.test.ts tests/unit/acceptance-maintenance-generator.test.ts --testTimeout=300000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/tool/tool.json",
-      "testedHead": "cb6d0ecbd5cd18639e4ba1e764ac87f5caf69470",
-      "sourceFingerprint": "3139307390d7d699003f7460ebd558c635fbdc1fe2717b71f1db9929abafb938",
-      "cwd": "/tmp/dx10/tool/src",
-      "startedAt": "2026-12-25T03:05:42Z",
-      "endedAt": "2026-12-25T03:05:57Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/cost-fee-native-browser-postgres.test.ts -t B4\\ 财务核价单\\|B4\\ 正式单 --testTimeout=300000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/b4fix/native.json",
+      "testedHead": "d62e76b46b28b67689010b7c72880fa778351df9",
+      "sourceFingerprint": "5a752d6b5a43b608a357d1acb1a263aa158a41c4f5e4bf2c70b8e407c18b02e7",
+      "cwd": "/tmp/dx10/b4fix/src",
+      "startedAt": "2026-12-25T03:30:05Z",
+      "endedAt": "2026-12-25T03:33:37Z",
       "exitCode": 0,
-      "passed": 70,
+      "passed": 2,
       "failed": 0,
-      "skipped": 0,
-      "log": "/tmp/dx10/tool/tool.log",
-      "logSha256": "ff48442ed65ad1c2eb6f519dc1f0f2a07cbb01fd2478ed53c25239a827483d7e",
+      "skipped": 3,
+      "log": "/tmp/dx10/b4fix/native.log",
+      "logSha256": "187daa005307e86c24294812ca7bda08e96c4519a279aac6dae11ce11424c68e",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "637b48dca43de45c39234a90676650d8d7c19e70196dd0550c8e3d6764e59310"
+          "sha256": "f0ca75c17936470c6613518a03ee77c5a98cc02ae2b2485897b270110b263d9b"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。Bash 实际退出与中断、隔离目录归属和残留清理、空间临界值、安装校验及恢复路径。临时目录使用真实文件，站点和进程管理由测试替身隔离。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。04-03、04-04 原岗位复现与修后重开。正式单 40+60 件和纯开发分别由设计师、财务在原页面改价、确认、退回、保存损耗、再次送审、审批，查设计卡片与核价历史、税别修改和错版提交，核原 Excel、A4 内部 PDF 及权限。"
     },
     {
-      "id": "postgres",
+      "id": "unit",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/migration-compatibility-postgres.test.ts tests/integration/acceptance-maintenance-postgres.test.ts --testTimeout=300000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/tool/postgres.json",
-      "testedHead": "a5e46ebeca3aa655b2fb2534c87686f8c2823108",
-      "sourceFingerprint": "2c892ce84cfc22d0ceccf3c7132d82e5f382746bd730aac14164f6094a410b12",
-      "cwd": "/tmp/dx10/tool/src",
-      "startedAt": "2026-12-25T03:01:18Z",
-      "endedAt": "2026-12-25T03:03:31Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/cost-review.test.ts tests/unit/quotation-pricing-recalculation.test.ts tests/unit/quotation-workbench-confirmation.test.ts tests/unit/quotation-pricing-draft-receipt.test.ts tests/unit/quotation-workbench-preview.test.ts tests/unit/quotation-amount-display.test.ts --testTimeout=300000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/b4fix/unit.json",
+      "testedHead": "d62e76b46b28b67689010b7c72880fa778351df9",
+      "sourceFingerprint": "5a752d6b5a43b608a357d1acb1a263aa158a41c4f5e4bf2c70b8e407c18b02e7",
+      "cwd": "/tmp/dx10/b4fix/src",
+      "startedAt": "2026-12-25T03:30:09Z",
+      "endedAt": "2026-12-25T03:30:39Z",
       "exitCode": 0,
-      "passed": 17,
+      "passed": 30,
       "failed": 0,
       "skipped": 0,
-      "log": "/tmp/dx10/tool/postgres.log",
-      "logSha256": "50a93e76c25343244a513e96e84f60a6bd362796e6327b436ee5f3740f0cb34c",
+      "log": "/tmp/dx10/b4fix/unit.log",
+      "logSha256": "8438ccae404245bfb3c2f573a05f518ef5099bb7ee7c708f4304c8dbbc2b11a7",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "ae47c3fccb7efe8f6302b74f2d67ac99a65ad97311113cb517085fe46b98d3a7"
+          "sha256": "16fe9e9c5e3393f3e63458f421720b80ba4c7258b20c57ee1019fe247f2d0c54"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。按未变化的输入复用本次隔离数据库测试，验证旧版本历史升级及维护身份权限。测试站更新脚本不参与这两组数据库测试。",
-      "inputFingerprint": "c4bbabe6a02c82272c4413a877eb9b7a9a411edade048a54a06584e7545862f7",
-      "inputPaths": [
-        "apps",
-        "packages",
-        "tests/helpers",
-        "tests/integration",
-        "vitest.business-chain.config.ts",
-        "package.json",
-        "package-lock.json",
-        "scripts/migration-lib.mjs",
-        "scripts/migration-history-policy.mjs",
-        "scripts/migration-branches.json",
-        "scripts/migration-main-extensions.json",
-        "scripts/test-database-safety.mjs",
-        "scripts/deploy/migration-execution-compatibility.mjs",
-        "scripts/deploy/acceptance-update-policy.mjs",
-        "scripts/deploy/acceptance-migration-requirements.json",
-        "scripts/deploy/prepare-acceptance-migration.py"
-      ]
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。核对正式单 39.95、未税 57、利润 17.05 和纯开发 29.70、未税 56、利润 26.30。检查税价、上限精度、草稿回执、确认、历史价格测算及岗位权限。"
+    },
+    {
+      "id": "old",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/automatic-quotation-native-browser-postgres.test.ts -t S02\\ updates\\ both\\ estimates\\|S09\\ M21\\ recalculates --testTimeout=300000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/b4fix/old.json",
+      "testedHead": "d62e76b46b28b67689010b7c72880fa778351df9",
+      "sourceFingerprint": "5a752d6b5a43b608a357d1acb1a263aa158a41c4f5e4bf2c70b8e407c18b02e7",
+      "cwd": "/tmp/dx10/b4fix/src",
+      "startedAt": "2026-12-25T03:30:28Z",
+      "endedAt": "2026-12-25T03:31:56Z",
+      "exitCode": 0,
+      "passed": 4,
+      "failed": 0,
+      "skipped": 31,
+      "log": "/tmp/dx10/b4fix/old.log",
+      "logSha256": "6033a5d75b073304b4749382a24c13ec7c567112870589d2bdb7c1f0dfb450de",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "cbcbda15f02a194ac311ba1cd0946385643479beb933f4674acc22c96e3bdab2"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原 S02 未录报价、直接输入、按倍率测算三项及 S09 工艺采纳，核原报价测算和冻结金额。"
     }
   ],
   "rules": [
     {
-      "rule": "测试站更新在原锁下清理本次临时工作目录，自动回收可证实的陈旧构建残留，区分空间不足与取源失败。工具升级须另有明确校验和。",
-      "source": "用户要求修正 dx-acceptance-244 并自动清理，避免每次单独安装。旧版在退出处理器中再次设置 EXIT，现场残留大量临时源码，磁盘不足误报取源失败。",
-      "initialization": "按已部署工具的校验和允许升级，沿用三把原锁和原站点核验。无业务数据、账号、账本或备份变更。仅用合成目录和隔离的 PostgreSQL 测试。",
-      "dateAndPermission": "旧目录至少静置一小时，原低权限账号核验路径、属主、权限、来源和挂载点。保留原 root 入口及独立 SHA256 校验，不改变原有时间和授权规则。",
-      "expectation": "成功、失败和可捕获中断清理本次临时目录，清理异常不妨碍恢复，保留无关目录与回退备份。旧目录按来源回收，空间不足明确停止，错误校验和不得安装。",
+      "rule": "B4 客户确认的售价与内部成本分开判断。仅内部成本更新，按确认价和现成本重算利润、倍率；对客价或税别改动未确认，不显示可以送审。",
+      "source": "Eric 确认处理 B4 现场 04-03、04-04，沿用原有客户确认及财务审核条件。",
+      "initialization": "隔离数据库按当前迁移初始化，使用合成角色和合成款，真实浏览器从设计师核价页和财务待办进入。无真实订单或站点写入。",
+      "dateAndPermission": "保留原客户确认时间及依据。仅当前有核价权限的原设计师读取成本变化的价格判断，不改变历史查询和财务决定权限。",
+      "expectation": "改价未确认显示待客户确认，不允许送审。仅损耗 0.70 改 0.50 后设计页仍为客户已确认，未税价不随原倍率改变，财务审核版本及利润与重开读回一致。保留原越权和历史保护。",
       "reads": [
-        "scripts/deploy/update-recovery244.sh#recover()",
-        "scripts/deploy/update-recovery244.sh#reclaim_stale()",
-        "scripts/deploy/prepare-acceptance-dependencies.mjs",
-        "scripts/deploy/update-recovery244.sh#same_site()"
+        "apps/api/src/production-platform/cost-review.ts",
+        "apps/api/src/production-platform/quotation-workbench.ts",
+        "apps/api/src/production-platform/quotation-pricing-recalculation.ts",
+        "apps/web/src/quotation-workbench-pricing.tsx",
+        "apps/api/src/production-platform/cost-snapshot.ts"
       ],
       "oldTests": [
-        "tests/unit/recovery244-update.test.ts",
-        "tests/unit/acceptance-update-policy.test.ts",
-        "tests/integration/migration-compatibility-postgres.test.ts",
-        "tests/integration/acceptance-maintenance-postgres.test.ts"
+        "tests/integration/cost-fee-native-browser-postgres.test.ts",
+        "tests/integration/automatic-quotation-native-browser-postgres.test.ts",
+        "tests/unit/cost-review.test.ts",
+        "tests/unit/quotation-pricing-draft-receipt.test.ts"
       ],
       "writes": [
-        "scripts/deploy/update-recovery244.sh",
-        "tests/unit/recovery244-update.test.ts"
+        "apps/api/src/production-platform/cost-snapshot.ts",
+        "apps/api/src/production-platform/quotation-service.ts",
+        "apps/web/src/digital-quotation-panel.tsx",
+        "apps/web/src/quotation-price-form.tsx",
+        "packages/contracts/src/digital-quotation.ts",
+        "tests/integration/cost-fee-native-browser-postgres.test.ts",
+        "tests/unit/cost-review.test.ts"
       ],
       "checks": [
-        "tool",
-        "postgres"
+        "native",
+        "unit",
+        "old"
       ],
       "newTests": [
-        "tests/unit/recovery244-update.test.ts"
+        "tests/integration/cost-fee-native-browser-postgres.test.ts",
+        "tests/unit/cost-review.test.ts"
       ]
     }
   ]
