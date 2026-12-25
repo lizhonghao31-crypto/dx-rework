@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "d3b7a9a5e716106897557137e53e5f69f65898b9",
-  "sourceFingerprint": "2e2e4cb617e544447101dd57bb997813f9d898e40a6579709e4e90edbb363414",
+  "sourceFingerprint": "defc586689f2cd8043a6aa7ba2b34dd9866a84ab1fff7a5903311e0c469cd8ac",
   "risk": "full",
   "checks": [
     {
@@ -9,45 +9,45 @@
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/cost-fee-native-browser-postgres.test.ts -t B4\\  --testTimeout=300000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/b4/withflow.json",
-      "testedHead": "d3b7a9a5e716106897557137e53e5f69f65898b9",
-      "sourceFingerprint": "2e2e4cb617e544447101dd57bb997813f9d898e40a6579709e4e90edbb363414",
+      "testedHead": "2ffa76fe1198f4844a56b880567b4303a4244b47",
+      "sourceFingerprint": "defc586689f2cd8043a6aa7ba2b34dd9866a84ab1fff7a5903311e0c469cd8ac",
       "cwd": "/tmp/dx10/b4/src",
-      "startedAt": "2026-12-25T00:55:37Z",
-      "endedAt": "2026-12-25T00:57:42Z",
+      "startedAt": "2026-12-25T01:04:58Z",
+      "endedAt": "2026-12-25T01:08:11Z",
       "exitCode": 0,
-      "passed": 2,
+      "passed": 3,
       "failed": 0,
       "skipped": 2,
       "log": "/tmp/dx10/b4/withflow.log",
-      "logSha256": "81e36d9ec7ac70e3d2e19c458e41ef73e5a8fa64c6a3aa948f5c815640b8c036",
+      "logSha256": "a20bfa9f42fedc20e362758fd7bcc4e7d8e4906f803aafbb141684056b2116fd",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "71d832a2e57479843286f82d4fb54fbb9234cef7c6666a58a4a7a1dad00b5b53"
+          "sha256": "3ce2824dc9da989450ae36c0d12cc363ef54948d2713bb65e37c3d9e3799ff6f"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。在 d3b7a9a5 的本地改动上执行后原样提交为 cae6ceea。04-01 至 05、08、09。原 App，隔离 Chromium 和 PG16。无 PO 客户认价、送财务、按行退回，设计改损耗重送；两位财务打开同版，不同决定只有一次，原档案与待办，改目录价格和费用后旧版 Excel 字节一致，内部 A4 与图片读回。另单 40+60 件，改对客价保留旧版，拒绝旧批准和冒用旧认可。直接核未授权账号列表、详情、图、导出与审批。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。04-01 至 05、08、09。原 App，隔离 Chromium 和 PG16。无 PO 客户认价、送财务、按行退回，设计改损耗重送；两位财务打开同版，不同决定只有一次，原档案与待办，改目录价格和费用后旧版 Excel 字节一致，内部 A4 与图片读回。另单 40+60 件，改对客价保留旧版，拒绝旧批准和冒用旧认可。直接核未授权账号列表、详情、图、导出与审批。 从原财务页批准已暂停的单、取消后退回与整单删除后重开和导出。停办时拒绝新决定，删除后不再可见，数据库原送审信息保留。"
     },
     {
       "id": "math",
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/unit/cost-review.test.ts tests/unit/finance-wage-access.test.ts tests/unit/finance-navigation-hierarchy.test.ts tests/unit/current-migration-manifest-checksum.test.ts tests/unit/migration-branch-compatibility.test.ts tests/unit/migration-history.test.ts tests/unit/migration-execution-compatibility.test.ts tests/unit/design-cost-sheet.test.ts tests/unit/todo-presentation.test.ts tests/unit/todo-destination-parity.test.ts tests/unit/quotation-pricing-draft-receipt.test.ts tests/unit/quotation-workbench-confirmation.test.ts tests/unit/quotation-workbench-preview.test.ts tests/unit/quotation-pricing-recalculation.test.ts tests/unit/budget-po-pricing.test.ts tests/unit/customer-quotation.test.ts tests/unit/digital-budget.test.ts tests/unit/reporting-contracts-workbook-and-web.test.ts tests/unit/acceptance-maintenance-generator.test.ts --testTimeout=300000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/b4/math.json",
-      "testedHead": "cae6ceea569d94cb805076701bf2860c02ba8121",
-      "sourceFingerprint": "2e2e4cb617e544447101dd57bb997813f9d898e40a6579709e4e90edbb363414",
+      "testedHead": "2ffa76fe1198f4844a56b880567b4303a4244b47",
+      "sourceFingerprint": "defc586689f2cd8043a6aa7ba2b34dd9866a84ab1fff7a5903311e0c469cd8ac",
       "cwd": "/tmp/dx10/b4/src",
-      "startedAt": "2026-12-25T00:59:00Z",
-      "endedAt": "2026-12-25T00:59:21Z",
+      "startedAt": "2026-12-25T01:04:53Z",
+      "endedAt": "2026-12-25T01:05:19Z",
       "exitCode": 0,
       "passed": 111,
       "failed": 0,
       "skipped": 0,
       "log": "/tmp/dx10/b4/math.log",
-      "logSha256": "990634f28e9656840758d6a7d397695f06a3a3fd8156bd977ddda3f6db2b5a90",
+      "logSha256": "19d12c5f4eafd6aca3836ef1ee623317f2d718253cb65e9527e8b75288dae905",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "c6f77333a903af056fbcdf4005d6970ceaf1aa3e89836f6909a3a2281e95b3bc"
+          "sha256": "98d48f1e581ad69a9516b641f5394ca99714576590a583eecbb0224a9500956f"
         }
       ],
       "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。04-06 至 09 的未税比较、分色超一分、角色区分。原财务工资导航、报价试算及客户认可、PO 金额、待办路径、原报表导出和迁移校验。"
@@ -67,7 +67,9 @@
         "apps/api/src/access/export-authority.ts",
         "apps/api/src/tools/attachments.ts",
         "packages/contracts/src/digital-budget.ts",
-        "apps/web/src/components.tsx"
+        "apps/web/src/components.tsx",
+        "apps/api/src/production-platform/whole-order-visibility.ts",
+        "apps/api/src/production-platform/task-service.ts"
       ],
       "oldTests": [
         "tests/integration/cost-fee-native-browser-postgres.test.ts",
