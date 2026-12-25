@@ -9,6 +9,7 @@ import {businessNow,acceptanceBusinessContext,acceptanceIncludesNative} from '..
 import {DigitalProductionAccessPolicy,digitalForbidden,digitalNotFound} from './access-policy.js';
 import {planQuotationBasis,type AssembledQuotation} from './quotation-assembly.js';
 import {assertWholeOrderActive,wholeOrderActiveSql} from './whole-order-visibility.js';
+import {inheritedDevelopmentFile} from './development-revision-source.js';
 import {costSnapshot,reviewConflict} from './cost-snapshot.js';
 
 type Db=Pick<PoolClient,'query'>;
@@ -66,6 +67,10 @@ export async function pendingReviews(pool:Pool,actor:TrustedActorContext,id?:str
 }
 export class FinanceCostReviews{
  constructor(private pool:Pool,private enabled:boolean){}
+ async matchesImage(snapshot:CostSnapshot,file:{entityId:string;attachmentId:string}){
+  return file.attachmentId===snapshot.image&&(file.entityId===snapshot.sourceId||
+   await inheritedDevelopmentFile(this.pool,snapshot.sourceId,file.attachmentId));
+ }
  async list(actor:TrustedActorContext,status:string,search:string){
   if(!canReview(actor))return digitalForbidden();
   const rows=await this.pool.query<Stored>(records+` WHERE ${await wholeOrderActiveSql(this.pool,'source','r.source_id')}

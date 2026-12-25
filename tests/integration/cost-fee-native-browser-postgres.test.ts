@@ -185,8 +185,10 @@ import {beijingCalendarDate,DigitalOrderCreateSchema,minimumInitialCustomerDate}
 import {approveFixtureCraftPrice} from '../helpers/secondary-craft-approval-fixture.js';
 
 (url?it:it.skip)('B3 纸样面料、设计师辅料、单件费用、确认报价与冻结版本',()=>nativeCost(false),240000);
-(url?it:it.skip)('B4 财务核价单 04-01/02/04/05/08 送审退回、同版决定和导出',()=>nativeCost(true),240000);
+(url?it:it.skip)('B4 财务核价单 04-01/02/04/05/08 送审退回、同版决定和复版款图导出',()=>nativeCost(true),240000);
 (url?it:it.skip)('B4 正式单 04-03/08 改价未确认和旧页审核',()=>nativeCost(true,true),240000);
+import {createIndependentDevelopmentRevision} from '../../apps/api/src/production-platform/development-revision-source.js';
+import {DevelopmentRevisionSchema} from '@dx-rework/contracts/digital-development-rounds';
 import {WholeOrderDeletionService} from '../../apps/api/src/production-platform/whole-order-deletion-service.js';
 import {DigitalProductionTaskService} from '../../apps/api/src/production-platform/task-service.js';
 (url?it:it.skip)('B4 04-08/09 暂停和取消拦截旧决定，删除后待办、历史和输出均不再可见',()=>nativeCost(true,true,true),240000);
@@ -198,9 +200,9 @@ async function nativeCost(b4:boolean,formal=false,stopped=false){
  try{
   const owner=await bindFixtureCraftApprover(f);
   const bonding=await h.dedicated('bonding_worker');
-  const style=(b4?'TEST-B4-':'TEST-B3-')+randomUUID(),{sourceId}=await identity.createSource(designer,
+  const style=(b4?'TEST-B4-':'TEST-B3-')+randomUUID();
+  let {sourceId}=await identity.createSource(designer,
    {developmentType:'头版',designStyleNo:style,temporaryStyleNo:null,customerCode:'PD'},randomUUID());
-  const resource={kind:'source' as const,id:sourceId};
   const material=(name:string,category:'主布'|'配布'|'辅料',unitPrice:string,unit:string,quantity:string)=>({
    materialId:randomUUID(),category,label:category,supplier:'TEST 布料厂',name,width:'150',weight:'200',composition:'棉',consumption:'',
    color:'黑',specification:'TEST40支',quantity,quantityUnit:unit,pricingUnit:unit,unitPrice,requiredThisRound:true,available:true,expectedDate:null,
@@ -220,7 +222,24 @@ async function nativeCost(b4:boolean,formal=false,stopped=false){
    measurements:[{name:'胸围',values:['50']}],files:[{attachmentId:await f.image(designer,png),kind:'款图'}],
    workbenchSheet:{version:1,styleName:'TEST 核价',brand:'TEST',referenceNote:'',gender:'男装',boardType:'头版',processingSelected:true,sewingRows:[]},
    materials:[main,extra,button,tag]});
-  const draft=await forms.save(designer,sourceId,{expectedVersion:0,document:doc},randomUUID());
+  let draft=await forms.save(designer,sourceId,{expectedVersion:0,document:doc},randomUUID());
+  if(b4&&!formal){
+   const parent=sourceId,base=await forms.publish(designer,parent,draft.version,randomUUID());
+   const client=await db.connect();
+   try{
+    await client.query('BEGIN');
+    await client.query("SELECT pg_advisory_xact_lock(hashtextextended('digital-production-task-lifecycle-v1',0))");
+    const child=await createIndependentDevelopmentRevision(client,designer,parent,DevelopmentRevisionSchema.parse({
+     basedOnRound:1,origin:'客户新增要求',customerComment:'TEST 沿用原款图',internalProblem:'',explanation:'TEST 独立复版',
+     categories:['尺寸'],affectedNodes:['纸样'],outputKind:'整件样板',document:base.document}));
+    sourceId=child.sourceId;
+    await client.query('COMMIT');
+   }catch(e){await client.query('ROLLBACK');throw e;}finally{client.release();}
+   draft=await forms.save(designer,sourceId,{expectedVersion:1,document:doc},randomUUID());
+   expect((await db.query('SELECT original_source_id FROM digital_development_inherited_files WHERE source_id=$1 AND attachment_id=$2',
+    [sourceId,doc.files[0]!.attachmentId])).rows[0]?.original_source_id).toBe(parent);
+  }
+  const resource={kind:'source' as const,id:sourceId};
   const published=await forms.publish(designer,sourceId,draft.version,randomUUID());
   const connection=await db.connect();
   try{
@@ -318,7 +337,9 @@ async function nativeCost(b4:boolean,formal=false,stopped=false){
      const reviewer=await open(finance.id,'/ui/my-tasks'),p=reviewer.page;
      try{
       const row=p.locator('.my-todo-row').filter({hasText:style});
-      await row.getByText('审核成本核价单 · '+style,{exact:false}).first().click();
+      const [receipt]=await Promise.all([p.waitForResponse(r=>r.url().endsWith('/'+first.id+'/read')),
+       row.getByText('审核成本核价单 · '+style,{exact:false}).first().click()]);
+      expect(receipt.ok()).toBe(true);
       await p.getByText('审核通过',{exact:true}).waitFor();
       const api=h.base+'/api/digital-production/cost-reviews',one=api+'/'+first.id;
       await tasks.controlResource(merch,target,'pause','TEST 暂停',randomUUID());
@@ -360,6 +381,8 @@ async function nativeCost(b4:boolean,formal=false,stopped=false){
      const reviewer=await open(finance.id,'/ui/finance/cost-reviews?review='+first.id);
      try{
       await reviewer.page.getByText('审核通过',{exact:true}).waitFor();
+      const direct=h.base+'/api/digital-production/cost-reviews/'+first.id;
+      for(const ext of ['image','excel'])expect((await reviewer.page.request.get(direct+'/'+ext)).status()).toBe(200);
       await panel.getByRole('button',{name:'修改报价',exact:true}).click();
       await panel.getByLabel('不含税价（元/件）',{exact:true}).fill('57');
       const [draft]=await Promise.all([page.waitForResponse(r=>r.url().endsWith('/workbench-pricing')&&r.request().method()==='PUT'),
@@ -390,13 +413,20 @@ async function nativeCost(b4:boolean,formal=false,stopped=false){
      const work=fp.locator('.my-todo-row').filter({hasText:style});
      await work.waitFor();expect(await work.count()).toBe(1);
      await fp.screenshot({path:join(evidence,'finance-inbox.png'),fullPage:true});
-     await work.getByText('审核成本核价单 · '+style,{exact:false}).first().click();
+     const [receipt]=await Promise.all([fp.waitForResponse(r=>r.url().endsWith('/'+first.id+'/read')),
+      work.getByText('审核成本核价单 · '+style,{exact:false}).first().click()]);
+     expect(receipt.ok()).toBe(true);
      await fp.getByText('退回设计师',{exact:true}).waitFor();
      expect((await db.query('SELECT production_order_id FROM digital_production_orders WHERE source_id=$1',[sourceId])).rows).toHaveLength(0);
      expect(fp.url()).toContain(first.id);
+     const item=h.base+'/api/digital-production/cost-reviews/'+first.id;
+     const snapshot=(await (await fp.request.get(item)).json()).snapshot;
+     const parent=(await db.query('SELECT original_source_id FROM digital_development_inherited_files WHERE source_id=$1 AND attachment_id=$2',[sourceId,snapshot.image])).rows[0].original_source_id;
+     expect(parent).not.toBe(sourceId);
+     expect(await quotes.financeCosts.matchesImage(snapshot,{attachmentId:randomUUID(),entityId:sourceId})).toBe(false);
+     expect(await quotes.financeCosts.matchesImage({...snapshot,sourceId:randomUUID()},{attachmentId:snapshot.image,entityId:parent})).toBe(false);
      const control=new DigitalProductionTaskService(db);
      await control.controlResource(designer,resource,'pause','TEST 暂停核价',randomUUID());
-     const item=h.base+'/api/digital-production/cost-reviews/'+first.id;
      expect((await fp.request.post(item+'/decision',{data:{action:'approve'}})).status()).toBe(409);
      await control.controlResource(designer,resource,'resume','TEST 继续核价',randomUUID());
      await fp.getByLabel('退回明细').selectOption({value:confirmed.document.rows.find((r:{category:string})=>r.category==='另加损耗').rowId});
@@ -427,6 +457,9 @@ async function nativeCost(b4:boolean,formal=false,stopped=false){
      const summary=await db.query('select * from digital_cost_decisions where review_id=$1',[again.id]);
      expect(summary.rows).toHaveLength(1);expect(summary.rows[0].returned_row).toBeNull();
      await fp.screenshot({path:join(evidence,'approved.png'),fullPage:true});
+     const output=h.base+'/api/digital-production/cost-reviews/'+again.id;
+     for(const ext of ['image','excel'])expect.soft((await fp.request.get(output+'/'+ext)).status(),ext).toBe(200);
+     await fp.locator('.cr-detail img').evaluate(async el=>{await (el as HTMLImageElement).decode();});
      const excel=async()=>{const [file]=await Promise.all([fp.waitForEvent('download'),fp.getByText('导出 Excel').click()]);return file;};
      await (await excel()).saveAs(join(evidence,'review.xlsx'));
      await fp.evaluate(()=>{window.print=()=>{};});

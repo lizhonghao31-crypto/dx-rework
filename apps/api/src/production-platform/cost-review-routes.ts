@@ -38,11 +38,11 @@ export function registerCostReviews(app:FastifyInstance,deps:DigitalIdentityDepe
   app.get(base+'/:id/'+format,async(request,reply)=>{
    const user=await actor(request),review=await service.detail(user,id(request));
    if(format==='excel')assertBusinessExportAllowed(user.actorRoles);
-   const {image,sourceId}=review.snapshot;
+   const {image}=review.snapshot;
    let png:Buffer|undefined;
    if(image){
     const file=await deps.developmentAttachments?.readDevelopmentPdfAttachment(image,
-     async row=>row.entityId===sourceId&&row.attachmentId===image,AbortSignal.timeout(15000));
+     row=>service.matchesImage(review.snapshot,row),AbortSignal.timeout(15000));
     if(!file?.bytes)throw new ApplicationError('ATTACHMENT_NOT_READY','无法读取送审时的款图',409);
     png=await sharp(file.bytes,{limitInputPixels:40000000}).rotate().resize(640,480,{fit:'inside',withoutEnlargement:true}).png().toBuffer();
    }
