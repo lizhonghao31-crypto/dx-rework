@@ -4,7 +4,10 @@ import sharp from 'sharp';
 import {CreateSupplierSchema} from '@dx-rework/contracts';
 import {historicalBoardPublicationFixture} from '../helpers/historical-board-publication-fixture.js';
 import {DevelopmentTechnicalService} from '../../apps/api/src/production-platform/development-technical-service.js';
-import {it,expect} from 'vitest';
+import {it,expect,describe} from 'vitest';
+import Fastify from 'fastify';
+import {registerCostReviews} from '../../apps/api/src/production-platform/cost-review-routes.js';
+import {FinanceCostReviews} from '../../apps/api/src/production-platform/cost-review.js';
 import {randomUUID} from 'node:crypto';
 import {join} from 'node:path';
 import {mkdtemp,readFile} from 'node:fs/promises';
@@ -185,14 +188,34 @@ import {beijingCalendarDate,DigitalOrderCreateSchema,minimumInitialCustomerDate}
 import {approveFixtureCraftPrice} from '../helpers/secondary-craft-approval-fixture.js';
 
 (url?it:it.skip)('B3 纸样面料、设计师辅料、单件费用、确认报价与冻结版本',()=>nativeCost(false),240000);
-(url?it:it.skip)('B4 财务核价单 04-01/02/04/05/08 送审退回、同版决定和复版款图导出',()=>nativeCost(true),240000);
+type VerifyOutput=(h:Awaited<ReturnType<typeof supplychainSettingsBrowser>>,id:string,token:string,png:Buffer,excel:Buffer)=>Promise<void>;
+describe.skipIf(!url)('财务核价原入口',()=>{
+ it('B4 财务核价单 04-01/02/04/05/08 送审退回、同版决定和复版款图导出',async()=>{
+  await nativeCost(true,false,false,async(h,id,token,png,excel)=>{
+   // Reopen through the same registered endpoints with the actual finance session,
+   // independently of the front-end image cache and browser download handling.
+   const app=Fastify();
+   try{
+    registerCostReviews(app,{service:new DigitalProductionIdentityService(h.db,true),creationEnabled:true,
+     developmentAttachments:h.f.attachments,authenticate:value=>h.auth.authenticate(value)},new FinanceCostReviews(h.db,true));
+    const get=(part:string)=>app.inject({method:'GET',url:'/digital-production/cost-reviews/'+id+'/'+part,
+     headers:{cookie:'dx_rework_session='+token}});
+    const image=await get('image'),workbook=await get('excel');
+    expect(image.statusCode).toBe(200);
+    expect((await sharp(image.rawPayload).raw().toBuffer()).equals(await sharp(png).raw().toBuffer())).toBe(true);
+    expect(workbook.statusCode).toBe(200);
+    expect(workbook.rawPayload.equals(excel)).toBe(true);
+   }finally{await app.close();}
+  });
+ },240000);
+});
 (url?it:it.skip)('B4 正式单 04-03/08 改价未确认和旧页审核',()=>nativeCost(true,true),240000);
 import {createIndependentDevelopmentRevision} from '../../apps/api/src/production-platform/development-revision-source.js';
 import {DevelopmentRevisionSchema} from '@dx-rework/contracts/digital-development-rounds';
 import {WholeOrderDeletionService} from '../../apps/api/src/production-platform/whole-order-deletion-service.js';
 import {DigitalProductionTaskService} from '../../apps/api/src/production-platform/task-service.js';
 (url?it:it.skip)('B4 04-08/09 暂停和取消拦截旧决定，删除后待办、历史和输出均不再可见',()=>nativeCost(true,true,true),240000);
-async function nativeCost(b4:boolean,formal=false,stopped=false){
+async function nativeCost(b4:boolean,formal=false,stopped=false,verifyOutput?:VerifyOutput){
  const evidence=await mkdtemp(join(tmpdir(),'dx-b3-cost-'));
  const h=await supplychainSettingsBrowser(url!,evidence,{fullApp:true,orderTimeFlow:true,unifiedIeDirectory:true,accessCatalog:true});
  const {f,db}=h,designer=f.people['sample-designer']!,ie=f.people.ie!,paper=f.people['pattern-room-worker']!,merch=f.people.merchandiser!;
@@ -499,6 +522,9 @@ async function nativeCost(b4:boolean,formal=false,stopped=false){
      const frozen=join(evidence,'frozen.xlsx');
      await (await excel()).saveAs(frozen);
      expect((await readFile(frozen)).equals(await readFile(xlsx))).toBe(true);
+     const session=(await f1.context.cookies()).find(c=>c.name==='dx_rework_session');
+     expect(session?.value).toBeTruthy();
+     await verifyOutput!(h,again.id,session!.value,png!,await readFile(frozen));
      const query=h.base+'/api/digital-production/cost-reviews/'+again.id;
      expect((await (await fp.request.get(query)).json()).snapshot.image).toBe(doc.files[0]!.attachmentId);
      const originalImage=await fp.request.get(query+'/image');
