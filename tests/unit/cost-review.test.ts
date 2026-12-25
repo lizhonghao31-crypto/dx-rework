@@ -10,6 +10,10 @@ function sheet(unitPrice:string){
  const row={rowId:randomUUID(),section:'主料',category:'主布',name:'TEST 原料',specification:'',unit:'米',supplier:'TEST',unitPrice,consumption:'1'};
  return BudgetDocumentSchema.parse({fabricType:'',productCategory:'',monthSeries:'',date:'2026-12-24',currency:'人民币',rows:[row],freight:'0',cm:'0',salePrice:'',outsourcingScope:'',outsourcingUnitPrice:'',imageAttachmentIds:[]});
 }
+it('04-04 退回仅调损耗后，正式订单及纯开发均按客户未税价和最新成本计算利润',()=>{
+ expect(reviewAmounts(sheet('39.95'),100,'57')).toMatchObject({cost:'39.95',orderCost:'3995',profit:'17.05'});
+ expect(reviewAmounts(sheet('29.70'),null,'56')).toMatchObject({cost:'29.7',orderCost:null,profit:'26.3'});
+});
 it('04-06 核价只与未税 56 比较，含税 63.28 不抬高上限',()=>{
  for(const n of [null,100]){
   for(const cost of ['55.99','56'])expect(reviewAmounts(sheet(cost),n,'56').cost).toBe(cost);

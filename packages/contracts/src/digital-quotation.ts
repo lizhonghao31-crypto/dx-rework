@@ -107,6 +107,8 @@ export const QuotationConfirmedPricingSnapshotSchema=z.discriminatedUnion('statu
 export type QuotationConfirmedPricingSnapshot=z.infer<typeof QuotationConfirmedPricingSnapshotSchema>;
 export type QuotationSheet={
   costReviews?:CostReviewHeader[];
+  // Owner-only projection when the latest cost version differs from the confirmed quote.
+  costPrice?:{state:'confirmed';pricing:QuotationConfirmedPricingSnapshot}|{state:'changed'|'invalid'};
   defaultCostFees?:CostFees;
   costSheet?:DesignCostSheet;
   canEditCosts?:true;

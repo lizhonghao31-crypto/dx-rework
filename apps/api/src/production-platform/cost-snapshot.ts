@@ -28,13 +28,10 @@ export function reviewAmounts(document:BudgetDocument,pieces:number|null,net:str
   profitRate:percent(sale-cost),multiplier:percent(sale)};
 }
 
-export async function costSnapshot(db:PoolClient,q:AssembledQuotation,designer:string):Promise<CostSnapshot>{
- const assembly=q.assembly,sourceId=q.source_id,sheet=assembly?.costSheet;
- if(!sourceId||!sheet||!assembly||!q.confirmed_version)return reviewConflict('请先完成客户确认报价');
- const active=await developmentDocumentRow(db,sourceId);
- if(active?.round_number!==assembly.roundNumber||active?.version!==assembly.sourceVersion)
-  reviewConflict('请先读取本轮最新纸样后再送审');
- const ref=(await db.query(`SELECT v.confirmation,v.workbench_pricing,v.customer_code,
+// The designer read and the locked finance write use the same saved price.
+// A new cost version alone is not a new offer to the customer.
+export async function costPriceBasis(db:Pick<PoolClient,'query'>,q:AssembledQuotation,sourceId:string,designer:string){
+ const ref=(await db.query(`SELECT v.confirmation,v.confirmed_by_internal,v.workbench_pricing,v.customer_code,
   s.design_style_no,s.temporary_style_no,s.development_type,coalesce(o.customer_code,s.customer_code) AS customer,
   o.production_order_id,d.pricing AS draft
   FROM digital_quotation_versions v JOIN digital_production_sources s ON s.source_id=$3
@@ -46,11 +43,24 @@ export async function costSnapshot(db:PoolClient,q:AssembledQuotation,designer:s
  const tax=confirmation?.workbenchPricing?.tax;
  if(!net||!tax||!pricing||ref.customer!==ref.customer_code||ref.production_order_id!==q.production_order_id||
     confirmation.amountScope!=='per_piece'||confirmation.taxBasis!==tax.basis)
-  return reviewConflict('客户或价格依据已变化，请先核对客户确认报价');
+  return {ref,state:'invalid' as const};
  const draft=ref.draft;
  if(draft&&(!draft.customerUnitPrice||quotationExact(draft.customerUnitPrice)!==quotationExact(net)||
     draft.input.tax?.basis!==tax.basis||draft.input.tax?.rate!==tax.rate||draft.grossUnitPrice!==pricing.grossUnitPrice))
-  reviewConflict('对客价或税别已变，请先完成新的客户确认报价');
+  return {ref,state:'changed' as const};
+ return {ref,state:'confirmed' as const,confirmation,net,pricing,tax};
+}
+
+export async function costSnapshot(db:PoolClient,q:AssembledQuotation,designer:string):Promise<CostSnapshot>{
+ const assembly=q.assembly,sourceId=q.source_id,sheet=assembly?.costSheet;
+ if(!sourceId||!sheet||!assembly||!q.confirmed_version)return reviewConflict('请先完成客户确认报价');
+ const active=await developmentDocumentRow(db,sourceId);
+ if(active?.round_number!==assembly.roundNumber||active?.version!==assembly.sourceVersion)
+  reviewConflict('请先读取本轮最新纸样后再送审');
+ const basisPrice=await costPriceBasis(db,q,sourceId,designer);
+ if(basisPrice.state==='invalid')return reviewConflict('客户或价格依据已变化，请先核对客户确认报价');
+ if(basisPrice.state==='changed')return reviewConflict('对客价或税别已变，请先完成新的客户确认报价');
+ const {ref,confirmation,net,pricing,tax}=basisPrice;
  const preview=await readWorkbenchQuotation(db,q,{kind:'source',id:sourceId},designer,ref.customer);
  if(!preview.readiness.canConfirm)reviewConflict(preview.readiness.reasons[0]??'请补齐本次核价明细');
  await assertCurrentWorkbenchTechnicalUse(db,q);

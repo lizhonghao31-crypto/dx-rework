@@ -1,3 +1,4 @@
+import {costPriceBasis} from './cost-snapshot.js';
 import type {CostSubmissionSchema} from '@dx-rework/contracts/digital-quotation';
 import {FinanceCostReviews,designerReviews,submitCostReview} from './cost-review.js';
 import {productionImpact} from './production-change-impact.js';
@@ -293,10 +294,6 @@ export class DigitalQuotationService{
   const assignments=(snapshot?.assignments??q?.assignments??[]) as QuotationAssignment[];
   const assembly=(original&&snapshot?snapshot.assembly??undefined:snapshot?.assembly??q?.assembly) as AssembledQuotation['assembly'];
   const sources=(snapshot?.consumption_sources??q?.consumption_sources??{}) as Record<string,QuotationConsumptionSource>;
-  const confirmed=snapshot??(q?.confirmed_version?(await db.query("SELECT confirmation,confirmed_by_internal,to_jsonb(v)->'workbench_pricing' AS workbench_pricing FROM digital_quotation_versions v WHERE quote_id=$1 AND version=$2" ,[q.quote_id,q.confirmed_version])).rows[0]:null);
-  const confirmation=confirmed?.confirmation??null;
-  const confirmedBy=c.full&&c.workbenchPolicy&&confirmed?.confirmed_by_internal
-   ?(await db.query('SELECT display_name FROM app_users WHERE id=$1',[confirmed.confirmed_by_internal])).rows[0]?.display_name:undefined;
   const budget=c.orderId?(await db.query('SELECT version,quote_id,quote_version,status FROM digital_budget_documents WHERE production_order_id=$1',[c.orderId])).rows[0]:null;
   const requiresWorkbenchPricing=Boolean(active&&c.confirm&&q&&version===undefined&&await newWorkbenchQuotation(db,actor,resource,c));
   const newest=c.sourceDocument?.round_number;
@@ -304,6 +301,12 @@ export class DigitalQuotationService{
   const canConfirm=!waiting&&active&&c.confirm&&(!requiresWorkbenchPricing||c.designerId===actor.actorId&&c.roles.has('sample_designer'));
   const editableCost=version===undefined&&canConfirm&&c.workbenchPolicy&&c.designerId===actor.actorId&&
     c.roles.has('sample_designer')&&this.creationEnabled&&assembly?.costSheet;
+  const basisPrice=editableCost&&c.full&&q?.confirmed_version&&q.version!==q.confirmed_version&&c.sourceId
+    ?await costPriceBasis(db,q,c.sourceId,actor.actorId):undefined;
+  const confirmed=snapshot??basisPrice?.ref??(q?.confirmed_version?(await db.query("SELECT confirmation,confirmed_by_internal,to_jsonb(v)->'workbench_pricing' AS workbench_pricing FROM digital_quotation_versions v WHERE quote_id=$1 AND version=$2" ,[q.quote_id,q.confirmed_version])).rows[0]:null);
+  const confirmation=confirmed?.confirmation??null;
+  const confirmedBy=c.full&&c.workbenchPolicy&&confirmed?.confirmed_by_internal
+   ?(await db.query('SELECT display_name FROM app_users WHERE id=$1',[confirmed.confirmed_by_internal])).rows[0]?.display_name:undefined;
   const impact=editableCost&&c.sourceId&&c.orderId?(await productionImpact(db,c.sourceId,c.orderId)).preview:undefined;
   const workbench=active&&c.full&&q&&q.version!==q.confirmed_version&&version===undefined&&(requiresWorkbenchPricing||c.workbenchPolicy)
     ?await readWorkbenchQuotation(db,q,resource,actor.actorId,c.customerCode):undefined;
@@ -311,12 +314,17 @@ export class DigitalQuotationService{
   const displayVersion=version??q?.version??0,isConfirmed=Boolean(confirmed)&&(version!==undefined||q?.version===q?.confirmed_version);
   const verifiedPricing=QuotationConfirmedPricingSnapshotSchema.safeParse(confirmed?.workbench_pricing);
   const confirmedPricing=c.full&&isConfirmed&&verifiedPricing.success&&verifiedPricing.data.quoteVersion===displayVersion?verifiedPricing.data:null;
+  const costPrice:QuotationSheet['costPrice']=!basisPrice?undefined:
+    basisPrice.state!=='confirmed'?{state:basisPrice.state}:
+    verifiedPricing.success&&verifiedPricing.data.quoteVersion===q?.confirmed_version
+     ?{state:'confirmed',pricing:verifiedPricing.data}:{state:'invalid'};
   const designerStatus:QuotationSheet['designerStatus']=c.full&&c.workbenchPolicy?workbench?.designerStatus??{
    resource,quoteId:q?.quote_id??null,version:displayVersion,sourceVersion:assembly?.sourceVersion??null,roundNumber:assembly?.roundNumber??null,
    confirmedVersion:q?.confirmed_version??null,state:isConfirmed?'confirmed':q?'unverified':'not_started',reasons:[],
    applicable:isConfirmed?doc?.rows.length??0:0,completed:isConfirmed?doc?.rows.length??0:0,
    rows:isConfirmed?doc?.rows.map(row=>({rowId:row.rowId,state:'complete' as const}))??[]:[],
   }:undefined;
+  if(costPrice?.state==='confirmed'&&designerStatus?.state==='awaiting_customer_confirmation')designerStatus.state='confirmed';
   const assessed=q&&version===undefined&&c.confirm;
   const craftRows=q&&version===undefined?requiredCraftRows(q):[];
   const released=q&&craftRows.length>0?await releasedCraftRows(db,q):[];
@@ -372,6 +380,7 @@ export class DigitalQuotationService{
   const defaultCostFees=c.full&&c.sourceId&&version===undefined&&q?.assembly?await sourceCostFees(db,c.sourceId):undefined;
   return {...(c.full&&assembly?.priorCraftRows?{priorCraftRows:Object.values(assembly.priorCraftRows).map(value=>({row:value.row,stage:value.ref.stage}))}:{}),...((original?assembly:q?.assembly)?{automatic:true,complete:quotationComplete({...q!,document:doc!,assignments,consumption_sources:sources,price_sources:snapshot?.price_sources??q!.price_sources,assembly:assembly!})}:{}),...(workbenchReadiness?{workbenchReadiness}:{}),...(designerStatus?{designerStatus,confirmedPricing}:{}),quoteId:q?.quote_id??null,resource,productionOrderId:c.orderId,sourceId:c.sourceId,designStyleNo:c.row.design_style_no,designerId:c.designerId,customerCode:c.customerCode,
    ...(waiting?{pendingPatternRound:newest}:{}),
+   ...(costPrice?{costPrice}:{}),
    ...(editableCost&&q?{costReviews:await designerReviews(db,q.quote_id)??[]}:{}),
    ...(presentation?{presentation}:{}),
    ...(defaultCostFees?{defaultCostFees}:{}),
