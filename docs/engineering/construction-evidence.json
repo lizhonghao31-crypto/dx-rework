@@ -1,119 +1,123 @@
 {
   "version": 1,
-  "base": "4e9d9daf9a4633bdb3f98d9b99da8814175e944c",
-  "sourceFingerprint": "0085d2b361b71c360cdff720cd8930c821e6259f0f74e2fc571ca901e24bce3d",
+  "base": "1314d84e1937e40618f843e3d5b2783128394982",
+  "sourceFingerprint": "c262112b3de3dc41acb43457f68c355275c5840ab2b6fe0c01dca52df651cb95",
   "risk": "full",
   "checks": [
     {
       "id": "native3",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/cost-fee-native-browser-postgres.test.ts -t B5-A\\ 033 --testTimeout=300000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/b5fix/native3.json",
-      "testedHead": "29d35c9d99ef5566c2fe8f23c3cfc4f95126a2aa",
-      "sourceFingerprint": "0085d2b361b71c360cdff720cd8930c821e6259f0f74e2fc571ca901e24bce3d",
-      "cwd": "/tmp/dx10/b5fix/src",
-      "startedAt": "2026-12-25T08:34:25Z",
-      "endedAt": "2026-12-25T08:36:27Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts -t 034\\ publishes\\ directly --testTimeout=300000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/b5patch/native3.json",
+      "testedHead": "b99885f3e6c35fe26d07c5a4adf3ececd0b38340",
+      "sourceFingerprint": "c262112b3de3dc41acb43457f68c355275c5840ab2b6fe0c01dca52df651cb95",
+      "cwd": "/tmp/dx10/b5patch/src",
+      "startedAt": "2026-12-25T09:42:27Z",
+      "endedAt": "2026-12-25T09:45:10Z",
       "exitCode": 0,
-      "passed": 2,
+      "passed": 1,
       "failed": 0,
-      "skipped": 8,
-      "log": "/tmp/dx10/b5fix/native3.json",
-      "logSha256": "a73fa0e88a70b23d1e043aab2bf418fc4e99a41df8f5e4958fcd2496d536ea73",
+      "skipped": 65,
+      "log": "/tmp/dx10/b5patch/native3.json",
+      "logSha256": "246b4df8a30d8dadb609d9d79b92f50c7210e6a3e5ee68c665a2254911e663a3",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "a73fa0e88a70b23d1e043aab2bf418fc4e99a41df8f5e4958fcd2496d536ea73"
+          "sha256": "246b4df8a30d8dadb609d9d79b92f50c7210e6a3e5ee68c665a2254911e663a3"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。033，原样衣色宝蓝，正式单黑40蓝60，财务按整单核准。跟单在原采购清单抵扣预投30米，仓库核对实收和待收，黑色配布仅8米。核对并发和越权的拒绝。另复现分色采购后验布遗漏，在财审全部 PO、原色不匹配时实际采购黑 8 米蓝 12 米，仓库分开实收，核对报告对应两个真实批次。专门核对只购买黑色时，财审批准的黑蓝两项范围仍完整保留。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx10/b5fix/native3.log SHA256 72c924b83d81ed40d15e0f76ebc9a7467f42d5c24c30d6483147992da5c668eb。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。034 原入口。直接预下单，未保存步骤、未选板类、未填采购总量及成分。合成样单原跟单申请，独立财务审384元，分投20米、10米，原仓分收，转正黑40蓝60。原单补款图成分、保存重开、选头版和打板品类并发布。核原文员一条核配，纸样 PLT、基码和每件0.84米，IE 15.50+1，客户确认56及13%税，财务核价2945.20。跟单按84米抵扣30米，补54米691.20元，仓库原列表和续收验证。仓管原单安排、文员核料及纸样派工用原服务，纸样完工经本岗认证接口。未操作共享站。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx10/b5patch/native3.log SHA256 d7f1c90e8b4d5e24f575e9fb1bccbf386bcdd8921565ba317ce34d805d4dfb4d。"
     },
     {
       "id": "compat3",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts tests/integration/fixed-timeline-native-browser-postgres.test.ts -t converts\\ the\\ original\\ preorder\\|lets\\ the\\ actual\\ merchandiser\\|resumes\\ an\\ unnumbered\\ draft\\|saves\\ the\\ actual\\ chosen\\ craft\\ order --testTimeout=300000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/b5fix/compat3.json",
-      "testedHead": "29d35c9d99ef5566c2fe8f23c3cfc4f95126a2aa",
-      "sourceFingerprint": "0085d2b361b71c360cdff720cd8930c821e6259f0f74e2fc571ca901e24bce3d",
-      "cwd": "/tmp/dx10/b5fix/src",
-      "startedAt": "2026-12-25T08:34:26Z",
-      "endedAt": "2026-12-25T08:38:25Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts tests/integration/fixed-timeline-native-browser-postgres.test.ts -t converts\\ the\\ original\\ preorder\\|lets\\ the\\ actual\\ merchandiser\\|resumes\\ an\\ unnumbered\\ draft\\|saves\\ the\\ actual\\ chosen\\ craft\\ order --testTimeout=300000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/b5patch/compat3.json",
+      "testedHead": "b99885f3e6c35fe26d07c5a4adf3ececd0b38340",
+      "sourceFingerprint": "c262112b3de3dc41acb43457f68c355275c5840ab2b6fe0c01dca52df651cb95",
+      "cwd": "/tmp/dx10/b5patch/src",
+      "startedAt": "2026-12-25T09:42:27Z",
+      "endedAt": "2026-12-25T09:46:43Z",
       "exitCode": 0,
       "passed": 4,
       "failed": 0,
-      "skipped": 70,
-      "log": "/tmp/dx10/b5fix/compat3.log",
-      "logSha256": "fa7f194bd01e06e7fe994eb638eb392730350b7ff4357b5346355a19a5413475",
+      "skipped": 71,
+      "log": "/tmp/dx10/b5patch/compat3.log",
+      "logSha256": "75463bea430799bcd5f97032d786c3debfffe0b01de687d9af8d8c1c41313d96",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "f0fb8da63f5d60aefaeb1512143bc415e1d425e8a1a539a05ad63600ae7ab529"
+          "sha256": "b891a37234038f10c434564ecab8180f50760bd3dc353cada4b386a5195b59be"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。034，直接编号预下单在仓库分批收货后从设计师原单补齐、发布，原文员原任务接手。保留原单、原时钟。旧未编号预下单转正及原工艺选择、投料、附件和读回路径。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。受影响映射四个原入口，已存草稿和编号发布、原工艺、旧预下单转正及投料。未增加任何预下单必填条件。"
     },
     {
       "id": "unit3",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/advance-purchases.test.ts tests/unit/preparation-prior-purchases.test.ts tests/unit/warehouse-fabric-inspection-threshold.test.ts --testTimeout=300000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/b5fix/unit3.json",
-      "testedHead": "29d35c9d99ef5566c2fe8f23c3cfc4f95126a2aa",
-      "sourceFingerprint": "0085d2b361b71c360cdff720cd8930c821e6259f0f74e2fc571ca901e24bce3d",
-      "cwd": "/tmp/dx10/b5fix/src",
-      "startedAt": "2026-12-25T08:34:25Z",
-      "endedAt": "2026-12-25T08:34:33Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/advance-purchases.test.ts tests/unit/preparation-prior-purchases.test.ts tests/unit/preorder-investment-applicability.test.ts tests/unit/instruction-source-review.test.ts tests/unit/development-creation-draft.test.ts tests/unit/warehouse-material-balance.test.ts tests/unit/warehouse-receipt-status.test.ts --testTimeout=300000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/b5patch/unit3.json",
+      "testedHead": "b99885f3e6c35fe26d07c5a4adf3ececd0b38340",
+      "sourceFingerprint": "c262112b3de3dc41acb43457f68c355275c5840ab2b6fe0c01dca52df651cb95",
+      "cwd": "/tmp/dx10/b5patch/src",
+      "startedAt": "2026-12-25T09:42:27Z",
+      "endedAt": "2026-12-25T09:42:43Z",
       "exitCode": 0,
-      "passed": 25,
+      "passed": 79,
       "failed": 0,
       "skipped": 0,
-      "log": "/tmp/dx10/b5fix/unit3.log",
-      "logSha256": "85414497dd55e9c9ec2baa3733a818a26a582181070b86b26bd3c3527ef554a2",
+      "log": "/tmp/dx10/b5patch/unit3.log",
+      "logSha256": "63cde7c4b6afb890abb40afe977e3ec6734503ac80821ea92759a15a3b2e3d3f",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "59bdc94787d7e350f0d3b140594ac73ab7a32323814bf5327358174c9f38c8e1"
+          "sha256": "5fe19816f40e6b8c704710419076fe5ec96698a67cf2f42f5bb8a3b820b6210a"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。有效财审范围、指定 PO 与旧色、采购计量精度、验布批次和到仓时间。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。轻预下单原始凭证和单位换算、实际换料与换商拒绝、原单要求证明的旧场景、制单需求及原范围、仓库余量、采购及草稿。"
     }
   ],
   "rules": [
     {
-      "source": "Eric 经点点授权开工，B5-A 补正 033 和 034。只合入独立整合分支，不部署。",
-      "rule": "正式核价采购遵循有效财审范围，核价前或与指定范围冲突不能扩大使用。直接预下单转正后仅补发开发资料。",
-      "initialization": "沿用 0253，不更改迁移、身份、价格、采购和收料历史。旧未编号和未转正预下单沿用原路径。",
-      "dateAndPermission": "保留设计师、原文员、跟单、财务、仓管权限。只对已转正有原预下单的开发草稿沿用已启用订单时效，发布仍由服务端逐项检查。",
-      "expectation": "033 黑40蓝60共84米，已投30、尚需54米675元，黑配布8米。034 保留订单号、原单时间和预投，发布后仅一个首次文员核配。现场真实历史单须在更新后复验。逐 PO 采购与验布使用同一获批范围，未验主布不放行。",
+      "source": "Eric 授权在同一补正解决原生预下单转正、补发与原采购收料衔接，只合独立整合分支，未部署。",
+      "rule": "关联正式单的编号预下单沿原开发单步骤补齐，不要求提前保存或填写板类。仅在原计划采购面料的空技术资料补齐且其余原凭证全部吻合时沿用同一实收依据。财审、制单及仓库沿用正确原料，不重复投料或收货。",
+      "initialization": "0253 不变，不回填，不重写历史、不新增任务或审批。旧无计划、原数量流程保留。",
+      "dateAndPermission": "原权限、原单号、原计时时点，保留权限和工艺、制单、金额校验，沿用真实业务日期。",
+      "expectation": "原预下单转正后普通设计师发布完整资料，真实仓库原30米保持，正式采购抵扣后补54米。不同供应商、颜色、规格、单位及换算变化不能套用该补齐规则。",
       "reads": [
-        "apps/api/src/production-platform/development-service.ts",
-        "apps/api/src/production-platform/cost-snapshot.ts",
-        "apps/api/src/production-platform/quotation-assembly.ts",
-        "apps/api/src/production-platform/warehouse-receipt-projection.ts",
-        "apps/api/src/production-platform/production-readiness-service.ts",
-        "apps/web/src/purchase-plan.tsx",
-        "apps/web/src/investment-grid.tsx",
         "apps/web/src/digital-development-panel.tsx",
-        "apps/api/src/production-platform/warehouse-fabric-inspection-eligibility.ts",
-        "apps/api/src/production-platform/bulk-preparation-service.ts",
-        "apps/web/src/bulk-fabric-panel.tsx"
+        "apps/web/src/development-document-fields.tsx",
+        "apps/web/src/workbench-development-sheet-fields.tsx",
+        "apps/api/src/production-platform/development-service.ts",
+        "apps/api/src/production-platform/preparation-material-repository.ts",
+        "apps/api/src/production-platform/production-readiness-repository.ts",
+        "apps/api/src/production-platform/warehouse-receipt-page.ts",
+        "apps/api/src/production-platform/warehouse-receipt-projection.ts",
+        "apps/api/src/production-platform/purchase-plan.ts",
+        "apps/api/src/production-platform/preorder-investment-applicability.ts",
+        "apps/api/src/production-platform/order-time-operation-state.ts",
+        "apps/api/src/production-platform/warehouse-material-issue.ts",
+        "apps/web/src/purchase-plan.tsx"
       ],
       "oldTests": [
+        "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
         "tests/integration/fixed-timeline-native-browser-postgres.test.ts",
         "tests/integration/preorder-material-investment-native-browser-postgres.test.ts",
-        "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
-        "tests/integration/cost-fee-native-browser-postgres.test.ts",
         "tests/unit/preorder-investment-applicability.test.ts",
-        "tests/integration/production-readiness-postgres.test.ts"
+        "tests/unit/instruction-source-review.test.ts",
+        "tests/unit/advance-purchases.test.ts",
+        "tests/unit/warehouse-material-balance.test.ts"
       ],
       "writes": [
-        "apps/api/src/production-platform/preparation-material-repository.ts",
-        "apps/api/src/production-platform/purchase-plan.ts",
-        "apps/api/src/production-platform/warehouse-fabric-report-lots.ts",
+        "apps/api/src/production-platform/preorder-investment-evidence.ts",
+        "apps/api/src/production-platform/production-instruction-service.ts",
+        "apps/api/src/production-platform/warehouse-instruction-demand.ts",
         "apps/web/src/digital-development-create-form.tsx",
-        "packages/contracts/src/production-readiness.ts",
-        "tests/integration/cost-fee-native-browser-postgres.test.ts",
+        "apps/web/src/digital-development-editing.ts",
+        "apps/web/src/order-document-container.tsx",
         "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
-        "tests/unit/preparation-prior-purchases.test.ts"
+        "tests/unit/instruction-source-review.test.ts",
+        "tests/unit/preorder-investment-applicability.test.ts"
       ],
       "checks": [
         "native3",
@@ -121,9 +125,9 @@
         "unit3"
       ],
       "newTests": [
-        "tests/integration/cost-fee-native-browser-postgres.test.ts",
         "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
-        "tests/unit/preparation-prior-purchases.test.ts"
+        "tests/unit/instruction-source-review.test.ts",
+        "tests/unit/preorder-investment-applicability.test.ts"
       ]
     }
   ]

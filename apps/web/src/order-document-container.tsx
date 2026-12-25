@@ -1,5 +1,6 @@
 import {DevelopmentPrintSheetDirectory} from './development-print-sheet-workspace.js';
 import {beginForegroundWait} from "./foreground-loading.js";
+import {resumesDevelopmentWizard} from './digital-development-editing.js';
 import {developmentFieldChapter} from "./digital-development-validation.js";
 import {DigitalReadFailure} from './digital-read-failure.js';
 import {useEffect,useState,useCallback,useRef,type ReactNode} from 'react';
@@ -87,8 +88,7 @@ export function OrderDocumentContainer({initial,onClose,initialCategory,onCatego
  const lastDevelopmentRead=useRef<{sourceId:string;round:number|undefined}|null>(null);
  const reportDevelopment=useCallback<DevelopmentSheetRead>((sheet,round)=>{
   lastDevelopmentRead.current={sourceId:sheet.sourceId,round};
-  const guided=sheet.status==='draft'&&sheet.canEdit&&!sheet.revisionSource&&sheet.document?.workbenchSheet
-   &&sheet.document.customerOrderDraft?.wizardStep!==undefined;
+  const guided=sheet.canEdit&&!sheet.revisionSource&&sheet.document?.workbenchSheet&&resumesDevelopmentWizard(sheet);
   setWizardDraft(guided?{sourceId:sheet.sourceId,round}:null);
   onDevelopmentRead?.(sheet,round);
  },[onDevelopmentRead]);

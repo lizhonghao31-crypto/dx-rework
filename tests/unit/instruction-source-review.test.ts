@@ -180,3 +180,23 @@ it('R05A binds warehouse demand to the exact designer PO set, independently of c
  expect(compute()(null)).toEqual({unit:'米',quantity:'20'});
  expect(compute([black,blue])(blue)).toEqual({unit:'米',quantity:'12'});
 });
+
+it('034 keeps the verified pre-order fabric reference from receipt to the issued instruction and never reuses a different purchase',()=>{
+ type Input=Parameters<typeof captureWarehouseInstructionDemand>[0];
+ const productionOrderId=randomUUID(),sourceId=randomUUID(),materialId=randomUUID(),supplierId=randomUUID();
+ const id=sourcedInstructionMaterialId(productionOrderId,sourceId,materialId);
+ const lines=[{lineId:randomUUID(),orderQuantity:40},{lineId:randomUUID(),orderQuantity:60}];
+ const order={productionOrderId,sourceId,lines:lines.map(line=>({lineId:line.lineId,sizes:[{size:'M',quantity:line.orderQuantity}]}))} as Input['order'];
+ const original={materialId,category:'主布',name:'实际主布',quantity:'',color:'蓝',specification:'40支',width:'',weight:'',composition:'',
+  supplier:'原供应商',supplierReference:{supplierId,version:1},quantityUnit:'米'} as Input['materials'][number];
+ const material={...original,composition:'棉'};
+ const artifact={sourceId,roundNumber:1,scopeRef:'整款',status:'published',body:{consumptionRows:[{materialId,unit:'米',consumption:'0.84'}]}} as Input['artifact'];
+ const document={...initialInstruction(),fabrics:[{id,name:material.name,part:'衣身',colors:Object.fromEntries(lines.map(l=>[l.lineId,'蓝'])),remarks:''}]};
+ const base={order,round:1,inherited:document,document,artifact};
+ const adoptedRef=captureWarehouseInstructionDemand({...base,materials:[original]})!.rows[0]!.fingerprint;
+ const demand=captureWarehouseInstructionDemand({...base,materials:[material],preorderReferences:{[materialId]:adoptedRef}})!;
+ const receipt={resource:{kind:'source' as const,id:sourceId},kind:'fabric_receipt' as const,scopeRef:'whole',materialId,adoptedRef,supplierId,lineId:null,unit:'米'};
+ expect(demandForWarehouseReceipt({version:1,demand},receipt,lines)).toEqual({unit:'米',quantity:'84'});
+ expect(demandForWarehouseReceipt({version:1,demand},{...receipt,supplierId:randomUUID()},lines)).toBeNull();
+ expect(demandForWarehouseReceipt({version:1,demand},{...receipt,adoptedRef:'other'},lines)).toBeNull();
+});

@@ -365,7 +365,13 @@ export class ProductionInstructionService {
        if(readiness.document&&technical.artifactSetId===readiness.technical?.artifactRef?.id&&technical.version===readiness.technical.artifactRef.version){
         const inherited=originalCraftSource??await this.seed(db,order,current.sourceRound!);
         const previousTracked=current.publishedVersion?(await readWarehouseInstructionDemands(db,[id])).get(id)?.demand.tracked:undefined;
-        warehouseDemand=captureWarehouseInstructionDemand({order,round:current.sourceRound!,document:current.document,inherited:inherited.document,
+        // Bind the published demand to the same verified original receipts.
+        // A filled-in fabric composition must not manufacture a new stock identity.
+        const handover=readiness.materials.find(row=>row.kind==='design_handover'&&row.scopeRef==='whole');
+        const applied=handover?.valid&&handover.investmentScopeBasis?.purchasePlan?handover.preorderApplicability:undefined;
+        const preorderReferences=applied?.full&&applied.sourceVersion===readiness.document.version&&applied.roundNumber===current.sourceRound
+          ?applied.originalFingerprints:{};
+        warehouseDemand=captureWarehouseInstructionDemand({order,preorderReferences,round:current.sourceRound!,document:current.document,inherited:inherited.document,
          scopes:await productionMaterialScopes(db,order.sourceId!,id),
          materials:(readiness.document.document as DevelopmentDocument).materials,artifact:technical,adoptedTarget:{sourceId:order.sourceId!,round:current.sourceRound!},...(previousTracked?{previousTracked}:{})});
        }

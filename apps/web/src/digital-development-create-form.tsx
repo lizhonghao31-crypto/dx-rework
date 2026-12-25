@@ -42,7 +42,7 @@ import { registerInternalNavigationGuard } from "./internal-navigation.js";
 import { businessErrorInApp, confirmInApp, type BusinessDialogIssue } from "./system-dialog.js";
 import { changePoDate, inheritPoDate, removePoDateOverride } from "./po-date-input-defaults.js";
 import type { DevelopmentSheet, DevelopmentDocument } from "@dx-rework/contracts/digital-development";
-import { sameDevelopmentDocument, editableDevelopmentDocument, developmentSizeQuantityInputs, developmentOrderInput, developmentQuantityError, developmentQuantityTotal, initialDevelopmentDocument, attachDevelopmentCraftFile, changeDevelopmentCreationGarment, hasCustomizedDevelopmentSizes, developmentCreationCraftPatch, initializeGuidedDevelopmentSizes, initialGuidedDevelopmentDocument, type DevelopmentCreationChoices, type DevelopmentOrderDraft } from "./digital-development-editing.js";
+import { linkedPreorderOrderId, resumesDevelopmentWizard, sameDevelopmentDocument, editableDevelopmentDocument, developmentSizeQuantityInputs, developmentOrderInput, developmentQuantityError, developmentQuantityTotal, initialDevelopmentDocument, attachDevelopmentCraftFile, changeDevelopmentCreationGarment, hasCustomizedDevelopmentSizes, developmentCreationCraftPatch, initializeGuidedDevelopmentSizes, initialGuidedDevelopmentDocument, type DevelopmentCreationChoices, type DevelopmentOrderDraft } from "./digital-development-editing.js";
 import { preparePatternMaterial } from "./pattern-material-upload.js";
 import { uploadDevelopmentMaterial } from "./digital-development-upload.js";
 import { verifySession } from "./auth.js";
@@ -112,8 +112,7 @@ export function DevelopmentCreateForm({intent, source, customers, onCancel, onCr
   // A native preorder may already own an order while its development sheet is
   // still a draft. Only finish the sheet. Keep the original preorder identity.
   const originalOrderDraft=existingDraft?.document?.customerOrderDraft;
-  const linkedOrder=existingDraft?.status==='draft'&&existingDraft.preorderPublication&&!existingDraft.preorderPublication.converted&&
-    existingDraft.numberedIdentity&&originalOrderDraft?.stage==='preorder'?existingDraft.productionOrderId:null;
+  const linkedOrder=linkedPreorderOrderId(existingDraft);
   const [preorder,setPreorder]=useState(linkedOrder||intent==='confirm_order'?false:creation?.snapshot?.preorder??(existingDraft?.document?existingDraft.document.customerOrderDraft?.stage==='preorder'&&!existingDraft.document.customerOrderDraft.wizardConfirmPreorder:initialPreorder));
   const previousCheckpoint=creation?.snapshot;
   const numberedCreation=Boolean(existingDraft?.numberedIdentity)||guided&&!existingDraft&&(previousCheckpoint
@@ -984,5 +983,5 @@ export function ResumeDevelopmentCreateForm({sheet,onClose,onCreated,onViewPubli
   const [error,setError]=useState("");
   const [intent,setIntent]=useState<"development"|"certain_order">(sheet.document?.customerOrderDraft?.withOrder?"certain_order":"development");
   useEffect(()=>{let live=true;setOptions(null);setError('');void digitalRequest<{customers:DigitalCustomer[];minimumInitialCustomerDate?:string;serverToday?:string;orderTimeEnabled?:boolean;workbenchNumberedCreation?:boolean}>(developmentOrderOptionsPath(sheet.sourceId)).then(value=>{if(live)setOptions(value);}).catch(reason=>{if(live)setError(reason instanceof Error?reason.message:"读取客户资料失败");});return()=>{live=false;};},[sheet.sourceId]);
-  return error?<p role="alert">{error}</p>:!options?<p role="status">正在读取开发草稿…</p>:<>{sheet.status==="published"&&onViewPublished&&<Button type="button" onClick={onViewPublished}>查看已发布资料、版本与办理</Button>}<DevelopmentCreateForm contained={contained} existingDraft={sheet} guidedCreation={sheet.status==="draft"&&sheet.document?.customerOrderDraft?.wizardStep!==undefined} orderTimeEnabled={options.orderTimeEnabled} workbenchNumberedCreation={options.workbenchNumberedCreation===true} intent={intent} customers={options.customers} minimumDate={options.minimumInitialCustomerDate} serverToday={options.serverToday} calendarSourceId={sheet.sourceId} onIntentChange={setIntent} onCancel={onClose} onCreated={onCreated}/></>;
+  return error?<p role="alert">{error}</p>:!options?<p role="status">正在读取开发草稿…</p>:<>{sheet.status==="published"&&onViewPublished&&<Button type="button" onClick={onViewPublished}>查看已发布资料、版本与办理</Button>}<DevelopmentCreateForm contained={contained} existingDraft={sheet} guidedCreation={resumesDevelopmentWizard(sheet)} orderTimeEnabled={options.orderTimeEnabled} workbenchNumberedCreation={options.workbenchNumberedCreation===true} intent={intent} customers={options.customers} minimumDate={options.minimumInitialCustomerDate} serverToday={options.serverToday} calendarSourceId={sheet.sourceId} onIntentChange={setIntent} onCancel={onClose} onCreated={onCreated}/></>;
 }
