@@ -1,3 +1,4 @@
+import {purchaseQuantity} from '@dx-rework/contracts/auxiliary-catalog';
 import {useState} from 'react';
 import type {AdvanceApplication,PurchasePlan,ProductionReadinessState} from '@dx-rework/contracts/production-readiness';
 import {quotationAmount,quotationExact} from '@dx-rework/contracts/digital-quotation';
@@ -38,6 +39,10 @@ function AdvanceForm({plan,apply,dirty}:{plan:PurchasePlan;apply:(a:AdvanceAppli
  </>;
 }
 
+export function purchaseDraft(value:PurchaseInputs[string],remaining:string){
+ return {...value,quantity:purchaseQuantity(remaining)};
+}
+
 export function PurchaseSheet({plan,rows,lines,apply,change,dirty}:{plan:PurchasePlan;rows:Rows;lines:ProductionReadinessState['lines'];
  apply:(a:AdvanceApplication)=>void;change:(p:PurchaseInputs)=>void;dirty:()=>void}){
  const advance=plan.mode==='advance';
@@ -63,7 +68,7 @@ export function PurchaseSheet({plan,rows,lines,apply,change,dirty}:{plan:Purchas
    <div>余量预计采购<b>¥{money(plan.remainingCost)}</b></div>
   </div>
   <header><button type="button" aria-pressed={group} onClick={()=>set(!group)}>{group?'按原顺序':'按供应商排列'}</button>
-   <button type="button" disabled={!fill.length} onClick={()=>change(Object.fromEntries(fill.map(x=>[x.row.id,{...x.value,quantity:x.remaining}])))}>填入全部余量</button></header>
+   <button type="button" disabled={!fill.length} onClick={()=>change(Object.fromEntries(fill.map(x=>[x.row.id,purchaseDraft(x.value,x.remaining)])))}>填入全部余量</button></header>
   <div className="pp-flow"><table><thead><tr><th>物料 / 规格</th><th>供应商 · 单价</th>
    {selected.map(l=><th key={l.lineId}>{l.color} {l.orderQuantity}件</th>)}
    <th>{advance?'已批准':'总需求'}</th><th>已投</th><th>{advance?'可投':'还需'}</th><th>本次投量</th></tr></thead>

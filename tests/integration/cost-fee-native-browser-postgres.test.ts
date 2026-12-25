@@ -1,3 +1,4 @@
+import {purchaseDraft} from '../../apps/web/src/purchase-plan.js';
 import {AuxiliaryCatalogService} from '../../apps/api/src/access/auxiliary-catalog-service.js';
 import {RootAuthority} from '../../apps/api/src/access/root-authority.js';
 import sharp from 'sharp';
@@ -731,6 +732,19 @@ import {prepareRewashSettings} from '../helpers/order-time-rewash-fixture.js';
 import type {ProductionReadinessState} from '@dx-rework/contracts/production-readiness';
 
 (url?it:it.skip).each([true,false])('B5-A 05-05~11 并发预投、正式财审、分 PO 和仓库在途，先下单 %s',async(orderFirst)=>{
+ await purchaseWorkflow(orderFirst,false);
+},240000);
+
+(url?describe:describe.skip)('B5-A 采购换算与原投料入口',()=>{
+ it('按米算用量按码采购填入余量可保存且重开不留尾差',async()=>{
+  const initial={quantity:'',lineId:'',unit:'码'};
+  expect(purchaseDraft(initial,'91.863517060367')).toEqual({...initial,quantity:'91.863518'});
+  expect(purchaseDraft(initial,'0.000000001').quantity).toBe('0.000001');
+  expect(purchaseDraft(initial,'4').quantity).toBe('4');
+  await purchaseWorkflow(true,true);
+ },240000);
+});
+async function purchaseWorkflow(orderFirst:boolean,yards:boolean){
  const evidence=await mkdtemp(join(tmpdir(),'dx-b5-formal-'));
  const h=await supplychainSettingsBrowser(url!,evidence,{fullApp:true,orderTimeFlow:true,merchandiserWorkbench:true,accessCatalog:true});
  const {f,db}=h,designer=f.people['sample-designer']!,ie=f.people.ie!,paper=f.people['pattern-room-worker']!,merch=f.people.merchandiser!,warehouse=f.people.warehouse!;
@@ -745,7 +759,14 @@ import type {ProductionReadinessState} from '@dx-rework/contracts/production-rea
    materialId:randomUUID(),category,label:category,supplier:'TEST 原布厂',supplierReference:supplier,name,width:'150',weight:'200',composition:'棉',consumption:'',
    color:'黑',specification:'TEST40支',quantity:'',quantityUnit:'米',pricingUnit:'米',unitPrice,requiredThisRound:true,available:true,expectedDate:null,
   });
-  const main=material('TEST 斜纹棉','主布','12.80'),extra={...material('TEST 里布','配布','5'),garmentColor:orderFirst?'黑':''};
+  const units={purchase:'码',stock:'米',usage:'米'};
+  const catalog=new AuxiliaryCatalogService(db,new RootAuthority(db,'anchor-test','uat-root'));
+  const yardFabric=yards?await catalog.create(f.root,{name:'TEST 里布',specification:'TEST40支',auxiliaryKind:'普通辅料',
+   profile:{kind:'面料',units,preferred:supplier.supplierId,offers:[{supplierId:supplier.supplierId,version:supplier.version,name:'TEST 原布厂',price:'12.80',units}]}
+  },randomUUID()):null;
+  const main=material('TEST 斜纹棉','主布','12.80'),extra=yardFabric?
+   {...material('TEST 里布','配布','12.80'),garmentColor:'',quantityUnit:'码',pricingUnit:'码',unitBasis:units,auxiliaryCatalog:{id:yardFabric.id,version:1,usageUnit:'米'}}:
+   {...material('TEST 里布','配布','5'),garmentColor:orderFirst?'黑':''};
   const doc=DevelopmentDocumentSchema.parse({...initialDevelopmentDocument(),template:'上衣',quotationMode:'automatic_v1',
    materialUsageSource:'published_pattern',quantity:1,sizes:['M'],sampleSize:'M',sizeQuantities:[1],
    customerOrderDraft:{withOrder:false,order:InitialCustomerOrderDraftSchema.parse({customerCode:'PD',productGroup:'男装',salesYear:2027,
@@ -762,7 +783,7 @@ import type {ProductionReadinessState} from '@dx-rework/contracts/production-rea
    await captureTechnicalEnrollment(connection,designer.actorId,sourceId,event.id);
   }finally{connection.release();}
   const read=()=>quotes.readSnapshot(designer,resource);
-  const usage=[{materialId:main.materialId,unit:'米',consumption:'0.84'},{materialId:extra.materialId,unit:'米',consumption:'0.20'}];
+  const usage=[{materialId:main.materialId,unit:'米',consumption:'0.84'},{materialId:extra.materialId,unit:'米',consumption:yards?'0.84':'0.20'}];
   await read();
   await publishedTechnicalFixture(db,f.root,sourceId,doc,published.version,paper.actorId,undefined,undefined,1,usage);
   await forms.convertToPreorder(designer,sourceId,{customerCode:'PD',expectedRound:1,expectedVersion:published.version,materials:doc.materials},randomUUID());
@@ -817,7 +838,7 @@ import type {ProductionReadinessState} from '@dx-rework/contracts/production-rea
     {formalPoNo:style+'-2',color:'蓝',customerDeliveryDate:delivery,sizes:[{size:'M',quantity:60}]}]}),orderKey,sourceId);
   const created=orderFirst?await create():null;
   const currentQuote=await quotes.read(designer,resource);
-  if(orderFirst)expect(currentQuote.document!.rows.find(r=>r.rowId===extra.materialId)?.productionScope?.lines.map(x=>x.quantity)).toEqual([40]);
+  if(orderFirst&&!yards)expect(currentQuote.document!.rows.find(r=>r.rowId===extra.materialId)?.productionScope?.lines.map(x=>x.quantity)).toEqual([40]);
   const tab=await h.open(designer.actorId,1240,{},'/ui/digital-production?workspace=designer&section=workspace&development='+sourceId);
   const page=tab.page;page.setDefaultTimeout(9000);
   try{
@@ -847,7 +868,8 @@ import type {ProductionReadinessState} from '@dx-rework/contracts/production-rea
    expect(after.purchasePlan).toMatchObject({mode:'formal',total:'1175.2',rows:[{requested:'84',invested:'20',remaining:'64'},{requested:'20',remaining:'20'}]});
    return;
   }
-  expect(after.purchasePlan).toMatchObject({mode:'formal',total:'1115.2',rows:[{requested:'84',invested:'30',remaining:'54'},{requested:'8',remaining:'8'}]});
+  if(yards)expect(after.purchasePlan).toMatchObject({mode:'formal',total:'2251.05',rows:[{remaining:'54'},{requested:'91.863518',amount:'1175.85'}]});
+  else expect(after.purchasePlan).toMatchObject({mode:'formal',total:'1115.2',rows:[{requested:'84',invested:'30',remaining:'54'},{requested:'8',remaining:'8'}]});
   await receive('10',target);
   expect((await service.read(merch,target)).purchasePlan?.rows[0]?.remaining).toBe('54');
   const tasks=async()=>{
@@ -867,7 +889,7 @@ import type {ProductionReadinessState} from '@dx-rework/contracts/production-rea
    await pp.getByRole('button',{name:'办理本单投面辅料',exact:true}).click();
    const panel=pp.getByRole('region',{name:'采购清单'});
    await panel.waitFor();
-   await panel.screenshot({path:join(evidence,'plan.png')});
+   await panel.screenshot({path:join(evidence,yards?'yard.png':'plan.png')});
    const invest=async()=>{
     const [response]=await Promise.all([pp.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/materials')),
       pp.getByRole('button',{name:'登记本次投料',exact:true}).click()]);
@@ -875,6 +897,17 @@ import type {ProductionReadinessState} from '@dx-rework/contracts/production-rea
     return await response.json() as ProductionReadinessState;
    };
    const qty=pp.getByLabel('TEST 斜纹棉 · 本次投量');
+   if(yards){
+    await pp.getByRole('button',{name:'填入全部余量'}).click();
+    expect(await qty.inputValue()).toBe('54');
+    expect(await pp.getByLabel('TEST 里布 · 本次投量').inputValue()).toBe('91.863518');
+    const complete=await invest();
+    expect(complete.purchasePlan?.rows[1]).toMatchObject({invested:'91.863518',remaining:'0',amount:'1175.85'});
+    expect((await service.read(merch,target)).purchasePlan?.rows[1]).toMatchObject({remaining:'0',unit:'码'});
+    expect(await tasks()).toBe(0);
+    expect((await service.warehouseReceiptWork(warehouse,target)).find(x=>x.materialId===extra.materialId)?.purchase.invested.quantity).toBe('91.863518');
+    return;
+   }
    await qty.fill('50');
    await pp.getByLabel('TEST 里布 · 本次投量').fill('8');
    const partial=await invest();
@@ -893,4 +926,4 @@ import type {ProductionReadinessState} from '@dx-rework/contracts/production-rea
   }catch(error){console.log('buyer',pp.url(),(await pp.locator('body').innerText()).slice(-980),h.errors);throw error;}
   finally{await buyer.close();}
  }finally{await h.writeEvidence();await h.dispose();}
-},240000);
+}

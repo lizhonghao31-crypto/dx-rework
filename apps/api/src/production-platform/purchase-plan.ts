@@ -3,7 +3,7 @@ import {costPriceBasis} from './cost-snapshot.js';
 import type {AssembledQuotation} from './quotation-assembly.js';
 import {isDeepStrictEqual} from 'node:util';
 import type {PoolClient} from 'pg';
-import {materialRequirement} from '@dx-rework/contracts/auxiliary-catalog';
+import {materialRequirement,purchaseQuantity} from '@dx-rework/contracts/auxiliary-catalog';
 import type {DevelopmentMaterial} from '@dx-rework/contracts/digital-development';
 import {quotationAmount,quotationExact,type CostSnapshot} from '@dx-rework/contracts/digital-quotation';
 import type {AdvanceRequest,PreparationMaterialFact,PurchaseItem,PurchaseLine,PurchasePlan} from '@dx-rework/contracts/production-readiness';
@@ -19,8 +19,6 @@ const one=quotationExact('1'),cent=quotationExact('0.01');
 const qty=(q:bigint)=>quotationAmount(q);
 // Convert once at the purchasing boundary. Keep the audited cost at its
 // original precision. Both auto-fill and completion use writable quantities.
-const increment=quotationExact('0.000001');
-const purchasable=(value:string)=>((quotationExact(value)+increment-1n)/increment)*increment;
 const positive=(q:bigint)=>q>0n?q:0n;
 const sum=(rows:string[])=>rows.reduce((a,b)=>a+quotationExact(b),0n);
 export const moneyTotal=(amounts:string[])=>qty(sum(amounts));
@@ -61,11 +59,11 @@ export function materialDemand(row:Pick<ReviewRow,'unitBasis'|'unit'|'consumptio
  const need=amount(lines.reduce((n,l)=>n+l.quantity,0));
  const invested=sum(actual.map(x=>String(x.quantity)));
  const shared=actual.every(x=>x.lineId===null);
- const requested=purchasable(need.purchase);
+ const requested=quotationExact(purchaseQuantity(need.purchase));
  let available=shared?invested:0n;
  let outstanding=0n;
  const detail=lines.map(line=>{
-  const quantity=qty(purchasable(amount(line.quantity).purchase));
+  const quantity=purchaseQuantity(amount(line.quantity).purchase);
   const used=shared?available:sum(actual.filter(x=>x.lineId===line.lineId).map(x=>String(x.quantity)));
   const remaining=shared&&invested>=requested?0n:positive(quotationExact(quantity)-used);
   if(shared)available=positive(available-quotationExact(quantity));
