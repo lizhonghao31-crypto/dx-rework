@@ -1,53 +1,77 @@
 {
   "version": 1,
   "base": "d3b7a9a5e716106897557137e53e5f69f65898b9",
-  "sourceFingerprint": "db9b360a23eff1841280ee73434ea4de00923ca7b9eac43e2fc219bb5f09ba33",
+  "sourceFingerprint": "f5771d374b124436e1d79530cfc72aafa5d165c5aa41ec5d3c28382944d5e373",
   "risk": "full",
   "checks": [
     {
-      "id": "withflow",
+      "id": "restored",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/cost-fee-native-browser-postgres.test.ts -t B4\\  --testTimeout=300000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/b4/withflow.json",
-      "testedHead": "594f7d5417f72464760f0da1c6be5d5b3610be01",
-      "sourceFingerprint": "db9b360a23eff1841280ee73434ea4de00923ca7b9eac43e2fc219bb5f09ba33",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/cost-fee-native-browser-postgres.test.ts -t B4\\ 财务核价单 --testTimeout=300000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/b4/restored.json",
+      "testedHead": "8456cf06287668a293e76cddafe16f144257675d",
+      "sourceFingerprint": "f5771d374b124436e1d79530cfc72aafa5d165c5aa41ec5d3c28382944d5e373",
       "cwd": "/tmp/dx10/b4/src",
-      "startedAt": "2026-12-25T01:13:21Z",
-      "endedAt": "2026-12-25T01:16:07Z",
+      "startedAt": "2026-12-25T01:17:40Z",
+      "endedAt": "2026-12-25T01:19:01Z",
       "exitCode": 0,
-      "passed": 3,
+      "passed": 1,
       "failed": 0,
-      "skipped": 2,
-      "log": "/tmp/dx10/b4/withflow.log",
-      "logSha256": "14b4fe49a05435ae45d9d361a112a6ca70ab6fc3c6d0c47cca88c09a7d689251",
+      "skipped": 4,
+      "log": "/tmp/dx10/b4/restored.log",
+      "logSha256": "99f92a4caf6f925da06fdf11e2d983ec521883f3899b92c3e62b3135f884da0b",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "862ce6a5a994eb5c870b323fa4cd18e436c54277c5621ce518efb855e34d71f3"
+          "sha256": "2e42f2ff26d1a48f53d604bd3a734d3b25636a3bf8d6e6f7ab3536d22f64d621"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。04-01 至 05、08、09。原 App，隔离 Chromium 和 PG16。无 PO 客户认价、送财务、按行退回，设计改损耗重送；两位财务打开同版，不同决定只有一次，原档案与待办，改目录价格和费用后旧版 Excel 字节一致，内部 A4 与图片读回。另单 40+60 件，改对客价保留旧版，拒绝旧批准和冒用旧认可。直接核未授权账号列表、详情、图、导出与审批。 从原财务页批准已暂停的单、取消后退回与整单删除后重开和导出。停办时拒绝新决定，删除后不再可见，数据库原送审信息保留。 复版沿用父单图的真实送审及打印页图像解码，按继承表核归属，无继承的他单及非送审图不匹配。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。04-01/02/04/05/08/09。真实 Chromium 及隔离 PG。未下单的独立复版，客户确认、退回损耗、设计重送，暂停恢复、两财务仅一条决定。本人待办，旧版目录改价后 Excel 字节一致及 A4 出图，原生财务接口复读继承图及原文件，未授权读写被拒。"
+    },
+    {
+      "id": "guard",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/cost-fee-native-browser-postgres.test.ts -t B4\\ 正式单\\|B4\\ 04-08/09 --testTimeout=300000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/b4/guard.json",
+      "testedHead": "8456cf06287668a293e76cddafe16f144257675d",
+      "sourceFingerprint": "f5771d374b124436e1d79530cfc72aafa5d165c5aa41ec5d3c28382944d5e373",
+      "cwd": "/tmp/dx10/b4/src",
+      "startedAt": "2026-12-25T01:19:03Z",
+      "endedAt": "2026-12-25T01:20:21Z",
+      "exitCode": 0,
+      "passed": 2,
+      "failed": 0,
+      "skipped": 3,
+      "log": "/tmp/dx10/b4/guard.log",
+      "logSha256": "4a3384b9c617cbf1d27cb82a3afed84730db5998367aef022e16ae6eaaf0414b",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "354ae88f74c5564e6b611367e7de5eb76eb380c8a5ba942b04abe21977e5ddfc"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。04-03/08/09。40+60 件成本 3844 元，原生款图导出。改价未确认、旧页批准被拦；暂停、取消和整单删除后旧操作及链接保护。"
     },
     {
       "id": "math",
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/unit/cost-review.test.ts tests/unit/finance-wage-access.test.ts tests/unit/finance-navigation-hierarchy.test.ts tests/unit/current-migration-manifest-checksum.test.ts tests/unit/migration-branch-compatibility.test.ts tests/unit/migration-history.test.ts tests/unit/migration-execution-compatibility.test.ts tests/unit/design-cost-sheet.test.ts tests/unit/todo-presentation.test.ts tests/unit/todo-destination-parity.test.ts tests/unit/quotation-pricing-draft-receipt.test.ts tests/unit/quotation-workbench-confirmation.test.ts tests/unit/quotation-workbench-preview.test.ts tests/unit/quotation-pricing-recalculation.test.ts tests/unit/budget-po-pricing.test.ts tests/unit/customer-quotation.test.ts tests/unit/digital-budget.test.ts tests/unit/reporting-contracts-workbook-and-web.test.ts tests/unit/acceptance-maintenance-generator.test.ts --testTimeout=300000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/b4/math.json",
-      "testedHead": "594f7d5417f72464760f0da1c6be5d5b3610be01",
-      "sourceFingerprint": "db9b360a23eff1841280ee73434ea4de00923ca7b9eac43e2fc219bb5f09ba33",
+      "testedHead": "8456cf06287668a293e76cddafe16f144257675d",
+      "sourceFingerprint": "f5771d374b124436e1d79530cfc72aafa5d165c5aa41ec5d3c28382944d5e373",
       "cwd": "/tmp/dx10/b4/src",
-      "startedAt": "2026-12-25T01:13:33Z",
-      "endedAt": "2026-12-25T01:14:07Z",
+      "startedAt": "2026-12-25T01:18:07Z",
+      "endedAt": "2026-12-25T01:18:36Z",
       "exitCode": 0,
       "passed": 111,
       "failed": 0,
       "skipped": 0,
       "log": "/tmp/dx10/b4/math.log",
-      "logSha256": "cb47bcbae656fbad5652a2d36ac7c087dfbbb1f2e3b0fba6dd3b5dd053947fb2",
+      "logSha256": "f2660312895a7de6c8550fb0c18d6b32ee9889fb267e59b7ddf0d57fd9d6e1c4",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "c752e953a28b07e17c64e0e597ffce376e55351ae64ea11c5d07bfba3b574da3"
+          "sha256": "a83a3f38ac8b227db3908b5f4ce460b1c4dd884380129abf9a73bcf07eba4e4f"
         }
       ],
       "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。04-06 至 09 的未税比较、分色超一分、角色区分。原财务工资导航、报价试算及客户认可、PO 金额、待办路径、原报表导出和迁移校验。"
@@ -120,7 +144,8 @@
         "apps/api/src/production-platform/cost-review.ts#decide"
       ],
       "checks": [
-        "withflow",
+        "restored",
+        "guard",
         "math"
       ],
       "newTests": [
