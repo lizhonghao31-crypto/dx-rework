@@ -152,6 +152,7 @@ export type PreparationResource={kind:'source'|'order';id:string};
 export type MaterialInvestmentScopeBasis={
   materialIds:string[];materialFingerprints:Record<string,string>;sourceDocumentVersion?:number;orderInstructionVersion?:number;fingerprint:string;
   handoverRecordId:string;handoverVersion:number;preorder?:true;purchasePlan?:true;
+  approvedPoLineIds?:Record<string,string[]>;
  };
  type InvestmentOccurrence={fingerprint:string;occurredAt:string;firstInvestedAt?:string};
  export type PreorderInvestmentApplicability={sourceVersion:number;roundNumber:number;full:boolean;

@@ -136,7 +136,11 @@ export async function purchasePlan(db:PurchaseDB,context:PurchaseContext,facts:P
     warning='物料或价格已变化，请核对本次财务核价';continue;
    }
    const selected=lines.filter(l=>!r.productionScope||r.productionScope.lines.some(x=>x.lineId===l.lineId));
-   if(!selected.length||!held?.productionLineIds&&m.garmentColor&&selected.some(l=>l.color!==m.garmentColor)||r.productionScope&&selected.length!==r.productionScope.lines.length||
+   // A per-piece approval predating the order has no PO scope. Only the
+   // approved order sheet can establish whole-order use despite a sample colour.
+   const approvedWhole=review.snapshot.orderId===orderId&&!r.productionScope;
+   if(!selected.length||!approvedWhole&&!held?.productionLineIds&&m.garmentColor&&selected.some(l=>l.color!==m.garmentColor)||
+    r.productionScope&&selected.length!==r.productionScope.lines.length||
     held?.productionLineIds&&(!r.productionScope||!isDeepStrictEqual([...held.productionLineIds].sort(),selected.map(l=>l.lineId).sort()))){
     warning='请核对当前 PO 范围';continue;
    }
@@ -149,11 +153,18 @@ export async function purchasePlan(db:PurchaseDB,context:PurchaseContext,facts:P
     amount:moneyTotal(allowed.map(r=>r.amount)),lines:[]});
   }
  }
- if(formal&&review&&Object.keys(review.snapshot.sheet.materials).length!==rows.length)warning='请核对完整物料与核价版本';
+ if(formal&&review&&Object.keys(review.snapshot.sheet.materials).length!==rows.length)warning??='请核对完整物料与核价版本';
  const basis=hash([sourceId,orderId,scope.handoverRecordId,scope.handoverVersion,handover.recipientId,source.version,
   purchases?.version,requests.map(r=>[r.id,r.status]),review?.review_id,formal,rows.map(r=>[r.identity,r.requested,r.remaining,r.issue,r.lines])]);
  return {basis,mode:warning?'blocked':formal?'formal':'advance',...(warning?{warning}:{}),review:formal?review!.revision:null,rows,
   requests,total:moneyTotal(rows.map(r=>r.amount)),remainingCost:moneyTotal(rows.map(r=>r.issue?'0':purchaseAmount(r.remaining,r.price)))};
+}
+
+// Both purchase validation and later receipt inspection need the full
+// allocation, even when only the first PO has been bought so far.
+export function approvedPurchaseLineIds(plan:PurchasePlan|undefined,materialId:string){
+ if(plan?.mode!=='formal')return undefined;
+ return plan.rows.find(row=>row.materialId===materialId)?.lines.map(line=>line.lineId);
 }
 
 type Quantities=PreparationMaterialFact['quantities'];

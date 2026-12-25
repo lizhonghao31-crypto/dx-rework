@@ -1,5 +1,5 @@
 import type {PurchasePlan} from '@dx-rework/contracts/production-readiness';
-import {verifyPurchase,purchasePlan,purchaseSchema} from './purchase-plan.js';
+import {approvedPurchaseLineIds,verifyPurchase,purchasePlan,purchaseSchema} from './purchase-plan.js';
 import {warehouseReceiptBatches} from './warehouse-material-balance.js';
 import {ApplicationError} from '../platform/errors.js';
 import {createHash,randomUUID} from 'node:crypto';
@@ -430,7 +430,7 @@ function addPurchases(input:PreparationMaterialRecord,original:Quantity[],prior:
 }
 
 export function validateInvestmentRows(rows:Quantity[],submitted:Quantity[],handover:PreparationMaterialFact,
- lines:{line_id:string;color:string}[]){
+ lines:{line_id:string;color:string}[],plan?:PurchasePlan){
  const ids=new Set(submitted.map(row=>row.materialId));
  const incoming=new Set<string>();
  for(const row of submitted){
@@ -443,10 +443,12 @@ export function validateInvestmentRows(rows:Quantity[],submitted:Quantity[],hand
  for(const id of handover.investmentScopeBasis!.materialIds){
   const material=handover.handoverMaterials?.find(m=>m.materialId===id);
   const group=rows.filter(row=>row.materialId===id);
-  const eligible=lines.filter(l=>material?.productionLineIds?material.productionLineIds.includes(l.line_id):!material?.garmentColor||l.color===material.garmentColor).map(l=>l.line_id);
+  // Use the server's locked plan, never a PO list supplied by the buyer.
+  const range=material?.productionLineIds??approvedPurchaseLineIds(plan,id);
+  const eligible=lines.filter(l=>range?range.includes(l.line_id):!material?.garmentColor||l.color===material.garmentColor).map(l=>l.line_id);
   const shared=group.some(q=>q.lineId===null);
   if(ids.has(id)){
-   if(material?.productionLineIds&&(eligible.length!==material.productionLineIds.length||shared&&eligible.length!==lines.length))
+   if(range&&(eligible.length!==range.length||shared&&eligible.length!==lines.length))
     investmentConflict("请按设计选用范围逐 PO 投料，不能扩大到整单");
    if(new Set(group.map(q=>q.lineId)).size!==group.length||shared&&group.length>1)
     investmentConflict('同一物料不能重复登记或混用共享和逐 PO 采购范围');
@@ -568,11 +570,23 @@ export async function appendPreparationMaterial(db:PreparationDB,context:Awaited
    const retained=input.investmentAddition?original.filter(row=>!row.materialId||!changed.has(row.materialId)):original;
    if(input.investmentAddition)input={...input,quantities:addPurchases(input,retained,prior,scopeBasis,changed)};
    const quantities=corrected??[...new Map([...retained,...input.quantities].map(row=>[investmentRowKey(row),row])).values()];
-   const covered=validateInvestmentRows(quantities,input.quantities,investmentHandover!,context.lines);
+   const covered=validateInvestmentRows(quantities,input.quantities,investmentHandover!,context.lines,plan);
    const {rowOccurrences,materialOccurrences}=investmentQuantitiesWithEvidence(input,prior,scopeBasis,quantities,changed);
    investmentQuantityOccurrences=rowOccurrences;
    investmentMaterialOccurrences=materialOccurrences;
    const fulfilled=!plan||verifyPurchase(plan,input.quantities,quantities);
+   // Keep the approved range with the actual PO purchase, including POs still
+   // missing receipts. A later price review cannot rewrite earlier inspections.
+   const approvedPoLineIds:Record<string,string[]>={};
+   for(const row of quantities){
+    const id=row.materialId;
+    if(!id||!row.lineId||approvedPoLineIds[id])continue;
+    const approved=plan?.mode==='formal'&&input.quantities.some(q=>q.materialId===id)
+     ?approvedPurchaseLineIds(plan,id)
+     :!changed.has(id)?prior?.investmentScopeBasis?.approvedPoLineIds?.[id]:undefined;
+    if(approved?.length)approvedPoLineIds[id]=approved;
+   }
+   if(Object.keys(approvedPoLineIds).length)scopeBasis={...scopeBasis,approvedPoLineIds};
    // The read projection describes the previous purchase. The write just
    // recomputed the remaining quantity using the proposed cumulative amount.
    const complete=fulfilled&&covered&&preparationInvestmentComplete({...investmentHandover!,purchaseOutstanding:false},{state:input.state,valid:true,quantities,investmentMaterialOccurrences});

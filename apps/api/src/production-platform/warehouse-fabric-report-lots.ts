@@ -38,9 +38,12 @@ export async function readWarehouseFabricInspection(db:PreparationDB,orderId:str
  const materials=cutover&&(!sourceMaterials.length||handover?.orderInstructionVersion!=null)
   ?(handover?.handoverMaterials??[]):sourceMaterials;
  const ranges=ctx.sourceId?await productionMaterialScopes(db,ctx.sourceId,orderId):{};
+ const investment=facts.find(f=>f.kind==='material_investment'&&f.scopeRef==='whole'&&f.valid);
+ const approved=investment?.investmentScopeBasis?.approvedPoLineIds;
  const required=materials.flatMap(material=>material.materialId&&material.category!=='辅料'&&material.name.trim()?[{
   materialId:material.materialId,name:material.name,
-  poLineIds:lines.filter(line=>ranges[material.materialId!]?.length?ranges[material.materialId!]!.includes(line.lineId):!material.garmentColor||line.color===material.garmentColor).map(line=>line.lineId),
+  poLineIds:ranges[material.materialId]??approved?.[material.materialId]??
+   lines.filter(line=>!material.garmentColor||line.color===material.garmentColor).map(line=>line.lineId),
  }]:[]);
  const candidates=cutover?work.map(row=>({...warehouseReceiptCommonView(row,scopesCurrent),
   activeBatches:row.reconciliation?.activeBatches??[]})):work;

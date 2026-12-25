@@ -109,7 +109,12 @@ export function DevelopmentCreateForm({intent, source, customers, onCancel, onCr
   const clothDraft=existingDraft?.revisionSource?.outputKind==='工艺布片';
   const guided=guidedCreation&&!source&&!existingDraft?.revisionSource;
   const BasicLayout=guided?FormLayout:Fragment;
-  const [preorder,setPreorder]=useState(intent==='confirm_order'?false:creation?.snapshot?.preorder??(existingDraft?.document?existingDraft.document.customerOrderDraft?.stage==='preorder'&&!existingDraft.document.customerOrderDraft.wizardConfirmPreorder:initialPreorder));
+  // A native preorder may already own an order while its development sheet is
+  // still a draft. Only finish the sheet. Keep the original preorder identity.
+  const originalOrderDraft=existingDraft?.document?.customerOrderDraft;
+  const linkedOrder=existingDraft?.status==='draft'&&existingDraft.preorderPublication&&!existingDraft.preorderPublication.converted&&
+    existingDraft.numberedIdentity&&originalOrderDraft?.stage==='preorder'?existingDraft.productionOrderId:null;
+  const [preorder,setPreorder]=useState(linkedOrder||intent==='confirm_order'?false:creation?.snapshot?.preorder??(existingDraft?.document?existingDraft.document.customerOrderDraft?.stage==='preorder'&&!existingDraft.document.customerOrderDraft.wizardConfirmPreorder:initialPreorder));
   const previousCheckpoint=creation?.snapshot;
   const numberedCreation=Boolean(existingDraft?.numberedIdentity)||guided&&!existingDraft&&(previousCheckpoint
     ? previousCheckpoint.numbered===true||previousCheckpoint.numbered===undefined&&previousCheckpoint.preorder&&!previousCheckpoint.form.designStyleNo&&workbenchNumberedCreation
@@ -117,7 +122,7 @@ export function DevelopmentCreateForm({intent, source, customers, onCancel, onCr
   const preorderAlreadyPublished=Boolean(existingDraft?.preorderPublication);
   const firstPublishNumbering=Boolean(existingDraft?.firstPublishNumbering||numberedCreation&&!existingDraft);
   const safeToWriteNumbered=!numberedCreation||workbenchNumberedCreation;
-  const withOrder=intent!=='development';
+  const withOrder=!linkedOrder&&intent!=='development';
   const stepCount=preorder?1:withOrder?3:2;
   const [locatingField,setLocatingField]=useState<{id:string}|null>(null);
   const errorDialogOpen=useRef(false);
@@ -158,7 +163,7 @@ export function DevelopmentCreateForm({intent, source, customers, onCancel, onCr
   const validationDocument:DevelopmentDocument=document.customerOrderDraft&&validationMode==="publish"&&!preorder
     ?{...document,customerOrderDraft:{withOrder,stage:"formal",order:form}}
     :document;
-  const craftReadOnly=!preorder&&Boolean(source||published||intent==='confirm_order'||document.customerOrderDraft?.stage==='preorder');
+  const craftReadOnly=!preorder&&Boolean(source||published||intent==='confirm_order'||!linkedOrder&&document.customerOrderDraft?.stage==='preorder');
   const creationCraft=guided&&!preorder&&!craftReadOnly;
   const legacyCraft=!guided&&!preorder&&!craftReadOnly;
   const [legacyPending,setLegacyPending]=useState<LegacyCraftPending>(null);
@@ -312,7 +317,7 @@ export function DevelopmentCreateForm({intent, source, customers, onCancel, onCr
   const quoteBlocksAction=quoteUnavailable&&wizardStep>=2;
   const publishStatus=submissionUnknown?(pendingSubmission.current?.operation==='publish_preorder'?'预下单发布结果待核对':pendingSubmission.current?.operation==='publish'?'开发发布结果待核对':'客户订单确认结果待核对'):existingDraft?.productionOrderId?'已确认下单':existingDraft?.preorderPublication?'预下单已发布 · 待正式确认':preorder&&!developmentPublished?`预下单草稿 · ${dirty.current?"有未保存修改":"可继续补充资料"}`:developmentPublished?(withOrder?"开发单已发布 · 客户订单待核对确认":"开发单已发布 · 尚无确定客户订单"):`开发草稿 · ${dirty.current?"有未保存修改":savedDraft||existingDraft?.document?"已保存，可继续填写":"尚未保存"}`;
   const submitLabel=preorder&&!published?numberedCreation&&!preorderAlreadyPublished?"发布预下单":"保存预下单备料资料":guided?withOrder?"提交并确认订单":"提交开发单":intent==="confirm_order"?"确认下单":published?(withOrder?"确认客户订单":"返回已发布档案"):"发布开发单";
-  const title = preorder&&!published?"预下单备料 · 资料可后补":existingDraft?.revisionSource?`复版 ${existingDraft.revisionSource.revisionNumber} · ${existingDraft.designStyleNo}`:intent === "confirm_order" ? "客户确定订单 · 补订购信息" : withOrder ? "产品开发（有确定订单）" : "产品开发（无确定订单）";
+  const title = linkedOrder?'补齐开发资料':preorder&&!published?"预下单备料 · 资料可后补":existingDraft?.revisionSource?`复版 ${existingDraft.revisionSource.revisionNumber} · ${existingDraft.designStyleNo}`:intent === "confirm_order" ? "客户确定订单 · 补订购信息" : withOrder ? "产品开发（有确定订单）" : "产品开发（无确定订单）";
   const line = (index: number, patch: Partial<DevelopmentOrderDraft["lines"][number]>) => setForm(current => ({...current, lines: current.lines.map((value, i) => i === index ? {...value, ...patch} : value)}));
   const selectPictures = async (files: File[],kind=fileKind,stepKey?:string) => {
     if (writing.current || !files.length) return;
@@ -396,7 +401,7 @@ export function DevelopmentCreateForm({intent, source, customers, onCancel, onCr
         if(numberingKind==='formal'&&!numberedInput.numbering.salesSeries)throw new Error('请填写销售系列后发号');
       }
       let effectiveApproval=shortApproval;
-      if(!preorder&&!calendar?.orderTimeEnabled&&!draftOnly&&createdSource&&shortInput&&dateMinimum&&initialCustomerDateErrors(shortInput.lines,dateMinimum).length){
+      if(!linkedOrder&&!preorder&&!calendar?.orderTimeEnabled&&!draftOnly&&createdSource&&shortInput&&dateMinimum&&initialCustomerDateErrors(shortInput.lines,dateMinimum).length){
         const actual=await digitalRequest<ShortLeadState>(`sources/${createdSource}/short-lead-requests`);setShortState(actual);effectiveApproval=matchingShortLeadApproval(shortInput,actual.requests);
       }
       const effectiveApprovedCalendar=effectiveApproval?{requestId:effectiveApproval.requestId,facts:effectiveApproval.facts,commitmentDay:effectiveApproval.commitmentDay}:null;
@@ -406,7 +411,7 @@ export function DevelopmentCreateForm({intent, source, customers, onCancel, onCr
       let liveConfirmationCalendar:CustomerOrderCalendar|undefined=effectiveConfirmationCalendar;
       const savedWizardStep=guided&&draftOnly?wizardStep:document.customerOrderDraft?.wizardStep;
       const keepPreorder=guided&&draftOnly&&!preorder&&document.customerOrderDraft?.stage==='preorder';
-      let submissionDocument:DevelopmentDocument={...document,customerOrderDraft:{
+      let submissionDocument:DevelopmentDocument={...document,customerOrderDraft:linkedOrder&&originalOrderDraft?{...originalOrderDraft,wizardStep:savedWizardStep}:{
         withOrder,stage:preorder||keepPreorder?'preorder':'formal',order:form,
         ...(keepPreorder?{wizardConfirmPreorder:true as const}:{}),
         ...(savedWizardStep===undefined?{}:{wizardStep:savedWizardStep}),
@@ -444,7 +449,7 @@ export function DevelopmentCreateForm({intent, source, customers, onCancel, onCr
       if(!source&&!published){
         setStepValidation(false);
         setValidationMode(draftOnly?"save":"publish");
-        const invalid=developmentIssues(submissionDocument,quantityInput,measurementIds.current,!draftOnly&&!preorder,null,sizeQuantityInputs,false);
+        const invalid=developmentIssues(linkedOrder?{...submissionDocument,customerOrderDraft:undefined}:submissionDocument,quantityInput,measurementIds.current,!draftOnly&&!preorder,null,sizeQuantityInputs,false);
         if(invalid.length){showBusinessError(action,documentIssuesForDialog(invalid));return false;}
         if(!draftOnly&&!preorder&&!patternChoice&&existingDraft?.revisionSource?.outputKind!=='工艺布片')throw new Error("请先选择有效打板品类与执行价，再发布开发单");
       }
@@ -548,7 +553,7 @@ export function DevelopmentCreateForm({intent, source, customers, onCancel, onCr
             const body={expectedVersion:sheet.version,...(existingDraft?.revisionSource?.outputKind==='工艺布片'||!patternChoice?{}:{patternOrder:patternChoice})},payload=JSON.stringify(body);
             if(publishKey.current?.payload!==payload)publishKey.current={payload,key:createClientRequestId()};
             phase='publish_check';
-            if(!await timeApplication.inspect({kind:'development_publish',sourceId:id,input:{expectedVersion:body.expectedVersion,...(body.patternOrder?{patternOrder:body.patternOrder}:{})}},Boolean(sheet.orderTimeEnabled??calendar?.orderTimeEnabled)))return false;
+            if(!linkedOrder&&!await timeApplication.inspect({kind:'development_publish',sourceId:id,input:{expectedVersion:body.expectedVersion,...(body.patternOrder?{patternOrder:body.patternOrder}:{})}},Boolean(sheet.orderTimeEnabled??calendar?.orderTimeEnabled)))return false;
             phase='publish';
             const command:PendingDevelopmentSubmission={operation:'publish',sourceId:id,key:publishKey.current.key,body:structuredClone(body)};
             let publishedSheet:DevelopmentSheet;
@@ -561,7 +566,7 @@ export function DevelopmentCreateForm({intent, source, customers, onCancel, onCr
           }
         } else {setPublished(true);if(sheet.document?.customerOrderDraft?.withOrder){const draft=sheet.document.customerOrderDraft.order;setPublishedOrder(draft);if(initialCustomerOrderIsReady(draft,liveConfirmationCalendar))setForm(draft);}if(draftOnly)throw new Error("开发单已发布，请继续确认客户订单或重新打开查看");persistedDocument=sheet.document??document;orderInput=formalOrderInput();}
       }
-      let orderId: string | null = null;
+      let orderId: string | null = linkedOrder??null;
       if (orderInput) {
         phase='confirm_check';
         if(!await timeApplication.inspect({kind:'confirm_order',sourceId:id,input:orderInput},Boolean(calendar?.orderTimeEnabled)))return false;
@@ -804,7 +809,7 @@ export function DevelopmentCreateForm({intent, source, customers, onCancel, onCr
         }}/>}
       {!source&&!published&&(!preorder||numberedCreation&&!preorderAlreadyPublished)&&<FormAction type="button" disabled={!safeToWriteNumbered||busy||submissionUnknown||!calendarReady||Boolean(calendarError)} onClick={()=>void save(true)}>{preorder?'保存预下单备料资料':'保存开发资料草稿'}</FormAction>}<FormAction form={formId} type="submit" variant="primary" disabled={quoteBlocksAction||conversionNeedsChanges||correctionPending||!safeToWriteNumbered||busy||submissionUnknown||!calendarReady||Boolean(calendarError)||(!guided&&!source&&!published&&!preorder&&existingDraft?.revisionSource?.outputKind!=="工艺布片"&&!patternChoice)}>{busy?"保存中…":guided&&wizardStep<stepCount?"下一步":submitLabel}</FormAction>{guided&&preorder&&!numberedCreation&&createdSource&&Boolean(loadedVersion.current)&&!published&&
       <FormAction type="button" disabled={busy||submissionUnknown} onClick={()=>void beginPreorderConfirmation()}>客户确认下单</FormAction>}
-      {guided&&!preorder&&!published&&document.customerOrderDraft?.stage==='preorder'&&
+      {guided&&!preorder&&!published&&!linkedOrder&&document.customerOrderDraft?.stage==='preorder'&&
       <FormAction type="button" disabled={busy||submissionUnknown} onClick={()=>{setPreorder(true);setStepValidation(false);setReachedWizardStep(1);changeStep(1);}}>返回预下单备料</FormAction>}
       {guided&&!preorder&&wizardStep>1&&<FormAction type="button" disabled={busy||submissionUnknown} onClick={()=>changeStep(wizardStep===3?2:1)}>上一步</FormAction>}
     </DocumentToolbar>
@@ -875,7 +880,7 @@ export function DevelopmentCreateForm({intent, source, customers, onCancel, onCr
         value={document.workbenchSheet.styleName} isReadOnly={busy||published} maxLength={100}
         onChange={styleName=>edit({workbenchSheet:{...document.workbenchSheet!,styleName}})}/>}
       <label>设计师（只读）<input className="development-create-readonly-input" aria-label="设计师（只读）" readOnly value={designerName ?? "正在确认身份…"}/></label>
-{guided&&!preorder&&developmentDate}</div><div className={`development-create-grid development-create-grid-secondary${guided?' development-create-compact-grid':''}`} hidden={guided&&!document.workbenchSheet&&!numberedCreation&&(preorder||withOrder&&wizardStep===1)}>
+{guided&&!preorder&&developmentDate}</div><div className={`development-create-grid development-create-grid-secondary${guided?' development-create-compact-grid':''}`} hidden={Boolean(linkedOrder)||guided&&!document.workbenchSheet&&!numberedCreation&&(preorder||withOrder&&wizardStep===1)}>
       {firstPublishNumbering?<div id="development-create-customer" tabIndex={-1}>
         <Selector label="客户" isRequired={withOrder} size="sm" hasSearch searchPlaceholder="搜索客户或编号"
           isDisabled={busy||preorderAlreadyPublished||published&&Boolean(existingDraft?.customerCode||!source)}
