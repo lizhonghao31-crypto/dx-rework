@@ -1,3 +1,5 @@
+import type {TrustedActorContext} from '../tools/repositories.js';
+import {isRootActor} from '../access/business-authority.js';
 import {randomUUID} from 'node:crypto';
 import type {PoolClient} from 'pg';
 import type {AdvanceApplication,PreparationMaterialFact} from '@dx-rework/contracts/production-readiness';
@@ -7,12 +9,14 @@ import {digitalForbidden} from './access-policy.js';
 import {currentPreparationMaterials,preparationContext,preparationMaterialHistory} from './preparation-material-repository.js';
 import {moneyTotal,purchaseAmount,purchaseError,purchasePlan,type PurchaseContext,type RequestRecord} from './purchase-plan.js';
 
-export async function submitAdvance(db:PoolClient,context:PurchaseContext,facts:PreparationMaterialFact[],actorId:string,input:AdvanceApplication){
+export async function submitAdvance(db:PoolClient,context:PurchaseContext,facts:PreparationMaterialFact[],actor:TrustedActorContext,input:AdvanceApplication){
  const handover=facts.find(f=>f.kind==='design_handover'&&f.scopeRef==='whole');
  const plan=await purchasePlan(db,context,facts,true);
  if(!plan||plan.mode!=='advance'||plan.basis!==input.basis||!handover)
   return purchaseError('交接或采购依据已变化，请刷新后核对');
- if((context.order?.primary_merchandiser_id??handover.recipientId)!==actorId)digitalForbidden();
+ // The assignee owns the allowance even when Root submits on their behalf.
+ const merchant=context.order?.primary_merchandiser_id??handover.recipientId;
+ if(!merchant||merchant!==actor.actorId&&!isRootActor(actor))digitalForbidden();
  if(plan.requests.some(x=>x.status==='pending'))purchaseError('已有待财务审核的预投料联系单');
  const seen=new Set<string>();
  const rows=input.rows.map(({materialId,quantity})=>{
@@ -24,12 +28,12 @@ export async function submitAdvance(db:PoolClient,context:PurchaseContext,facts:
   if(quotationExact(amount)<=0n)purchaseError('请核对预投料数量及单价，金额应大于零');
   return {materialId,name,unit,supplier,supplierId,price,color,specification,identity,amount,quantity};
  });
- const snapshot={rows,reason:input.reason,total:moneyTotal(rows.map(x=>x.amount)),orderId:context.orderId,
+ const snapshot={merchant,rows,reason:input.reason,total:moneyTotal(rows.map(x=>x.amount)),orderId:context.orderId,
   handoverId:handover.recordId,handoverVersion:handover.version,style:context.source.design_style_no,
   number:context.source.temporary_style_no||context.source.design_style_no,
-  applicant:(await db.query('SELECT display_name FROM app_users WHERE id=$1',[actorId])).rows[0].display_name};
+  applicant:(await db.query('SELECT display_name FROM app_users WHERE id=$1',[merchant])).rows[0].display_name};
  await db.query(`INSERT INTO digital_advance_requests(request_id,source_id,revision,submitted_by,submitted_at,snapshot)
- VALUES($1,$2,$3,$4,$5,$6)`,[randomUUID(),context.sourceId,(plan.requests[0]?.revision??0)+1,actorId,businessNow(),snapshot]);
+ VALUES($1,$2,$3,$4,$5,$6)`,[randomUUID(),context.sourceId,(plan.requests[0]?.revision??0)+1,actor.actorId,businessNow(),snapshot]);
 }
 
 export async function validateAdvance(db:PoolClient,r:RequestRecord){

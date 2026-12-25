@@ -36,6 +36,20 @@ describe('B5-A 预投料和正式采购共用原采购事实',()=>{
   expect(materialDemand(fabric,lines,[row(40,'black')]).remaining).toBe('50.4');
   expect(materialDemand({...fabric,unitPrice:'5',consumption:'0.2'},lines.slice(0,1),[])).toMatchObject({amount:'40',requested:'8'});
  });
+ it('05-10 按米核价按码买，填余量可直接登记，补齐后不留尾差',()=>{
+  const yards={...fabric,unit:'码',unitBasis:{purchase:'码',stock:'米',usage:'米'}};
+  const plan=materialDemand(yards,lines,[]);
+  expect(plan).toMatchObject({requested:'91.863518',remaining:'91.863518',amount:'1175.85'});
+  const purchase={...row(Number(plan.remaining)),unit:'码'};
+  const formal:PurchasePlan={...approval,mode:'formal',rows:[{...item,...plan,unit:'码'}]};
+  expect(verifyPurchase(formal,[purchase],[purchase])).toBe(true);
+  expect(materialDemand(yards,lines,[purchase])).toMatchObject({remaining:'0',amount:plan.amount});
+  const partial=materialDemand(yards,lines,[{...purchase,quantity:91.863517}]);
+  expect(partial.remaining).toBe('0.000001');
+  const separate=plan.lines.map(line=>({...purchase,quantity:Number(line.remaining),lineId:line.lineId}));
+  expect(verifyPurchase(formal,separate,separate)).toBe(true);
+  expect(materialDemand(yards,lines,separate).remaining).toBe('0');
+ });
  it('05-10 同款400粒按当前供应商的包装口径，金额按分计算',()=>{
   const pack=(size:string)=>materialDemand({unit:'包',unitPrice:'10',consumption:'4',
    unitBasis:{purchase:'包',stock:'粒',usage:'粒',stockPerPurchase:size}},lines,[]);

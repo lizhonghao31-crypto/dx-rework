@@ -327,8 +327,8 @@ export class ProductionReadinessService{
  }
  async advance(actor:TrustedActorContext,resource:PreparationResource,input:AdvanceApplication,key:string){
   return this.command(actor,resource,'advance_purchase',input,key,async(db,a)=>{
-   if(!a.merch)digitalForbidden();
-   await submitAdvance(db,a.context,a.facts,actor.actorId,input);
+   if(!a.merch&&!isRootActor(actor))digitalForbidden();
+   await submitAdvance(db,a.context,a.facts,actor,input);
   });
  }
  private async command(actor:TrustedActorContext,resource:PreparationResource,action:string,input:unknown,key:string,work:(db:PoolClient,a:Awaited<ReturnType<ProductionReadinessService['access']>>)=>Promise<void|

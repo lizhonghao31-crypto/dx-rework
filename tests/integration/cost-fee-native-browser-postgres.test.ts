@@ -771,7 +771,12 @@ import type {ProductionReadinessState} from '@dx-rework/contracts/production-rea
   expect(plan.rows.map(x=>x.name)).toEqual([main.name,extra.name]);
   await service.assign(f.root,resource,{expectedVersion:0,warehouseWorkerId:warehouse.actorId,
     colorConfirmationWorkerId:null,colorConfirmationRole:null,reason:'TEST 分批采购收货'},randomUUID());
-  const pending=await service.advance(merch,resource,{basis:plan.basis,reason:'TEST 预投30',rows:[{materialId:main.materialId,quantity:'30'}]},randomUUID());
+  const application={basis:plan.basis,reason:'TEST 预投30',rows:[{materialId:main.materialId,quantity:'30'}]};
+  await expect(service.advance(warehouse,resource,application,randomUUID())).rejects.toMatchObject({statusCode:403});
+  const submitter=orderFirst?merch:f.root;
+  const pending=await service.advance(submitter,resource,application,randomUUID());
+  const audit=await db.query("SELECT submitted_by,snapshot->>'merchant' AS merchant FROM digital_advance_requests WHERE source_id=$1",[sourceId]);
+  expect(audit.rows).toEqual([{submitted_by:submitter.actorId,merchant:merch.actorId}]);
   const post=(s:ProductionReadinessState,n:number,key=randomUUID())=>{
    const hand=s.facts.find(x=>x.kind==='design_handover')!;
    return service.record(merch,resource,{kind:'material_investment',scopeRef:'whole',purchaseBasis:s.purchasePlan!.basis,
