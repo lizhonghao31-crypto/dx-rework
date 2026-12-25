@@ -576,6 +576,18 @@ export async function appendPreparationMaterial(db:PreparationDB,context:Awaited
    investmentQuantityOccurrences=rowOccurrences;
    investmentMaterialOccurrences=materialOccurrences;
    const fulfilled=!plan||verifyPurchase(plan,input.quantities,quantities);
+   // Keep the approved range with the actual PO purchase, including POs still
+   // missing receipts. A later price review cannot rewrite earlier inspections.
+   const approvedPoLineIds:Record<string,string[]>={};
+   for(const row of quantities){
+    const id=row.materialId;
+    if(!id||!row.lineId||approvedPoLineIds[id])continue;
+    const approved=plan?.mode==='formal'&&input.quantities.some(q=>q.materialId===id)
+     ?plan.rows.find(item=>item.materialId===id)?.lines.map(l=>l.lineId)
+     :!changed.has(id)?prior?.investmentScopeBasis?.approvedPoLineIds?.[id]:undefined;
+    if(approved?.length)approvedPoLineIds[id]=approved;
+   }
+   if(Object.keys(approvedPoLineIds).length)scopeBasis={...scopeBasis,approvedPoLineIds};
    // The read projection describes the previous purchase. The write just
    // recomputed the remaining quantity using the proposed cumulative amount.
    const complete=fulfilled&&covered&&preparationInvestmentComplete({...investmentHandover!,purchaseOutstanding:false},{state:input.state,valid:true,quantities,investmentMaterialOccurrences});
