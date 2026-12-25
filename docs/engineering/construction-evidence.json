@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "d3b7a9a5e716106897557137e53e5f69f65898b9",
-  "sourceFingerprint": "14012ca2d8fc4e9107b3ba5fae8f10e3e53854adc08f045bbbf387f2684ecd21",
+  "sourceFingerprint": "9bd4c3075e7aed45c8c500c31cf30959014c12229c8c6f197bf1dc4196074105",
   "risk": "full",
   "checks": [
     {
@@ -9,21 +9,21 @@
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/cost-fee-native-browser-postgres.test.ts -t B4\\  --testTimeout=300000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/b4/finalapp.json",
-      "testedHead": "aa8fe600547cd4121c999ad080f59878ecc34682",
-      "sourceFingerprint": "14012ca2d8fc4e9107b3ba5fae8f10e3e53854adc08f045bbbf387f2684ecd21",
+      "testedHead": "5172ab163e249c2b5a7b8929a9d34332cfcf71af",
+      "sourceFingerprint": "9bd4c3075e7aed45c8c500c31cf30959014c12229c8c6f197bf1dc4196074105",
       "cwd": "/tmp/dx10/b4/src",
-      "startedAt": "2026-12-25T01:24:47Z",
-      "endedAt": "2026-12-25T01:28:18Z",
+      "startedAt": "2026-12-25T01:39:05Z",
+      "endedAt": "2026-12-25T01:42:33Z",
       "exitCode": 0,
       "passed": 3,
       "failed": 0,
       "skipped": 2,
       "log": "/tmp/dx10/b4/finalapp.log",
-      "logSha256": "e31a9b1ab55099a3500d110037608055cd72a7e1021ec1cfbdbd3f632cbbf7d6",
+      "logSha256": "0ae6308afde1572753838334410a7ba92df3b1251ee7edab985f9139745a64a0",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "12e11bec923ce30fd19c7575a5b497c19c6d3e3f71c7540daaf9a452a0ddfc3a"
+          "sha256": "a88cdd34888c1e5598e4e4ee2bbde34c1769e66411b3ad7085fee56d0c7e6d9a"
         }
       ],
       "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。04-01/02/04/05/08/09。真实 Chromium 及隔离 PG。未下单的独立复版，客户确认、退回损耗、设计重送，暂停恢复、两财务仅一条决定。本人待办，旧版目录改价后 Excel 字节一致及 A4 出图，原生财务接口复读继承图及原文件，未授权读写被拒。 独立复版第一轮，核对原板类为复版、样板色宝蓝，正式单头版按黑蓝 PO。04-03/08/09。40+60 件成本 3844 元，原生款图导出。改价未确认、旧页批准被拦；暂停、取消和整单删除后旧操作及链接保护。"
@@ -32,32 +32,32 @@
       "id": "math",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/unit/cost-review.test.ts tests/unit/finance-wage-access.test.ts tests/unit/finance-navigation-hierarchy.test.ts tests/unit/current-migration-manifest-checksum.test.ts tests/unit/migration-branch-compatibility.test.ts tests/unit/migration-history.test.ts tests/unit/migration-execution-compatibility.test.ts tests/unit/design-cost-sheet.test.ts tests/unit/todo-presentation.test.ts tests/unit/todo-destination-parity.test.ts tests/unit/quotation-pricing-draft-receipt.test.ts tests/unit/quotation-workbench-confirmation.test.ts tests/unit/quotation-workbench-preview.test.ts tests/unit/quotation-pricing-recalculation.test.ts tests/unit/budget-po-pricing.test.ts tests/unit/customer-quotation.test.ts tests/unit/digital-budget.test.ts tests/unit/reporting-contracts-workbook-and-web.test.ts tests/unit/acceptance-maintenance-generator.test.ts --testTimeout=300000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/b4/math.json",
-      "testedHead": "aa8fe600547cd4121c999ad080f59878ecc34682",
-      "sourceFingerprint": "14012ca2d8fc4e9107b3ba5fae8f10e3e53854adc08f045bbbf387f2684ecd21",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/unit/recovery244-update.test.ts tests/unit/cost-review.test.ts tests/unit/finance-wage-access.test.ts tests/unit/finance-navigation-hierarchy.test.ts tests/unit/current-migration-manifest-checksum.test.ts tests/unit/migration-branch-compatibility.test.ts tests/unit/migration-history.test.ts tests/unit/migration-execution-compatibility.test.ts tests/unit/design-cost-sheet.test.ts tests/unit/todo-presentation.test.ts tests/unit/todo-destination-parity.test.ts tests/unit/quotation-pricing-draft-receipt.test.ts tests/unit/quotation-workbench-confirmation.test.ts tests/unit/quotation-workbench-preview.test.ts tests/unit/quotation-pricing-recalculation.test.ts tests/unit/budget-po-pricing.test.ts tests/unit/customer-quotation.test.ts tests/unit/digital-budget.test.ts tests/unit/reporting-contracts-workbook-and-web.test.ts tests/unit/acceptance-maintenance-generator.test.ts --testTimeout=300000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/b4/math.json",
+      "testedHead": "5172ab163e249c2b5a7b8929a9d34332cfcf71af",
+      "sourceFingerprint": "9bd4c3075e7aed45c8c500c31cf30959014c12229c8c6f197bf1dc4196074105",
       "cwd": "/tmp/dx10/b4/src",
-      "startedAt": "2026-12-25T01:24:31Z",
-      "endedAt": "2026-12-25T01:25:05Z",
+      "startedAt": "2026-12-25T01:39:10Z",
+      "endedAt": "2026-12-25T01:39:46Z",
       "exitCode": 0,
-      "passed": 111,
+      "passed": 132,
       "failed": 0,
       "skipped": 0,
       "log": "/tmp/dx10/b4/math.log",
-      "logSha256": "24a0cbea622fa11f579656bbd8ee9827d2afe3fa6caf1b9a1a092d63513655be",
+      "logSha256": "b2f4b879ff89b9bf1ecb3ecb3a45186e3458b5076b76d118be981af86a609054",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "9a00bf057516d94aedfc640853573aa58d8e11acd72261c6add5b6e4834b7644"
+          "sha256": "d0a2eedcc333467cd63fd9efab796e52b0afee24472c7940b5cf0563aa4da89f"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。04-06 至 09 的未税比较、分色超一分、角色区分。原财务工资导航、报价试算及客户认可、PO 金额、待办路径、原报表导出和迁移校验。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。04-06 至 09 的未税比较、分色超一分、角色区分。原财务工资导航、报价试算及客户认可、PO 金额、待办路径、原报表导出和迁移校验。 测试站从 0251 更新至 0252，只允许启用的财务总监增加核价能力。迁移文件与原版身份、切换和回退对照。"
     }
   ],
   "rules": [
     {
       "rule": "原设计师在客户确认报价后提交当前核价，财务总监按独立核价权限在原财务中心和本人待办办理，版本不可覆盖。无正式订单按单件，整单按未税总额。历史款图和明细按原送审版输出。",
       "source": "Eric 批准 V6.4 第 04 批，10-B4 一张 PR，04-01 到 04-09。仅独立整合分支；不提前做采购、外发、预投料或库存。",
-      "initialization": "0252 追加成本核价审核能力及提交、决定表；不回填历史，不调整任何个人账号，不改已有账本。保留原客户确认版本及原预算事实。",
+      "initialization": "0252 追加成本核价审核能力及提交、决定表；不回填历史，不调整任何个人账号，不改已有账本。保留原客户确认版本及原预算事实。 仅调整测试站更新脚本对这一次权限迁移的预期，保持切换前后与回退的身份保护。",
       "dateAndPermission": "按原测试场景的业务时间记录，原设计师送审，核价审核能力与财务总监角色同时满足方可审核和导出，沿用 Root 例外。工资或通用导出权限不授权核价。",
       "expectation": "财务从本人待办直达同一版本，退回标出行和原因。客户未税价不变时内部成本可重送，客户约定变化重新确认。并发决定只一次，变更后旧页拒绝。原价格、款图和整单金额不漂移。",
       "reads": [
@@ -106,10 +106,12 @@
         "packages/contracts/src/todos.ts",
         "scripts/deploy/acceptance-migration-requirements.json",
         "scripts/deploy/main-maintenance-plans.json",
+        "scripts/deploy/update-recovery244.sh",
         "tests/helpers/business-anchor-fixture.ts",
         "tests/integration/cost-fee-native-browser-postgres.test.ts",
         "tests/unit/cost-review.test.ts",
         "tests/unit/finance-navigation-hierarchy.test.ts",
+        "tests/unit/recovery244-update.test.ts",
         "apps/api/migrations/0252_cost_sheet_reviews.sql#capability_catalog",
         "apps/api/migrations/0252_cost_sheet_reviews.sql#role_capabilities",
         "apps/api/migrations/0252_cost_sheet_reviews.sql#digital_cost_reviews",
@@ -127,7 +129,8 @@
         "tests/helpers/business-anchor-fixture.ts",
         "tests/integration/cost-fee-native-browser-postgres.test.ts",
         "tests/unit/cost-review.test.ts",
-        "tests/unit/finance-navigation-hierarchy.test.ts"
+        "tests/unit/finance-navigation-hierarchy.test.ts",
+        "tests/unit/recovery244-update.test.ts"
       ]
     }
   ],
