@@ -29,6 +29,17 @@ export function preorderApplicationBasis(sourceId:string,roundNumber:number,sour
  return {basis,decision:original.decision,quantities:original.quantities,requested:original.requested,unit:original.unit};
 }
 
+// The light pre-order doesn't collect technical fabric details. A planned
+// purchase has its own actual quantities. Require the *exact* handed row,
+// including unit conversion, after restoring only its unfilled fields.
+function completesFabricDetails(material:DevelopmentMaterial,held:NonNullable<PreparationMaterialFact['handoverMaterials']>[number],before:string){
+ if(material.category==='辅料'||held.category!==material.category||material.quantity.trim()||
+    !held.supplierId||!held.quantityUnit||held.width===undefined||held.weight===undefined||held.composition===undefined)return false;
+ return before===originalMaterialFingerprint({...material,
+  width:held.width===''?'':material.width,weight:held.weight===''?'':material.weight,
+  composition:held.composition===''?'':material.composition});
+}
+
 /** Derive the current association without ever copying a purchase or receipt.
  * Use the original physical fingerprints by reference, per item. Unproved or
  * replaced items never hide an unrelated physical quantity. */
@@ -44,7 +55,7 @@ export function projectPreorderInvestmentApplicability(handover:PreparationMater
   const snapshots=handover.handoverMaterials?.filter(snapshot=>snapshot.materialId===material.materialId)??[];
   if(!before||snapshots.length!==1||required.filter(row=>row.materialId===material.materialId).length!==1)continue;
   const snapshot=snapshots[0]!,after=originalMaterialFingerprint(material);
-  if(before===after&&snapshot.supplierId===material.supplierReference?.supplierId&&
+  if((before===after||basis.purchasePlan&&completesFabricDetails(material,snapshot,before))&&snapshot.supplierId===material.supplierReference?.supplierId&&
       (snapshot.quantityUnit??'')===(material.quantityUnit??'')&&(snapshot.garmentColor??'')===(material.garmentColor??'')){
    entries[material.materialId]=before;continue;
   }

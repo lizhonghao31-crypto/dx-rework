@@ -44,8 +44,9 @@ function originalMaterialCopyMatches(document:InstructionDocument,inherited:Inst
 /** Called inside the existing instruction publish transaction. Capture only
  * demand with a stable identity and exact technical evidence.
  * PO-specific materials without an explicit allocation remain unknown. */
-export function captureWarehouseInstructionDemand({order,round,document,inherited,materials,artifact,adoptedTarget,scopes={},previousTracked=[]}:{
+export function captureWarehouseInstructionDemand({order,round,document,inherited,materials,artifact,adoptedTarget,preorderReferences={},scopes={},previousTracked=[]}:{
  order:DigitalOrder;round:number;document:InstructionDocument;inherited:InstructionDocument;
+ preorderReferences?:Readonly<Record<string,string>>;
  materials:readonly DevelopmentMaterial[];artifact:TechnicalArtifact;scopes?:Record<string,string[]>;adoptedTarget?:{sourceId:string;round:number};previousTracked?:readonly string[];
 }){
  if(!order.sourceId)return null;
@@ -75,7 +76,7 @@ export function captureWarehouseInstructionDemand({order,round,document,inherite
   if(linked?.patternRevision!==undefined&&(linked.patternRevision!==`${artifact.artifactSetId}:${artifact.version}`||linked.consumption!==use[0]!.consumption))return [];
   if(!originalMaterialCopyMatches(document,inherited,instructionMaterialId,row[1]==='辅料',matches[0]!,order))return [];
   return [{instructionMaterialId,sourceMaterialId:row[0],supplierId:matches[0]!.supplierReference?.supplierId??null,
-   fingerprint:preparationHash(row),...(lineIds?{lineIds}:{}),...(matches[0]!.unitBasis?{unitBasis:matches[0]!.unitBasis}:{}),unit:use[0]!.unit,perPiece:use[0]!.consumption}];
+   fingerprint:preorderReferences[row[0]]??preparationHash(row),...(lineIds?{lineIds}:{}),...(matches[0]!.unitBasis?{unitBasis:matches[0]!.unitBasis}:{}),unit:use[0]!.unit,perPiece:use[0]!.consumption}];
  });
  return {sourceId:order.sourceId,lines,tracked,rows};
 }

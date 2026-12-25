@@ -97,7 +97,7 @@ async function boardOutputActors(h:BoardOutputBrowser){
   actor.authorizationCapabilities=[...new Set([...(actor.authorizationCapabilities??[]),...rows.map(r=>r.capability as string)])];
  }
 }
-async function boardOutputSteps(h:BoardOutputBrowser,sourceId:string,round:number,designerTab:Awaited<ReturnType<BoardOutputBrowser['open']>>,printing=false,beforePaper?:(tab:Awaited<ReturnType<BoardOutputBrowser['open']>>,taskId:string)=>Promise<void>,cutFromTodo?:(page:Page,taskId:string)=>Promise<void>){
+async function prepareBoardPaper(h:BoardOutputBrowser,sourceId:string,round:number){
  const root=h.f.root,worker=h.f.people['pattern-room-worker']!,clerk=h.f.people['development-clerk']!;
  const inspector=Object.values(h.f.people).find(p=>p.actorRoles.includes('pattern_room_tail_inspector'))!;
  const native=h.patternOrders!,execution=new DevelopmentExecutionService(h.db,true,native),tasks=new DigitalProductionTaskService(h.db);
@@ -105,7 +105,7 @@ async function boardOutputSteps(h:BoardOutputBrowser,sourceId:string,round:numbe
  const path=h.base+`/api/digital-production/sources/${sourceId}/execution`;
  const key=()=>({'idempotency-key':randomUUID()});
  const task=async(kind:string)=>(await execution.read(root,sourceId)).tasks.find(t=>t.taskKind===kind&&t.routeVersion===round)!;
- const send=async(tab:typeof designerTab,endpoint:string,data:object)=>{
+ const send=async(tab:Awaited<ReturnType<BoardOutputBrowser['open']>>,endpoint:string,data:object)=>{
   const res=await tab.page.request.post(path+endpoint,{headers:key(),data});expect(res.status(),await res.text()).toBe(200);return res.json();
  };
  const state=await execution.read(root,sourceId);
@@ -136,6 +136,10 @@ async function boardOutputSteps(h:BoardOutputBrowser,sourceId:string,round:numbe
    assigneeId:r.editable&&r.requiredRole==='pattern_room_worker'?worker.actorId:r.editable&&r.requiredRole==='pattern_room_tail_inspector'?inspector.actorId:r.assigneeId,
    expectedTask:r.taskId?{taskId:r.taskId,state:r.state!,assigneeId:r.assigneeId}:null,reason:'TEST 原轮总委派'}))},randomUUID());
  const paper=await task('development_pattern');
+ return {root,worker,clerk,inspector,native,execution,tasks,nativeLink,task,send,paper};
+}
+async function boardOutputSteps(h:BoardOutputBrowser,sourceId:string,round:number,designerTab:Awaited<ReturnType<BoardOutputBrowser['open']>>,printing=false,beforePaper?:(tab:Awaited<ReturnType<BoardOutputBrowser['open']>>,taskId:string)=>Promise<void>,cutFromTodo?:(page:Page,taskId:string)=>Promise<void>){
+ const {root,worker,clerk,inspector,native,execution,tasks,nativeLink,task,send,paper}=await prepareBoardPaper(h,sourceId,round);
  const workerTab=await h.open(worker.actorId,1165,{},`/ui/digital-production?task=${paper.taskId}&taskView=handle`);
  const routeBase={note:'TEST 本轮本人办理',result:'通过',craftExecution:null,nextAssigneeId:null,sentDate:null,trackingNo:null};
  try{
@@ -867,6 +871,322 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
    finally{await tab.context.close();}
   }finally{await h.writeEvidence();await h.dispose();}
  },240_000);
+ it('034 publishes directly without a saved step and keeps both real receipt batches through costing and final investment',async()=>{
+  const evidence=await mkdtemp(join(tmpdir(),'dx-034-'));
+  const h=await supplychainSettingsBrowser(url!,evidence,{fullApp:true,orderTimeFlow:true,orderTimeModel:true,workbenchNumberedCreation:true,indexedJourneys:true,merchandiserWorkbench:true,accessCatalog:true,unifiedIeDirectory:true});
+  try{
+   await prepareRewashSettings(h.f);
+   const actor=h.f.people['sample-designer']!,identity=new DigitalProductionIdentityService(h.db,true);
+   const supplier=await h.f.access.createSupplier(h.f.root,CreateSupplierSchema.parse({supplierCode:'TEST-C2-FABRIC',supplierName:'TEST G2 供应商',supplierType:'fabric',changeReason:'TEST C2 原目录取值'}));
+   const settings=await identity.orderNumberSettings(h.f.root);
+   await identity.saveOrderNumberSettings(h.f.root,{...settings.values,expectedVersion:settings.version,designers:[{userId:actor.actorId,code:'LH'}]},randomUUID());
+   const tab=await h.open(actor.actorId,1165,{},'/ui/digital-production?workspace=designer&section=create');
+   try{
+    const page=tab.page;
+    await openNewWizard(page,'预下单','上衣',true);
+    expect(await page.getByRole('group',{name:/^是否需要加工工艺/}).count()).toBe(0);
+    const code=page.getByRole('textbox',{name:'订单ID',exact:true});
+    await code.waitFor();expect(await code.inputValue()).toBe('待生成');
+    expect(await code.evaluate(node=>(node as HTMLInputElement).readOnly)).toBe(true);
+    await page.getByRole('textbox',{name:/^款式（品名）/}).fill('TEST 预下单品名');
+    await page.locator('#development-create-customer').getByRole('button',{name:/^客户/}).click();
+    await page.getByRole('listbox',{name:'客户',exact:true}).getByRole('option',{name:/^PD ·/}).click();
+    await page.getByRole('combobox',{name:/^销售年份/}).click();await page.getByRole('option',{name:/^\d{4}(?:\s|$)/}).first().click();
+    await page.getByRole('combobox',{name:/^销售系列/}).click();await page.getByRole('option',{name:/^P02 ·/}).click();
+    expect(await page.getByRole('textbox',{name:/单件用量|材料标记/}).count()).toBe(0);
+    await page.getByRole('combobox',{name:/^辅料是否需要对色/}).click();
+    await page.getByRole('option',{name:'无需对色（B路线）',exact:true}).click();
+    const fabric=page.locator('.development-material-inline-row').first();
+    await fabric.locator('input[id$="-color"]').fill('黑');
+    await fabric.locator('input[id$="-name"]').fill('TEST G2 真实面料');
+    await page.getByRole('textbox',{name:/^主布(?: A)? 规格/}).fill('TEST G2 原规格');
+    await page.getByRole('button',{name:/^主布(?: A)? 供应商$/}).click();
+    await page.getByRole('button',{name:'TEST G2 供应商 · TEST-C2-FABRIC',exact:true}).click();
+
+    page.setDefaultTimeout(20000);
+    await fabric.locator('input[id$="-unitPrice"]').fill('12.80');
+    const firstPublication=page.waitForResponse(r=>r.url().endsWith('/development/publish-preorder'),{timeout:12000});
+    const reservedResponse=page.waitForResponse(r=>r.url().endsWith('/sources/numbered-drafts'),{timeout:12000});
+    await page.getByRole('button',{name:'发布预下单',exact:true}).click();
+    const {sourceId}=await (await reservedResponse).json();
+    const issuedResponse=await firstPublication;
+    expect(issuedResponse.status(),await issuedResponse.text()).toBe(200);
+    const published=(await h.db.query('SELECT document FROM digital_development_preorder_publications WHERE source_id=$1',[sourceId])).rows;
+    await page.waitForURL(u=>u.searchParams.get('development')===sourceId);
+    const issued=(await h.db.query('SELECT design_style_no FROM digital_production_sources WHERE source_id=$1',[sourceId])).rows[0]?.design_style_no;
+    expect(issued).toMatch(/^PDMLH\d{4}P02-\d+$/);
+    const handover=(await h.db.query(`SELECT record_id,version,occurred_at FROM digital_preparation_material_versions WHERE resource_kind='source' AND resource_id=$1 AND kind='design_handover'`,[sourceId])).rows;
+    expect(handover).toHaveLength(1);
+    const warehouse=h.f.people.warehouse!,merch=h.f.people.merchandiser!,preparation=new ProductionReadinessService(h.db);
+    const receivingSource={kind:'source' as const,id:sourceId},material=published[0]!.document.materials[0];
+
+    expect(published[0].document.customerOrderDraft.wizardStep).toBeUndefined();
+    expect(published[0].document.workbenchSheet.boardType).toBeFalsy();
+    expect(material).toMatchObject({quantity:'',composition:'',unitPrice:'12.80',supplierReference:supplier});
+    console.log('034 原始预下单',issued,sourceId,evidence);
+    await preparation.assign(h.f.root,receivingSource,{expectedVersion:0,warehouseWorkerId:warehouse.actorId,
+     colorConfirmationWorkerId:null,colorConfirmationRole:null,reason:'TEST original warehouse for published X2 preorder'},randomUUID());
+    const director=await h.dedicated('finance_director');
+    const early=await h.open(merch.actorId,1240,{},'/ui/digital-production?workspace=merchandiser&kind=preparation&search='+issued);
+    try{
+     const p=early.page;p.setDefaultTimeout(14000);
+     await p.getByRole('button',{name:'办理本单投面辅料',exact:true}).click();
+     await p.getByRole('button',{name:'申请预投料',exact:true}).click();
+     await p.getByRole('checkbox',{name:/TEST G2 真实面料/}).check();
+     await p.getByLabel('申请数量 · '+material.name).fill('30');
+     await p.getByLabel('提前投料原因').fill('TEST 原预下单首次备料');
+     const [r]=await Promise.all([p.waitForResponse(r=>r.url().endsWith('/advance-purchases')&&r.request().method()==='POST'),
+      p.getByRole('button',{name:'提交财务',exact:true}).click()]);
+     expect(r.status(),await r.text()).toBe(200);
+     expect((await r.json()).purchasePlan.requests).toMatchObject([{total:'384',status:'pending'}]);
+    }finally{await early.close();}
+    const advance=await h.open(director.id,390,{},'/ui/my-tasks');
+    try{
+     const fp=advance.page;fp.setDefaultTimeout(14000);
+     await fp.getByText('审核预投料联系单',{exact:false}).first().click();
+     await fp.locator('.pp').getByText(/TEST 原预下单首次备料/).waitFor();
+     const [r]=await Promise.all([fp.waitForResponse(x=>x.url().endsWith('/decision')),fp.getByRole('button',{name:'审核通过',exact:true}).click()]);
+     expect(r.status(),await r.text()).toBe(200);
+    }finally{await advance.close();}
+    const purchaseTime=nativeWarehouseReceiptTime(Math.floor(Date.now()/60_000)*60_000);
+
+    for(const n of ['20','10']){
+     const proc=await h.open(merch.actorId,1165,{},'/ui/my-tasks?q='+encodeURIComponent(issued));
+     try{
+      const task=proc.page.locator('a.my-todo-row').filter({hasText:'投面辅料'});await task.waitFor();expect(await task.count()).toBe(1);
+      await task.click();await proc.page.waitForURL(address=>address.searchParams.get('materialSource')===sourceId);
+      const form=proc.page.getByRole('group',{name:'投面辅料',exact:true});
+      await form.getByLabel('实际发生时间（北京时间）').fill(purchaseTime.local);
+      await form.getByLabel(material.name+' · 本次投量',{exact:true}).fill(n);
+      await form.getByLabel('本次情况 / 订正原因').fill('TEST 由原跟单入口分次实际投料');
+      const receipt=proc.page.waitForResponse(response=>response.request().method()==='POST'&&new URL(response.url()).pathname.endsWith(`/sources/${sourceId}/production-readiness/materials`));
+      await form.getByRole('button',{name:'登记本次投料'}).click();
+      const response=await receipt;expect(response.status(),await response.text()).toBe(200);
+     }finally{await proc.close();}
+    }
+    const receive=async(n:string)=>{
+     const receiving=await h.open(warehouse.actorId,1165,{},'/ui/digital-production?workspace=warehouse');
+     try{
+      await receiving.page.getByRole('heading',{name:'仓库中心',exact:true}).waitFor();
+      const queue=receiving.page.getByRole('region',{name:'待收料',exact:true});
+      await queue.getByRole('textbox',{name:'搜索订单ID、PO 或物料',exact:true}).fill(issued);
+      await queue.getByRole('button',{name:'搜索',exact:true}).click();
+      if(n==='54'){
+       await queue.getByText(/84 米 \/ 30 米 \/ 54 米/).waitFor();
+       await receiving.page.screenshot({path:join(evidence,'warehouse.png'),fullPage:true});
+      }
+      const open=queue.getByRole('link',{name:'实际收料',exact:true});
+      await open.click();
+      const work=receiving.page.getByRole('region',{name:'仓库实际收料',exact:true});
+      await work.getByRole('textbox',{name:'本次数量（米）',exact:true}).fill(n);
+      const receiptTime=nativeWarehouseReceiptTime(Date.now());
+      await work.getByLabel('实际收料时间（北京时间）',{exact:true}).fill(receiptTime.local);
+      await work.getByRole('textbox',{name:'本次收料说明 / 订正原因',exact:true}).fill('TEST 分批签收 '+n+' 米');
+
+      const received=receiving.page.waitForResponse(r=>r.url().endsWith('/warehouse-receipts')&&r.request().method()==='POST');
+      await work.getByRole('button',{name:'保存实际收料',exact:true}).click();
+
+      const receipt=await received;expect(receipt.status(),await receipt.text()).toBe(200);
+     }finally{await receiving.close();}
+    };
+    await receive('20');
+    await receive('10');
+    await page.goto(h.base+'/ui/digital-production?workspace=designer&section=workspace&development='+sourceId);
+    const summary=page.locator('header.designer-order-identity');
+    await summary.getByText('当前状态 · 预下单',{exact:true}).waitFor();
+    await summary.getByRole('button',{name:'客户确认下单',exact:true}).click();
+    const formalForm=page.getByRole('region',{name:'客户评语',exact:true});
+    await formalForm.getByRole('button',{name:'确认下单',exact:true}).waitFor();
+    expect(await formalForm.getByRole('textbox',{name:'订单ID',exact:true}).inputValue()).toBe(issued);
+    await formalForm.getByRole('textbox',{name:'PO 1 正式款号 / PO',exact:true}).fill(`${issued}-01`);
+    await formalForm.getByRole('textbox',{name:'PO 1 颜色',exact:true}).fill('黑');
+    await formalForm.getByRole('textbox',{name:'尺码列 1',exact:true}).fill('M');
+    await formalForm.getByRole('textbox',{name:'PO 1 订购数量 1',exact:true}).fill('40');
+    await formalForm.getByRole('combobox',{name:'大货工艺是否确定',exact:true}).selectOption('known');
+    await formalForm.getByRole('combobox',{name:'大货是否预缩',exact:true}).selectOption('no');
+    await formalForm.getByLabel('辅料是否需要对色',{exact:true}).selectOption('no');
+    const originalPoDate=formalForm.locator('#development-po-date-1');
+    await originalPoDate.fill('2027-04-30');
+
+    await formalForm.getByRole('button',{name:'添加款色 / PO',exact:true}).click();
+    await formalForm.getByRole('textbox',{name:'PO 2 正式款号 / PO',exact:true}).fill(issued+'-02');
+    await formalForm.getByRole('textbox',{name:'PO 2 颜色',exact:true}).fill('蓝');
+    await formalForm.getByRole('textbox',{name:'PO 2 订购数量 1',exact:true}).fill('60');
+    await formalForm.locator('#development-po-date-2').fill('2027-04-30');
+    const confirmation=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith(`/sources/${sourceId}/confirm`));
+    await formalForm.getByRole('button',{name:'确认下单',exact:true}).click();
+    const formal=await confirmation;expect(formal.status(),await formal.text()).toBe(200);
+    const {productionOrderId}=await formal.json();
+    const clock=(await h.db.query("SELECT created_business_time FROM digital_order_time_subjects WHERE production_order_id=$1",[productionOrderId])).rows[0]!.created_business_time;
+    const receipts=async()=>(await h.db.query(`SELECT resource_id,record_id,version,occurred_at,body FROM digital_preparation_material_versions
+      WHERE resource_id=ANY($1::uuid[]) AND kind='fabric_receipt' ORDER BY version`,[[sourceId,productionOrderId]])).rows;
+    const originalReceipts=await receipts();
+    expect(originalReceipts).toHaveLength(2);
+    // Native pre-order: only the linked development sheet is unfinished.
+    await page.goto(h.base+'/ui/digital-production?workspace=designer&section=workspace&development='+sourceId);
+    page.setDefaultTimeout(12000);
+    const number=page.getByRole('textbox',{name:'订单ID',exact:true}).first();
+    await number.waitFor();
+    expect(await number.inputValue()).toBe(issued);
+    expect(await page.getByRole('button',{name:'保存预下单备料资料',exact:true}).count()).toBe(0);
+    expect(await page.getByRole('button',{name:'返回预下单备料'}).count()).toBe(0);
+    await serveTestStyleUpload(page,h);
+
+    const target={kind:'order' as const,id:productionOrderId};
+    const probe=async(stage:string)=>{
+     const state=await preparation.read(merch,target);
+     expect(state.facts.find(f=>f.kind==='design_handover')).toMatchObject({valid:true,version:1,recordId:handover[0].record_id});
+     const received=await preparation.warehouseReceiptWork(warehouse,target);
+     console.log('034',stage,productionOrderId,received.map(r=>[r.received,r.balance.procurementRemaining]));
+     return received;
+    };
+    expect(await probe('转正')).toMatchObject([{received:{quantity:'30'}}]);
+    expect(await page.getByRole('combobox',{name:/^板类/}).count()).toBe(1);
+    const {default:sharp}=await import('sharp');
+    await page.locator('#development-images input[type="file"]').setInputFiles({
+     name:'TEST-034.png',mimeType:'image/png',buffer:await sharp({create:{width:50,height:43,channels:3,background:'#456577'}}).png().toBuffer(),
+    });
+    await page.getByRole('button',{name:'主款图（1）',exact:true}).waitFor();
+
+    await page.locator('input[id$="-composition"]').first().fill('棉');
+    const save=page.waitForResponse(r=>r.url().endsWith('/development')&&r.request().method()==='PUT',{timeout:11000});
+    await page.getByRole('button',{name:/保存.*草稿/}).first().click();
+    const saved=await save;expect(saved.status(),await saved.text()).toBe(200);
+    expect(await probe('保存后')).toMatchObject([{received:{quantity:'30'}}]);
+    await page.reload();await number.waitFor();
+    await page.getByRole('combobox',{name:/^板类/}).waitFor();
+    expect(await page.getByRole('combobox',{name:/^板类/}).count()).toBe(1);
+    await page.screenshot({path:join(evidence,'resumed.png'),fullPage:true});
+    await wizardNext(page);
+    await page.getByLabel('建单步骤').getByRole('heading',{name:'开发需求',exact:true}).waitFor();
+    await fillRequiredCraft(page);
+    const making=page.getByRole('table',{name:'颜色尺码与制作件数',exact:true});
+    if(!await making.getByRole('spinbutton').count())await page.getByRole('button',{name:'添加颜色尺码行',exact:true}).click();
+    await making.getByRole('textbox',{name:'第 1 行 颜色',exact:true}).fill('黑');
+    await making.getByRole('textbox',{name:'第 1 行 尺码',exact:true}).fill('M');
+    await making.getByRole('spinbutton',{name:'第 1 行 件数',exact:true}).fill('1');
+    await page.locator('.development-pattern-preparation [aria-haspopup="listbox"]').filter({visible:true}).click();
+    await page.getByRole('listbox').getByRole('option').first().click();
+    await page.getByText(/^执行单价：/).waitFor();
+    const result=page.waitForResponse(r=>r.url().endsWith('/development/publish'),{timeout:15000});
+    await page.getByRole('button',{name:'提交开发单',exact:true}).click();
+    const response=await result;
+    expect(response.status(),await response.text()).toBe(200);
+    expect(await response.json()).toMatchObject({sourceId,productionOrderId,status:'published',designStyleNo:issued});
+    expect((await h.db.query('SELECT production_order_id FROM digital_production_orders WHERE source_id=$1',[sourceId])).rows).toEqual([{production_order_id:productionOrderId}]);
+    expect((await h.db.query('SELECT created_business_time FROM digital_order_time_subjects WHERE production_order_id=$1',[productionOrderId])).rows[0]?.created_business_time).toEqual(clock);
+    expect(await receipts()).toEqual(originalReceipts);
+    const clerk=h.f.people['development-clerk']!;
+    const actual=await new DevelopmentExecutionService(h.db,true,h.patternOrders).read(clerk,sourceId);
+    const checks=actual.tasks.filter(t=>t.taskKind==='development_materials');
+    expect(checks).toHaveLength(1);
+    expect(checks[0]).toMatchObject({state:'ready',assigneeId:clerk.actorId});
+    const mine=await new DigitalProductionNotificationService(h.db).todos(clerk);
+    expect(mine.filter(t=>t.todoId===checks[0]!.taskId)).toHaveLength(1);
+    const verify=await h.open(clerk.actorId,1165,{},`/ui/digital-production?task=${checks[0]!.taskId}&taskView=handle`);
+    try{await verify.page.getByRole('button',{name:'保存核料输入',exact:true}).waitFor({timeout:12000});}
+    finally{await verify.close();}
+
+    const readback=await probe('开发单发布后');
+    expect(readback.find(x=>x.materialId===material.materialId)).toMatchObject({purchase:{invested:{quantity:'30'}},received:{quantity:'30'},balance:{procurementRemaining:'0'}});
+    console.log('034 采购 30，实收 20+10，仓库待收 0，原账有效');
+    console.log('034 原单开发已发布',sourceId,issued,productionOrderId);
+
+    await boardOutputActors(h);
+    const {worker,paper:task,send}=await prepareBoardPaper(h,sourceId,1);
+    const paper=await h.open(worker.actorId,1165,{},`/ui/digital-production?task=${task.taskId}&taskView=handle`);
+    try{
+     paper.page.setDefaultTimeout(10000);
+     await serveTestStyleUpload(paper.page,h);
+     await paper.page.getByLabel('选择PLT文件').setInputFiles({name:'TEST-paper.plt',mimeType:'application/octet-stream',buffer:Buffer.from('IN;SP1;PU0,0;PD100,100;PU;SP0;')});
+     await paper.page.getByText(/当前引用 1 个原件/).waitFor();
+     await paper.page.getByLabel('第1项用量单位').fill('米');
+     await paper.page.getByLabel('第1项单件用量').fill('0.84');
+     await paper.page.getByLabel('基码',{exact:true}).selectOption('M');
+     const table=paper.page.getByRole('region',{name:'技术基码尺寸表，可横向查看'});
+     if(!await table.getByRole('row').nth(1).isVisible())await paper.page.getByRole('button',{name:/添加测量部位|添加部位/}).click();
+     const measurements=table.locator('tbody tr');
+     for(let i=0;i<await measurements.count();i++){
+       const row=measurements.nth(i);
+       if(!await row.getByLabel(`第${i+1}部位名称`).inputValue())await row.getByLabel(`第${i+1}部位名称`).fill('测量部位'+(i+1));
+       await row.getByRole('textbox',{name:/ M$/}).fill('48');
+     }
+     const publishPaper=paper.page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/technical/artifacts'));
+     await paper.page.getByRole('button',{name:'发布技术成果',exact:true}).click();
+     const posted=await publishPaper;expect(posted.status(),await posted.text()).toBe(200);
+     const set=await posted.json();
+     await send(paper,'/complete',{taskId:task.taskId,attachmentIds:[],artifactRef:{id:set.artifactSetId,version:set.version,scopeRef:'整款'},note:'TEST 原纸样完工'});
+    }catch(error){console.log('纸样',(await paper.page.locator('body').innerText()).slice(-1200));throw error;}
+    finally{await paper.close();}
+    const ie=await h.open(h.f.people.ie!.actorId,1180,{},'/ui/ie-processing?search='+encodeURIComponent(issued));
+    try{
+     const p=ie.page;p.setDefaultTimeout(13000);
+     await p.getByRole('link',{name:issued,exact:true}).click();
+     await p.getByRole('textbox',{name:'加工单价',exact:true}).fill('15.50');
+     await p.getByRole('textbox',{name:'尾部单价',exact:true}).fill('1');
+     const [price]=await Promise.all([p.waitForResponse(r=>r.url().includes('/ie-price/')&&r.request().method()==='POST'),p.getByRole('button',{name:'保存加工单价'}).click()]);
+     expect(price.status(),await price.text()).toBe(200);
+    }catch(e){console.log('IE',await ie.page.locator('body').innerText());throw e;}finally{await ie.close();}
+    await page.goto(h.base+'/ui/digital-production?workspace=designer&section=workspace&development='+sourceId);
+    const panel=page.getByRole('region',{name:'对客户报价表',exact:true});
+    await panel.locator(':scope > summary').click();
+    await panel.getByLabel('不含税价（元/件）',{exact:true}).fill('56');
+    await panel.getByLabel('税率（%）',{exact:true}).fill('13');
+    await panel.getByLabel('客户确认时间',{exact:true}).fill('2026-10-20T09:00');
+    await panel.getByLabel('确认依据',{exact:true}).fill('TEST 原预下单转正核价');
+    const [price]=await Promise.all([page.waitForResponse(r=>r.url().endsWith('/quotation/confirm')),
+     panel.getByRole('button',{name:'客户确认报价',exact:true}).click()]);
+    expect(price.status(),await price.text()).toBe(200);
+    const [sent]=await Promise.all([page.waitForResponse(r=>r.url().endsWith('/cost-review')),
+     panel.getByRole('button',{name:'提交财务审核',exact:true}).click()]);
+    expect(sent.status(),await sent.text()).toBe(200);
+    const first=(await sent.json()).costReviews[0];
+    // 84 × 12.80 + 100 × (15.50 + 1 + 2.20). No rounding the unit cost first.
+    expect(first).toMatchObject({net:'56',gross:'63.28',cost:'29.452',orderCost:'2945.2'});
+    console.log('核价',first.id,first.orderCost,first.cost);
+    const review=await h.open(director.id,1240,{},'/ui/my-tasks');
+    try{
+     const fp=review.page;fp.setDefaultTimeout(12000);
+     const work=fp.locator('.my-todo-row').filter({hasText:issued});
+     await work.getByText('审核成本核价单 · '+issued,{exact:false}).first().click();
+     await fp.getByText('审核通过',{exact:true}).waitFor();
+     expect(fp.url()).toContain(first.id);
+     await fp.screenshot({path:join(evidence,'finance.png'),fullPage:true});
+     const [r]=await Promise.all([fp.waitForResponse(x=>x.url().endsWith('/decision')),fp.getByText('审核通过',{exact:true}).click()]);
+     expect(r.status(),await r.text()).toBe(200);
+    }catch(e){console.log('财务',await review.page.locator('body').innerText());throw e;}finally{await review.close();}
+    const audited=await preparation.read(merch,target);
+    console.log('采购清单',audited.purchasePlan?.rows.map(r=>[r.requested,r.invested,r.remaining,r.amount]));
+    expect(audited.purchasePlan).toMatchObject({mode:'formal',remainingCost:'691.2',rows:[{requested:'84',invested:'30',remaining:'54',amount:'1075.2'}]});
+    const buyer=await h.open(merch.actorId,1240,{},'/ui/digital-production?workspace=merchandiser&kind=preparation&search='+issued);
+    const pp=buyer.page;pp.setDefaultTimeout(12000);
+    try{
+     await pp.getByRole('button',{name:'办理本单投面辅料',exact:true}).click();
+     await pp.getByRole('button',{name:'填入全部余量'}).click();
+     expect(await pp.getByLabel(material.name+' · 本次投量').inputValue()).toBe('54');
+     await pp.getByLabel('本次情况 / 订正原因').fill('TEST 原预购抵扣后补投54米');
+     await pp.screenshot({path:join(evidence,'purchase.png'),fullPage:true});
+     const [r]=await Promise.all([pp.waitForResponse(x=>x.url().endsWith('/materials')&&x.request().method()==='POST'),
+       pp.getByRole('button',{name:'登记本次投料',exact:true}).click()]);
+     expect(r.status(),await r.text()).toBe(200);
+     expect((await r.json()).purchasePlan).toMatchObject({remainingCost:'0',rows:[{requested:'84',invested:'84',remaining:'0'}]});
+    }catch(e){console.log('跟单',await pp.locator('body').innerText());throw e;}finally{await buyer.close();}
+    expect(await receipts()).toEqual(originalReceipts);
+    expect(await probe('补投后')).toMatchObject([{received:{quantity:'30'},balance:{procurementRemaining:'54'}}]);
+    await receive('54');
+    expect(await probe('收足')).toMatchObject([{received:{quantity:'84'},balance:{procurementRemaining:'0'}}]);
+    const complete=await receipts();
+    expect(complete).toHaveLength(3);
+    expect(complete.slice(0,2)).toEqual(originalReceipts);
+   }catch(error){
+    const body=tab.page.locator('body');
+    await writeFile(join(evidence,'preorder-entry-failure.txt'),await body.innerText());
+    await writeFile(join(evidence,'preorder-entry-aria.yml'),await body.ariaSnapshot());
+    throw error;
+   }
+   finally{await tab.context.close();}
+  }finally{await h.writeEvidence();await h.dispose();}
+ },360_000);
  it('enforces each original development picture slot before upload without discarding the accepted files',async()=>{
   const evidence=await mkdtemp(join(tmpdir(),'dx-development-four-picture-slots-'));
   const h=await supplychainSettingsBrowser(url!,evidence,{fullApp:true,workbenchNumberedCreation:true});

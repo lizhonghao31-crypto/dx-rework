@@ -1,7 +1,8 @@
 import {describe,expect,it} from 'vitest';
+import {preparationHash,preparationInvestmentScope} from '../../apps/api/src/production-platform/preparation-material-repository.js';
 import {preorderInvestmentApplicability} from '../../apps/api/src/production-platform/preorder-investment-applicability.js';
 import {preorderApplicabilityProofMatches,preorderDemandInUnit,recoverPreorderHandedMaterial} from '../../apps/api/src/production-platform/preorder-investment-applicability.js';
-import {originalPreorderDemandBalance} from '../../apps/api/src/production-platform/preorder-investment-evidence.js';
+import {originalPreorderDemandBalance,projectPreorderInvestmentApplicability} from '../../apps/api/src/production-platform/preorder-investment-evidence.js';
 import {createHash} from 'node:crypto';
 
 const original={materialId:'material-X',supplierId:'supplier-1',category:'主布',name:'原棉布',color:'黑',
@@ -52,4 +53,26 @@ describe('Acceptance R4 preorder investment applicability preparation',()=>{
   expect(preorderApplicabilityProofMatches(proof,{...same,investment:{...same.investment,version:3}})).toBe(false);
   expect(preorderApplicabilityProofMatches({...proof,sameMaterialEvidenceIds:[]},same)).toBe(false);
  });
+});
+
+it('034 matches a planned preorder only when the original blank fabric details are completed without changing physical scope',()=>{
+ type Handover=Parameters<typeof projectPreorderInvestmentApplicability>[0];
+ type Fabric=Parameters<typeof projectPreorderInvestmentApplicability>[2]['materials'][number];
+ const material={materialId:'cotton',category:'主布',name:'棉布',color:'蓝',garmentColor:'宝蓝',specification:'40支',quantity:'',
+  composition:'',width:'',weight:'200',supplier:'面料商',supplierReference:{supplierId:'vendor',version:1},quantityUnit:'米',
+  unitBasis:{purchase:'米',stock:'米',usage:'米'}} as Fabric;
+ const fingerprint=preparationHash(preparationInvestmentScope([material]).rows[0]);
+ const basis={preorder:true as const,purchasePlan:true as const,materialFingerprints:{cotton:fingerprint},materialIds:['cotton']};
+ const held={...material,supplierId:'vendor'};
+ const handover={resource:{kind:'source',id:'source'},state:'ready',investmentScopeBasis:basis,handoverMaterials:[held]} as Handover;
+ const check=(patch:Partial<Fabric>,fact=handover)=>projectPreorderInvestmentApplicability(fact,undefined,
+  {version:2,roundNumber:1,materials:[{...material,composition:'棉',...patch}]},[]);
+ expect(check({width:'150'})).toMatchObject({full:true,originalFingerprints:{cotton:fingerprint}});
+ for(const patch of [{name:'其他'},{category:'配布' as const},{color:'红'},{garmentColor:'黑'},{specification:'60支'},{quantity:'10'},
+  {weight:'250'},{supplierReference:{supplierId:'different',version:1}},{quantityUnit:'码'},
+  {unitBasis:{...material.unitBasis!,stockPerPurchase:'50'}}]){
+  expect(check(patch)?.full).toBe(false);
+ }
+ expect(check({}, {...handover,investmentScopeBasis:{...handover.investmentScopeBasis!,purchasePlan:undefined}})?.full).toBe(false);
+ expect(check({}, {...handover,handoverMaterials:[held,held]})?.full).toBe(false);
 });

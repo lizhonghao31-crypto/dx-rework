@@ -1,7 +1,19 @@
 import {craftLegacyLabel,type CraftStepChoice} from '@dx-rework/contracts/digital-craft';
-import { DEVELOPMENT_MEASUREMENTS, developmentCraftRequirementOptions, type DevelopmentAlternateSizeDraft, type DevelopmentDocument, type DevelopmentMaterial } from "@dx-rework/contracts/digital-development";
+import { DEVELOPMENT_MEASUREMENTS, developmentCraftRequirementOptions, type DevelopmentAlternateSizeDraft, type DevelopmentDocument, type DevelopmentSheet, type DevelopmentMaterial } from "@dx-rework/contracts/digital-development";
 import type { DigitalOrderInput, InitialCustomerOrderDraft } from "@dx-rework/contracts/digital-production";
 import { createClientRequestId } from "./client-request-id.js";
+
+// Direct publication has no saved wizard step. The linked order, not the
+// presence of a local or server-side draft checkpoint, determines resumption.
+export function linkedPreorderOrderId(sheet?:DevelopmentSheet){
+  return sheet?.status==='draft'&&sheet.preorderPublication&&!sheet.preorderPublication.converted&&
+    sheet.numberedIdentity&&sheet.document?.customerOrderDraft?.stage==='preorder'?sheet.productionOrderId:null;
+}
+
+export function resumesDevelopmentWizard(sheet:DevelopmentSheet){
+  return sheet.status==='draft'&&(sheet.document?.customerOrderDraft?.wizardStep!==undefined||
+    Boolean(sheet.document?.workbenchSheet&&linkedPreorderOrderId(sheet)));
+}
 
 export type DevelopmentOrderDraft = InitialCustomerOrderDraft;
 export function editableDevelopmentOrder(order: DigitalOrderInput): DevelopmentOrderDraft {
