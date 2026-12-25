@@ -1,0 +1,116 @@
+import {randomUUID} from 'node:crypto';
+import {isDeepStrictEqual} from 'node:util';
+import type {Pool,PoolClient} from 'pg';
+import type {z} from 'zod';
+import type {CostDecisionSchema,CostSubmissionSchema,CostReviewHeader,CostReview,CostSnapshot} from '@dx-rework/contracts/digital-quotation';
+import type {TrustedActorContext} from '../tools/repositories.js';
+import {isRootActor} from '../access/business-authority.js';
+import {businessNow,acceptanceBusinessContext,acceptanceIncludesNative} from '../acceptance-clock/business-time.js';
+import {DigitalProductionAccessPolicy,digitalForbidden,digitalNotFound} from './access-policy.js';
+import {planQuotationBasis,type AssembledQuotation} from './quotation-assembly.js';
+import {assertWholeOrderActive} from './whole-order-visibility.js';
+import {costSnapshot,reviewConflict} from './cost-snapshot.js';
+
+type Db=Pick<PoolClient,'query'>;
+type Stored={review_id:string;revision:number;source_id:string;submitted_at:Date;submitted_by:string;confirmation_version:number;
+ snapshot:CostSnapshot;reason:string|null;returned_row:string|null;decided_at:Date|null;quote_id:string};
+const records=`SELECT r.*,d.reason,d.returned_row,d.decided_at FROM digital_cost_reviews r
+ LEFT JOIN digital_cost_decisions d USING(review_id)`;
+function header(r:Stored):CostReviewHeader{
+ const {version,number,style,customer,cost,pieces,orderCost,net,rate,taxBasis,gross}=r.snapshot;
+ return {id:r.review_id,revision:r.revision,version,number,style,customer,cost,pieces,orderCost,net,rate,taxBasis,gross,
+  submittedAt:r.submitted_at.toISOString(),confirmationVersion:r.confirmation_version,
+  status:!r.decided_at?'pending':r.returned_row?'returned':'approved',reason:r.reason,rowId:r.returned_row,
+  rowName:r.snapshot.rows.find(row=>row.rowId===r.returned_row)?.name??null,decidedAt:r.decided_at?.toISOString()??null};
+}
+export async function reviewSchema(db:Db){
+ return Boolean((await db.query("SELECT to_regclass('digital_cost_reviews') AS ready")).rows[0].ready);
+}
+export async function designerReviews(db:Db,quoteId:string){
+ if(!await reviewSchema(db))return undefined;
+ return (await db.query<Stored>(records+' WHERE r.quote_id=$1 ORDER BY revision DESC',[quoteId])).rows.map(header);
+}
+export async function submitCostReview(db:PoolClient,q:AssembledQuotation,designer:string,input:z.infer<typeof CostSubmissionSchema>){
+ if(!q.source_id||q.confirmed_version!==input.confirmationVersion||q.version!==input.expectedVersion||
+  q.assembly?.roundNumber!==input.round||q.assembly?.sourceVersion!==input.documentVersion)
+  reviewConflict('送审依据已变化，请重新读取核价单');
+ const prev=(await db.query<Stored>(records+' WHERE r.quote_id=$1 ORDER BY revision DESC LIMIT 1',[q.quote_id])).rows[0];
+ if(input.previousReview!==(prev?.review_id??null)||prev&&!prev.decided_at)reviewConflict('财务审核状态已变化，请重新读取');
+ const snapshot=await costSnapshot(db,q,designer);
+ if(prev&&!prev.returned_row&&prev.confirmation_version===q.confirmed_version&&isDeepStrictEqual(snapshot,prev.snapshot))
+  reviewConflict('本版已经通过，无需重复送审');
+ await db.query(`INSERT INTO digital_cost_reviews(review_id,quote_id,confirmation_version,revision,source_id,submitted_by,submitted_at,snapshot)
+ VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,[randomUUID(),q.quote_id,q.confirmed_version,(prev?.revision??0)+1,q.source_id,designer,businessNow(),snapshot]);
+}
+export const costRole='finance_director',costGrant='cost_sheet:review';
+export function canReview(actor:TrustedActorContext){
+ return isRootActor(actor)||actor.actorRoles.includes(costRole)&&!!actor.authorizationCapabilities?.includes(costGrant);
+}
+export async function pendingReviews(pool:Pool,actor:TrustedActorContext,id?:string){
+ if(!(isRootActor(actor)||actor.actorRoles.includes(costRole))||!await reviewSchema(pool))return [];
+ const list=(await pool.query<Pick<Stored,'source_id'|'revision'|'review_id'|'submitted_at'>&{style:string;number:string}>(`
+ SELECT r.source_id,r.review_id,r.revision,r.submitted_at,r.snapshot->>'style' AS style,r.snapshot->>'number' AS number
+ FROM digital_cost_reviews r LEFT JOIN digital_cost_decisions d USING(review_id)
+ WHERE d.review_id IS NULL AND ($1::uuid IS NULL OR r.review_id=$1) AND
+ ($2 OR EXISTS(SELECT 1 FROM role_capabilities WHERE role_code=$3 AND capability=$4))`,[id??null,isRootActor(actor),costRole,costGrant])).rows;
+ const result=[];
+ for(const row of list)if(await acceptanceIncludesNative(pool,row.source_id))result.push(row);
+ return result;
+}
+export class FinanceCostReviews{
+ constructor(private pool:Pool,private enabled:boolean){}
+ async list(actor:TrustedActorContext,status:string,search:string){
+  if(!canReview(actor))return digitalForbidden();
+  const rows=await this.pool.query<Stored>(records+` WHERE
+   (CASE WHEN d.decided_at IS NULL THEN 'pending' WHEN d.reason IS NULL THEN 'approved' ELSE 'returned' END)=$1
+   AND strpos(lower(concat_ws(' ',snapshot->>'number',snapshot->>'style',snapshot->>'customer',
+    (SELECT string_agg(l->>'poNumber',' ') FROM jsonb_array_elements(snapshot->'lines') l))),lower($2))>0
+   ORDER BY submitted_at DESC,review_id`,[status,search]);
+  const result=[];
+  for(const row of rows.rows)if(await acceptanceIncludesNative(this.pool,row.source_id))result.push(header(row));
+  return result;
+ }
+ private async load(db:Db,actor:TrustedActorContext,id:string){
+  if(!canReview(actor))return digitalForbidden();
+  const row=(await db.query<Stored>(records+' WHERE review_id=$1',[id])).rows[0];
+  if(!row||!await acceptanceIncludesNative(this.pool,row.source_id))return digitalNotFound();
+  await acceptanceBusinessContext()?.assertScope({kind:'source',id:row.source_id});
+  return row;
+ }
+ async detail(actor:TrustedActorContext,id:string):Promise<CostReview>{
+  const row=await this.load(this.pool,actor,id);
+  const prior=row.revision>1?(await this.pool.query<Stored>(records+' WHERE r.quote_id=$1 AND r.revision=$2',[row.quote_id,row.revision-1])).rows[0]:null;
+  return {...header(row),snapshot:row.snapshot,previous:prior?header(prior):null};
+ }
+ async decide(actor:TrustedActorContext,id:string,input:z.infer<typeof CostDecisionSchema>){
+  if(!this.enabled||!canReview(actor))return digitalForbidden();
+  const db=await this.pool.connect();
+  try{
+   await db.query('BEGIN');
+   await db.query("SELECT pg_advisory_xact_lock(hashtextextended('digital-production-task-lifecycle-v1',0))");
+   if(!isRootActor(actor)&&(!await new DigitalProductionAccessPolicy(db).lockActiveRole(actor.actorId,costRole)||
+     !(await db.query('SELECT 1 FROM role_capabilities WHERE role_code=$1 AND capability=$2 FOR SHARE',[costRole,costGrant])).rowCount))
+    digitalForbidden();
+   const r=await this.load(db,actor,id);
+   // A retry or a second finance tab must read the committed outcome.
+   if(!r.decided_at){
+    await assertWholeOrderActive(db,'source',r.source_id);
+    if(input.action==='return'){
+     if(!r.snapshot.rows.some(line=>line.rowId===input.rowId))reviewConflict('请选择本次送审的明细行');
+    }else{
+     const plan=await planQuotationBasis(db,r.source_id);
+     if(!plan||plan.kind!=='unchanged'||plan.quote.quote_id!==r.quote_id||
+        plan.quote.confirmed_version!==r.confirmation_version||
+        !isDeepStrictEqual(await costSnapshot(db,plan.quote,r.submitted_by),r.snapshot))
+      reviewConflict('送审依据已变化，请退回设计师核对后重新送审');
+    }
+    await db.query(`INSERT INTO digital_cost_decisions(review_id,decided_by,decided_at,returned_row,reason)
+     VALUES ($1,$2,$3,$4,$5)`,[id,actor.actorId,businessNow(),input.action==='return'?input.rowId:null,input.action==='return'?input.reason:null]);
+    await db.query(`INSERT INTO audit_events(id,request_id,actor_id,action,entity_type,entity_id,after_state)
+     VALUES($1,$2,$3,$4,'cost_review',$5,$6)`,[randomUUID(),actor.requestId,actor.actorId,'cost_review_'+input.action,id,JSON.stringify({revision:r.revision})]);
+   }
+   await db.query('COMMIT');
+  }catch(error){await db.query('ROLLBACK');throw error;}finally{db.release();}
+  return this.detail(actor,id);
+ }
+}

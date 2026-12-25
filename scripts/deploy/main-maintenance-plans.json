@@ -770,5 +770,19 @@
     "languages": [],
     "onlineCompatible": false,
     "rollback": "restart-previous-only-if-entire-history-unchanged"
+  },
+  {
+    "version": "0252_cost_sheet_reviews",
+    "checksum": "6404240e4eff52eceba6f58a8e93fe3d9d58070b6d733ea2a51d9ad4da4ce327",
+    "strategy": "quiesce-backup-transactional-ddl",
+    "schema": "public",
+    "tables": [
+      "public.capability_catalog",
+      "public.role_capabilities"
+    ],
+    "functions": [],
+    "languages": [],
+    "onlineCompatible": false,
+    "rollback": "restart-previous-only-if-entire-history-unchanged"
   }
 ]

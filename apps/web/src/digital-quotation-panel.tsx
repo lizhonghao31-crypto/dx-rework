@@ -1,3 +1,4 @@
+import './cost-reviews.css';
 import {costDraft,costConflict,DesignCostTable,projectDesignCosts} from './design-cost-sheet.js';
 import type {DesignCosts} from '@dx-rework/contracts/digital-quotation';
 import {QuotationCostDetail} from './quotation-cost-detail.js';
@@ -38,8 +39,8 @@ export async function quotationRequest(path:string,resource:QuotationResource,me
  if(method!=='GET'){
   const expected=(body as {expectedVersion?:number}|undefined)?.expectedVersion,applied=value.commandReceipt?.appliedVersion;
   const revising=(body as {reviseConfirmed?:boolean}).reviseConfirmed;
-  const action=path.endsWith('/design-costs')?'design-costs':path.endsWith('/workbench-pricing')?'workbench-pricing-draft':path.endsWith('/confirm')?'confirm':path.includes('/ie-price/')?`ie-price:${path.split('/').at(-1)}`:`pricing-unit:${path.split('/').at(-1)}`;
-  if(!Number.isSafeInteger(expected)||applied===undefined||value.commandReceipt?.action!==action||applied!==(action==='confirm'&&!revising?expected:expected!+1)||value.version<applied)throw new DigitalRequestError('报价操作回执版本不完整，原输入和请求标识保留',200,'INVALID_RESPONSE');
+  const action=path.endsWith('/cost-review')?'cost-review':path.endsWith('/design-costs')?'design-costs':path.endsWith('/workbench-pricing')?'workbench-pricing-draft':path.endsWith('/confirm')?'confirm':path.includes('/ie-price/')?`ie-price:${path.split('/').at(-1)}`:`pricing-unit:${path.split('/').at(-1)}`;
+  if(!Number.isSafeInteger(expected)||applied===undefined||value.commandReceipt?.action!==action||applied!==(action==='cost-review'||action==='confirm'&&!revising?expected:expected!+1)||value.version<applied)throw new DigitalRequestError('报价操作回执版本不完整，原输入和请求标识保留',200,'INVALID_RESPONSE');
  }
  return value;
 }
@@ -152,7 +153,7 @@ export function DigitalQuotationPanel({resource,onChanged,originalSnapshot,desig
     const next=await quotationRequest(base,resource);
     if(!live||epoch!==generation.current||writing.current||next.quoteId!==originalSheet.quoteId||
      !next.costSheet||next.version<originalSheet.version)return;
-    if(next.version===originalSheet.version&&next.pendingPatternRound===originalSheet.pendingPatternRound&&
+    if(next.version===originalSheet.version&&next.costReviews?.[0]?.id===originalSheet.costReviews?.[0]?.id&&next.costReviews?.[0]?.status===originalSheet.costReviews?.[0]?.status&&next.pendingPatternRound===originalSheet.pendingPatternRound&&
        next.costSheet.roundNumber===native.roundNumber&&next.costSheet.expectedDocumentVersion===native.expectedDocumentVersion&&
        next.costSheet.pieces===native.pieces&&next.costSheet.impact===native.impact)return;
     const conflict=costEdit&&costConflict(originalSheet,next,costEdit);
@@ -316,6 +317,19 @@ export function DigitalQuotationPanel({resource,onChanged,originalSnapshot,desig
   <ConfirmedPrice key={sheet.quoteId+':'+sheet.version+':'+retry+':'+history} direct={direct}
   multiplier={confirmedPricing?.multiplierPercent?quotationAmountDisplay(confirmedPricing.multiplierPercent)+'%':confirmedPricing?.exactMultiplierPercent?quotationPercentageFraction(confirmedPricing.exactMultiplierPercent)+'%':'—'} disabled={busy||uncertain||dirty} sheet={sheet}
   onSave={(input,record)=>void mutate(`${base}/workbench-pricing`,'PUT',{expectedVersion:sheet.version,input,record,reviseConfirmed:true})}/></div>}
+ {native&&ownsQuote&&sheet.canEditCosts&&sheet.confirmedVersion&&sheet.costReviews&&!history&&!originalSnapshot&&
+  <section className="cr-design" aria-label="财务审核">
+   <strong>{sheet.costReviews[0]?('核价 v'+sheet.costReviews[0].revision+' · '+({pending:'待财务审核',approved:'财务已通过',returned:'财务已退回'})[sheet.costReviews[0].status]):'客户已确认报价 · 待送财务'}</strong>
+   {sheet.costReviews[0]?.reason&&<span className="cr-reason">{sheet.costReviews[0].rowName} · {sheet.costReviews[0].reason}</span>}
+   {sheet.costReviews[0]&&sheet.costReviews[0].version!==sheet.version&&<span>当前明细已更新，上次审核仅对应当时的核价单。</span>}
+   {sheet.costReviews[0]?.status!=='pending'&&!(sheet.costReviews[0]?.status==='approved'&&
+    sheet.costReviews[0].version===sheet.version&&sheet.costReviews[0].confirmationVersion===sheet.confirmedVersion&&sheet.costReviews[0].pieces===native.pieces)&&
+    <button type="button" disabled={busy||uncertain||dirty||confirmationDirty||!!costEdit||!!sheet.pendingPatternRound||!sameRound}
+     onClick={()=>void mutate(base+'/cost-review','POST',{expectedVersion:sheet.version,confirmationVersion:sheet.confirmedVersion,
+      documentVersion:native.expectedDocumentVersion,round:native.roundNumber,previousReview:sheet.costReviews?.[0]?.id??null})}>提交财务审核</button>}
+   {!!sheet.costReviews.length&&<details><summary>送审记录 · {sheet.costReviews.length}</summary>
+    {sheet.costReviews.map(r=><p key={r.id}>核价 v{r.revision} · 客户确认报价 v{r.confirmationVersion} · 成本 {quotationAmountDisplay(r.cost)} 元/件 · {r.status==='approved'?'已通过':r.status==='pending'?'待审核':r.rowName+' · '+r.reason}</p>)}</details>}
+  </section>}
  {native&&draft&&preview?<DesignCostTable sheet={sheet} source={native} draft={draft} preview={preview}
   edit={setCostEdit} save={()=>saveCosts(draft)} dirty={!!costEdit} disabled={busy||uncertain||!!history||!sameRound||!!sheet.pendingPatternRound}
   materials={designerWorkbench?.openMaterials} correctUnit={row=>!costEdit&&correctUnit(row)}/>:

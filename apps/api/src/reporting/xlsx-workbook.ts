@@ -75,13 +75,13 @@ const crc32 = (buffer: Buffer): number => {
 };
 const u16 = (value: number): Buffer => { const buffer = Buffer.alloc(2); buffer.writeUInt16LE(value); return buffer; };
 const u32 = (value: number): Buffer => { const buffer = Buffer.alloc(4); buffer.writeUInt32LE(value >>> 0); return buffer; };
-const zip = (files: ReadonlyArray<{ name: string; content: string }>): Buffer => {
+export const zip = (files: ReadonlyArray<{ name: string; content: string | Buffer }>): Buffer => {
   const locals: Buffer[] = [];
   const centrals: Buffer[] = [];
   let offset = 0;
   for (const file of files) {
     const name = Buffer.from(file.name, "utf8");
-    const content = Buffer.from(file.content, "utf8");
+    const content = typeof file.content==="string"?Buffer.from(file.content, "utf8"):file.content;
     const checksum = crc32(content);
     const local = Buffer.concat([
       u32(0x04034b50), u16(20), u16(0x0800), u16(0), u16(0), u16(0),

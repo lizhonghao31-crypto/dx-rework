@@ -106,6 +106,7 @@ export const QuotationConfirmedPricingSnapshotSchema=z.discriminatedUnion('statu
 ]);
 export type QuotationConfirmedPricingSnapshot=z.infer<typeof QuotationConfirmedPricingSnapshotSchema>;
 export type QuotationSheet={
+  costReviews?:CostReviewHeader[];
   defaultCostFees?:CostFees;
   costSheet?:DesignCostSheet;
   canEditCosts?:true;
@@ -355,3 +356,25 @@ export type DesignCostSheet=Pick<DesignCosts,'fees'|'loss'> & {
  impact?:string;pieces:number|null;roundNumber:number;expectedDocumentVersion:number;
  materials:Record<string,{group:'车缝辅料'|'尾部辅料'|'面料';color:string;composition:string}>;
 };
+
+export const CostSubmissionSchema=z.object({
+ expectedVersion:z.int().positive(),confirmationVersion:z.int().positive(),documentVersion:z.int().positive(),
+ round:z.int().positive(),previousReview:z.uuid().nullable(),
+}).strict();
+export const CostDecisionSchema=z.discriminatedUnion('action',[
+ z.object({action:z.literal('approve')}).strict(),
+ z.object({action:z.literal('return'),rowId:z.string().min(1).max(128),reason:z.string().trim().min(1,'请填写退回原因').max(500)}).strict(),
+]);
+export type CostReviewHeader={
+ id:string;revision:number;version:number;confirmationVersion:number;style:string;customer:string;number:string;
+ submittedAt:string;decidedAt:string|null;reason:string|null;rowId:string|null;rowName:string|null;
+ status:'pending'|'approved'|'returned';cost:string;orderCost:string|null;pieces:number|null;
+ net:string;gross:string|null;rate:string;taxBasis:QuotationConfirmation['taxBasis'];
+};
+export type CostSnapshot=Pick<CostReviewHeader,'version'|'style'|'customer'|'number'|'cost'|'orderCost'|'pieces'|'net'|'gross'|'rate'|'taxBasis'> & {
+ sourceId:string;orderId:string|null;image:string|null;name:string;colors:string;sheet:DesignCostSheet;
+ rows:BudgetRow[];lines:{lineId:string;poNumber:string;color:string;quantity:number}[];
+ profit:string;profitRate:string;multiplier:string;basis:string;confirmedAt:string;evidence:string;
+};
+export type CostReview=CostReviewHeader & {snapshot:CostSnapshot;previous:CostReviewHeader|null};
+export {costLayout,type CostCell} from './cost-layout.js';

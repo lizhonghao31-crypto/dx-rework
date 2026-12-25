@@ -1,0 +1,39 @@
+.cr{max-width:1160px;margin:auto;padding:16px;color:#173148}
+.cr header,.cr-action,.cr-row,.cr-design{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.cr h1{font-size:21px;margin-right:auto}
+.cr header strong,.cr-design strong{margin-right:auto}
+.cr button,.cr input,.cr select,.cr textarea,.cr a,.cr-design button{border:1px solid #cedbe3;border-radius:8px;min-height:38px;background:white;padding:8px 12px;color:#214258;font:inherit;max-width:100%}
+.cr button:not(:disabled),.cr a,.cr-design button:not(:disabled){cursor:pointer}
+.cr button[aria-pressed=true],.cr button.cr-primary,.cr-design button{background:#145a65;color:white}
+.cr button:disabled,.cr-design button:disabled{opacity:.5}
+.cr .cr-row{width:100%;justify-content:space-between;padding:18px;margin:10px auto;text-align:left}
+.cr .cr-row:hover{border-color:#145a65;background:#f7fcfc}
+.cr-detail{padding:16px;background:white;border-radius:12px;min-width:0}
+.cr-scroll{overflow:auto;margin:14px auto;max-width:100%}
+.cr-sheet{width:100%;min-width:840px;table-layout:fixed;border-collapse:collapse;color:#162530;background:#fff;font-size:13px;line-height:1.35}
+.cr-sheet td{border:1px solid #627681;padding:6px 3px;text-align:center;overflow-wrap:anywhere;white-space:pre-line}
+.cr-sheet td[data-cell=title]{font-size:1.4em;font-weight:700}
+.cr-sheet td[data-cell=total]{background:#ff0;font-weight:700;color:#171d25}
+.cr-sheet td[data-cell=label]{background:#f1f5f9;font-weight:600}
+.cr-sheet img{max-height:144px;max-width:100%;object-fit:contain}
+.cr-sheet td button{border:0;background:transparent;color:#146070;font:inherit;padding:0;min-height:22px}
+.cr-action{border:0;padding:12px 0;justify-content:flex-end}
+.cr-action textarea{flex:1 1 240px}
+.cr-design{padding:14px;background:#f1f6f8;border-radius:10px;margin:14px 0}
+.cr-design details{width:100%}
+.cr-reason,.cr [role=alert]{color:#a23d12;overflow-wrap:anywhere}
+.dcs tr.cr-returned>*{background:#fff1da}
+.cr-print{display:none}
+@media(max-width:700px){.cr,.cr-detail{padding:6px}.cr header strong,.cr h1{width:100%}}
+@media print{
+ body:has(>.cr-print)>:not(.cr-print){display:none!important}
+ body:has(>.cr-print),html:has(.cr-print){height:auto!important;overflow:visible!important;background:white}
+ body>.cr-print,body>.cr-print *{visibility:visible}
+ .cr-print{display:block;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+ .cr-print .cr-sheet{min-width:0;font-size:8pt}
+ .cr-print .cr-sheet td{padding:1.1mm .5mm;border-color:black}
+ .cr-print img{max-height:28mm}
+ .cr-print tr{break-inside:avoid}
+ .cr-print{page:costReview}
+ @page costReview{size:A4 portrait;margin:10mm}
+}

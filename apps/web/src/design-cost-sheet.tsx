@@ -66,6 +66,7 @@ export function DesignCostTable({sheet,source,draft,preview,dirty,disabled,edit,
  correctUnit:(row:QuotationSheet['rows'][number])=>ReactNode;
 }){
  const canEdit=!!sheet.canEditCosts, {total,covered,material,roles,sum,raw,other,error}=preview;
+ const returned=(id:string|undefined)=>id&&sheet.costReviews?.[0]?.rowId===id?'cr-returned':undefined;
  const update=(patch:Partial<DesignCosts>)=>{
   const next={...draft,...patch};
   edit(next.usages.length||next.loss!==source.loss||next.fees.length!==source.fees.length||
@@ -87,7 +88,7 @@ export function DesignCostTable({sheet,source,draft,preview,dirty,disabled,edit,
       const items=material.filter(r=>source.materials[r.rowId]?.group===group);
       return <tr key={group}><th>{group}</th><td>{items.length} 项</td><td>{display(sum(items)?.cost)}</td></tr>;
      })}
-     <tr><th>另加损耗</th><td>{canEdit&&<button type="button" onClick={()=>update({loss:draft.loss===null?'':null})}>{draft.loss===null?'＋ 添加':'移除'}</button>}</td>
+     <tr className={returned(sheet.document?.rows.find(r=>r.category==='另加损耗')?.rowId)}><th>另加损耗</th><td>{canEdit&&<button type="button" onClick={()=>update({loss:draft.loss===null?'':null})}>{draft.loss===null?'＋ 添加':'移除'}</button>}</td>
       <td>{canEdit&&draft.loss!==null?<input aria-label="另加损耗" inputMode="decimal" value={draft.loss} onChange={e=>update({loss:e.target.value})}/>:display(draft.loss)}</td></tr>
     </tbody><tfoot><tr><th colSpan={2}>原料小计</th><td>{display(raw?.cost)}</td></tr></tfoot></table>
     <div className="dcs-share"><header><b>单件成本</b><b>¥ {display(total?.cost)}</b></header>
@@ -99,14 +100,14 @@ export function DesignCostTable({sheet,source,draft,preview,dirty,disabled,edit,
    <section>
     <header><h3>其他费用 · 元 / 件</h3>{canEdit&&<button type="button" onClick={()=>update({fees:[...draft.fees,{name:'',unitPrice:''}]})}>＋ 增加费用</button>}</header>
     <table><thead><tr><th>费用类型</th><th>来源</th><th>金额</th>{canEdit&&<th/>}</tr></thead>
-     <tbody>{draft.fees.map((f,i)=><tr key={i}><td>{canEdit?<input aria-label={`费用名称 ${i+1}`} value={f.name} maxLength={60} onChange={e=>changeFee(i,{name:e.target.value})}/>:f.name}</td>
+     <tbody>{draft.fees.map((f,i)=><tr key={i} className={returned(sheet.document?.rows.find(r=>r.category==='本款费用'&&r.name===f.name)?.rowId)}><td>{canEdit?<input aria-label={`费用名称 ${i+1}`} value={f.name} maxLength={60} onChange={e=>changeFee(i,{name:e.target.value})}/>:f.name}</td>
       <td><small>{covered(f.name)?'已在明细计费':'本款费用'}</small></td>
       <td>{covered(f.name)?'—':canEdit?<input aria-label={`${f.name||'新增费用'}金额`} inputMode="decimal" value={f.unitPrice} onChange={e=>changeFee(i,{unitPrice:e.target.value})}/>:display(f.unitPrice)}</td>
       {canEdit&&<td><button type="button" aria-label={`移除${f.name||'新增费用'}`} onClick={()=>update({fees:draft.fees.filter((_,j)=>i!==j)})}>×</button></td>}</tr>)}
      {roles.map(row=>{
       const record=sheet.rows.find(r=>r.rowId===row.rowId);
       const ie=record?.assignment.priceRole==='ie_reviewer';
-      return <tr key={row.rowId}><td>{ie?(record?.ieFinishing?'尾部':'车缝'):row.name}
+      return <tr key={row.rowId} className={returned(row.rowId)}><td>{ie?(record?.ieFinishing?'尾部':'车缝'):row.name}
        {row.poPrices?.map(po=><small key={po.lineId}>{po.poNumber} {po.color} {po.quantity} × {po.unitPrice}</small>)}
        {row.productionScope?.lines.map(po=><small key={po.lineId}>{po.poNumber} {po.color} {po.quantity} 件</small>)}</td>
        <td><small className="dcs-badge" title={priceBasisLabel(record?.priceBasis)}>{ie?'IE':record?.assignment.priceRole==='bonding_worker'?'压胶师傅':record?.assignment.priceRole==='embroidery_washing_merchandiser'?'洗水跟单':'工艺师傅'}</small></td>
@@ -126,7 +127,7 @@ export function DesignCostTable({sheet,source,draft,preview,dirty,disabled,edit,
       const count=row.productionScope?.lines.reduce((n,l)=>n+l.quantity,0)??source.pieces;
       const quantity=count&&row.consumption?quotationAmount(quotationExact(row.consumption)*BigInt(count)):null;
       const amounts=sum([row]),basis=row.unitBasis;
-      return <tr key={key}><th>{row.name}<small>{[meta.composition,meta.color,row.specification].filter(Boolean).join(' / ')}</small></th>
+      return <tr key={key} className={returned(key)}><th>{row.name}<small>{[meta.composition,meta.color,row.specification].filter(Boolean).join(' / ')}</small></th>
        <td>{meta.group}</td><td>{row.productionScope?row.productionScope.lines.map(p=><small key={p.lineId}>{p.poNumber} {p.color} · {p.quantity} 件</small>):'全部 PO'}</td>
        <td>{!fabric&&canEdit?<input aria-label={row.name+'单件用量'} inputMode="decimal" value={draft.usages.find(r=>r.materialId===key)?.usage??row.consumption} onChange={e=>setUsage(row,e.target.value)}/>:
         <b className={fabric?'dcs-paper':''}>{row.consumption||'待补'}</b>} {unit}

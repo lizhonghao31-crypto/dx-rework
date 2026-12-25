@@ -344,7 +344,7 @@ export function MyTodosPage() {
           {todos.map((todo, index) => {
             const blocked = todo.status === "blocked_recipient";
             const order = todo.orderContext;
-            const orderSummary = todo.route.contractReturn
+            const orderSummary = todo.route.routeName === "cost_review" ? "成本核价 · 待财务审核" : todo.route.contractReturn
               ? `款号：${order?.styleNo ?? "未填写"} · 加工厂：${todo.route.contractReturn.supplierName} · ${todo.route.contractReturn.source === "schedule_change" ? "改期" : "调价"}合同 V${todo.route.contractReturn.version}`
               : todo.route.transferContract
               ? `款号：${order?.styleNo ?? "未填写"} · 新加工厂：${todo.route.transferContract.supplierName} · 合同 V${todo.route.transferContract.version}`

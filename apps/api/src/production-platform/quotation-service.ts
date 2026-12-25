@@ -1,3 +1,5 @@
+import type {CostSubmissionSchema} from '@dx-rework/contracts/digital-quotation';
+import {FinanceCostReviews,designerReviews,submitCostReview} from './cost-review.js';
 import {productionImpact} from './production-change-impact.js';
 import {workbenchBoardBrief} from './development-workbench-board-brief.js';
 import {DesignCostsSchema,type DesignCosts,costItemKey} from '@dx-rework/contracts/digital-quotation';
@@ -75,6 +77,14 @@ async function newWorkbenchQuotation(db:Database,actor:TrustedActorContext,resou
 }
 export class DigitalQuotationService{
  constructor(private readonly database:Pool,private readonly creationEnabled:boolean){}
+ get financeCosts(){return new FinanceCostReviews(this.database,this.creationEnabled);}
+ async sendCosts(actor:TrustedActorContext,resource:QuotationResource,input:z.infer<typeof CostSubmissionSchema>,key:string){
+  return this.command(actor,resource,'cost-review',key,input,async(db,c)=>{
+   if(!c.workbenchPolicy||!c.confirm||!c.sourceId||!c.quote)return digitalForbidden();
+   const q=await this.requireCurrentBasis(db,actor,c,input.expectedVersion,'核价单已变化，请重新读取')??digitalNotFound();
+   await submitCostReview(db,q,actor.actorId,input);
+  });
+ }
  private async context(db:Database,actor:TrustedActorContext,resource:QuotationResource,readOnly=false,trialId?:string){
   if(!await acceptanceIncludesNative(this.database,resource.id))digitalNotFound();
   await acceptanceBusinessContext()?.assertScope(resource);
@@ -362,6 +372,7 @@ export class DigitalQuotationService{
   const defaultCostFees=c.full&&c.sourceId&&version===undefined&&q?.assembly?await sourceCostFees(db,c.sourceId):undefined;
   return {...(c.full&&assembly?.priorCraftRows?{priorCraftRows:Object.values(assembly.priorCraftRows).map(value=>({row:value.row,stage:value.ref.stage}))}:{}),...((original?assembly:q?.assembly)?{automatic:true,complete:quotationComplete({...q!,document:doc!,assignments,consumption_sources:sources,price_sources:snapshot?.price_sources??q!.price_sources,assembly:assembly!})}:{}),...(workbenchReadiness?{workbenchReadiness}:{}),...(designerStatus?{designerStatus,confirmedPricing}:{}),quoteId:q?.quote_id??null,resource,productionOrderId:c.orderId,sourceId:c.sourceId,designStyleNo:c.row.design_style_no,designerId:c.designerId,customerCode:c.customerCode,
    ...(waiting?{pendingPatternRound:newest}:{}),
+   ...(editableCost&&q?{costReviews:await designerReviews(db,q.quote_id)??[]}:{}),
    ...(presentation?{presentation}:{}),
    ...(defaultCostFees?{defaultCostFees}:{}),
    ...(c.full&&assembly?.costSheet&&(!snapshot||snapshot.assembly?.costSheet)?{costSheet:{...assembly.costSheet,...(impact?{impact}:{})},
@@ -422,7 +433,7 @@ export class DigitalQuotationService{
    if(c.sourceId)await assertWholeOrderActive(db,'source',c.sourceId);
    // Read access never permits a pricing save or its receipt. Reject these
    // requests before competing with a session refresh for unrelated role rows.
-   if((action==='workbench-pricing-draft'||action==='design-costs')&&(c.designerId!==actor.actorId||!c.roles.has('sample_designer')))digitalForbidden();
+   if((action==='workbench-pricing-draft'||action==='design-costs'||action==='cost-review')&&(c.designerId!==actor.actorId||!c.roles.has('sample_designer')))digitalForbidden();
    if(action==='refresh-basis'&&!c.structure)digitalForbidden();
    if(action.startsWith('ie-price:')&&!isRootActor(actor)){
     const row=c.quote?.assignments.find(a=>a.rowId===action.slice('ie-price:'.length));

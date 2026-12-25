@@ -75,6 +75,7 @@ const ResponsibilityQueuePage=lazyBusinessPage(()=>import('./responsibility-queu
 const OwnFactoryApprovalQueuePage=lazyBusinessPage(()=>import('./own-factory-approval-queue-page.js').then(module=>({default:module.OwnFactoryApprovalQueuePage})));
 const ExternalResponsibilityQueuePage=lazyBusinessPage(()=>import('./external-responsibility-queue-page.js').then(module=>({default:module.ExternalResponsibilityQueuePage})));
 const WorkReportingForm=lazyBusinessPage(()=>import('./work-reporting-form.js').then(module=>({default:module.WorkReportingForm})));
+const CostReviews=lazyBusinessPage(()=>import('./cost-reviews.js'));
 const WagePage=lazyBusinessPage(()=>import('./wages/wage-page.js').then(module=>({default:module.WagePage})));
 const ManagementDashboardPage=lazyBusinessPage(()=>import('./reporting/management-dashboard-page.js').then(module=>({default:module.ManagementDashboardPage})));
 const ReworkQueryPage=lazyBusinessPage(()=>import('./reporting/rework-query-page.js').then(module=>({default:module.ReworkQueryPage})));
@@ -397,6 +398,7 @@ function routeContent(navigation:InternalLocation){
   else if (path === "/ui/pattern-room/create") page = <Shell active="pattern-room-create"><PatternOrderCreatePage /></Shell>;
   else if (/^\/ui\/pattern-room\/orders\/[^/]+$/.test(path)) page = <Shell active="pattern-room-orders"><PatternRoomOrderDetailPage key={path} orderId={path.split("/").pop()!} /></Shell>;
   else if (path === "/ui/pattern-room/prices") page = <Shell active="价格管控"><PatternRoomPricesPage /></Shell>;
+  else if (path === "/ui/finance/cost-reviews") page = <Shell active="成本核价审核"><CostReviews /></Shell>;
   else if (path === "/ui/finance" || path === "/ui/wages" || path.startsWith("/ui/wages/")) page = <Shell active="工资管理"><WagePage path={path} /></Shell>;
   else if (path === "/ui/tasks") page = <ReworkQueryPage />;
   else if (path === "/ui/reports") page = <ReportCenterPage />;
@@ -552,6 +554,7 @@ function routeContent(navigation:InternalLocation){
   if (path === "/ui/pattern-room" || path.startsWith("/ui/pattern-room/")) {
     return <AuthGate requiredAnyOf={path === "/ui/pattern-room/create" ? patternRoomCreateRequirements : path === "/ui/pattern-room/prices" ? patternRoomPriceRequirements : [...patternRoomPriceRequirements, ...patternRoomOrderRequirements]}>{page}</AuthGate>;
   }
+  if (path === "/ui/finance/cost-reviews") return <AuthGate requiredRole="finance_director" requiredCapability="cost_sheet:review">{page}</AuthGate>;
   if (path === "/ui/finance" || path === "/ui/wages" || path.startsWith("/ui/wages/")) {
     return <AuthGate requiredAnyOf={financePageRequirements}>{page}</AuthGate>;
   }

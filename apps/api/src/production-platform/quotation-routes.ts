@@ -1,3 +1,5 @@
+import {CostSubmissionSchema} from '@dx-rework/contracts/digital-quotation';
+import {registerCostReviews} from './cost-review-routes.js';
 import {DesignCostsSchema} from '@dx-rework/contracts/digital-quotation';
 import type {FastifyInstance,FastifyRequest} from 'fastify';
 import {z} from 'zod';
@@ -10,6 +12,7 @@ import type {DigitalIdentityDependencies} from './identity-routes.js';
 import type {DigitalQuotationService} from './quotation-service.js';
 import {positioningFileKind} from './secondary-craft-positioning.js';
 export function registerQuotationRoutes(app:FastifyInstance,deps:DigitalIdentityDependencies,service:DigitalQuotationService){
+ registerCostReviews(app,deps,service.financeCosts);
  const attachments=deps.developmentAttachments;
  const parse=<T>(schema:z.ZodType<T>,input:unknown)=>{const result=schema.safeParse(input);if(!result.success)throw new ApplicationError('VALIDATION_ERROR',result.error.issues[0]?.message??'请检查报价输入',400);return result.data;};
  const actor=async(request:FastifyRequest)=>{const token=request.headers.cookie?.split(';').map(s=>s.trim()).find(s=>s.startsWith('dx_rework_session='))?.slice(18);return businessActor(deps.root,await deps.authenticate(token),request.id,'digital_production:view');};
@@ -53,6 +56,7 @@ export function registerQuotationRoutes(app:FastifyInstance,deps:DigitalIdentity
   parse(z.object({}).strict(),request.query);
   return service.workbenchPreview(await actor(request),resource(request));
  });
+ app.post(`${base}/cost-review`,async request=>service.sendCosts(await actor(request),resource(request),parse(CostSubmissionSchema,request.body),key(request)));
  app.put(`${base}/design-costs`,async request=>service.saveDesignCosts(await actor(request),resource(request),
   parse(DesignCostsSchema,request.body),key(request)));
  app.put(`${base}/workbench-pricing`,async request=>service.saveWorkbenchPricingDraft(await actor(request),resource(request),
