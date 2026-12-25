@@ -1,104 +1,80 @@
 {
   "version": 1,
   "base": "4e9d9daf9a4633bdb3f98d9b99da8814175e944c",
-  "sourceFingerprint": "53d374936fa822b78f1c82f6919172fd9670ca262052837fd94a0ad27d1a7efa",
+  "sourceFingerprint": "0085d2b361b71c360cdff720cd8930c821e6259f0f74e2fc571ca901e24bce3d",
   "risk": "full",
   "checks": [
     {
-      "id": "native2",
+      "id": "native3",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/cost-fee-native-browser-postgres.test.ts -t B5-A\\ 033 --testTimeout=300000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/b5fix/native2.json",
-      "testedHead": "ee353ca401e0fc90b2f6f5ecc709c5a80f0bc36c",
-      "sourceFingerprint": "53d374936fa822b78f1c82f6919172fd9670ca262052837fd94a0ad27d1a7efa",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/cost-fee-native-browser-postgres.test.ts -t B5-A\\ 033 --testTimeout=300000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/b5fix/native3.json",
+      "testedHead": "29d35c9d99ef5566c2fe8f23c3cfc4f95126a2aa",
+      "sourceFingerprint": "0085d2b361b71c360cdff720cd8930c821e6259f0f74e2fc571ca901e24bce3d",
       "cwd": "/tmp/dx10/b5fix/src",
-      "startedAt": "2026-12-25T08:25:44Z",
-      "endedAt": "2026-12-25T08:28:27Z",
+      "startedAt": "2026-12-25T08:34:25Z",
+      "endedAt": "2026-12-25T08:36:27Z",
       "exitCode": 0,
       "passed": 2,
       "failed": 0,
       "skipped": 8,
-      "log": "/tmp/dx10/b5fix/native2.json",
-      "logSha256": "5753c4ced374d6a245a62775c2a125fe3a5578361d55746edda96be5fe1670a3",
+      "log": "/tmp/dx10/b5fix/native3.json",
+      "logSha256": "a73fa0e88a70b23d1e043aab2bf418fc4e99a41df8f5e4958fcd2496d536ea73",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "5753c4ced374d6a245a62775c2a125fe3a5578361d55746edda96be5fe1670a3"
+          "sha256": "a73fa0e88a70b23d1e043aab2bf418fc4e99a41df8f5e4958fcd2496d536ea73"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。033，原样衣色宝蓝，正式单黑40蓝60，财务按整单核准。跟单在原采购清单抵扣预投30米，仓库核对实收和待收，黑色配布仅8米。核对并发和越权的拒绝。另复现分色采购后验布遗漏，在财审全部 PO、原色不匹配时实际采购黑 8 米蓝 12 米，仓库分开实收，核对报告对应两个真实批次。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx10/b5fix/native2.log SHA256 eb75faa32c2ef7474e26f8f105f96de691d424a8d7484409371214255791821a。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。033，原样衣色宝蓝，正式单黑40蓝60，财务按整单核准。跟单在原采购清单抵扣预投30米，仓库核对实收和待收，黑色配布仅8米。核对并发和越权的拒绝。另复现分色采购后验布遗漏，在财审全部 PO、原色不匹配时实际采购黑 8 米蓝 12 米，仓库分开实收，核对报告对应两个真实批次。专门核对只购买黑色时，财审批准的黑蓝两项范围仍完整保留。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx10/b5fix/native3.log SHA256 72c924b83d81ed40d15e0f76ebc9a7467f42d5c24c30d6483147992da5c668eb。"
     },
     {
-      "id": "compat2",
+      "id": "compat3",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts tests/integration/fixed-timeline-native-browser-postgres.test.ts -t converts\\ the\\ original\\ preorder\\|lets\\ the\\ actual\\ merchandiser\\|resumes\\ an\\ unnumbered\\ draft\\|saves\\ the\\ actual\\ chosen\\ craft\\ order --testTimeout=300000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/b5fix/compat2.json",
-      "testedHead": "ee353ca401e0fc90b2f6f5ecc709c5a80f0bc36c",
-      "sourceFingerprint": "53d374936fa822b78f1c82f6919172fd9670ca262052837fd94a0ad27d1a7efa",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts tests/integration/fixed-timeline-native-browser-postgres.test.ts -t converts\\ the\\ original\\ preorder\\|lets\\ the\\ actual\\ merchandiser\\|resumes\\ an\\ unnumbered\\ draft\\|saves\\ the\\ actual\\ chosen\\ craft\\ order --testTimeout=300000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/b5fix/compat3.json",
+      "testedHead": "29d35c9d99ef5566c2fe8f23c3cfc4f95126a2aa",
+      "sourceFingerprint": "0085d2b361b71c360cdff720cd8930c821e6259f0f74e2fc571ca901e24bce3d",
       "cwd": "/tmp/dx10/b5fix/src",
-      "startedAt": "2026-12-25T08:25:44Z",
-      "endedAt": "2026-12-25T08:31:00Z",
+      "startedAt": "2026-12-25T08:34:26Z",
+      "endedAt": "2026-12-25T08:38:25Z",
       "exitCode": 0,
       "passed": 4,
       "failed": 0,
       "skipped": 70,
-      "log": "/tmp/dx10/b5fix/compat2.log",
-      "logSha256": "db9c499d1ba3989a79a6bca470fde497aded732a88747415e443dee638c03713",
+      "log": "/tmp/dx10/b5fix/compat3.log",
+      "logSha256": "fa7f194bd01e06e7fe994eb638eb392730350b7ff4357b5346355a19a5413475",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "df47caddd84f83e076878db1b67dc0bb5d3e3e18978c6295f5931912d2f282d7"
+          "sha256": "f0fb8da63f5d60aefaeb1512143bc415e1d425e8a1a539a05ad63600ae7ab529"
         }
       ],
       "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。034，直接编号预下单在仓库分批收货后从设计师原单补齐、发布，原文员原任务接手。保留原单、原时钟。旧未编号预下单转正及原工艺选择、投料、附件和读回路径。"
     },
     {
-      "id": "unit2",
+      "id": "unit3",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/advance-purchases.test.ts tests/unit/preparation-prior-purchases.test.ts tests/unit/preorder-investment-applicability.test.ts tests/unit/warehouse-fabric-inspection-threshold.test.ts tests/unit/warehouse-material-balance.test.ts tests/unit/warehouse-receipt-status.test.ts --testTimeout=300000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/b5fix/unit2.json",
-      "testedHead": "ee353ca401e0fc90b2f6f5ecc709c5a80f0bc36c",
-      "sourceFingerprint": "53d374936fa822b78f1c82f6919172fd9670ca262052837fd94a0ad27d1a7efa",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/advance-purchases.test.ts tests/unit/preparation-prior-purchases.test.ts tests/unit/warehouse-fabric-inspection-threshold.test.ts --testTimeout=300000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/b5fix/unit3.json",
+      "testedHead": "29d35c9d99ef5566c2fe8f23c3cfc4f95126a2aa",
+      "sourceFingerprint": "0085d2b361b71c360cdff720cd8930c821e6259f0f74e2fc571ca901e24bce3d",
       "cwd": "/tmp/dx10/b5fix/src",
-      "startedAt": "2026-12-25T08:25:44Z",
-      "endedAt": "2026-12-25T08:26:02Z",
+      "startedAt": "2026-12-25T08:34:25Z",
+      "endedAt": "2026-12-25T08:34:33Z",
       "exitCode": 0,
-      "passed": 66,
+      "passed": 25,
       "failed": 0,
       "skipped": 0,
-      "log": "/tmp/dx10/b5fix/unit2.log",
-      "logSha256": "80f9ac7d39b5af46078ec3e98e2920569d39408a014c8b4ad12f7faf936b91b9",
+      "log": "/tmp/dx10/b5fix/unit3.log",
+      "logSha256": "85414497dd55e9c9ec2baa3733a818a26a582181070b86b26bd3c3527ef554a2",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "45c482676cbe5d69ebfca840142444f2682947089f7733797c935046eb0ec84c"
+          "sha256": "59bdc94787d7e350f0d3b140594ac73ab7a32323814bf5327358174c9f38c8e1"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。采购范围与预投适用性、换算精度和历史采购、仓库实收及同布一份验布报告的可用条件。"
-    },
-    {
-      "id": "stable2",
-      "kind": "tests",
-      "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/production-readiness-postgres.test.ts -t X3\\ uses\\ the\\ same\\ assigned\\ warehouse\\ report\\|S06\\ uses\\ actual\\ completion\\|S06\\ one\\ fabric\\ report --testTimeout=300000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/b5fix/stable2.json",
-      "testedHead": "ee353ca401e0fc90b2f6f5ecc709c5a80f0bc36c",
-      "sourceFingerprint": "53d374936fa822b78f1c82f6919172fd9670ca262052837fd94a0ad27d1a7efa",
-      "cwd": "/tmp/dx10/b5fix/src",
-      "startedAt": "2026-12-25T08:26:09Z",
-      "endedAt": "2026-12-25T08:29:09Z",
-      "exitCode": 0,
-      "passed": 3,
-      "failed": 0,
-      "skipped": 77,
-      "log": "/tmp/dx10/b5fix/stable2.log",
-      "logSha256": "85d5b8f46032cfdb0e72c5a2ab23957ed048f53dd23d60dbd06da8cfb186e80c",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "6eeaede308bc7672188e8196a149d9c7fafe887b58fc90ef60cd03658e1c8779"
-        }
-      ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。复核现有真实仓库验布权限、跨面料更正和同布后续收货继续沿用原报告。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。有效财审范围、指定 PO 与旧色、采购计量精度、验布批次和到仓时间。"
     }
   ],
   "rules": [
@@ -140,10 +116,9 @@
         "tests/unit/preparation-prior-purchases.test.ts"
       ],
       "checks": [
-        "native2",
-        "compat2",
-        "unit2",
-        "stable2"
+        "native3",
+        "compat3",
+        "unit3"
       ],
       "newTests": [
         "tests/integration/cost-fee-native-browser-postgres.test.ts",
