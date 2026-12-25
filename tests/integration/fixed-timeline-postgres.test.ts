@@ -81,6 +81,18 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   for(const ddl of ['0288_automatic_quotation_sources.sql','0289_special_craft_library.sql','0300_workbench_quotation_review.sql',
    '0301_secondary_craft_quotation_approval.sql','0305_secondary_craft_decision_authority.sql',
    '0316_sourcing_contract_generation_attempts.sql'])await f.db.query(await readFile(releaseSqlUrl(ddl),'utf8'));
+  // The frozen timeline predates the current contract reader. Install only
+  // its date readers and approval lines, without changing the legacy timeline or ledger.
+  const schedule=await readFile(new URL('../../apps/api/migrations/0236_sourcing_contract_schedule_dates.sql',import.meta.url),'utf8');
+  for(const name of ['sourcing_contract_business_date','sourcing_effective_send_date']){
+   const start=schedule.indexOf('CREATE FUNCTION '+name+'('),end=schedule.indexOf('$$;',start);
+   if(start<0||end<start)throw Error('Missing original contract date reader '+name);
+   await f.db.query(schedule.slice(start,end+3));
+  }
+  const settlement=await readFile(new URL('../../apps/api/migrations/0249_sourcing_settlement_schedule.sql',import.meta.url),'utf8');
+  const approvedLines=settlement.match(/ALTER TABLE sourcing_finance_reconciliations ADD COLUMN approved_lines [^;]+;/)?.[0];
+  if(!approvedLines)throw Error('Missing original reconciliation lines DDL');
+  await f.db.query(approvedLines);
   expect((await f.db.query("SELECT current_setting('is_superuser') AS superuser")).rows[0].superuser).toBe('off');
   scene=await f.scene('2026-11-09T08:00:00.000Z');
  });
