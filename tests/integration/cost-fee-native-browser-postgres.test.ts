@@ -844,7 +844,7 @@ async function purchaseWorkflow(orderFirst:boolean,yards:boolean){
   try{
    const panel=page.getByRole('region',{name:'对客户报价表',exact:true});
    await panel.locator(':scope > summary').click();
-   await panel.getByLabel('不含税价（元/件）',{exact:true}).fill('56');
+   await panel.getByLabel('不含税价（元/件）',{exact:true}).fill('56',{timeout:30000});
    await panel.getByLabel('税率（%）',{exact:true}).fill('13');
    await panel.getByLabel('客户确认时间',{exact:true}).fill('2026-10-20T09:00');
    await panel.getByLabel('确认依据',{exact:true}).fill('TEST B5 原始确认');
@@ -897,7 +897,14 @@ async function purchaseWorkflow(orderFirst:boolean,yards:boolean){
     return await response.json() as ProductionReadinessState;
    };
    const qty=pp.getByLabel('TEST 斜纹棉 · 本次投量');
+   // Already shared across black and blue: the original API forbids mixing this
+   // history with PO purchases. The other fabric has no prior purchases.
+   const scope=pp.getByLabel('TEST 斜纹棉 · 采购范围');
+   expect(await scope.count()).toBe(0);
+   expect(await panel.getByText('共享物料',{exact:true}).first().isVisible()).toBe(true);
    if(yards){
+    const other=pp.getByLabel('TEST 里布 · 采购范围');
+    expect(await other.locator('option').count()).toBe(3);
     await pp.getByRole('button',{name:'填入全部余量'}).click();
     expect(await qty.inputValue()).toBe('54');
     expect(await pp.getByLabel('TEST 里布 · 本次投量').inputValue()).toBe('91.863518');
@@ -908,6 +915,9 @@ async function purchaseWorkflow(orderFirst:boolean,yards:boolean){
     expect((await service.warehouseReceiptWork(warehouse,target)).find(x=>x.materialId===extra.materialId)?.purchase.invested.quantity).toBe('91.863518');
     return;
    }
+   await pp.getByRole('button',{name:'填入全部余量'}).click();
+   expect(await qty.inputValue()).toBe('54');
+   expect(await pp.getByLabel('TEST 里布 · 本次投量').inputValue()).toBe('8');
    await qty.fill('50');
    await pp.getByLabel('TEST 里布 · 本次投量').fill('8');
    const partial=await invest();

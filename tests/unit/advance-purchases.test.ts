@@ -33,7 +33,9 @@ describe('B5-A 预投料和正式采购共用原采购事实',()=>{
  it('05-10 同一笔预投30只抵一次。按 PO 单独采购时黑色多买不能冲蓝色',()=>{
   expect(materialDemand(fabric,lines,[row(30)])).toMatchObject({amount:'1075.2',requested:'84',remaining:'54',
    lines:[{quantity:'33.6',remaining:'3.6'},{quantity:'50.4',remaining:'50.4'}]});
-  expect(materialDemand(fabric,lines,[row(40,'black')]).remaining).toBe('50.4');
+  expect(materialDemand(fabric,lines,[row(40,'black')])).toMatchObject({purchaseScope:'po',remaining:'50.4'});
+  expect(materialDemand(fabric,lines,[row(30)]).purchaseScope).toBe('shared');
+  expect(materialDemand(fabric,lines,[]).purchaseScope).toBeUndefined();
   expect(materialDemand({...fabric,unitPrice:'5',consumption:'0.2'},lines.slice(0,1),[])).toMatchObject({amount:'40',requested:'8'});
  });
  it('05-10 按米核价按码买，填余量可直接登记，补齐后不留尾差',()=>{

@@ -55,7 +55,7 @@ export function PurchaseSheet({plan,rows,lines,apply,change,dirty}:{plan:Purchas
   const remaining=value.lineId?r.lines.find(x=>x.lineId===value.lineId)?.remaining??'0':r.remaining;
   return [{r,row,value,remaining}];
  });
- const fill=items.filter(x=>!x.r.issue&&!x.value.quantity&&Number(x.remaining)>0);
+ const fill=items.filter(x=>!x.r.issue&&x.value.lineId!=='choose'&&!x.value.quantity&&Number(x.remaining)>0);
  const selected=lines.filter(l=>ordered.some(x=>x.lines.some(y=>y.lineId===l.lineId)));
  return <section className="pp" aria-label="采购清单">
   <header><strong>{advance?'预投料':plan.review?'采购清单 · 核价 v'+plan.review+' · 财务通过':'采购清单'}</strong>
@@ -80,10 +80,10 @@ export function PurchaseSheet({plan,rows,lines,apply,change,dirty}:{plan:Purchas
       return <td key={l.lineId} data-label={l.color}>{line?line.quantity+r.unit:'—'}</td>;})}
      <td data-label={advance?'已批准':'总需求'}>{r.requested}{r.unit}</td><td data-label="已投">{r.invested}{r.unit}</td>
      <td data-label={advance?'可投':'还需'}><b>{r.remaining}{r.unit}</b></td>
-     <td>{!advance&&r.lines.length>1&&<select aria-label={r.name+' · 采购范围'} value={value.lineId} onChange={e=>update({lineId:e.target.value,quantity:''})}>
+     <td>{!advance&&r.lines.length>1&&(r.purchaseScope==='shared'?<span>共享物料</span>:<select aria-label={r.name+' · 采购范围'} value={value.lineId} onChange={e=>update({lineId:e.target.value,quantity:''})}>
       {value.lineId==='choose'&&<option value="choose">请选择 PO</option>}
-      {r.lines.length===lines.length&&<option value="">共享物料</option>}
-      {selected.filter(l=>r.lines.some(t=>t.lineId===l.lineId)).map(l=><option key={l.lineId} value={l.lineId}>{l.color} · {l.poNumber}</option>)}</select>}
+      {r.purchaseScope!=='po'&&r.lines.length===lines.length&&<option value="">共享物料</option>}
+      {selected.filter(l=>r.lines.some(t=>t.lineId===l.lineId)).map(l=><option key={l.lineId} value={l.lineId}>{l.color} · {l.poNumber}</option>)}</select>)}
       <input aria-label={r.name+' · 本次投量'} type="number" step="any" min="0" inputMode="decimal" placeholder={r.unit}
        disabled={!!r.issue||advance&&!Number(remaining)} value={value.quantity} onChange={e=>update({quantity:e.target.value})}/>
       {Number(value.quantity)>Number(remaining)&&<small role="alert">{advance?'超出已批数量':'超过余量，请核对'}</small>}

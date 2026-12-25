@@ -192,7 +192,7 @@ export type PurchaseItem={materialId:string;name:string;specification:string;col
 export type AdvanceRequest={id:string;sourceId:string;revision:number;style:string;number:string;applicant:string;submittedAt:string;
  status:'pending'|'approved'|'returned';reason:string;returnReason:string|null;total:string;
  rows:(PurchaseItem&{quantity:string;amount:string})[]};
-export type PurchaseLine=PurchaseItem&{invested:string;requested:string;remaining:string;amount:string;
+export type PurchaseLine=PurchaseItem&{purchaseScope?:'shared'|'po';invested:string;requested:string;remaining:string;amount:string;
  lines:{lineId:string;quantity:string;remaining:string}[]};
 export type PurchasePlan={basis:string;mode:'advance'|'formal'|'blocked';warning?:string;review:number|null;
  rows:PurchaseLine[];total:string;remainingCost:string;requests:AdvanceRequest[]};

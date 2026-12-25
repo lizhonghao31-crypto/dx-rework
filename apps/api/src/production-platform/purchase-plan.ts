@@ -70,7 +70,7 @@ export function materialDemand(row:Pick<ReviewRow,'unitBasis'|'unit'|'consumptio
   outstanding+=remaining;
   return {lineId:line.lineId,quantity,remaining:qty(remaining)};
  });
- return {lines:detail,invested:qty(invested),requested:qty(requested),amount:need.cost,
+ return {...(actual.length?{purchaseScope:shared?'shared' as const:'po' as const}:{}),lines:detail,invested:qty(invested),requested:qty(requested),amount:need.cost,
   remaining:qty(shared?positive(requested-invested):outstanding)};
 }
 type Approved={review_id:string;revision:number;snapshot:CostSnapshot;version:number;confirmed_version:number;confirmation_version:number;
