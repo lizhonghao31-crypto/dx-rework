@@ -11,7 +11,7 @@ export async function costReviewTodos(db:Pool,actor:TrustedActorContext,projecti
  for(const row of await pendingReviews(db,actor,projection?.todoId)){
   const todoId=row.review_id,createdAt=row.submitted_at.toISOString();
   const selected:TodoSelectionKey={todoId,contentToken:todoContentToken(['cost-review',todoId]),
-   taskTitle:`审核成本核价单 · ${row.style} · v${row.revision}`,
+   taskTitle:`审核${'advance' in row?'预投料联系单':'成本核价单'} · ${row.style} · v${row.revision}`,
    todoType:'business_action',category:'cost_review',sourceAction:'cost_review',
    recipientUserId:actor.actorId,route:{routeName:'cost_review',entityId:todoId,todoId},dueAt:null,status:'pending',
    orderContext:{reworkNo:null,orderNo:row.number,styleNo:row.style,supplierName:null,status:'待审核',updatedAt:createdAt},unread:true,createdAt};

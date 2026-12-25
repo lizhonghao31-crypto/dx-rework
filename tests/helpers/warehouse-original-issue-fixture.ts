@@ -16,13 +16,14 @@ import {OrderTimeSettingsService} from '../../apps/api/src/production-platform/o
 import {ProductionReadinessService} from '../../apps/api/src/production-platform/production-readiness-service.js';
 import {TodoProjectionService} from '../../apps/api/src/todos/projection-service.js';
 import {TodoService} from '../../apps/api/src/todos/service.js';
-import type {businessAnchorFixture} from './business-anchor-fixture.js';
+import {FinanceCostReviews} from '../../apps/api/src/production-platform/cost-review.js';
+import {upgradeAdvancePurchases,type businessAnchorFixture} from './business-anchor-fixture.js';
 import {prepareRewashSettings} from './order-time-rewash-fixture.js';
 import type {NativeTestFabricFixture} from './production-readiness-fixture.js';
 
 /** Actual publishes, assignment, approval and original investment. Caller
  * chooses when to exercise the warehouse's first real incoming batch. */
-export async function warehouseOriginalIssueFixture(f:Awaited<ReturnType<typeof businessAnchorFixture>>,options?:{splitPrint?:boolean;singlePo?:boolean;fabricPurchase?:boolean;receiptBeforeFormal?:boolean;
+export async function warehouseOriginalIssueFixture(f:Awaited<ReturnType<typeof businessAnchorFixture>>,options?:{legacyPoHandover?:boolean;splitPrint?:boolean;singlePo?:boolean;fabricPurchase?:boolean;receiptBeforeFormal?:boolean;
  secondFabric?:boolean;investmentAt?:string;fabricPurchaseQuantity?:number;firstFabricReceipt?:string;exerciseFabric?:NativeTestFabricFixture;
  beforeFormalization?:(fixture:{source:PreparationResource;preparation:ProductionReadinessService;
   warehouse:TrustedActorContext;item:WarehouseReceiptWorkItem;now:string})=>Promise<void>}){
@@ -60,12 +61,29 @@ export async function warehouseOriginalIssueFixture(f:Awaited<ReturnType<typeof 
    productionPlanning:{craftSteps:steps,preshrink:false},customerOrderDraft:{withOrder:true,stage:'preorder',order:InitialCustomerOrderDraftSchema.parse({customerCode:'PD',productGroup:'男装',
     salesYear:2027,salesSeries:'P02',requiresColorMatching:false,designStyleNo:'',temporaryStyleNo:null,orderDate:'',contractDeliveryDate:null,primaryMerchandiserId:primary.actorId,lines:[{color:'',deliveryDate:null,sizes:[{size:'',quantity:''}]}]})}}},randomUUID());
   await design.publishPreorder(designer,sourceId,draft.version,randomUUID());
+  // The two historical PO cases need a genuine pre-0253 handover. All
+  // later operations (including their purchases) run on the upgraded schema.
+  if(options?.legacyPoHandover)await upgradeAdvancePurchases(f.db);
   const style=(await design.publish(designer,sourceId,draft.version,randomUUID(),{categoryId:category.price_id,priceVersion:price.version})).designStyleNo;
   const now=businessNow().toISOString();
-  if(!split)await preparation.record(primary,source,{kind:'material_investment',scopeRef:'whole',expectedVersion:0,state:'partial',occurredAt:options?.investmentAt??now,
-   note:'TEST procurement is not available stock',quantities:[{lineId:null,materialId:accessory.materialId,name:accessory.name,quantity:520,unit:'米'},
-    ...fabrics.map(row=>({lineId:null,materialId:row.materialId,name:row.name,quantity:options?.fabricPurchaseQuantity??520,unit:'米'}))],
-   evidenceIds:[],sourceDocumentVersion:null,recipientId:null},randomUUID());
+  if(!split){
+   const quantities=[{lineId:null,materialId:accessory.materialId,name:accessory.name,quantity:520,unit:'米'},
+    ...fabrics.map(row=>({lineId:null,materialId:row.materialId,name:row.name,quantity:options?.fabricPurchaseQuantity??520,unit:'米'}))];
+   const investment={kind:'material_investment' as const,scopeRef:'whole',expectedVersion:0,occurredAt:options?.investmentAt??now,
+    note:'TEST procurement is not available stock',quantities,evidenceIds:[],sourceDocumentVersion:null,recipientId:null};
+   if(options?.legacyPoHandover){
+    await preparation.record(primary,source,{...investment,state:'partial'},randomUUID());
+   }else{
+    const plan=(await preparation.read(primary,source)).purchasePlan!;
+    const request=await preparation.advance(primary,source,{basis:plan.basis,reason:'TEST warehouse purchase',
+     rows:quantities.map(q=>({materialId:q.materialId,quantity:String(q.quantity)}))},randomUUID());
+    await new FinanceCostReviews(f.db,true).decideAdvance(root,request.purchasePlan!.requests[0]!.id,{action:'approve'});
+    const approved=await preparation.read(primary,source);
+    const handover=approved.facts.find(row=>row.kind==='design_handover'&&row.scopeRef==='whole')!;
+    await preparation.record(primary,source,{...investment,state:'ready',purchaseBasis:approved.purchasePlan!.basis,
+     investmentAddition:{recordId:handover.recordId,version:handover.version}},randomUUID());
+   }
+  }
   const originalBatch=(task:Awaited<ReturnType<typeof preparation.warehouseReceiptWork>>[number])=>({kind:task.kind,scopeRef:task.scopeRef,materialId:task.materialId,lineId:task.lineId,unit:task.basis.unit,supplierId:task.basis.supplierId,
    investment:task.purchase.original,materialFingerprint:task.basis.adoptedRef,expectedReceiptVersion:0,quantity:'500',occurredAt:now,
    note:'TEST original physical batch',evidenceIds:[]});

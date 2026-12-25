@@ -193,7 +193,7 @@ export function DevelopmentDocumentFields({customerCode,styleProvided=false,sing
         onChange={value=>changeMaterial(index,{[field]:value})}/>}
     </div>)}
     {issue&&<small role="status">{issue}</small>}
-    {creationView&&<small data-material-total={item.materialId} title={amount?.exact}>总价 {amount?`${amount.label} 元`:'待核'}</small>}
+    {creationView&&<small data-material-total={item.materialId} title={amount?.exact}>总价 {amount?`${amount.label} 元`:document.materialUsageSource&&!item.quantity?'—':'待核'}</small>}
     {missingMaterialConversion(item)&&<small role="alert">{missingMaterialConversion(item)}</small>}
    {item.auxiliaryCatalog?.referencePricing&&<small>目录参考价：{item.auxiliaryCatalog.referencePricing.amount} 元 / {item.auxiliaryCatalog.referencePricing.unit}</small>}
    </>;
@@ -319,7 +319,7 @@ export function DevelopmentDocumentFields({customerCode,styleProvided=false,sing
           {...(key==='quantity'||key==='unitPrice'?{inputMode:'decimal' as const}:{})}
           {...(message?{status:{type:'error' as const,message}}:{})}
           onChange={value=>changeMaterial(index,{[key]:value,...(key==='unitPrice'&&unit&&(!item.pricingUnit||item.pricingUnit===unit)?{pricingUnit:unit}:{}),
-           ...(key==='quantity'&&!auxiliary&&!rawUnit?{quantityUnit:'米'}:{})})}/>;
+           ...((key==='quantity'||key==='unitPrice')&&!auxiliary&&!rawUnit?{quantityUnit:'米'}:{})})}/>;
       };
       return <section key={item.materialId} className="development-material-inline-row" aria-label={`${label} ${index+1}`}>
         <header><h3>{creationView?[label,item.name].filter(Boolean).join(' '):`${item.category} · ${item.name||index+1}`}</h3>{!singleMaterial&&!readonly&&<DevelopmentEntryAction type="button" disabled={busy} onClick={async()=>{
@@ -335,7 +335,9 @@ export function DevelopmentDocumentFields({customerCode,styleProvided=false,sing
           <div><DevelopmentRequiredLabel label="供应商" required={!auxiliary}/>{retained?<span>{item.supplier}</span>:supplierField(item,index,`${label} 供应商`)}</div>
           {creationView&&input('color','材料颜色',' *')}
           {!creationView&&!light&&input('label','材料标记')}
-          {input('quantity',investmentOnly?'投料数量':'数量',creationView||light?' *':'（选填）')}
+          {document.materialUsageSource==='published_pattern'
+           ?!investmentOnly&&input('quantity','数量（样衣）','（选填）')
+           :input('quantity',investmentOnly?'投料数量':'数量',creationView||light?' *':'（选填）')}
           <div>{auxiliary?<Selector id={id('quantityUnit')} label={creationView?'单位':`${label} 数量单位`} isRequired={Boolean(creationView)} placeholder="请选择" size="sm" isDisabled={busy||readonly}
             value={rawUnit} options={[...DEVELOPMENT_AUXILIARY_QUANTITY_UNITS,...(rawUnit&&!isDevelopmentAuxiliaryQuantityUnit(rawUnit)?[rawUnit]:[])]}
             onChange={value=>{if(!isDevelopmentAuxiliaryQuantityUnit(value))return;
@@ -350,7 +352,7 @@ export function DevelopmentDocumentFields({customerCode,styleProvided=false,sing
                 if(await confirmInApp(`确认本行数量与价格使用${unit}？不换算原数值。`)&&!writing.current)
                   changeMaterial(index,{quantityUnit:unit,pricingUnit:unit});
               }}>{`确认按${unit}计量`}</DevelopmentEntryAction>}</small>}</div>
-          <div className={creationView?"development-create-material-total":undefined}><span>总价</span><output data-material-total={item.materialId} title={amount?.exact}>{amount?`${amount.label} 元`:'待核'}</output></div>
+          <div className={creationView?"development-create-material-total":undefined}><span>{document.materialUsageSource?'样衣金额':'总价'}</span><output data-material-total={item.materialId} title={amount?.exact}>{amount?`${amount.label} 元`:'待核'}</output></div>
           {creationView&&light&&!auxiliary&&<>{showPreorderFabricWidth&&input('width','幅宽','（选填）')}{input('garmentColor','款式颜色')}</>}
           {(!light||auxiliary)&&<>{!auxiliary&&input('width','幅宽','（选填）')}{!auxiliary&&input('weight','克重')}{!auxiliary&&input('composition','成分',' *')}
             {!creationView&&input('color','物料颜色')}{(!creationView||!auxiliary)&&input('garmentColor','款式颜色')}{input('part','使用部位')}{!creationView&&input('consumption','单件用量')}</>}

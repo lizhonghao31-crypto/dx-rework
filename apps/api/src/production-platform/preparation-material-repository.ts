@@ -1,3 +1,5 @@
+import type {PurchasePlan} from '@dx-rework/contracts/production-readiness';
+import {verifyPurchase,purchasePlan,purchaseSchema} from './purchase-plan.js';
 import {warehouseReceiptBatches} from './warehouse-material-balance.js';
 import {ApplicationError} from '../platform/errors.js';
 import {createHash,randomUUID} from 'node:crypto';
@@ -73,7 +75,7 @@ export async function directInvestmentInstruction(db:PreparationDB,orderId:strin
 }
 
 export function preparationInvestmentScope(materials:readonly InvestmentMaterial[],origin:'source'|'instruction'='source'){
- const rows=materials.filter(row=>row.name.trim()&&(origin==='instruction'||row.quantity.trim()))
+ const rows=materials.filter(row=>row.name.trim()&&(origin==='instruction'||row.quantity.trim()||row.quantityUnit?.trim()&&row.supplierReference))
   .map(row=>[row.materialId,row.category,row.name,row.quantity,row.color,row.specification,row.supplier,
    ...(origin==='source'?[row.width??'',row.weight??'',row.composition??'',...(row.unitBasis?[JSON.stringify([row.unitBasis.purchase,row.unitBasis.stock,row.unitBasis.usage,row.unitBasis.stockPerPurchase,row.unitBasis.usagePerStock])]:[])]:row.instructionSpecifications??[])] as const)
   .sort((a,b)=>a[0].localeCompare(b[0],'en'));
@@ -120,10 +122,10 @@ export function investedMaterialsSql(alias:'i'|'m'){
    AND old.version=(${alias}.body#>>'{investmentScopeBasis,handoverVersion}')::integer)`;
 }
 type PhysicalBasis=Pick<PreparationMaterialFact,'investmentScopeBasis'|'handoverMaterials'>;
-export function preparationInvestmentComplete(handover:(PhysicalBasis&Pick<PreparationMaterialFact,'preorderApplicability'>)|undefined,
+export function preparationInvestmentComplete(handover:(PhysicalBasis&Pick<PreparationMaterialFact,'preorderApplicability'>&{purchaseOutstanding?:boolean})|undefined,
  investment:(PhysicalBasis&Pick<PreparationMaterialFact,'state'|'valid'|'quantities'|'investmentMaterialOccurrences'>)|undefined){
- if(investment?.state!=='ready'||!investment.valid)return false;
- if(Object.entries(handover?.preorderApplicability?.quantityDemand??{}).some(([id,row])=>
+ if(investment?.state!=='ready'||!investment.valid||handover?.purchaseOutstanding)return false;
+ if(!handover?.investmentScopeBasis?.purchasePlan&&Object.entries(handover?.preorderApplicability?.quantityDemand??{}).some(([id,row])=>
   originalPreorderDemandBalance(row.requested,row.unit,investment.quantities.filter(quantity=>quantity.materialId===id))?.remaining!=='0'))return false;
  const required=handover?.investmentScopeBasis?.materialIds;
  if(required){
@@ -236,7 +238,24 @@ export async function preparationMaterialHistory(db:PreparationDB,context:Awaite
   result.push({...row.body,kind:row.kind,scopeRef:row.scope_ref,state:row.state,recordId:row.record_id,version:row.version,resource:{kind:row.resource_kind,id:row.resource_id},occurredAt:preparationIso(row.occurred_at),recordedAt:preparationIso(row.recorded_at)!,recordedBy:row.actor_id,operatorName:row.display_name??'',valid:!missing.length,invalidReasons:missing,
    ...(proof?{preorderApplicabilityConfirmation:{confirmedAt:proof.confirmedAt,evidenceIds:proof.sameMaterialEvidenceIds}}:{})});
  }
- return attachCurrentPreorderApplicability(db,result,context.sourceId,receiptSource);
+ const history=await attachCurrentPreorderApplicability(db,result,context.sourceId,receiptSource);
+ const heads=currentPreparationMaterials(history,context.orderId);
+ const handover=heads.find(f=>f.kind==='design_handover'&&f.scopeRef==='whole');
+ const investment=heads.find(f=>f.kind==='material_investment'&&f.scopeRef==='whole');
+ if(handover&&investment&&await purchaseOutstanding(db,context.sourceId,handover,investment,context)){
+  // A read-only projection on the current handover. Never change an investment
+  // version or the historic quantities used by warehouse receipt reconciliation.
+  return history.map(f=>f===handover?{...f,purchaseOutstanding:true}:f);
+ }
+ return history;
+}
+
+export async function purchaseOutstanding(db:PreparationDB,sourceId:string|null,h:PreparationMaterialFact,
+ investment:PreparationMaterialFact|undefined,context?:Awaited<ReturnType<typeof preparationContext>>){
+ if(!sourceId||!h.investmentScopeBasis?.purchasePlan||investment?.state!=='ready'||!investment.valid)return false;
+ const ctx=context??await preparationContext(db,{kind:'source',id:sourceId});
+ const plan=await purchasePlan(db,ctx,[{...h,kind:'design_handover',scopeRef:'whole'},{...investment,kind:'material_investment',scopeRef:'whole'}]);
+ return !plan||plan.mode==='blocked'||plan.rows.some(row=>row.remaining!=='0'||row.requested==='0');
 }
 
 type FormalPreparationPair={orderId:string;sourceId:string;version:number;round_number:number;document:Pick<DevelopmentDocument,'materials'>;convertedPreorder?:boolean};
@@ -364,7 +383,8 @@ function physicalScopeChanges(original:PhysicalBasis|undefined,handover:Physical
   if(before?.length!==1||after?.length!==1)return true;
   const old=before[0]!,current=after[0]!;
   // The historic display-based fingerprint does not distinguish equal supplier labels or physical ranges.
-  return old.supplierId!==current.supplierId||(old.garmentColor??'')!==(current.garmentColor??'')||
+  return next.purchasePlan&&previous.materialFingerprints[id]!==next.materialFingerprints[id]||
+   old.supplierId!==current.supplierId||(old.garmentColor??'')!==(current.garmentColor??'')||
    (old.quantityUnit??'')!==(current.quantityUnit??'');
  }));
 }
@@ -477,7 +497,7 @@ function investmentQuantitiesWithEvidence(input:PreparationMaterialRecord,prior:
  return {rowOccurrences,materialOccurrences};
 }
 /** Internal native producer; callers retain original transaction, authorization and optimistic version guards. */
-export async function appendPreparationMaterial(db:PreparationDB,context:Awaited<ReturnType<typeof preparationContext>>,actorId:string,input:PreparationMaterialRecord,warehouse?:{target:PreparationResource;evidence:WarehouseReceiptBatchEvidence}){
+export async function appendPreparationMaterial(db:PreparationDB,context:Awaited<ReturnType<typeof preparationContext>>,actorId:string,input:PreparationMaterialRecord,warehouse?:{target:PreparationResource;evidence:WarehouseReceiptBatchEvidence},plan?:PurchasePlan){
  const history=await preparationMaterialHistory(db,context),current=currentPreparationMaterials(history,context.orderId);
  const prior=warehouse?history.filter(f=>f.warehouseReceipt&&f.kind===input.kind&&f.scopeRef===input.scopeRef&&
   f.resource.kind===warehouse.target.kind&&f.resource.id===warehouse.target.id).sort((a,b)=>b.version-a.version)[0]:
@@ -507,11 +527,20 @@ export async function appendPreparationMaterial(db:PreparationDB,context:Awaited
  // uses legacy clocks. Bind its original handover without changing SLA
  // adoption or retroactively converting a historic unscoped purchase.
  if(materialInputs&&input.state==='ready'&&input.scopeRef==='whole'
-  &&(directInstruction||preorder||prior?.investmentScopeBasis||context.source?.order_time_managed===true||
+  &&(directInstruction||preorder||prior?.investmentScopeBasis||handedDocument?.document.materialUsageSource||context.source?.order_time_managed===true||
     context.orderId&&context.sourceId&&!current.some(f=>f.kind==='material_investment'&&f.scopeRef===input.scopeRef)
      &&await preparationAdoption(db,{kind:'order',id:context.orderId}))){
   const scope=preparationInvestmentScope(materialInputs,directInstruction?'instruction':'source');
-  if(scope.rows.length)scopeBasis={materialIds:scope.rows.map(row=>row[0]),materialFingerprints:Object.fromEntries(scope.rows.map(row=>[row[0],
+  // The original, unnumbered text-only draft has no catalog selection
+  // and no supplier ID for finance to verify. Keep its original quantity
+  // workflow. Numbered creation enables the catalog on the server.
+  const missingTotal=scope.rows.some(row=>!row[3].trim());
+  const catalog=handedDocument?.document.materialSupplierCatalog||materialInputs.some(m=>m.supplierReference);
+  const managed=prior?.investmentScopeBasis?.purchasePlan||handedDocument?.document.materialUsageSource==='published_pattern'&&
+   (missingTotal||!prior?.investmentScopeBasis&&catalog)&&await purchaseSchema(db);
+  if(scope.rows.length)scopeBasis={
+   ...(!directInstruction&&managed?{purchasePlan:true as const}:{}),
+   materialIds:scope.rows.map(row=>row[0]),materialFingerprints:Object.fromEntries(scope.rows.map(row=>[row[0],
     directInstruction?preparationHash(row):handoverMaterialFingerprint(row,materialInputs.find(item=>item.materialId===row[0])!,history)])),
    ...(directInstruction?{orderInstructionVersion:directInstruction.version}:{sourceDocumentVersion:handedDocument!.version}),
    fingerprint:scope.fingerprint,handoverRecordId:recordId,handoverVersion:version,
@@ -543,7 +572,10 @@ export async function appendPreparationMaterial(db:PreparationDB,context:Awaited
    const {rowOccurrences,materialOccurrences}=investmentQuantitiesWithEvidence(input,prior,scopeBasis,quantities,changed);
    investmentQuantityOccurrences=rowOccurrences;
    investmentMaterialOccurrences=materialOccurrences;
-   const complete=covered&&preparationInvestmentComplete(investmentHandover,{state:input.state,valid:true,quantities,investmentMaterialOccurrences});
+   const fulfilled=!plan||verifyPurchase(plan,input.quantities,quantities);
+   // The read projection describes the previous purchase. The write just
+   // recomputed the remaining quantity using the proposed cumulative amount.
+   const complete=fulfilled&&covered&&preparationInvestmentComplete({...investmentHandover!,purchaseOutstanding:false},{state:input.state,valid:true,quantities,investmentMaterialOccurrences});
    const occurredAt=complete?scopeBasis.materialIds.map(id=>investmentMaterialOccurrences![id]!.occurredAt)
     .reduce((last,actual)=>Date.parse(actual)>Date.parse(last)?actual:last):input.occurredAt;
    input={...input,quantities,occurredAt,state:input.state==='ready'&&!complete?'partial':input.state};

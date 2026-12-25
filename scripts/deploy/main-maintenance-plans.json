@@ -784,5 +784,16 @@
     "languages": [],
     "onlineCompatible": false,
     "rollback": "restart-previous-only-if-entire-history-unchanged"
+  },
+  {
+    "version": "0253_advance_material_purchases",
+    "checksum": "a13d739665d00665fbcd2cfdec85419c936acfcce239d69ea4208f8d4800774c",
+    "strategy": "quiesce-backup-transactional-ddl",
+    "schema": "public",
+    "tables": [],
+    "functions": [],
+    "languages": [],
+    "onlineCompatible": false,
+    "rollback": "restart-previous-only-if-entire-history-unchanged"
   }
 ]

@@ -8,7 +8,8 @@ import {warehouseMaterialBalance,warehouseReceiptBatches} from './warehouse-mate
 
 const sha=(value:unknown)=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const originalMaterialFingerprint=(material:DevelopmentMaterial)=>sha([material.materialId,material.category,material.name,material.quantity,
- material.color,material.specification,material.supplier,material.width,material.weight,material.composition]);
+ material.color,material.specification,material.supplier,material.width,material.weight,material.composition,...(material.unitBasis?
+  [JSON.stringify([material.unitBasis.purchase,material.unitBasis.stock,material.unitBasis.usage,material.unitBasis.stockPerPurchase,material.unitBasis.usagePerStock])]:[])]);
 export const PREORDER_APPLICABILITY_EVENT='preparation_preorder_original_material_confirmed';
 
 export function originalPreorderDemandBalance(requested:string,unit:string,quantities:readonly {unit:string;quantity:number}[]){
@@ -37,7 +38,7 @@ export function projectPreorderInvestmentApplicability(handover:PreparationMater
  if(!basis?.preorder||handover.resource.kind!=='source'||handover.state!=='ready')return undefined;
  const originals=basis.materialFingerprints,entries:Record<string,string>={},revisions:string[]=[];
  const quantityDemand:NonNullable<PreorderInvestmentApplicability['quantityDemand']>={};
- const required=document.materials.filter(material=>material.name.trim()&&material.quantity.trim());
+ const required=document.materials.filter(material=>material.name.trim()&&(material.quantity.trim()||material.quantityUnit?.trim()&&material.supplierReference));
  for(const material of required){
   const before=originals[material.materialId];
   const snapshots=handover.handoverMaterials?.filter(snapshot=>snapshot.materialId===material.materialId)??[];

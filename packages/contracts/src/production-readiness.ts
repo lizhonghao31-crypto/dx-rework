@@ -17,6 +17,7 @@ export const PreparationMaterialRecordSchema=z.object({
  orderInstructionVersion:z.number().int().positive().optional(),
  recipientId:z.uuid().nullable().default(null),
  investmentMaterialId:z.uuid().optional(),
+ purchaseBasis:z.string().regex(/^[a-f0-9]{64}$/).optional(),
  investmentAddition:z.object({recordId:z.uuid(),version:z.number().int().positive()}).strict().optional(),
  investmentQuantityCorrection:z.object({index:z.number().int().nonnegative(),previous:quantity}).strict().optional(),
 }).strict().transform(x=>({...x,quantities:x.quantities.map(q=>({...q,unit:x.kind==='style_label_ready'?(normalizeStyleLabelUnit(q.unit)??q.unit):q.unit}))})).superRefine((x,c)=>{
@@ -150,7 +151,7 @@ export const preparationInvestmentRowKey=(row:PreparationMaterialRecord['quantit
 export type PreparationResource={kind:'source'|'order';id:string};
 export type MaterialInvestmentScopeBasis={
   materialIds:string[];materialFingerprints:Record<string,string>;sourceDocumentVersion?:number;orderInstructionVersion?:number;fingerprint:string;
-  handoverRecordId:string;handoverVersion:number;preorder?:true;
+  handoverRecordId:string;handoverVersion:number;preorder?:true;purchasePlan?:true;
  };
  type InvestmentOccurrence={fingerprint:string;occurredAt:string;firstInvestedAt?:string};
  export type PreorderInvestmentApplicability={sourceVersion:number;roundNumber:number;full:boolean;
@@ -175,7 +176,28 @@ export type MaterialInvestmentReminder={
 };
 export type PriorPurchase={recordId:string;version:number;materialId:string;name:string;lineId:string|null;unit:string;
  invested:string;received:string|null;issued:string|null;pending:string|null;unissued:string|null};
+export const AdvanceApplicationSchema=z.object({
+ basis:z.string().regex(/^[a-f0-9]{64}$/),reason:z.string().trim().min(1,'请填写提前投料原因').max(500),
+ rows:z.array(z.object({materialId:z.uuid(),quantity:z.string().regex(/^(?:0|[1-9]\d{0,7})(?:\.\d{1,6})?$/)
+  .refine(v=>Number(v)>0&&Number(v)<=10000000,'请填写有效申请数量')}).strict()).min(1).max(100),
+}).strict();
+export type AdvanceApplication=z.infer<typeof AdvanceApplicationSchema>;
+export const AdvanceDecisionSchema=z.discriminatedUnion('action',[
+ z.object({action:z.literal('approve')}).strict(),
+ z.object({action:z.literal('return'),reason:z.string().trim().min(1,'请填写退回原因').max(500)}).strict(),
+]);
+export type AdvanceDecision=z.infer<typeof AdvanceDecisionSchema>;
+export type PurchaseItem={materialId:string;name:string;specification:string;color:string;unit:string;price:string;supplier:string;
+ supplierId:string;identity:string;issue?:string};
+export type AdvanceRequest={id:string;sourceId:string;revision:number;style:string;number:string;applicant:string;submittedAt:string;
+ status:'pending'|'approved'|'returned';reason:string;returnReason:string|null;total:string;
+ rows:(PurchaseItem&{quantity:string;amount:string})[]};
+export type PurchaseLine=PurchaseItem&{purchaseScope?:'shared'|'po';invested:string;requested:string;remaining:string;amount:string;
+ lines:{lineId:string;quantity:string;remaining:string}[]};
+export type PurchasePlan={basis:string;mode:'advance'|'formal'|'blocked';warning?:string;review:number|null;
+ rows:PurchaseLine[];total:string;remainingCost:string;requests:AdvanceRequest[]};
 export type ProductionReadinessState={
+ purchasePlan?:PurchasePlan;
  purchaseProgress?:Array<Pick<WarehouseReceiptWorkItem,'kind'|'materialId'|'lineId'|'name'|'received'>&
   {invested:WarehouseQuantity;pending:string|null}>;
  priorPurchases?:PriorPurchase[];

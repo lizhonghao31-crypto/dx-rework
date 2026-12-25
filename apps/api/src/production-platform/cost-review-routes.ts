@@ -1,3 +1,4 @@
+import {AdvanceDecisionSchema} from '@dx-rework/contracts/production-readiness';
 import type {FastifyInstance,FastifyRequest} from 'fastify';
 import sharp from 'sharp';
 import {z} from 'zod';
@@ -26,9 +27,18 @@ export function registerCostReviews(app:FastifyInstance,deps:DigitalIdentityDepe
   const q=parse(z.object({status:z.enum(['pending','approved','returned']),q:z.string().trim().max(100).default('')}).strict(),request.query);
   return service.list(await actor(request),q.status,q.q);
  });
+ app.get(base+'/advances',async(request,reply)=>{
+  reply.header('cache-control','private, no-store');
+  const q=parse(z.object({status:z.enum(['pending','approved','returned']),q:z.string().trim().max(100).default('')}).strict(),request.query);
+  return service.advances(await actor(request),q.status,q.q);
+ });
+ app.post(base+'/advances/:id/decision',async(request,reply)=>{
+  reply.header('cache-control','private, no-store');
+  return service.decideAdvance(await actor(request),id(request),parse(AdvanceDecisionSchema,request.body));
+ });
  app.get(base+'/:id',async(request,reply)=>{
   reply.header('cache-control','private, no-store');
-  return service.detail(await actor(request),id(request));
+  return service.open(await actor(request),id(request));
  });
  app.post(base+'/:id/decision',async(request,reply)=>{
   reply.header('cache-control','private, no-store');

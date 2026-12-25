@@ -546,7 +546,7 @@ export class DigitalDevelopmentService {
         // current investment quantity of an existing material is editable here.
         return previous&&!isDevelopmentMaterialPlaceholder(previous)?{...previous,quantity:material.quantity}:material;
       }).filter(material=>!isDevelopmentMaterialPlaceholder(material)||hasDevelopmentMaterialPricing(material));
-      if(!materials.length||materials.some(m=>!m.name.trim()||!m.supplier.trim()||!m.quantity.trim()))return conflict('请填写实际要投的面料、投料数量及供应商');
+      if(!materials.length||materials.some(m=>!m.name.trim()||!m.supplier.trim()||!original.materialUsageSource&&!m.quantity.trim()))return conflict('请填写实际要投的面料及供应商');
       const time=await (this.businessClock??new ContextBusinessClock(this.database,db)).read({kind:'source',id:sourceId});
       const order=InitialCustomerOrderDraftSchema.parse({
         ...originalOrder,customerCode:input.customerCode,productGroup:group,designStyleNo:source.design_style_no,
@@ -606,7 +606,7 @@ export class DigitalDevelopmentService {
       if(planningErrors.length)throw new ApplicationError('VALIDATION_ERROR',planningErrors.map(issue=>issue.message).join('；'),400);
       await validateDevelopmentMaterialSuppliers(db,document,document,{catalog:true,publish:true,fresh:true});
       const fabrics=document.materials.filter(material=>material.category!=='辅料'&&(material.name.trim()||material.quantity.trim()||material.supplier.trim()));
-      if(!fabrics.length||fabrics.some(material=>!material.name.trim()||!material.supplier.trim()||!/^\s*(?:\d+(?:\.\d+)?|\.\d+)/.test(material.quantity)||Number.parseFloat(material.quantity)<=0))
+      if(!fabrics.length||fabrics.some(material=>!material.name.trim()||!material.supplier.trim()||!document.materialUsageSource&&(!/^\s*(?:\d+(?:\.\d+)?|\.\d+)/.test(material.quantity)||Number.parseFloat(material.quantity)<=0)))
         conflict('请填写备料面料、实际布量及供应商');
       await this.bindFiles(db,actor,sourceId,document);
       const time=await (this.businessClock??new ContextBusinessClock(this.database,db)).read({kind:'source',id:sourceId});

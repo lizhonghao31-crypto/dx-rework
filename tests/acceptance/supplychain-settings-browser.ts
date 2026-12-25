@@ -173,7 +173,7 @@ export async function supplychainSettingsBrowser(url:string,evidence:string,opti
    // Global collection routes have no resource ID for the ordinary guarded
    // clock hook. This owned TEST harness supplies an explicitly selected scene;
    // authentication, current role and original todo/notification/calendar services run.
-   const result=collectionScene&&/^\/api\/(?:todos\/|digital-production\/(?:notifications|delivery-calendar)\/)/.test(path)?await f.runtime.run(collectionScene,f.root,inject):await inject();
+   const result=collectionScene&&/^\/api\/(?:todos\/|digital-production\/(?:notifications|delivery-calendar|cost-reviews)\/)/.test(path)?await f.runtime.run(collectionScene,f.root,inject):await inject();
    requests.push({session,path,method,key,bodyHash:body?createHash('sha256').update(body).digest('hex'):null,status:result.statusCode});
    if(fault?.afterPublishRead&&path.endsWith('/sets/publish')&&result.statusCode===200)fault.failRead=true;
    if(fault?.afterWriteRead===path&&method==='POST'&&result.statusCode===200)fault.failRead=true;

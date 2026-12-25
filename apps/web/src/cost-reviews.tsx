@@ -1,3 +1,5 @@
+import type {AdvanceRequest} from '@dx-rework/contracts/production-readiness';
+import './purchase-plan.css';
 import {TodoReadBoundary,useTodoContentRead} from './todo-content-read.js';
 import {useEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
@@ -80,20 +82,52 @@ function Detail({data,refresh}:{data:CostReview;refresh:(r:CostReview)=>void}){
  </article>;
 }
 
+type Contact=AdvanceRequest&{active:boolean};
+function AdvanceDetail({data,refresh}:{data:Contact;refresh:(r:Contact)=>void}){
+ const [reason,write]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');
+ const read=useTodoContentRead({routeName:'cost_review',entityId:data.id},true);
+ const decide=async(action:'approve'|'return')=>{
+  setBusy(true);setError('');
+  try{
+   const result=await digitalRequest<Contact>(base+'/advances/'+data.id+'/decision','POST',action==='return'?{action,reason}:{action},createClientRequestId());
+   refresh(result);
+   if(result.status!==(action==='approve'?'approved':'returned'))setError('已显示其他财务先办理的结果');
+  }catch(e){setError(message(e));}finally{setBusy(false);}
+ };
+ return <article className="cr-detail pp" ref={read}>
+  <header><strong>预投料联系单 · {data.number!==data.style&&data.number+' · '}{data.style} · v{data.revision}</strong><span>{state[data.status]}</span></header>
+  <div className="pp-summary"><div>未税合计<b>¥{money(data.total)}</b></div>
+   <div>跟单<b>{data.applicant}</b></div><div>申请日期<b>{new Date(data.submittedAt).toLocaleDateString()}</b></div></div>
+  <p>提前投料原因 · {data.reason}</p>
+  <div className="pp-flow"><table><thead><tr><th>物料 / 规格</th><th>供应商</th><th>数量</th><th>未税单价</th><th>未税金额</th></tr></thead>
+   <tbody>{data.rows.map(x=><tr key={x.materialId}><th>{x.name} {x.color} {x.specification}</th><td>{x.supplier}</td>
+    <td data-label="数量">{x.quantity}{x.unit}</td><td data-label="未税单价">¥{money(x.price)}/{x.unit}</td>
+    <td data-label="未税金额"><b>¥{money(x.amount)}</b></td></tr>)}</tbody></table></div>
+  {data.returnReason&&<p>退回原因 · {data.returnReason}</p>}
+  {error&&<p role="alert">{error}</p>}
+  {data.status==='pending'&&data.active&&<>
+   <textarea aria-label="退回原因" maxLength={500} value={reason} placeholder="退回时填写原因" onChange={e=>write(e.target.value)}/>
+   <footer><span>仅批准本次提前采购</span>
+    <button disabled={busy||!reason.trim()} onClick={()=>void decide('return')}>退回跟单</button>
+    <button disabled={busy||!!reason.trim()} onClick={()=>void decide('approve')}>审核通过</button></footer></>}
+ </article>;
+}
+
 export default function CostReviews(){return <TodoReadBoundary><CostDirectory/></TodoReadBoundary>;}
 function CostDirectory(){
  const [id,setId]=useState(()=>new URLSearchParams(location.search).get('review')??'');
  const [status,setStatus]=useState<CostReviewHeader['status']>('pending'),[q,setQ]=useState('');
- const [items,setItems]=useState<CostReviewHeader[]>([]),[detail,setDetail]=useState<CostReview|null>(null);
+ const [advance,setAdvance]=useState(false);
+ const [items,setItems]=useState<(CostReviewHeader|Contact)[]>([]),[detail,setDetail]=useState<CostReview|Contact|null>(null);
  const [error,setError]=useState(''),[refresh,setRefresh]=useState(0),[loaded,setLoaded]=useState(false);
  useEffect(()=>{
   let active=true;
   setLoaded(false);setError('');setDetail(null);setItems([]);
-  const query=id?digitalRequest<CostReview>(base+'/'+id).then(r=>{if(active&&r.id===id)setDetail(r);}):
-   digitalRequest<CostReviewHeader[]>(base+'?'+new URLSearchParams({q,status})).then(r=>{if(active)setItems(r);});
+  const query=id?digitalRequest<CostReview|Contact>(base+'/'+id).then(r=>{if(active&&r.id===id)setDetail(r);}):
+   digitalRequest<(CostReviewHeader|Contact)[]>(base+(advance?'/advances':'')+'?'+new URLSearchParams({q,status})).then(r=>{if(active)setItems(r);});
   query.catch(e=>{if(active)setError(message(e));}).finally(()=>{if(active)setLoaded(true);});
   return ()=>{active=false;};
- },[id,status,q,refresh]);
+ },[id,status,q,refresh,advance]);
  const open=(review:string)=>{
   const url=new URL(location.href);
   url.searchParams.delete('todo');
@@ -102,15 +136,19 @@ function CostDirectory(){
  };
  return <main className="cr">
   <header><h1>成本核价审核</h1>
-   {id?<button onClick={()=>open('')}>返回核价列表</button>:<>
+   {id?<button onClick={()=>{setAdvance(!!detail&&'applicant' in detail);open('');}}>返回核价列表</button>:<>
+    <button aria-pressed={!advance} onClick={()=>{setAdvance(false);setQ('');}}>核价单</button>
+    <button aria-pressed={advance} onClick={()=>{setAdvance(true);setQ('');}}>预投料联系单</button>
     {(Object.keys(state) as CostReviewHeader['status'][]).map(key=><button key={key} aria-pressed={status===key} onClick={()=>setStatus(key)}>{state[key]}</button>)}
-    <input aria-label="搜索核价单" placeholder="单号、款号、客户" maxLength={100} value={q} onChange={e=>setQ(e.target.value)}/></>}
+    <input aria-label="搜索核价单" placeholder={advance?'单号、款号、跟单':'单号、款号、客户'} maxLength={100} value={q} onChange={e=>setQ(e.target.value)}/></>}
    <button onClick={()=>setRefresh(n=>n+1)}>重新读取</button>
   </header>
   {error?<p role="alert">{error}</p>:!loaded?<p>正在读取…</p>:!id?
-   items.length?items.map(r=><button className="cr-row" key={r.id} onClick={()=>open(r.id)}>
+   items.length?items.map(r=>'applicant' in r?<button className="cr-row" key={r.id} onClick={()=>open(r.id)}>
+    <strong>{r.number!==r.style&&r.number+' · '}{r.style} · v{r.revision}</strong><span>{r.applicant} · {r.rows.length} 项</span><span>未税 ¥{money(r.total)}</span>
+    <span>{new Date(r.submittedAt).toLocaleString()} · 查看 →</span></button>:<button className="cr-row" key={r.id} onClick={()=>open(r.id)}>
     <strong>{r.style} · v{r.revision}</strong><span>{r.customer} · {r.pieces?r.pieces+' 件':'按单件'}</span>
     <span>成本 ¥{money(r.cost)} · 未税 ¥{money(r.net)}</span><span>{new Date(r.submittedAt).toLocaleString()} · 查看 →</span>
-   </button>):<p>没有符合条件的核价单</p>:detail&&detail.id===id&&<Detail key={id} data={detail} refresh={r=>{setDetail(r);setStatus(r.status);}}/>}
+   </button>):<p>没有符合条件的核价单</p>:detail&&detail.id===id&&('applicant' in detail?<AdvanceDetail key={id} data={detail} refresh={r=>{setDetail(r);setStatus(r.status);}}/>:<Detail key={id} data={detail} refresh={r=>{setDetail(r);setStatus(r.status);}}/>)}
  </main>;
 }

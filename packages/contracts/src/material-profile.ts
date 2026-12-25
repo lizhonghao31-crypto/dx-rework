@@ -41,6 +41,13 @@ function decimal(n:bigint,d:bigint,places:number){
  const scale=10n**BigInt(places),v=(n*scale+d/2n)/d;
  return (v/scale).toString()+('.'+(v%scale).toString().padStart(places,'0')).replace(/0+$/,'').replace(/\.$/,'');
 }
+// Shared by the plan and the draft button. Purchase entries accept six
+// decimals. Rounding a positive shortfall down would leave an unfillable gap.
+export function purchaseQuantity(value:string){
+ const [n,d]=fraction(value);
+ const scale=1000000n;
+ return decimal((n*scale+d-1n)/d,scale,6);
+}
 export function fixedRatio(from:string,to:string){
  return factorMode(from,to)==='fixed'?decimal(...factor(from,to),12):undefined;
 }

@@ -69,8 +69,8 @@ import {readCockpitInstructionActions,readCockpitMaterialActions,readCockpitMate
 import {materialInvestmentTodos,preparationWindowTodos,preparationMaterialsTodos,preparationSupplement} from '../../apps/api/src/production-platform/preparation-todos.js';
 import {completeBulkRangeFixture} from '../helpers/production-readiness-fixture.js';
 import {randomUUID} from 'node:crypto';
-import {beforeAll,afterAll,describe,it,expect,vi} from 'vitest';
-import {businessAnchorFixture} from '../helpers/business-anchor-fixture.js';
+import {beforeAll,afterAll,describe,it,expect,vi,onTestFinished} from 'vitest';
+import {businessAnchorFixture,beforeAdvancePurchases,upgradeAdvancePurchases} from '../helpers/business-anchor-fixture.js';
 import {r5RoleFixture} from '../helpers/r5-role-fixture.js';
 import {confirmedTechnicalFixture,legacyPatternRows,publishedTechnicalFixture} from '../helpers/development-technical-fixture.js';
 import {bulkSlaEvidence} from '../../apps/api/src/production-platform/bulk-sla-evidence.js';
@@ -109,12 +109,18 @@ async function originalWarehouseReadiness(db:Pool){
  afterAll(async()=>{await f?.dispose();});
  // Pure template construction must not publish an unrelated source for draft tests.
  const documentFixture=(photo:string,{available=true}={})=>DevelopmentDocumentSchema.parse({documentFormatVersion:2,sizeQuantities:[1],template:'上衣',quantity:1,sampleSize:'M',orderDate:null,returnDate:null,interlining:'',placketInterlining:'',sewingThread:'',buttonholeThread:'',stitchDensity:'',washingIroning:'',packaging:'',formalSizes:'',casualSizes:'',mainLabel:false,mainLabelMethod:'',sizeLabel:false,careLabel:false,instructions:'',sizes:['M'],measurements:[{name:'胸围',values:['48']}],unit:'cm',craft:'无',washing:'免洗',materials:[{materialId:randomUUID(),category:'主布',label:'主布',supplier:'TEST',name:'TEST棉布',width:'150',weight:'200',composition:'棉',consumption:'1',color:'黑',specification:'TEST',quantity:'1',requiredThisRound:true,available,expectedDate:null}],files:[{attachmentId:photo,kind:'款图'}]});
- const preorderFabricSupplier=async(supplierCode:string)=>{
+ const preorderFabricSupplier=async(supplierCode:string,fixture=f)=>{
   const supplier='TEST 面料供应商 '+supplierCode;
-  const supplierReference=await f.access.createSupplier(f.root,CreateSupplierSchema.parse({
+  const supplierReference=await fixture.access.createSupplier(fixture.root,CreateSupplierSchema.parse({
    supplierCode,supplierName:supplier,supplierType:'fabric',changeReason:'TEST 预下单采用有效供应商目录',
   }));
   return {supplier,supplierReference};
+ };
+ const historicalPreorder=async()=>{
+  const f=await businessAnchorFixture(url!,{throughVersion:beforeAdvancePurchases});
+  onTestFinished(()=>f.dispose());
+  return {f,identity:new DigitalProductionIdentityService(f.db,true),forms:new DigitalDevelopmentService(f.db,true),
+   service:new ProductionReadinessService(f.db),preorderFabricSupplier:(code:string)=>preorderFabricSupplier(code,f)};
  };
  const setup=async(withZipper=false,designerUsage?:string)=>{
   const designer=f.people['sample-designer']!,primary=f.people.merchandiser!,warehouse=f.people.warehouse!,style=`TEST-P05-${randomUUID()}`,photo=await f.image(designer);
@@ -409,6 +415,7 @@ async function originalWarehouseReadiness(db:Pool){
   expect((await f.db.query("SELECT 1 FROM audit_events WHERE entity_id=$1 AND action='digital_development_preorder_published'",[sourceId])).rowCount).toBe(0);
  });
  it('X3 reads work for an effectively published and assigned X2 preorder only after its real scoped investment, without a formal SLA',async()=>{
+  const {f,identity,service,preorderFabricSupplier,forms}=await historicalPreorder();
   const designer=f.people['sample-designer']!,primary=f.people.merchandiser!,warehouse=f.people.warehouse!;
   const settings=await identity.orderNumberSettings(f.root);
   await identity.saveOrderNumberSettings(f.root,{expectedVersion:settings.version,...settings.values,
@@ -425,6 +432,7 @@ async function originalWarehouseReadiness(db:Pool){
        colorForeign:null,deliveryDate:null,sizes:[{size:'',quantity:''}]}]})}}},randomUUID());
   await expect(service.warehouseReceiptWork(warehouse,resource)).rejects.toMatchObject({statusCode:403});
   const published=await forms.publishPreorder(designer,sourceId,saved.version,randomUUID());
+  await upgradeAdvancePurchases(f.db);
   const orderNumber=(await forms.read(designer,sourceId)).designStyleNo;
   expect(await orderTimeCreated(f.db,resource)).toBeNull();
   expect((await f.db.query('SELECT 1 FROM digital_production_orders WHERE source_id=$1',[sourceId])).rowCount).toBe(0);
@@ -1804,7 +1812,8 @@ async function originalWarehouseReadiness(db:Pool){
   }finally{await own.dispose();}
  },50_000);
  it.each([{requiresColorMatching:true,fill:false},{requiresColorMatching:false,fill:false},{requiresColorMatching:false,fill:true},{requiresColorMatching:true,fill:true}])('X2 original preorder to T0, color matching=$requiresColorMatching and R4 confirmed fill=$fill',async({requiresColorMatching,fill})=>{
-  const h=await materialTimerFixture(),persona=f.people['sample-designer']!,merch=f.people.merchandiser!,root=f.root;
+  const {f,service,preorderFabricSupplier}=await historicalPreorder();
+  const h=await materialTimerFixture(f),persona=f.people['sample-designer']!,merch=f.people.merchandiser!,root=f.root;
   const capabilities=(await f.db.query<{capability:string}>("SELECT capability FROM role_capabilities WHERE role_code='sample_designer'")).rows.map(row=>row.capability);
   const designer={...persona,authorizationCapabilities:capabilities};
   const calendars=new OrderTimeSettingsService(f.db,true,true),currentCalendar=await calendars.read(root);
@@ -1874,6 +1883,7 @@ async function originalWarehouseReadiness(db:Pool){
    }
    return {resource,sourceId,orderNumber,handover,material,accessory,developmentTaskId};
   });
+  await upgradeAdvancePurchases(f.db);
   if(requiresColorMatching&&!fill){
    // The ordinary workbench can read other orders. Don't attach this
    // single-order simulated clock to that broader authorized read.
@@ -2009,6 +2019,7 @@ async function originalWarehouseReadiness(db:Pool){
   });
  });
  it.each(['quantity','supplier'] as const)('R4 native preorder changes only the affected physical scope: %s',async(change)=>{
+  const {f,identity,service,preorderFabricSupplier}=await historicalPreorder();
   const designer=f.people['sample-designer']!,merch=f.people.merchandiser!,warehouse=f.people.warehouse!,root=f.root;
   const forms=new DigitalDevelopmentService(f.db,true),start='2026-12-04T04:00:00.000Z',changeAt='2026-12-05T04:00:00.000Z';
   const scene=await f.scene(start),settings=await identity.orderNumberSettings(root);
@@ -2028,6 +2039,7 @@ async function originalWarehouseReadiness(db:Pool){
    await forms.publishPreorder(designer,sourceId,saved.version,randomUUID());
    return {resource:{kind:'source' as const,id:sourceId},fabric,stable,orderNumber:(await forms.read(designer,sourceId)).designStyleNo};
   });
+  await upgradeAdvancePurchases(f.db);
   const {resource,fabric,stable,orderNumber}=initial;
   const quantities=[{materialId:fabric.materialId,lineId:null,name:fabric.name,quantity:520,unit:'米'},
    {materialId:stable.materialId,lineId:null,name:stable.name,quantity:120,unit:'米'}];
@@ -2527,10 +2539,10 @@ async function originalWarehouseReadiness(db:Pool){
   }finally{await h.dispose();}
  });
  it('WH-02 dispatches a PO-specific receipt referenced by an older inspection without field lineId',async()=>{
-  const own=await businessAnchorFixture(url!),app=Fastify();
+  const own=await businessAnchorFixture(url!,{throughVersion:beforeAdvancePurchases}),app=Fastify();
   try{
    const primary=own.people.merchandiser!;
-   const {scene,id,warehouse,bulk,now}=await warehouseOriginalIssueFixture(own,{fabricPurchase:true,exerciseFabric:async({service,bulk,warehouse,orderId})=>{
+   const {scene,id,warehouse,bulk,now}=await warehouseOriginalIssueFixture(own,{legacyPoHandover:true,fabricPurchase:true,exerciseFabric:async({service,bulk,warehouse,orderId})=>{
     const resource={kind:'order' as const,id:orderId},occurredAt=businessNow().toISOString();
     const old=await service.read(primary,resource);
     const purchase=old.facts.find(row=>row.kind==='material_investment')!;

@@ -1,3 +1,4 @@
+import {beforeAdvancePurchases,upgradeAdvancePurchases} from '../helpers/business-anchor-fixture.js';
 import {numberedDevelopmentSheetFixture} from '../helpers/numbered-development-document-fixture.js';
 import {chooseDevelopmentCreation} from "./development-creation-browser-steps.js";
 import {mkdtemp,writeFile} from 'node:fs/promises';
@@ -605,7 +606,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
  });
  it('09-F2 opens the original queue, adds two actual rows and preserves a read-only completion with no second task',async()=>{
   const original=await supplychainSettingsBrowser(url!,await mkdtemp(join(tmpdir(),'dx-f2-purchase-')),
-   {fullApp:true,orderTimeFlow:true,orderTimeModel:true,workbenchNumberedCreation:true,merchandiserWorkbench:true});
+   {throughVersion:beforeAdvancePurchases,fullApp:true,orderTimeFlow:true,orderTimeModel:true,workbenchNumberedCreation:true,merchandiserWorkbench:true});
   const f=original.f,root=f.root,merch=f.people.merchandiser!,owner=f.people['sample-designer']!;
   const roles=(await f.db.query<{capability:string}>("SELECT capability FROM role_capabilities WHERE role_code='sample_designer'")).rows;
   const designer={...owner,authorizationCapabilities:roles.map(row=>row.capability)};
@@ -631,6 +632,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     await forms.publishPreorder(designer,sourceId,saved.version,randomUUID());
     return {sourceId,orderNumber:(await forms.read(designer,sourceId)).designStyleNo,materialId,alternateMaterialId};
    });
+   await upgradeAdvancePurchases(f.db);
    original.setCollectionScene(scene);
    const tab=await original.open(merch.actorId,1165,{},'/ui/digital-production?workspace=merchandiser&kind=preparation&search='+basis.orderNumber);
    const page=tab.page;
@@ -672,7 +674,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
  });
  it('keeps the open original investment inputs after confirmation and reads only its authorized proof',async()=>{
   const original=await supplychainSettingsBrowser(url!,await mkdtemp(join(tmpdir(),'dx-r4-investment-confirmation-')),
-   {fullApp:true,orderTimeFlow:true,orderTimeModel:true,workbenchNumberedCreation:true,merchandiserWorkbench:true});
+   {throughVersion:beforeAdvancePurchases,fullApp:true,orderTimeFlow:true,orderTimeModel:true,workbenchNumberedCreation:true,merchandiserWorkbench:true});
   const f=original.f,root=f.root,merch=f.people.merchandiser!,owner=f.people['sample-designer']!,warehouse=f.people.warehouse!;
   const roles=(await f.db.query<{capability:string}>("SELECT capability FROM role_capabilities WHERE role_code='sample_designer'")).rows;
   const designer={...owner,authorizationCapabilities:roles.map(row=>row.capability)};
@@ -698,6 +700,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     await forms.publishPreorder(designer,sourceId,saved.version,randomUUID());
     return {sourceId,orderNumber:(await forms.read(designer,sourceId)).designStyleNo,materialId,alternateMaterialId};
    });
+   await upgradeAdvancePurchases(f.db);
    const purchase=await f.runtime.run(scene,merch,async()=>{
     const saved=await readiness.record(merch,{kind:'source',id:basis.sourceId},{kind:'material_investment',scopeRef:'whole',state:'ready',expectedVersion:0,
      occurredAt:at,note:'TEST 原实投不重写',quantities:[{lineId:null,materialId:basis.materialId,name:'TEST 原布补规格',quantity:520,unit:'米'},{lineId:null,materialId:basis.alternateMaterialId,name:'TEST 第二原布补规格',quantity:120,unit:'米'}],
@@ -803,3 +806,110 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   }finally{original.setCollectionScene(undefined);await original.writeEvidence();await original.dispose();}
  });
 });
+
+(url?it:it.skip)('B5-A 05-01~04/07/08 真实跟单、财务待办、预投和仓库收料',async()=>{
+  const original=await supplychainSettingsBrowser(url!,await mkdtemp(join(tmpdir(),'dx-b5-purchase-')),
+   {fullApp:true,orderTimeFlow:true,orderTimeModel:true,workbenchNumberedCreation:true,merchandiserWorkbench:true});
+  const f=original.f,root=f.root,merch=f.people.merchandiser!,owner=f.people['sample-designer']!;
+  const roles=(await f.db.query<{capability:string}>("SELECT capability FROM role_capabilities WHERE role_code='sample_designer'")).rows;
+  const designer={...owner,authorizationCapabilities:roles.map(row=>row.capability)};
+  const identity=new DigitalProductionIdentityService(f.db,true),forms=new DigitalDevelopmentService(f.db,true,original.patternOrders);
+  const at='2026-11-19T04:00:00.000Z';
+  try{
+   await prepareRewashSettings(f);
+   const scene=await f.scene(at),settings=await identity.orderNumberSettings(root);
+   await identity.saveOrderNumberSettings(root,{...settings.values,expectedVersion:settings.version,designers:[{userId:designer.actorId,code:'LH'}]},randomUUID());
+   const basis=await f.runtime.run(scene,designer,async()=>{
+    const {sourceId}=await identity.reserveNumberedDraft(designer,{developmentType:'头版',temporaryStyleNo:null,
+     numbering:{kind:'preorder',customerCode:'PD',productGroup:'男装',salesYear:2027,salesSeries:'P02'}},randomUUID());
+    const supplierName='TEST 原厂原布供应商';
+    const supplier=await f.access.createSupplier(root,CreateSupplierSchema.parse({supplierCode:'TEST-B5-PROOF',supplierName,
+     supplierType:'fabric',changeReason:'TEST exact original signed receipt proof'}));
+    const base=initialDevelopmentDocument(),materialId=base.materials[0]!.materialId,alternateMaterialId=randomUUID();
+    const document={...base,materialUsageSource:'published_pattern' as const,quotationMode:'automatic_v1' as const,workbenchSheet:numberedDevelopmentSheetFixture('TEST 正式原投料办理'),materials:[{...base.materials[0]!,color:'黑',unitPrice:'12.80',pricingUnit:'米',name:'TEST 原布补规格',width:'150',quantity:'',quantityUnit:'米',specification:'',supplier:supplierName,supplierReference:supplier}],
+     files:[{attachmentId:await f.image(designer),kind:'款图' as const}],productionPlanning:{craftSteps:[],preshrink:false},
+     customerOrderDraft:{withOrder:true as const,stage:'preorder' as const,order:InitialCustomerOrderDraftSchema.parse({customerCode:'PD',productGroup:'男装',
+       salesYear:2027,salesSeries:'P02',requiresColorMatching:false,designStyleNo:'',temporaryStyleNo:null,orderDate:'',contractDeliveryDate:null,primaryMerchandiserId:merch.actorId,
+       lines:[{color:'',deliveryDate:null,sizes:[{size:'',quantity:''}]}]})}};
+    const saved=await forms.save(designer,sourceId,{expectedVersion:0,document},randomUUID());
+    await forms.publishPreorder(designer,sourceId,saved.version,randomUUID());
+    return {sourceId,orderNumber:(await forms.read(designer,sourceId)).designStyleNo,materialId,alternateMaterialId};
+   });
+   original.setCollectionScene(scene);
+   const tab=await original.open(merch.actorId,1165,{},'/ui/digital-production?workspace=merchandiser&kind=preparation&search='+basis.orderNumber);
+   const page=tab.page;
+   page.setDefaultTimeout(8000);
+   const finance=await original.dedicated('finance_director');
+   const work=async()=>{
+    await page.getByRole('button',{name:'办理本单投面辅料',exact:true}).click();
+    await page.getByRole('region',{name:'采购清单'}).waitFor();
+   };
+   try{
+    await work();
+    await page.getByRole('button',{name:'申请预投料',exact:true}).click();
+    await page.getByRole('checkbox',{name:/TEST 原布补规格/}).check();
+    await page.getByLabel('申请数量 · TEST 原布补规格').fill('30');
+    const post=async(path:string,label:string)=>{
+     const [response]=await Promise.all([page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/'+path)),
+      page.getByRole('button',{name:label,exact:true}).click()]);
+     expect(response.status(),await response.text()).toBe(200);
+     return await response.json() as ProductionReadinessState;
+    };
+    for(const revision of [1,2]){
+     await page.getByLabel('提前投料原因').fill('TEST 备布 '+revision);
+     const pending=await post('advance-purchases','提交财务');
+     expect(pending.purchasePlan?.requests[0]).toMatchObject({total:'384',status:'pending',revision});
+     expect(pending.facts.some(x=>x.kind==='material_investment')).toBe(false);
+     const reviewer=await original.open(finance.id,390,{},'/ui/my-tasks'),fp=reviewer.page;
+     fp.setDefaultTimeout(8000);
+     try{
+      const row=fp.locator('.my-todo-row').filter({hasText:'预投料联系单'});
+      await row.first().waitFor();
+      expect(await row.count()).toBe(1);
+      await row.getByText('审核预投料联系单',{exact:false}).first().click();
+      await fp.locator('.pp').getByText(/TEST 备布/).waitFor();
+      await fp.screenshot({path:join(original.evidence,'contact.png'),fullPage:true});
+      if(revision===1)await fp.getByLabel('退回原因').fill('TEST 补充原因');
+      const [r]=await Promise.all([fp.waitForResponse(x=>x.url().endsWith('/decision')),
+       fp.getByRole('button',{name:revision===1?'退回跟单':'审核通过',exact:true}).click()]);
+      expect(r.status(),await r.text()).toBe(200);
+      expect(await r.json()).toMatchObject({status:revision===1?'returned':'approved'});
+     }catch(error){console.log('finance',fp.url(),(await fp.locator('body').innerText()).slice(-490),original.errors);throw error;}
+     finally{await reviewer.close();}
+     await page.getByRole('button',{name:'返回跟单列表'}).click();
+     await work();
+    }
+    for(const qty of [10,20]){
+     await page.getByLabel("实际发生时间（北京时间）").fill("2026-11-19T12:00");
+     await page.getByLabel('TEST 原布补规格 · 本次投量').fill(String(qty));
+     const result=await post('materials','登记本次投料');
+     expect(result.purchasePlan?.rows[0]).toMatchObject({requested:'30',remaining:qty===10?'20':'0',invested:qty===10?'10':'30'});
+    }
+    const resource={kind:'source' as const,id:basis.sourceId},warehouse=f.people.warehouse!;
+    const readiness=new ProductionReadinessService(f.db);
+    await f.runtime.run(scene,root,()=>readiness.assign(root,resource,{expectedVersion:0,warehouseWorkerId:warehouse.actorId,
+      colorConfirmationWorkerId:null,colorConfirmationRole:null,reason:'TEST 分批采购收货'},randomUUID()));
+    const receive=await original.open(warehouse.actorId,1165,{},'/ui/digital-production?workspace=warehouse');
+    const wp=receive.page;wp.setDefaultTimeout(10000);
+    try{
+     const queue=wp.getByRole('region',{name:'待收料',exact:true});
+     await queue.getByRole('textbox',{name:'搜索订单ID、PO 或物料',exact:true}).fill(basis.orderNumber);
+     await queue.getByRole('button',{name:'搜索',exact:true}).click();
+     await queue.getByRole('link',{name:'实际收料',exact:true}).click();
+     const work=wp.getByRole('region',{name:'仓库实际收料',exact:true});
+     await work.getByRole('textbox',{name:'本次数量（米）',exact:true}).fill('20');
+     await work.getByLabel('实际收料时间（北京时间）',{exact:true}).fill('2026-11-19T12:00');
+     await work.getByLabel('本次收料说明 / 订正原因',{exact:true}).fill('TEST 首批20米');
+     const [receipt]=await Promise.all([wp.waitForResponse(x=>x.url().endsWith('/warehouse-receipts')&&x.request().method()==='POST'),
+      work.getByRole('button',{name:'保存实际收料',exact:true}).click()]);
+     expect(receipt.status(),await receipt.text()).toBe(200);
+     const items=await f.runtime.run(scene,warehouse,()=>readiness.warehouseReceiptWork(warehouse,resource));
+     expect(items.filter(i=>i.materialId===basis.materialId)).toMatchObject([{
+      purchase:{invested:{quantity:'30'}},received:{quantity:'20'},balance:{procurementRemaining:'10'}}]);
+     await wp.screenshot({path:join(original.evidence,'received.png'),fullPage:true});
+    }catch(error){console.log('warehouse',wp.url(),(await wp.locator('body').innerText()).slice(-620),original.requests.slice(-3));throw error;}
+    finally{await receive.close();}
+   }catch(error){console.log('purchase',page.url(),(await page.locator('body').innerText()).slice(-640),original.errors);throw error;}
+   finally{await tab.close();}
+  }finally{await original.writeEvidence();await original.dispose();}
+ },240000);

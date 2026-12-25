@@ -1,3 +1,4 @@
+import type {DevelopmentMaterial} from '@dx-rework/contracts/digital-development';
 import {productionLines} from './production-change-scope.js';
 import {isDeepStrictEqual} from 'node:util';
 import {costSourceIssue,refreshCostRows} from './budget-cost-source.js';
@@ -7,7 +8,8 @@ import type {BudgetDocument} from '@dx-rework/contracts/digital-budget';
 import {ApplicationError} from '../platform/errors.js';
 import {approvedSecondaryCraftRows,approvedSecondaryCraftRowsForFrozenSourcing,hasPublishedSecondaryCraft,hasUnmappedSecondaryCraft,requiredCraftRows,secondaryCraftReady,type SecondaryCraftApprovalRef} from './secondary-craft-quotation.js';
 import {currentQuotationReviews} from './quotation-workbench.js';
-import type {AssembledQuotation} from './quotation-assembly.js';
+import {assembleQuotation,type AssembledQuotation} from './quotation-assembly.js';
+import {developmentDocumentRow} from './development-round-repository.js';
 import {confirmedIeBudgetBasis,type ConfirmedIeQuote} from './quotation-ie-budget-basis.js';
 type Database=Pick<Pool|PoolClient,'query'>;
 export async function hasQuotationSchema(db:Database){return Boolean((await db.query("SELECT to_regclass('digital_quotation_documents') AS relation")).rows[0]?.relation);}
@@ -127,8 +129,14 @@ export async function ensureQuotationBudget(db:PoolClient,orderId:string,actorId
   // The customer may have accepted a per-piece price before sending the PO.
   // Attach only the actual count to the live view. Frozen quotes stay as issued.
   if(quote.assembly?.costSheet){
-   const pieces=(await productionLines(db,orderId)).reduce((sum,line)=>sum+line.quantity,0);
+   const lines=await productionLines(db,orderId);
+   const pieces=lines.reduce((sum,line)=>sum+line.quantity,0);
    if(pieces)await db.query("UPDATE digital_quotation_documents SET assembly=jsonb_set(assembly,'{costSheet,pieces}',to_jsonb($2::bigint)) WHERE quote_id=$1",[quote.quote_id,pieces]);
+   if(lines.length>1&&order.source_id){
+    const basis=await developmentDocumentRow(db,order.source_id);
+    if(basis?.document.materials.some((m:DevelopmentMaterial)=>m.garmentColor&&lines.some(l=>l.color===m.garmentColor)))
+     await assembleQuotation(db,order.source_id,actorId);
+   }
   }
  }
  if(!quote.confirmed_version)return;

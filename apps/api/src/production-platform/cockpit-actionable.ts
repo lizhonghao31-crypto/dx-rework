@@ -8,7 +8,7 @@ import {currentSizedPattern} from './development-technical-repository.js';
 import {preparationSupplement} from './preparation-todos.js';
 import type {DevelopmentMaterial} from '@dx-rework/contracts/digital-development';
 import type {PreparationMaterialFact} from '@dx-rework/contracts/production-readiness';
-import {preparationHandoverCurrent,preparationInvestmentComplete,investedMaterialsSql,preparationResponsibility,instructionInvestmentMaterials} from './preparation-material-repository.js';
+import {preparationHandoverCurrent,purchaseOutstanding,preparationInvestmentComplete,investedMaterialsSql,preparationResponsibility,instructionInvestmentMaterials} from './preparation-material-repository.js';
 import {DigitalProductionAccessPolicy} from './access-policy.js';
 import {productionReadiness} from './production-readiness-repository.js';
 import {acceptsNewOrderTime} from './order-time-admission.js';
@@ -168,7 +168,8 @@ export async function readCockpitMaterialActions(db:PoolClient,candidates:readon
   const canHandover=row.orderId?Boolean(primary):row.canChooseRecipient&&!context;
   if(canHandover&&!validHandover&&row.designer&&(!context||await context.acceptsActor(row.designer)))
    add('design_handover','sample_designer',row.designer,row.designHandover?.id??row.enrollmentId,'当前已发布资料尚未有效交接给本单跟单');
-  if(recipient&&validHandover&&handover&&(row.hasRequiredFabric||handover.orderHandover||Boolean(handover.investmentScopeBasis?.materialIds.length))&&!preparationInvestmentComplete(handover,row.materialInvestment??undefined))
+  if(recipient&&validHandover&&handover&&(row.hasRequiredFabric||handover.orderHandover||Boolean(handover.investmentScopeBasis?.materialIds.length))&&
+   (!preparationInvestmentComplete(handover,row.materialInvestment??undefined)||await purchaseOutstanding(client,row.sourceId,handover,row.materialInvestment??undefined)))
    add('material_investment','order_merchandiser',recipient,row.enrollmentId,'本单已交接当前资料，待跟单按原单记录实际投料');
   items.set(row.id,collection);
  });

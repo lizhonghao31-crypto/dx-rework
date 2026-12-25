@@ -47,6 +47,14 @@ import {WorkReportingService} from '../../apps/api/src/rework/work-reporting-ser
 import {completeInspectionReport} from '../inspection-report-fixture.js';
 
 /** Full current schema and original supported UAT seeder; no trigger or clock guards disabled. */
+// Recreate an actual pre-0253 handover, then run the original workflow after upgrade.
+export const beforeAdvancePurchases='0252_cost_sheet_reviews';
+export async function upgradeAdvancePurchases(db:Awaited<ReturnType<typeof businessAnchorFixture>>['db']){
+ const version='0253_advance_material_purchases';
+ const sql=await readFile(new URL('../../apps/api/migrations/'+version+'.sql',import.meta.url),'utf8');
+ await db.query(sql);
+ await db.query('INSERT INTO schema_migrations(version,checksum) VALUES($1,$2)',[version,createHash('sha256').update(sql).digest('hex')]);
+}
 export async function businessAnchorFixture(url:string,options?:{throughVersion?:string}){
  await assertTestDatabaseTarget(url);
  const databaseTarget=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL===url&&url!==process.env.TEST_DATABASE_URL?'acceptance-clock':undefined;
@@ -56,10 +64,11 @@ export async function businessAnchorFixture(url:string,options?:{throughVersion?
  const dispose=async()=>{await db.end();await releaseOwnedPostgresSchema(admin, schema);await admin.end();};
  try{
   const version=Number((await db.query('SHOW server_version_num')).rows[0].server_version_num);
-  const manifest=JSON.parse(await readFile(options?.throughVersion ? releaseManifest : new URL('../../apps/api/src/platform/migration-manifest.json',import.meta.url),'utf8'));
+  const frozenRelease=options?.throughVersion&&options.throughVersion!==beforeAdvancePurchases;
+  const manifest=JSON.parse(await readFile(frozenRelease ? releaseManifest : new URL('../../apps/api/src/platform/migration-manifest.json',import.meta.url),'utf8'));
   if(options?.throughVersion&&!manifest.migrations.some((row:{version:string})=>row.version===options.throughVersion))throw Error('Exact historical fixture migration required');
   await db.query('CREATE TABLE schema_migrations(version text PRIMARY KEY,checksum char(64) NOT NULL,applied_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP)');
-  for(const migration of manifest.migrations.filter((row:{version:string})=>!options?.throughVersion||row.version<=options.throughVersion)){const sql=await readFile(options?.throughVersion ? releaseSqlUrl(migration.version+".sql") : new URL(`../../apps/api/migrations/${migration.version}.sql`,import.meta.url),'utf8');await db.query(migrationExecutionSql({...migration,sql},version));await db.query('INSERT INTO schema_migrations(version,checksum) VALUES($1,$2)',[migration.version,migration.checksum]);}
+  for(const migration of manifest.migrations.filter((row:{version:string})=>!options?.throughVersion||row.version<=options.throughVersion)){const sql=await readFile(frozenRelease ? releaseSqlUrl(migration.version+".sql") : new URL(`../../apps/api/migrations/${migration.version}.sql`,import.meta.url),'utf8');await db.query(migrationExecutionSql({...migration,sql},version));await db.query('INSERT INTO schema_migrations(version,checksum) VALUES($1,$2)',[migration.version,migration.checksum]);}
   const scoped=new URL(url);scoped.searchParams.set('options',`-c search_path=${schema}`);
   const env={...process.env,DATABASE_URL:'',TEST_DATABASE_URL:url,NODE_ENV:'test',ACCEPTANCE_LAB_ENABLED:'true',ROOT_DINGTALK_USER_ID:'uat-root',DINGTALK_CORP_ID:'anchor-test',ACCEPTANCE_DATABASE_URL:scoped.toString()};
   await promisify(execFile)(process.execPath,['--import','tsx','scripts/acceptance/seed-role-users.ts'],{cwd:process.cwd(),env});
@@ -71,7 +80,7 @@ export async function businessAnchorFixture(url:string,options?:{throughVersion?
   for(const [alias,capability] of Object.entries({'production-management':'sourcing:decision:record',owner:'sourcing:owner:approve',ie:'sourcing:price:quote',merchandiser:'sourcing:inquiry:create'}))people[alias]={...people[alias]!,authorizationCapability:capability};
   // Current installation intentionally contains no customer data. Only the
   // owned test schema needs the sample brand used by the original UI cases.
-  if(!options?.throughVersion)await db.query("INSERT INTO digital_production_customers(code,name,product_groups) VALUES('PD','TEST 合成品牌',ARRAY['男装','女装'])");
+  if(!frozenRelease)await db.query("INSERT INTO digital_production_customers(code,name,product_groups) VALUES('PD','TEST 合成品牌',ARRAY['男装','女装'])");
   await db.query("UPDATE digital_production_customers SET default_merchandiser_id=$1 WHERE code='PD'",[people.merchandiser!.actorId]);
   const root=people.root!,runtime=new AcceptanceClockRuntime(db,await verifyAcceptanceClockServer(db,url,env),'TEST-only-business-anchor-'.repeat(3),true);
   const storage=new FakeObjectStorage(),attachments=new AttachmentService(db,storage,{prefix:'TEST',ttlSeconds:60,maxUploadBytes:1000000});

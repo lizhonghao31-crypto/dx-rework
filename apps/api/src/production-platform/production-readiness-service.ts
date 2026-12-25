@@ -1,3 +1,7 @@
+import type {DevelopmentMaterial} from '@dx-rework/contracts/digital-development';
+import type {AdvanceApplication} from '@dx-rework/contracts/production-readiness';
+import {submitAdvance} from './advance-purchases.js';
+import {purchasePlan} from './purchase-plan.js';
 import {readPriorPurchases} from './preparation-prior-purchases.js';
 import {wholeSourceActive} from './whole-order-visibility.js';
 import {readWarehouseFabricReceiptBasis} from './warehouse-fabric-report-lots.js';
@@ -310,7 +314,8 @@ export class ProductionReadinessService{
    }):[];
   const prior=orderId&&handover&&(a.merch||a.designer||a.leader||a.warehouse)
    ?await readPriorPurchases(db,orderId,a.history,handover,asOf):[];
-  return {...(received?{sampleReceipt:{round:received.round,documentVersion:received.documentVersion,
+  const plan=a.merch||root?await purchasePlan(db,a.context,a.facts):undefined;
+  return {...(plan?{purchasePlan:plan}:{}),...(received?{sampleReceipt:{round:received.round,documentVersion:received.documentVersion,
    occurredAt:received.occurredAt,confirmedByName:received.confirmedByName}}:{}),...(progress.length?{purchaseProgress:progress}:{}),...(prior.length?{priorPurchases:prior}:{}),...(warehouseFacts?{warehouseReceiptFacts:warehouseFacts}:{}),...(cutover?{warehouseReceiptCutover:{mode:cutover.mode,generation:cutover.generation}}:{}),...(candidates.length?{preorderApplicabilityCandidates:candidates}:{}),...(reminder?{materialInvestmentReminder:{...reminder,canClose:writable&&!reminder.termination&&reminder.enabled
    &&reminder.status!=='waiting'&&(a.merch||root)}}:{}),...(canRecordInstructionHandover?{orderInstructionVersion:orderInstruction?.version??null}:{}),sourceIsPreorderDraft:sourceIsPreorderDraft===true,sourceDocumentVersion:sourceDocument?.version??null,lines:a.context.lines.map(l=>({lineId:l.line_id,color:l.color,poNumber:l.po_number,orderQuantity:l.order_quantity})),resource,orderId,sourceId:a.context.sourceId,enrolled,ruleVersion:enrolled?PREPARATION_RULE_VERSION:null,revision,facts:a.facts,history:a.history,canRecord,responsibility:a.responsibility,canAssign:writable&&a.leader,
    canDeliverInstruction:false,canAcknowledgeAdoption:writable&&!enrolled&&Boolean(orderId)&&(a.merch||root),canAdopt:writable&&!enrolled&&Boolean(orderId)&&a.leader&&acknowledged,adoptionAcknowledged:acknowledged,
@@ -319,6 +324,12 @@ export class ProductionReadinessService{
    finalWindow:orderId?await preparationWindow(db,orderId,'final',readiness?.finalReasons):{startedAt:null,dueAt:null,completedAt:null,minutes:null,reason:null,status:'waiting'},
    instructionDeliveries:deliveries.map(r=>({eventId:r.event_id,instructionVersion:r.instruction_version,recipient:r.recipient,occurredAt:preparationIso(r.occurred_at)!,note:r.note,evidenceIds:r.evidence_ids})),
    ranges:ranges.map(r=>({rangeId:r.range_id,preparationId:r.preparation_id,kind:r.kind,version:r.version,lineIds:r.line_ids,complete:r.complete,pendingMaterialIds:r.pending_material_ids,note:r.note,recordedAt:preparationIso(r.occurred_at)!,evidenceIds:r.evidence_ids,basis:r.basis_json}))};
+ }
+ async advance(actor:TrustedActorContext,resource:PreparationResource,input:AdvanceApplication,key:string){
+  return this.command(actor,resource,'advance_purchase',input,key,async(db,a)=>{
+   if(!a.merch&&!isRootActor(actor))digitalForbidden();
+   await submitAdvance(db,a.context,a.facts,actor,input);
+  });
  }
  private async command(actor:TrustedActorContext,resource:PreparationResource,action:string,input:unknown,key:string,work:(db:PoolClient,a:Awaited<ReturnType<ProductionReadinessService['access']>>)=>Promise<void|
   {pending:{resource:PreparationResource;key:string}}|{continued:{resource:PreparationResource;key:string;hash:string;rowIndex:number;last:boolean}}>){
@@ -345,7 +356,7 @@ export class ProductionReadinessService{
      else if(['fabric_receipt','accessories_ready','style_label_ready'].includes(kind)&&a.warehouse)required=actor.actorRoles.includes('warehouse_supervisor')?'warehouse_supervisor':'warehouse_receiver';
      else if(kind==='color_confirmation'&&a.color)required=a.responsibility.colorConfirmationRole;
     }else if(action==='confirm_preorder_material'){if(a.originalPreorderMerch)required='order_merchandiser';}
-    else if(action==='acknowledge'||action==='close_material_investment_reminder'){if(a.merch)required='order_merchandiser';}
+    else if(action==='advance_purchase'||action==='acknowledge'||action==='close_material_investment_reminder'){if(a.merch)required='order_merchandiser';}
     else if(a.leader)required=actor.actorRoles.includes('owner_group')?'owner_group':'production_management';
     if(!required||!await a.policy.lockActiveRole(actor.actorId,required))digitalForbidden();
    }
@@ -356,7 +367,7 @@ export class ProductionReadinessService{
    if(prior){
     const original=prior.response as ProductionReadinessState,scope=a.preorderRecipient;
     const subject=a.context.orderId?{kind:'order' as const,id:a.context.orderId}:resource;
-    const response=record?.kind==='fabric_receipt'&&await readWarehouseCutover(db,subject,a.context.sourceId)
+    const response=original.purchasePlan||record?.kind==='fabric_receipt'&&await readWarehouseCutover(db,subject,a.context.sourceId)
      ?await this.read(actor,resource,db):original;
     const scoped=(rows:PreparationMaterialFact[])=>scopedApplicabilityConfirmations(rows,actor.actorId,a.leader,a.originalPreorderMerch);
     if(!this.transactionClient)await db.query('COMMIT');
@@ -369,7 +380,7 @@ export class ProductionReadinessService{
     if(!this.transactionClient)await db.query('COMMIT');
     return {...response,warehouseReceiptPending:effect.pending};
    }
-   if(a.context.orderId){await bridgePreparationMaterials(db,a.context,actor.actorId);await refreshPreparationWindows(db,a.context.orderId);await new BulkPreparationService(this.database).sync(db,actor,a.context.orderId);}
+   if(action!=='advance_purchase'&&a.context.orderId){await bridgePreparationMaterials(db,a.context,actor.actorId);await refreshPreparationWindows(db,a.context.orderId);await new BulkPreparationService(this.database).sync(db,actor,a.context.orderId);}
    const response=await this.read(actor,resource,db);
    if(effect&&'continued' in effect){
     const old=effect.continued;
@@ -630,8 +641,8 @@ export class ProductionReadinessService{
        conflict('设计交接须引用当前已保存投料草稿或有效发布资料版本');
       if(d.status==='published'&&prior?.state==='ready'&&input.scopeRef==='whole'&&
        await changedHandoverMaterials(db,a.context.sourceId,prior,d))handoverAt=businessNow().toISOString();
-      if(preorder&&!d.document.materials.some((m:{category:string;name:string;quantity:string})=>m.category!=='辅料'&&m.name.trim()&&m.quantity.trim()))
-       conflict('预下单交接请先保存实际面料名称和数量资料；不要求完整尺码、预算或正式单');
+      if(preorder&&!d.document.materials.some((m:DevelopmentMaterial)=>m.category!=='辅料'&&m.name.trim()&&(m.quantity.trim()||d.document.materialUsageSource&&m.quantityUnit)))
+       conflict('预下单交接请先保存实际面料与单位；不要求完整尺码、预算或正式单');
      }
     }
    }
@@ -683,7 +694,14 @@ export class ProductionReadinessService{
     deriveWarehouseReceiptWork({facts,history,lines:state.lines},undefined,undefined,bindings);
    const protectedReceipts=protect?project(a.facts,a.history).filter(row=>row.scopeRef===input.scopeRef&&
     (row.activeBatches.length||row.received&&Number(row.received.quantity)>0||row.receiptVersion&&!row.received)):[];
-   await appendPreparationMaterial(db,a.context,actor.actorId,handoverAt?{...input,occurredAt:handoverAt}:input);
+   const plan=input.kind==='material_investment'?await purchasePlan(db,a.context,a.facts,true):undefined;
+   const managed=a.facts.some(f=>f.kind==='design_handover'&&f.scopeRef==='whole'&&f.investmentScopeBasis?.purchasePlan);
+   if(input.kind==='material_investment'&&(input.purchaseBasis||plan||managed)){
+    if(!plan||input.purchaseBasis!==plan.basis||input.scopeRef!=='whole'||input.state!=='ready'||
+     (!input.investmentAddition&&!input.investmentQuantityCorrection))
+     conflict('采购依据或可投余量已变化，请重新读取后核对');
+   }
+   await appendPreparationMaterial(db,a.context,actor.actorId,handoverAt?{...input,occurredAt:handoverAt}:input,undefined,plan);
    if(protectedReceipts.length){
     // Validate the actual post-write projection under the same transaction and
     // order lock. A rejected correction leaves neither a version nor a receipt.
