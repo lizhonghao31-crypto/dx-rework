@@ -1,179 +1,107 @@
 {
   "version": 1,
-  "base": "d3b7a9a5e716106897557137e53e5f69f65898b9",
-  "sourceFingerprint": "b36637a02a6f9e36dd5a0474b6ff33ebf0464b2c81b853b4b044c3c1a8a2d330",
+  "base": "96ea533b57c93a286ab5934d982cbfb1bee3fb26",
+  "sourceFingerprint": "3139307390d7d699003f7460ebd558c635fbdc1fe2717b71f1db9929abafb938",
   "risk": "full",
   "checks": [
     {
-      "id": "finalapp",
+      "id": "tool",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/cost-fee-native-browser-postgres.test.ts -t B4\\  --testTimeout=300000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/b4/finalapp.json",
-      "testedHead": "778c8ea459d236042afa2114e9302f4350e6daaf",
-      "sourceFingerprint": "b36637a02a6f9e36dd5a0474b6ff33ebf0464b2c81b853b4b044c3c1a8a2d330",
-      "cwd": "/tmp/dx10/b4/src",
-      "startedAt": "2026-12-25T02:09:47Z",
-      "endedAt": "2026-12-25T02:13:18Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/unit/recovery244-update.test.ts tests/unit/acceptance-update-flow.test.ts tests/unit/acceptance-update-policy.test.ts tests/unit/acceptance-update-verification.test.ts tests/unit/acceptance-runtime-path.test.ts tests/unit/acceptance-capacity.test.ts tests/unit/acceptance-maintenance-generator.test.ts --testTimeout=300000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/tool/tool.json",
+      "testedHead": "cb6d0ecbd5cd18639e4ba1e764ac87f5caf69470",
+      "sourceFingerprint": "3139307390d7d699003f7460ebd558c635fbdc1fe2717b71f1db9929abafb938",
+      "cwd": "/tmp/dx10/tool/src",
+      "startedAt": "2026-12-25T03:05:42Z",
+      "endedAt": "2026-12-25T03:05:57Z",
       "exitCode": 0,
-      "passed": 3,
-      "failed": 0,
-      "skipped": 2,
-      "log": "/tmp/dx10/b4/finalapp.log",
-      "logSha256": "828dd7c6bac23e966370671b7fea3fc6d53327fd1d48732b364a527d2db53067",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "6792292c145ecd2ca58d36a184b528adad05195c6c8a1969a0706f08921126c3"
-        }
-      ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。04-01/02/04/05/08/09。真实 Chromium 及隔离 PG。未下单的独立复版，客户确认、退回损耗、设计重送，暂停恢复、两财务仅一条决定。本人待办，旧版目录改价后 Excel 字节一致及 A4 出图，原生财务接口复读继承图及原文件，未授权读写被拒。 独立复版第一轮，核对原板类为复版、样板色宝蓝，正式单头版按黑蓝 PO。04-03/08/09。40+60 件成本 3844 元，原生款图导出。改价未确认、旧页批准被拦；暂停、取消和整单删除后旧操作及链接保护。"
-    },
-    {
-      "id": "math",
-      "kind": "tests",
-      "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/unit/recovery244-update.test.ts tests/unit/cost-review.test.ts tests/unit/finance-wage-access.test.ts tests/unit/finance-navigation-hierarchy.test.ts tests/unit/current-migration-manifest-checksum.test.ts tests/unit/migration-branch-compatibility.test.ts tests/unit/migration-history.test.ts tests/unit/migration-execution-compatibility.test.ts tests/unit/design-cost-sheet.test.ts tests/unit/todo-presentation.test.ts tests/unit/todo-destination-parity.test.ts tests/unit/quotation-pricing-draft-receipt.test.ts tests/unit/quotation-workbench-confirmation.test.ts tests/unit/quotation-workbench-preview.test.ts tests/unit/quotation-pricing-recalculation.test.ts tests/unit/budget-po-pricing.test.ts tests/unit/customer-quotation.test.ts tests/unit/digital-budget.test.ts tests/unit/reporting-contracts-workbook-and-web.test.ts tests/unit/acceptance-maintenance-generator.test.ts --testTimeout=300000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/b4/math.json",
-      "testedHead": "778c8ea459d236042afa2114e9302f4350e6daaf",
-      "sourceFingerprint": "b36637a02a6f9e36dd5a0474b6ff33ebf0464b2c81b853b4b044c3c1a8a2d330",
-      "cwd": "/tmp/dx10/b4/src",
-      "startedAt": "2026-12-25T02:09:56Z",
-      "endedAt": "2026-12-25T02:10:41Z",
-      "exitCode": 0,
-      "passed": 133,
+      "passed": 70,
       "failed": 0,
       "skipped": 0,
-      "log": "/tmp/dx10/b4/math.log",
-      "logSha256": "233afd13bc5e97632495d2c3ef1382583644b73096ebbe46399a87c0d38916e7",
+      "log": "/tmp/dx10/tool/tool.log",
+      "logSha256": "ff48442ed65ad1c2eb6f519dc1f0f2a07cbb01fd2478ed53c25239a827483d7e",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "b89989120c994faf188b193a9f0050b44512a5cf1985d41872a41b914a9a72b7"
+          "sha256": "637b48dca43de45c39234a90676650d8d7c19e70196dd0550c8e3d6764e59310"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。04-06 至 09 的未税比较、分色超一分、角色区分。原财务工资导航、报价试算及客户认可、PO 金额、待办路径、原报表导出和迁移校验。 测试站从 0251 更新至 0252，只允许启用的财务总监增加核价能力。迁移文件与原版身份、切换和回退对照。 04-05 独立 Node 进程直接加载核价输出，覆盖部署时模块的初始化顺序。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。Bash 实际退出与中断、隔离目录归属和残留清理、空间临界值、安装校验及恢复路径。临时目录使用真实文件，站点和进程管理由测试替身隔离。"
+    },
+    {
+      "id": "postgres",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/migration-compatibility-postgres.test.ts tests/integration/acceptance-maintenance-postgres.test.ts --testTimeout=300000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx10/tool/postgres.json",
+      "testedHead": "a5e46ebeca3aa655b2fb2534c87686f8c2823108",
+      "sourceFingerprint": "2c892ce84cfc22d0ceccf3c7132d82e5f382746bd730aac14164f6094a410b12",
+      "cwd": "/tmp/dx10/tool/src",
+      "startedAt": "2026-12-25T03:01:18Z",
+      "endedAt": "2026-12-25T03:03:31Z",
+      "exitCode": 0,
+      "passed": 17,
+      "failed": 0,
+      "skipped": 0,
+      "log": "/tmp/dx10/tool/postgres.log",
+      "logSha256": "50a93e76c25343244a513e96e84f60a6bd362796e6327b436ee5f3740f0cb34c",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "ae47c3fccb7efe8f6302b74f2d67ac99a65ad97311113cb517085fe46b98d3a7"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。按未变化的输入复用本次隔离数据库测试，验证旧版本历史升级及维护身份权限。测试站更新脚本不参与这两组数据库测试。",
+      "inputFingerprint": "c4bbabe6a02c82272c4413a877eb9b7a9a411edade048a54a06584e7545862f7",
+      "inputPaths": [
+        "apps",
+        "packages",
+        "tests/helpers",
+        "tests/integration",
+        "vitest.business-chain.config.ts",
+        "package.json",
+        "package-lock.json",
+        "scripts/migration-lib.mjs",
+        "scripts/migration-history-policy.mjs",
+        "scripts/migration-branches.json",
+        "scripts/migration-main-extensions.json",
+        "scripts/test-database-safety.mjs",
+        "scripts/deploy/migration-execution-compatibility.mjs",
+        "scripts/deploy/acceptance-update-policy.mjs",
+        "scripts/deploy/acceptance-migration-requirements.json",
+        "scripts/deploy/prepare-acceptance-migration.py"
+      ]
     }
   ],
   "rules": [
     {
-      "rule": "原设计师在客户确认报价后提交当前核价，财务总监按独立核价权限在原财务中心和本人待办办理，版本不可覆盖。无正式订单按单件，整单按未税总额。历史款图和明细按原送审版输出。",
-      "source": "Eric 批准 V6.4 第 04 批，10-B4 一张 PR，04-01 到 04-09。仅独立整合分支；不提前做采购、外发、预投料或库存。",
-      "initialization": "0252 追加成本核价审核能力及提交、决定表；不回填历史，不调整任何个人账号，不改已有账本。保留原客户确认版本及原预算事实。 仅调整测试站更新脚本对这一次权限迁移的预期，保持切换前后与回退的身份保护。",
-      "dateAndPermission": "按原测试场景的业务时间记录，原设计师送审，核价审核能力与财务总监角色同时满足方可审核和导出，沿用 Root 例外。工资或通用导出权限不授权核价。",
-      "expectation": "财务从本人待办直达同一版本，退回标出行和原因。客户未税价不变时内部成本可重送，客户约定变化重新确认。并发决定只一次，变更后旧页拒绝。原价格、款图和整单金额不漂移。",
+      "rule": "测试站更新在原锁下清理本次临时工作目录，自动回收可证实的陈旧构建残留，区分空间不足与取源失败。工具升级须另有明确校验和。",
+      "source": "用户要求修正 dx-acceptance-244 并自动清理，避免每次单独安装。旧版在退出处理器中再次设置 EXIT，现场残留大量临时源码，磁盘不足误报取源失败。",
+      "initialization": "按已部署工具的校验和允许升级，沿用三把原锁和原站点核验。无业务数据、账号、账本或备份变更。仅用合成目录和隔离的 PostgreSQL 测试。",
+      "dateAndPermission": "旧目录至少静置一小时，原低权限账号核验路径、属主、权限、来源和挂载点。保留原 root 入口及独立 SHA256 校验，不改变原有时间和授权规则。",
+      "expectation": "成功、失败和可捕获中断清理本次临时目录，清理异常不妨碍恢复，保留无关目录与回退备份。旧目录按来源回收，空间不足明确停止，错误校验和不得安装。",
       "reads": [
-        "apps/api/src/production-platform/quotation-workbench.ts",
-        "apps/api/src/production-platform/quotation-assembly.ts",
-        "apps/api/src/production-platform/development-document-snapshot.ts",
-        "apps/api/src/access/export-authority.ts",
-        "apps/api/src/tools/attachments.ts",
-        "packages/contracts/src/digital-budget.ts",
-        "apps/web/src/components.tsx",
-        "apps/api/src/production-platform/whole-order-visibility.ts",
-        "apps/api/src/production-platform/task-service.ts",
-        "apps/api/src/production-platform/development-revision-source.ts"
+        "scripts/deploy/update-recovery244.sh#recover()",
+        "scripts/deploy/update-recovery244.sh#reclaim_stale()",
+        "scripts/deploy/prepare-acceptance-dependencies.mjs",
+        "scripts/deploy/update-recovery244.sh#same_site()"
       ],
       "oldTests": [
-        "tests/integration/cost-fee-native-browser-postgres.test.ts",
-        "tests/unit/finance-navigation-hierarchy.test.ts",
-        "tests/unit/finance-wage-access.test.ts",
-        "tests/unit/current-migration-manifest-checksum.test.ts",
-        "tests/unit/design-cost-sheet.test.ts",
-        "tests/unit/quotation-workbench-confirmation.test.ts"
+        "tests/unit/recovery244-update.test.ts",
+        "tests/unit/acceptance-update-policy.test.ts",
+        "tests/integration/migration-compatibility-postgres.test.ts",
+        "tests/integration/acceptance-maintenance-postgres.test.ts"
       ],
       "writes": [
-        "apps/api/migrations/0252_cost_sheet_reviews.sql",
-        "apps/api/src/platform/migration-manifest.json",
-        "apps/api/src/production-platform/cost-review-routes.ts",
-        "apps/api/src/production-platform/cost-review-todos.ts",
-        "apps/api/src/production-platform/cost-review.ts",
-        "apps/api/src/production-platform/cost-snapshot.ts",
-        "apps/api/src/production-platform/cost-workbook.ts",
-        "apps/api/src/production-platform/notification-service.ts",
-        "apps/api/src/production-platform/quotation-routes.ts",
-        "apps/api/src/production-platform/quotation-service.ts",
-        "apps/api/src/reporting/xlsx-workbook.ts",
-        "apps/web/src/App.tsx",
-        "apps/web/src/cost-reviews.css",
-        "apps/web/src/cost-reviews.tsx",
-        "apps/web/src/design-cost-sheet.tsx",
-        "apps/web/src/digital-quotation-panel.tsx",
-        "apps/web/src/finance-access.ts",
-        "apps/web/src/my-todos-page.tsx",
-        "packages/contracts/src/cost-layout.ts",
-        "packages/contracts/src/digital-quotation.ts",
-        "packages/contracts/src/todo-destination.ts",
-        "packages/contracts/src/todo-presentation.ts",
-        "packages/contracts/src/todos.ts",
-        "scripts/deploy/acceptance-migration-requirements.json",
-        "scripts/deploy/main-maintenance-plans.json",
         "scripts/deploy/update-recovery244.sh",
-        "tests/helpers/business-anchor-fixture.ts",
-        "tests/integration/cost-fee-native-browser-postgres.test.ts",
-        "tests/unit/cost-review.test.ts",
-        "tests/unit/finance-navigation-hierarchy.test.ts",
-        "tests/unit/recovery244-update.test.ts",
-        "apps/api/migrations/0252_cost_sheet_reviews.sql#capability_catalog",
-        "apps/api/migrations/0252_cost_sheet_reviews.sql#role_capabilities",
-        "apps/api/migrations/0252_cost_sheet_reviews.sql#digital_cost_reviews",
-        "apps/api/migrations/0252_cost_sheet_reviews.sql#digital_cost_decisions",
-        "apps/api/src/platform/migration-manifest.json#0252_cost_sheet_reviews",
-        "apps/api/src/production-platform/quotation-service.ts#sendCosts",
-        "apps/api/src/production-platform/cost-review.ts#submitCostReview",
-        "apps/api/src/production-platform/cost-review.ts#decide"
+        "tests/unit/recovery244-update.test.ts"
       ],
       "checks": [
-        "finalapp",
-        "math"
+        "tool",
+        "postgres"
       ],
       "newTests": [
-        "tests/helpers/business-anchor-fixture.ts",
-        "tests/integration/cost-fee-native-browser-postgres.test.ts",
-        "tests/unit/cost-review.test.ts",
-        "tests/unit/finance-navigation-hierarchy.test.ts",
         "tests/unit/recovery244-update.test.ts"
       ]
-    }
-  ],
-  "authorizationScope": [
-    {
-      "path": "apps/api/migrations/0252_cost_sheet_reviews.sql",
-      "kind": "migration",
-      "action": "added",
-      "symbols": [
-        "capability_catalog",
-        "role_capabilities",
-        "digital_cost_reviews",
-        "digital_cost_decisions"
-      ],
-      "behavior": "为原财务总监增加独立核价能力，新增只追加送审及审核决定。无员工赋权、采购或历史写入。"
-    },
-    {
-      "path": "apps/api/src/platform/migration-manifest.json",
-      "kind": "migration",
-      "action": "modified",
-      "symbols": [
-        "0252_cost_sheet_reviews"
-      ],
-      "behavior": "原迁移不改，仅登记核价审核迁移校验值。"
-    },
-    {
-      "path": "apps/api/src/production-platform/quotation-service.ts",
-      "kind": "core-write",
-      "action": "modified",
-      "symbols": [
-        "sendCosts"
-      ],
-      "behavior": "原设计师仅按本款已确认报价与当前核价提交，原报价和预算不修改。"
-    },
-    {
-      "path": "apps/api/src/production-platform/cost-review.ts",
-      "kind": "core-write",
-      "action": "added",
-      "symbols": [
-        "submitCostReview",
-        "decide"
-      ],
-      "behavior": "财务按提交版本审核或退回，禁止代改金额和重复决定，保留审核依据。"
     }
   ]
 }
