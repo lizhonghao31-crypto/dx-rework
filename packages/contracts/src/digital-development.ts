@@ -519,7 +519,7 @@ export function developmentPreparationQuantityIssues(document:Pick<DevelopmentDo
   }
   if(row.category==='辅料'&&!row.name.trim())add('name','须填写辅料品名');
   const quantity=row.quantity.trim(),unit=row.quantityUnit?.trim()??'';
-  if(!quantity){if(required||pattern)add('quantity','须填写本次备料数量');continue;}
+  if(!quantity){if(required&&!pattern)add('quantity','须填写本次备料数量');continue;}
   // Older inputs may contain an explicitly written physical unit, such as “520 米”.
   // Do not take a numeric prefix or infer a unit from the material or supplier name.
   const parts=/^([0-9]+(?:\.[0-9]+)?)\s*([^0-9.\s]*)$/.exec(quantity);

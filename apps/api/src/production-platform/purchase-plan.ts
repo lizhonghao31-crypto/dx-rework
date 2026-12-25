@@ -1,0 +1,175 @@
+import {createHash} from 'node:crypto';
+import {costPriceBasis} from './cost-snapshot.js';
+import type {AssembledQuotation} from './quotation-assembly.js';
+import {isDeepStrictEqual} from 'node:util';
+import type {PoolClient} from 'pg';
+import {materialRequirement} from '@dx-rework/contracts/auxiliary-catalog';
+import type {DevelopmentMaterial} from '@dx-rework/contracts/digital-development';
+import {quotationAmount,quotationExact,type CostSnapshot} from '@dx-rework/contracts/digital-quotation';
+import type {AdvanceRequest,PreparationMaterialFact,PurchaseItem,PurchaseLine,PurchasePlan} from '@dx-rework/contracts/production-readiness';
+import {currentDevelopmentMaterialRow} from './development-current-materials.js';
+import {ApplicationError} from '../platform/errors.js';
+import type {preparationContext} from './preparation-material-repository.js';
+
+export type PurchaseDB=Pick<PoolClient,'query'>;
+export type PurchaseContext=Awaited<ReturnType<typeof preparationContext>>;
+type Actual=PreparationMaterialFact['quantities'][number];
+const hash=(fields:unknown)=>createHash('sha256').update(JSON.stringify(fields)).digest('hex');
+const one=quotationExact('1'),cent=quotationExact('0.01');
+const qty=(q:bigint)=>quotationAmount(q);
+const positive=(q:bigint)=>q>0n?q:0n;
+const sum=(rows:string[])=>rows.reduce((a,b)=>a+quotationExact(b),0n);
+export const moneyTotal=(amounts:string[])=>qty(sum(amounts));
+export function purchaseAmount(quantity:string,price:string){
+ const scaled=quotationExact(quantity)*quotationExact(price);
+ return qty(((scaled+one*cent/2n)/(one*cent))*cent);
+}
+export function purchaseError(message:string):never{
+ throw new ApplicationError('PREPARATION_CONFLICT',message,409);
+}
+export const purchaseSchema=async(db:PurchaseDB)=>Boolean((await db.query("SELECT to_regclass('digital_advance_requests') AS r")).rows[0].r);
+export type RequestRecord=AdvanceRequest&{orderId:string|null;merchant:string;handoverId:string;handoverVersion:number};
+export const advanceSelect=(active='TRUE')=>`SELECT ${active} AS active,r.request_id,r.source_id,r.submitted_at,r.submitted_by,r.revision,r.snapshot,
+ d.decided_at,d.return_reason FROM digital_advance_requests r LEFT JOIN digital_advance_decisions d USING(request_id)`;
+export function requestRecord(row:{request_id:string;source_id:string;submitted_at:Date;submitted_by:string;revision:number;
+ snapshot:RequestRecord;decided_at:Date|null;return_reason:string|null}):RequestRecord{
+ return {...row.snapshot,id:row.request_id,sourceId:row.source_id,merchant:row.submitted_by,revision:row.revision,
+  submittedAt:row.submitted_at.toISOString(),status:!row.decided_at?'pending':row.return_reason?'returned':'approved',returnReason:row.return_reason};
+}
+export function purchaseItem(m:DevelopmentMaterial,valid:boolean):PurchaseItem{
+ const supplierId=m.supplierReference?.supplierId??'',unit=m.quantityUnit??'',price=m.unitPrice??'';
+ const identity=hash([m.materialId,m.name,m.category,m.color,m.specification,m.width,m.weight,m.composition,m.garmentColor,
+  supplierId,m.supplierReference?.version,unit,m.unitBasis?.purchase,m.unitBasis?.stock,m.unitBasis?.usage,
+  m.unitBasis?.stockPerPurchase,m.unitBasis?.usagePerStock,/^\d+(?:\.\d{1,2})?$/.test(price)?qty(quotationExact(price)):price]);
+ const issue=!supplierId||!valid?'请在原资料核对有效供应商':!unit||m.pricingUnit!==unit?'请核对采购单位':
+  !/^\d{1,10}(?:\.\d{1,2})?$/.test(price)||quotationExact(price)<=0n?'请在原资料补齐有效未税单价':null;
+ return {materialId:m.materialId,name:m.name,specification:m.specification,color:m.color,
+  supplier:m.supplier,supplierId,identity,unit,price,...(issue?{issue}:{})};
+}
+
+type Line={lineId:string;quantity:number;color:string};
+type ReviewRow=CostSnapshot['rows'][number];
+// Shared purchases consume the aggregate once. A PO-specific purchase cannot
+// fill a different PO, even if the material names and prices match.
+export function materialDemand(row:Pick<ReviewRow,'unitBasis'|'unit'|'consumption'|'unitPrice'>,lines:Line[],actual:Actual[]){
+ const units=row.unitBasis??{purchase:row.unit,stock:row.unit,usage:row.unit};
+ const amount=(pieces:number)=>materialRequirement(units,row.consumption,String(pieces),row.unitPrice);
+ const need=amount(lines.reduce((n,l)=>n+l.quantity,0));
+ const invested=sum(actual.map(x=>String(x.quantity)));
+ const shared=actual.every(x=>x.lineId===null);
+ let available=shared?invested:0n;
+ let outstanding=0n;
+ const detail=lines.map(line=>{
+  const quantity=amount(line.quantity).purchase;
+  const used=shared?available:sum(actual.filter(x=>x.lineId===line.lineId).map(x=>String(x.quantity)));
+  const remaining=positive(quotationExact(quantity)-used);
+  if(shared)available=positive(available-quotationExact(quantity));
+  outstanding+=remaining;
+  return {lineId:line.lineId,quantity,remaining:qty(remaining)};
+ });
+ return {lines:detail,invested:qty(invested),requested:need.purchase,amount:need.cost,
+  remaining:qty(shared?positive(quotationExact(need.purchase)-invested):outstanding)};
+}
+type Approved={review_id:string;revision:number;snapshot:CostSnapshot;version:number;confirmed_version:number;confirmation_version:number;
+ decided_at:Date|null;returned_row:string|null;draft:boolean;current_rows:ReviewRow[]};
+async function approval(db:PurchaseDB,sourceId:string){
+ const review=(await db.query<Omit<Approved,'draft'>&{quote:AssembledQuotation;submitted_by:string}>(`SELECT r.review_id,r.revision,r.snapshot,r.confirmation_version,
+  q.version,q.confirmed_version,q.document->'rows' AS current_rows,d.decided_at,d.returned_row,r.submitted_by,to_jsonb(q) AS quote
+  FROM digital_cost_reviews r JOIN digital_quotation_documents q USING(quote_id)
+  LEFT JOIN digital_cost_decisions d USING(review_id)
+  WHERE r.source_id=$1 ORDER BY r.revision DESC LIMIT 1`,[sourceId])).rows[0];
+ if(!review)return;
+ const basis=await costPriceBasis(db,review.quote,sourceId,review.submitted_by);
+ return {...review,draft:basis.state!=='confirmed'};
+}
+export function matchesReview(review:Approved,orderId:string,lines:Line[]){
+ const s=review.snapshot;
+ if(review.draft||!review.decided_at||review.returned_row||review.confirmed_version!==review.confirmation_version)return false;
+ if(s.orderId)return s.orderId===orderId&&review.version===s.version&&s.lines.length===lines.length&&
+  s.lines.every(l=>lines.some(p=>p.lineId===l.lineId&&p.quantity===l.quantity));
+ // The customer can place the order after finance approved a per-piece sheet.
+ // Binding an order does not rewrite the approved sheet.
+ return s.pieces===null&&review.version===s.version&&isDeepStrictEqual(s.rows,review.current_rows);
+}
+export async function purchasePlan(db:PurchaseDB,context:PurchaseContext,facts:PreparationMaterialFact[],lock=false):Promise<PurchasePlan|undefined>{
+ const handover=facts.find(f=>f.kind==='design_handover'&&f.scopeRef==='whole'),scope=handover?.investmentScopeBasis;
+ const {sourceId,orderId}=context;
+ if(!sourceId||!scope?.purchasePlan||!handover||!await purchaseSchema(db))return;
+ const source=await currentDevelopmentMaterialRow(db,sourceId);
+ if(!source)return;
+ const purchases=facts.find(f=>f.kind==='material_investment'&&f.scopeRef==='whole');
+ const original=purchases?.investmentScopeBasis;
+ const originalRows=original&&(original.handoverVersion!==handover.version||original.handoverRecordId!==handover.recordId)?
+  (await db.query(`SELECT body->'handoverMaterials' AS materials FROM digital_preparation_material_versions
+   WHERE record_id=$1 AND version=$2 AND kind='design_handover'`,[original.handoverRecordId,original.handoverVersion])).rows[0]?.materials as PreparationMaterialFact['handoverMaterials']:handover.handoverMaterials;
+ const requests=(await db.query(advanceSelect()+' WHERE r.source_id=$1 ORDER BY r.revision DESC',[sourceId])).rows.map(requestRecord);
+ const review=orderId?await approval(db,sourceId):undefined;
+ const lines:Line[]=context.lines.map(l=>({lineId:l.line_id,quantity:l.order_quantity,color:l.color}));
+ const formal=!!orderId&&!!review&&review.snapshot.sheet.expectedDocumentVersion===source.version&&
+  matchesReview(review,orderId,lines);
+ const materials=(source.document.materials as DevelopmentMaterial[]).filter(m=>scope.materialIds.includes(m.materialId));
+ const ids=materials.map(m=>m.supplierReference?.supplierId).filter(Boolean);
+ if(lock&&ids.length)await db.query("SELECT supplier_id FROM supplier_catalog_items WHERE supplier_type='fabric' AND supplier_id=ANY($1::uuid[]) ORDER BY supplier_id FOR SHARE",[ids]);
+ const vendors=(await db.query(`SELECT supplier_id,version,supplier_name,to_jsonb(s)->'supply_scope' AS kinds
+  FROM current_supplier_catalog s WHERE supplier_type='fabric' AND active AND supplier_id=ANY($1::uuid[])`,[ids])).rows;
+ let warning=handover.state!=='ready'||!handover.valid||scope.materialIds.length!==materials.length?'请先核对有效物料交接':
+  review&&!formal?'正式核价依据已变化或待财务审核，请核对最新版本':undefined;
+ const rows:PurchaseLine[]=[];
+ for(const m of materials){
+  const id=m.materialId,vendor=vendors.find(x=>x.supplier_id===m.supplierReference?.supplierId);
+  const info=purchaseItem(m,!!vendor&&vendor.version===m.supplierReference?.version&&vendor.supplier_name===m.supplier&&
+   (!vendor.kinds||vendor.kinds.includes(m.category==='辅料'?'辅料':'面料')));
+  const held=handover.handoverMaterials?.find(x=>x.materialId===id);
+  if(!held||held.supplierId!==info.supplierId||held.quantityUnit!==info.unit)warning='物料来源已变化，请核对本次交接';
+  const prior=originalRows?.find(x=>x.materialId===id);
+  const bought=prior&&prior.supplierId===held?.supplierId&&(prior.garmentColor??'')===(held?.garmentColor??'')&&purchases?.valid&&['partial','ready'].includes(purchases.state)&&
+   purchases.investmentMaterialOccurrences?.[id]?.fingerprint===scope.materialFingerprints[id]
+   ?purchases.quantities.filter(q=>q.materialId===id&&q.unit===info.unit):[];
+  if(formal&&review){
+   const r=review.snapshot.rows.find(x=>x.rowId===id);
+   if(info.issue||!r||!r.consumption||!r.unitPrice||r.unit!==info.unit||r.name!==info.name||r.supplier!==info.supplier||
+    r.specification!==info.specification||!info.price||quotationExact(r.unitPrice)!==quotationExact(info.price)||
+    review.snapshot.sheet.materials[id]?.color!==m.color){
+    warning='物料或价格已变化，请核对本次财务核价';continue;
+   }
+   const selected=lines.filter(l=>!r.productionScope||r.productionScope.lines.some(x=>x.lineId===l.lineId));
+   if(!selected.length||!held?.productionLineIds&&m.garmentColor&&selected.some(l=>l.color!==m.garmentColor)||r.productionScope&&selected.length!==r.productionScope.lines.length||
+    held?.productionLineIds&&(!r.productionScope||!isDeepStrictEqual([...held.productionLineIds].sort(),selected.map(l=>l.lineId).sort()))){
+    warning='请核对当前 PO 范围';continue;
+   }
+   rows.push({...info,...materialDemand(r,selected,bought)});
+  }else{
+   const allowed=requests.filter(r=>r.status==='approved'&&r.orderId===orderId&&r.merchant===(context.order?.primary_merchandiser_id??handover.recipientId))
+    .flatMap(r=>r.rows.filter(x=>x.identity===info.identity));
+   const requested=sum(allowed.map(r=>r.quantity)),invested=sum(bought.map(r=>String(r.quantity)));
+   rows.push({...info,requested:qty(requested),invested:qty(invested),remaining:qty(positive(requested-invested)),
+    amount:moneyTotal(allowed.map(r=>r.amount)),lines:[]});
+  }
+ }
+ if(formal&&review&&Object.keys(review.snapshot.sheet.materials).length!==rows.length)warning='请核对完整物料与核价版本';
+ const basis=hash([sourceId,orderId,scope.handoverRecordId,scope.handoverVersion,handover.recipientId,source.version,
+  purchases?.version,requests.map(r=>[r.id,r.status]),review?.review_id,formal,rows.map(r=>[r.identity,r.requested,r.remaining,r.issue,r.lines])]);
+ return {basis,mode:warning?'blocked':formal?'formal':'advance',...(warning?{warning}:{}),review:formal?review!.revision:null,rows,
+  requests,total:moneyTotal(rows.map(r=>r.amount)),remainingCost:moneyTotal(rows.map(r=>r.issue?'0':purchaseAmount(r.remaining,r.price)))};
+}
+
+type Quantities=PreparationMaterialFact['quantities'];
+export function verifyPurchase(plan:PurchasePlan,entries:Quantities,totals:Quantities){
+ if(plan.mode==='blocked')purchaseError(plan.warning??'采购依据已变化');
+ for(const entry of entries){
+  const item=plan.rows.find(x=>x.materialId===entry.materialId);
+  if(!/^\d+(?:\.\d{1,6})?$/.test(String(entry.quantity)))purchaseError('实际采购数量最多保留六位小数');
+  if(!item||item.issue||entry.unit!==item.unit||entry.lineId&&(!item.lines.some(l=>l.lineId===entry.lineId)))
+   return purchaseError(item?.issue??'本次物料、单位或 PO 与核准范围不一致');
+  if(plan.mode==='advance'){
+   const total=totals.filter(x=>x.materialId===entry.materialId).reduce((a,x)=>a+quotationExact(String(x.quantity)),0n);
+   if(total>quotationExact(item.requested))purchaseError('投料超出财务已批准的预投料数量，请核对剩余额度');
+  }
+ }
+ return plan.rows.every(r=>{
+  const actual=totals.filter(x=>x.materialId===r.materialId);
+  const sum=(list:Quantities)=>list.reduce((a,x)=>a+quotationExact(String(x.quantity)),0n);
+  return quotationExact(r.requested)>0n&&sum(actual)>=quotationExact(r.requested)&&
+   (!actual.some(x=>x.lineId)||r.lines.every(l=>sum(actual.filter(x=>x.lineId===l.lineId))>=quotationExact(l.quantity)));
+ });
+}

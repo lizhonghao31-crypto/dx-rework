@@ -1,0 +1,89 @@
+import {useState} from 'react';
+import type {AdvanceApplication,PurchasePlan,ProductionReadinessState} from '@dx-rework/contracts/production-readiness';
+import {quotationAmount,quotationExact} from '@dx-rework/contracts/digital-quotation';
+import {budgetDisplayAmount as money} from '@dx-rework/contracts/digital-budget';
+import type {investmentRows,PurchaseInputs} from './investment-grid.js';
+import './purchase-plan.css';
+
+type Rows=ReturnType<typeof investmentRows>;
+const unit=quotationExact('1'),cent=quotationExact('0.01');
+function cents(q:string,p:string){
+ if(!/^\d{1,8}(\.\d{1,6})?$/.test(q)||!p)return 0n;
+ return (quotationExact(q)*quotationExact(p)+unit*cent/2n)/(unit*cent)*cent;
+}
+function AdvanceForm({plan,apply,dirty}:{plan:PurchasePlan;apply:(a:AdvanceApplication)=>void;dirty:()=>void}){
+ const last=plan.requests[0],back=last?.status==='returned'?last:null;
+ const [open,setOpen]=useState(!!back),[reason,setReason]=useState(back?.reason??'');
+ const [values,set]=useState<Record<string,string>>(()=>Object.fromEntries((back?.rows??[])
+  .filter(x=>plan.rows.some(y=>y.identity===x.identity)).map(x=>[x.materialId,x.quantity])));
+ const selected=plan.rows.filter(r=>!r.issue&&values[r.materialId]!==undefined);
+ const total=selected.reduce((a,r)=>a+cents(values[r.materialId]!,r.price),0n);
+ return <>
+  {last&&<div role="status">预投料联系单 v{last.revision} · ¥{money(last.total)} · {last.status==='pending'?'待财务审核':back?'财务退回 · '+back.returnReason:'财务已通过'}</div>}
+  {last?.status!=='pending'&&(open?<section className="pp-apply" aria-label="申请预投料" onChange={dirty}>
+   {plan.rows.map(r=>{
+    const id=r.materialId,q=values[id];
+    return <div key={id}><label><input type="checkbox" disabled={!!r.issue} checked={q!==undefined} onChange={e=>{
+     const next={...values};if(e.target.checked)next[id]='';else delete next[id];set(next);
+    }}/>{r.name} · {r.supplier} · {r.issue??('¥'+money(r.price)+'/'+r.unit)}</label>
+    {q!==undefined&&!r.issue&&<><label>申请数量 · {r.name}<input type="number" min="0" step="any" inputMode="decimal" value={q} onChange={e=>set({...values,[id]:e.target.value})}/></label>
+     <strong>{r.unit} · ¥{money(quotationAmount(cents(q,r.price)))}</strong></>}</div>;
+   })}
+   <label>提前投料原因<textarea maxLength={500} placeholder="说明为什么需要先买" value={reason} onChange={e=>setReason(e.target.value)}/></label>
+   <footer><strong>未税合计 ¥{money(quotationAmount(total))}</strong>
+    <button type="button" onClick={()=>setOpen(false)}>收起</button>
+    <button type="button" disabled={!selected.length||!reason.trim()||selected.some(r=>!cents(values[r.materialId]!,r.price))}
+     onClick={()=>apply({basis:plan.basis,reason,rows:selected.map(({materialId})=>({materialId,quantity:values[materialId]!}))})}>提交财务</button></footer>
+  </section>:<button type="button" onClick={()=>setOpen(true)}>申请预投料</button>)}
+ </>;
+}
+
+export function PurchaseSheet({plan,rows,lines,apply,change,dirty}:{plan:PurchasePlan;rows:Rows;lines:ProductionReadinessState['lines'];
+ apply:(a:AdvanceApplication)=>void;change:(p:PurchaseInputs)=>void;dirty:()=>void}){
+ const advance=plan.mode==='advance';
+ const [group,set]=useState(false);
+ const ordered=group?[...plan.rows].sort((a,b)=>a.supplier.localeCompare(b.supplier,'zh-CN')):plan.rows;
+ const items=ordered.flatMap(r=>{
+  const row=rows.find(x=>x.id===r.materialId);
+  if(!row)return [];
+  const {value}=row;
+  const remaining=value.lineId?r.lines.find(x=>x.lineId===value.lineId)?.remaining??'0':r.remaining;
+  return [{r,row,value,remaining}];
+ });
+ const fill=items.filter(x=>!x.r.issue&&!x.value.quantity&&Number(x.remaining)>0);
+ const selected=lines.filter(l=>ordered.some(x=>x.lines.some(y=>y.lineId===l.lineId)));
+ return <section className="pp" aria-label="采购清单">
+  <header><strong>{advance?'预投料':plan.review?'采购清单 · 核价 v'+plan.review+' · 财务通过':'采购清单'}</strong>
+   {plan.mode!=='blocked'&&<span>还缺 {items.filter(x=>Number(x.r.remaining)>0).length} 项</span>}</header>
+  {plan.warning&&<p role="alert">{plan.warning}</p>}
+  {advance&&<AdvanceForm plan={plan} apply={apply} dirty={dirty}/>}
+  {plan.mode!=='blocked'&&<>
+  <div className="pp-summary">{selected.map(l=><div key={l.lineId}>{l.color} · {l.poNumber}<b>{l.orderQuantity} 件</b></div>)}
+   <div>{advance?'获批金额':'材料核价金额'}<b>¥{money(plan.total)}</b></div>
+   <div>余量预计采购<b>¥{money(plan.remainingCost)}</b></div>
+  </div>
+  <header><button type="button" aria-pressed={group} onClick={()=>set(!group)}>{group?'按原顺序':'按供应商排列'}</button>
+   <button type="button" disabled={!fill.length} onClick={()=>change(Object.fromEntries(fill.map(x=>[x.row.id,{...x.value,quantity:x.remaining}])))}>填入全部余量</button></header>
+  <div className="pp-flow"><table><thead><tr><th>物料 / 规格</th><th>供应商 · 单价</th>
+   {selected.map(l=><th key={l.lineId}>{l.color} {l.orderQuantity}件</th>)}
+   <th>{advance?'已批准':'总需求'}</th><th>已投</th><th>{advance?'可投':'还需'}</th><th>本次投量</th></tr></thead>
+   <tbody>{items.map(({r,row,value,remaining})=>{
+    const update=(v:Partial<typeof value>)=>change({[row.id]:{...value,...v}});
+    return <tr key={row.id}><th>{r.name}<small>{r.color} {r.specification}</small></th>
+     <td>{r.supplier}<small>{r.issue??('¥'+money(r.price)+'/'+r.unit)}</small></td>
+     {selected.map(l=>{const line=r.lines.find(x=>x.lineId===l.lineId);
+      return <td key={l.lineId} data-label={l.color}>{line?line.quantity+r.unit:'—'}</td>;})}
+     <td data-label={advance?'已批准':'总需求'}>{r.requested}{r.unit}</td><td data-label="已投">{r.invested}{r.unit}</td>
+     <td data-label={advance?'可投':'还需'}><b>{r.remaining}{r.unit}</b></td>
+     <td>{!advance&&r.lines.length>1&&<select aria-label={r.name+' · 采购范围'} value={value.lineId} onChange={e=>update({lineId:e.target.value,quantity:''})}>
+      {value.lineId==='choose'&&<option value="choose">请选择 PO</option>}
+      {r.lines.length===lines.length&&<option value="">共享物料</option>}
+      {selected.filter(l=>r.lines.some(t=>t.lineId===l.lineId)).map(l=><option key={l.lineId} value={l.lineId}>{l.color} · {l.poNumber}</option>)}</select>}
+      <input aria-label={r.name+' · 本次投量'} type="number" step="any" min="0" inputMode="decimal" placeholder={r.unit}
+       disabled={!!r.issue||advance&&!Number(remaining)} value={value.quantity} onChange={e=>update({quantity:e.target.value})}/>
+      {Number(value.quantity)>Number(remaining)&&<small role="alert">{advance?'超出已批数量':'超过余量，请核对'}</small>}
+     </td></tr>;
+   })}</tbody>
+  </table></div></>}
+ </section>;
+}

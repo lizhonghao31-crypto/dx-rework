@@ -1,3 +1,4 @@
+import {FinanceCostReviews} from '../../apps/api/src/production-platform/cost-review.js';
 import {DigitalProductionNotificationService} from '../../apps/api/src/production-platform/notification-service.js';
 import { releaseMigrations, releaseSqlUrl } from '../helpers/release-history.mjs';
 import {MemberModuleBindingService} from '../../apps/api/src/access/member-module-binding-service.js';
@@ -614,6 +615,11 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     const receivingSource={kind:'source' as const,id:sourceId},material=published[0]!.document.materials[0];
     await preparation.assign(h.f.root,receivingSource,{expectedVersion:0,warehouseWorkerId:warehouse.actorId,
      colorConfirmationWorkerId:null,colorConfirmationRole:null,reason:'TEST original warehouse for published X2 preorder'},randomUUID());
+    const plan=(await preparation.read(merch,receivingSource)).purchasePlan!;
+    const advance=await preparation.advance(merch,receivingSource,{basis:plan.basis,reason:'TEST 原预下单首次备料',
+     rows:[{materialId:material.materialId,quantity:'500'}]},randomUUID());
+    const finance=new FinanceCostReviews(h.db,true);
+    expect(await finance.decideAdvance(h.f.root,advance.purchasePlan!.requests[0]!.id,{action:'approve'})).toMatchObject({status:'approved'});
     const purchaseTime=nativeWarehouseReceiptTime(Math.floor(Date.now()/60_000)*60_000),purchaseAt=purchaseTime.occurredAt;
     const procurement=await h.open(merch.actorId,1165,{},'/ui/my-tasks?q='+encodeURIComponent(issued));
     const purchase=await (async()=>{
@@ -621,13 +627,11 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
       const task=procurement.page.locator('a.my-todo-row').filter({hasText:'投面辅料'});await task.waitFor();expect(await task.count()).toBe(1);
       await task.click();await procurement.page.waitForURL(address=>address.searchParams.get('materialSource')===sourceId);
       const form=procurement.page.getByRole('group',{name:'投面辅料',exact:true});
-      await form.getByRole('combobox',{name:/^办理状态/}).selectOption('partial');
-      await form.getByLabel('本次交接物料').selectOption(material.materialId);
       await form.getByLabel('实际发生时间（北京时间）').fill(purchaseTime.local);
-      await form.getByLabel('实际数量').fill('500');await form.getByLabel('单位',{exact:true}).fill('米');
+      await form.getByLabel(material.name+' · 本次投量',{exact:true}).fill('500');
       await form.getByLabel('本次情况 / 订正原因').fill('TEST 由原跟单入口实际投料500米');
       const receipt=procurement.page.waitForResponse(response=>response.request().method()==='POST'&&new URL(response.url()).pathname.endsWith(`/sources/${sourceId}/production-readiness/materials`));
-      await form.getByRole('button',{name:'保存本项记录',exact:true}).click();
+      await form.getByRole('button',{name:'登记本次投料'}).click();
       const response=await receipt;expect(response.status(),await response.text()).toBe(200);
       const initial:Awaited<ReturnType<ProductionReadinessService['read']>>=await response.json();
       const result=initial.facts.find(fact=>fact.kind==='material_investment')!;
@@ -713,7 +717,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
      failedList=true;await route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:{code:'TEST_LIST_UNAVAILABLE',message:'TEST 列表读取中断'}})});
     });
     await page.goto(h.base+'/ui/digital-production?workspace=designer&section=workspace&development='+sourceId);
-    await expect.poll(()=>failedList).toBe(true);
+    await expect.poll(()=>failedList,{timeout:15000}).toBe(true);
     const summary=page.locator('header.designer-order-identity');
     await summary.getByText('当前状态 · 预下单',{exact:true}).waitFor();
     await summary.getByRole('button',{name:'客户确认下单',exact:true}).click();

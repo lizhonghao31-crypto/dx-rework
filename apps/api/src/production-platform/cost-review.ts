@@ -1,3 +1,6 @@
+import type {AdvanceDecision} from '@dx-rework/contracts/production-readiness';
+import {advanceSelect,purchaseSchema,requestRecord} from './purchase-plan.js';
+import {validateAdvance} from './advance-purchases.js';
 import {randomUUID} from 'node:crypto';
 import {isDeepStrictEqual} from 'node:util';
 import type {Pool,PoolClient} from 'pg';
@@ -63,10 +66,59 @@ export async function pendingReviews(pool:Pool,actor:TrustedActorContext,id?:str
  ($2 OR EXISTS(SELECT 1 FROM role_capabilities WHERE role_code=$3 AND capability=$4))`,[id??null,isRootActor(actor),costRole,costGrant])).rows;
  const result=[];
  for(const row of list)if(await acceptanceIncludesNative(pool,row.source_id))result.push(row);
+ if(await purchaseSchema(pool)){
+  const advance=(await pool.query(`SELECT r.source_id,r.request_id AS review_id,r.revision,r.submitted_at,
+    r.snapshot->>'style' AS style,r.snapshot->>'number' AS number FROM digital_advance_requests r
+    LEFT JOIN digital_advance_decisions d USING(request_id) WHERE d.request_id IS NULL AND ${actionable}
+    AND ${await wholeOrderActiveSql(pool,'source','r.source_id')} AND ($1::uuid IS NULL OR r.request_id=$1)
+    AND ($2 OR EXISTS(SELECT 1 FROM role_capabilities WHERE role_code=$3 AND capability=$4))`,
+    [id??null,isRootActor(actor),costRole,costGrant])).rows;
+  for(const row of advance)if(await acceptanceIncludesNative(pool,row.source_id))result.push({...row,advance:true} as typeof list[number]&{advance:true});
+ }
  return result;
 }
 export class FinanceCostReviews{
  constructor(private pool:Pool,private enabled:boolean){}
+ async advances(actor:TrustedActorContext,status:string,q:string){
+  if(!canReview(actor))return digitalForbidden();
+  if(!await purchaseSchema(this.pool))return [];
+  const result=[];
+  const rows=await this.pool.query(advanceSelect()+` WHERE ${await wholeOrderActiveSql(this.pool,'source','r.source_id')}
+   AND (d.decided_at IS NOT NULL OR ${actionable})
+   AND (CASE WHEN d.decided_at IS NULL THEN 'pending' WHEN d.return_reason IS NULL THEN 'approved' ELSE 'returned' END)=$1
+   AND strpos(lower(concat_ws(' ',snapshot->>'number',snapshot->>'style',snapshot->>'applicant')),lower($2))>0
+   ORDER BY r.submitted_at DESC,r.request_id`,[status,q]);
+  for(const r of rows.rows)if(await acceptanceIncludesNative(this.pool,r.source_id))result.push(requestRecord(r));
+  return result;
+ }
+ private async advance(db:Db,actor:TrustedActorContext,id:string){
+  if(!canReview(actor))return digitalForbidden();
+  if(!await purchaseSchema(db))return;
+  const r=(await db.query(advanceSelect(actionable)+' WHERE r.request_id=$1',[id])).rows[0];
+  if(!r)return;
+  if(!await acceptanceIncludesNative(this.pool,r.source_id))return digitalNotFound();
+  await assertWholeOrderActive(db,'source',r.source_id);
+  await acceptanceBusinessContext()?.assertScope({kind:'source',id:r.source_id});
+  return {...requestRecord(r),active:Boolean(r.active)};
+ }
+ async open(actor:TrustedActorContext,id:string){
+  return await this.advance(this.pool,actor,id)??this.detail(actor,id);
+ }
+ async decideAdvance(actor:TrustedActorContext,id:string,input:AdvanceDecision){
+  return this.financeWrite(actor,async db=>{
+   const r=await this.advance(db,actor,id);
+   if(!r)return digitalNotFound();
+   if(r.status==='pending'){
+    if(!r.active)reviewConflict('原单已暂停或取消，不能审核或退回');
+    if(input.action==='approve')await validateAdvance(db,r);
+    await db.query(`INSERT INTO digital_advance_decisions(request_id,decided_by,decided_at,return_reason)
+     VALUES($1,$2,$3,$4)`,[id,actor.actorId,businessNow(),input.action==='return'?input.reason:null]);
+    await db.query(`INSERT INTO audit_events(id,request_id,actor_id,action,entity_type,entity_id,after_state)
+     VALUES($1,$2,$3,$4,'advance_purchase',$5,$6)`,[randomUUID(),actor.requestId,actor.actorId,'advance_purchase_'+input.action,id,JSON.stringify({revision:r.revision})]);
+   }
+   return (await this.advance(db,actor,id))!;
+  });
+ }
  async matchesImage(snapshot:CostSnapshot,file:{entityId:string;attachmentId:string}){
   return file.attachmentId===snapshot.image&&(file.entityId===snapshot.sourceId||
    await inheritedDevelopmentFile(this.pool,snapshot.sourceId,file.attachmentId));
@@ -97,7 +149,7 @@ export class FinanceCostReviews{
   const prior=row.revision>1?(await this.pool.query<Stored>(records+' WHERE r.quote_id=$1 AND r.revision=$2',[row.quote_id,row.revision-1])).rows[0]:null;
   return {...header(row),active:row.active,snapshot:row.snapshot,previous:prior?header(prior):null};
  }
- async decide(actor:TrustedActorContext,id:string,input:z.infer<typeof CostDecisionSchema>){
+ private async financeWrite<T>(actor:TrustedActorContext,run:(db:PoolClient)=>Promise<T>){
   if(!this.enabled||!canReview(actor))return digitalForbidden();
   const db=await this.pool.connect();
   try{
@@ -106,6 +158,13 @@ export class FinanceCostReviews{
    if(!isRootActor(actor)&&(!await new DigitalProductionAccessPolicy(db).lockActiveRole(actor.actorId,costRole)||
      !(await db.query('SELECT 1 FROM role_capabilities WHERE role_code=$1 AND capability=$2 FOR SHARE',[costRole,costGrant])).rowCount))
     digitalForbidden();
+   const value=await run(db);
+   await db.query('COMMIT');
+   return value;
+  }catch(error){await db.query('ROLLBACK');throw error;}finally{db.release();}
+ }
+ async decide(actor:TrustedActorContext,id:string,input:z.infer<typeof CostDecisionSchema>){
+  await this.financeWrite(actor,async db=>{
    const r=await this.load(db,actor,id);
    // A retry or a second finance tab must read the committed outcome.
    if(!r.decided_at){
@@ -124,8 +183,7 @@ export class FinanceCostReviews{
     await db.query(`INSERT INTO audit_events(id,request_id,actor_id,action,entity_type,entity_id,after_state)
      VALUES($1,$2,$3,$4,'cost_review',$5,$6)`,[randomUUID(),actor.requestId,actor.actorId,'cost_review_'+input.action,id,JSON.stringify({revision:r.revision})]);
    }
-   await db.query('COMMIT');
-  }catch(error){await db.query('ROLLBACK');throw error;}finally{db.release();}
+  });
   return this.detail(actor,id);
  }
 }

@@ -107,6 +107,10 @@ export async function planQuotationBasis(db:PoolClient,sourceId:string,appliedVe
  const add=(row:BudgetRow,assignment:QuotationAssignment,ref:QuotationAssembly['rows'][string])=>{rows.push(row);assignments.push(assignment);refs[row.rowId]=ref;};
  for(const m of document.materials.filter(m=>!isDevelopmentMaterialPlaceholder(m))){
   const id=m.materialId,tech=recipient('development_pattern',old?.assignments.find(a=>a.rowId===id)?.technicalAssigneeId??null),correction=quotationMaterialPricingUnit(m,old?.assembly?.materialPricingUnits?.[id]),unit=correction?.unit??m.pricingUnit??'';
+  if(costSheet&&!scopes[id]&&m.garmentColor&&lines.length){
+   const matched=lines.filter(l=>l.color===m.garmentColor);
+   if(matched.length===1&&lines.length>1)scopes[id]=[matched[0]!.lineId];
+  }
   if(correction)materialPricingUnits[id]=correction;
   const basis=quotationMaterialConsumptionBasis(m,unit,commercialFingerprint(document),tech);
   const prior=old?.document.rows.find(r=>r.rowId===id),same=matches(id,basis,()=>digest([old!.assembly!.roundNumber,m.materialId,m.name,m.specification,unit,technicalDocumentFingerprint(legacyDocument!),tech]))

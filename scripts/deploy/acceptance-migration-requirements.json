@@ -1021,5 +1021,24 @@
       "guard_production_order_root_immutable"
     ],
     "sequences": []
+  },
+  "0253_advance_material_purchases": {
+    "checksum": "a13d739665d00665fbcd2cfdec85419c936acfcce239d69ea4208f8d4800774c",
+    "tables": [],
+    "functions": [],
+    "references": [
+      "app_users",
+      "digital_production_sources"
+    ],
+    "insert": [],
+    "update": [],
+    "creates": [
+      "digital_advance_requests",
+      "digital_advance_decisions"
+    ],
+    "execute": [
+      "guard_production_order_root_immutable"
+    ],
+    "sequences": []
   }
 }
