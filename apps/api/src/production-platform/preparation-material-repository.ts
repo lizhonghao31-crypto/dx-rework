@@ -1,5 +1,5 @@
 import type {PurchasePlan} from '@dx-rework/contracts/production-readiness';
-import {verifyPurchase,purchasePlan,purchaseSchema} from './purchase-plan.js';
+import {approvedPurchaseLineIds,verifyPurchase,purchasePlan,purchaseSchema} from './purchase-plan.js';
 import {warehouseReceiptBatches} from './warehouse-material-balance.js';
 import {ApplicationError} from '../platform/errors.js';
 import {createHash,randomUUID} from 'node:crypto';
@@ -444,8 +444,7 @@ export function validateInvestmentRows(rows:Quantity[],submitted:Quantity[],hand
   const material=handover.handoverMaterials?.find(m=>m.materialId===id);
   const group=rows.filter(row=>row.materialId===id);
   // Use the server's locked plan, never a PO list supplied by the buyer.
-  const approved=plan?.mode==='formal'?plan.rows.find(row=>row.materialId===id):undefined;
-  const range=material?.productionLineIds??approved?.lines.map(l=>l.lineId);
+  const range=material?.productionLineIds??approvedPurchaseLineIds(plan,id);
   const eligible=lines.filter(l=>range?range.includes(l.line_id):!material?.garmentColor||l.color===material.garmentColor).map(l=>l.line_id);
   const shared=group.some(q=>q.lineId===null);
   if(ids.has(id)){
@@ -583,7 +582,7 @@ export async function appendPreparationMaterial(db:PreparationDB,context:Awaited
     const id=row.materialId;
     if(!id||!row.lineId||approvedPoLineIds[id])continue;
     const approved=plan?.mode==='formal'&&input.quantities.some(q=>q.materialId===id)
-     ?plan.rows.find(item=>item.materialId===id)?.lines.map(l=>l.lineId)
+     ?approvedPurchaseLineIds(plan,id)
      :!changed.has(id)?prior?.investmentScopeBasis?.approvedPoLineIds?.[id]:undefined;
     if(approved?.length)approvedPoLineIds[id]=approved;
    }

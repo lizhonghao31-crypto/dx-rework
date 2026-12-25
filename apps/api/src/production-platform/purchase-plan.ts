@@ -160,6 +160,13 @@ export async function purchasePlan(db:PurchaseDB,context:PurchaseContext,facts:P
   requests,total:moneyTotal(rows.map(r=>r.amount)),remainingCost:moneyTotal(rows.map(r=>r.issue?'0':purchaseAmount(r.remaining,r.price)))};
 }
 
+// Both purchase validation and later receipt inspection need the full
+// allocation, even when only the first PO has been bought so far.
+export function approvedPurchaseLineIds(plan:PurchasePlan|undefined,materialId:string){
+ if(plan?.mode!=='formal')return undefined;
+ return plan.rows.find(row=>row.materialId===materialId)?.lines.map(line=>line.lineId);
+}
+
 type Quantities=PreparationMaterialFact['quantities'];
 export function verifyPurchase(plan:PurchasePlan,entries:Quantities,totals:Quantities){
  if(plan.mode==='blocked')purchaseError(plan.warning??'采购依据已变化');

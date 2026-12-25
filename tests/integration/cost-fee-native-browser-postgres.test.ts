@@ -1,3 +1,4 @@
+import {approvedPurchaseLineIds} from '../../apps/api/src/production-platform/purchase-plan.js';
 import {purchaseDraft} from '../../apps/web/src/purchase-plan.js';
 import {AuxiliaryCatalogService} from '../../apps/api/src/access/auxiliary-catalog-service.js';
 import {RootAuthority} from '../../apps/api/src/access/root-authority.js';
@@ -747,9 +748,11 @@ import type {ProductionReadinessState} from '@dx-rework/contracts/production-rea
 (url?it:it.skip)('B5-A 033 原开发色不命中正式 PO，沿用财审整单和已购30米',async()=>{
  await purchaseWorkflow(true,false,true);
 },240000);
-(url?it:it.skip)('B5-A 033 分 PO 投料和实收后，验布只采用原财审范围内的实收批次',async()=>{
- await purchaseWorkflow(true,false,false,true);
-},240000);
+(url?describe:describe.skip)('B5-A 033 分 PO',()=>{
+ it('分 PO 投料和实收后，验布只采用原财审范围内的实收批次',async()=>{
+  await purchaseWorkflow(true,false,false,true);
+ },240000);
+});
 async function purchaseWorkflow(orderFirst:boolean,yards:boolean,sharedColor=false,perPo=false){
  const evidence=await mkdtemp(join(tmpdir(),'dx-b5-formal-'));
  const h=await supplychainSettingsBrowser(url!,evidence,{fullApp:true,orderTimeFlow:true,merchandiserWorkbench:true,workbenchNumberedCreation:sharedColor||perPo,accessCatalog:true});
@@ -923,7 +926,11 @@ async function purchaseWorkflow(orderFirst:boolean,yards:boolean,sharedColor=fal
      await pp.getByLabel('TEST 里布 · 采购范围').selectOption(line.lineId);
      await pp.getByRole('button',{name:'填入全部余量'}).click();
      expect(await pp.getByLabel('TEST 里布 · 本次投量').inputValue()).toBe(quantity);
-     await invest();
+     const saved=await invest();
+     const approved=approvedPurchaseLineIds(after.purchasePlan,extra.materialId);
+     expect(approved?.slice().sort()).toEqual(lines.map(l=>l.lineId).sort());
+     const basis=saved.facts.find(f=>f.kind==='material_investment')?.investmentScopeBasis;
+     expect(basis?.approvedPoLineIds?.[extra.materialId]).toEqual(approved);
      const row=(await service.warehouseReceiptWork(warehouse,target)).find(r=>r.materialId===extra.materialId&&r.lineId===line.lineId)!;
      expect(row.purchase.invested.quantity).toBe(quantity);
      await service.recordWarehouseReceiptBatch(warehouse,target,{kind:row.kind,scopeRef:row.scopeRef,materialId:row.materialId,
