@@ -2539,10 +2539,10 @@ async function originalWarehouseReadiness(db:Pool){
   }finally{await h.dispose();}
  });
  it('WH-02 dispatches a PO-specific receipt referenced by an older inspection without field lineId',async()=>{
-  const own=await businessAnchorFixture(url!),app=Fastify();
+  const own=await businessAnchorFixture(url!,{throughVersion:beforeAdvancePurchases}),app=Fastify();
   try{
    const primary=own.people.merchandiser!;
-   const {scene,id,warehouse,bulk,now}=await warehouseOriginalIssueFixture(own,{fabricPurchase:true,exerciseFabric:async({service,bulk,warehouse,orderId})=>{
+   const {scene,id,warehouse,bulk,now}=await warehouseOriginalIssueFixture(own,{legacyPoHandover:true,fabricPurchase:true,exerciseFabric:async({service,bulk,warehouse,orderId})=>{
     const resource={kind:'order' as const,id:orderId},occurredAt=businessNow().toISOString();
     const old=await service.read(primary,resource);
     const purchase=old.facts.find(row=>row.kind==='material_investment')!;

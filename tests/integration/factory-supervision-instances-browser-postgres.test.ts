@@ -1,3 +1,4 @@
+import {beforeAdvancePurchases} from '../helpers/business-anchor-fixture.js';
 import {bulkSlaEvidence} from '../../apps/api/src/production-platform/bulk-sla-evidence.js';
 import {readSeriesPlanFacts} from '../../apps/api/src/production-platform/series-plan-facts.js';
 import {ProductionTrials} from '../../apps/web/src/production-trials.js';
@@ -1355,11 +1356,11 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
   }finally{await tab.close();}
  });
  it('025 requires each actual PO receipt for whole pattern and marker completion',async()=>{
-  const h=await supplychainSettingsBrowser(url!,await mkdtemp(join(tmpdir(),'dx-split-print-')),{fullApp:true,cutting:true,
+  const h=await supplychainSettingsBrowser(url!,await mkdtemp(join(tmpdir(),'dx-split-print-')),{throughVersion:beforeAdvancePurchases,fullApp:true,cutting:true,
    workbenchNumberedCreation:true,orderTimeFlow:true,merchandiserWorkbench:true});
   configureTimelineAdoption(h.f.db,'fixed_v2');
   try{
-  const f=h.f,p=await warehouseOriginalIssueFixture(f,{splitPrint:true}),{id,preparation,warehouse,resource}=p;
+  const f=h.f,p=await warehouseOriginalIssueFixture(f,{legacyPoHandover:true,splitPrint:true}),{id,preparation,warehouse,resource}=p;
   const worker=f.people['pattern-room-worker']!;
   const receive=async(index:number)=>f.runtime.run(p.scene,f.root,async()=>{
    const item=(await preparation.warehouseReceiptWork(warehouse,resource)).filter(row=>row.kind==='accessories_ready')
