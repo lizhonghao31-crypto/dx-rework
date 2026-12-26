@@ -1138,17 +1138,26 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     // 84 × 12.80 + 100 × (15.50 + 1 + 2.20). No rounding the unit cost first.
     expect(first).toMatchObject({net:'56',gross:'63.28',cost:'29.452',orderCost:'2945.2'});
     console.log('核价',first.id,first.orderCost,first.cost);
-    const review=await h.open(director.id,1240,{},'/ui/my-tasks');
-    try{
-     const fp=review.page;fp.setDefaultTimeout(12000);
-     const work=fp.locator('.my-todo-row').filter({hasText:issued});
-     await work.getByText('审核成本核价单 · '+issued,{exact:false}).first().click();
-     await fp.getByText('审核通过',{exact:true}).waitFor();
-     expect(fp.url()).toContain(first.id);
-     await fp.screenshot({path:join(evidence,'finance.png'),fullPage:true});
-     const [r]=await Promise.all([fp.waitForResponse(x=>x.url().endsWith('/decision')),fp.getByText('审核通过',{exact:true}).click()]);
-     expect(r.status(),await r.text()).toBe(200);
-    }catch(e){console.log('财务',await review.page.locator('body').innerText());throw e;}finally{await review.close();}
+    const final=await bindFixtureCraftApprover(h.f);
+    for(const [user,title,label,endpoint,expected] of [
+     [director.id,'审核成本核价单','初审通过','decision','pending'],
+     [final.actorId,'终审成本核价单','终审通过','final-decision','approved']
+    ] as const){
+     const review=await h.open(user,1240,{},'/ui/my-tasks');
+     try{
+      const fp=review.page;fp.setDefaultTimeout(12000);
+      const work=fp.locator('.my-todo-row').filter({hasText:title+' · '+issued});
+      await work.waitFor();expect(await work.count()).toBe(1);
+      await work.getByText(title+' · '+issued,{exact:false}).first().click();
+      const approve=fp.getByRole('button',{name:label,exact:true});
+      await approve.waitFor();
+      expect(fp.url()).toContain(first.id);
+      await fp.screenshot({path:join(evidence,endpoint==='decision'?'finance.png':'owner.png'),fullPage:true});
+      const [r]=await Promise.all([fp.waitForResponse(x=>x.url().endsWith('/cost-reviews/'+first.id+'/'+endpoint)),approve.click()]);
+      expect(r.status(),await r.text()).toBe(200);
+      expect(await r.json()).toMatchObject({id:first.id,status:expected,orderCost:first.orderCost});
+     }catch(e){console.log(title,await review.page.locator('body').innerText());throw e;}finally{await review.close();}
+    }
     const audited=await preparation.read(merch,target);
     console.log('采购清单',audited.purchasePlan?.rows.map(r=>[r.requested,r.invested,r.remaining,r.amount]));
     expect(audited.purchasePlan).toMatchObject({mode:'formal',remainingCost:'691.2',rows:[{requested:'84',invested:'30',remaining:'54',amount:'1075.2'}]});
