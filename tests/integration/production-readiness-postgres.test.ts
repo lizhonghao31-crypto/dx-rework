@@ -1828,7 +1828,7 @@ async function originalWarehouseReadiness(db:Pool){
    const resource={kind:'source' as const,id:sourceId},base=initialDevelopmentDocument(),photo=await f.image(designer);
    const material={...base.materials[0]!,...supplier,color:'黑',quantityUnit:'米',pricingUnit:'米',unitPrice:'1',name:'TEST 预下单主布',composition:'棉',width:'150',quantity:fill?'520米':'75米',specification:fill?'':'TEST 已知原布规格'};
    const accessory={...material,materialId:randomUUID(),category:'辅料' as const,label:'辅料',name:'TEST 后续辅料',quantity:'12',quantityUnit:'个',pricingUnit:'个',expectedDate:'2026-11-24'};
-   const document=DevelopmentDocumentSchema.parse({...base,workbenchSheet:numberedDevelopmentSheetFixture('TEST R4 预下单与转正'),materials:[material,accessory],files:[{attachmentId:photo,kind:'款图'}],
+   const document=DevelopmentDocumentSchema.parse({...base,workbenchSheet:numberedDevelopmentSheetFixture('TEST R4 预下单与转正'),materials:[{...material,fabricType:'梭织'},accessory],files:[{attachmentId:photo,kind:'款图'}],
     productionPlanning:{craftSteps:[],preshrink:false},customerOrderDraft:{withOrder:true,stage:'preorder',
      order:{customerCode:'PD',productGroup:'男装',salesYear:2027,salesSeries:'P02',requiresColorMatching,designStyleNo:'',temporaryStyleNo:null,orderDate:'',contractDeliveryDate:null,
       primaryMerchandiserId:merch.actorId,lines:[{color:'',deliveryDate:null,sizes:[{size:'',quantity:''}]}]}}});
@@ -2027,7 +2027,7 @@ async function originalWarehouseReadiness(db:Pool){
    const base=initialDevelopmentDocument(),photo=await f.image(designer);
    const fabric={...base.materials[0]!,...supplier,color:'黑',quantityUnit:'米',pricingUnit:'米',unitPrice:'1',name:'TEST 原实购主布',width:'150',quantity:'520米',specification:'TEST 原规格'};
    const stable={...fabric,materialId:randomUUID(),category:'配布' as const,fabricType:'梭织' as const,name:'TEST 不变配布',quantity:'120米'};
-   const document=DevelopmentDocumentSchema.parse({...base,workbenchSheet:numberedDevelopmentSheetFixture('TEST R4 部分物料更正'),materials:[fabric,stable],files:[{attachmentId:photo,kind:'款图'}],
+   const document=DevelopmentDocumentSchema.parse({...base,workbenchSheet:numberedDevelopmentSheetFixture('TEST R4 部分物料更正'),materials:[{...fabric,fabricType:'梭织'},stable],files:[{attachmentId:photo,kind:'款图'}],
     productionPlanning:{craftSteps:[],preshrink:false},customerOrderDraft:{withOrder:true,stage:'preorder',
      order:{customerCode:'PD',productGroup:'男装',salesYear:2027,salesSeries:'P04',requiresColorMatching:false,designStyleNo:'',temporaryStyleNo:null,orderDate:'',contractDeliveryDate:null,
       primaryMerchandiserId:merch.actorId,lines:[{color:'',deliveryDate:null,sizes:[{size:'',quantity:''}]}]}}});

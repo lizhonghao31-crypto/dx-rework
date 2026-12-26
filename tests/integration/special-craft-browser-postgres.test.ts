@@ -469,7 +469,12 @@ async function submitCraftFromOriginalQuote(page:Page,name:string,amount:string,
   const api=`/api/digital-production/orders/${order.productionOrderId}/quotation`;
    const stored=await quotes.read(f.root,bulk),row=stored.rows.find(value=>value.name==='TEST 仅大货压花');
    expect(row?.assignment.priceAssigneeId).toBeNull();
-   expect(row?.craftBasis).toMatchObject({stage:'bulk',libraryId:craft.id,libraryVersion:craft.version,stepId:null});
+   // 制单统一预缩，发布时已采用本单大货路线。报价须匹配该工艺，不能串到同单另一项。
+   const steps=await h.db.query(`SELECT step_id FROM digital_timeline_craft_steps
+    WHERE production_order_id=$1 AND craft_kind='special' AND special_craft_id=$2 AND special_craft_version=$3`,
+    [bulk.id,craft.id,craft.version]);
+   expect(steps.rows).toHaveLength(1);
+   expect(row?.craftBasis).toMatchObject({stage:'bulk',libraryId:craft.id,libraryVersion:craft.version,stepId:steps.rows[0].step_id});
    const rowId=row!.rowId;
    const own=await h.open(worker.actorId,1165,{},'/ui/secondary-craft-quotation?kind=order&id='+bulk.id+'&craft='+rowId);
    try{

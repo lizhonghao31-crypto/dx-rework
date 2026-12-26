@@ -1444,6 +1444,7 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
   }
   await check('纸样完成',true);
   await check('唛架完成',true);
+  await completeBulkRangeFixture(f.db,warehouse,id,ready.preparationId,'预缩完成');
   const ids=(await f.db.query('SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1 ORDER BY sourcing_line_position',[ready.caseId])).rows;
   const cut=async(index:number,count:number,quantity:string)=>{
    const cutId=ids[index].cutting_order_id,actor=f.people['cutting-worker']!;

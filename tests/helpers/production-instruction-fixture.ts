@@ -82,7 +82,7 @@ export async function exerciseInstructions(database:Pool,order:DigitalOrder,prim
  expect(effective.order.lines[0]).toMatchObject({poNumber:'TEST-P10-PO',formalStyleNo:'TEST-P10-PO'});
  const historical=(await database.query('SELECT order_snapshot FROM digital_instruction_versions WHERE production_order_id=$1 AND version=1',[id])).rows[0].order_snapshot;
  expect(historical.lines[0].formalStyleNo).toBe(order.lines[0]!.formalStyleNo);
- expect(effective.document).toEqual(doc);expect(effective.order.lines.map(line=>line.sizes)).toEqual(order.lines.map(line=>line.sizes));
+ expect(effective.document).toEqual({...doc,preshrink:"需要预缩"});expect(effective.order.lines.map(line=>line.sizes)).toEqual(order.lines.map(line=>line.sizes));
  const draftVersion=(await service.read(primary,id)).version;
  for(const row of [{...doc.measurements[0]!,name:''},{...doc.measurements[0]!,values:['']},{...doc.measurements[0]!,name:'',values:['']}]){
    await expect(service.save(primary,id,{expectedVersion:draftVersion,orderVersion:corrected.version,document:{...doc,measurements:[row]}},randomUUID())).rejects.toMatchObject({statusCode:409});
