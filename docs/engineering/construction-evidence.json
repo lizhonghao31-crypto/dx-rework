@@ -2723,6 +2723,30 @@
         }
       ],
       "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。真实新单针织与梭织分别从原仓库待预缩列表进入、提交、回到队列核销、数据库各一条裁床任务。旧制单换版的实际追加任务和裁床时效。 另核原文员退回补料、实际两色裁床和短交期申请至原审批、断线恢复及越权拒绝。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-b6/fabZ1Paths.log SHA256 140d2c9a40b79f0d7969fe5548cee22efb02900ece57be48ed537d15dbd1b3b1。"
+    },
+    {
+      "id": "fabzexact",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/fixed-timeline-native-browser-postgres.test.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts -t saves\\ the\\ actual\\ chosen\\ craft\\ order\\|resumes\\ an\\ unnumbered\\ draft\\,\\ recovers\\ preorder\\|converts\\ the\\ original\\ preorder\\ in\\ the\\ wizard\\|lets\\ the\\ actual\\ merchandiser\\ enter\\ from\\ My\\ Tasks --testTimeout=300000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-b6/fabZExact.json",
+      "testedHead": "8944daef2383687d8c1f4da8f5df7fb4d3eaf6ce",
+      "sourceFingerprint": "72c39e480d8d88900be08d993811a7cf12a350c29c06641795e4c0b2c62dd915",
+      "cwd": "/tmp/dx-b6/fabric",
+      "startedAt": "2026-12-26T08:58:51Z",
+      "endedAt": "2026-12-26T09:01:53Z",
+      "exitCode": 0,
+      "passed": 4,
+      "failed": 0,
+      "skipped": 71,
+      "log": "/tmp/dx-b6/fabZExact.json",
+      "logSha256": "fb613a3bfb39d78f35f72ea5d3d17376af2e28c608ee6f56da83bf7fe4761fe9",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "fb613a3bfb39d78f35f72ea5d3d17376af2e28c608ee6f56da83bf7fe4761fe9"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。按最终源码核原建单、编号、预下单转正和跟单待办四个入口。构建证据另列，同名回归用例只计一次。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-b6/fabZExact.log SHA256 905a9105a5093c204ee2634661528b4a34f414ce5e23952e52b0d885e75bd18a。"
     }
   ],
   "rules": [
@@ -2838,7 +2862,8 @@
         "fabpconv",
         "fabzpair",
         "fabzr5",
-        "fabz1paths"
+        "fabz1paths",
+        "fabzexact"
       ],
       "newTests": [
         "tests/acceptance/m01-short-lead-native-browser.ts",
