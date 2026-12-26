@@ -4,6 +4,7 @@ import type {DevelopmentMaterial} from '@dx-rework/contracts/digital-development
 import type {PreparationMaterialFact,PurchaseLine,PurchasePlan,StockUse,WarehouseReceiptBatchEvidence,WarehouseReceiptWorkItem} from '@dx-rework/contracts/production-readiness';
 import type {PreparationDB} from './preparation-material-repository.js';
 import {currentDevelopmentMaterialRow} from './development-current-materials.js';
+import {demandForWarehouseReceipt,readWarehouseInstructionDemands} from './warehouse-instruction-demand.js';
 import {productionLines,productionMaterialScopes} from './production-change-scope.js';
 import {asPurchase,belongs,free,lotCost,minimum,move,stockMoney,positive,receiveLot,stockConflict,stockLots,stockProduct,stockSchema,stockUnits,
  type StockLot,type StockProduct,type ReceiptRef} from './accessory-stock.js';
@@ -103,7 +104,8 @@ export async function freezeStockPurchases(db:PreparationDB,source:string,ref:Re
  return tracked;
 }
 
-export async function recordStockReceipt(db:PreparationDB,actor:string,source:string,ref:ReceiptRef,b:WarehouseReceiptBatchEvidence,at:string,proof:string[],previous:WarehouseReceiptWorkItem['activeBatches']){
+export async function recordStockReceipt(db:PreparationDB,actor:string,source:string,ref:ReceiptRef,b:WarehouseReceiptBatchEvidence,at:string,proof:string[],item:Pick<WarehouseReceiptWorkItem,'activeBatches'|'basis'>){
+ const {activeBatches:previous,basis}=item;
  if(!await stockSchema(db))return;
  const product=(await db.query<{product:StockProduct}>(`SELECT product FROM digital_accessory_origins
   WHERE record_id=$1 AND version=$2 AND source_id=$3 AND material_id=$4`,[b.investment.recordId,b.investment.version,source,b.materialId])).rows[0]?.product;
@@ -112,7 +114,33 @@ export async function recordStockReceipt(db:PreparationDB,actor:string,source:st
  if(product.purchase!==b.unit||product.supplierId!==b.supplierId)return stockConflict('原采购单位或供应商已变化，请核对原批次');
  const lots=await stockLots(db,{sku:[product.sku]},true);
  const prior=b.replaces&&lots.find(l=>l.product.recordId===b.replaces!.recordId&&l.product.version===b.replaces!.version);
+ // A receipt that stayed on the original issue route must also be
+ // corrected there. Its original lot may already have physical issues.
+ if(b.replaces&&!prior&&previous.some(x=>x.ref.recordId===b.replaces!.recordId&&x.ref.version===b.replaces!.version))return;
  if(b.replaces&&(!prior||!belongs(prior.owner,source,b.materialId)))return stockConflict('请核对原始批次');
+ const list:DevelopmentMaterial[]=(await currentDevelopmentMaterialRow(db,source))?.document.materials??[];
+ const m=list.find(row=>row.materialId===b.materialId);
+ const order=(await db.query('SELECT production_order_id AS id FROM digital_production_orders WHERE source_id=$1',[source])).rows[0]?.id;
+ const applies=m&&stockProduct(m)?.sku===product.sku;
+ let need:Need[]=[];
+ if(applies){
+  const lines=await productionLines(db,order);
+  if(m.designerUsage){
+   const scope=(await productionMaterialScopes(db,source,order))[m.materialId];
+   need=stockNeed(m,lines.filter(l=>!scope||scope.includes(l.lineId)));
+  }else{
+   // Old paper-only accessory usage is valid only when adopted by the
+   // published instruction for this receipt and the same PO quantities.
+   const active=order?(await readWarehouseInstructionDemands(db,[order])).get(order):undefined;
+   const rows=active?.demand.rows.filter(r=>r.sourceMaterialId===m.materialId);
+   const row=rows?.length===1?rows[0]:undefined;
+   if(!row||!demandForWarehouseReceipt(active,basis,lines.map(l=>({lineId:l.lineId,orderQuantity:l.quantity})))){
+    if(prior)return stockConflict('原批次已分配，请核对原制单物料和单件用量');
+    return;
+   }
+   need=stockNeed(m,lines.filter(l=>!row.lineIds||row.lineIds.includes(l.lineId)),row.perPiece);
+  }
+ }
  const n=stockUnits(b.quantity,product);
  if(prior){
   let shrink=positive(prior.issued+prior.held-n);
@@ -125,18 +153,13 @@ export async function recordStockReceipt(db:PreparationDB,actor:string,source:st
  }
  const position={sourceId:source,materialId:b.materialId,lineId:b.lineId};
  const id=await receiveLot(db,actor,position,{...product,...ref,at,proof,fingerprint:b.materialFingerprint},b.quantity,prior);
- const list:DevelopmentMaterial[]=(await currentDevelopmentMaterialRow(db,source))?.document.materials??[];
- const m=list.find(row=>row.materialId===b.materialId);
- if(!m||stockProduct(m)?.sku!==product.sku)return;
+ if(!applies||!m)return;
  const current=await stockLots(db,{sku:[product.sku]},true);
  const lot=current.find(l=>l.id===id)!;
- const order=(await db.query('SELECT production_order_id AS id FROM digital_production_orders WHERE source_id=$1',[source])).rows[0]?.id;
- if(!order||!m.designerUsage){
+ if(!order){
   if(free(lot))await move(db,actor,lot,position,'hold',free(lot),{reason:'预投到仓'});
   return;
  }
- const scope=(await productionMaterialScopes(db,source,order))[m.materialId];
- const need=stockNeed(m,(await productionLines(db,order)).filter(l=>!scope||scope.includes(l.lineId)));
  const original=previous.filter(batch=>!lots.some(l=>l.product.recordId===batch.ref.recordId&&l.product.version===batch.ref.version))
   .map(batch=>({lineId:b.lineId,materialId:m.materialId,quantity:Number(batch.quantity.quantity),name:m.name,unit:b.unit}));
  const coverage=stockCoverage(current,product,source,m.materialId,need,original);

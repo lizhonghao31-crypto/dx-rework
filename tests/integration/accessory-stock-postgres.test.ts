@@ -192,3 +192,29 @@ it.skipIf(!url)('06-19 0253 实收50已发10，升级后原批剩40和库存30�
   });
  }finally{await f.dispose();}
 },300000);
+
+it.skipIf(!url).each([false,true])('06-19 原纸样用量的目录辅料整单收货后按已发布制单齐料并发出，转正前收货 %s',async receiptBeforeFormal=>{
+ const f=await businessAnchorFixture(url!);
+ try{
+  const {scene,id,sourceId,warehouse,bulk,preparation,scope,resource,batch,accessory,now,instructionVersion}=await warehouseOriginalIssueFixture(f,{singlePo:true,sharedStock:'pattern',receiptBeforeFormal});
+  await f.runtime.run(scene,f.root,async()=>{
+   expect(accessory.designerUsage).toBeUndefined();
+   expect(batch.lineId).toBeNull();
+   if(!receiptBeforeFormal)await preparation.recordWarehouseReceiptBatch(warehouse,resource,{...batch,quantity:'80'},randomUUID());
+   const lots=await stockLots(f.db,{source:sourceId});
+   expect(lots).toHaveLength(receiptBeforeFormal?0:1);
+   if(!receiptBeforeFormal)expect(lots[0]!.allocations).toMatchObject([{lineId:expect.any(String),held:q('80')}]);
+   const options=async()=>(await bulk.read(warehouse,id)).materials!.items.find(row=>row.id===scope.id)!.issueOptions!;
+   const list=await options();
+   expect(list.map(o=>o.remaining)).toEqual(['80']);
+   const option=list[0]!;
+   expect(await accessoriesReady(f.db,await productionReadiness(f.db,id),[scope.id])).toBe(true);
+   const send=()=>bulk.dispatchMaterials(warehouse,id,{supplierId:f.supplierId,instructionVersion,occurredAt:now,note:'TEST 原纸样核定用量',
+    items:[{materialId:scope.id,quantity:80,unit:'个',scope:{scopeRef:option.scopeRef,lineId:option.lineId,
+     allocations:[{receipt:option.lots[0]!.receipt,quantity:'80'}]}}]},randomUUID());
+   await send();
+   await expect(send()).rejects.toThrow();
+   expect((await options()).every(o=>o.remaining==='0')).toBe(true);
+  });
+ }finally{await f.dispose();}
+},300000);

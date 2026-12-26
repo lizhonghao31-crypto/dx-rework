@@ -619,7 +619,7 @@ export class ProductionReadinessService{
     state:'partial',occurredAt:input.occurredAt,note:input.note,quantities:quantity?[{lineId:input.lineId,materialId:input.materialId,
      name:item.name,quantity,unit:input.unit}]:[],evidenceIds:input.evidenceIds,sourceDocumentVersion:null,recipientId:null},{target,evidence});
    if(input.kind==='accessories_ready'&&a.context.sourceId)
-    await recordStockReceipt(db,actor.actorId,a.context.sourceId,receiptRef,evidence,input.occurredAt,input.evidenceIds,item.activeBatches);
+    await recordStockReceipt(db,actor.actorId,a.context.sourceId,receiptRef,evidence,input.occurredAt,input.evidenceIds,item);
    return pending?{continued:{resource:pending.resource,key:pending.key,hash:pending.hash,rowIndex,last:pending.remainingRows.length===1}}:undefined;
   });
  }
