@@ -63,7 +63,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    supplierCode:'TEST-R2-'+randomUUID().slice(0,8).toUpperCase(),supplierName,
    supplierType:'fabric',changeReason:'TEST 原供应商档案',
   })):null;
-  const material=withMaterial?{materialId:randomUUID(),category:'主布',label:'TEST主布',supplier:supplierName,
+  const material=withMaterial?{materialId:randomUUID(),category:'主布',fabricType:'梭织' as const,label:'TEST主布',supplier:supplierName,
    ...(supplier?{supplierReference:supplier,unitPrice:'1',pricingUnit:'米',quantityUnit:'米'}:{}),name:'TEST 主布',width:'150',weight:'200',composition:'棉',consumption:'1',color:'黑',specification:'TEST',quantity:'1',requiredThisRound:true,available:!numbered,expectedDate:null}:null;
   const photo=await f.image(actor),document=DevelopmentDocumentSchema.parse({documentFormatVersion:2,sizeQuantities:[1],template:'上衣',quantity:1,sampleSize:'M',orderDate:null,returnDate:date,unit:'cm',sizes:['M'],measurements:[{name:'胸围',values:['50']}],interlining:'',placketInterlining:'',sewingThread:'',buttonholeThread:'',stitchDensity:'',washingIroning:'',packaging:'',formalSizes:'',casualSizes:'',mainLabel:false,mainLabelMethod:'',sizeLabel:false,careLabel:false,instructions:'TEST original business source',craft:'无',washing,materials:material?[material]:[],files:[{attachmentId:photo,kind:'款图'}]});
   if(numbered){

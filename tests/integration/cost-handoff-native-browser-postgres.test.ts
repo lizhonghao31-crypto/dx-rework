@@ -53,11 +53,11 @@ describe.skipIf(!url)('B6 核价、采购与外发',()=>{
    const create=async(pieces=80,split=false)=>{
    const style='TEST-B6-'+randomUUID().slice(0,8);
    const {sourceId}=await identity.createSource(designer,{developmentType:'头版',designStyleNo:style,temporaryStyleNo:null,customerCode:'PD'},randomUUID());
-   const main={materialId:randomUUID(),category:'主布',label:'主布',supplier:'TEST 原布厂',supplierReference:supplier,name:'TEST 棉',width:'150',weight:'200',composition:'棉',consumption:'',
+   const main={materialId:randomUUID(),category:'主布',fabricType:'梭织' as const,label:'主布',supplier:'TEST 原布厂',supplierReference:supplier,name:'TEST 棉',width:'150',weight:'200',composition:'棉',consumption:'',
     color:'黑',specification:'TEST40支',quantity:'',quantityUnit:'米',pricingUnit:'米',unitPrice:'12.8',requiredThisRound:true,available:true,expectedDate:null};
-   const extra={...main,materialId:randomUUID(),expectedDate:beijingCalendarDate(new Date()),label:'辅料',category:'辅料',name:'TEST 滑扣',specification:'12mm',color:'白',unitPrice:'0.35',width:'',weight:'',composition:'',
+   const extra={...main,fabricType:undefined,materialId:randomUUID(),expectedDate:beijingCalendarDate(new Date()),label:'辅料',category:'辅料',name:'TEST 滑扣',specification:'12mm',color:'白',unitPrice:'0.35',width:'',weight:'',composition:'',
     pricingUnit:'个',quantityUnit:'个',unitBasis:units,designerUsage:split?'4':'1',...(split?{garmentColor:'黑'}:{}),expense:'车缝辅料',auxiliaryKind:'普通辅料',auxiliaryCatalog:{id:entry.id,version:1,usageUnit:'个'}};
-   const lining={...main,materialId:randomUUID(),category:'配布',label:'配布',name:'TEST 配布',garmentColor:'黑',unitPrice:'5'};
+   const lining={...main,materialId:randomUUID(),category:'配布',fabricType:'针织' as const,label:'配布',name:'TEST 配布',garmentColor:'黑',unitPrice:'5'};
    const doc=DevelopmentDocumentSchema.parse({...initialDevelopmentDocument(),template:'上衣',quotationMode:'automatic_v1',
     materialUsageSource:'published_pattern',quantity:1,sizes:['M'],sampleSize:'M',sizeQuantities:[1],
     customerOrderDraft:{withOrder:false,order:InitialCustomerOrderDraftSchema.parse({customerCode:'PD',productGroup:'男装',salesYear:2027,
@@ -82,7 +82,7 @@ describe.skipIf(!url)('B6 核价、采购与外发',()=>{
    const before=await read(),ieRow=before.rows.find(r=>r.assignment.priceRole==='ie_reviewer')!;
    await quotes.saveIePrice(ie,resource,ieRow.rowId,{expectedVersion:before.version,unitPrice:'15.50',finishingUnitPrice:'1.00'},randomUUID());
    const created=await identity.createOrder(designer,DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',salesYear:2027,salesSeries:'P04',requiresColorMatching:false,
-    designStyleNo:style,orderDate:beijingCalendarDate(new Date()),primaryMerchandiserId:merch.actorId,productionPlanning:{craftSteps:[],preshrink:false},
+    designStyleNo:style,orderDate:beijingCalendarDate(new Date()),primaryMerchandiserId:merch.actorId,productionPlanning:{craftSteps:[],preshrink:true},
     lines:[{formalPoNo:style+'-1',color:'黑',customerDeliveryDate:'2027-11-30',sizes:[{size:'M',quantity:pieces}]} ,...(split?[{formalPoNo:style+'-2',color:'蓝',customerDeliveryDate:'2027-11-30',sizes:[{size:'M',quantity:60}]}]:[])]}),randomUUID(),sourceId);
    const target={kind:'order' as const,id:created.productionOrderId};
    const pending=await new DigitalBudgetService(db,true).read(merch,target.id);
@@ -346,7 +346,7 @@ describe.skipIf(!url)('B6 核价、采购与外发',()=>{
    const instruction=new ProductionInstructionService(db,true),bulk=new BulkPreparationService(db);
    const current=await identity.read(merch,id),original=(await instruction.read(merch,id)).document;
    console.log('instruction',original.fabrics.map(x=>x.name),original.accessories.map(x=>x.name));
-   await instruction.save(merch,id,{expectedVersion:0,orderVersion:current.version,sourceRound:1,document:{...original,styleName:'TEST 核价',category:'上衣',date:beijingCalendarDate(new Date()),preshrink:'无需预缩',images:[{attachmentId:await f.image(merch),kind:'款图',description:'TEST'}]}},randomUUID());
+   await instruction.save(merch,id,{expectedVersion:0,orderVersion:current.version,sourceRound:1,document:{...original,styleName:'TEST 核价',category:'上衣',date:beijingCalendarDate(new Date()),preshrink:'需要预缩',images:[{attachmentId:await f.image(merch),kind:'款图',description:'TEST'}]}},randomUUID());
    const prerequisites=await productionReadinessFixture(db,f.root,id,paper.actorId,warehouse,{leaveAccessoriesForReceipt:true,nativeFabric:async()=>{
     const work=await service.warehouseReceiptWork(warehouse,o.target);
     console.log('real receipts required',work.map(row=>row.materialId));
@@ -372,6 +372,8 @@ describe.skipIf(!url)('B6 核价、采购与外发',()=>{
    await bulk.dispatch(f.people['production-management']!,id,{expectedVersion:0,patternWorkerId:paper.actorId,warehouseWorkerId:warehouse.actorId,cuttingWorkerId:f.people['cutting-worker']!.actorId,deliverPattern:false},randomUUID());
    await bulk.dispatch(f.people['development-clerk']!,id,{expectedVersion:1,patternWorkerId:paper.actorId,deliverPattern:true},randomUUID());
    const before=await bulk.read(merch,id);
+   expect(before.preshrink).toBe('需要预缩');
+   await completeBulkRangeFixture(db,warehouse,id,before.preparationId!,'预缩完成');
    for(const kind of ['纸样完成','唛架完成'] as const)await completeBulkRangeFixture(db,paper,id,before.preparationId!,kind);
    const wh=await h.open(warehouse.actorId,1165,{},'/ui/digital-production?bulk='+id+'&warehouseMaterials=1');
    try{

@@ -74,7 +74,7 @@ import {DEVELOPMENT_ARRANGEABLE_KINDS} from '@dx-rework/contracts/development-ar
 import {nativeTaskReadiness} from '../../apps/api/src/production-platform/task-readiness-facts.js';
 import {ManagementReportingService} from '../../apps/api/src/reporting/management-reporting-service.js';
 import {ReportQuerySchema} from '@dx-rework/contracts/reporting';
-import {arrangementInput,arrangeTestRound} from '../helpers/development-arrangement-fixture.js';
+import {arrangeTestRound} from '../helpers/development-arrangement-fixture.js';
 import {developmentNativeRound} from '../../apps/api/src/production-platform/development-native-round.js';
 import {developmentNativeRoute} from '../../apps/api/src/production-platform/development-native-route.js';
 import {FixedTimelineAdoptionRepository} from '../../apps/api/src/production-platform/fixed-timeline-adoptions.js';
@@ -115,7 +115,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const sourceId=created.sourceId,photo=await f.image(designer);
   const document=DevelopmentDocumentSchema.parse({documentFormatVersion:2,sizeQuantities:[],template:'上衣',quantity:1,sampleSize:'',orderDate:null,returnDate:null,unit:'cm',sizes:[],measurements:[],...(options.rush===undefined?{}:{rush:options.rush}),
    interlining:'',placketInterlining:'',sewingThread:'',buttonholeThread:'',stitchDensity:'',washingIroning:'',packaging:'',formalSizes:'',casualSizes:'',mainLabel:false,mainLabelMethod:'',sizeLabel:false,careLabel:false,instructions:'TEST technical garment',craft,washing:options.washing??'免洗',
-   materials:[{materialId,category:'主布',label:'主布',supplier:'TEST',name:'TEST棉布',width:'150',weight:'200',composition:'棉',consumption:'',color:'黑',specification:'TEST40支',quantity:'1',requiredThisRound:true,available:!options.numberedPreorder,expectedDate:null}],files:[{attachmentId:photo,kind:'款图'}]});
+   materials:[{materialId,category:'主布',fabricType:'梭织' as const,label:'主布',supplier:'TEST',name:'TEST棉布',width:'150',weight:'200',composition:'棉',consumption:'',color:'黑',specification:'TEST40支',quantity:'1',requiredThisRound:true,available:!options.numberedPreorder,expectedDate:null}],files:[{attachmentId:photo,kind:'款图'}]});
   if(craft==='印绣花'){
    document.craftSteps=[{craftKind:'printing',sequence:1},{craftKind:'embroidery',sequence:2}];
    document.craftOrderConfirmed=true;
@@ -1827,34 +1827,17 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await expect(f.db.query("UPDATE digital_development_external_intervals SET evidence_note='overwrite' WHERE interval_id=$1",[request.requestId])).rejects.toThrow();
   });
  });
- it('S07 binds high temperature and shrinkage decisions to the actual pattern assignee while retaining supervisor authority',async()=>{
-  const master={...f.root,authorizationCapability:'access:admin',authorizationCapabilities:['access:admin','master_data:manage']};
-  const p=await prepare(),peer=p.designer,other={...peer,actorRoles:[...peer.actorRoles,'pattern_room_worker']};
-  const extra=await f.access.assignRole(master,{userId:other.actorId,roleCode:'pattern_room_worker',reason:'TEST S07 isolated reassignment'});
-  try{
-   const input={roundNumber:1,materialId:p.materialId,expectedVersion:0,highTemperatureRequired:null,basis:'TEST 尚未核实',supplierEvidenceIds:[],warpShrinkPercent:null,weftShrinkPercent:null};
-   const assign=async(swap:boolean)=>{
-    const form=await arrangementInput(f.db,execution,f.root,p.sourceId,p.worker.actorId);
-    await execution.arrange(f.root,p.sourceId,{...form,entries:form.entries.filter(row=>(DEVELOPMENT_ARRANGEABLE_KINDS as readonly string[]).includes(row.kind))
-     .map(row=>({...row,assigneeId:row.kind===(swap?'development_pattern':'development_sewing')?other.actorId:row.assigneeId,reason:'TEST S07 两位师傅分别派纸样和车板'}))},randomUUID());
-   };
-   await assign(false);
-   const firstKey=randomUUID();
-   await expect(technical.saveMaterialDecision(other,p.sourceId,input,randomUUID())).rejects.toMatchObject({statusCode:403});
-   expect((await technical.read(other,p.sourceId)).canRecordMaterialDecision).toBe(false);
-   expect((await technical.read(p.worker,p.sourceId)).canRecordMaterialDecision).toBe(true);
-   expect((await technical.saveMaterialDecision(p.worker,p.sourceId,input,firstKey)).version).toBe(1);
-   await assign(true);
-   await expect(technical.saveMaterialDecision(p.worker,p.sourceId,input,firstKey)).rejects.toMatchObject({statusCode:403});
-   expect((await technical.read(other,p.sourceId)).canRecordMaterialDecision).toBe(true);
-   expect((await technical.saveMaterialDecision(other,p.sourceId,{...input,expectedVersion:1},randomUUID())).version).toBe(2);
-   expect((await technical.saveMaterialDecision(person('pattern-room-supervisor'),p.sourceId,{...input,expectedVersion:2},randomUUID())).version).toBe(3);
-  }finally{await f.access.revokeRole(master,extra.assignmentId,'TEST restore isolated worker');}
+ it('S07 移除高温测试读写，不影响原技术资料岗位',async()=>{
+  const p=await prepare();
+  for(const actor of [p.worker,person('pattern-room-supervisor'),p.designer]){
+   const doc=await technical.read(actor,p.sourceId);
+   expect(doc).not.toHaveProperty('canRecordMaterialDecision');
+   expect(doc).not.toHaveProperty('materialDecisions');
+  }
+  expect(technical).not.toHaveProperty('saveMaterialDecision');
  });
- it('rejects a claimed final fabric before the first actual sample and records unknown high-temperature applicability explicitly',async()=>{
+ it('rejects a claimed final fabric before the first actual sample',async()=>{
   const p=await prepare();await expect(technical.savePreparationBasis(p.designer,p.sourceId,{roundNumber:1,expectedVersion:0,basis:'first_development',finalFabric:true,finalCraft:false,sampleEvidenceIds:[],customerFabricEvidenceIds:[],note:'TEST不能抢先确认'},randomUUID())).rejects.toMatchObject({statusCode:409});
-  await technical.saveMaterialDecision(p.worker,p.sourceId,{roundNumber:1,materialId:p.materialId,expectedVersion:0,highTemperatureRequired:null,basis:'TEST供应商纸面尚未明确，保留未知',supplierEvidenceIds:[],warpShrinkPercent:null,weftShrinkPercent:null},randomUUID());
-  expect((await technical.read(p.worker,p.sourceId)).materialDecisions[0]?.highTemperatureRequired).toBeNull();
  });
  it('R03 serializes concurrent comments and size edits without mutating pattern files, usage or the original approval',async()=>{
   const p=await prepare();await artifact(p);

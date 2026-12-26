@@ -391,7 +391,7 @@ const databaseUrl=process.env.TEST_DATABASE_URL;
     await db.query("INSERT INTO attachments(attachment_id,object_key,original_filename,mime_type,size_bytes,sha256,uploaded_by,status,ready_at) VALUES($1,$2,'TEST-plan.png','image/png',100,$3,$4,'ready',CURRENT_TIMESTAMP)",[fileId,`TEST/plan/${fileId}`,"a".repeat(64),designer]);
     const document=DevelopmentDocumentSchema.parse({documentFormatVersion:2,sizeQuantities:[1,0],template:"上衣",quantity:1,sampleSize:"M",orderDate:null,returnDate:null,unit:"cm",sizes:["M","L"],measurements:[{name:"胸围",values:["50","52"]}],interlining:"",placketInterlining:"",sewingThread:"",buttonholeThread:"",stitchDensity:"",washingIroning:"",packaging:"",formalSizes:"",casualSizes:"",mainLabel:false,mainLabelMethod:"",sizeLabel:false,careLabel:false,instructions:"",craft:"无",washing:"免洗",materials:[{materialId,category:"辅料",label:"TEST 拉链",supplier:"",name:"拉链",width:"",weight:"",composition:"",consumption:"",color:"黑",specification:"",quantity:"1",requiredThisRound:true,available:false,expectedDate:"2026-10-08"}],files:[{attachmentId:fileId,kind:"款图"}]});
     const mainId=randomUUID();
-    document.materials.push({...document.materials[0]!,materialId:mainId,category:"主布",label:"TEST 主布",name:"主布",specification:"TEST 40支",expectedDate:null});
+    document.materials.push({...document.materials[0]!,materialId:mainId,category:"主布",fabricType:'梭织' as const,label:"TEST 主布",name:"主布",specification:"TEST 40支",expectedDate:null});
     const forms=new DigitalDevelopmentService(db,true);
     const saved=await forms.save(actor(),source.sourceId,{expectedVersion:0,document},randomUUID());
     const published=await forms.publish(actor(),source.sourceId,saved.version,randomUUID());

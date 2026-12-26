@@ -1,3 +1,4 @@
+import {FabricTypeField} from './fabric-type-field.js';
 import {createWebUrls} from '../url-contract.js';
 import {Dialog, DialogHeader} from '@astryxdesign/core/Dialog';
 import {Button as AstryxButton} from '@astryxdesign/core/Button';
@@ -266,13 +267,20 @@ export function DevelopmentDocumentFields({customerCode,styleProvided=false,sing
   const preorderFabricFields=[['name','面料名称'],['specification','规格'],['quantity','数量与单位'],['supplier','供应商']] as const;
   const templateControl=<>{select("template","尺寸模板",["上衣","裤子"],value=>void replaceTemplate(value))}
     {previousTemplate&&!readonly&&<Button type="button" disabled={busy} onClick={()=>void undoTemplate()}>撤回模板替换</Button>}</>;
-  const materialIssueFields=["name","width","composition","supplier","specification","expectedDate","sampleAttachmentId","quantity"] as const;
+  const fabricTypeField=(item:DevelopmentMaterial,index:number)=>{
+    if(item.category==='辅料')return null;
+    if(readonly||investmentOnly?.existingIds.has(item.materialId))return item.fabricType?<span>{item.fabricType}</span>:null;
+    const id=`development-${item.materialId}-fabricType`;
+    return <FabricTypeField id={id} label={`${item.label||item.category} 面料类型`} disabled={busy} value={item.fabricType}
+      error={issue(id)} change={fabricType=>changeMaterial(index,{fabricType})}/>;
+  };
+  const materialIssueFields=["name","fabricType","width","composition","supplier","specification","expectedDate","sampleAttachmentId","quantity"] as const;
   const commonMaterialFields=[["supplier","供应商"],["quantity","数量"],["quantityUnit","数量单位"]] as const;
   const showMaterialPricing=!readonly&&(workbench||light||document.quotationMode==="automatic_v1")||document.materials.some(item=>item.unitPrice!==undefined);
   const materialColumns=["类型","材料名称 / 规格",...(compact?["供应商","数量 / 单位"]:[]),
     ...(showMaterialPricing?["材料单价 / 单位"]:[]),"用途","已有实物","预计到料","操作"];
   const materialTable=(limit:number,onlyAuxiliary=false)=><section className="development-material-group"><DocumentTableScroll><table className="development-technical-table"><thead><tr>{materialColumns.map(label=><th key={label}>{label}</th>)}</tr></thead><tbody>
-              {document.materials.map((item,index)=>({item,index})).filter(({item})=>!onlyAuxiliary||item.category==="辅料").slice(0,limit).map(({item,index})=><Fragment key={item.materialId}><tr data-doc-row><td><span className="development-material-category">{item.category}</span>{item.category==="辅料"&&<small>辅料类型：{item.auxiliaryKind??"普通辅料"}</small>}</td><td>{item.category==="辅料"&&<div className="development-auxiliary-selection"><strong>{item.name||"尚未选择辅料"}</strong>{!readonly&&<Button type="button" aria-label={`选择共享辅料 ${index+1}`} disabled={busy} onClick={()=>setAuxiliaryMaterialId(item.materialId)}>搜索或新增共享辅料</Button>}{item.auxiliaryCatalog&&<small>已保存目录版本 {item.auxiliaryCatalog.version} 的资料快照</small>}</div>}<label className="development-visible-material-label" {...materialNameFocus(item)}>品名<DocumentField id={`development-${item.materialId}-name`} label={`${item.category}品名（材料资料）`} value={item.name} column="name" readonly={readonly} disabled={busy} onValue={value=>changeMaterial(index,{name:value})} issue={issue(`development-${item.materialId}-name`)}/></label><label className="development-visible-material-label">规格<DocumentField id={`development-${item.materialId}-specification`} label={`${item.category}规格（${!workbench&&item.category==="主布"?"发布必填":"选填"}）`} value={item.specification} column="specification" readonly={readonly} disabled={busy} onValue={value=>changeMaterial(index,{specification:value})} issue={issue(`development-${item.materialId}-specification`)}/></label></td>
+              {document.materials.map((item,index)=>({item,index})).filter(({item})=>!onlyAuxiliary||item.category==="辅料").slice(0,limit).map(({item,index})=><Fragment key={item.materialId}><tr data-doc-row><td><span className="development-material-category">{item.category}</span>{fabricTypeField(item,index)}{item.category==="辅料"&&<small>辅料类型：{item.auxiliaryKind??"普通辅料"}</small>}</td><td>{item.category==="辅料"&&<div className="development-auxiliary-selection"><strong>{item.name||"尚未选择辅料"}</strong>{!readonly&&<Button type="button" aria-label={`选择共享辅料 ${index+1}`} disabled={busy} onClick={()=>setAuxiliaryMaterialId(item.materialId)}>搜索或新增共享辅料</Button>}{item.auxiliaryCatalog&&<small>已保存目录版本 {item.auxiliaryCatalog.version} 的资料快照</small>}</div>}<label className="development-visible-material-label" {...materialNameFocus(item)}>品名<DocumentField id={`development-${item.materialId}-name`} label={`${item.category}品名（材料资料）`} value={item.name} column="name" readonly={readonly} disabled={busy} onValue={value=>changeMaterial(index,{name:value})} issue={issue(`development-${item.materialId}-name`)}/></label><label className="development-visible-material-label">规格<DocumentField id={`development-${item.materialId}-specification`} label={`${item.category}规格（${!workbench&&item.category==="主布"?"发布必填":"选填"}）`} value={item.specification} column="specification" readonly={readonly} disabled={busy} onValue={value=>changeMaterial(index,{specification:value})} issue={issue(`development-${item.materialId}-specification`)}/></label></td>
                 {compact&&commonMaterialFields.map(([key,label],column)=>column===2?null:<td key={key}>
                   {(column===0?[[key,label] as const]:commonMaterialFields.slice(1)).map(([field,fieldLabel])=><label key={field} className="development-visible-material-label">{fieldLabel}
                     {field==="supplier"?supplierField(item,index,`${item.label} ${fieldLabel}`):
@@ -332,11 +340,7 @@ export function DevelopmentDocumentFields({customerCode,styleProvided=false,sing
         <div className="development-material-inline-grid">
           <div {...materialNameFocus(item)}>{input('name','品名',' *')}</div>
           {input('specification','规格')}
-          {item.category==='主布'&&<label>面料类型（选填）
-            <select disabled={readonly||busy||retained} value={item.fabricType??''}
-              onChange={e=>changeMaterial(index,{fabricType:e.target.value==='针织'?'针织':e.target.value==='梭织'?'梭织':undefined})}>
-             <option value="">未填写</option><option>针织</option><option>梭织</option>
-            </select></label>}
+          {fabricTypeField(item,index)}
           <div><DevelopmentRequiredLabel label="供应商" required={!auxiliary}/>{retained?<span>{item.supplier}</span>:supplierField(item,index,`${label} 供应商`)}</div>
           {creationView&&input('color','材料颜色',' *')}
           {!creationView&&!light&&input('label','材料标记')}

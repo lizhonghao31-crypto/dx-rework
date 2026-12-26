@@ -377,7 +377,7 @@ export class DigitalProductionIdentityService {
         const source=await this.visibleSource(client,actor,sourceId,true);
         if(source.workbench_numbering_deferred)fail(formalPoDateIssues(input.lines).map(issue=>issue.message).join('；'),400);
       }
-      return automaticOrderTime(this.database,client,actor,sourceId?{kind:'confirm_order',sourceId,input}:{kind:'direct_order',input,route:input.productionPlanning??{craftSteps:null,preshrink:null}},async()=>{
+      return automaticOrderTime(this.database,client,actor,sourceId?{kind:'confirm_order',sourceId,input}:{kind:'direct_order',input,route:input.productionPlanning??{craftSteps:null,preshrink:true}},async()=>{
       await this.customer(client, input.customerCode, input.productGroup);
       let createdBy = approved?orderTimeAdmission(client)!.designerId:actor.actorId;
       let frozenOrdering:InitialCustomerOrderDraft|undefined;
@@ -454,7 +454,7 @@ export class DigitalProductionIdentityService {
       const creationEventId = await this.audit(client, actor, "digital_order_created", root.productionOrderId, null, { ...input, slaBusinessTime: businessTime });
       bindOrderTimeOrder(client,root.productionOrderId);
       if(usingOrderTime){
-        await client.query("INSERT INTO digital_order_time_subjects(resource_kind,production_order_id,effective,created_by,created_business_time,creation_event_ref,production_route) VALUES('order',$1,true,$2,$3,$4,$5)",[root.productionOrderId,createdBy,JSON.stringify(businessTime),'audit_events:'+creationEventId,JSON.stringify(input.productionPlanning??null)]);
+        await client.query("INSERT INTO digital_order_time_subjects(resource_kind,production_order_id,effective,created_by,created_business_time,creation_event_ref,production_route) VALUES('order',$1,true,$2,$3,$4,$5)",[root.productionOrderId,createdBy,JSON.stringify(businessTime),'audit_events:'+creationEventId,JSON.stringify(input.productionPlanning?{...input.productionPlanning,preshrink:true}:null)]);
       }
       await registerAcceptanceCreated(client,{kind:'order',id:root.productionOrderId},actor.actorId,creationEventId);
       for (const [position, line] of input.lines.entries()) {

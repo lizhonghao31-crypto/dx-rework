@@ -25,7 +25,7 @@ import {DevelopmentRouteService} from "./development-route-service.js";
 import type {PatternRoomOrderService} from "../pattern-room/order-service.js";
 import { createHash, randomUUID } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
-import { ConvertDevelopmentPreorderSchema,type ConvertDevelopmentPreorder,isDevelopmentMaterialPlaceholder,hasDevelopmentMaterialPricing,SaveDevelopmentDesignerCorrectionSchema,type SaveDevelopmentDesignerCorrection,SaveDevelopmentWorkbenchBasicsSchema,type SaveDevelopmentWorkbenchBasics,DevelopmentSubmissionReceiptQuerySchema,DevelopmentSubmissionReceiptSchema,developmentAuxiliaryPlanningPublishIssues,creationOrderIssues,developmentCreationBasicsIssues,developmentPreparationQuantityIssues,projectDevelopmentSewingRows,developmentPublishErrors,usesDevelopmentMaterialPlanning,withoutDevelopmentAlternateSizeDraft, type DevelopmentDocument, type DevelopmentMaterialEvent, type DevelopmentSheet, type DevelopmentPublishedVersion, type DevelopmentSubmissionOperation } from "@dx-rework/contracts/digital-development";
+import { fabricTypeIssues,ConvertDevelopmentPreorderSchema,type ConvertDevelopmentPreorder,isDevelopmentMaterialPlaceholder,hasDevelopmentMaterialPricing,SaveDevelopmentDesignerCorrectionSchema,type SaveDevelopmentDesignerCorrection,SaveDevelopmentWorkbenchBasicsSchema,type SaveDevelopmentWorkbenchBasics,DevelopmentSubmissionReceiptQuerySchema,DevelopmentSubmissionReceiptSchema,developmentAuxiliaryPlanningPublishIssues,creationOrderIssues,developmentCreationBasicsIssues,developmentPreparationQuantityIssues,projectDevelopmentSewingRows,developmentPublishErrors,usesDevelopmentMaterialPlanning,withoutDevelopmentAlternateSizeDraft, type DevelopmentDocument, type DevelopmentMaterialEvent, type DevelopmentSheet, type DevelopmentPublishedVersion, type DevelopmentSubmissionOperation } from "@dx-rework/contracts/digital-development";
 import { isRootActor } from "../access/business-authority.js";
 import { ApplicationError } from "../platform/errors.js";
 import type { TrustedActorContext } from "../tools/repositories.js";
@@ -560,7 +560,11 @@ export class DigitalDevelopmentService {
       const snapshot=withoutDevelopmentAlternateSizeDraft({...original,
         materials:[...planned,...original.materials.filter(material=>material.category==='辅料')],
         customerOrderDraft:{withOrder:true,stage:'preorder',order}});
-      const issues=developmentPreparationQuantityIssues({...snapshot,materials},true);
+      const added=materials.filter(row=>{
+        const prior=byId.get(row.materialId);
+        return !prior||isDevelopmentMaterialPlaceholder(prior);
+      });
+      const issues=[...developmentPreparationQuantityIssues({...snapshot,materials},true),...fabricTypeIssues({materials:added})];
       if(issues.length)throw new ApplicationError('VALIDATION_ERROR',issues.map(issue=>issue.message).join('；'),400);
       validateDevelopmentMaterialPlan(snapshot,original);
       await validateDevelopmentMaterialSuppliers(db,snapshot,original,{catalog:true,publish:true});
@@ -605,7 +609,7 @@ export class DigitalDevelopmentService {
       await assertAcceptanceAssignee(recipientId);
       let document=row.document as DevelopmentDocument;
       const planningErrors=[...(document.materialUsageSource?creationOrderIssues(order):[]),...developmentCreationBasicsIssues(document),
-        ...developmentPreparationQuantityIssues(document,true),...developmentAuxiliaryPlanningPublishIssues(document)];
+        ...developmentPreparationQuantityIssues(document,true),...fabricTypeIssues(document),...developmentAuxiliaryPlanningPublishIssues(document)];
       if(planningErrors.length)throw new ApplicationError('VALIDATION_ERROR',planningErrors.map(issue=>issue.message).join('；'),400);
       await validateDevelopmentMaterialSuppliers(db,document,document,{catalog:true,publish:true,fresh:true});
       const fabrics=document.materials.filter(material=>material.category!=='辅料'&&(material.name.trim()||material.quantity.trim()||material.supplier.trim()));

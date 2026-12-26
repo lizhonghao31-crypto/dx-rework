@@ -3,7 +3,7 @@ import { InitialCustomerOrderDraftSchema,type InitialCustomerOrderDraft } from "
 import {CraftStepChoiceSchema,CraftStepChoicesSchema,ProductionRoutePlanSchema,craftLegacyLabel,craftStepIdentity,craftStepLabel,type CraftStepChoice} from './digital-craft.js';
 import type {JourneyDocumentMetadata} from "./digital-production-journey.js";
 import { z } from "zod";
-import {UnitBasisSchema,MaterialKindSchema,accessoryUnits,fabricUnits} from "./material-profile.js";
+import {FabricTypeSchema,UnitBasisSchema,MaterialKindSchema,accessoryUnits,fabricUnits} from "./material-profile.js";
 import {AuxiliaryReferenceSchema} from "./auxiliary-catalog.js";
 
 const text = z.string().trim().max(1000);
@@ -73,13 +73,13 @@ export const DevelopmentMaterialSupplierOptionSchema=z.object({supplyScope:z.arr
 }).strict();
 export type DevelopmentMaterialSupplierOption=z.infer<typeof DevelopmentMaterialSupplierOptionSchema>;
 export const DevelopmentMaterialSchema = z.object({
+  fabricType:FabricTypeSchema.optional(),
   pricingUnit: short.optional(),
   unitPrice: z.union([z.literal(""),z.string().regex(/^(?:0|[1-9]\d{0,9})(?:\.\d{1,6})?$/,"请输入最多六位小数的非负单价")]).optional(),
   lineTotal: z.string().max(128).regex(/^\d+(?:\.\d+)?$/).optional(),
   supplierReference:z.object({supplierId:z.uuid(),version:z.number().int().positive()}).strict().optional(),
   auxiliaryCatalog:AuxiliaryReferenceSchema.optional(),
   unitBasis:UnitBasisSchema.optional(),expense:z.enum(['车缝辅料','尾部辅料']).optional(),
-  fabricType:z.enum(['针织','梭织']).optional(),
   garmentColor: short.optional(),
   part: short.optional(),
   quantityUnit: short.optional(),
@@ -532,13 +532,18 @@ export function developmentPreparationQuantityIssues(document:Pick<DevelopmentDo
  return issues;
 }
 
-type DevelopmentMaterialPublishField = "name"|"specification"|"expectedDate"|"composition"|"supplier";
+type DevelopmentMaterialPublishField = "fabricType"|"name"|"specification"|"expectedDate"|"composition"|"supplier";
 export function developmentAuxiliaryPlanningPublishIssues(document:DevelopmentDocument):Array<{materialId:string;field:"expectedDate";message:string}> {
  return document.materials.filter(row=>row.category==="辅料"&&row.requiredThisRound&&row.designerHasMaterial===false&&!row.expectedDate)
   .map(row=>({materialId:row.materialId,field:"expectedDate",message:`${row.label||row.name||row.category}选择了没有实物，请填写预计日期`}));
 }
+// Old documents stay readable. Validate a real fabric line on publication, never infer its weave.
+export function fabricTypeIssues(document:Pick<DevelopmentDocument,'materials'>){
+ return document.materials.filter(row=>row.category!=='辅料'&&row.name.trim()&&!row.fabricType)
+  .map(row=>({materialId:row.materialId,field:"fabricType" as const,message:(row.label||row.name)+"请选择面料类型（针织或梭织）"}));
+}
 export function developmentMaterialPublishIssues(document:DevelopmentDocument):Array<{materialId:string;field:DevelopmentMaterialPublishField;message:string}>{
- const issues:Array<{materialId:string;field:DevelopmentMaterialPublishField;message:string}>=developmentAuxiliaryPlanningPublishIssues(document);
+ const issues:Array<{materialId:string;field:DevelopmentMaterialPublishField;message:string}>=[...developmentAuxiliaryPlanningPublishIssues(document),...fabricTypeIssues(document)];
  const explicitPlanning=Boolean(document.templateConfirmed||document.materialSupplierCatalog);
  for(const row of document.materials){
   const priceIdentityIssue=developmentMaterialPriceIdentityIssue(row);

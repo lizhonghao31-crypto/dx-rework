@@ -1,4 +1,5 @@
 import {latestCostReview,matchesReview} from './purchase-plan.js';
+import {newSheetPreshrink} from './bulk-preshrink-requirement.js';
 import {developmentAmendmentsAvailable} from './development-amendment-repository.js';
 import {instructionCutStarted,instructionExecution,instructionExecutionRevision} from './instruction-execution-scope.js';
 import {bulkAppend,productionDifferences,assertInstructionEdit,assertInstructionRelease} from './instruction-production-fields.js';
@@ -105,7 +106,8 @@ export class ProductionInstructionService {
     const count=new Map<string,number>();
     for(const material of source.materials)count.set(material.materialId,(count.get(material.materialId)??0)+1);
     const materialRef=(id:string)=>count.get(id)===1?sourcedInstructionMaterialId(order.productionOrderId,order.sourceId!,id):randomUUID();
-    document.fabrics = source.materials.filter(item => item.category !== "辅料").map(item => ({ id: materialRef(item.materialId), name: item.name, part: item.part||item.label, ...(item.color?{sourceColor:item.color}:{}), colors: scopes[item.materialId]?.length?Object.fromEntries(selected(item.materialId).map(l=>[l.lineId,item.color])):instructionColorMatch(order.lines,item.garmentColor,item.color), remarks: [item.width, item.weight, item.composition].filter(Boolean).join("／") }));
+    document.fabricType=[...new Set(source.materials.flatMap(item=>item.category!=='辅料'&&item.name.trim()&&item.fabricType?[item.fabricType]:[]))].join('／');
+    document.fabrics = source.materials.filter(item => item.category !== "辅料").map(item => ({ id: materialRef(item.materialId), name: item.name, part: item.part||item.label, ...(item.fabricType?{fabricType:item.fabricType}:{}), ...(item.color?{sourceColor:item.color}:{}), colors: scopes[item.materialId]?.length?Object.fromEntries(selected(item.materialId).map(l=>[l.lineId,item.color])):instructionColorMatch(order.lines,item.garmentColor,item.color), remarks: [item.width, item.weight, item.composition].filter(Boolean).join("／") }));
     const garmentColors=[...new Set(order.lines.map(line=>line.color))];
     document.accessories=source.materials.filter(item=>item.category==='辅料').map(item=>{
       const linked=usePattern&&count.get(item.materialId)===1;
@@ -163,6 +165,8 @@ export class ProductionInstructionService {
       ?await this.seed(db,order,row.source_round):undefined;
     const seeded = row ? { document: draftSeed?.patternRevision!==undefined?this.applyPatternUsage(row.document,draftSeed.document,row.document):row.document,
       sourceRound: row.source_round,patternRevision:draftSeed?.patternRevision } : draftAccess?await this.seed(db, order):{document:initialInstruction(),sourceRound:null,patternRevision:undefined};
+    // Old published copies retain their original record. All editable drafts use the live route.
+    if(row&&!selectedVersion&&row.published_version!==row.version)seeded.document.preshrink=newSheetPreshrink();
     const name = order.primaryMerchandiserId ? (await db.query("SELECT display_name FROM app_users WHERE id=$1", [order.primaryMerchandiserId])).rows[0]?.display_name ?? null : null;
     const dates = await new PoCustomerDateService(this.database).read(actor, id, db);
     const latestSourceRound=latestSource?.round_number??null;
@@ -293,6 +297,7 @@ export class ProductionInstructionService {
       if(current.version===0&&input.sourceRound!==undefined&&input.sourceRound!==current.sourceRound)fail("开发资料已更新，请重新读取初始制单后核对");
       if(input.expectedPatternRevision!==undefined&&input.expectedPatternRevision!==current.patternRevision)fail('纸样成果已更新，请重新读取制单后核对');
       const document=this.applyPatternUsage(input.document,current.document,current.document);
+      document.preshrink=newSheetPreshrink();
       // Older clients can post a pending, empty usage after the first paper
       // result arrives. Only hydrate that placeholder from the matching ID.
       // A submitted value, a pinned revision or any other edit is checked as sent.
@@ -333,6 +338,7 @@ export class ProductionInstructionService {
       if(input.decisions.some(item=>item.action==='retain'&&item.group!=='comments'&&item.group!=='images'))fail('生产资料须采用原岗位有效版本');
       let document:InstructionDocument;
       try{document=applyInstructionSourceReview(this.applyPatternUsage(input.document,current.document,current.document),comparison.proposed,input.decisions,comparison.before,current.productionFieldsLocked);}catch{return fail("核对后的资料超出制单限制或尺码不一致，请调整后重试");}
+      document.preshrink=newSheetPreshrink();
       await this.assertConvertedFabricScope(db,order,document,comparison.sourceRound);
       await validateSpecialCraftChoices(db,document.craftSteps??[],current.document.craftSteps??[],'bulk');
       await this.bindImages(db,actor,order,document);

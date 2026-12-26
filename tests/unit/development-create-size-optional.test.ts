@@ -73,13 +73,17 @@ describe('versioned workbench sheets preserve the legacy document contract',()=>
   });
   it('validates only the declared new fields and actual fabric rows before publication',()=>{
     const sheet=draft();
-    const fabric={...sheet.materials[0]!,name:'斜纹布',composition:'棉',width:'120 cm',supplier:'TEST 布行'};
+    const fabric={...sheet.materials[0]!,name:'斜纹布',fabricType:'梭织' as const,composition:'棉',width:'120 cm',supplier:'TEST 布行'};
     const auxiliary={...sheet.materials[0]!,materialId:randomUUID(),category:'辅料' as const,name:'钮扣',label:'辅料'};
     sheet.materials=[fabric,auxiliary,{...sheet.materials[0]!,materialId:randomUUID()}];
     expect(DevelopmentDocumentSchema.parse(sheet)).toEqual(sheet);
     expect(developmentPublishErrors(sheet)).toEqual([]);
     expect(developmentMaterialPublishIssues({...sheet,materials:[{...fabric,supplier:''},auxiliary]})).toEqual([
       expect.objectContaining({materialId:fabric.materialId,field:'supplier'}),
+    ]);
+    const missing={...fabric};delete (missing as DevelopmentDocument['materials'][number]).fabricType;
+    expect(developmentMaterialPublishIssues({...sheet,materials:[missing,auxiliary]})).toEqual([
+      expect.objectContaining({materialId:fabric.materialId,field:'fabricType'}),
     ]);
     const legacy={...sheet};delete legacy.workbenchSheet;
     expect(developmentPublishErrors(legacy).join()).toMatch(/请上传款图.*缺规格.*预计日期/);
@@ -89,8 +93,8 @@ describe('versioned workbench sheets preserve the legacy document contract',()=>
   });
   it('allows missing fabric width across development publication and correction, keeping the submitted width value',()=>{
     const sheet=draft();
-    const main={...sheet.materials[0]!,name:'斜纹布',composition:'棉',supplier:'TEST 布行',width:''};
-    const contrast={...main,materialId:randomUUID(),category:'配布' as const,label:'配布 B',name:'罗纹',width:'130 cm'};
+    const main={...sheet.materials[0]!,name:'斜纹布',fabricType:'梭织' as const,composition:'棉',supplier:'TEST 布行',width:''};
+    const contrast={...main,materialId:randomUUID(),category:'配布' as const,fabricType:'针织' as const,label:'配布 B',name:'罗纹',width:'130 cm'};
     const placeholder={...sheet.materials[0]!,materialId:randomUUID(),category:'配布' as const,label:'配布 C'};
     sheet.materials=[main,contrast,placeholder];
     expect(developmentMaterialPublishIssues(sheet)).toEqual([]);

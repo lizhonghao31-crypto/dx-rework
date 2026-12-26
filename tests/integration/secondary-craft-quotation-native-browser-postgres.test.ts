@@ -433,7 +433,7 @@ check('keeps an approved external wash quote and its exact positioning file whil
    customerOrderDraft:{withOrder:false,stage:'formal',wizardStep:2,order:orderDraft},
    files:[{attachmentId:photo,kind:'款图'},{attachmentId:film,kind:'菲林'},...[old,other,unbound,pdf].map(attachmentId=>({attachmentId,kind:'工艺开发板'}))],
    craftRequirements:[requirement('printing',[other])],
-   materials:[{materialId,category:'主布',label:'主布',supplier:'TEST',name:'TEST原出样用主布',width:'150',weight:'200',
+   materials:[{materialId,category:'主布',fabricType:'梭织' as const,label:'主布',supplier:'TEST',name:'TEST原出样用主布',width:'150',weight:'200',
     composition:'棉',consumption:'',color:'黑',specification:'TEST40支',quantity:'1',pricingUnit:'米',unitPrice:'20',
     requiredThisRound:true,available:false,expectedDate:null}],
   });

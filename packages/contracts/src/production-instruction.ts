@@ -2,6 +2,7 @@ import type {TechnicalSizeTable} from "./digital-development-technical.js";
 import {CraftStepChoicesSchema,craftLegacyLabel} from './digital-craft.js';
 import type {ProductionReadinessState} from "./production-readiness.js";
 import { z } from "zod";
+import {FabricTypeSchema} from "./material-profile.js";
 import type {JourneyDocumentMetadata} from "./digital-production-journey.js";
 import type { DigitalOrder } from "./digital-production.js";
 const short = z.string().trim().max(200), text = z.string().trim().max(5000);
@@ -25,7 +26,7 @@ export const InstructionDocumentSchema = z.object({
   craftSteps:CraftStepChoicesSchema.optional(),
   preshrink: z.enum(["待确认", "需要预缩", "无需预缩"]), shipSample: text,
   sewingRequirements: text, comments: text,
-  fabrics: z.array(z.object({ id: z.string().uuid(), name: short, part: short, sourceColor:short.optional(), colors: z.record(z.string().uuid(), short), remarks: text }).strict()).max(200),
+  fabrics: z.array(z.object({ id: z.string().uuid(), name: short, part: short, fabricType:FabricTypeSchema.optional(), sourceColor:short.optional(), colors: z.record(z.string().uuid(), short), remarks: text }).strict()).max(200),
   accessories: z.array(z.object({ id: z.string().uuid(), group: z.enum(["车缝", "包装", "待分类"]), garmentColors: short, materialColor: short, name: short, category: short, part: short, specification: short, consumption: short, patternRevision:short.nullable().optional(), remarks: text }).strict()).max(400),
   images: z.array(z.object({ attachmentId: z.string().uuid(), kind: z.enum(["款图", "主唛", "腰卡", "吊牌", "洗水唛", "二维码唛", "包装辅料", "其它工艺"]), description: text,
     placements:z.array(placement).max(600).optional(), proofOnly:z.literal(true).optional(), placementOnly:z.literal(true).optional() }).strict()).max(60),
@@ -51,7 +52,7 @@ export const ReviewInstructionSourceSchema=z.object({expectedSourceRevision,expe
  decisions:z.array(z.object({group:z.enum(INSTRUCTION_SOURCE_GROUPS),action:z.enum(["adopt","retain"])}).strict()).max(INSTRUCTION_SOURCE_GROUPS.length)
 }).strict().superRefine((value,ctx)=>{if(new Set(value.decisions.map(item=>item.group)).size!==value.decisions.length)ctx.addIssue({code:"custom",path:["decisions"],message:"每组资料只能选择一次"});});
 export type InstructionSourceReview=z.infer<typeof ReviewInstructionSourceSchema>;
-export const instructionSourceFields:Record<InstructionSourceGroup,ReadonlyArray<keyof InstructionDocument>>={craft:["secondaryCraft","craftSteps","process"],comments:["comments"],measurements:["unit","sizes","measurements"],images:["images"],fabrics:["fabrics"],accessories:["accessories"],composition:["composition"]};
+export const instructionSourceFields:Record<InstructionSourceGroup,ReadonlyArray<keyof InstructionDocument>>={craft:["secondaryCraft","craftSteps","process"],comments:["comments"],measurements:["unit","sizes","measurements"],images:["images"],fabrics:["fabrics","fabricType"],accessories:["accessories"],composition:["composition"]};
 export function instructionSourceValue(document:InstructionDocument,group:InstructionSourceGroup){return Object.fromEntries(instructionSourceFields[group].map(field=>[field,document[field]]));}
 const withoutRowIds=(value:unknown):unknown=>Array.isArray(value)?value.map(withoutRowIds):value&&typeof value==="object"?Object.fromEntries(Object.entries(value).filter(([key])=>key!=="id").map(([key,item])=>[key,withoutRowIds(item)])):value;
 export function changedInstructionSourceGroups(before:InstructionDocument,after:InstructionDocument){return INSTRUCTION_SOURCE_GROUPS.filter(group=>JSON.stringify(withoutRowIds(instructionSourceValue(before,group)))!==JSON.stringify(withoutRowIds(instructionSourceValue(after,group))));}
@@ -79,6 +80,7 @@ function adoptMaterialRows<T extends InstructionDocument['fabrics'][number]|Inst
 export function applyInstructionSourceReview(current:InstructionDocument,proposed:InstructionDocument,decisions:InstructionSourceReview["decisions"],before?:InstructionDocument,productionLocked=false){
  const result=structuredClone(current);
  for(const decision of decisions){if(decision.action!=="adopt")continue;
+  if(decision.group==="fabrics"&&proposed.fabrics.some(r=>r.fabricType))result.fabricType=proposed.fabricType;
   if(decision.group==="images")result.images=[...result.images,...proposed.images.filter(image=>!result.images.some(existing=>existing.attachmentId===image.attachmentId))];
   // The server and receipt validator must adopt exactly the same fields.
   // Prior receipts keep their original pre-lock merge semantics.
@@ -126,7 +128,7 @@ export type CustomerDateHistory = {
   approvalBlockedReason:string|null;
 };
 export function initialInstruction(): InstructionDocument {
-  return { styleName: "", category: "", season: "", fabricType: "", composition: "", date: null, process: "", secondaryCraft:"沿用开发", remarks: "", patternMaker: "", preshrink: "待确认", shipSample: "", sewingRequirements: SEWING_REQUIREMENTS.join("\n"), comments: "", fabrics: [], accessories: [], images: [], unit: "inch", sizes: [], measurements: [] };
+  return { styleName: "", category: "", season: "", fabricType: "", composition: "", date: null, process: "", secondaryCraft:"沿用开发", remarks: "", patternMaker: "", preshrink: "需要预缩", shipSample: "", sewingRequirements: SEWING_REQUIREMENTS.join("\n"), comments: "", fabrics: [], accessories: [], images: [], unit: "inch", sizes: [], measurements: [] };
 }
 type InstructionOrderSizes = {lines: ReadonlyArray<{
   lineId:string; sizes: ReadonlyArray<{size:string}>;
@@ -140,7 +142,6 @@ export function instructionMatchesTechnicalSizes(doc:InstructionDocument,order:I
 export function instructionErrors(doc: InstructionDocument, order: InstructionOrderSizes): string[] {
   const errors: string[] = [];
   if (!doc.styleName || !doc.category || !doc.date) errors.push("请填写款名、类型、制单日期");
-  if (doc.preshrink === "待确认") errors.push("请选择是否预缩");
   if (!doc.images.some(image => !image.proofOnly && !image.placementOnly && image.kind === "款图")) errors.push("请上传或沿用款图");
   if (order.lines.some(line => line.sizes.some(size => !doc.sizes.includes(size.size)))) errors.push("尺寸表须包含母单全部尺码");
   if (!doc.measurements.length) errors.push("请填写齐码尺寸");

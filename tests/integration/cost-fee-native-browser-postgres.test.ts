@@ -229,7 +229,7 @@ async function nativeCost(b4:boolean,formal=false,stopped=false,verifyOutput?:Ve
   let {sourceId}=await identity.createSource(designer,
    {developmentType:'头版',designStyleNo:style,temporaryStyleNo:null,customerCode:'PD'},randomUUID());
   const material=(name:string,category:'主布'|'配布'|'辅料',unitPrice:string,unit:string,quantity:string)=>({
-   materialId:randomUUID(),category,label:category,supplier:'TEST 布料厂',name,width:'150',weight:'200',composition:'棉',consumption:'',
+   materialId:randomUUID(),category,...(category!=='辅料'?{fabricType:'梭织' as const}:{}),label:category,supplier:'TEST 布料厂',name,width:'150',weight:'200',composition:'棉',consumption:'',
    color:'黑',specification:'TEST40支',quantity,quantityUnit:unit,pricingUnit:unit,unitPrice,requiredThisRound:true,available:true,expectedDate:null,
   });
   const main=material('TEST 斜纹棉','主布','12.50','米','84'),extra=material('TEST 里布','配布','3.60','米','30');
@@ -765,13 +765,13 @@ async function purchaseWorkflow(orderFirst:boolean,yards:boolean,sharedColor=fal
   const {sourceId}=await identity.createSource(designer,{developmentType:'头版',designStyleNo:style,temporaryStyleNo:null,customerCode:'PD'},randomUUID());
   const supplier=await f.access.createSupplier(f.root,CreateSupplierSchema.parse({supplierCode:'TEST-B5-F',supplierName:'TEST 原布厂',supplierType:'fabric',changeReason:'TEST 选商'}));
   const material=(name:string,category:'主布'|'配布',unitPrice:string)=>({
-   materialId:randomUUID(),category,label:category,supplier:'TEST 原布厂',supplierReference:supplier,name,width:'150',weight:'200',composition:'棉',consumption:'',
+   materialId:randomUUID(),category,fabricType:'梭织' as const,label:category,supplier:'TEST 原布厂',supplierReference:supplier,name,width:'150',weight:'200',composition:'棉',consumption:'',
    color:'黑',specification:'TEST40支',quantity:'',quantityUnit:'米',pricingUnit:'米',unitPrice,requiredThisRound:true,available:true,expectedDate:null,
   });
   const units={purchase:'码',stock:'米',usage:'米'};
   const catalog=new AuxiliaryCatalogService(db,new RootAuthority(db,'anchor-test','uat-root'));
   const yardFabric=yards?await catalog.create(f.root,{name:'TEST 里布',specification:'TEST40支',auxiliaryKind:'普通辅料',
-   profile:{kind:'面料',units,preferred:supplier.supplierId,offers:[{supplierId:supplier.supplierId,version:supplier.version,name:'TEST 原布厂',price:'12.80',units}]}
+   profile:{kind:'面料',fabricType:'梭织',units,preferred:supplier.supplierId,offers:[{supplierId:supplier.supplierId,version:supplier.version,name:'TEST 原布厂',price:'12.80',units}]}
   },randomUUID()):null;
   const main=sharedColor?{...material('TEST 斜纹棉','主布','12.50'),garmentColor:'宝蓝',color:'宝蓝'}:material('TEST 斜纹棉','主布','12.80'),extra=yardFabric?
    {...material('TEST 里布','配布','12.80'),garmentColor:'',quantityUnit:'码',pricingUnit:'码',unitBasis:units,auxiliaryCatalog:{id:yardFabric.id,version:1,usageUnit:'米'}}:
@@ -795,6 +795,10 @@ async function purchaseWorkflow(orderFirst:boolean,yards:boolean,sharedColor=fal
   const usage=[{materialId:main.materialId,unit:'米',consumption:'0.84'},{materialId:extra.materialId,unit:'米',consumption:yards?'0.84':'0.20'}];
   await read();
   await publishedTechnicalFixture(db,f.root,sourceId,doc,published.version,paper.actorId,undefined,undefined,1,usage);
+  if(sharedColor){
+   const added={...doc.materials[0]!,materialId:randomUUID(),category:'配布' as const,label:'配布',name:'TEST 新增配布',available:false,fabricType:undefined};
+   await expect(forms.convertToPreorder(designer,sourceId,{customerCode:'PD',expectedRound:1,expectedVersion:published.version,materials:[...doc.materials,added]},randomUUID())).rejects.toThrow('请选择面料类型');
+  }
   await forms.convertToPreorder(designer,sourceId,{customerCode:'PD',expectedRound:1,expectedVersion:published.version,materials:doc.materials},randomUUID());
   const state=()=>service.read(merch,resource);
   const plan=(await state()).purchasePlan!;

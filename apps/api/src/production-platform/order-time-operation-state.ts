@@ -129,7 +129,7 @@ export async function loadOrderTimeOperation(database:Pool,db:DB,actor:TrustedAc
   if(issues.length)throw new ApplicationError('VALIDATION_ERROR',issues.map(issue=>issue.message).join('；'),400);
  }
  if(firstFormal&&!deferredPublicationFormalReady(development!,publicationCalendar,framework))
-  throw new ApplicationError('VALIDATION_ERROR','请核齐本单客户、分组、PO、尺码及大货工艺与预缩，再进行时效核算',400);
+  throw new ApplicationError('VALIDATION_ERROR','请核齐本单客户、分组、PO、尺码及大货工艺，再进行时效核算',400);
  const publicationOrder=firstFormal||publicationFormalInput(development,publicationCalendar,framework);
  const includesProduction=resource?.kind==='order'||operation.kind==='confirm_order'||operation.kind==='direct_order'||Boolean(publicationOrder);
  let materialInvestmentScope:OrderTimeInput['materialInvestmentScope'];
@@ -213,7 +213,8 @@ export async function loadOrderTimeOperation(database:Pool,db:DB,actor:TrustedAc
    production=operation.kind==='direct_order'?operation.route:operation.kind==='confirm_order'?operation.input.productionPlanning??development?.productionPlanning??null:development?.productionPlanning??null;
   }
   if(production?.craftSteps===null||!production)missing.push('请在原单确认大货工艺及先后顺序');
-  if(production?.preshrink===null||!production)missing.push('请在原单确认大货是否预缩');
+  // Only an already published route can carry a historical exemption.
+  if(production&&(!order||!selectedInstruction||operation.kind==='instruction_publish'))production={...production,preshrink:true};
   if(!dev&&operation.kind!=='direct_order'&&!(order?.order_time_managed&&!sourceId))missing.push('本单开发路线还没确认');
   dates=lines.map(line=>({po:line.po,date:line.date}));
   const orderAdoption=order?await new FixedTimelineAdoptionRepository(db).existing({kind:'order',id:order.production_order_id}):null;
@@ -456,6 +457,6 @@ export async function loadOrderTimeOperation(database:Pool,db:DB,actor:TrustedAc
   if(confirmed.length)check.coverage=[...new Set([...confirmed,...check.coverage])];
  }
  void database;
- const linkedApplicability={complete:Boolean(!sourceId||development)&&(!includesProduction||Boolean(production&&production.craftSteps!==null&&production.preshrink!==null)),parameterKeys:[...new Set([...value.work.map(work=>work.parameterKey),...extraSettings.keys()])]};
+ const linkedApplicability={complete:Boolean(!sourceId||development)&&(!includesProduction||Boolean(production&&production.craftSteps!==null)),parameterKeys:[...new Set([...value.work.map(work=>work.parameterKey),...extraSettings.keys()])]};
  return {operation,value,check,designerId,sourceId,orderId:order?.production_order_id??null,preorderPublication,progress,time,main,designer:Boolean(designer),manager:Boolean(manager),production,linkedApplicability};
 }

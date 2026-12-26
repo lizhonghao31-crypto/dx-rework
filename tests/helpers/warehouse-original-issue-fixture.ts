@@ -54,9 +54,9 @@ export async function warehouseOriginalIssueFixture(f:Awaited<ReturnType<typeof 
   const doc=DevelopmentDocumentSchema.parse({documentFormatVersion:2,sizeQuantities:[1],template:'上衣',quantity:1,sampleSize:'M',orderDate:null,returnDate:null,
    interlining:'',placketInterlining:'',sewingThread:'',buttonholeThread:'',stitchDensity:'',washingIroning:'',packaging:'',formalSizes:'',casualSizes:'',mainLabel:false,
    mainLabelMethod:'',sizeLabel:false,careLabel:false,instructions:'',sizes:['M'],measurements:[{name:'胸围',values:['48']}],unit:'cm',craft:'无',washing:'免洗',materials:[],files:[{attachmentId:photo,kind:'款图'}]});
-  const material={materialId:randomUUID(),category:'主布' as const,label:'主布',name:'TEST棉布',supplier:supplierName,supplierReference:supplier,
+  const material={materialId:randomUUID(),category:'主布' as const,fabricType:'梭织' as const,label:'主布',name:'TEST棉布',supplier:supplierName,supplierReference:supplier,
    unitPrice:'1',quantityUnit:'米',pricingUnit:'米',specification:'TEST',quantity:'1',width:'150',weight:'200',composition:'棉',color:'黑',consumption:'1',requiredThisRound:false,available:false,expectedDate:null};
-  const fabrics=options?.secondFabric?[material,{...material,materialId:randomUUID(),category:'配布' as const,label:'配布',name:'TEST 配布'}]:[material];
+  const fabrics=options?.secondFabric?[material,{...material,materialId:randomUUID(),category:'配布' as const,fabricType:'梭织' as const,label:'配布',name:'TEST 配布'}]:[material];
   const accessory={...material,materialId:randomUUID(),category:'辅料' as const,label:'腰部用绳',name:'TEST 腰绳',...(options?.sharedStock==='pattern'?{}:{designerUsage:'1'}),quantity:'520',quantityUnit:'米',expectedDate:'2026-11-20',requiredThisRound:true};
   if(options?.sharedStock){
    const units={purchase:'个',stock:'个',usage:'个'};

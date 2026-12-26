@@ -141,21 +141,3 @@ export async function styleLabelCuttingReason(db:PreparationDB,orderId:string,li
  const {result}=await readStyleLabelReadiness(db,orderId,lineIds.map(lineId=>({kind:'actual_cut',lineId,...(requiredQuantity!==undefined?{requiredQuantity}:{})})),{adopted:true});
  return result.every(row=>row&&'status' in row&&row.status==='sufficient')?null:'本次开裁款色的款号唛实物尚未有效备齐，请指定仓管核实物料；不影响无关纸样唛架准备';
 }
-
-/** Technical department owns the existing report; warehouse completion does not stand in for technical confirmation. */
-export async function preparationTestReasons(db:PreparationDB,orderId:string){
- if(!await preparationAdoption(db,{kind:'order',id:orderId}))return [] as string[];
- const context=await preparationContext(db,{kind:'order',id:orderId}),document=context.sourceId?await currentDevelopmentMaterialRow(db,context.sourceId):null;
- if(!document)return ['当前物料技术依据尚未形成'];
- const rows=(await db.query('SELECT DISTINCT ON(material_id) * FROM digital_development_technical_material_decisions WHERE source_id=$1 AND round_number=$2 ORDER BY material_id,version DESC',[context.sourceId,document.round_number])).rows;
- const reasons:string[]=[];
- for(const material of document.document.materials.filter((m:{category:string;name:string})=>m.category!=='辅料'&&m.name.trim())){
-  const report=rows.find(r=>r.material_id===material.materialId);
-  if(!report||report.high_temperature_required===null){reasons.push(`${material.name}：高温测试适用判断尚未由技术确认`);continue;}
-  if(report.high_temperature_required){
-   if(report.warp_shrink_percent===null||report.weft_shrink_percent===null||!report.supplier_evidence_ids.length)reasons.push(`${material.name}：请技术确认经纬缩率及原报告`);
-   if(report.supplier_evidence_ids.length&&(await db.query("SELECT count(*)::int AS n FROM attachments WHERE attachment_id=ANY($1::uuid[]) AND status='ready'",[report.supplier_evidence_ids])).rows[0].n!==report.supplier_evidence_ids.length)reasons.push(`${material.name}：测试报告已失效`);
-  }
- }
- return reasons;
-}

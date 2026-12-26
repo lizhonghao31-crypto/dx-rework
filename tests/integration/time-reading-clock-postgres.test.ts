@@ -34,7 +34,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
  const makeSource=async(prefix='TEST-READ',materialId?:string)=>{
   const designer=f.people['sample-designer']!,identity=new DigitalProductionIdentityService(f.db,true),forms=new DigitalDevelopmentService(f.db,true);
   const id=(await identity.createSource(designer,{developmentType:'头版',designStyleNo:`${prefix}-${randomUUID()}`,temporaryStyleNo:null,customerCode:'PD'},randomUUID())).sourceId;
-  const materials=materialId?[{materialId,category:'主布',label:'主布',name:'棉',supplier:'TEST',width:'',weight:'',composition:'',consumption:'',color:'黑',specification:'TEST40支',quantity:'1',requiredThisRound:true,available:true,expectedDate:null}]:[];
+  const materials=materialId?[{materialId,category:'主布',fabricType:'梭织' as const,label:'主布',name:'棉',supplier:'TEST',width:'',weight:'',composition:'',consumption:'',color:'黑',specification:'TEST40支',quantity:'1',requiredThisRound:true,available:true,expectedDate:null}]:[];
   const file=await f.image(designer),document=DevelopmentDocumentSchema.parse({documentFormatVersion:2,sizeQuantities:[1],template:'上衣',quantity:1,sampleSize:'M',orderDate:null,returnDate:null,unit:'inch',sizes:['M'],measurements:[{name:'袖长',values:['6']}],interlining:'',placketInterlining:'',sewingThread:'',buttonholeThread:'',stitchDensity:'',washingIroning:'',packaging:'',formalSizes:'',casualSizes:'',mainLabel:false,mainLabelMethod:'',sizeLabel:false,careLabel:false,instructions:'TEST original',craft:'无',washing:'免洗',materials,files:[{attachmentId:file,kind:'款图'}]});
   const draft=await forms.save(designer,id,{expectedVersion:0,document},randomUUID());await forms.publish(designer,id,draft.version,randomUUID());return id;
  };

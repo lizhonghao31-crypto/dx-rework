@@ -5,9 +5,10 @@ import {ApplicationError} from '../platform/errors.js';
 const reject=(field:string):never=>{throw new ApplicationError('INSTRUCTION_CONFLICT',field+'须沿用原单有效资料，请核对来源后重试',409);};
 const byId=<T extends {id:string}>(items:T[])=>[...items].sort((a,b)=>a.id.localeCompare(b.id));
 const materials=(doc:Doc)=>({
- fabrics:byId(doc.fabrics).map(({id,name,part,colors,sourceColor})=>({id,name,part,colors,sourceColor})),
+ fabrics:byId(doc.fabrics).map(({id,name,part,colors,sourceColor,fabricType})=>({id,name,part,colors,sourceColor,fabricType})),
  accessories:byId(doc.accessories).map(({id,name,part,garmentColors,materialColor,category,specification,consumption,patternRevision})=>
   ({id,name,part,garmentColors,materialColor,category,specification,consumption,patternRevision})),
+ fabricType:doc.fabrics.some(row=>row.fabricType)?doc.fabricType:undefined,
  composition:doc.composition
 });
 // On an instruction-only handover these columns carry procurement specs.
@@ -35,7 +36,7 @@ export function productionDifferences(doc:Doc,source:Doc,allowBulkAppend=false){
  const groups:InstructionSourceGroup[]=[];
  if(!equal(craft(doc),craft(source))&&!(allowBulkAppend&&bulkAppend(doc,source)))groups.push('craft');
  const a=materials(doc),b=materials(source);
- if(!equal(a.fabrics,b.fabrics))groups.push('fabrics');
+ if(!equal(a.fabrics,b.fabrics)||a.fabricType!==b.fabricType)groups.push('fabrics');
  if(!equal(a.accessories,b.accessories))groups.push('accessories');
  if(a.composition!==b.composition)groups.push('composition');
  if(!equal(sizes(doc),sizes(source)))groups.push('measurements');
