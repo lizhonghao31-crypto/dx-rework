@@ -3,7 +3,8 @@ import type {WarehouseFabricStock,WarehouseOrderItem,WarehouseOrderPage,Warehous
 import {quotationAmount} from '@dx-rework/contracts/digital-quotation';
 import {isRootActor} from '../access/business-authority.js';
 import type {TrustedActorContext} from '../tools/repositories.js';
-import {stockLots} from './accessory-stock.js';
+import {productionReceiptGap} from './warehouse-material-balance.js';
+import {belongs,stockLots,stockProduct,stockUnits} from './accessory-stock.js';
 import {projectDevelopmentRushResources} from './development-order-rush.js';
 import {readTechnicalTaskListPage} from './journey-selection-access.js';
 import {sourcedInstructionMaterialId} from './warehouse-instruction-demand.js';
@@ -47,18 +48,38 @@ function scopes(db:PoolClient,actor:TrustedActorContext){
  return warehouseReceiptScopes(db,actor,true);
 }
 
+type StockForOrder={held:string[];otherLots:{materialId:string;lineId:string|null;sku:string;quantity:bigint}[]};
 async function stockBySource(db:PoolClient,groups:WarehouseOrderScope[]){
  const sources=new Set(groups.flatMap(group=>group.scope.source_id?[group.scope.source_id]:[]));
- const bySource=new Map<string,string[]>();
+ const bySource=new Map<string,StockForOrder>();
  if(sources.size)for(const lot of await stockLots(db,{source:[...sources]})){
   for(const a of lot.allocations){
    if(!sources.has(a.sourceId)||(!a.held&&!a.issued))continue;
-   const held=bySource.get(a.sourceId)??[];
-   if(a.held)held.push(`${lot.product.name} ${quotationAmount(a.held)} ${lot.product.unit}`);
-   bySource.set(a.sourceId,held);
+   const stock:StockForOrder=bySource.get(a.sourceId)??{held:[],otherLots:[]};
+   if(a.held)stock.held.push(`${lot.product.name} ${quotationAmount(a.held)} ${lot.product.unit}`);
+   // Own receipts are already in the gross receipt figure. Count only stock
+   // from another origin actually reserved or issued against this material.
+   if(!belongs(lot.owner,a.sourceId,a.materialId))stock.otherLots.push({
+    materialId:a.materialId,lineId:a.lineId,sku:lot.product.sku,quantity:a.issued+(lot.valid?a.held:0n)});
+   bySource.set(a.sourceId,stock);
   }
  }
  return bySource;
+}
+
+function hasReceiptGap({scope,items}:WarehouseOrderScope,stock?:StockForOrder){
+ return items.some(item=>{
+  const gap=item.kind==='accessories_ready'?item.productionReceiptGap:
+   productionReceiptGap(item.basis.unit,item.productionRequired,item.received);
+  if(!gap||gap==='0')return false;
+  if(!stock?.otherLots.length||item.kind!=='accessories_ready')return true;
+  const material=scope.development?.materials.find(m=>m.materialId===item.materialId);
+  const product=material&&stockProduct(material);
+  if(!product||product.purchase!==item.basis.unit)return true;
+  const covered=stock.otherLots.filter(l=>l.materialId===item.materialId&&l.sku===product.sku&&
+   (!item.lineId||l.lineId===item.lineId)).reduce((sum,l)=>sum+l.quantity,0n);
+  return covered<stockUnits(gap,product);
+ });
 }
 
 // An order remains open through partial receipts and partial dispatches.
@@ -86,11 +107,11 @@ export function warehouseOrderPage(pool:Pool,actor:TrustedActorContext,input:War
   const stock=await stockBySource(db,groups),rows=new Map<string,Row>();
   for(const group of groups){
    const {resource,scope,items,history}=group;
-   const held=scope.source_id?stock.get(scope.source_id):undefined;
+   const allocation=scope.source_id?stock.get(scope.source_id):undefined,held=allocation?.held;
    if(!items.length&&!held&&!scope.order_id&&!history.length)continue;
    // Unquantified historical receipts are neither proof of a shortage nor proof of full receipt.
    const remaining=items.map(item=>item.balance.procurementRemaining);
-   const receiptComplete=!remaining.length?(held?true:null):remaining.some(amount=>amount!==null&&Number(amount)>0)
+   const receiptComplete=hasReceiptGap(group,allocation)?false:!remaining.length?(held?true:null):remaining.some(amount=>amount!==null&&Number(amount)>0)
     ?false:remaining.every(amount=>amount==='0')?true:null;
    rows.set(resource.kind+resource.id,{resource,number:orderLabel(group),po:labels(scope.lines),
     keywords:[scope.order_number??'',scope.source_style_no??'',scope.customer_code??'',...aliases(scope.lines),
