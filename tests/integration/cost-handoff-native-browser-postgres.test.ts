@@ -367,15 +367,15 @@ describe.skipIf(!url)('B6 核价、采购与外发',()=>{
    const review=again.costReviews![0]!.id;
    // Root retains both actions. A finance retry alone must never sign twice.
    for(const [label,endpoint] of [['初审通过','decision'],['终审通过','final-decision']] as const){
-    const tab=await h.open(f.root.actorId,390,{},'/ui/my-tasks');
+    // Root uses the finance list without assigning either business role.
+    const tab=await h.open(f.root.actorId,390,{},'/ui/finance/cost-reviews');
     try{
-     await tab.page.getByLabel('搜索全部待办',{exact:true}).fill(o.style);
-     const task=tab.page.locator('.my-todo-row').filter({hasText:o.style}).filter({hasText:'成本核价单'});
-     await task.waitFor().catch(async error=>{
-      console.log('Root inbox',endpoint,(await tab.page.locator('body').innerText()).slice(0,520));throw error;
-     });
-     expect(await task.count()).toBe(1);
-     await task.getByText(/成本核价单/).first().click();
+     await tab.page.getByLabel('搜索核价单').fill(o.style);
+     const task=tab.page.locator('.cr-row').filter({hasText:o.style});
+     await task.waitFor();expect(await task.count()).toBe(1);
+     await task.click();
+     await tab.page.locator('.cr-sheet').waitFor();
+     expect(new URL(tab.page.url()).searchParams.get('review')).toBe(review);
      const [res]=await Promise.all([tab.page.waitForResponse(r=>r.url().endsWith('/'+review+'/'+endpoint)),
       tab.page.getByRole('button',{name:label,exact:true}).click()]);
      expect(res.ok(),await res.text()).toBe(true);
@@ -388,7 +388,7 @@ describe.skipIf(!url)('B6 核价、采购与外发',()=>{
    }
    const signed=await db.query('SELECT f.approved_by,d.decided_by FROM digital_cost_finance_approvals f JOIN digital_cost_decisions d USING(review_id) WHERE review_id=$1',[review]);
    expect(signed.rows).toEqual([{approved_by:f.root.actorId,decided_by:f.root.actorId}]);
-   console.log('Root from original inbox, both stages',review);
+   console.log('Root from finance center, both stages',review);
    const retry=await h.open(merch.actorId,1165,{},'/ui/sourcing/orders/'+caseId);
    try{
     const page=retry.page;page.setDefaultTimeout(8000);
