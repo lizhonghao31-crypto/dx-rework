@@ -43,6 +43,11 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
      await field.fill('TEST-B1 '+name);
      const save=editor.getByRole('button',{name:'保存共享目录'});
      await save.click();
+     const weave=editor.getByLabel('面料类型',{exact:true});
+     if(fabric){
+      expect(await weave.evaluate(e=>e===document.activeElement)).toBe(true);
+      await weave.selectOption('针织');await save.click();
+     }else expect(await weave.count()).toBe(0);
      expect(await field.inputValue()).toBe('TEST-B1 '+name);
      expect(await editor.getByLabel('未税单价',{exact:true}).evaluate(e=>e===document.activeElement)).toBe(true);
      await shot('required-'+name);
@@ -118,6 +123,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     const fabrics=page.getByRole('dialog',{name:'面料选择'});
     await fabrics.getByRole('row').filter({hasText:'TEST-B1 主布'}).getByRole('button',{name:'选择此面料'}).click();
     const row=page.locator('.development-material-inline-row').first();
+    expect(await row.getByRole('combobox',{name:/面料类型/}).inputValue()).toBe('针织');
     const price=row.getByRole('textbox',{name:/单价/});
     expect(await price.inputValue()).toBe('12.50');
     const choose=async(code:string)=>{await row.getByRole('button',{name:/供应商/}).click();await select(code,true);};
@@ -154,6 +160,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     await fabrics.getByRole('button',{name:'新增并带入'}).click();
     const popup=page.getByRole('dialog',{name:'新增面料'});
     await popup.getByRole('textbox',{name:'面料品名',exact:true}).fill('TEST-B1 新建并带入');
+    await popup.getByLabel('面料类型',{exact:true}).selectOption('梭织');
     const quickSave=popup.getByRole('button',{name:'保存并带入'});
     await quickSave.click();
     const quickPrice=popup.getByLabel('未税单价',{exact:true});

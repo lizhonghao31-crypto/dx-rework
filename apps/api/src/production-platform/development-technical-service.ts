@@ -17,7 +17,7 @@ import {isBoardRevisionRound} from './development-board-revision-route.js';
 import {canContinueBoardWork,onlyNewBoardTaskAccess,workbenchBoardBrief} from './development-workbench-board-brief.js';
 import type {Pool,PoolClient} from 'pg';
 import {
- SavePatternUsagesSchema,SavePatternSizesSchema,technicalArtifactIssues,technicalSizeTableIssues,CompletePositionSchema,RecordFinalCommentSchema,SupplementCommentTimeSchema,type SupplementCommentTime,SaveTechnicalArtifactSchema,DevelopmentUrgentRequestSchema,SaveTechnicalMaterialDecisionSchema,SavePreparationBasisSchema,
+ SavePatternUsagesSchema,SavePatternSizesSchema,technicalArtifactIssues,technicalSizeTableIssues,CompletePositionSchema,RecordFinalCommentSchema,SupplementCommentTimeSchema,type SupplementCommentTime,SaveTechnicalArtifactSchema,DevelopmentUrgentRequestSchema,SavePreparationBasisSchema,
  type DevelopmentTechnicalState,type RecordFinalComment,type SaveTechnicalArtifact,
 } from '@dx-rework/contracts/digital-development-technical';
 import type {TrustedActorContext} from '../tools/repositories.js';
@@ -101,7 +101,6 @@ export class DevelopmentTechnicalService {
     (await db.query("SELECT 1 FROM digital_quotation_documents WHERE source_id=$1 AND assembly ? 'costSheet'",[sourceId])).rowCount;
    if(!prior&&['artifact','usages'].includes(kind)&&(!boardArtifact||publishBoard))await assembleQuotation(db,sourceId,actor.actorId);
    if(!prior&&!boardArtifact&&['artifact','usages','comment','sizes','preparation-basis'].includes(kind))await new BulkPreparationService(this.database).syncSource(db,actor,sourceId);
-   if(!prior&&kind==='material-decision')await new BulkPreparationService(this.database).refreshSourceCuttingReadiness(db,actor,sourceId);
    if(!prior)await db.query('INSERT INTO digital_production_commands(actor_id,command,key,payload_hash,response) VALUES($1,$2,$3,$4,$5)',[actor.actorId,command,key,hash,JSON.stringify(result)]);
    await db.query('COMMIT');return result;
   }catch(error){await db.query('ROLLBACK');throw error;}finally{db.release();}
@@ -376,30 +375,6 @@ export class DevelopmentTechnicalService {
    return {revision,action:input.action};
   });
  }
- private async materialRecorder(db:TechnicalDB,actor:TrustedActorContext,sourceId:string,round:number,write=false){
-  if(await this.technicalRole(db,actor,['pattern_room_supervisor'],write))return true;
-  if(!await this.technicalRole(db,actor,['pattern_room_worker'],write))return false;
-  // The original paper task remains authoritative after completion. An
-  // unassigned team or an older round without a named assignment stays shared.
-  const tasks=await db.query<{assignee_id:string|null}>(`SELECT a.assignee_id FROM digital_production_task_access a
-   JOIN digital_production_tasks t USING(task_id) WHERE a.source_id=$1 AND a.task_kind='development_pattern'
-    AND t.route_version=$2 AND t.state<>'cancelled' AND a.assignee_id IS NOT NULL`,[sourceId,round]);
-  return tasks.rows.every(row=>row.assignee_id===actor.actorId);
- }
- async saveMaterialDecision(actor:TrustedActorContext,sourceId:string,raw:unknown,key:string){
-  const input=SaveTechnicalMaterialDecisionSchema.parse(raw);
-  return this.command(actor,sourceId,'material-decision',key,input,async db=>{if(!await this.materialRecorder(db,actor,sourceId,input.roundNumber,true))digitalForbidden();},async db=>{
-   const sheet=await this.forms().read(actor,sourceId,db,input.roundNumber);
-   if((sheet.latestRoundNumber??1)!==input.roundNumber||!sheet.document?.materials.some(m=>m.materialId===input.materialId&&m.name.trim()))conflict('请选择当前开发轮次的真实物料');
-   const old=(await db.query('SELECT * FROM digital_development_technical_material_decisions WHERE source_id=$1 AND round_number=$2 AND material_id=$3 ORDER BY version DESC LIMIT 1',[sourceId,input.roundNumber,input.materialId])).rows[0];
-   if((old?.version??0)!==input.expectedVersion)conflict('该物料技术依据已有新版本');
-   await this.bindTechnicalFiles(db,actor,sourceId,input.supplierEvidenceIds,'面料报告',undefined,old?.supplier_evidence_ids??[]);
-   const version=input.expectedVersion+1;
-   await db.query(`INSERT INTO digital_development_technical_material_decisions(source_id,round_number,material_id,version,high_temperature_required,basis,supplier_evidence_ids,warp_shrink_percent,weft_shrink_percent,created_by,created_at,preshrink_method)
-    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,[sourceId,input.roundNumber,input.materialId,version,input.highTemperatureRequired,input.basis,input.supplierEvidenceIds,input.warpShrinkPercent,input.weftShrinkPercent,actor.actorId,businessNow().toISOString(),input.preshrinkMethod??null]);
-   return {materialId:input.materialId,version};
-  });
- }
  async savePreparationBasis(actor:TrustedActorContext,sourceId:string,raw:unknown,key:string){
   const input=SavePreparationBasisSchema.parse(raw);
   return this.command(actor,sourceId,'preparation-basis',key,input,db=>this.designer(db,actor,sourceId),async db=>{
@@ -562,7 +537,7 @@ export class DevelopmentTechnicalService {
         ...(revision?{revision}:{}),...(review?{review}:{})}),...commentTimeDto(c),recordedAt:iso(c.recorded_at)};
     });
    const effective=directory?await effectiveTechnicalEvidence(db,sourceId,input.roundNumber,input.scopeRef):undefined;
-   const contextAvailable=directory?Boolean((await db.query('SELECT 1 FROM digital_development_preparation_basis WHERE source_id=$1 AND round_number=$2 UNION ALL SELECT 1 FROM digital_development_technical_material_decisions WHERE source_id=$1 AND round_number=$2 LIMIT 1',[sourceId,input.roundNumber])).rowCount):undefined;
+   const contextAvailable=directory?Boolean((await db.query('SELECT 1 FROM digital_development_preparation_basis WHERE source_id=$1 AND round_number=$2 LIMIT 1',[sourceId,input.roundNumber])).rowCount):undefined;
    const adoptedRow=directory&&effective?.artifactRef?(await db.query('SELECT a.artifact_set_id,a.version,a.source_id,a.round_number,a.scope_ref,a.task_id,a.document_version,a.status,a.created_at,u.display_name AS author_name,i.created_at AS inherited_at FROM digital_development_artifact_versions a LEFT JOIN app_users u ON u.id=a.created_by LEFT JOIN digital_development_artifact_inheritances i ON i.artifact_set_id=a.artifact_set_id AND i.artifact_version=a.version AND i.source_id=$3 AND i.round_number=$4 AND i.scope_ref=$5 WHERE a.artifact_set_id=$1 AND a.version=$2',[effective.artifactRef.id,effective.artifactRef.version,sourceId,input.roundNumber,input.scopeRef])).rows[0]:null;
    const adoptedArtifact=adoptedRow?{artifactSetId:adoptedRow.artifact_set_id,version:adoptedRow.version,sourceId:adoptedRow.source_id,roundNumber:adoptedRow.round_number,scopeRef:adoptedRow.scope_ref,taskId:adoptedRow.task_id,documentVersion:adoptedRow.document_version,status:adoptedRow.status,createdByName:adoptedRow.author_name??null,createdAt:iso(adoptedRow.created_at),viaSourceId:sourceId,viaRoundNumber:input.roundNumber,inheritedAt:adoptedRow.inherited_at?iso(adoptedRow.inherited_at):null}:null;
    await db.query('COMMIT');return {sourceId,roundNumber:input.roundNumber,scopeRef:input.scopeRef,items,nextBeforeVersion:found.length>20?page.at(-1)!.version:null,...(directory?{effective,contextAvailable,adoptedArtifact}:{})};
@@ -574,7 +549,7 @@ export class DevelopmentTechnicalService {
  }
  private async readWithClient(db:PoolClient,actor:TrustedActorContext,sourceId:string,round:number|undefined,scope:string):Promise<DevelopmentTechnicalState>{
   const sheet=await this.forms().read(actor,sourceId,db,round),selected=round??sheet.roundNumber??1,enrolled=await technicalEnrollment(db,sourceId);
-  const empty:DevelopmentTechnicalState={enrolled:!!enrolled,ruleVersion:enrolled?.rule_version??null,roundNumber:selected,scopeRef:scope,artifacts:[],comments:[],reviews:[],effective:null,cycle:null,canRecordComment:false,canMaintainTemplates:false,canRequestUrgent:false,canApproveUrgent:false,canTriagePatch:false,patches:[],preparationBasis:null,materialDecisions:[]};
+  const empty:DevelopmentTechnicalState={enrolled:!!enrolled,ruleVersion:enrolled?.rule_version??null,roundNumber:selected,scopeRef:scope,artifacts:[],comments:[],reviews:[],effective:null,cycle:null,canRecordComment:false,canMaintainTemplates:false,canRequestUrgent:false,canApproveUrgent:false,canTriagePatch:false,patches:[],preparationBasis:null};
   if(!enrolled)return empty;
   await this.scope(db,sourceId,scope);
   const rows=(await db.query('SELECT * FROM digital_development_artifact_versions WHERE source_id=$1 AND round_number=$2 AND scope_ref=$3 ORDER BY version DESC LIMIT 100',[sourceId,selected,scope])).rows;
@@ -620,7 +595,6 @@ export class DevelopmentTechnicalService {
   empty.effective=await effectiveTechnicalEvidence(db,sourceId,selected,scope);
   empty.cycle=await developmentCycleEvidence(db,sourceId,selected,businessNow().toISOString());
   empty.canRecordComment=sheet.canEdit&&await this.technicalRole(db,actor,['sample_designer']);empty.canMaintainTemplates=await this.technicalRole(db,actor);
-  empty.canRecordMaterialDecision=empty.canMaintainTemplates&&selected===(sheet.latestRoundNumber??1)&&await this.materialRecorder(db,actor,sourceId,selected);
   if(empty.canRecordComment){
    if(empty.comments.length){const links=await developmentCommentRevisionLinks(db,sourceId,selected,scope);if(links.length)empty.revisionCommentLinks=links;}
    const inheritedIntent=await readRepeatedDevelopmentCommentIntent(db,sourceId,selected);
@@ -641,7 +615,6 @@ export class DevelopmentTechnicalService {
   }
   const basis=(await db.query('SELECT * FROM digital_development_preparation_basis WHERE source_id=$1 AND round_number=$2 ORDER BY version DESC LIMIT 1',[sourceId,selected])).rows[0];
   empty.preparationBasis=basis?{version:basis.version,basis:basis.basis,finalFabric:basis.final_fabric,finalCraft:basis.final_craft,sampleEvidenceIds:basis.sample_evidence_ids,customerFabricEvidenceIds:basis.customer_fabric_evidence_ids,note:basis.note}:null;
-  empty.materialDecisions=(await db.query(`SELECT DISTINCT ON(material_id) * FROM digital_development_technical_material_decisions WHERE source_id=$1 AND round_number=$2 ORDER BY material_id,version DESC`,[sourceId,selected])).rows.map(r=>({materialId:r.material_id,version:r.version,preshrinkMethod:r.preshrink_method??null,highTemperatureRequired:r.high_temperature_required,basis:r.basis,supplierEvidenceIds:r.supplier_evidence_ids,warpShrinkPercent:r.warp_shrink_percent,weftShrinkPercent:r.weft_shrink_percent}));
   if(empty.comments.length&&await onlyNewBoardTaskAccess(db,actor,sourceId))empty.comments=[];
   return empty;
  }

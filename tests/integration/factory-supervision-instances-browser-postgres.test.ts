@@ -1008,16 +1008,8 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
   ]));
   expect((await f.db.query('SELECT count(*)::int AS count FROM rework_work_reports WHERE rework_order_id=$1',[internalId])).rows[0].count).toBe(1);
  });
- it('counts appended preshrink once and binds the actual current task through the additional group handoff',async()=>{
-  const f=h.f,special=await new SpecialCraftLibraryService(f.db).save(f.root,{id:null,expectedVersion:0,definition:{name:'TEST appended-preshrink craft',enabled:true,development:{minutes:60,calendar:'continuous',reminder:{enabled:false,percent:70}},bulk:{minutes:120,calendar:'continuous',reminder:{enabled:false,percent:70}}}},randomUUID());
-  const ready=await f.bulkReady('特殊工艺',undefined,1,f.sourcing,{quantity:10,preshrink:'无需预缩',craftSteps:[{craftKind:'special',sequence:1,specialCraft:special}]}),instruction=new ProductionInstructionService(f.db,true),before=await instruction.read(f.root,ready.id);
-  const draft=await instruction.save(f.root,ready.id,{expectedVersion:before.version,orderVersion:before.currentOrderVersion,sourceRound:before.sourceRound,document:{...before.document,preshrink:'需要预缩'}},randomUUID());
-  const basis=await productionReadinessFixture(f.db,f.root,ready.id,f.people['pattern-room-worker']!.actorId,f.people.warehouse!);
-  await instruction.publish(f.root,ready.id,{expectedVersion:draft.version,orderVersion:draft.currentOrderVersion,expectedReadinessRevision:basis.revision},randomUUID());
-  const preparations=new BulkPreparationService(f.db),next=await preparations.read(f.root,ready.id);
-  expect(next.preparationId).not.toBe(ready.preparationId);
-  await preparations.dispatch(f.people['development-clerk']!,ready.id,{expectedVersion:next.dispatch.version,patternWorkerId:f.people['pattern-room-worker']!.actorId,deliverPattern:true},randomUUID());
-  for(const kind of ['纸样完成','唛架完成'] as const)await completeBulkRangeFixture(f.db,f.people['pattern-room-worker']!,ready.id,next.preparationId!,kind);
+ async function finishWarehousePreshrink(ready:{id:string},next:{preparationId:string|null}){
+  const f=h.f,preparations=new BulkPreparationService(f.db);
   const preshrink=(await preparations.read(f.root,ready.id)).tasks.find(task=>task.taskKind==='warehouse_preshrink')!;
   const style=(await f.db.query('SELECT design_style_no FROM digital_production_orders WHERE production_order_id=$1',[ready.id])).rows[0].design_style_no as string;
   const tab=await h.open(f.people.warehouse!.actorId,1165,{},`/ui/digital-production?workspace=warehouse&tab=preshrink&search=${encodeURIComponent(style)}`);
@@ -1026,6 +1018,7 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
    expect(new URL((await open.getAttribute('href'))!,tab.page.url()).searchParams.get('task')).toBe(preshrink.taskId);
    await open.click();
    await tab.page.getByRole('heading',{name:'仓库预缩办理',exact:true}).waitFor();
+   expect(await tab.page.locator('body').innerText()).not.toMatch(/高温测试|专业针织预缩|是否预缩/);
    const done=tab.page.waitForResponse(response=>response.request().method()==='POST'&&new URL(response.url()).pathname.endsWith(`/orders/${ready.id}/bulk-preparation/complete`));
    await tab.page.getByRole('button',{name:'预缩完成',exact:true}).click();
    const response=await done;expect(response.status(),await response.text()).toBe(200);
@@ -1034,6 +1027,33 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
    await queue.getByText('没有符合当前授权和筛选的原仓库任务。',{exact:true}).waitFor();
    expect(new URL(tab.page.url()).searchParams.get('search')).toBe(style);
   }finally{await tab.close();}
+ }
+ it.each(['针织','梭织'] as const)('仓管从原待预缩办理 %s 后才放行原裁床',async fabricType=>{
+  const f=h.f;
+  const ready=await f.bulkReady('无',undefined,1,f.sourcing,{quantity:10,stopBeforeCompletion:true,fabricType,preshrink:'无需预缩'});
+  const sheet=await new ProductionInstructionService(f.db,true).read(ready.primary,ready.id,f.db,1);
+  expect(sheet.document).toMatchObject({preshrink:'需要预缩',fabricType,fabrics:[{fabricType}]});
+  const preparations=new BulkPreparationService(f.db);
+  for(const kind of ['纸样完成','唛架完成'] as const)await completeBulkRangeFixture(f.db,f.people['pattern-room-worker']!,ready.id,ready.preparationId,kind);
+  const before=await preparations.read(f.root,ready.id);
+  expect(before.tasks.filter(row=>row.taskKind==='warehouse_preshrink')).toHaveLength(1);
+  expect(before.tasks.some(row=>row.taskKind==='bulk_cutting')).toBe(false);
+  await finishWarehousePreshrink(ready,before);
+  const after=await preparations.read(f.root,ready.id);
+  expect(after.tasks.filter(row=>row.taskKind==='bulk_cutting')).toHaveLength(1);
+  console.log(fabricType,ready.id,sheet.document.preshrink,after.tasks.map(row=>[row.taskKind,row.taskId,row.state]));
+ });
+ it('counts appended preshrink once and binds the actual current task through the additional group handoff',async()=>{
+  const f=h.f,special=await new SpecialCraftLibraryService(f.db).save(f.root,{id:null,expectedVersion:0,definition:{name:'TEST appended-preshrink craft',enabled:true,development:{minutes:60,calendar:'continuous',reminder:{enabled:false,percent:70}},bulk:{minutes:120,calendar:'continuous',reminder:{enabled:false,percent:70}}}},randomUUID());
+  const ready=await f.bulkReady('特殊工艺',undefined,1,f.sourcing,{quantity:10,legacyExemption:true,preshrink:'无需预缩',craftSteps:[{craftKind:'special',sequence:1,specialCraft:special}]}),instruction=new ProductionInstructionService(f.db,true),before=await instruction.read(f.root,ready.id);
+  const draft=await instruction.save(f.root,ready.id,{expectedVersion:before.version,orderVersion:before.currentOrderVersion,sourceRound:before.sourceRound,document:{...before.document,preshrink:'需要预缩'}},randomUUID());
+  const basis=await productionReadinessFixture(f.db,f.root,ready.id,f.people['pattern-room-worker']!.actorId,f.people.warehouse!);
+  await instruction.publish(f.root,ready.id,{expectedVersion:draft.version,orderVersion:draft.currentOrderVersion,expectedReadinessRevision:basis.revision},randomUUID());
+  const preparations=new BulkPreparationService(f.db),next=await preparations.read(f.root,ready.id);
+  expect(next.preparationId).not.toBe(ready.preparationId);
+  await preparations.dispatch(f.people['development-clerk']!,ready.id,{expectedVersion:next.dispatch.version,patternWorkerId:f.people['pattern-room-worker']!.actorId,deliverPattern:true},randomUUID());
+  for(const kind of ['纸样完成','唛架完成'] as const)await completeBulkRangeFixture(f.db,f.people['pattern-room-worker']!,ready.id,next.preparationId!,kind);
+  await finishWarehousePreshrink(ready,next);
   const cutter={...f.people['cutting-worker']!,authorizationCapability:'cutting:records:create',authorizationCapabilities:['cutting:records:create']};
   for(const cut of (await f.db.query('SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1',[ready.caseId])).rows)await ready.cutting.record(cutter,cut.cutting_order_id,{pieceCount:1,actualCutCount:10,attachmentIds:[await f.image(cutter)]},randomUUID());
   const result=await new SlaOrderService(f.db).read(f.root,ready.id);expect(result.status).toBe('planned');if(result.status!=='planned')throw Error('TEST expected original SLA plan');
@@ -1424,6 +1444,7 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
   }
   await check('纸样完成',true);
   await check('唛架完成',true);
+  await completeBulkRangeFixture(f.db,warehouse,id,ready.preparationId,'预缩完成');
   const ids=(await f.db.query('SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1 ORDER BY sourcing_line_position',[ready.caseId])).rows;
   const cut=async(index:number,count:number,quantity:string)=>{
    const cutId=ids[index].cutting_order_id,actor=f.people['cutting-worker']!;

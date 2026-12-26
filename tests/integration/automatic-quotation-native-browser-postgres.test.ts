@@ -138,7 +138,7 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
  });
  it('S02 retains an authorized old-basis price correction submitted with its unchanged unit',async()=>{
   const x=await createBasisSample(),source=await x.forms.read(x.designer,x.source.sourceId);
-  const id=randomUUID(),material={materialId:id,category:'主布',label:'主布',name:'TEST棉',supplier:'TEST原供应商',
+  const id=randomUUID(),material={materialId:id,category:'主布',fabricType:'梭织' as const,label:'主布',name:'TEST棉',supplier:'TEST原供应商',
    width:'150',weight:'200',composition:'棉',consumption:'',color:'黑',specification:'40支',quantity:'1',
    requiredThisRound:true,available:true,expectedDate:null,pricingUnit:'米',unitPrice:'20'};
   await adoptSource(x,DevelopmentDocumentSchema.parse({...source.document,materials:[material]}),id,x.published.version);
@@ -170,7 +170,7 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
  it('S02 never carries an old role price across supplier or catalog replacements with identical labels',async()=>{
   const x=await createBasisSample(),source=await x.forms.read(x.designer,x.source.sourceId);
   const materialId=randomUUID(),button=randomUUID(),catalog=randomUUID(),supplierId=randomUUID();
-  const cotton={materialId,category:'主布',label:'主布',name:'TEST棉',supplier:'TEST同名商',width:'150',weight:'200',composition:'棉',
+  const cotton={materialId,category:'主布',fabricType:'梭织' as const,label:'主布',name:'TEST棉',supplier:'TEST同名商',width:'150',weight:'200',composition:'棉',
    consumption:'',color:'黑',specification:'TEST40支',quantity:'1',requiredThisRound:true,available:true,expectedDate:null,pricingUnit:'米',unitPrice:'40'};
   const accessory={...cotton,materialId:button,category:'辅料',label:'辅料',name:'TEST扣',pricingUnit:'粒',unitPrice:'0.20',
    supplierReference:{supplierId,version:1},auxiliaryCatalog:{id:catalog,version:1}};
@@ -204,7 +204,7 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
   // Legacy fixture: a valid newer effective document with a real pricing input, but still the old quote.
   const effective=await x.forms.read(x.designer,x.source.sourceId);
   const materialId=randomUUID(),document=DevelopmentDocumentSchema.parse({...effective.document,materials:[{materialId,category:'主布',
-   label:'主布',name:'TEST 新报价依据',supplier:'TEST',width:'150',weight:'200',composition:'棉',consumption:'',color:'黑',
+   fabricType:'梭织' as const,label:'主布',name:'TEST 新报价依据',supplier:'TEST',width:'150',weight:'200',composition:'棉',consumption:'',color:'黑',
    specification:'TEST40支',quantity:'1',requiredThisRound:true,available:true,expectedDate:null,pricingUnit:'米',unitPrice:'19'}]});
   await adoptSource(x,document,materialId,corrected.version);
   const designer=await h.open(x.designer.actorId,1165,{},'/'),second=await h.open(x.designer.actorId,1366,{},'/');
@@ -745,11 +745,11 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
   const {sourceId}=await new DigitalProductionIdentityService(db,true).createSource(designer,
    {developmentType:'头版',designStyleNo:'TEST-09E-'+randomUUID(),temporaryStyleNo:null,customerCode:'PD'},randomUUID());
   const resource={kind:'source' as const,id:sourceId},doc=initialDevelopmentDocument(),button=randomUUID();
-  const main={...doc.materials[0]!,materialId:randomUUID(),category:'主布' as const,label:'主布',name:'TEST主布',
+  const main={...doc.materials[0]!,materialId:randomUUID(),category:'主布' as const,fabricType:'梭织' as const,label:'主布',name:'TEST主布',
    specification:'40支',supplier:'TEST',width:'150',weight:'200',composition:'棉',color:'黑',requiredThisRound:true,
    available:true,pricingUnit:'米',unitPrice:'20'};
   doc.quantity=1;
-  doc.materials=[main,{...main,materialId:randomUUID(),category:'配布',label:'配布',name:'TEST配布',unitPrice:'9.8'},
+  doc.materials=[main,{...main,materialId:randomUUID(),category:'配布',fabricType:'梭织' as const,label:'配布',name:'TEST配布',unitPrice:'9.8'},
    {...main,materialId:button,category:'辅料',label:'辅料',name:'TEST纽扣',pricingUnit:'粒',unitPrice:'0.20'}];
   doc.files=[{attachmentId:await f.image(designer),kind:'款图'}];
   const draft=await forms.save(designer,sourceId,{expectedVersion:0,document:DevelopmentDocumentSchema.parse(doc)},randomUUID());
@@ -803,7 +803,7 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
   const document=DevelopmentDocumentSchema.parse({...base,quotationMode:'automatic_v1',template:'上衣',
    returnDate:null,quantity:1,sizes:['M'],sampleSize:'M',sizeQuantities:[1],measurements:[{name:'胸围',values:['50']}],
    workbenchSheet:{version:1,styleName:'TEST 09E',brand:'TEST',referenceNote:'',gender:'男装',boardType:'头版',processingSelected:true,sewingRows:[]},
-   materials:[{...base.materials[0],materialId,category:'主布',label:'主布',name:'TEST 主布',supplier:'TEST',specification:'40支',
+   materials:[{...base.materials[0],materialId,category:'主布',fabricType:'梭织' as const,label:'主布',name:'TEST 主布',supplier:'TEST',specification:'40支',
     width:'150',weight:'200',composition:'棉',color:'黑',requiredThisRound:true,available:true,pricingUnit:'米',unitPrice:'20'}],
    files:[{attachmentId:await f.image(designer),kind:'款图'}]});
   const draft=await forms.save(designer,source.sourceId,{expectedVersion:0,document},randomUUID());
@@ -2002,9 +2002,9 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
   const resource={kind:'source' as const,id:source.sourceId},path='/ui/digital-production?workspace=designer&section=workspace&area=customer&development='+source.sourceId;
   const materialId=randomUUID(),otherId=randomUUID(),draft=initialDevelopmentDocument();
   draft.quantity=1;draft.sizes=['M'];draft.sampleSize='M';draft.sizeQuantities=[1];draft.measurements=[{name:'胸围',values:['50']}];
-  const main={...draft.materials[0]!,materialId,category:'主布' as const,label:'主布',name:'TEST冲突主料',supplier:'TEST',specification:'40支',width:'150',weight:'200',composition:'棉',color:'黑',requiredThisRound:true,available:true,pricingUnit:'米',unitPrice:'20'};
+  const main={...draft.materials[0]!,materialId,category:'主布' as const,fabricType:'梭织' as const,label:'主布',name:'TEST冲突主料',supplier:'TEST',specification:'40支',width:'150',weight:'200',composition:'棉',color:'黑',requiredThisRound:true,available:true,pricingUnit:'米',unitPrice:'20'};
   const trimId=randomUUID(),trim={materialId:trimId,unit:'米',consumption:'1'};
-  draft.materials=[main,{...main,materialId:trimId,category:'配布',label:'配布',name:'TEST匹配配布'},
+  draft.materials=[main,{...main,materialId:trimId,category:'配布',fabricType:'梭织' as const,label:'配布',name:'TEST匹配配布'},
    {...main,materialId:otherId,category:'辅料',label:'辅料',name:'TEST匹配辅料',unitPrice:'19.75',quantityUnit:'米',designerUsage:'1'}];
   draft.files=[{attachmentId:await h.f.image(designer),kind:'款图'}];
   const saved=await forms.save(designer,source.sourceId,{expectedVersion:0,document:DevelopmentDocumentSchema.parse(draft)},randomUUID());
@@ -2171,7 +2171,7 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
   const designer=h.f.people['sample-designer']!,worker=h.f.people['pattern-room-worker']!,ie=h.f.people['ie']!;
   const source=await new DigitalProductionIdentityService(h.db,true).createSource(designer,{developmentType:'头版',designStyleNo:'TEST-PR03-UI-'+randomUUID(),temporaryStyleNo:null,customerCode:'PD'},randomUUID());
   const forms=new DigitalDevelopmentService(h.db,true),quotes=new DigitalQuotationService(h.db,true),materialId=randomUUID();
-  const doc=DevelopmentDocumentSchema.parse({quotationMode:'automatic_v1',documentFormatVersion:2,template:'上衣',quantity:1,sizeQuantities:[],sampleSize:'',orderDate:null,returnDate:null,unit:'cm',sizes:[],measurements:[],interlining:'',placketInterlining:'',sewingThread:'',buttonholeThread:'',stitchDensity:'',washingIroning:'',packaging:'',formalSizes:'',casualSizes:'',mainLabel:false,mainLabelMethod:'',sizeLabel:false,careLabel:false,instructions:'TEST原App自动报价',craft:'无',washing:'免洗',materials:[{materialId,category:'主布',label:'主布',name:'TEST棉布',supplier:'TEST',width:'150',weight:'200',composition:'棉',consumption:'',color:'黑',specification:'TEST40支',quantity:'1',requiredThisRound:true,available:true,expectedDate:null,pricingUnit:'米',unitPrice:'19'}],files:[]});
+  const doc=DevelopmentDocumentSchema.parse({quotationMode:'automatic_v1',documentFormatVersion:2,template:'上衣',quantity:1,sizeQuantities:[],sampleSize:'',orderDate:null,returnDate:null,unit:'cm',sizes:[],measurements:[],interlining:'',placketInterlining:'',sewingThread:'',buttonholeThread:'',stitchDensity:'',washingIroning:'',packaging:'',formalSizes:'',casualSizes:'',mainLabel:false,mainLabelMethod:'',sizeLabel:false,careLabel:false,instructions:'TEST原App自动报价',craft:'无',washing:'免洗',materials:[{materialId,category:'主布',fabricType:'梭织' as const,label:'主布',name:'TEST棉布',supplier:'TEST',width:'150',weight:'200',composition:'棉',consumption:'',color:'黑',specification:'TEST40支',quantity:'1',requiredThisRound:true,available:true,expectedDate:null,pricingUnit:'米',unitPrice:'19'}],files:[]});
   await forms.save(designer,source.sourceId,{expectedVersion:0,document:doc},randomUUID());
   const resource={kind:'source' as const,id:source.sourceId};
   const d=await h.open(designer.actorId,1165,{},'/ui/digital-production?development='+source.sourceId);
@@ -2545,9 +2545,9 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
  it('supplements a published material unit in the original row, recovers the original lost receipt and rechecks same-session authority',async()=>{
   const designer=h.f.people['sample-designer']!,forms=new DigitalDevelopmentService(h.db,true),quotes=new DigitalQuotationService(h.db,true);
   const source=await new DigitalProductionIdentityService(h.db,true).createSource(designer,{developmentType:'头版',designStyleNo:'TEST-UNIT-UI-'+randomUUID(),temporaryStyleNo:null,customerCode:'PD'},randomUUID());
-  const doc=initialDevelopmentDocument(),materialId=randomUUID();doc.quantity=1;doc.materials=[{...doc.materials[0]!,materialId,category:'主布',label:'主布',name:'TEST单位棉布',supplier:'TEST',specification:'40支',width:'150',weight:'200',composition:'棉',color:'黑',requiredThisRound:true,available:true,pricingUnit:'',unitPrice:'20'}];doc.files=[{attachmentId:await h.f.image(designer),kind:'款图'}];
+  const doc=initialDevelopmentDocument(),materialId=randomUUID();doc.quantity=1;doc.materials=[{...doc.materials[0]!,materialId,category:'主布',fabricType:'梭织' as const,label:'主布',name:'TEST单位棉布',supplier:'TEST',specification:'40支',width:'150',weight:'200',composition:'棉',color:'黑',requiredThisRound:true,available:true,pricingUnit:'',unitPrice:'20'}];doc.files=[{attachmentId:await h.f.image(designer),kind:'款图'}];
   const trimId=randomUUID(),otherId=randomUUID();
-  doc.materials.push({...doc.materials[0]!,materialId:trimId,category:'配布',label:'配布',name:'TEST配布',pricingUnit:'米',unitPrice:'9.8'},
+  doc.materials.push({...doc.materials[0]!,materialId:trimId,category:'配布',fabricType:'梭织' as const,label:'配布',name:'TEST配布',pricingUnit:'米',unitPrice:'9.8'},
    {...doc.materials[0]!,materialId:otherId,category:'辅料',label:'辅料',name:'TEST纽扣',pricingUnit:'粒',unitPrice:'0.35'});
   const saved=await forms.save(designer,source.sourceId,{expectedVersion:0,document:DevelopmentDocumentSchema.parse(doc)},randomUUID());await forms.publish(designer,source.sourceId,saved.version,randomUUID());
   const before=await forms.read(designer,source.sourceId),resource={kind:'source' as const,id:source.sourceId},path='/ui/digital-production?workspace=designer&section=workspace&area=customer&development='+source.sourceId;

@@ -116,6 +116,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await chooseDevelopmentCreation(page,'预下单');
    await page.getByRole('textbox',{name:'设计款号',exact:true}).fill(style);
    const fabric=page.locator('.development-material-inline-row').filter({has:page.getByRole('textbox',{name:/^主布(?: A)? 品名/})});
+   await fabric.getByRole('combobox',{name:/面料类型/}).selectOption('梭织');
    await fabric.getByRole('textbox',{name:/ 品名/}).fill('TEST 预下单棉布');
    await fabric.getByRole('textbox',{name:/ 数量/}).fill('75');
    await fabric.getByRole('textbox',{name:/ 供应商/}).fill('TEST 供应商');
@@ -282,7 +283,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const original=await h.f.runtime.run(scene,designer,async()=>{
    const {sourceId}=await identity.createSource(designer,{developmentType:'头版',designStyleNo:style,temporaryStyleNo:null,customerCode:'PD'},randomUUID(),true);
    const resource={kind:'source' as const,id:sourceId},draft=initialDevelopmentDocument();
-   const fabric={...draft.materials[0]!,name:'TEST转换面料',quantity:'75米',supplier:'TEST 布行',specification:'原规格'};
+   const fabric={...draft.materials[0]!,fabricType:'梭织' as const,name:'TEST转换面料',quantity:'75米',supplier:'TEST 布行',specification:'原规格'};
    const category=(await h.db.query("SELECT price_id FROM pattern_room_prices WHERE kind='category' AND enabled ORDER BY price_id LIMIT 1")).rows[0]!;
    await forms.save(designer,sourceId,{expectedVersion:0,document:{
     ...draft,quantity:1,files:[{attachmentId:picture,kind:'款图'}],materials:[fabric],patternCategoryId:category.price_id,
@@ -623,7 +624,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     const supplier=await f.access.createSupplier(root,CreateSupplierSchema.parse({supplierCode:'TEST-R4-BROWSER-PROOF',supplierName,
      supplierType:'fabric',changeReason:'TEST exact original signed receipt proof'}));
     const base=initialDevelopmentDocument(),materialId=base.materials[0]!.materialId,alternateMaterialId=randomUUID();
-    const document={...base,workbenchSheet:numberedDevelopmentSheetFixture('TEST 正式原投料办理'),materials:[{...base.materials[0]!,color:'黑',unitPrice:'1',pricingUnit:'米',name:'TEST 原布补规格',width:'150',quantity:'520',quantityUnit:'米',specification:'',supplier:supplierName,supplierReference:supplier},{...base.materials[0]!,materialId:alternateMaterialId,color:'白',unitPrice:'1',pricingUnit:'米',name:'TEST 第二原布补规格',width:'150',quantity:'120',quantityUnit:'米',specification:'',supplier:supplierName,supplierReference:supplier}],
+    const document={...base,workbenchSheet:numberedDevelopmentSheetFixture('TEST 正式原投料办理'),materials:[{...base.materials[0]!,fabricType:'梭织' as const,color:'黑',unitPrice:'1',pricingUnit:'米',name:'TEST 原布补规格',width:'150',quantity:'520',quantityUnit:'米',specification:'',supplier:supplierName,supplierReference:supplier},{...base.materials[0]!,fabricType:'梭织' as const,materialId:alternateMaterialId,color:'白',unitPrice:'1',pricingUnit:'米',name:'TEST 第二原布补规格',width:'150',quantity:'120',quantityUnit:'米',specification:'',supplier:supplierName,supplierReference:supplier}],
      files:[{attachmentId:await f.image(designer),kind:'款图' as const}],productionPlanning:{craftSteps:[],preshrink:false},
      customerOrderDraft:{withOrder:true as const,stage:'preorder' as const,order:InitialCustomerOrderDraftSchema.parse({customerCode:'PD',productGroup:'男装',
        salesYear:2027,salesSeries:'P02',requiresColorMatching:false,designStyleNo:'',temporaryStyleNo:null,orderDate:'',contractDeliveryDate:null,primaryMerchandiserId:merch.actorId,
@@ -691,7 +692,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     const supplier=await f.access.createSupplier(root,CreateSupplierSchema.parse({supplierCode:'TEST-R4-BROWSER-PROOF',supplierName,
      supplierType:'fabric',changeReason:'TEST exact original signed receipt proof'}));
     const base=initialDevelopmentDocument(),materialId=base.materials[0]!.materialId,alternateMaterialId=randomUUID();
-    const document={...base,workbenchSheet:numberedDevelopmentSheetFixture('TEST 正式原投料办理'),materials:[{...base.materials[0]!,color:'黑',unitPrice:'1',pricingUnit:'米',name:'TEST 原布补规格',width:'150',quantity:'520米',specification:'',supplier:supplierName,supplierReference:supplier},{...base.materials[0]!,materialId:alternateMaterialId,color:'白',unitPrice:'1',pricingUnit:'米',name:'TEST 第二原布补规格',width:'150',quantity:'120米',specification:'',supplier:supplierName,supplierReference:supplier}],
+    const document={...base,workbenchSheet:numberedDevelopmentSheetFixture('TEST 正式原投料办理'),materials:[{...base.materials[0]!,fabricType:'梭织' as const,color:'黑',unitPrice:'1',pricingUnit:'米',name:'TEST 原布补规格',width:'150',quantity:'520米',specification:'',supplier:supplierName,supplierReference:supplier},{...base.materials[0]!,fabricType:'梭织' as const,materialId:alternateMaterialId,color:'白',unitPrice:'1',pricingUnit:'米',name:'TEST 第二原布补规格',width:'150',quantity:'120米',specification:'',supplier:supplierName,supplierReference:supplier}],
      files:[{attachmentId:await f.image(designer),kind:'款图' as const}],productionPlanning:{craftSteps:[],preshrink:false},
      customerOrderDraft:{withOrder:true as const,stage:'preorder' as const,order:InitialCustomerOrderDraftSchema.parse({customerCode:'PD',productGroup:'男装',
        salesYear:2027,salesSeries:'P02',requiresColorMatching:false,designStyleNo:'',temporaryStyleNo:null,orderDate:'',contractDeliveryDate:null,primaryMerchandiserId:merch.actorId,
@@ -826,7 +827,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     const supplier=await f.access.createSupplier(root,CreateSupplierSchema.parse({supplierCode:'TEST-B5-PROOF',supplierName,
      supplierType:'fabric',changeReason:'TEST exact original signed receipt proof'}));
     const base=initialDevelopmentDocument(),materialId=base.materials[0]!.materialId,alternateMaterialId=randomUUID();
-    const document={...base,materialUsageSource:'published_pattern' as const,quotationMode:'automatic_v1' as const,workbenchSheet:numberedDevelopmentSheetFixture('TEST 正式原投料办理'),materials:[{...base.materials[0]!,color:'黑',unitPrice:'12.80',pricingUnit:'米',name:'TEST 原布补规格',width:'150',quantity:'',quantityUnit:'米',specification:'',supplier:supplierName,supplierReference:supplier}],
+    const document={...base,materialUsageSource:'published_pattern' as const,quotationMode:'automatic_v1' as const,workbenchSheet:numberedDevelopmentSheetFixture('TEST 正式原投料办理'),materials:[{...base.materials[0]!,fabricType:'梭织' as const,color:'黑',unitPrice:'12.80',pricingUnit:'米',name:'TEST 原布补规格',width:'150',quantity:'',quantityUnit:'米',specification:'',supplier:supplierName,supplierReference:supplier}],
      files:[{attachmentId:await f.image(designer),kind:'款图' as const}],productionPlanning:{craftSteps:[],preshrink:false},
      customerOrderDraft:{withOrder:true as const,stage:'preorder' as const,order:InitialCustomerOrderDraftSchema.parse({customerCode:'PD',productGroup:'男装',
        salesYear:2027,salesSeries:'P02',requiresColorMatching:false,designStyleNo:'',temporaryStyleNo:null,orderDate:'',contractDeliveryDate:null,primaryMerchandiserId:merch.actorId,

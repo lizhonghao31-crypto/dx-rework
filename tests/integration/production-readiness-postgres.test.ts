@@ -108,7 +108,7 @@ async function originalWarehouseReadiness(db:Pool){
  beforeAll(async()=>{f=await businessAnchorFixture(url!);identity=new DigitalProductionIdentityService(f.db,true);forms=new DigitalDevelopmentService(f.db,true);service=new ProductionReadinessService(f.db);instruction=new ProductionInstructionService(f.db,true);bulk=new BulkPreparationService(f.db);});
  afterAll(async()=>{await f?.dispose();});
  // Pure template construction must not publish an unrelated source for draft tests.
- const documentFixture=(photo:string,{available=true}={})=>DevelopmentDocumentSchema.parse({documentFormatVersion:2,sizeQuantities:[1],template:'上衣',quantity:1,sampleSize:'M',orderDate:null,returnDate:null,interlining:'',placketInterlining:'',sewingThread:'',buttonholeThread:'',stitchDensity:'',washingIroning:'',packaging:'',formalSizes:'',casualSizes:'',mainLabel:false,mainLabelMethod:'',sizeLabel:false,careLabel:false,instructions:'',sizes:['M'],measurements:[{name:'胸围',values:['48']}],unit:'cm',craft:'无',washing:'免洗',materials:[{materialId:randomUUID(),category:'主布',label:'主布',supplier:'TEST',name:'TEST棉布',width:'150',weight:'200',composition:'棉',consumption:'1',color:'黑',specification:'TEST',quantity:'1',requiredThisRound:true,available,expectedDate:null}],files:[{attachmentId:photo,kind:'款图'}]});
+ const documentFixture=(photo:string,{available=true}={})=>DevelopmentDocumentSchema.parse({documentFormatVersion:2,sizeQuantities:[1],template:'上衣',quantity:1,sampleSize:'M',orderDate:null,returnDate:null,interlining:'',placketInterlining:'',sewingThread:'',buttonholeThread:'',stitchDensity:'',washingIroning:'',packaging:'',formalSizes:'',casualSizes:'',mainLabel:false,mainLabelMethod:'',sizeLabel:false,careLabel:false,instructions:'',sizes:['M'],measurements:[{name:'胸围',values:['48']}],unit:'cm',craft:'无',washing:'免洗',materials:[{materialId:randomUUID(),category:'主布',fabricType:'梭织' as const,label:'主布',supplier:'TEST',name:'TEST棉布',width:'150',weight:'200',composition:'棉',consumption:'1',color:'黑',specification:'TEST',quantity:'1',requiredThisRound:true,available,expectedDate:null}],files:[{attachmentId:photo,kind:'款图'}]});
  const preorderFabricSupplier=async(supplierCode:string,fixture=f)=>{
   const supplier='TEST 面料供应商 '+supplierCode;
   const supplierReference=await fixture.access.createSupplier(fixture.root,CreateSupplierSchema.parse({
@@ -630,22 +630,18 @@ async function originalWarehouseReadiness(db:Pool){
   }
   expect((await f.db.query('SELECT actual_cut_count FROM cutting_records WHERE cutting_order_id=ANY($1::uuid[])',[cuts.map(cut=>cut.child_id)])).rows.map(row=>Number(row.actual_cut_count))).toEqual(Array(poCount).fill(95));
  });
- it('P01 cutting readiness waits for actual technical test evidence and records its native update',async()=>{
-  const scene=await f.scene('2026-11-09T08:00:00.000Z'),run=<T,>(action:()=>Promise<T>)=>f.runtime.run(scene,f.root,action),technical=new DevelopmentTechnicalService(f.db,true);
-  const ready=await run(async()=>{
-   const ready=await f.bulkReady('无',undefined,1,f.sourcing,{stopBeforeCompletion:true});
-   await completeBulkRangeFixture(f.db,f.people.warehouse!,ready.id,ready.preparationId,'预缩完成');
-   const state=await technical.read(f.root,ready.sourceId),material=state.materialDecisions[0]!;
-   await technical.saveMaterialDecision(f.root,ready.sourceId,{roundNumber:1,materialId:material.materialId,expectedVersion:material.version,highTemperatureRequired:null,preshrinkMethod:material.preshrinkMethod,basis:'TEST actual applicability not yet determined',supplierEvidenceIds:[],warpShrinkPercent:null,weftShrinkPercent:null},randomUUID());
-   for(const kind of ['纸样完成','唛架完成'] as const)await completeBulkRangeFixture(f.db,f.people['pattern-room-worker']!,ready.id,ready.preparationId,kind);
-   return {...ready,material};
-  });
-  const task=(await f.db.query("SELECT t.task_id FROM digital_production_tasks t JOIN digital_production_task_access a USING(task_id) WHERE a.production_order_id=$1 AND a.task_kind='bulk_cutting'",[ready.id])).rows[0];
-  expect(await nativeCuttingReadiness(f.db,[task.task_id])).toEqual([]);
-  expect((await nativeTaskReadiness(f.db,[task.task_id])).get(task.task_id)?.firstReadyAt).toBeNull();
+ it.each(['需要预缩','无需预缩'] as const)('P01 仓库统一预缩后可裁，不依赖技术测试记录，兼容旧页面提交 %s',async preshrink=>{
+  const scene=await f.scene('2026-11-09T08:00:00.000Z'),run=<T,>(action:()=>Promise<T>)=>f.runtime.run(scene,f.root,action);
+  const ready=await run(()=>f.bulkReady('无',undefined,1,f.sourcing,{stopBeforeCompletion:true,preshrink}));
+  const tasks=async()=> (await f.db.query("SELECT t.task_id,a.task_kind,t.state FROM digital_production_tasks t JOIN digital_production_task_access a USING(task_id) WHERE a.production_order_id=$1 AND t.state<>'cancelled'",[ready.id])).rows;
+  const cut=async()=>(await tasks()).filter(t=>t.task_kind==='bulk_cutting');
+  expect((await tasks()).filter(t=>t.task_kind==='warehouse_preshrink')).toHaveLength(1);
+  for(const kind of ['纸样完成','唛架完成'] as const)await run(()=>completeBulkRangeFixture(f.db,f.people['pattern-room-worker']!,ready.id,ready.preparationId,kind));
+  expect(await cut()).toHaveLength(0);
   await f.advance(scene,'2026-11-09T12:00:00.000Z');
-  await run(()=>technical.saveMaterialDecision(f.root,ready.sourceId,{roundNumber:1,materialId:ready.material.materialId,expectedVersion:ready.material.version+1,highTemperatureRequired:false,preshrinkMethod:ready.material.preshrinkMethod,basis:'TEST actual technical applicability now confirmed',supplierEvidenceIds:[],warpShrinkPercent:null,weftShrinkPercent:null},randomUUID()));
-  expect((await nativeCuttingReadiness(f.db,[task.task_id]))[0]?.firstReadyAt).toBe('2026-11-09T12:00:00.000Z');
+  await run(()=>completeBulkRangeFixture(f.db,f.people.warehouse!,ready.id,ready.preparationId,'预缩完成'));
+  const rows=await cut();expect(rows).toHaveLength(1);
+  expect((await nativeCuttingReadiness(f.db,[rows[0].task_id]))[0]?.firstReadyAt).toBe('2026-11-09T12:00:00.000Z');
  });
  it('keeps two native label receipt dates independent and refuses an old cached false completion',async()=>{
   const t1='2026-11-02T00:00:00.000Z',t2='2026-11-02T03:00:00.000Z';
@@ -1832,7 +1828,7 @@ async function originalWarehouseReadiness(db:Pool){
    const resource={kind:'source' as const,id:sourceId},base=initialDevelopmentDocument(),photo=await f.image(designer);
    const material={...base.materials[0]!,...supplier,color:'黑',quantityUnit:'米',pricingUnit:'米',unitPrice:'1',name:'TEST 预下单主布',composition:'棉',width:'150',quantity:fill?'520米':'75米',specification:fill?'':'TEST 已知原布规格'};
    const accessory={...material,materialId:randomUUID(),category:'辅料' as const,label:'辅料',name:'TEST 后续辅料',quantity:'12',quantityUnit:'个',pricingUnit:'个',expectedDate:'2026-11-24'};
-   const document=DevelopmentDocumentSchema.parse({...base,workbenchSheet:numberedDevelopmentSheetFixture('TEST R4 预下单与转正'),materials:[material,accessory],files:[{attachmentId:photo,kind:'款图'}],
+   const document=DevelopmentDocumentSchema.parse({...base,workbenchSheet:numberedDevelopmentSheetFixture('TEST R4 预下单与转正'),materials:[{...material,fabricType:'梭织'},accessory],files:[{attachmentId:photo,kind:'款图'}],
     productionPlanning:{craftSteps:[],preshrink:false},customerOrderDraft:{withOrder:true,stage:'preorder',
      order:{customerCode:'PD',productGroup:'男装',salesYear:2027,salesSeries:'P02',requiresColorMatching,designStyleNo:'',temporaryStyleNo:null,orderDate:'',contractDeliveryDate:null,
       primaryMerchandiserId:merch.actorId,lines:[{color:'',deliveryDate:null,sizes:[{size:'',quantity:''}]}]}}});
@@ -2030,8 +2026,8 @@ async function originalWarehouseReadiness(db:Pool){
     numbering:{kind:'preorder',customerCode:'PD',productGroup:'男装',salesYear:2027,salesSeries:'P04'}},randomUUID());
    const base=initialDevelopmentDocument(),photo=await f.image(designer);
    const fabric={...base.materials[0]!,...supplier,color:'黑',quantityUnit:'米',pricingUnit:'米',unitPrice:'1',name:'TEST 原实购主布',width:'150',quantity:'520米',specification:'TEST 原规格'};
-   const stable={...fabric,materialId:randomUUID(),category:'配布' as const,name:'TEST 不变配布',quantity:'120米'};
-   const document=DevelopmentDocumentSchema.parse({...base,workbenchSheet:numberedDevelopmentSheetFixture('TEST R4 部分物料更正'),materials:[fabric,stable],files:[{attachmentId:photo,kind:'款图'}],
+   const stable={...fabric,materialId:randomUUID(),category:'配布' as const,fabricType:'梭织' as const,name:'TEST 不变配布',quantity:'120米'};
+   const document=DevelopmentDocumentSchema.parse({...base,workbenchSheet:numberedDevelopmentSheetFixture('TEST R4 部分物料更正'),materials:[{...fabric,fabricType:'梭织'},stable],files:[{attachmentId:photo,kind:'款图'}],
     productionPlanning:{craftSteps:[],preshrink:false},customerOrderDraft:{withOrder:true,stage:'preorder',
      order:{customerCode:'PD',productGroup:'男装',salesYear:2027,salesSeries:'P04',requiresColorMatching:false,designStyleNo:'',temporaryStyleNo:null,orderDate:'',contractDeliveryDate:null,
       primaryMerchandiserId:merch.actorId,lines:[{color:'',deliveryDate:null,sizes:[{size:'',quantity:''}]}]}}});
@@ -2154,7 +2150,7 @@ async function originalWarehouseReadiness(db:Pool){
    const {sourceId}=await identity.createSource(designer,{developmentType:'头版',designStyleNo:style,temporaryStyleNo:null,customerCode:'PD'},randomUUID(),true);
    const category=(await h.db.query("SELECT price_id FROM pattern_room_prices WHERE kind='category' AND enabled ORDER BY price_id LIMIT 1")).rows[0]!;
    const price=await new PatternRoomPriceService(h.db).quote(root,'category',category.price_id);
-   const draft=initialDevelopmentDocument(),material={...draft.materials[0]!,name:'TEST 真预下单材料',quantity:'75米',supplier:'TEST 供应商',specification:'TEST 原布规格'};
+   const draft=initialDevelopmentDocument(),material={...draft.materials[0]!,fabricType:'梭织' as const,name:'TEST 真预下单材料',quantity:'75米',supplier:'TEST 供应商',specification:'TEST 原布规格'};
    const secondMaterial={...material,materialId:randomUUID(),name:'TEST 配布原记录',quantity:'20米'};
    const document={...draft,quantity:1,files:[{attachmentId:photo,kind:'款图' as const}],patternCategoryId:category.price_id,
     materials:[material,secondMaterial],productionPlanning:{craftSteps:[],preshrink:false},customerOrderDraft:preorder?{withOrder:true,stage:'preorder' as const,order}:null};

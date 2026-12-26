@@ -118,7 +118,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const prepare=prepareDevelopment=async(published=true,accessoryId?:string,completeHandover=false,nativeDraft=false,stylePrefix='TEST-S1-',shape?:(document:DevelopmentDocument)=>void,styleNo?:string,existingSourceId?:string)=>{
    const source=existingSourceId?{sourceId:existingSourceId}:await identity.createSource(designer,{developmentType:'头版',designStyleNo:styleNo??stylePrefix+randomUUID(),temporaryStyleNo:null,customerCode:'PD'},randomUUID(),nativeDraft);
    const materialId=randomUUID(),photo=await f.image(designer);
-   const document=DevelopmentDocumentSchema.parse({documentFormatVersion:2,sizeQuantities:[],template:'上衣',quantity:1,sampleSize:'',orderDate:null,returnDate:null,unit:'cm',sizes:[],measurements:[],interlining:'',placketInterlining:'',sewingThread:'',buttonholeThread:'',stitchDensity:'',washingIroning:'',packaging:'',formalSizes:'',casualSizes:'',mainLabel:false,mainLabelMethod:'',sizeLabel:false,careLabel:false,instructions:'TEST S1 原制作说明',craft:'无',washing:'免洗',materials:[{materialId,category:'主布',label:'主布',supplier:'TEST',name:'TEST棉布',width:'150',weight:'200',composition:'棉',consumption:'',color:'黑',specification:'TEST40支',quantity:'1',requiredThisRound:true,available:true,expectedDate:null}],files:[{attachmentId:photo,kind:'款图'}]});
+   const document=DevelopmentDocumentSchema.parse({documentFormatVersion:2,sizeQuantities:[],template:'上衣',quantity:1,sampleSize:'',orderDate:null,returnDate:null,unit:'cm',sizes:[],measurements:[],interlining:'',placketInterlining:'',sewingThread:'',buttonholeThread:'',stitchDensity:'',washingIroning:'',packaging:'',formalSizes:'',casualSizes:'',mainLabel:false,mainLabelMethod:'',sizeLabel:false,careLabel:false,instructions:'TEST S1 原制作说明',craft:'无',washing:'免洗',materials:[{materialId,category:'主布',fabricType:'梭织' as const,label:'主布',supplier:'TEST',name:'TEST棉布',width:'150',weight:'200',composition:'棉',consumption:'',color:'黑',specification:'TEST40支',quantity:'1',requiredThisRound:true,available:true,expectedDate:null}],files:[{attachmentId:photo,kind:'款图'}]});
    document.patternCategoryId=category.priceId;
    if(completeHandover)document.materials[0]!.quantityUnit='米';
    // A native reserved draft declares the material only. Actual warehouse or
@@ -802,7 +802,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const {getDocument,OPS}=await import('pdfjs-dist/legacy/build/pdf.mjs');
   const own=await prepareDevelopment(true,undefined,false,false,'TEST-T17-',document=>{
    document.instructions='T17 紧凑版单制作说明';
-   document.materials[0]!.name='T17 原主布';
+   document.materials[0]!.fabricType='梭织';document.materials[0]!.name='T17 原主布';
    if(garment==='简版')return;
    document.template=garment;
    document.sizes=garment==='裤子'?['M','L']:[];
@@ -1103,7 +1103,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    files.push({attachmentId,kind:files.length===0?'款图' as const:'局部图' as const});
   }
   const own=await prepareDevelopment(true,undefined,false,false,'T-BOARD-',document=>{
-   document.files=files;document.instructions='TEST 保存稿的原制作说明';document.materials[0]!.name='TEST 原主布';
+   document.files=files;document.instructions='TEST 保存稿的原制作说明';document.materials[0]!.fabricType='梭织';document.materials[0]!.name='TEST 原主布';
    document.materials[0]!.unitPrice='91.234567';document.materials[0]!.pricingUnit='米';
    document.template='裤子';document.sizes=['M','L'];document.sizeQuantities=[1,0];
    document.measurements=[{name:'脚口',values:['23','']}];
@@ -1919,6 +1919,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
        await editor.getByRole('button',{name:'添加'+name+'资料'}).click();
        await choose(name);
        if(name==='主布'){
+        await editor.getByRole('combobox',{name:'补正 主布 面料类型',exact:true}).selectOption('梭织');
         await editor.getByRole('textbox',{name:'补正 主布 品名',exact:true}).fill('TEST 补料棉');
         await editor.getByRole('textbox',{name:'补正 主布 规格',exact:true}).fill('40支');
         await editor.getByRole('textbox',{name:'补正 主布 成分',exact:true}).fill('棉');
@@ -1948,7 +1949,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
      expect((await forms.read(designer,sourceId)).document?.materials[0]).toMatchObject({supplierReference:next,unitPrice:'12.80',pricingUnit:'米'});
      expect(after.sheet.document?.materials[1]).not.toHaveProperty('unitPrice');
      expect((await forms.read(designer,sourceId)).document?.materials[1]).toMatchObject({materialId:accessoryId,supplierReference:next,unitPrice:'0.37',pricingUnit:'粒'});
-     expect(after.sheet.document?.materials[2]).toMatchObject({name:'TEST 补料棉',supplierReference:{supplierId:next.supplierId,version:next.version}});
+     expect(after.sheet.document?.materials[2]).toMatchObject({name:'TEST 补料棉',fabricType:'梭织',supplierReference:{supplierId:next.supplierId,version:next.version}});
      const rechecks=after.tasks.filter(t=>t.taskKind==='development_material_recheck'&&t.state==='ready');
      expect(rechecks).toHaveLength(1);
      const mine=await new DigitalProductionNotificationService(f.db).todos(clerk);
@@ -2861,6 +2862,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    const panel=page.getByRole('region',{name:'订单生产信息增减',exact:true});
    await panel.locator('summary').first().click();
    await panel.getByText('增加配布',{exact:true}).click();
+   await panel.getByRole('combobox',{name:/面料类型/}).selectOption('针织');
    await panel.locator('input[id$="-name"]').fill('TEST 黑配布');
    await panel.locator('input[id$="-specification"]').fill('40支');
    await panel.locator('input[id$="-color"]').fill('黑');
@@ -3799,7 +3801,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const identity=new DigitalProductionIdentityService(f.db,true);
   const {sourceId:draft}=await identity.createSource(actor,{developmentType:'头版',designStyleNo:'TEST-DRAFT-'+randomUUID(),temporaryStyleNo:null,customerCode:'PD'},randomUUID(),true);
   const command=(path:string,input:object)=>app.inject({method:'PUT',url:`/digital-production/sources/${path}`,headers:{cookie:`dx_rework_session=${token}`,'idempotency-key':randomUUID()},payload:input});
-  const document=initialDevelopmentDocument(),fabric={...document.materials[0]!,name:'TEST面料'};
+  const document=initialDevelopmentDocument(),fabric={...document.materials[0]!,fabricType:'梭织' as const,name:'TEST面料'};
   const accessory={...fabric,materialId:randomUUID(),category:'辅料' as const,label:'辅料',name:'TEST辅料',auxiliaryKind:'普通辅料' as const};
   const physical=await command(`${draft}/development`,{expectedVersion:0,document:{...document,materials:[{...fabric,available:true},accessory]}});
   expect(physical.statusCode).toBe(400);expect(physical.body).toContain('不能登记或改写实到');

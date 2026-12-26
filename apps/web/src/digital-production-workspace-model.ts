@@ -6,7 +6,7 @@ export const productionWorkspaceGroups = {
   {label:'预算与外发定价', keys:['budget','sourcing_preparation','sourcing_ie','sourcing_director','sourcing_owner']},
   {label:'客户确认与制单', keys:['customer_sample','production_instruction']},
   {label:'大货纸样 / 唛架', keys:['bulk_pattern','bulk_marker']},
-  {label:'预缩 / 无需预缩', keys:['warehouse_preshrink']},
+  {label:'预缩', keys:['warehouse_preshrink']},
   {label:'开裁条件汇合', keys:['cutting_gate']},
  ],
  factory: [

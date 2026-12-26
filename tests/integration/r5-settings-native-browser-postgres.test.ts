@@ -44,8 +44,8 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await ready(page);expect(await page.getByRole('tab',{name:'时效设置',exact:true}).count()).toBe(1);expect(await page.getByRole('tab',{name:'时效演算',exact:true}).count()).toBe(1);expect(await page.getByRole('tab',{name:'客户跟单',exact:true}).count()).toBe(1);
    expect(await page.getByText('查找节点与版本',{exact:true}).count()).toBe(0);expect(await page.getByText('提醒与缓冲',{exact:true}).count()).toBe(0);
    // B route: 2h until pattern/material investment +31d fabric lead +9h downstream.
-   // Final design confirmation adds2h to development (8h total), not the critical fabric branch.
-   await expect.poll(()=>page.locator('.r5-span-summary').innerText()).toContain('本阶段需要多久 8小时');
+   // 核料、纸样、裁板、车板、尾查各 1 小时，设计确认 2 小时。交接包含在车板内。
+   await expect.poll(()=>page.locator('.r5-span-summary').innerText()).toContain('本阶段需要多久 7小时');
    await expect.poll(()=>page.locator('.r5-span-summary').innerText()).toContain('31天11小时');
    await edit(page,'2',false);await expect.poll(()=>page.locator('.r5-span-summary').innerText()).toContain('31天12小时');
    await page.locator('.r5-node-list').getByRole('button',{name:'固定裁板',exact:true}).click();expect(await page.getByLabel('开发纸样用时',{exact:true}).inputValue()).toBe('2');
@@ -128,6 +128,10 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    const craft=await new SpecialCraftLibraryService(h.db).save(h.f.root,{id:null,expectedVersion:0,definition:{name:'TEST PMC只读工艺',enabled:true,development:standard,bulk:standard}},randomUUID());
    await ready(page);expect(await page.getByRole('button',{name:'保存并使用',exact:true}).isDisabled()).toBe(true);
    const tab=page.getByRole('tab',{name:'时效设置',exact:true});await tab.focus();await page.keyboard.press('End');
+   const fees=page.getByRole('tab',{name:'核价默认费用',exact:true});
+   await expect.poll(()=>fees.getAttribute('aria-selected')).toBe('true');
+   expect(await fees.evaluate(element=>element===document.activeElement)).toBe(true);
+   await page.keyboard.press('ArrowLeft');
    const crafts=page.getByRole('tab',{name:'特殊工艺库',exact:true});await expect.poll(()=>crafts.getAttribute('aria-selected')).toBe('true');
    expect(await crafts.evaluate(element=>element===document.activeElement)).toBe(true);
    const panel=page.getByRole('tabpanel',{name:'特殊工艺库',exact:true});

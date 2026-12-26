@@ -19,15 +19,15 @@ describe('development publication and formal ordering intent share the original 
   const value={...document(),customerOrderDraft:{...document().customerOrderDraft,stage:'preorder' as const}};
   expect(publicationFormalInput(value,calendar,true)).toBeNull();
  });
- it('requires actual A/B and production choices for a new framework, without assuming no craft or no preshrink',()=>{
+ it('requires actual A/B and production choices for a new framework, without assuming no craft',()=>{
   const matching=document();matching.customerOrderDraft.order.requiresColorMatching=null;expect(publicationFormalInput(matching,calendar,true)).toBeNull();
   const undecided={...document(),productionPlanning:{craftSteps:null,preshrink:null}};
   expect(publicationFormalInput(undecided,calendar,true)).toBeNull();
   expect(publicationFormalInput(undecided,calendar,false)).not.toBeNull();
  });
- it('preserves fully specified formal data and route without mutating the saved draft',()=>{
+ it('keeps formal data and always plans preshrink without mutating a legacy draft',()=>{
   const value=document(),before=structuredClone(value),formal=publicationFormalInput(value,calendar,true);
-  expect(formal).toMatchObject({requiresColorMatching:false,salesSeries:'P04',productionPlanning:{craftSteps:[],preshrink:false},lines:[{formalPoNo:'TEST-PO1',customerDeliveryDate:'2027-04-16',sizes:[{size:'M',quantity:2}]}]});
+  expect(formal).toMatchObject({requiresColorMatching:false,salesSeries:'P04',productionPlanning:{craftSteps:[],preshrink:true},lines:[{formalPoNo:'TEST-PO1',customerDeliveryDate:'2027-04-16',sizes:[{size:'M',quantity:2}]}]});
   expect(value).toEqual(before);expect(formal!.productionPlanning).not.toBe(value.productionPlanning);
  });
  it('retains invalid draft quantities and future customer order facts for correction instead of manufacturing a formal order',()=>{

@@ -3,7 +3,7 @@ import {developmentMakingQuantityError} from "./digital-development-editing.js";
 import { DevelopmentRevisionSchema, type DevelopmentRevision } from "@dx-rework/contracts/digital-development-rounds";
 import type { DocumentIssue } from "./document-editor.js";
 
-const labels:Record<string,string>={quantity:"本轮打板数量",sampleSize:"本轮打样尺码",orderDate:"开发下单日期",returnDate:"预计样板完成日期",instructions:"制作说明",sizes:"尺码列",measurements:"尺寸表",materials:"面辅料",files:"附件",name:"品名",expectedDate:"预计到料日期",width:"幅宽",weight:"克重",composition:"成分",color:"颜色",consumption:"用量",specification:"规格",supplier:"供应方",label:"名称",craft:"工艺"};
+const labels:Record<string,string>={quantity:"本轮打板数量",sampleSize:"本轮打样尺码",orderDate:"开发下单日期",returnDate:"预计样板完成日期",instructions:"制作说明",sizes:"尺码列",measurements:"尺寸表",materials:"面辅料",files:"附件",name:"品名",fabricType:"面料类型",expectedDate:"预计到料日期",width:"幅宽",weight:"克重",composition:"成分",color:"颜色",consumption:"用量",specification:"规格",supplier:"供应方",label:"名称",craft:"工艺"};
 /** Validate the raw integer buffer before it can become null in JSON; all business rules remain the original schemas. */
 export function developmentIssues(document:DevelopmentDocument,quantityInput:string,measurementIds:string[],publish=false,revision?:Omit<DevelopmentRevision,"document">|null,sizeQuantityInputs?:string[],allowMissingOrderDate=false,{workbenchStep=false}={}):DocumentIssue[]{
  const issues:DocumentIssue[]=[];

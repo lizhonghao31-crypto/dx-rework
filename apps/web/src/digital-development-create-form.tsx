@@ -1,6 +1,6 @@
 import { customerPoDate, normalizeCustomerPoDate } from "@dx-rework/contracts/digital-production";
 import {DevelopmentDesignerCorrection} from './development-designer-correction.js';
-import {creationOrderFieldLabels,creationOrderIssues,developmentCreationBasicsIssues,developmentPreparationQuantityIssues,projectDevelopmentSewingRows,type WorkbenchDevelopmentSheet} from '@dx-rework/contracts/digital-development';
+import {creationOrderFieldLabels,creationOrderIssues,developmentCreationBasicsIssues,fabricTypeIssues,developmentPreparationQuantityIssues,projectDevelopmentSewingRows,type WorkbenchDevelopmentSheet} from '@dx-rework/contracts/digital-development';
 import {Step,Stepper} from '@astryxdesign/core/Stepper';
 import {DEVELOPMENT_GARMENTS,developmentAttachmentSlots,developmentAttachmentLimitMessage,DevelopmentDocumentSchema,developmentCraftOptions,developmentCraftRequirementOptions} from '@dx-rework/contracts/digital-development';
 import {FormLayout} from '@astryxdesign/core/FormLayout';
@@ -417,7 +417,7 @@ export function DevelopmentCreateForm({intent, source, customers, onCancel, onCr
       }};
       if(guided&&!source&&!published&&!draftOnly&&(submissionDocument.workbenchSheet||numberedCreation)){
         const basics=developmentCreationBasicsIssues(submissionDocument);
-        const material=developmentPreparationQuantityIssues(submissionDocument,preorder||withOrder);
+        const material=[...developmentPreparationQuantityIssues(submissionDocument,preorder||withOrder),...(preorder?fabricTypeIssues(submissionDocument):[])];
         const full=!preorder&&existingDraft?.revisionSource?.outputKind!=='工艺布片';
         const sewing=full?projectDevelopmentSewingRows(submissionDocument):null;
         const previous=existingDraft?.document??creation?.snapshot?.document;

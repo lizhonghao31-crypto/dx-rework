@@ -5,7 +5,7 @@ import {catalogRequest} from './auxiliary-catalog-api.js';
 export function selectedMaterial(item:AuxiliaryItem,original?:DevelopmentMaterial):Partial<DevelopmentMaterial>{
  const p=item.profile,price=item.referencePricing,offer=p?.offers.find(o=>o.supplierId===p.preferred);
  const unit=p?.units.purchase??price?.unit??'';
- return {name:item.name,specification:item.specification,...(p?.kind==='面料'?{}:{auxiliaryKind:item.auxiliaryKind}),
+ return {name:item.name,specification:item.specification,...(p?.kind==='面料'?{fabricType:p.fabricType}:{auxiliaryKind:item.auxiliaryKind}),
   auxiliaryCatalog:{id:item.id,version:item.version,...(p&&[p.units,...p.offers.map(o=>o.units)].some(u=>u.usage!==u.purchase)?{usageUnit:p.units.usage}:{}),...(price!==undefined?{referencePricing:price}:{})},
   ...(p?{...(p.color?{color:p.color}:{}),...(p.width?{width:p.width}:{}),...(p.weight?{weight:p.weight}:{}),...(p.composition?{composition:p.composition}:{}),unitBasis:p.units,
     ...(p.expense?{expense:p.expense}:{}),...(offer?{supplier:offer.name}:{}),

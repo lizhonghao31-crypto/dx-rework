@@ -235,7 +235,7 @@ run("development SLA enrollment and legacy isolation",()=>{
   it("counts assignment waiting from the real predecessor completion and never restarts the window on assignment",async()=>{
     await database.query("INSERT INTO user_role_assignments(user_id,role_code) VALUES($1,'pattern_room_worker')",[other]);
     const id=await source(),document=await ready(),materialId=randomUUID();
-    document.materials=[{materialId,category:"主布",label:"主布A",supplier:"",name:"棉布",width:"",weight:"",composition:"",consumption:"",color:"黑",specification:"40支",quantity:"1",requiredThisRound:true,available:true,expectedDate:null}];
+    document.materials=[{materialId,category:"主布",fabricType:'梭织' as const,label:"主布A",supplier:"",name:"棉布",width:"",weight:"",composition:"",consumption:"",color:"黑",specification:"40支",quantity:"1",requiredThisRound:true,available:true,expectedDate:null}];
     const saved=await development.save(actor(),id,{expectedVersion:0,document},randomUUID()),published=await development.publish(actor(),id,saved.version,randomUUID());
     const execute=new DevelopmentExecutionService(database,true),tasks=new DigitalProductionTaskService(database),rootActor=actor(root,["root_superuser"]);
     const clerk=await tasks.read(rootActor,published.taskId!);
