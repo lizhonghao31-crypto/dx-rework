@@ -26,8 +26,8 @@ import type {NativeTestFabricFixture} from './production-readiness-fixture.js';
 
 /** Actual publishes, assignment, approval and original investment. Caller
  * chooses when to exercise the warehouse's first real incoming batch. */
-export async function warehouseOriginalIssueFixture(f:Awaited<ReturnType<typeof businessAnchorFixture>>,options?:{legacyPoHandover?:boolean;splitPrint?:boolean;singlePo?:boolean;fabricPurchase?:boolean;receiptBeforeFormal?:boolean;
- sharedStock?:boolean|'pattern';secondFabric?:boolean;investmentAt?:string;fabricPurchaseQuantity?:number;firstFabricReceipt?:string;exerciseFabric?:NativeTestFabricFixture;
+export async function warehouseReceiptSetup(f:Awaited<ReturnType<typeof businessAnchorFixture>>,options?:{legacyPoHandover?:boolean;splitPrint?:boolean;singlePo?:boolean;fabricPurchase?:boolean;receiptBeforeFormal?:boolean;
+ sharedStock?:boolean|'pattern';laterPattern?:boolean;accessoryQuantity?:number;expense?:'车缝辅料'|'尾部辅料';secondFabric?:boolean;investmentAt?:string;fabricPurchaseQuantity?:number;firstFabricReceipt?:string;exerciseFabric?:NativeTestFabricFixture;
  beforeFormalization?:(fixture:{source:PreparationResource;preparation:ProductionReadinessService;
   warehouse:TrustedActorContext;item:WarehouseReceiptWorkItem;now:string})=>Promise<void>}){
  await prepareRewashSettings(f);
@@ -59,13 +59,14 @@ export async function warehouseOriginalIssueFixture(f:Awaited<ReturnType<typeof 
   const fabrics=options?.secondFabric?[material,{...material,materialId:randomUUID(),category:'配布' as const,fabricType:'梭织' as const,label:'配布',name:'TEST 配布'}]:[material];
   const accessory={...material,materialId:randomUUID(),category:'辅料' as const,label:'腰部用绳',name:'TEST 腰绳',...(options?.sharedStock==='pattern'?{}:{designerUsage:'1'}),quantity:'520',quantityUnit:'米',expectedDate:'2026-11-20',requiredThisRound:true};
   if(options?.sharedStock){
+   const expense=options.expense??'车缝辅料';
    const units={purchase:'个',stock:'个',usage:'个'};
    const catalog=new AuxiliaryCatalogService(f.db,new RootAuthority(f.db,'anchor-test','uat-root'));
    const entry=await catalog.create(root,{name:'TEST 滑扣',specification:'12mm',auxiliaryKind:'普通辅料',
-    profile:{kind:'辅料',expense:'车缝辅料',color:'白',units,preferred:supplier.supplierId,offers:[{supplierId:supplier.supplierId,version:supplier.version,name:supplierName,price:'0.35',units}]}
+    profile:{kind:'辅料',expense,color:'白',units,preferred:supplier.supplierId,offers:[{supplierId:supplier.supplierId,version:supplier.version,name:supplierName,price:'0.35',units}]}
    },randomUUID());
    Object.assign(accessory,{name:entry.name,label:'辅料',quantity:'100',quantityUnit:'个',pricingUnit:'个',color:'白',unitPrice:'0.35',specification:'12mm',
-    unitBasis:units,expense:'车缝辅料',auxiliaryKind:'普通辅料',auxiliaryCatalog:{id:entry.id,version:1,usageUnit:'个'}});
+    unitBasis:units,expense,auxiliaryKind:'普通辅料',auxiliaryCatalog:{id:entry.id,version:1,usageUnit:'个'}});
   }
   const split=options?.splitPrint,steps=split?[{craftKind:'printing' as const,sequence:1}]:[];
   if(split)Object.assign(accessory,{quantity:'200',quantityUnit:'粒',pricingUnit:'粒',consumption:'2',designerUsage:'2',name:'TEST 纽扣'});
@@ -79,7 +80,7 @@ export async function warehouseOriginalIssueFixture(f:Awaited<ReturnType<typeof 
   const style=(await design.publish(designer,sourceId,draft.version,randomUUID(),{categoryId:category.price_id,priceVersion:price.version})).designStyleNo;
   const now=businessNow().toISOString();
   if(!split){
-   const quantities=[{lineId:null,materialId:accessory.materialId,name:accessory.name,quantity:options?.sharedStock?100:520,unit:accessory.quantityUnit},
+   const quantities=[{lineId:null,materialId:accessory.materialId,name:accessory.name,quantity:options?.accessoryQuantity??(options?.sharedStock?100:520),unit:accessory.quantityUnit},
     ...fabrics.map(row=>({lineId:null,materialId:row.materialId,name:row.name,quantity:options?.fabricPurchaseQuantity??520,unit:'米'}))];
    const investment={kind:'material_investment' as const,scopeRef:'whole',expectedVersion:0,occurredAt:options?.investmentAt??now,
     note:'TEST procurement is not available stock',quantities,evidenceIds:[],sourceDocumentVersion:null,recipientId:null};
@@ -116,6 +117,13 @@ export async function warehouseOriginalIssueFixture(f:Awaited<ReturnType<typeof 
    requiresColorMatching:false,productionPlanning:{craftSteps:steps,preshrink:false},primaryMerchandiserId:primary.actorId,
    lines:[{formalPoNo:style+'-PO1',color:'黑',customerDeliveryDate:'2027-04-30',sizes:[{size:'M',quantity:split?40:options?.sharedStock?80:options?.singlePo?500:300}]},
     ...options?.singlePo?[]:[{formalPoNo:style+'-PO2',color:split?'蓝':'白',customerDeliveryDate:'2027-04-30',sizes:[{size:'M',quantity:split?60:200}]}]]}),randomUUID(),sourceId);
+  return {scene,root,warehouse,preparation,primary,bulk,designer,design,sourceId,source,accessory,material,originalBatch,preorderReceipt,style,order,split,now};
+ });
+}
+
+export async function warehouseOriginalIssueFixture(f:Awaited<ReturnType<typeof businessAnchorFixture>>,options?:Parameters<typeof warehouseReceiptSetup>[1]){
+ const {scene,root,warehouse,preparation,primary,bulk,designer,design,sourceId,source,accessory,material,originalBatch,preorderReceipt,order,split,now}=await warehouseReceiptSetup(f,options);
+ return f.runtime.run(scene,root,async()=>{
   if(split){
    const published=await design.read(designer,sourceId);
    await publishedTechnicalFixture(f.db,root,sourceId,published.document!,published.version,f.people['pattern-room-worker']!.actorId,
@@ -131,7 +139,7 @@ export async function warehouseOriginalIssueFixture(f:Awaited<ReturnType<typeof 
    const published=await design.read(designer,sourceId);
    await publishedTechnicalFixture(f.db,root,sourceId,published.document!,published.version,f.people['pattern-room-worker']!.actorId);
    const artifact=(await publishedTechnicalArtifact(f.db,sourceId,1))!.artifact;
-   await legacyPatternRows(f.db,artifact.artifactSetId,artifact.version,[...artifact.body.consumptionRows,
+   if(!options.laterPattern)await legacyPatternRows(f.db,artifact.artifactSetId,artifact.version,[...artifact.body.consumptionRows,
     {materialId:accessory.materialId,unit:'个',consumption:'1'}]);
   }
   const ready=await f.bulkReady(split?'印花':'无',undefined,options?.singlePo?1:2,f.sourcing,{stopBeforeCompletion:true,preshrink:'无需预缩',designerActor:designer,

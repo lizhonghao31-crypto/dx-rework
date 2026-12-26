@@ -862,5 +862,16 @@
     "languages": [],
     "onlineCompatible": false,
     "rollback": "restart-previous-only-if-entire-history-unchanged"
+  },
+  {
+    "version": "0257_accessory_receipt_stock",
+    "checksum": "82ee0c8abb0f0a9584a95eb3afe056b152409e992eb1b412c84091cb6fb79dfb",
+    "strategy": "quiesce-backup-transactional-ddl",
+    "schema": "public",
+    "tables": [],
+    "functions": [],
+    "languages": [],
+    "onlineCompatible": false,
+    "rollback": "restart-previous-only-if-entire-history-unchanged"
   }
 ]

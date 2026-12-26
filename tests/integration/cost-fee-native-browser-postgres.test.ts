@@ -546,6 +546,26 @@ async function nativeCost(b4:boolean,formal=false,stopped=false,verifyOutput?:Ve
       expect(changed.costReviews).toHaveLength(3);
       expect(changed.costReviews![0]).toMatchObject({status:'approved',id:fresh.id,net:'57',gross:'64.41'});
       expect(changed.costReviews![1]).toMatchObject({status:'returned',id:current.id,reason:'TEST 复核损耗'});
+      expect(changed.canRevisePrice).not.toBe(true);
+      const rootRead=await quotes.read(f.root,resource);
+      expect(rootRead).toMatchObject({costPrice:{state:'confirmed'},canConfirm:true});
+      const rootTab=await open(f.root.actorId,path);
+      try{
+       const view=rootTab.page,card=view.getByRole('region',{name:'对客户报价表',exact:true});
+       await card.locator(':scope > summary').click();
+       await card.getByRole('button',{name:'修改报价',exact:true}).click();
+       await card.getByLabel('不含税价（元/件）',{exact:true}).fill('58');
+       const [edited]=await Promise.all([view.waitForResponse(r=>r.url().endsWith('/workbench-pricing')&&r.request().method()==='PUT'),
+        card.getByRole('button',{name:'保存草稿',exact:true}).click()]);
+       expect(edited.status(),await edited.text()).toBe(200);
+       const updated=await read();
+       expect(updated.version).toBe(changed.version);
+       expect(updated.canConfirm).toBe(false);
+       expect(updated.confirmedVersion).toBe(ack.version);
+       expect(updated.costPrice?.state).toBe('changed');
+       expect(updated.costReviews![0]).toMatchObject({status:'approved',id:fresh.id,net:'57',gross:'64.41',orderCost:'3814'});
+       console.log('Root revised price draft, approved snapshot retained',fresh.id);
+      }finally{await rootTab.close();}
       console.log('B4',sourceId,style,'40 + 60 | 3844 | old 56 + tax = 63.28 | new 57 draft | blocked',evidence);
      }finally{await reviewer.close();}
      return;

@@ -993,6 +993,7 @@
     {"version": "0253_advance_material_purchases", "checksum": "a13d739665d00665fbcd2cfdec85419c936acfcce239d69ea4208f8d4800774c"},
     {"version": "0254_accessory_stock", "checksum": "535df7ec6a4636df75ad284de9f96c1ca4ef53e91dc21e7a29179d4c3695dbdb"},
     {"version": "0255_cost_handoff", "checksum": "f7806c108a80c08909d6e510ae3b7143dfa4cd42c57b2283eaa933b40bf366f0"},
-    {"version": "0256_cost_owner_review", "checksum": "f198a680ccb483939964772773c4e43126b91e019e4a36c6b72dac751e3892bd"}
+    {"version": "0256_cost_owner_review", "checksum": "f198a680ccb483939964772773c4e43126b91e019e4a36c6b72dac751e3892bd"},
+    {"version": "0257_accessory_receipt_stock", "checksum": "82ee0c8abb0f0a9584a95eb3afe056b152409e992eb1b412c84091cb6fb79dfb"}
   ]
 }
