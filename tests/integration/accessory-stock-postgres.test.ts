@@ -193,7 +193,16 @@ it.skipIf(!url)('06-19 0253 实收50已发10，升级后原批剩40和库存30�
  }finally{await f.dispose();}
 },300000);
 
-it.skipIf(!url).each([false,true])('06-19 原纸样用量的目录辅料整单收货后按已发布制单齐料并发出，转正前收货 %s',async receiptBeforeFormal=>{
+describe.skipIf(!url)('原批按纸样采用的单件用量发料',()=>{
+ it('06-19 原纸样用量的目录辅料在制单后实收80，按PO发80且拒绝重复发料',async()=>{
+  await checkPatternReceipt(false);
+ },300000);
+ it('06-19 原纸样用量的目录辅料在转正前实收80，原收据可发80且拒绝重复发料',async()=>{
+  await checkPatternReceipt(true);
+ },300000);
+});
+
+async function checkPatternReceipt(receiptBeforeFormal:boolean){
  const f=await businessAnchorFixture(url!);
  try{
   const {scene,id,sourceId,warehouse,bulk,preparation,scope,resource,batch,accessory,now,instructionVersion}=await warehouseOriginalIssueFixture(f,{singlePo:true,sharedStock:'pattern',receiptBeforeFormal});
@@ -217,4 +226,4 @@ it.skipIf(!url).each([false,true])('06-19 原纸样用量的目录辅料整单�
    expect((await options()).every(o=>o.remaining==='0')).toBe(true);
   });
  }finally{await f.dispose();}
-},300000);
+}
