@@ -1,3 +1,4 @@
+import {selectReceiptImage,serveTestStyleUpload} from '../helpers/warehouse-receipt-file.js';
 import {FinanceCostReviews} from '../../apps/api/src/production-platform/cost-review.js';
 import {DigitalProductionNotificationService} from '../../apps/api/src/production-platform/notification-service.js';
 import { releaseMigrations, releaseSqlUrl } from '../helpers/release-history.mjs';
@@ -296,19 +297,6 @@ async function changeGarment(page:Page,garment:'上衣'|'裤子',confirm?:boolea
   await warning.getByRole('button',{name:confirm?'确认更正':'取消',exact:true}).click();
   await warning.waitFor({state:'hidden'});
  }
-}
-async function serveTestStyleUpload(page:Page,h:Awaited<ReturnType<typeof supplychainSettingsBrowser>>){
-await page.context().route('https://private.example.test/**',async route=>{
-  const request=route.request();
-  if(request.method()!=='POST')return route.abort();
-  const form=await new Response(request.postDataBuffer(),{headers:{'content-type':request.headers()['content-type']!}}).formData();
-  const key=String(form.get('key')),file=form.get('file') as File,bytes=new Uint8Array(await file.arrayBuffer());
-  const sha256=createHash('sha256').update(bytes).digest('hex');
-  expect(h.f.storage.signed.some(grant=>grant.method==='POST'&&grant.objectKey===key)).toBe(true);
-  expect(sha256).toBe(form.get('x-oss-meta-sha256'));
-  await h.f.storage.writeImmutable(key,bytes,{mimeType:file.type,sha256});
-  await route.fulfill({status:204,headers:{'access-control-allow-origin':'*'}});
- });
 }
 async function fillRequiredWorkbenchSheet(page:Page){
  const styleName=page.getByRole('textbox',{name:/款式（品名）|款名（必填）/});
@@ -680,7 +668,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
      expect(bulk).toMatchObject({total:0,summary:{all:0},items:[]});
      expect(bulk.freshness).toBeUndefined();expect(bulk.scopeCounts).toBeUndefined();
     }finally{await h.db.query("UPDATE digital_journey_fact_models SET selection_integrity=md5(selection_json::text||selection_fingerprint),selection_full_integrity=md5(selection_full_json::text||selection_fingerprint) WHERE resource_kind='source' AND resource_id=$1",[sourceId]);}
-    const receiving=await h.open(warehouse.actorId,1165,{},'/ui/digital-production?workspace=warehouse');
+    const receiving=await h.open(warehouse.actorId,1165,{},'/ui/digital-production?workspace=warehouse&tab=receive');
     try{
      await receiving.page.getByRole('heading',{name:'仓库中心',exact:true}).waitFor();
      const queue=receiving.page.getByRole('region',{name:'待收料',exact:true});
@@ -699,7 +687,8 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
      expect(nativeWarehouseReceiptTime(exactMinute+1000)).toEqual({local:'2026-11-27T13:07:01',occurredAt:'2026-11-27T05:07:01.000Z'});
      const receiptTime=nativeWarehouseReceiptTime(Date.now());
      await work.getByLabel('实际收料时间（北京时间）',{exact:true}).fill(receiptTime.local);
-     await work.getByRole('textbox',{name:'本次收料说明 / 订正原因',exact:true}).fill('TEST signed browser registers the first warehouse batch');
+     await work.getByRole('textbox',{name:'收料说明（选填）',exact:true}).fill('TEST signed browser registers the first warehouse batch');
+     await selectReceiptImage(receiving.page,h);
      const target=`/sources/${sourceId}/production-readiness/warehouse-receipts`,receiptKeys:string[]=[],receiptTimes:number[]=[];
      await receiving.page.route(url=>url.pathname.endsWith(target),async route=>{
       receiptKeys.push(route.request().headers()['idempotency-key']??'');
@@ -781,7 +770,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     finally{await h.db.query('UPDATE digital_order_time_subjects SET created_business_time=$2 WHERE production_order_id=$1',[productionOrderId,clock]);}
     await expect.poll(()=>businessList('ordered',issued),{timeout:30_000}).toMatchObject({total:1});
     expect((await h.db.query(`SELECT record_id,version,occurred_at FROM digital_preparation_material_versions WHERE resource_kind='source' AND resource_id=$1 AND kind='design_handover'`,[sourceId])).rows).toEqual(handover);
-    const inherited=await h.open(warehouse.actorId,1165,{},`/ui/digital-production?workspace=warehouse&search=${encodeURIComponent(issued)}`);
+    const inherited=await h.open(warehouse.actorId,1165,{},`/ui/digital-production?workspace=warehouse&tab=receive&search=${encodeURIComponent(issued)}`);
     try{
      const queue=inherited.page.getByRole('region',{name:'待收料',exact:true});
      await queue.getByText(/500 米 \/ 12 米 \/ 488 米/).waitFor();
@@ -797,7 +786,8 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
      await formalReceipt.getByRole('textbox',{name:'本次数量（米）',exact:true}).fill('488');
      const receiptTime=nativeWarehouseReceiptTime(Date.now());
      await formalReceipt.getByLabel('实际收料时间（北京时间）',{exact:true}).fill(receiptTime.local);
-     await formalReceipt.getByRole('textbox',{name:'本次收料说明 / 订正原因',exact:true}).fill('TEST formal order receives the remaining quantity');
+     await formalReceipt.getByRole('textbox',{name:'收料说明（选填）',exact:true}).fill('TEST formal order receives the remaining quantity');
+     await selectReceiptImage(inherited.page,h);
      await formalReceipt.getByRole('button',{name:'保存实际收料',exact:true}).click();
      await formalReceipt.getByText(/已实收：500 米/).waitFor();
      await formalReceipt.getByRole('button',{name:'返回来源',exact:true}).click();
@@ -968,7 +958,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
      }finally{await proc.close();}
     }
     const receive=async(n:string)=>{
-     const receiving=await h.open(warehouse.actorId,1165,{},'/ui/digital-production?workspace=warehouse');
+     const receiving=await h.open(warehouse.actorId,1165,{},'/ui/digital-production?workspace=warehouse&tab=receive');
      try{
       await receiving.page.getByRole('heading',{name:'仓库中心',exact:true}).waitFor();
       const queue=receiving.page.getByRole('region',{name:'待收料',exact:true});
@@ -984,7 +974,8 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
       await work.getByRole('textbox',{name:'本次数量（米）',exact:true}).fill(n);
       const receiptTime=nativeWarehouseReceiptTime(Date.now());
       await work.getByLabel('实际收料时间（北京时间）',{exact:true}).fill(receiptTime.local);
-      await work.getByRole('textbox',{name:'本次收料说明 / 订正原因',exact:true}).fill('TEST 分批签收 '+n+' 米');
+      await work.getByRole('textbox',{name:'收料说明（选填）',exact:true}).fill('TEST 分批签收 '+n+' 米');
+      await selectReceiptImage(receiving.page,h);
 
       const received=receiving.page.waitForResponse(r=>r.url().endsWith('/warehouse-receipts')&&r.request().method()==='POST');
       await work.getByRole('button',{name:'保存实际收料',exact:true}).click();
@@ -1836,7 +1827,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
    await h.f.runtime.run(scene,root,()=>readiness.assign(root,{kind:'order',id:confirm},{
     expectedVersion:0,warehouseWorkerId:warehouse.actorId,colorConfirmationWorkerId:null,colorConfirmationRole:null,reason:'TEST 原收料入口',
    },randomUUID()));
-   const warehouseTab=await h.open(warehouse.actorId,1165,{},'/ui/digital-production?workspace=warehouse');
+   const warehouseTab=await h.open(warehouse.actorId,1165,{},'/ui/digital-production?workspace=warehouse&tab=receive');
    try{
     const page=warehouseTab.page,queue=page.getByRole('region',{name:'待收料',exact:true});
     await queue.getByRole('textbox',{name:'搜索订单ID、PO 或物料'}).fill(style);
@@ -5685,7 +5676,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     return {orderId,original:original.facts.find(row=>row.kind==='fabric_receipt')!};
    });
    h.setCollectionScene(scene);
-   const tab=await h.open(warehouse.actorId,1165,{},'/ui/digital-production?workspace=warehouse');
+   const tab=await h.open(warehouse.actorId,1165,{},'/ui/digital-production?workspace=warehouse&tab=receive');
    try{
     const page=tab.page,queue=page.getByRole('region',{name:'待收料',exact:true});
     await queue.getByRole('textbox',{name:'搜索订单ID、PO 或物料'}).fill(po);
@@ -5859,7 +5850,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     }catch(e){console.error((await tab.page.locator('body').innerText()).slice(-900));throw e;}finally{await tab.close();}
    };
    const receive=async(amount:string,minute:string)=>{
-    const tab=await h.open(warehouse!.actorId,1165,{},'/ui/digital-production?workspace=warehouse');
+    const tab=await h.open(warehouse!.actorId,1165,{},'/ui/digital-production?workspace=warehouse&tab=receive');
     try{
      const page=tab.page,queue=page.getByRole('region',{name:'待收料',exact:true});
      await queue.getByRole('textbox',{name:'搜索订单ID、PO 或物料'}).fill(po);
@@ -5867,7 +5858,8 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
      await queue.getByRole('link',{name:'实际收料',exact:true}).click();
      await page.getByLabel('本次数量（米）').fill(amount);
      await page.getByLabel('实际收料时间（北京时间）').fill('2026-11-27T01:'+minute);
-     await page.getByLabel('本次收料说明 / 订正原因').fill('TEST 本批原料');
+     await page.getByLabel('收料说明（选填）').fill('TEST 本批原料');
+     await selectReceiptImage(page,h);
      const [posted]=await Promise.all([page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/warehouse-receipts')),
       page.getByRole('button',{name:'保存实际收料'}).click()]);
      expect(posted.ok(),await posted.text()).toBe(true);
@@ -5900,7 +5892,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
    await h.f.advance(scene,second);
    await receive(late,'08');
    h.setCollectionScene(scene);
-   const tab=await h.open(warehouse!.actorId,1165,{},'/ui/digital-production?workspace=warehouse');
+   const tab=await h.open(warehouse!.actorId,1165,{},'/ui/digital-production?workspace=warehouse&tab=receive');
    try{
     const page=tab.page,queue=page.getByRole('region',{name:'待收料',exact:true});
     await queue.getByRole('textbox',{name:'搜索订单ID、PO 或物料'}).fill(po);
@@ -6015,7 +6007,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     return {attachmentId,targetNote,initialReceiptVersions,scope};
    });
    h.setCollectionScene(scene);
-   const tab=await h.open(warehouse!.actorId,1165,{},'/ui/digital-production?workspace=warehouse');
+   const tab=await h.open(warehouse!.actorId,1165,{},'/ui/digital-production?workspace=warehouse&tab=receive');
    try{
     const page=tab.page,queue=page.getByRole('region',{name:'待收料',exact:true});
     await queue.getByRole('textbox',{name:'搜索订单ID、PO 或物料'}).fill(po);
@@ -6033,7 +6025,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     await pending.getByText(targetNote,{exact:false}).waitFor();
     expect(await pending.getByRole('button',{name:/继续原第/}).count()).toBe(1);
     await pending.getByRole('button',{name:'继续原第 3 行',exact:true}).click();
-    expect(await work.getByRole('textbox',{name:'本次收料说明 / 订正原因'}).inputValue()).toBe(targetNote);
+    expect(await work.getByRole('textbox',{name:'收料说明（选填）'}).inputValue()).toBe(targetNote);
     expect(await work.getByRole('textbox',{name:'本次数量（米）',exact:true}).inputValue()).toBe('3');
     await work.getByRole('textbox',{name:'原收货凭证号',exact:true}).fill('TEST-D1-ORIGINAL');
     await work.getByRole('textbox',{name:'原收货凭证明细行',exact:true}).fill('3');

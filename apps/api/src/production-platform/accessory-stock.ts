@@ -74,15 +74,15 @@ function project(lot:StockLot,event:Movement){
 // Writers already own the lifecycle + order locks. Lock only matching batches,
 // in a stable order. Sorting by the immutable receipt version makes correction
 // references unambiguous even when several entries share a transaction time.
-export async function stockLots(db:PreparationDB,filter:{sku?:string[];source?:string;lot?:string;all?:boolean},lock=false){
+export async function stockLots(db:PreparationDB,filter:{sku?:string[];source?:string|string[];lot?:string;all?:boolean},lock=false){
  if(!await stockSchema(db))return [];
  const rows=(await db.query<Movement&{usable:boolean}>(`SELECT movement_id AS id,lot_id AS "lotId",sku,kind,amount::text,evidence,
  jsonb_build_object('sourceId',source_id,'materialId',material_id,'lineId',line_id) AS position,
  NOT EXISTS(SELECT 1 FROM jsonb_array_elements_text(evidence->'proof') f(id)
  WHERE NOT EXISTS (SELECT 1 FROM attachments a WHERE a.attachment_id=f.id::uuid AND a.status='ready')) AS usable
  FROM digital_accessory_movements WHERE $1 OR sku=ANY($2::text[]) OR lot_id=$3 OR lot_id IN
- (SELECT lot_id FROM digital_accessory_movements WHERE source_id=$4)
- ORDER BY sku,lot_id,sequence ${lock?'FOR UPDATE':''}`,[!!filter.all,filter.sku??[],filter.lot??null,filter.source??null])).rows;
+ (SELECT lot_id FROM digital_accessory_movements WHERE source_id=ANY($4::uuid[]))
+ ORDER BY sku,lot_id,sequence ${lock?'FOR UPDATE':''}`,[!!filter.all,filter.sku??[],filter.lot??null,Array.isArray(filter.source)?filter.source:filter.source?[filter.source]:[]])).rows;
  const result=new Map<string,StockLot>();
  for(const row of rows){
   let lot=result.get(row.lotId);

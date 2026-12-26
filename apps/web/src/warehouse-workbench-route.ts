@@ -1,9 +1,10 @@
 import {z} from 'zod';
 import {createWebUrls} from '../url-contract.js';
 
-const values=z.object({workspace:z.literal('warehouse'),tab:z.enum(['receive','preshrink','dispatch','craft']).default('receive'),
+const values=z.object({workspace:z.literal('warehouse'),tab:z.enum(['orders','stock','receive','preshrink','dispatch','craft']).default('orders'),
  page:z.coerce.number().int().min(1).max(100000).default(1),search:z.string().trim().max(100).default(''),
- status:z.enum(['open','completed']).default('open')}).strict();
+ status:z.enum(['open','completed']).default('open'),focus:z.string().uuid().optional()}).strict()
+ .refine(route=>!route.focus||route.tab==='orders');
 export type WarehouseWorkbenchRoute=z.infer<typeof values>;
 export function readWarehouseWorkbenchRoute(query:URLSearchParams){
  const keys=[...query.keys()];
@@ -13,7 +14,7 @@ export function readWarehouseWorkbenchRoute(query:URLSearchParams){
 }
 export function warehouseWorkbenchPath(route:WarehouseWorkbenchRoute,base:string){
  const url=createWebUrls(base).pageUrl('ui/digital-production');
- return url+'?'+new URLSearchParams({workspace:'warehouse',tab:route.tab,page:String(route.page),search:route.search,status:route.status});
+ return url+'?'+new URLSearchParams({workspace:'warehouse',tab:route.tab,page:String(route.page),search:route.search,status:route.status,...(route.focus?{focus:route.focus}:{})});
 }
 export function warehouseWorkbenchReturnTab(path:string|null,base:string){
  if(!path)return null;

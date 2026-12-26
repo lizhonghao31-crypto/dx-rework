@@ -1,3 +1,7 @@
+import {warehouseOriginalIssueFixture} from '../helpers/warehouse-original-issue-fixture.js';
+import {configureTimelineAdoption} from '../../apps/api/src/production-platform/fixed-timeline-mode.js';
+import PDFDocument from 'pdfkit';
+import {selectReceiptImage,serveTestStyleUpload} from '../helpers/warehouse-receipt-file.js';
 import {beforeAdvancePurchases,upgradeAdvancePurchases} from '../helpers/business-anchor-fixture.js';
 import {numberedDevelopmentSheetFixture} from '../helpers/numbered-development-document-fixture.js';
 import {chooseDevelopmentCreation} from "./development-creation-browser-steps.js";
@@ -891,7 +895,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     const readiness=new ProductionReadinessService(f.db);
     await f.runtime.run(scene,root,()=>readiness.assign(root,resource,{expectedVersion:0,warehouseWorkerId:warehouse.actorId,
       colorConfirmationWorkerId:null,colorConfirmationRole:null,reason:'TEST 分批采购收货'},randomUUID()));
-    const receive=await original.open(warehouse.actorId,1165,{},'/ui/digital-production?workspace=warehouse');
+    const receive=await original.open(warehouse.actorId,1165,{},'/ui/digital-production?workspace=warehouse&tab=receive');
     const wp=receive.page;wp.setDefaultTimeout(10000);
     try{
      const queue=wp.getByRole('region',{name:'待收料',exact:true});
@@ -900,12 +904,30 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
      await queue.getByRole('link',{name:'实际收料',exact:true}).click();
      const work=wp.getByRole('region',{name:'仓库实际收料',exact:true});
      await work.getByRole('textbox',{name:'本次数量（米）',exact:true}).fill('20');
-     await work.getByLabel('实际收料时间（北京时间）',{exact:true}).fill('2026-11-19T12:00');
-     await work.getByLabel('本次收料说明 / 订正原因',{exact:true}).fill('TEST 首批20米');
+     expect(await work.getByLabel('实际收料时间（北京时间）',{exact:true}).inputValue()).toMatch(/^2026-11-19T12:00/);
+     const save=work.getByRole('button',{name:'保存实际收料',exact:true});
+     expect(await save.isDisabled()).toBe(true);
+     await work.locator('#warehouse-delivery-note').setInputFiles({name:'TEST-empty.png',mimeType:'image/png',buffer:Buffer.alloc(0)});
+     await work.getByText(/文件为空/).waitFor();
+     expect(await work.getByRole('textbox',{name:'本次数量（米）',exact:true}).inputValue()).toBe('20');
+     await selectReceiptImage(wp,original);
+     expect(await work.getByRole('textbox',{name:'收料说明（选填）'}).inputValue()).toBe('');
+     await wp.setViewportSize({width:390,height:844});
+     expect(await wp.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+     await save.click({trial:true});
+     await wp.screenshot({path:join(original.evidence,'warehouse-receipt-mobile.png')});
      const [receipt]=await Promise.all([wp.waitForResponse(x=>x.url().endsWith('/warehouse-receipts')&&x.request().method()==='POST'),
       work.getByRole('button',{name:'保存实际收料',exact:true}).click()]);
      expect(receipt.status(),await receipt.text()).toBe(200);
-     const items=await f.runtime.run(scene,warehouse,()=>readiness.warehouseReceiptWork(warehouse,resource));
+     const proof=receipt.request().postDataJSON().evidenceIds;
+     expect(proof).toHaveLength(1);
+     await work.getByText(/已实收：20 米/).waitFor();
+     await work.getByText('实收记录（1）',{exact:true}).click();
+     const link=work.getByRole('link',{name:'收货单 1',exact:true});
+     expect(await link.getAttribute('href')).toContain('/attachments/'+proof[0]);
+     await wp.setViewportSize({width:1165,height:844});
+     const items=await f.runtime.run(scene,warehouse,()=>readiness.warehouseReceiptWork(warehouse,resource,true));
+     expect(items.find(i=>i.materialId===basis.materialId)?.activeBatches[0]?.evidenceIds).toEqual(proof);
      expect(items.filter(i=>i.materialId===basis.materialId)).toMatchObject([{
       purchase:{invested:{quantity:'30'}},received:{quantity:'20'},balance:{procurementRemaining:'10'}}]);
      await wp.screenshot({path:join(original.evidence,'received.png'),fullPage:true});
@@ -915,3 +937,62 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    finally{await tab.close();}
   }finally{await original.writeEvidence();await original.dispose();}
  },240000);
+
+(url?it:it.skip)('Same order PDF delivery note for two materials',async()=>{
+ const evidence=await mkdtemp(join(tmpdir(),'dx-pdf-receipt-'));
+ const h=await supplychainSettingsBrowser(url!,evidence,{fullApp:true,orderTimeFlow:true,cutting:true,workbenchNumberedCreation:true,originalCraftRework:true,merchandiserWorkbench:true});
+ const f=h.f;
+ configureTimelineAdoption(f.db,'fixed_v2');
+ try{
+  console.log(evidence);
+  const prepared=await warehouseOriginalIssueFixture(f,{fabricPurchase:true,singlePo:true});
+  const {id,warehouse,preparation,scene,resource}=prepared;
+  const tab=await h.open(warehouse.actorId,1165,{},'/ui/digital-production?materialOrder='+id+'&warehouseReceipt=1');
+  const page=tab.page;
+  try{
+   page.setDefaultTimeout(9000);
+   const work=page.getByRole('region',{name:'仓库实际收料',exact:true});
+   await work.getByRole('textbox',{name:'本次数量（米）',exact:true}).waitFor();
+   const get=()=>f.runtime.run(scene,warehouse,()=>preparation.warehouseReceiptWork(warehouse,resource,true));
+   const before=await get();
+   console.log(before.map(row=>[row.name,row.received,row.materialId]));
+   expect(before).toHaveLength(2);
+   const pdf=new PDFDocument(),chunks:Buffer[]=[];
+   pdf.on('data',chunk=>chunks.push(chunk));
+   const done=new Promise<void>(resolve=>pdf.on('end',resolve));
+   pdf.text('Test delivery note: 5 metres of each material');pdf.end();await done;
+   await serveTestStyleUpload(page,h);
+   let proof=''; const ids:string[]=[];
+   for(let i=0;i<2;i++){
+    if(i===1){
+     await work.getByRole('combobox',{name:/原投料范围/}).click();
+     await page.getByRole('option').filter({hasText:before[1]!.name}).click();
+     await work.getByRole('button',{name:'沿用上张收货单'}).click();
+    }
+    await work.getByRole('textbox',{name:'本次数量（米）',exact:true}).fill('5');
+    await work.getByLabel('实际收料时间（北京时间）',{exact:true}).fill('2026-11-19T12:00');
+    if(i===0)await work.locator('#warehouse-delivery-note').setInputFiles({name:'note.pdf',mimeType:'application/pdf',buffer:Buffer.concat(chunks)});
+    await work.getByText('note.pdf · 已就绪',{exact:true}).waitFor();
+    await page.screenshot({path:join(evidence,'before-'+i+'.png'),fullPage:true});
+    const [r]=await Promise.all([page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('warehouse-receipts')),work.getByRole('button',{name:'保存实际收料',exact:true}).click()]);
+    expect(r.status(),await r.text()).toBe(200);
+    const body=r.request().postDataJSON();
+    if(!proof)proof=body.evidenceIds[0];
+    expect(body.evidenceIds).toEqual([proof]);
+    ids.push(body.materialId);
+    await work.getByText('本次实收已保存。',{exact:true}).waitFor();
+   }
+   const after=await get();
+   expect(new Set(ids).size).toEqual(2);
+   for(const row of after){
+    const was=before.find(x=>x.materialId===row.materialId)!;
+    expect(Number(row.received?.quantity)).toBe(Number(was.received?.quantity??0)+5);
+    expect(row.activeBatches.filter(x=>x.evidenceIds?.includes(proof))).toHaveLength(1);
+   }
+   console.log('same proof',proof,after.map(row=>[row.name,row.received,row.materialId]));
+  }catch(error){
+   console.log('UI',page.url(),(await page.locator('body').innerText()).slice(-740),h.errors);
+   await page.screenshot({path:join(evidence,'fail.png'),fullPage:true});throw error;
+  }finally{await tab.close();}
+ }finally{await h.writeEvidence();await h.dispose();}
+},300000);

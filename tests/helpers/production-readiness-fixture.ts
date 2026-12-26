@@ -55,7 +55,7 @@ export async function physicalCuttingLabelsFixture(db:Pool,root:TrustedActorCont
 
 /** Buy and receive the real original accessory before dispatch. The issue
  * references the recorded batch, never an invented stock quantity. */
-export async function accessoryReceiptFixture(db:Pool,root:TrustedActorContext,orderId:string,warehouse:TrustedActorContext,unit:string,quantity:number){
+export async function accessoryReceiptFixture(db:Pool,root:TrustedActorContext,orderId:string,warehouse:TrustedActorContext,unit:string,quantity:number,receiptId:string){
  const service=new ProductionReadinessService(db),resource={kind:'order' as const,id:orderId};
  const state=await service.read(root,resource);
  const original=await new DigitalDevelopmentService(db,true).read(root,state.sourceId!);
@@ -75,7 +75,7 @@ export async function accessoryReceiptFixture(db:Pool,root:TrustedActorContext,o
  if(!work)throw Error('TEST missing original accessory receipt work');
  const saved=await service.recordWarehouseReceiptBatch(warehouse,resource,{kind:work.kind,scopeRef:work.scopeRef,materialId:work.materialId,
   lineId:work.lineId,unit,supplierId:work.basis.supplierId,investment:work.purchase.original,materialFingerprint:work.basis.adoptedRef,
-  expectedReceiptVersion:0,quantity:String(quantity),occurredAt:now,note:'TEST physical accessory receipt',evidenceIds:[]},randomUUID());
+  expectedReceiptVersion:0,quantity:String(quantity),occurredAt:now,note:'TEST physical accessory receipt',evidenceIds:[receiptId]},randomUUID());
  const lot=saved.history.find(row=>row.warehouseReceipt?.materialId===accessory.materialId&&row.valid);
  if(!lot)throw Error('TEST expected valid original accessory lot');
  return (amount:number)=>({scopeRef:work.scopeRef,lineId:work.lineId,allocations:[{receipt:{recordId:lot.recordId,version:lot.version},quantity:String(amount)}]});

@@ -9,6 +9,7 @@ import {mkdtemp} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {DevelopmentDocumentSchema} from '@dx-rework/contracts/digital-development';
 import {initialDevelopmentDocument} from '../../apps/web/src/digital-development-editing.js';
+import {selectReceiptImage} from '../helpers/warehouse-receipt-file.js';
 import {supplychainSettingsBrowser} from '../acceptance/supplychain-settings-browser.js';
 import {DigitalProductionIdentityService} from '../../apps/api/src/production-platform/identity-service.js';
 import {DigitalDevelopmentService} from '../../apps/api/src/production-platform/development-service.js';
@@ -110,7 +111,7 @@ describe.skipIf(!url)('B5-B 库存跨单原入口',()=>{
    const work=(await service.warehouseReceiptWork(warehouse,o.target)).find(r=>r.materialId===o.extra.materialId)!;
    const body={kind:'accessories_ready' as const,scopeRef:work.scopeRef,materialId:o.extra.materialId,lineId:work.lineId,unit:work.basis.unit,
     supplierId:work.basis.supplierId,investment:work.purchase.original,materialFingerprint:work.basis.adoptedRef,expectedReceiptVersion:version,
-    quantity:String(n),occurredAt:new Date().toISOString(),note:'TEST 实收',evidenceIds:[]};
+    quantity:String(n),occurredAt:new Date().toISOString(),note:'TEST 实收',evidenceIds:[await f.image(warehouse)]};
    const result=await service.recordWarehouseReceiptBatch(warehouse,o.target,body,randomUUID());
    const row=result.history.find(x=>x.warehouseReceipt?.materialId===o.extra.materialId&&x.version===version+1)!;
    return {body,ref:{recordId:row.recordId,version:row.version}};
@@ -143,6 +144,26 @@ describe.skipIf(!url)('B5-B 库存跨单原入口',()=>{
    const loser=results.indexOf(409),page=tabs[loser]!.page;
    const win=1-loser,successful=orders[win]!,losing=orders[loser]!;
    const prior=before[win]!,use=stock(successful,prior,80);
+   // This order uses another order's batch. It has no incoming purchase or factory task.
+   expect(await service.warehouseReceiptWork(warehouse,successful.target)).toHaveLength(0);
+   expect((await f.db.query("SELECT 1 FROM digital_production_task_access WHERE production_order_id=$1 AND task_kind='warehouse_dispatch'",[successful.target.id])).rowCount).toBe(0);
+   const center=await h.open(warehouse.actorId,390,{},'/ui/digital-production?workspace=warehouse');
+   try{
+    const page=center.page;page.setDefaultTimeout(15000);
+    await page.getByRole('searchbox',{name:'搜索订单、PO 或物料'}).fill(successful.style);
+    await page.getByRole('button',{name:'搜索',exact:true}).click();
+    await page.getByRole('region',{name:'仓库订单'}).getByText(successful.style,{exact:true}).click();
+    expect(await page.getByRole('button',{name:/打开订单/}).count()).toBe(1);
+    const ship=page.getByRole('link',{name:'寄料',exact:true});
+    await ship.waitFor();
+    expect(new URL((await ship.getAttribute('href'))!,page.url()).searchParams.get('bulk')).toBe(successful.target.id);
+    expect(await page.getByRole('region',{name:'仓库订单'}).innerText()).toContain('80 个');
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+    await page.screenshot({path:join(evidence,'warehouse-held-only.png')});
+    await ship.click();
+    await page.getByRole('heading',{name:'仓库实际发料',exact:true}).waitFor();
+   }finally{await center.close();}
+   await expect(service.warehouseOrders(designer,{page:1,status:'open',search:successful.style})).rejects.toThrow();
    expect((await balance()).free).toBe('20');
    await service.stock(merch,successful.target,use,requests[win]!);
    await expect(service.stock(merch,successful.target,use,randomUUID())).rejects.toThrow('已留');
@@ -265,6 +286,25 @@ import {configureTimelineAdoption} from '../../apps/api/src/production-platform/
   };
   await check('80','20','0');
   const po=(await bulk.read(warehouse,id)).cutting.lines[0]!.poNumber!;
+  const center=await h.open(warehouse.actorId,1165,{},'/ui/digital-production?workspace=warehouse&search='+encodeURIComponent(po));
+  try{
+   const page=center.page;
+   page.setDefaultTimeout(12000);
+   await page.getByRole('heading',{name:'仓库中心'}).waitFor();
+   const order=page.getByRole('button',{name:/打开订单/});
+   await order.waitFor();
+   expect(await order.count()).toBe(1);
+   await order.press('Enter');
+   await page.screenshot({path:join(evidence,'warehouse-orders.png')});
+   await page.getByRole('link',{name:'收料',exact:true}).click();
+   await page.getByRole('region',{name:'仓库实际收料'}).waitFor();
+   await page.getByRole('button',{name:'返回来源',exact:true}).click();
+   await page.getByRole('heading',{name:'仓库中心'}).waitFor();
+   expect(new URL(page.url()).searchParams.get('search')).toBe(po);
+   await page.getByRole('link',{name:'寄料',exact:true}).click();
+   await page.getByRole('heading',{name:'仓库实际发料',exact:true}).waitFor();
+   await page.getByRole('textbox',{name:'第 1 批实际发出（个，本批可用 80）',exact:true}).waitFor();
+  }finally{await center.close();}
   const tab=await h.open(warehouse.actorId,1165,{},'/ui/digital-production?workspace=warehouse&tab=receive&status=completed&search='+encodeURIComponent(po));
   try{
    const page=tab.page;
@@ -325,7 +365,8 @@ import {configureTimelineAdoption} from '../../apps/api/src/production-platform/
    const work=page.getByRole('region',{name:'仓库实际收料',exact:true});
    await work.getByRole('textbox',{name:'本次数量（个）',exact:true}).fill('160');
    await work.getByLabel('实际收料时间（北京时间）',{exact:true}).fill('2026-11-19T12:00');
-   await work.getByLabel('本次收料说明 / 订正原因',{exact:true}).fill('TEST 原核准160');
+   await work.getByLabel('收料说明（选填）',{exact:true}).fill('TEST 原核准160');
+   await selectReceiptImage(page,h);
    const [saved]=await Promise.all([page.waitForResponse(x=>x.url().endsWith('/warehouse-receipts')&&x.request().method()==='POST'),
     work.getByRole('button',{name:'保存实际收料',exact:true}).click()]);
    expect(saved.status(),await saved.text()).toBe(200);
@@ -334,7 +375,7 @@ import {configureTimelineAdoption} from '../../apps/api/src/production-platform/
    console.log('原采购、普通仓管原入口实收',item.purchase,item.received,item.balance);
    await page.screenshot({path:join(evidence,'receipt.png')});
    await page.goto(h.base+'/ui/digital-production?workspace=warehouse');
-   await page.getByRole('button',{name:'物料库存',exact:true}).click();
+   await page.getByRole('button',{name:'库存',exact:true}).click();
    const stock=await preparation.stockList(warehouse);
    console.log('同一批库存',stock);
    expect(stock).toMatchObject([{name:accessory.name,onHand:'160',held:'0',free:'160'}]);

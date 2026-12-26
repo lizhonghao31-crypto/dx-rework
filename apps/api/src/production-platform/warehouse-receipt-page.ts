@@ -1,8 +1,8 @@
 import {convertedPreorderJoinSql,currentDevelopmentMaterialsSql} from './development-current-materials.js';
-import type {Pool} from 'pg';
+import type {Pool,PoolClient} from 'pg';
 import type {DevelopmentDocument} from '@dx-rework/contracts/digital-development';
 import type {InstructionDocument} from '@dx-rework/contracts/production-instruction';
-import type {PreparationMaterialFact,PreparationResource,WarehouseReceiptListItem,WarehouseReceiptPage,
+import type {PreparationMaterialFact,PreparationResource,WarehouseReceiptWorkItem,WarehouseReceiptListItem,WarehouseReceiptPage,
  WarehouseReceiptPageQuery} from '@dx-rework/contracts/production-readiness';
 import {businessNow} from '../acceptance-clock/business-time.js';
 import type {TrustedActorContext} from '../tools/repositories.js';
@@ -48,13 +48,13 @@ function validMaterialEvidence(raw:Raw,ctx:Source){
  return true;
 }
 
-/** Only batch-load known authorized subjects. Projection, filter, total and
- * pagination share one read snapshot. No placeholder task or business write. */
-export async function warehouseReceiptPage(pool:Pool,actor:TrustedActorContext,input:WarehouseReceiptPageQuery,includeReconciliation=false):Promise<WarehouseReceiptPage>{
- const db=await pool.connect();
- try{
-  await db.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
-  const keys=await assignedWarehousePreparationResources(db,actor),out:WarehouseReceiptListItem[]=[];
+export type WarehouseOrderScope={
+ resource:PreparationResource;scope:Source;orderNumber:string|null;history:PreparationMaterialFact[];items:WarehouseReceiptWorkItem[];
+};
+
+/** Both views use the same authorized sources, handover, procurement, original receipts and corrections. */
+export async function warehouseReceiptScopes(db:PoolClient,actor:TrustedActorContext,includeReconciliation:boolean){
+  const keys=await assignedWarehousePreparationResources(db,actor),groups:WarehouseOrderScope[]=[];
   if(keys.length){
    const views=await developmentReadTables(db),conversionJoin=await convertedPreorderJoinSql(db,'s.source_id','p_conversion');
    const context=(await db.query<Source>(`WITH requested AS(SELECT * FROM jsonb_to_recordset($1::jsonb) AS x(kind text,id uuid))
@@ -109,7 +109,7 @@ export async function warehouseReceiptPage(pool:Pool,actor:TrustedActorContext,i
    })));
    const cutovers=await warehouseCutovers(db,[...nativeKeys.values()]);
    const bindings=includeReconciliation||cutovers.size?await readWarehouseReceiptReconciliations(db,[...nativeKeys.values()]):null;
-   const asOf=businessNow().toISOString(),search=input.search.toLowerCase();
+   const asOf=businessNow().toISOString();
    for(const [scopeIndex,scope] of context.entries()){
     const nativeRows=[...(indexed.get(`order:${scope.order_id}`)??[]),...(indexed.get(`source:${scope.source_id}`)??[])];
     const rawHistory=nativeRows.map(row=>{
@@ -128,17 +128,30 @@ export async function warehouseReceiptPage(pool:Pool,actor:TrustedActorContext,i
     const work=deriveWarehouseReceiptWork({history:materialHistory,facts,lines:scope.lines},asOf,scope.order_id?demands.get(scope.order_id):undefined,
      bindings?[...(bindings.get(reconciliationResourceKey(scope))??[]),
       ...(scope.kind==='order'&&scope.source_id?bindings.get('source:'+scope.source_id)??[]:[])]:undefined);
-    if(!work.length)continue;
-    const orderNumber=resolvedNumbers[scopeIndex]??null;
+    const resource={kind:scope.kind,id:scope.id};
+    const cutover=effectiveWarehouseCutover(cutovers,warehouseCutoverResources(resource,scope.source_id));
+    const current=cutover?warehouseCutoverScopesCurrent(work,cutover):true;
+    groups.push({resource,scope,history:materialHistory,orderNumber:resolvedNumbers[scopeIndex]??null,
+     items:work.map(original=>cutover&&original.kind==='fabric_receipt'?
+      {...warehouseReceiptCommonView(original,current),cutover:{generation:cutover.generation,mode:current?cutover.mode:'safe_read'}}:original)});
+   }
+  }
+  return groups;
+}
+
+/** Only batch-load known authorized subjects. Projection, filter, total and
+ * pagination share one read snapshot. No placeholder task or business write. */
+export async function warehouseReceiptPage(pool:Pool,actor:TrustedActorContext,input:WarehouseReceiptPageQuery,includeReconciliation=false):Promise<WarehouseReceiptPage>{
+ const db=await pool.connect();
+ try{
+  await db.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+  const out:WarehouseReceiptListItem[]=[],search=input.search.toLowerCase();
+  for(const {scope,items,orderNumber} of await warehouseReceiptScopes(db,actor,includeReconciliation)){
     const matches=(value:string|null|undefined)=>value?.toLowerCase().includes(search);
     const matchesLine=(line:Source['lines'][number])=>[line.poNumber,line.formalStyleNo,line.temporaryStyleNo].some(matches);
     const matchesOrder=[orderNumber,scope.order_number,scope.source_style_no].some(matches);
     const matchesSharedPo=Boolean(search)&&scope.lines.some(matchesLine);
-    const resource={kind:scope.kind,id:scope.id};
-    const cutover=effectiveWarehouseCutover(cutovers,warehouseCutoverResources(resource,scope.source_id));
-    const current=cutover?warehouseCutoverScopesCurrent(work,cutover):true;
-    for(const original of work){
-     const item=cutover&&original.kind==='fabric_receipt'?warehouseReceiptCommonView(original,current):original;
+    for(const item of items){
      const line=scope.lines.find(row=>row.lineId===item.lineId);
      const procurementComplete=item.balance.procurementRemaining==='0'&&item.balance.excessReceived==='0';
      if((input.status==='completed')!==procurementComplete)continue;
@@ -147,14 +160,13 @@ export async function warehouseReceiptPage(pool:Pool,actor:TrustedActorContext,i
       resource:{kind:scope.kind,id:scope.id},orderNumber:scope.order_number,issuedOrderNumber:orderNumber,customerCode:scope.customer_code,poNumber:line?.poNumber??null,
       assigneeName:scope.assignee_name,kind:item.kind,materialId:item.materialId,name:item.name,lineId:item.lineId,scopeRef:item.scopeRef,supplier:item.supplier,
       received:item.received,productionRequired:item.productionRequired,balance:item.balance,invested:item.purchase.invested,investedAt:item.purchase.investedAt,
-      ...(cutover&&item.kind==='fabric_receipt'?{cutover:{generation:cutover.generation,mode:current?cutover.mode:'safe_read'}}:{}),
+      ...(item.cutover?{cutover:item.cutover}:{}),
       ...(item.reconciliation?{reconciliation:{
        basisRevision:item.reconciliation.basisRevision,verified:item.reconciliation.verified,received:item.reconciliation.received,
        nativeNeedsReview:item.reconciliation.nativeNeedsReview,procurementRemaining:item.reconciliation.procurementRemaining,
        pendingCount:item.reconciliation.pending.length,
       }}:{})});
     }
-   }
   }
   out.sort((a,b)=>Date.parse(b.investedAt)-Date.parse(a.investedAt)||a.id.localeCompare(b.id));
   const prioritized=prioritizeWithinRushGroups(await projectDevelopmentRushResources(db,out),

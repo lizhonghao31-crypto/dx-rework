@@ -1,3 +1,4 @@
+import {WarehouseOrders} from './warehouse-orders.js';
 import {StockList} from './accessory-stock.js';
 import {Button} from '@astryxdesign/core/Button';
 import {Link} from '@astryxdesign/core/Link';
@@ -89,10 +90,29 @@ export function WarehouseCenter(){
  const change=(next:WarehouseWorkbenchRoute)=>{
   window.history.replaceState(window.history.state,'',warehouseWorkbenchPath(next,urls.base));setRoute(next);
  };
+ if(route.tab==='orders'||route.tab==='stock'){
+  const tabs=[['open','进行中'],['completed','已完成'],['stock','库存']] as const;
+  return <div className="dx-designer-astryx wh-center" lang="zh-CN">
+   <style>{designerAstryxCss}</style>
+   <div className="wh-between"><h1>仓库中心</h1>
+    <Button type="button" variant="secondary" label="工艺收发"
+     onClick={()=>change({...route,focus:undefined,tab:'craft',page:1,search:'',status:'open'})}/></div>
+   <div className="wh-controls">
+    <nav aria-label="仓库业务范围" className="wh-nav">{tabs.map(([key,label])=>{
+     const active=(route.tab==='stock'?'stock':route.status)===key;
+     return <Button type="button" key={key} variant={active?'primary':'secondary'} aria-pressed={active} label={label}
+      onClick={()=>{if(!active)change({...route,focus:undefined,tab:key==='stock'?'stock':'orders',status:key==='completed'?'completed':'open',page:1,search:''});}}/>;
+    })}</nav>
+    {route.tab==='orders'&&<WarehouseOrders key={route.status} route={route} change={change} back={back}/>}
+   </div>
+   {route.tab==='stock'&&<StockList showFabric/>}
+  </div>;
+ }
  const sections=[['receive','待收料'],['preshrink','待预缩'],['craft','工艺收发'],['dispatch','待发料及发厂']] as const;
  return <div className="dx-designer-astryx" lang="zh-CN">
   <style>{designerAstryxCss}</style>
   <h1>仓库中心</h1>
+  <Button type="button" label="返回仓库订单" variant="secondary" onClick={()=>change({...route,tab:'orders',status:'open',page:1,search:''})}/>
   <nav className="pattern-actions" aria-label="仓库业务范围">
    {sections.map(([key,label])=><Button key={key} type="button" aria-pressed={!stock&&route.tab===key}
     variant={!stock&&route.tab===key?'primary':'secondary'} label={label}

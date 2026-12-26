@@ -118,7 +118,7 @@ async function authorizeTaskBatch(db:PoolClient,actor:TrustedActorContext,taskId
 
 /** Keep the legacy task-list membership and the native task read policy
  * ahead of pagination. Return empty pages with the same snapshot's total. */
-export async function readTechnicalTaskListPage(db:PoolClient,actor:TrustedActorContext,page:number,warehouse?:WarehouseNativeTaskQuery){
+export async function readTechnicalTaskListPage(db:PoolClient,actor:TrustedActorContext,page:number,warehouse?:WarehouseNativeTaskQuery|'orders'){
  const {liveRoles}=await readJourneySelectionAccess(db,actor,[]);
  const activeTask=await wholeOrderActiveSql(db,'task','a.task_id');
  const activeOrder=await wholeOrderActiveSql(db,'order','o.production_order_id');
@@ -129,11 +129,12 @@ export async function readTechnicalTaskListPage(db:PoolClient,actor:TrustedActor
  const clerk=actor.actorRoles.includes('development_clerk');
  if(warehouse&&!isRootActor(actor)&&!activeRole(liveRoles,'warehouse_receiver'))return digitalForbidden();
  const scene=warehouse?acceptanceBusinessContext()?.scenarioId:null;
- const filter=warehouse?`AND a.task_kind=$9 AND ($10 OR a.assignee_id=$2)
-    ${warehouse.kind==='craft'?`AND EXISTS(SELECT 1 FROM digital_factory_routes route
+ const orders=warehouse==='orders';
+ const filter=warehouse?`AND a.task_kind=ANY($9::text[]) AND ($10 OR a.assignee_id=$2)
+    ${!orders&&warehouse.kind==='craft'?`AND EXISTS(SELECT 1 FROM digital_factory_routes route
      WHERE route.production_order_id=o.production_order_id AND route.preparation_id=t.route_instance_id
       AND route.route_schema_version=2 AND route.secondary_craft<>'无')`:''}
-    AND ($11 AND t.state='completed' OR NOT $11 AND t.state IN ('pending','ready','blocked'))
+    AND t.state::text=ANY($11::text[])
     AND ($12='' OR strpos(lower(COALESCE(o.design_style_no,'')),lower($12))>0
      OR strpos(lower(COALESCE(s.design_style_no,'')),lower($12))>0 OR EXISTS(
       SELECT 1 FROM digital_production_po_lines po WHERE po.production_order_id=o.production_order_id
@@ -162,12 +163,14 @@ export async function readTechnicalTaskListPage(db:PoolClient,actor:TrustedActor
           AND ($3 AND s.created_by=$2 OR $4 AND 'order_merchandiser'=ANY($6::text[]) AND EXISTS(
             SELECT 1 FROM digital_production_orders linked WHERE linked.source_id=s.source_id AND linked.primary_merchandiser_id=$2))))
   ), selected AS (
-    SELECT task_id,created_at FROM eligible ORDER BY created_at DESC,task_id DESC LIMIT 15 OFFSET $7
+    SELECT task_id,created_at FROM eligible ORDER BY created_at DESC,task_id DESC LIMIT ${orders?'ALL':'15'} OFFSET $7
   )
   SELECT (SELECT count(*)::int FROM eligible) AS total,
     coalesce(array_agg(task_id ORDER BY created_at DESC,task_id DESC),'{}'::uuid[]) AS ids
   FROM selected`,[global,actor.actorId,owns,merch,clerk,[...liveRoles],(page-1)*15,await retiredBulkPreshrinkTaskIds(db),
-  ...(warehouse?[warehouse.kind==='preshrink'?'warehouse_preshrink':'warehouse_dispatch',isRootActor(actor),warehouse.status==='completed',warehouse.search]:[]),
+  ...(orders?[['warehouse_preshrink','warehouse_dispatch'],isRootActor(actor),['completed','pending','ready','blocked'],'']:
+   warehouse?[[warehouse.kind==='preshrink'?'warehouse_preshrink':'warehouse_dispatch'],isRootActor(actor),
+    warehouse.status==='completed'?['completed']:['pending','ready','blocked'],warehouse.search]:[]),
   ...(scene?[scene]:[])]);
  return rows[0]!;
 }

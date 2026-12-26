@@ -882,7 +882,7 @@ async function purchaseWorkflow(orderFirst:boolean,yards:boolean,sharedColor=fal
    await service.recordWarehouseReceiptBatch(warehouse,subject,{kind:'fabric_receipt',scopeRef:'whole',materialId:main.materialId,
     lineId:null,unit:'米',supplierId:current.basis.supplierId,investment:current.purchase.original,
     materialFingerprint:current.basis.adoptedRef,expectedReceiptVersion:current.receiptVersion??0,quantity:n,occurredAt:new Date().toISOString(),
-    note:'TEST 实收',evidenceIds:[]},randomUUID());
+    note:'TEST 实收',evidenceIds:[await f.image(warehouse)]},randomUUID());
   };
   await receive('20');
   const before=await read(),ieRow=before.rows.find(r=>r.assignment.priceRole==='ie_reviewer')!;
@@ -992,7 +992,7 @@ async function purchaseWorkflow(orderFirst:boolean,yards:boolean,sharedColor=fal
      await service.recordWarehouseReceiptBatch(warehouse,target,{kind:row.kind,scopeRef:row.scopeRef,materialId:row.materialId,
       lineId:row.lineId,unit:'米',supplierId:row.basis.supplierId,investment:row.purchase.original,
       materialFingerprint:row.basis.adoptedRef,expectedReceiptVersion:row.receiptVersion??0,quantity,
-      occurredAt:row.purchase.investedAt,note:'TEST 实收',evidenceIds:[]},randomUUID());
+      occurredAt:row.purchase.investedAt,note:'TEST 实收',evidenceIds:[await f.image(warehouse)]},randomUUID());
     }
     const {readWarehouseFabricInspection}=await import('../../apps/api/src/production-platform/warehouse-fabric-report-lots.js');
     const now=new Date().toISOString();
@@ -1052,7 +1052,7 @@ async function purchaseWorkflow(orderFirst:boolean,yards:boolean,sharedColor=fal
     const receipt=await service.warehouseReceiptWork(warehouse,target);
     expect(receipt.find(x=>x.materialId===main.materialId)).toMatchObject({lineId:null,purchase:{invested:{quantity:'84'}},received:{quantity:'30'},balance:{procurementRemaining:'54'}});
     expect(receipt.filter(r=>r.materialId===extra.materialId)).toMatchObject([{poColor:'黑',purchase:{invested:{quantity:'8'}}}]);
-    const wh=await h.open(warehouse.actorId,1165,{},'/ui/digital-production?workspace=warehouse&search='+encodeURIComponent(style));
+    const wh=await h.open(warehouse.actorId,1165,{},'/ui/digital-production?workspace=warehouse&tab=receive&search='+encodeURIComponent(style));
     try{
      const queue=wh.page.getByRole('region',{name:'待收料',exact:true});
      await expect.poll(async()=>await queue.innerText(),{timeout:15000}).toMatch(/84 米 \/ 30 米 \/ 54 米/);

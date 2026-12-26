@@ -575,7 +575,7 @@ export function Shell({
   ];
   const factoryNavigation: NavigationEntry[] = digital ? [{ name: "裁后工艺与发厂", description: "工艺、QC与实际发厂", href: "/ui/digital-cockpit?stage=post_cutting&workspace=factory", activeKey: "digital-factory" }] : [];
   const warehouseNavigation:NavigationEntry[]=digital&&['warehouse_receiver','warehouse_supervisor'].some(hasRole)?
-   [{name:'仓库中心',description:'本人收料、预缩及发厂原任务',href:'/ui/digital-production?workspace=warehouse',activeKey:'digital-warehouse'}]:[];
+   [{name:'仓库中心',description:'收料、寄料、验布、预缩和库存',href:'/ui/digital-production?workspace=warehouse',activeKey:'digital-warehouse'}]:[];
   const qualityNavigation:NavigationEntry[]=digital&&hasRole('quality_control')?
    [{name:'质量中心',description:'查看本人质检原任务',href:'/ui/digital-production?workspace=quality',activeKey:'digital-quality'}]:[];
   const navigation: NavigationEntry[] = [

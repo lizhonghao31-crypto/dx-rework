@@ -15,6 +15,7 @@ import {WarehouseReceiptAttestationSchema,WarehouseReceiptReconciliationSchema,W
 import {appendWarehouseReceiptReconciliation,readWarehouseReceiptReconciliations,reconciliationResourceKey,warehouseReceiptReconciliationAvailable} from './warehouse-receipt-reconciliation-repository.js';
 import {createWarehouseOperatorAttestation,findWarehouseReceiptReconciliationItem,originalWarehouseReconciliationPair,
  sameReceiptRef,verifyWarehouseReconciliationProof} from './warehouse-receipt-reconciliation-command.js';
+import {warehouseOrderPage,warehouseFabricStock} from './warehouse-order-page.js';
 import {warehouseReceiptPage} from './warehouse-receipt-page.js';
 import {readWarehouseReceiptWork} from './warehouse-receipt-work.js';
 import {sourcedInstructionMaterialId} from './warehouse-instruction-demand.js';
@@ -415,7 +416,7 @@ export class ProductionReadinessService{
    if(!this.transactionClient)await db.query('COMMIT');return response;
   }catch(error){if(!this.transactionClient)await db.query('ROLLBACK');throw error;}finally{if(!this.transactionClient)db.release();}
  }
- async bindFiles(db:PreparationDB,actor:TrustedActorContext,resource:PreparationResource,ids:string[]){
+ async bindFiles(db:PreparationDB,actor:TrustedActorContext,resource:PreparationResource,ids:string[],purpose?:'warehouse-receipt'){
   const a=await this.access(db,actor,resource);
   const source=a.context.sourceId?await currentDevelopmentMaterialRow(db,a.context.sourceId):null;
   const handover=a.merch?a.facts.find(f=>f.kind==='design_handover'&&f.state==='ready'&&f.valid):undefined;
@@ -424,6 +425,13 @@ export class ProductionReadinessService{
   for(const id of [...ids].sort()){
    const row=(await db.query('SELECT * FROM attachments WHERE attachment_id=$1 FOR UPDATE',[id])).rows[0];
    if(!row||row.status!=='ready')conflict('凭证尚未上传完成或已失效');
+   if(purpose==='warehouse-receipt'){
+    if(!['image/jpeg','image/png','image/webp','application/pdf'].includes(row.mime_type))conflict('收货单请上传图片或 PDF');
+    // A delivery can contain multiple materials. Only reuse its original
+    // receipt evidence here, never a design picture or unrelated document.
+    if(row.entity_type&&(row.entity_type!=='digital_preparation'||
+     !a.history.some(fact=>(fact.kind==='fabric_receipt'||fact.kind==='accessories_ready')&&fact.evidenceIds.includes(id))))digitalForbidden();
+   }
    if(row.entity_type==='digital_preparation'&&[a.context.sourceId,a.context.orderId].includes(row.entity_id)){
     if(a.preorderRecipient&&!a.preorderRecipient.evidence.has(id))digitalForbidden();
     continue;
@@ -433,6 +441,12 @@ export class ProductionReadinessService{
    if(row.entity_type||row.uploaded_by!==actor.actorId)digitalForbidden();
    await db.query("UPDATE attachments SET entity_type='digital_preparation',entity_id=$2,updated_at=CURRENT_TIMESTAMP WHERE attachment_id=$1",[id,resource.id]);
   }
+ }
+ warehouseOrders(actor:TrustedActorContext,input:WarehouseReceiptPageQuery){
+  return warehouseOrderPage(this.database,actor,input);
+ }
+ warehouseFabricStock(actor:TrustedActorContext){
+  return warehouseFabricStock(this.database,actor);
  }
  warehouseReceipts(actor:TrustedActorContext,input:WarehouseReceiptPageQuery,reconciliation=false){
   return warehouseReceiptPage(this.database,actor,input,reconciliation);
@@ -616,7 +630,11 @@ export class ProductionReadinessService{
     lineId:input.lineId,supplierId:input.supplierId,unit:input.unit,investment:input.investment,materialFingerprint:input.materialFingerprint,quantity:input.quantity,
     ...(input.receiptEvidenceLine?{receiptEvidenceLine:input.receiptEvidenceLine}:{}),
     ...(input.replaces?{replaces:input.replaces}:{})};
-   await this.bindFiles(db,actor,resource,input.evidenceIds);
+   // Keep replays, corrections and the original legacy reconciliation
+   // contract intact. Only a newly posted physical batch needs a new check.
+   const physical=!input.replaces&&!pending;
+   if(physical&&!input.evidenceIds.length)conflict('请上传收货单（图片或 PDF）');
+   await this.bindFiles(db,actor,resource,input.evidenceIds,physical?'warehouse-receipt':undefined);
    const quantity=Number(input.quantity);
    const receiptRef=await appendPreparationMaterial(db,a.context,actor.actorId,{kind:input.kind,scopeRef,expectedVersion:input.expectedReceiptVersion,
     state:'partial',occurredAt:input.occurredAt,note:input.note,quantities:quantity?[{lineId:input.lineId,materialId:input.materialId,
