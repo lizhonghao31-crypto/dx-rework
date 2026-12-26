@@ -263,17 +263,31 @@ try {
  assert.equal(quote.version,2);
  assert.equal(quote.document.rows[0].consumption,'1');
  assert.equal(quote.document.rows[0].unitPrice,'1');
- await quotation.confirm(actor,resource,{expectedVersion:quote.version,customerCode:'PD',customerConfirmedTotal:'50',amountScope:'per_piece',quantity:null,quantityUnit:'件',currency:'人民币',taxBasis:'excludes_tax',sourceKind:'explicit_customer_confirmation',sourceField:'customerConfirmedTotal',templateVersion:'online-quotation-v1',evidenceNote:'TEST isolated maintenance customer confirmation',confirmedAt:'2026-01-01T00:00:00Z'},randomUUID());
- // The confirmed net price is authoritative. Reject stale manual input, then exercise the original save and replay.
- await assert.rejects(()=>budget.save(actor,order.productionOrderId,{expectedVersion:1,document:{...document,salePrice:'48'}},randomUUID()),
-  error=>error.statusCode===409&&error.code==='BUDGET_CONFLICT'&&error.message.includes('销售单价'));
- const key=randomUUID();assert.equal((await budget.save(actor,order.productionOrderId,{expectedVersion:1,document},key)).version,2);
- assert.equal((await budget.save(actor,order.productionOrderId,{expectedVersion:1,document},key)).version,2);
- const saved=(await budget.read(actor,order.productionOrderId)).document;
- assert.equal(saved.cm,'8.3');
- assert.equal(saved.salePrice,'50');
- await assert.rejects(()=>budget.save(actor,order.productionOrderId,{expectedVersion:1,document:{...document,cm:'9'}},key),e=>e.statusCode===409);
- report(`low-privilege app read ${tables.length} new tables; budget create/save/read/idempotency/conflict; identity INSERT without USAGE`);
+ // The standalone quotation is still confirmable. The retired budget is read-only.
+ // Exercise writes and replays through the live command on the restricted app role.
+ const confirmation={expectedVersion:quote.version,customerCode:'PD',customerConfirmedTotal:'50',amountScope:'per_piece',quantity:null,quantityUnit:'件',currency:'人民币',taxBasis:'excludes_tax',sourceKind:'explicit_customer_confirmation',sourceField:'customerConfirmedTotal',templateVersion:'online-quotation-v1',evidenceNote:'TEST isolated maintenance customer confirmation',confirmedAt:'2026-01-01T00:00:00Z'};
+ const key=randomUUID();
+ const confirmed=await quotation.confirm(actor,resource,confirmation,key);
+ assert.equal(confirmed.confirmedVersion,2);
+ const replay=await quotation.confirm(actor,resource,confirmation,key);
+ assert.deepEqual(replay.commandReceipt,confirmed.commandReceipt);
+ assert.equal(replay.confirmedVersion,2);
+ const conflicting={...confirmation,customerConfirmedTotal:'48'};
+ await assert.rejects(()=>quotation.confirm(actor,resource,conflicting,key),
+  error=>error.statusCode===409&&error.code==='QUOTATION_CONFLICT'&&error.message.includes('同一操作标识'));
+ await assert.rejects(()=>quotation.confirm(actor,resource,conflicting,randomUUID()),
+  error=>error.statusCode===409&&error.code==='QUOTATION_CONFLICT');
+ const saved=await quotation.read(actor,resource);
+ assert.equal(saved.document.cm,'8.3');
+ assert.equal(saved.confirmedVersion,2);
+ assert.equal((await budget.read(actor,order.productionOrderId)).canEdit,false);
+ const frozenQuote=async client=>(await client.query(`SELECT v.version,v.document->>'cm' AS cm,
+   v.confirmation->>'customerConfirmedTotal' AS price,v.confirmation->>'taxBasis' AS tax,
+   v.confirmed_quote_total=50 AS matches FROM digital_quotation_documents q
+   JOIN digital_quotation_versions v USING(quote_id) WHERE q.production_order_id=$1`,[order.productionOrderId])).rows;
+ const snapshot=[{version:2,cm:'8.3',price:'50',tax:'excludes_tax',matches:true}];
+ assert.deepEqual(await frozenQuote(appDb),snapshot);
+ report(`low-privilege app read ${tables.length} new tables; quote confirm/read/idempotency/conflict; legacy budget read-only; identity INSERT without USAGE`);
  const runtime=join(scratch,'runtime');mkdirSync(join(runtime,'shared'),{recursive:true});
  const internalUrl=(name)=>`postgresql://${app}:${password}@127.0.0.1:5432/${name}`;
  writeFileSync(join(runtime,'shared/.env'),`DATABASE_URL=${internalUrl(database)}\nAPP_BASE_PATH=/acceptance/\nROOT_DINGTALK_USER_ID=uat-root\nACCEPTANCE_LAB_ENABLED=true\nDIGITAL_PRODUCTION_ENABLED=true\nDIGITAL_PRODUCTION_CREATION_ENABLED=true\nTODO_RUNTIME_ENABLED=false\nTODO_DELIVERY_ENABLED=false\nTODO_TIMING_ENABLED=false\n`,{mode:0o600});
@@ -306,9 +320,7 @@ DX_REWORK_RESTORE_DRILL=true DX_REWORK_RESTORE_CONFIRM=RESTORE_TO_ISOLATED_DRILL
  try {
   assert.deepEqual((await restoredDb.query('SELECT version,checksum,applied_at::text AS applied_at FROM schema_migrations ORDER BY version')).rows,after);
   assert.equal((await restoredDb.query('SELECT display_name FROM app_users WHERE id=$1',[sentinel])).rows[0].display_name,'TEST retained migration fixture');
-  const restoredBudget=(await restoredDb.query('SELECT document FROM digital_budget_documents WHERE production_order_id=$1',[order.productionOrderId])).rows[0].document;
-  assert.equal(restoredBudget.cm,'8.3');
-  assert.equal(restoredBudget.salePrice,'50');
+  assert.deepEqual(await frozenQuote(restoredDb),snapshot);
  }finally{await restoredDb.end();}
  report('USAGE-only backup failure reproduced; SELECT-only backup and official isolated restore passed, history and business data retained');
  // Also cover every reviewed migration, including IDENTITY columns added to
