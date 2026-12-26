@@ -364,7 +364,31 @@ describe.skipIf(!url)('B6 核价、采购与外发',()=>{
     console.log('legacy 50 → 51; blocked, returned without reload',caseId,rejected.status(),returned.status());
    }finally{await held.close()}
    const again=await quotes.sendCosts(designer,o.resource,{expectedVersion:changed.version,confirmationVersion:changed.version,round:1,documentVersion:o.documentVersion,previousReview:ready.reviewId!},randomUUID());
-   await approvedFixtureCost(f,quotes,again.costReviews![0]!.id);
+   const review=again.costReviews![0]!.id;
+   // Root retains both actions. A finance retry alone must never sign twice.
+   for(const [label,endpoint] of [['初审通过','decision'],['终审通过','final-decision']] as const){
+    // Root uses the finance list without assigning either business role.
+    const tab=await h.open(f.root.actorId,390,{},'/ui/finance/cost-reviews');
+    try{
+     await tab.page.getByLabel('搜索核价单').fill(o.style);
+     const task=tab.page.locator('.cr-row').filter({hasText:o.style});
+     await task.waitFor();expect(await task.count()).toBe(1);
+     await task.click();
+     await tab.page.locator('.cr-sheet').waitFor();
+     expect(new URL(tab.page.url()).searchParams.get('review')).toBe(review);
+     const [res]=await Promise.all([tab.page.waitForResponse(r=>r.url().endsWith('/'+review+'/'+endpoint)),
+      tab.page.getByRole('button',{name:label,exact:true}).click()]);
+     expect(res.ok(),await res.text()).toBe(true);
+     expect((await res.json()).status).toBe(endpoint==='decision'?'pending':'approved');
+     if(endpoint==='decision'){
+      expect((await quotes.financeCosts.decide(f.root,review,{action:'approve'})).status).toBe('pending');
+      expect((await quotes.financeCosts.detail(f.root,review)).actionStage).toBe('owner');
+     }
+    }finally{await tab.close()}
+   }
+   const signed=await db.query('SELECT f.approved_by,d.decided_by FROM digital_cost_finance_approvals f JOIN digital_cost_decisions d USING(review_id) WHERE review_id=$1',[review]);
+   expect(signed.rows).toEqual([{approved_by:f.root.actorId,decided_by:f.root.actorId}]);
+   console.log('Root from finance center, both stages',review);
    const retry=await h.open(merch.actorId,1165,{},'/ui/sourcing/orders/'+caseId);
    try{
     const page=retry.page;page.setDefaultTimeout(8000);
