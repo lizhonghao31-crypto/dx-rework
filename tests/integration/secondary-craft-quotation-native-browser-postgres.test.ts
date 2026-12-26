@@ -226,7 +226,7 @@ check('enforces the joint R4/R6 workflow on actual signed roles and original con
   expect(await saved.json()).toMatchObject({state:'draft',receipt:{action:'draft',appliedVersion:1}});
   expect(await currentDirectory(approvalSession)).toEqual([]);
   await confirm(409);
-  await write(budgetSession,409,budget,{expectedVersion:0,document:sheet.document},key(),'PUT');
+  await write(budgetSession,404,budget,{expectedVersion:0,document:sheet.document},key(),'PUT');
   await write(makerSession,400,internal+'/submit',{...terms,mode:'in_house',attachmentIds:[]});
   const beforeSubmit=h.requests.length;
   h.faults.get(makerTab.session)!.losePath=new URL(external+'/submit').pathname;
@@ -310,18 +310,18 @@ check('enforces the joint R4/R6 workflow on actual signed roles and original con
    expect.objectContaining({rowId:printing.rowId,revision:2,actorId:f.root.actorId}),
   ]));
   expect(frozen.workbench_pricing.customerUnitPrice).toBe('20.00');
-  const bud=await budgetSession.get(budget);expect(bud.status(),await bud.text()).toBe(200);
-  const oldBudget=await bud.json();expect(oldBudget.canEdit).toBe(true);
-  const updated=await write(budgetSession,200,budget,{expectedVersion:oldBudget.version,document:oldBudget.document},key(),'PUT');
+  const bud=await budgetSession.get(base+'/cost-handoff');expect(bud.status(),await bud.text()).toBe(200);
+  const oldBudget=await bud.json();expect(oldBudget).toMatchObject({version:0,document:null,canEdit:false,canPublish:false});
+  await write(budgetSession,404,budget,{expectedVersion:oldBudget.version,document:sheet.document},key(),'PUT');
   await write(makerSession,200,external+'/draft',{...terms,expectedVersion:2,unitPrice:'4'},key(),'PUT');
-  expect(await (await budgetSession.get(budget)).json()).toMatchObject({canEdit:false,canPublish:false});
+  expect(await (await budgetSession.get(base+'/cost-handoff')).json()).toMatchObject({canEdit:false,canPublish:false});
   const historical=await designSession.get(external+'?version=2');
   expect(historical.status(),await historical.text()).toBe(200);
   expect(await historical.json()).toMatchObject({historical:true,state:'approved',version:2,canEdit:false,canDecide:false,
    draft:{unitPrice:'2.12',supplierId:craftSupplierId},target:{attachmentIds:[board]}});
   expect((await designSession.get(external+'/attachments/'+board+'?version=2',{maxRedirects:0})).status()).toBe(302);
   expect((await otherSession.get(external+'?version=2')).status()).toBe(404);
-  await write(budgetSession,409,budget,{expectedVersion:updated.version,document:updated.document},key(),'PUT');
+  await write(budgetSession,404,budget,{expectedVersion:oldBudget.version,document:sheet.document},key(),'PUT');
   expect((await db.query('SELECT secondary_craft_approvals FROM digital_quotation_versions WHERE quote_id=$1',[sheet.quoteId])).rows[0].secondary_craft_approvals).toEqual(frozen.secondary_craft_approvals);
 
   const manual=await identity.createOrder(designer,DigitalOrderCreateSchema.parse({

@@ -98,7 +98,7 @@ function OrderDetail({ id }: { id: string }) {
   const detailUrl = (kind: string, value: string) => `${urls.pageUrl("ui/digital-production")}?${kind}=${encodeURIComponent(value)}&returnTo=${encodeURIComponent(window.location.pathname + window.location.search)}`;
   return <><PageHeader title={order.designStyleNo} description={`${order.customerCode} · ${order.productGroup}`} />
     <div className="pattern-actions"><Button onClick={() => void closeDetail()}>返回</Button>
-      {(access.manage || access.roles.some(role => ["sample_designer", "order_merchandiser"].includes(role))) && <a className="dx-button dx-button--secondary" href={detailUrl("budget", id)}>成本预算表</a>}
+      {(access.manage || access.roles.some(role => ["sample_designer", "order_merchandiser"].includes(role))) && <a className="dx-button dx-button--secondary" href={detailUrl("budget", id)}>核价与外发</a>}
       <a className="dx-button dx-button--secondary" href={detailUrl("instruction", id)}>大货制单与客户交期</a>
       <a className="dx-button dx-button--secondary" href={detailUrl("bulk", id)}>产前准备</a>
       <a className="dx-button dx-button--secondary" href={detailUrl("factory", id)}>裁后工艺与发厂</a>

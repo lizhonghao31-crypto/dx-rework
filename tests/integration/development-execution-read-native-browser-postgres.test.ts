@@ -4357,7 +4357,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect(shared.actor_id).toBe(f.root.actorId);
   }
   expect((await f.db.query(`SELECT 1 FROM digital_series_source_events WHERE production_order_id=$1 AND node_key='design_handover' AND business_completed`,[orderId])).rowCount).toBe(0);
-  const budget=`/digital-production/orders/${orderId}/budget`;
+  const budget=`/digital-production/orders/${orderId}/cost-handoff`;
   expect((await body(await send('GET',budget,undefined,firstToken))).canEdit).toBe(false);
   const resource={kind:'source' as const,id},rowId=randomUUID(),saved=await quotationHistory(f.db).seed(designer,resource,{expectedVersion:0,document:{fabricType:'针织',productCategory:'上衣',monthSeries:'',date:null,currency:'人民币',
    rows:[{rowId,section:'主料',category:'',name:'TEST 面料',specification:'40支',unit:'米',supplier:'TEST',consumption:'',unitPrice:'8'}],
@@ -4399,7 +4399,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   expect(original.after_state).toMatchObject({orderId,sourceId:id,sampleReceiptId:originalSample.receipt.eventId,recipientId:first.actorId,
    receipts:[{kind:'materials',version:source.version},{kind:'order_quantities',version:order.version},{kind:'quotation',version:confirmed.confirmedVersion}]});
   expect(original.occurred_at.toISOString()).toBe(last==='quotation-last'?after.electronic[2].receipt.at:originalSample.receipt.occurredAt);
-  expect((await body(await send('GET',budget,undefined,firstToken))).canEdit).toBe(true);
+  expect(await body(await send('GET',budget,undefined,firstToken))).toMatchObject({canEdit:false,canSubmitSourcing:false,document:null});
   await body(await send('POST',`${quote}/confirm`,confirm,token,quoteKey));
   await body(await send('POST',sample,receipt(first.actorId),token,sampleKey));
   expect(await record()).toEqual([original]);expect(await plan()).toEqual(beforePlan);

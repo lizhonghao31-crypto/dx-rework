@@ -87,9 +87,16 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     await page.locator('[data-view=order][aria-busy=false]').waitFor();
     const current=page.getByRole('region',{name:'当前节点详情'});expect(await current.locator('.cockpit-current-additional[open]').count()).toBe(1);
     const link=current.getByRole('link',{name:'查看本窗口记录',exact:true});
-    const exact=link;let clicked=false;
-    for(let i=0;i<await exact.count();i++)if(new URL((await exact.nth(i).getAttribute('href'))!,h.base).searchParams.get('washingWindow')===target){await exact.nth(i).click();clicked=true;break;}
-    expect(clicked).toBe(true);
+    const openRecord=async()=>{
+     for(let i=0;i<await link.count();i++){
+      const item=link.nth(i);
+      if(new URL((await item.getAttribute('href'))!,h.base).searchParams.get('washingWindow')!==target)continue;
+      await item.click();
+      return;
+     }
+     throw Error('未找到当前洗水窗口的原记录');
+    };
+    await openRecord();
     const article=page.locator('[data-washing-window]');
     await page.locator('[data-washing-window][aria-current=location]').waitFor();
     const selected=page.locator('[data-washing-window][aria-current=location]');expect(await selected.getAttribute('data-washing-window')).toBe(target);
@@ -100,14 +107,19 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     expect(expectedNotes.length).toBeGreaterThan(0);for(const fact of expectedNotes)expect(await selected.innerText()).toContain(fact.note);
     expect(await page.locator('#factory-washing').getByRole('button',{name:'保存',exact:true}).count()).toBe(0);expect(await article.count()).toBeGreaterThanOrEqual(2);
     if(hops++===0){
-     // Keep native notifications and the mobile shell enabled. Acknowledge
-     // real notices and scroll the native link above the fixed bottom nav.
+     // The standalone fee editor was retired. Follow the actual return path
+     // and reopen this exact window from the focused cockpit node.
+     expect(await page.getByRole('link',{name:'本单预算费用补充',exact:true}).count()).toBe(0);
      for(let attempt=0;attempt<8;attempt++){
       const notice=page.locator('[aria-label="站内提醒"]');if(await notice.isVisible())await notice.getByRole('button',{name:'我知道了',exact:true}).click();
-      const budget=page.getByRole('link',{name:'本单预算费用补充',exact:true});await budget.evaluate(node=>node.scrollIntoView({block:'center'}));
-      try{await budget.click({timeout:1500});break;}catch(error){if(attempt===7)throw error;}
+      const back=page.getByRole('button',{name:'返回',exact:true}).first();await back.evaluate(node=>node.scrollIntoView({block:'center'}));
+      try{await back.click({timeout:1500});break;}catch(error){if(attempt===7)throw error;}
      }
-     await page.getByRole('button',{name:'返回来源',exact:true}).click();await selected.waitFor();expect(new URL(page.url()).searchParams.get('washingWindow')).toBe(target);
+     await page.locator('[data-view=order][aria-busy=false]').waitFor();
+     expect(new URL(page.url()).searchParams.get('materialFocus')).toBe('washing-window:'+target);
+     await openRecord();await selected.waitFor();
+     expect(await selected.getAttribute('data-washing-window')).toBe(target);
+     expect(new URL(page.url()).searchParams.get('washingWindow')).toBe(target);
     }
     await page.getByRole('button',{name:'返回',exact:true}).first().click();await page.locator('[data-view=order][aria-busy=false]').waitFor();
     expect(new URL(page.url()).searchParams.get('focus')).toBe(node.instanceId);expect(new URL(page.url()).searchParams.get('materialFocus')).toBe('washing-window:'+target);

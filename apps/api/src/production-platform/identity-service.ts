@@ -1,3 +1,4 @@
+import {syncCostHandoff} from './cost-handoff.js';
 import {assignPreorderStock} from './accessory-stock-plan.js';
 import {freezeCostFees} from './cost-fee-settings.js';
 import { customerPoDate, previousOrderPayload, normalizeCustomerPoDate } from "@dx-rework/contracts/digital-production";
@@ -29,7 +30,7 @@ import type { TrustedActorContext } from "../tools/repositories.js";
 import { ApplicationError } from "../platform/errors.js";
 import { DigitalProductionAccessPolicy, isDigitalLeader, isDigitalManagementReader, isDigitalTechnicalManager, digitalForbidden } from "./access-policy.js";
 import { ProductionOrderRootRepository } from "./order-root-repository.js";
-import {ensureQuotationBudget} from './quotation-budget-basis.js';
+import {bindOrderQuotation} from './quotation-budget-basis.js';
 import {shareApprovedDesignVersions} from './development-electronic-handover.js';
 import {acceptsNewOrderTime,approvedOrderTimeSource,approvedOrderTimeCreation,orderTimeAdmission,bindOrderTimeOrder} from './order-time-admission.js';
 import {automaticOrderTime} from './order-time-automatic.js';
@@ -472,8 +473,9 @@ export class DigitalProductionIdentityService {
       if(usingOrderTime&&sourceId)await enrollFormalDevelopmentHandover(client,root.productionOrderId,sourceId,creationEventId);
       await bridgePreparationMaterials(client,await preparationContext(client,{kind:'order',id:root.productionOrderId}),actor.actorId);
       await refreshPreparationWindows(client,root.productionOrderId);
-      await ensureQuotationBudget(client,root.productionOrderId,actor.actorId);
+      await bindOrderQuotation(client,root.productionOrderId,actor.actorId);
       if(sourceId)await shareApprovedDesignVersions(client,actor,sourceId,usingOrderTime?{orderId:root.productionOrderId,eventId:creationEventId}:undefined);
+      await syncCostHandoff(client,this.database,actor,root.productionOrderId);
       return this.readWith(client, actor, root.productionOrderId);
     },result=>({kind:'order',id:result.productionOrderId}));
     });
@@ -493,10 +495,11 @@ export class DigitalProductionIdentityService {
       const used = await client.query("SELECT 1 FROM digital_production_orders WHERE source_id=$1", [sourceId]);
       if (used.rowCount) fail("该开发来源已有履约母单");
       await client.query("UPDATE digital_production_orders SET source_id=$2,version=version+1 WHERE production_order_id=$1", [id, sourceId]);
-      await ensureQuotationBudget(client,id,actor.actorId);
+      await bindOrderQuotation(client,id,actor.actorId);
       await this.audit(client, actor, "digital_source_attached", id, { sourceId: null }, { sourceId });
       await bridgePreparationMaterials(client,await preparationContext(client,{kind:'order',id}),actor.actorId);
       await refreshPreparationWindows(client,id);
+      await syncCostHandoff(client,this.database,actor,id);
       return this.readWith(client, actor, id);
     });
   }

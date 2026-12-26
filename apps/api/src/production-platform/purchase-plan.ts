@@ -77,7 +77,7 @@ export function materialDemand(row:Pick<ReviewRow,'unitBasis'|'unit'|'consumptio
 }
 type Approved={review_id:string;revision:number;snapshot:CostSnapshot;version:number;confirmed_version:number;confirmation_version:number;
  decided_at:Date|null;returned_row:string|null;draft:boolean;current_rows:ReviewRow[]};
-async function approval(db:PurchaseDB,sourceId:string){
+export async function latestCostReview(db:PurchaseDB,sourceId:string){
  const review=(await db.query<Omit<Approved,'draft'>&{quote:AssembledQuotation;submitted_by:string}>(`SELECT r.review_id,r.revision,r.snapshot,r.confirmation_version,
   q.version,q.confirmed_version,q.document->'rows' AS current_rows,d.decided_at,d.returned_row,r.submitted_by,to_jsonb(q) AS quote
   FROM digital_cost_reviews r JOIN digital_quotation_documents q USING(quote_id)
@@ -91,7 +91,8 @@ export function matchesReview(review:Approved,orderId:string,lines:Line[]){
  const s=review.snapshot;
  if(review.draft||!review.decided_at||review.returned_row||review.confirmed_version!==review.confirmation_version)return false;
  if(s.orderId)return s.orderId===orderId&&review.version===s.version&&s.lines.length===lines.length&&
-  s.lines.every(l=>lines.some(p=>p.lineId===l.lineId&&p.quantity===l.quantity));
+  s.lines.every(l=>lines.some(p=>p.lineId===l.lineId&&
+   (p.quantity===l.quantity||(!s.rows.some(row=>row.poPrices||row.productionScope)&&isDeepStrictEqual(s.rows,review.current_rows)))));
  // The customer can place the order after finance approved a per-piece sheet.
  // Binding an order does not rewrite the approved sheet.
  return s.pieces===null&&review.version===s.version&&isDeepStrictEqual(s.rows,review.current_rows);
@@ -108,7 +109,7 @@ export async function purchasePlan(db:PurchaseDB,context:PurchaseContext,facts:P
   (await db.query(`SELECT body->'handoverMaterials' AS materials FROM digital_preparation_material_versions
    WHERE record_id=$1 AND version=$2 AND kind='design_handover'`,[original.handoverRecordId,original.handoverVersion])).rows[0]?.materials as PreparationMaterialFact['handoverMaterials']:handover.handoverMaterials;
  const requests=(await db.query(advanceSelect()+' WHERE r.source_id=$1 ORDER BY r.revision DESC',[sourceId])).rows.map(requestRecord);
- const review=orderId?await approval(db,sourceId):undefined;
+ const review=orderId?await latestCostReview(db,sourceId):undefined;
  const lines:Line[]=context.lines.map(l=>({lineId:l.line_id,quantity:l.order_quantity,color:l.color}));
  const formal=!!orderId&&!!review&&review.snapshot.sheet.expectedDocumentVersion===source.version&&
   matchesReview(review,orderId,lines);

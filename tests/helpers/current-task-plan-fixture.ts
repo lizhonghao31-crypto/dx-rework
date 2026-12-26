@@ -1,3 +1,4 @@
+import {DigitalJourneyQuery} from '../../apps/api/src/production-platform/journey-query.js';
 import {reviewAddedPrintFixture} from './review-added-print-fixture.js';
 import {randomUUID} from 'node:crypto';
 import {expect} from 'vitest';
@@ -151,6 +152,12 @@ export async function republishedBulkPreparationTaskPlanFixture(f:Awaited<Return
   await bulk.dispatch(f.people['development-clerk']!,orderId,{expectedVersion:sheet.dispatch.version,patternWorkerId:f.people['pattern-room-worker']!.actorId,deliverPattern:true},randomUUID());
   for(const kind of ['纸样完成','唛架完成'] as const)await completeBulkRangeFixture(f.db,f.people['pattern-room-worker']!,orderId,preparation,kind);
   if(!options?.addPreshrink)await completeBulkRangeFixture(f.db,f.people.warehouse!,orderId,preparation,'预缩完成');
+  if(options?.poCount===2){
+   const journey=await new DigitalJourneyQuery(f.db).read(f.root,orderId,undefined,true);
+   const historical=journey.stages.flatMap(stage=>stage.nodes).find(node=>node.key==='budget'&&node.current);
+   expect(historical).toMatchObject({state:'completed',actualAt:'2026-11-17T08:00:00.000Z',
+    records:[{version:2,url:`/ui/digital-production?budget=${orderId}&budgetVersion=2`}]});
+  }
   return {...fixture,sourceId,preparation,priorId,priorTask};
  });
 }

@@ -14,7 +14,6 @@ import {calculateQuotationPricing,QuotationConfirmationSchema,type QuotationPric
 import {DocumentField,DocumentSection,DocumentToolbar} from './document-editor.js';
 import {digitalRequest,DigitalRequestError} from './digital-production-api.js';
 import {createClientRequestId} from './client-request-id.js';
-import {createWebUrls} from '../url-contract.js';
 import {confirmInApp} from './system-dialog.js';
 import {useDigitalDetailNavigationGuard} from './use-digital-detail-navigation-guard.js';
 import {SUBMISSION_RECOVERY_WINDOW_MS} from './submission-attempt.js';
@@ -25,7 +24,6 @@ import {QuotationWorkbenchPricing,quotationPercentageFraction} from './quotation
 import {designerAstryxCss} from './designer-astryx.js';
 import './digital-budget.css';
 import './digital-quotation.css';
-const urls=createWebUrls(import.meta.env.BASE_URL);
 const empty=():BudgetDocument=>({fabricType:'',productCategory:'',monthSeries:'',date:null,currency:'人民币',rows:[],freight:'',cm:'',salePrice:'',outsourcingScope:'',outsourcingUnitPrice:'',imageAttachmentIds:[]});
 const route=(resource:QuotationResource)=>`${resource.kind==='order'?'orders':'sources'}/${resource.id}/quotation`;
 export async function quotationRequest(path:string,resource:QuotationResource,method='GET',body?:unknown,key?:string){
@@ -348,7 +346,6 @@ export function DigitalQuotationPanel({resource,onChanged,originalSnapshot,desig
  </details>}
  {!sheet.customerCode&&<p>客户尚未明确，可先保存报价草稿，不能记录客户确认。</p>}{sheet.canConfirm&&!direct&&<DocumentSection id="quote-confirmation" title="记录客户报价确认"><p>请按客户实际确认的报价填写金额与口径，系统不会从旧Excel字段猜取金额。含税口径可记录，但须对齐后才能与当前不含税预算比较。</p><div className="budget-heading"><label>客户确认金额<DocumentField id="quotation-confirmed-amount" label="客户确认金额" value={confirmedTotal} displayValue={quotationAmountDisplay(confirmedTotal,'')} disabled={busy||uncertain} onValue={value=>{setConfirmedTotal(value);setConfirmationDirty(true);}} numeric/></label><label>金额口径<select value={scope} disabled={busy||uncertain} onChange={e=>{setScope(e.target.value as typeof scope);setConfirmationDirty(true);}}><option value="per_piece">每件</option><option value="order_total">整单总额</option></select></label>{scope==='order_total'&&<label>确认件数<input aria-label="确认件数" value={quantity} disabled={busy||uncertain} onChange={e=>{setQuantity(e.target.value);setConfirmationDirty(true);}}/></label>}<label>税费口径<select value={taxBasis} disabled={busy||uncertain} onChange={e=>{setTaxBasis(e.target.value as typeof taxBasis);setConfirmationDirty(true);}}><option value="excludes_tax">不含税</option><option value="includes_tax">含税</option></select></label><label>客户真实确认时间<input type="datetime-local" value={confirmedDate} disabled={busy||uncertain} onChange={e=>{setConfirmedDate(e.target.value);setConfirmationDirty(true);}}/></label><label>确认依据与原记录位置<textarea aria-label="客户确认依据" value={evidence} disabled={busy||uncertain} maxLength={2000} onChange={e=>{setEvidence(e.target.value);setConfirmationDirty(true);}}/></label></div>{sheet.craftApprovalState==='waiting'&&<p>待本单采用的全部工艺报价批准后可确认。</p>}<Button variant="primary" disabled={busy||uncertain||dirty||sheet.complete===false||Boolean(sheet.requiresWorkbenchPricing&&!sheet.workbenchReadiness?.canConfirm)||sheet.craftApprovalState==='waiting'||Boolean(sheet.requiresWorkbenchPricing&&!usingProposal)} onClick={confirm}>{sheet.requiresWorkbenchPricing?'确认报价':'记录客户报价确认并检查预算生成条件'}</Button></DocumentSection>}
 
- {!workbench&&<><p>{sheet.budget.state==='waiting_formal_order'?'等待正式下单；纯开发和预下单不强制生成预算':sheet.budget.state==='created'?`已生成预算草稿 v${sheet.budget.version}，由订单跟单复核发布`:sheet.budget.state==='review_required'?'客户报价已变版，预算需跟单复核；已进入外发的沿原更正入口办理，原合同不自动改变':sheet.budget.state==='legacy_published'?'历史预算保留原版本，不自动改用新规则':'等待客户确认报价'}</p>{sheet.budget.workbench&&<p>{sheet.budget.workbench.reason}</p>}{!originalSnapshot&&sheet.productionOrderId&&sheet.fullCost&&sheet.budget.workbench?.canOpen!==false&&<a href={urls.pageUrl(`ui/digital-production?budget=${sheet.productionOrderId}`)}>打开本单预算</a>}</>}
  </fieldset></>}
  </section></Surface>;
 }

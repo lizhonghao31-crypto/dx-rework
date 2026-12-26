@@ -153,7 +153,7 @@ export const sourcingDatesValid = (send: string | null, delivery: string | null)
 const validLineImages = (order: { lineItems: readonly { imageAttachmentId?: string | undefined }[]; attachmentIds: readonly string[] }) =>
   order.lineItems.every(line => !line.imageAttachmentId || order.attachmentIds.includes(line.imageAttachmentId));
 export const CreateSourcingCaseSchema = SourcingCaseInputSchema
-  .extend({ digitalBudget: z.object({ productionOrderId: IdSchema, budgetVersion: z.number().int().positive(), orderVersion: z.number().int().positive() }).strict().optional() })
+  .extend({ digitalBudget: z.object({ reviewId: IdSchema.optional(), productionOrderId: IdSchema, budgetVersion: z.number().int().positive(), orderVersion: z.number().int().positive() }).strict().optional() })
   .refine(validLineImages, "款图必须包含在订单图片中")
   .refine(order => sourcingDatesValid(order.estimatedCutPieceSendDate, order.deliveryDate), { path: ["deliveryDate"], message: SOURCING_DATE_ORDER_ERROR });
 export const SourcingOwnerApprovalBasisSchema = z.object({
@@ -177,7 +177,7 @@ export const ReturnSourcingCaseSchema = z.object({
 }).strict().superRefine((input,context)=>requireCompleteApprovalFields(input,["expectedDecisionId","expectedDecisionVersion","expectedApprovalBasis"],context));
 export const CorrectSourcingCaseSchema = SourcingCaseInputSchema.omit({ daxingUnitPrice: true, additionalMerchandiserUserId: true }).extend({
   expectedVersion: z.number().int().positive(),
-  adoptedBudget:z.object({budgetVersion:z.number().int().positive(),orderVersion:z.number().int().positive()}).strict().optional(), reason: z.string().trim().min(1).max(500),
+  adoptedBudget:z.object({reviewId:IdSchema.optional(),budgetVersion:z.number().int().positive(),orderVersion:z.number().int().positive()}).strict().optional(), reason: z.string().trim().min(1).max(500),
 }).strict().refine(validLineImages, "款图必须包含在订单图片中")
   .refine(order => sourcingDatesValid(order.estimatedCutPieceSendDate, order.deliveryDate), { path: ["deliveryDate"], message: SOURCING_DATE_ORDER_ERROR });
 export type ReturnSourcingCase = z.infer<typeof ReturnSourcingCaseSchema>;
@@ -227,6 +227,7 @@ export const CreateSourcingIeQuoteSchema = z.object({
 export const SourcingCuttingProcessSchema = z.enum(["in_house", "outsourced", "other"]);
 
 export const RecordSourcingManagementDecisionSchema = z.object({
+  includesFinishing:z.boolean().optional(),
   craftIds: z.array(IdSchema).min(1).max(MAX_SOURCING_PROCESSES)
     .refine((ids) => new Set(ids).size === ids.length, "工艺及承包范围不能重复"),
   supplierId: IdSchema,
@@ -251,6 +252,7 @@ export const RecordSourcingManagementDecisionSchema = z.object({
   }
 }).transform((input) => ({
   supplierId: input.supplierId,
+  includesFinishing:input.includesFinishing,
   cuttingProcess: input.cuttingProcess,
   cuttingProcessOther: input.cuttingProcessOther,
   craftIds: input.craftIds,
@@ -480,7 +482,8 @@ export const SourcingIeQuoteSchema = z.object({
   quoteReason: z.string(),
   quotedBy: IdSchema,
   quotedAt: z.string().datetime(),
-  adoptedFromBudget:z.object({orderId:IdSchema,budgetVersion:z.number().int().positive(),quotationRowId:IdSchema}).strict().optional(),
+  finishingUnitPrice:z.string().optional(),
+  adoptedFromBudget:z.object({reviewId:IdSchema.optional(),orderId:IdSchema,budgetVersion:z.number().int().positive(),quotationRowId:IdSchema}).strict().optional(),
 }).strict();
 
 export const SourcingFactorySchema = z.object({
@@ -522,6 +525,7 @@ export const SourcingDecisionSchema = z.object({
     unitPrice: z.string(),
     totalAmount: z.string(),
   }).strict()).min(1).max(MAX_SOURCING_LINE_ITEMS).default([]),
+  includesFinishing:z.boolean().optional(),
   cuttingProcess: SourcingCuttingProcessSchema.nullable().optional(),
   cuttingProcessOther: z.string().nullable().optional(),
   decisionReason: z.string(),

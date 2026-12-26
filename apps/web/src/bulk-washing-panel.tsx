@@ -5,8 +5,6 @@ import {digitalRequest,DigitalRequestError} from './digital-production-api.js';
 import {createClientRequestId} from './client-request-id.js';
 import {useDigitalDetailNavigationGuard} from './use-digital-detail-navigation-guard.js';
 import {washingActionRecords,washingFactLabel,type WashingAction} from './bulk-washing-actions.js';
-import {createWebUrls} from '../url-contract.js';
-import {productionWorkspaceDomainHref} from './digital-detail-route.js';
 import {selectWashingWindow,washingWindowDomId,washingWindowFacts,type WashingWindowTarget} from './washing-window-target.js';
 import './washing-window-target.css';
 const display=(at:string|null)=>at?new Date(at).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'}):'时间待核';
@@ -61,7 +59,7 @@ function WashingScope({orderId,scope,reload,selectedWindow=null,readOnly=false}:
  {scope.ledger.rework&&scope.ledger.rework.sent>0&&<p>返洗发出／开始 {scope.ledger.rework.sent} · 返洗洗回／洗好 {scope.ledger.rework.washed} · 复检合格 {scope.ledger.rework.qualified}（不增加原收货数量）</p>}
  {scope.facts.some(fact=>!fact.voided&&(fact.kind==='send'||fact.kind==='factory_start')&&fact.reworkOfInspectionId&&!fact.rewashWorkId)&&<p role="status">历史返洗已保留真实办理记录；当时未登记独立计划，计划时间待核。</p>}
  {scope.windows.map(w=>{const reference=bulkWashingWindowReference(scope.scopeId,w.id),facts=washingWindowFacts(scope,w);return <article key={w.id} id={washingWindowDomId(reference)} data-washing-window={reference} tabIndex={-1} aria-current={selectedWindow===reference?'location':undefined} className="washing-window-record"><p>{round(w.id)?`返洗第${round(w.id)}轮 · `:''}{w.kind==='washing'?'洗水':'洗后检查'}：{display(w.startedAt)} — {display(w.dueAt)} · {w.state==='voided'?'原记录已撤销':w.state==='completed'?`已完成 · ${display(w.completedAt)}`:'尚未完成'}</p><details><summary>本窗口原记录</summary>{facts.length?facts.map(f=><p key={f.id}>{washingFactLabel(f)} · {display(f.occurredAt)} · {f.operator} · {f.quantity}件{f.kind==='inspection'?` · 合格${f.qualifiedQuantity} · 不合格${f.quantity-f.qualifiedQuantity}`:''}{f.voided?' · 已撤销':''} · {f.note}</p>):<p>本窗口原记录依据待核，未借用其他批次。</p>}</details></article>;})}
- {scope.fee&&<p>洗水费用：{scope.fee.state==='referenced'?`${scope.fee.name} · 预算第${scope.fee.version}版 · 单价${scope.fee.unitPrice||'待补'} · 用量${scope.fee.consumption||'待补'}`:'沿原预算补齐费用依据'} <a href={productionWorkspaceDomainHref(`${createWebUrls(import.meta.env.BASE_URL).pageUrl('ui/digital-production')}?budget=${orderId}&documentChapter=budget-washing-fees`,window.location.search)}>本单预算费用补充</a></p>}
+ {scope.fee&&<p>洗水费用：{scope.fee.state==='referenced'?`${scope.fee.name} · 费用依据第${scope.fee.version}版 · 单价${scope.fee.unitPrice||'待补'} · 用量${scope.fee.consumption||'待补'}`:'暂无已采用的洗水报价'}</p>}
  {error&&<p role="alert">{error}</p>}
  {uncertain?<><p role="status">提交结果未确认，请用原内容核对，勿重复登记。</p><Button hidden={readOnly} disabled={busy} onClick={()=>void send()}>核对原提交</Button></>:(scope.canLogistics||scope.canInspect||scope.canCorrect)&&<form hidden={readOnly} onChange={()=>setDirty(true)} onSubmit={event=>{
   event.preventDefault();if(readOnly)return;const form=event.currentTarget;try{const data=new FormData(form),base={planId:scope.planId,scopeId:scope.scopeId,quantityVersion:scope.quantityVersion,expectedRevision:scope.revision,occurredAt:time(data.get('occurredAt')),note:String(data.get('note')??'')};
