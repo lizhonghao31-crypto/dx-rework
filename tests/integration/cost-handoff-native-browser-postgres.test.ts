@@ -328,6 +328,7 @@ describe.skipIf(!url)('B6 核价、采购与外发',()=>{
    const owner=await h.open(f.people.owner!.actorId,390,{},'/ui/sourcing/orders/'+caseId+'?node=owner');
    try{
     const {page}=owner;page.setDefaultTimeout(9000);
+    await page.getByRole('button',{name:'批准方案',exact:true}).waitFor();
     await page.screenshot({path:join(evidence,'07-04-boss.png'),fullPage:true});
     const [approved]=await Promise.all([page.waitForResponse(r=>r.url().endsWith('/owner-decisions')),
      page.getByRole('button',{name:'批准方案',exact:true}).click()]);
