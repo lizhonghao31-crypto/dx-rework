@@ -308,7 +308,7 @@ export class DigitalQuotationService{
   const editableCost=version===undefined&&canConfirm&&c.workbenchPolicy&&c.designerId===actor.actorId&&
     c.roles.has('sample_designer')&&this.creationEnabled&&assembly?.costSheet;
   const reviews=editableCost&&q?await designerReviews(db,q.quote_id)??[]:undefined;
-  const locked=q&&approvedCost(q,reviews);
+  const locked=!isRootActor(actor)&&q&&approvedCost(q,reviews);
   const basisPrice=editableCost&&c.full&&q?.confirmed_version&&q.version!==q.confirmed_version&&c.sourceId
     ?await costPriceBasis(db,q,c.sourceId,actor.actorId):undefined;
   const confirmed=snapshot??basisPrice?.ref??(q?.confirmed_version?(await db.query("SELECT confirmation,confirmed_by_internal,to_jsonb(v)->'workbench_pricing' AS workbench_pricing FROM digital_quotation_versions v WHERE quote_id=$1 AND version=$2" ,[q.quote_id,q.confirmed_version])).rows[0]:null);
@@ -465,7 +465,7 @@ export class DigitalQuotationService{
     const pricingUnit=action.startsWith('pricing-unit:');
     if(action==='confirm'||action==='workbench-pricing-draft'||action==='design-costs'||pricingUnit){
      if(pricingUnit?!c.structure:!c.confirm)digitalForbidden();
-     if(c.quote?.assembly?.costSheet&&approvedCost(c.quote,await designerReviews(db,c.quote.quote_id)))
+     if(!isRootActor(actor)&&c.quote?.assembly?.costSheet&&approvedCost(c.quote,await designerReviews(db,c.quote.quote_id)))
       conflict('本版核价已由财务审核通过，不能修改，请重新读取。');
     }
     // These commands address their own row/review revision, not an incoming

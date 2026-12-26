@@ -32,7 +32,7 @@ async function records(db:Db){
  FROM digital_cost_reviews r LEFT JOIN digital_cost_decisions d USING(review_id) LEFT JOIN ${await firstStage(db)} f USING(review_id)`;
 }
 async function finalReviewer(db:Db,actor:TrustedActorContext){
- return actor.actorRoles.includes('owner_group')&&await readYunfeng(db)===actor.actorId;
+ return isRootActor(actor)||actor.actorRoles.includes('owner_group')&&await readYunfeng(db)===actor.actorId;
 }
 function header(r:Stored):CostReviewHeader{
  const {version,number,style,customer,cost,pieces,orderCost,net,rate,taxBasis,gross}=r.snapshot;
@@ -75,7 +75,7 @@ export async function pendingReviews(pool:Pool,actor:TrustedActorContext,id?:str
  FROM digital_cost_reviews r LEFT JOIN digital_cost_decisions d USING(review_id)
  LEFT JOIN ${await firstStage(pool)} f USING(review_id)
  WHERE d.review_id IS NULL AND ${actionable} AND ${await wholeOrderActiveSql(pool,'source','r.source_id')}
- AND ($1::uuid IS NULL OR r.review_id=$1) AND CASE WHEN f.review_id IS NOT NULL THEN $5 AND f.approved_by<>$6
+ AND ($1::uuid IS NULL OR r.review_id=$1) AND CASE WHEN f.review_id IS NOT NULL THEN $2 OR ($5 AND f.approved_by<>$6)
  ELSE $2 OR ($7 AND EXISTS(SELECT 1 FROM role_capabilities WHERE role_code=$3 AND capability=$4)) END`,
  [id??null,isRootActor(actor),costRole,costGrant,owner,actor.actorId,finance])).rows;
  const result=[];
@@ -163,18 +163,18 @@ export class FinanceCostReviews{
   const row=await this.load(this.pool,actor,id);
   const prior=row.revision>1?(await this.pool.query<Stored>(await records(this.pool)+' WHERE r.quote_id=$1 AND r.revision=$2 AND ($3 OR f.review_id IS NOT NULL)',[row.quote_id,row.revision-1,canReview(actor)])).rows[0]:null;
   const actionStage=row.decided_at||!row.active?undefined:row.approved_at
-   ?row.approved_by!==actor.actorId&&await finalReviewer(this.pool,actor)?'owner' as const:undefined
+   ?(isRootActor(actor)||row.approved_by!==actor.actorId)&&await finalReviewer(this.pool,actor)?'owner' as const:undefined
    :canReview(actor)?'finance' as const:undefined;
   return {...header(row),...(actionStage?{actionStage}:{}),active:row.active,snapshot:row.snapshot,previous:prior?header(prior):null};
  }
  private async financeWrite<T>(actor:TrustedActorContext,run:(db:PoolClient)=>Promise<T>,owner=false){
-  if(!this.enabled||!(owner?actor.actorRoles.includes("owner_group"):canReview(actor)))return digitalForbidden();
+  if(!this.enabled||(!isRootActor(actor)&&!(owner?actor.actorRoles.includes("owner_group"):canReview(actor))))return digitalForbidden();
   const db=await this.pool.connect();
   try{
    await db.query('BEGIN');
    await db.query("SELECT pg_advisory_xact_lock(hashtextextended('digital-production-task-lifecycle-v1',0))");
    if(owner){
-    if(await lockYunfeng(db)!==actor.actorId)digitalForbidden();
+    if(!isRootActor(actor)&&await lockYunfeng(db)!==actor.actorId)digitalForbidden();
    }else if(!isRootActor(actor)&&(!await new DigitalProductionAccessPolicy(db).lockActiveRole(actor.actorId,costRole)||
      !(await db.query('SELECT 1 FROM role_capabilities WHERE role_code=$1 AND capability=$2 FOR SHARE',[costRole,costGrant])).rowCount))
     digitalForbidden();
@@ -187,7 +187,7 @@ export class FinanceCostReviews{
   await this.financeWrite(actor,async db=>{
    const r=await this.load(db,actor,id);
    // A second finance tab cannot turn a retry into a final decision.
-   if(owner&&(!r.approved_at||r.approved_by===actor.actorId))return digitalForbidden();
+   if(owner&&(!r.approved_at||(!isRootActor(actor)&&r.approved_by===actor.actorId)))return digitalForbidden();
    if(!owner&&r.approved_at)return;
    // A retry or a second finance tab must read the committed outcome.
    if(!r.decided_at){
