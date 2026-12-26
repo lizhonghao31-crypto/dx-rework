@@ -11,7 +11,7 @@ import {materialDemand,purchaseItem,verifyPurchase} from '../../apps/api/src/pro
 import type {DevelopmentMaterial} from '@dx-rework/contracts/digital-development';
 import type {PurchaseLine} from '@dx-rework/contracts/production-readiness';
 
-const url=process.env.TEST_DATABASE_URL;
+const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATABASE_URL;
 describe.skipIf(!url)('B5-B 固定实物、原批成本及生命周期',()=>{
  it('06-08/09/10/11/12/14/15/16/17/19/20 发退、缩量、调价和特殊结案按同一流水，不重算账',async()=>{
   const f=await businessAnchorFixture(url!);

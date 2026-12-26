@@ -107,7 +107,7 @@ describe.skipIf(!url)('B5-B 库存跨单原入口',()=>{
   const stock=(o:Created,sheet:ProductionReadinessState,n:number)=>({basis:sheet.purchasePlan!.basis,rows:[{materialId:o.extra.materialId,lineId:o.lineId,quantity:String(n)}]});
   const receipt=async(o:Created,n:number,version=0)=>{
    const work=(await service.warehouseReceiptWork(warehouse,o.target)).find(r=>r.materialId===o.extra.materialId)!;
-   const body={kind:'accessories_ready' as const,scopeRef:'whole',materialId:o.extra.materialId,lineId:o.lineId,unit:'个',
+   const body={kind:'accessories_ready' as const,scopeRef:work.scopeRef,materialId:o.extra.materialId,lineId:work.lineId,unit:work.basis.unit,
     supplierId:work.basis.supplierId,investment:work.purchase.original,materialFingerprint:work.basis.adoptedRef,expectedReceiptVersion:version,
     quantity:String(n),occurredAt:new Date().toISOString(),note:'TEST 实收',evidenceIds:[]};
    const result=await service.recordWarehouseReceiptBatch(warehouse,o.target,body,randomUUID());
