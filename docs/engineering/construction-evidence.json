@@ -1,80 +1,104 @@
 {
   "version": 1,
   "base": "6de957d086c31c35cf83335b19f63430b5533fc1",
-  "sourceFingerprint": "fb02974e77154aeace638f9646bfcee42c95a6331fa61a597a6195c9fa4eb100",
+  "sourceFingerprint": "96f437998dc09478a15148260cccb1375df52972049a174d01a8381db2664e86",
   "risk": "full",
   "checks": [
     {
-      "id": "native6",
+      "id": "native7",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/cost-handoff-native-browser-postgres.test.ts --testTimeout=300000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-b6/native6.json",
-      "testedHead": "4cde8e50561aed693a0bffd7bb09eccd2d57f672",
-      "sourceFingerprint": "fb02974e77154aeace638f9646bfcee42c95a6331fa61a597a6195c9fa4eb100",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/cost-handoff-native-browser-postgres.test.ts --testTimeout=300000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-b6/native7.json",
+      "testedHead": "32f0b9cbca5facb703f2cc275bb774fc29f50955",
+      "sourceFingerprint": "96f437998dc09478a15148260cccb1375df52972049a174d01a8381db2664e86",
       "cwd": "/tmp/dx-b6/src",
-      "startedAt": "2026-12-26T05:08:14Z",
-      "endedAt": "2026-12-26T05:11:03Z",
+      "startedAt": "2026-12-26T05:16:54Z",
+      "endedAt": "2026-12-26T05:19:09Z",
       "exitCode": 0,
       "passed": 1,
       "failed": 0,
       "skipped": 0,
-      "log": "/tmp/dx-b6/native6.json",
-      "logSha256": "7ea3d5ec786643e15f59d1aeb806802991a2df0216c13784fb685c37fc7d3942",
+      "log": "/tmp/dx-b6/native7.json",
+      "logSha256": "202a31f034aa3af1c6f08ddc0968fa3c26a01e4fbe68b2786e530af12f72405c",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "7ea3d5ec786643e15f59d1aeb806802991a2df0216c13784fb685c37fc7d3942"
+          "sha256": "202a31f034aa3af1c6f08ddc0968fa3c26a01e4fbe68b2786e530af12f72405c"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。第07批实际Chromium浏览器和PostgreSQL，从原跟单采购页留用库存并办理、跟单从原订单发起外发、总监选择承包范围、已改确认价的原申请退回采用新核价、老板批准及仓管发料。核查正式订单、旧草稿只读、可发数量和金额。开发、财务核价、采购订正、生产前置、改派和拒绝等使用隔离样本和原服务，没有操作真实工厂。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-b6/native6.log SHA256 e729b17b50758b07c23d3ddae0837d2b9f54e86ab0df536eff78c6ffbbbfecfe。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。第07批实际Chromium浏览器和PostgreSQL，从原跟单采购页留用库存并办理、跟单从原订单发起外发、总监选择承包范围、已改确认价的原申请退回采用新核价、老板批准及仓管发料。核查正式订单、旧草稿只读、可发数量和金额。开发、财务核价、采购订正、生产前置、改派和拒绝等使用隔离样本和原服务，没有操作真实工厂。 复核同单外发改价至1510、转厂至1500，两次均保留已选的车缝及尾部范围。原任务仅给当前核价标识，不能把财审号用于历史预算链接。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-b6/native7.log SHA256 3240e9d3065ba0b3a737e1bdab7f9c9064f3432b8504c3493e8cc4f83a89f9fd。"
     },
     {
-      "id": "compat6",
+      "id": "compat7",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/budget-washing-fees-postgres.test.ts tests/integration/digital-budget-shared-postgres.test.ts --testTimeout=300000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-b6/compat6.json",
-      "testedHead": "4cde8e50561aed693a0bffd7bb09eccd2d57f672",
-      "sourceFingerprint": "fb02974e77154aeace638f9646bfcee42c95a6331fa61a597a6195c9fa4eb100",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/digital-budget-shared-postgres.test.ts tests/integration/budget-washing-fees-postgres.test.ts --testTimeout=300000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-b6/compat7.json",
+      "testedHead": "32f0b9cbca5facb703f2cc275bb774fc29f50955",
+      "sourceFingerprint": "96f437998dc09478a15148260cccb1375df52972049a174d01a8381db2664e86",
       "cwd": "/tmp/dx-b6/src",
-      "startedAt": "2026-12-26T05:09:09Z",
-      "endedAt": "2026-12-26T05:11:47Z",
+      "startedAt": "2026-12-26T05:19:19Z",
+      "endedAt": "2026-12-26T05:21:43Z",
       "exitCode": 0,
       "passed": 15,
       "failed": 0,
       "skipped": 0,
-      "log": "/tmp/dx-b6/compat6.log",
-      "logSha256": "22d0094390faa555fd282d3ba0e2e53f2f9049d4fbc948d30e7ca0fb01605783",
+      "log": "/tmp/dx-b6/compat7.log",
+      "logSha256": "64cff6ba60ae3b27e2e3ed7c1b7cde35de59e8a7762cca42b700c20d3345736c",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "9c247603dc7a7e46235b4e8ef854219e324a26fd1a7dd847c10f9f30271ba743"
+          "sha256": "91d9926fd064e1bde9822b1d5df3e740d76dcf71224637caffb3edbc8f0de95b"
         }
       ],
       "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。按原权限验证历史依据与成本交接、洗水核价和禁止旧写，不把旧预算当作新审核。"
     },
     {
-      "id": "unit6",
+      "id": "feedback7",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.config.ts tests/unit/budget-cost-source.test.ts tests/unit/budget-image-copy-safety.test.ts tests/unit/budget-po-pricing.test.ts tests/unit/budget-request-feedback.test.ts tests/unit/budget-sourcing-draft.test.ts tests/unit/budget-washing-fees.test.ts tests/unit/cost-review.test.ts tests/unit/customer-quotation.test.ts tests/unit/design-cost-sheet.test.ts tests/unit/digital-budget.test.ts tests/unit/digital-pmc-readonly-access.test.ts tests/unit/doc01-budget-validation.test.ts tests/unit/material-profile.test.ts tests/unit/pmc-release-readonly-api.test.ts tests/unit/production-craft-scope.test.ts tests/integration/digital-budget-routes.test.ts --testTimeout=300000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-b6/unit6.json",
-      "testedHead": "4cde8e50561aed693a0bffd7bb09eccd2d57f672",
-      "sourceFingerprint": "fb02974e77154aeace638f9646bfcee42c95a6331fa61a597a6195c9fa4eb100",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.config.ts tests/unit/budget-request-feedback.test.ts --testTimeout=300000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-b6/feedback7.json",
+      "testedHead": "32f0b9cbca5facb703f2cc275bb774fc29f50955",
+      "sourceFingerprint": "96f437998dc09478a15148260cccb1375df52972049a174d01a8381db2664e86",
       "cwd": "/tmp/dx-b6/src",
-      "startedAt": "2026-12-26T05:09:30Z",
-      "endedAt": "2026-12-26T05:10:02Z",
+      "startedAt": "2026-12-26T05:16:54Z",
+      "endedAt": "2026-12-26T05:16:59Z",
       "exitCode": 0,
-      "passed": 147,
+      "passed": 14,
       "failed": 0,
       "skipped": 0,
-      "log": "/tmp/dx-b6/unit6.log",
-      "logSha256": "6079eb2aa7fec1ec4bd8d5636e1ec0a13f9e4c10512e9b08e943194a04d68494",
+      "log": "/tmp/dx-b6/feedback7.log",
+      "logSha256": "2bb36af5e01803581cf16319a2a0b46a55f827930396367d6613e1eca528420b",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "9f19f04aac8587728ff11a620289e44e73d37542da451b406a248909506872dd"
+          "sha256": "04296b171f688cf3a12f50dd5aedb9e1501bc91ee18a922e7e5620523d4880ff"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。按岗位检查历史读和已移除的写路由、报价材料范围、PO计价、费用、图片及权限。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。按历史接口的实际外层订单及内层文件测试订单、版本、可写及权限边界。当前待办按未指定历史的方式读取。"
+    },
+    {
+      "id": "guards7",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.config.ts tests/unit/development-material-readiness.test.ts tests/unit/budget-washing-fees.test.ts tests/unit/budget-cost-source.test.ts tests/unit/budget-po-pricing.test.ts tests/unit/customer-quotation.test.ts tests/integration/digital-budget-routes.test.ts --testTimeout=300000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-b6/guards7.json",
+      "testedHead": "32f0b9cbca5facb703f2cc275bb774fc29f50955",
+      "sourceFingerprint": "96f437998dc09478a15148260cccb1375df52972049a174d01a8381db2664e86",
+      "cwd": "/tmp/dx-b6/src",
+      "startedAt": "2026-12-26T05:19:19Z",
+      "endedAt": "2026-12-26T05:19:36Z",
+      "exitCode": 0,
+      "passed": 40,
+      "failed": 0,
+      "skipped": 0,
+      "log": "/tmp/dx-b6/guards7.log",
+      "logSha256": "8462ff906d6f590b1a0490f3fabd46c188b42c157740619afaad8b0d41412ae0",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "fa7d691e43093e13a3ef32cd98dbf186d996e122abe3646f921830da74b3c696"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。核旧写拒绝、岗位读权、材料、洗水、成本、逐 PO 金额和车板实收。"
     }
   ],
   "rules": [
@@ -151,6 +175,7 @@
         "packages/contracts/src/digital-budget.ts",
         "packages/contracts/src/digital-development.ts",
         "packages/contracts/src/digital-production-journey.ts",
+        "packages/contracts/src/digital-production-tasks.ts",
         "packages/contracts/src/digital-quotation.ts",
         "packages/contracts/src/material-profile.ts",
         "packages/contracts/src/sourcing.ts",
@@ -185,12 +210,16 @@
         "apps/api/migrations/0255_cost_handoff.sql#guard_sourcing_transition_insert",
         "apps/api/src/platform/migration-manifest.json#0255_cost_handoff",
         "apps/api/src/sourcing/sourcing-service.ts#projectAdoptedIe",
-        "apps/api/src/sourcing/sourcing-service.ts#recordManagementDecision"
+        "apps/api/src/sourcing/sourcing-service.ts#recordManagementDecision",
+        "apps/api/src/sourcing/sourcing-service.ts#reviewPriceInTransaction",
+        "apps/api/src/sourcing/sourcing-service.ts#applyFactoryChange",
+        "apps/api/src/sourcing/sourcing-service.ts#priorFinishing"
       ],
       "checks": [
-        "native6",
-        "compat6",
-        "unit6"
+        "native7",
+        "compat7",
+        "feedback7",
+        "guards7"
       ],
       "newTests": [
         "tests/helpers/acceptance-sourcing-approval-fixture.ts",
@@ -246,9 +275,12 @@
       "kind": "core-write",
       "symbols": [
         "projectAdoptedIe",
-        "recordManagementDecision"
+        "recordManagementDecision",
+        "reviewPriceInTransaction",
+        "applyFactoryChange",
+        "priorFinishing"
       ],
-      "behavior": "采用当前财审核价保留IE来源，按车缝或含尾部范围计算并在原审批和更正时复核。"
+      "behavior": "按财审的 IE 车缝或含尾部范围采用及核对，调价和转厂沿原承包范围，不新增改价权限或改变审批。"
     }
   ]
 }
