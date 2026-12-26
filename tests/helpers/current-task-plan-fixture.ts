@@ -150,6 +150,7 @@ export async function republishedBulkPreparationTaskPlanFixture(f:Awaited<Return
   expect(preparation).not.toBe(ready.preparationId);
   await bulk.dispatch(f.people['development-clerk']!,orderId,{expectedVersion:sheet.dispatch.version,patternWorkerId:f.people['pattern-room-worker']!.actorId,deliverPattern:true},randomUUID());
   for(const kind of ['纸样完成','唛架完成'] as const)await completeBulkRangeFixture(f.db,f.people['pattern-room-worker']!,orderId,preparation,kind);
+  if(!options?.addPreshrink)await completeBulkRangeFixture(f.db,f.people.warehouse!,orderId,preparation,'预缩完成');
   return {...fixture,sourceId,preparation,priorId,priorTask};
  });
 }
