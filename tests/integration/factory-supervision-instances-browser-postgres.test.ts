@@ -1,4 +1,5 @@
 import {ProductionReadinessService} from '../../apps/api/src/production-platform/production-readiness-service.js';
+import type {QuotationAssembly} from '@dx-rework/contracts/digital-quotation';
 import {beforeAdvancePurchases} from '../helpers/business-anchor-fixture.js';
 import {bulkSlaEvidence} from '../../apps/api/src/production-platform/bulk-sla-evidence.js';
 import {readSeriesPlanFacts} from '../../apps/api/src/production-platform/series-plan-facts.js';
@@ -466,16 +467,15 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
   const ready=await f.bulkReady('特殊工艺',undefined,1,f.sourcing,{quantity:cutQuantity,craftSteps});
   const craftApprover=await bindFixtureCraftApprover(f);
   const resource={kind:'order' as const,id:ready.id},quoteService=new DigitalQuotationService(f.db,true);
-  // Seed only the assembled row identities in this disposable schema. The native
-  // quote commands create both submissions, supplier versions and approvals.
-  const rowIds=craftSteps.map(()=>randomUUID());
-  const quote=(await f.db.query('SELECT document,assignments FROM digital_quotation_documents WHERE production_order_id=$1',[ready.id])).rows[0];
-  const refs=Object.fromEntries(craftSteps.map((step,i)=>[rowIds[i]!,{kind:'craft',stage:'bulk',sourceRef:`craft:bulk:${craftStepIdentity(step)}`,craftRef:{libraryId:step.specialCraft!.id,libraryVersion:step.specialCraft!.version}}]));
-  const existingRefs=Object.fromEntries(quote.document.rows.map((row:{rowId:string})=>[row.rowId,{kind:'material',stage:'development',sourceRef:row.rowId}]));
-  await f.db.query('UPDATE digital_quotation_documents SET assembly=$2,document=$3,assignments=$4 WHERE production_order_id=$1',[ready.id,
-   JSON.stringify({schemaVersion:1,sourceVersion:1,roundNumber:1,fingerprint:'TEST assembled bulk rows',rows:{...existingRefs,...refs}}),
-   JSON.stringify({...quote.document,rows:[...quote.document.rows,...craftSteps.map((step,i)=>({rowId:rowIds[i],section:'外发工序',category:'工艺',name:step.specialCraft!.definition.name,specification:'TEST',unit:'件',supplier:'',consumption:'1',unitPrice:null}))]}),
-   JSON.stringify([...quote.assignments,...rowIds.map(rowId=>({rowId,technicalAssigneeId:null,priceAssigneeId:maker.actorId,priceRole:'pattern_room_worker'}))])]);
+  // Publication already assembled the two exact bulk rows. Inventing new IDs here
+  // would address rows that do not survive quotation synchronization on submit.
+  const quote=(await f.db.query<{assembly:QuotationAssembly}>('SELECT assembly FROM digital_quotation_documents WHERE production_order_id=$1',[ready.id])).rows[0]!;
+  const rowIds=craftSteps.map(step=>{
+   const matching=Object.entries(quote.assembly.rows).filter(([,ref])=>ref.kind==='craft'&&ref.stage==='bulk'&&
+    ref.sourceRef==='craft:bulk:'+craftStepIdentity(step)&&ref.craftRef?.libraryVersion===step.specialCraft!.version);
+   expect(matching).toHaveLength(1);
+   return matching[0]![0];
+  });
   const factories=[await createCraftSupplier(f),supplier.supplierId];
   for(const [index,rowId] of rowIds.entries()){
    await quoteService.writeSecondaryCraft(maker,resource,rowId,'submit',{mode:'outsourced',supplierId:factories[index]!,expectedVersion:0,applicableQuantity:String(cutQuantity),unit:'件',unitPrice:'2',attachmentIds:[],note:'TEST authoritative supplier'},randomUUID());
@@ -1081,13 +1081,12 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
   const specialCraft=await new SpecialCraftLibraryService(f.db).save(f.root,{id:null,expectedVersion:0,
    definition:{name:'TEST same PO separate releases',enabled:true,development:standard,bulk:standard}},randomUUID());
   const step={craftKind:'special' as const,sequence:1,specialCraft},ready=await f.bulkReady('特殊工艺',undefined,1,f.sourcing,{quantity:20,craftSteps:[step]});
-  const quotes=new DigitalQuotationService(f.db,true),resource={kind:'order' as const,id:ready.id},rowId=randomUUID();
-  const quote=(await f.db.query('SELECT document,assignments FROM digital_quotation_documents WHERE production_order_id=$1',[ready.id])).rows[0];
-  const prior=Object.fromEntries(quote.document.rows.map((row:{rowId:string})=>[row.rowId,{kind:'material',stage:'development',sourceRef:row.rowId}]));
-  await f.db.query('UPDATE digital_quotation_documents SET assembly=$2,document=$3,assignments=$4 WHERE production_order_id=$1',[ready.id,
-   JSON.stringify({schemaVersion:1,sourceVersion:1,roundNumber:1,fingerprint:'TEST exact bulk row',rows:{...prior,[rowId]:{kind:'craft',stage:'bulk',sourceRef:'craft:bulk:'+craftStepIdentity(step),craftRef:{libraryId:specialCraft.id,libraryVersion:specialCraft.version}}}}),
-   JSON.stringify({...quote.document,rows:[...quote.document.rows,{rowId,section:'外发工序',category:'工艺',name:specialCraft.definition.name,specification:'TEST',unit:'件',supplier:'',consumption:'1',unitPrice:null}]}),
-   JSON.stringify([...quote.assignments,{rowId,technicalAssigneeId:null,priceAssigneeId:maker.actorId,priceRole:'pattern_room_worker'}])]);
+  const quotes=new DigitalQuotationService(f.db,true),resource={kind:'order' as const,id:ready.id};
+  const quote=(await f.db.query<{assembly:QuotationAssembly}>('SELECT assembly FROM digital_quotation_documents WHERE production_order_id=$1',[ready.id])).rows[0]!;
+  const matching=Object.entries(quote.assembly.rows).filter(([,ref])=>ref.kind==='craft'&&ref.stage==='bulk'&&
+   ref.sourceRef==='craft:bulk:'+craftStepIdentity(step)&&ref.craftRef?.libraryVersion===specialCraft.version);
+  expect(matching).toHaveLength(1);
+  const rowId=matching[0]![0];
   const craftSupplierId=await createCraftSupplier(f);
   await quotes.writeSecondaryCraft(maker,resource,rowId,'submit',{mode:'outsourced',supplierId:craftSupplierId,expectedVersion:0,applicableQuantity:'20',unit:'件',unitPrice:'2',attachmentIds:[],note:'TEST approved factory'},randomUUID());
   await quotes.writeSecondaryCraft({...owner,actorId:approver.id},resource,rowId,'decision',{expectedVersion:1,decision:'approved'},randomUUID());
