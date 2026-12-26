@@ -1,3 +1,5 @@
+import {TextInput} from '@astryxdesign/core/TextInput';
+import {Button} from '@astryxdesign/core/Button';
 import {useEffect,useState} from 'react';
 import type {ProductionReadinessState,PurchasePlan,StockBalance,StockUse} from '@dx-rework/contracts/production-readiness';
 import {digitalRequest} from './digital-production-api.js';
@@ -13,7 +15,7 @@ export function StockPicker({plan,lines,onReserve,dirty}:{plan:PurchasePlan;line
  if(!materials.length)return null;
  return <section className="material-stock" aria-label="辅料库存">
   <div className="stock-tools"><strong>辅料库存</strong><small>确认后才留货，采购只补差额。</small>
-   <button type="button" disabled={!selected.length} onClick={()=>onReserve({basis:plan.basis,rows:selected})}>确认用库存</button></div>
+   <Button type="button" variant="primary" label="确认用库存" isDisabled={!selected.length} onClick={()=>onReserve({basis:plan.basis,rows:selected})}/></div>
   {materials.map(({m,s})=><div className="stock-entry" key={m.materialId}>
    <div><strong>{m.name} · {m.color} {m.specification}</strong><b>可用 {s.free} {s.unit}</b>
     <small>需要 {s.need}{s.originalReceived&&<> · 原批已收 {s.originalReceived}</>} · 在途 {s.transit} · 已留 {s.held} · 净领 {s.issued} {s.unit} · 净领成本 ¥{s.cost}</small>
@@ -25,7 +27,7 @@ export function StockPicker({plan,lines,onReserve,dirty}:{plan:PurchasePlan;line
     return <div key={key}><span>{po?.poNumber} {po?.color} · 缺 {l.gap} {s.unit}</span>
      {Number(l.gap)>0&&<><input type="number" min="0" step="any" inputMode="decimal" placeholder={s.unit}
       aria-label={m.name+' '+po?.poNumber+' 用库存'} value={inputs[key]??''} onChange={e=>update(e.target.value)}/>
-      <button type="button" disabled={!limit} onClick={()=>update(String(limit))}>用 {limit} {s.unit}</button></>}
+      <Button type="button" variant="secondary" label={`用 ${limit} ${s.unit}`} isDisabled={!limit} onClick={()=>update(String(limit))}/></>}
     </div>;
    })}
   </div>)}
@@ -44,8 +46,9 @@ export function StockList(){
  },[version]);
  const rows=list?.filter(row=>[row.name,row.color,row.specification,row.supplier,row.batch].join(' ').includes(search.trim()));
  return <section className="material-stock" aria-label="物料库存">
-  <div className="stock-tools"><strong>辅料库存</strong><input type="search" aria-label="搜索库存" placeholder="品名、规格、供应商" value={search} onChange={e=>query(e.target.value)}/>
-   <button type="button" onClick={()=>refresh(v=>v+1)}>刷新库存</button></div>
+  <div className="stock-tools"><strong>辅料库存</strong><TextInput type="search" label="搜索库存" isLabelHidden
+    containerClassName="stock-query" placeholder="品名、规格、供应商" value={search} onChange={query}/>
+   <Button type="button" variant="secondary" label="刷新库存" onClick={()=>refresh(v=>v+1)}/></div>
   {error?<p role="alert">{error}</p>:!rows?<p>正在读取库存…</p>:!rows.length?<p>暂无匹配的辅料库存</p>:rows.map(r=>
    <div className="stock-entry" key={r.id}><div><strong>{r.name} · {r.color} {r.specification}</strong><b>可用 {r.free} {r.unit}</b>
     <span>在库 {r.onHand} · 已留 {r.held} · 净领 {r.issued} · 已退 {r.returned} {r.unit}</span></div>

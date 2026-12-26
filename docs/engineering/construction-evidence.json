@@ -1,92 +1,99 @@
 {
   "version": 1,
-  "base": "58336e8b2452bcc240bf739421b46e5f2dd1780d",
-  "sourceFingerprint": "73ebcfeabd15b019ab3f13ded74f51d69c355a2bfb21111efdfa6fb5808866ad",
+  "base": "7fb16994ffe2a8473b6e1be5678cf77eb5ae0ce6",
+  "sourceFingerprint": "d898b23c3430a77d5d901e3bb4a33b25b16c0d8f8633c5a9956b778ff8d636c6",
   "risk": "quick",
   "checks": [
     {
-      "id": "fields",
+      "id": "views",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/unit/astryx-field-boundaries.test.ts tests/unit/auxiliary-catalog-price.test.ts tests/unit/ui-prototype.test.ts tests/unit/mobile-operation-controls-responsive.test.ts tests/unit/n02-mobile-form-control-font-size.test.ts tests/unit/v1-prelaunch-pr-09-mobile-density.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-ui255/one/fields.json",
-      "testedHead": "9cd165288d7f3d80b9b9f969d9e01d52c9fc8c41",
-      "sourceFingerprint": "73ebcfeabd15b019ab3f13ded74f51d69c355a2bfb21111efdfa6fb5808866ad",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/unit/astryx-workspace-controls.test.ts tests/unit/astryx-field-boundaries.test.ts tests/unit/list-pagination.test.ts tests/unit/ui-prototype.test.ts tests/unit/advance-purchases.test.ts tests/unit/cost-review.test.ts tests/unit/sourcing-mobile-workspace.test.ts tests/unit/sourcing-feedback-contract.test.ts tests/unit/warehouse-receipt-status.test.ts tests/unit/v1-prelaunch-pr-09-mobile-density.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-ui255/two/views.json",
+      "testedHead": "cf1983c7c6169d4528ffd50d27d80e415068c94f",
+      "sourceFingerprint": "d898b23c3430a77d5d901e3bb4a33b25b16c0d8f8633c5a9956b778ff8d636c6",
       "cwd": "/tmp/dx-ui255/work",
-      "startedAt": "2026-12-26T14:10:04Z",
-      "endedAt": "2026-12-26T14:10:08Z",
+      "startedAt": "2026-12-26T14:22:59Z",
+      "endedAt": "2026-12-26T14:23:22Z",
       "exitCode": 0,
-      "passed": 32,
+      "passed": 62,
       "failed": 0,
       "skipped": 0,
-      "log": "/tmp/dx-ui255/one/fields.log",
-      "logSha256": "858c2d3b94e4c9f19871fd2f6ffb6ddaf75f072b4fcdba4af829b16750359cac",
+      "log": "/tmp/dx-ui255/two/views.log",
+      "logSha256": "ad29f9cfdf782fe87be21e7f22c07da50e4e4fe53f593e26e75919c31b62887d",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "b15a988dd5c75a906fe7529e68e7c96f82cdcf21ddc098b5807ba389cfee06b2"
+          "sha256": "394d41b9ac6ca2f924edea345be0366364ed2ef67b84d119b8e29ef021632673"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。6 份组件与手机样式单测，原 3 项错误在修改前重现。 另用 Chromium 在 25 个分区对照触摸、点击、Shift+Tab 返回 50/50，原建单弹窗十档可选、已停用禁选。测量原件 SHA256 67517fbe157ddc84d04f2de1730049af584e9c9eaa0e1717dbe465b6518755c4。额外历史目录套件 5/6，旧 C2 用例在查找已被基线替换的“辅料 数量”时超时，原应用早已改为“数量（样衣）”。没有改旧业务或断言。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。界面边界、筛选、分页、核价金额与采购。另用本地登录后浏览器实查 9 个岗位入口×两档宽度 18/18。首轮跟单手机页读到加载中，改为等待原工作区标题后实测聚焦及宽度通过。核价和库存搜索实测触摸、点击与键盘返回。设计端打开选料弹窗两种视口各 1 份核心样式，关闭焦点返回原按钮。"
     },
     {
-      "id": "library",
+      "id": "handling",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/material-library-native-browser-postgres.test.ts --testTimeout=360000 --hookTimeout=360000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-ui255/one/library.json",
-      "testedHead": "9cd165288d7f3d80b9b9f969d9e01d52c9fc8c41",
-      "sourceFingerprint": "73ebcfeabd15b019ab3f13ded74f51d69c355a2bfb21111efdfa6fb5808866ad",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/accessory-stock-native-browser-postgres.test.ts tests/integration/cost-fee-native-browser-postgres.test.ts -t 跟单两窗抢同一实收|B4 财务核价单|B5-A 05-05~11.*true --testTimeout=300000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-ui255/two/handling.json",
+      "testedHead": "cf1983c7c6169d4528ffd50d27d80e415068c94f",
+      "sourceFingerprint": "d898b23c3430a77d5d901e3bb4a33b25b16c0d8f8633c5a9956b778ff8d636c6",
       "cwd": "/tmp/dx-ui255/work",
-      "startedAt": "2026-12-26T14:12:13Z",
-      "endedAt": "2026-12-26T14:14:23Z",
+      "startedAt": "2026-12-26T14:22:55Z",
+      "endedAt": "2026-12-26T14:26:57Z",
       "exitCode": 0,
-      "passed": 1,
+      "passed": 3,
       "failed": 0,
-      "skipped": 0,
-      "log": "/tmp/dx-ui255/one/library.log",
-      "logSha256": "8278377396b6d78918b80ccd2bfb7a44a78163ffc693d3f165dbfcc79dad37ff",
+      "skipped": 9,
+      "log": "/tmp/dx-ui255/two/handling.json",
+      "logSha256": "8a699fa63805afeae8c08cc1069b2becbaea53d5c73b643201c1d8a1533aa528",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "3e887c06294fbb382dab7168bbbc8e44f1b685052d4aa926e553f73784377fbf"
+          "sha256": "8a699fa63805afeae8c08cc1069b2becbaea53d5c73b643201c1d8a1533aa528"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原岗位从物料库建档、选供应商、配置辅料包，建单选料，保存后重开并核价。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原跟单库存与采购、财务核价审核和导出。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-ui255/two/handling.log SHA256 262d1f3a76822b9ad25f9f2cc79491190be1084883ebd2cd9e6a0eccc7747794。"
     }
   ],
   "rules": [
     {
-      "rule": "一处输入一个可见焦点，选料首字和主要操作不裁切，桌面与手机均能使用原目录，不变更资料与选料权限。",
-      "source": "用户确认 AstrYX 第一批，修复已复现的重复焦点、手机输入压标签和目录首列、操作出屏。原入口是已确认订单选择辅料、仓库待收、核价及旧工资筛选。",
+      "rule": "常用页面共用一份已发布的 AstrYX 主题。核价、库存与采购使用相同的搜索和动作控件，保留实际筛选条件、禁用、财务金额及单据处理。",
+      "source": "用户授权第二张，限常用工作区的视图、排版和样式边界。",
       "reads": [
-        "apps/web/src/development-document-fields.tsx",
-        "apps/web/src/auxiliary-catalog-dialog.tsx",
-        "packages/ui/src/index.tsx",
-        "apps/web/src/warehouse-center.tsx"
+        "apps/web/src/warehouse-center.tsx",
+        "apps/web/src/merchandiser-workbench.tsx",
+        "apps/web/src/quality-center.tsx",
+        "apps/web/src/cost-reviews.tsx",
+        "apps/web/src/purchase-plan.tsx",
+        "apps/web/src/designer-astryx.ts",
+        "apps/web/src/digital-development-workspace.css",
+        "apps/web/src/sourcing-workspace.css"
       ],
       "oldTests": [
-        "tests/unit/ui-prototype.test.ts",
-        "tests/unit/auxiliary-catalog-price.test.ts",
-        "tests/integration/material-library-native-browser-postgres.test.ts",
-        "tests/integration/auxiliary-catalog-native-browser-postgres.test.ts"
+        "tests/unit/cost-review.test.ts",
+        "tests/unit/list-pagination.test.ts",
+        "tests/integration/accessory-stock-native-browser-postgres.test.ts",
+        "tests/integration/cost-fee-native-browser-postgres.test.ts"
       ],
-      "initialization": "独立 PostgreSQL 16 合成身份和资料，未修改初始化、历史材料版本和供应商。原页面取样对照独立资料库与建单内的选择器。",
-      "dateAndPermission": "没有日期修改。沿用 canManage、canReadReferencePricing、locked 和物料有效状态。原点击选择与改名、停用、历史入口使用同一组回调。",
-      "expectation": "原入口 25 组双视口焦点 50/50、弹窗 360 至 1363 宽十档首字、选择、禁用和关闭回焦均正常。非空布局用合成目录响应，另从真实目录办理保存、重开、价格和选商。",
+      "initialization": "使用现有合成单和本地 PostgreSQL 原岗位，数据库初始化不变。",
+      "dateAndPermission": "无日期与权限修改，原生表单保留数字、禁用、范围、单据上限与原回调。",
+      "expectation": "桌面和手机宽度保留可操作的筛选和主要动作，采购、审核仍读取原金额。",
       "writes": [
-        "apps/web/src/auxiliary-catalog-dialog.css",
-        "apps/web/src/auxiliary-catalog-dialog.tsx",
-        "apps/web/src/digital-kpi-density.css",
-        "apps/web/src/styles.css",
-        "packages/ui/src/components.css",
-        "packages/ui/src/production.css",
-        "tests/unit/astryx-field-boundaries.test.ts"
+        "apps/web/src/accessory-stock.css",
+        "apps/web/src/accessory-stock.tsx",
+        "apps/web/src/cost-reviews.css",
+        "apps/web/src/cost-reviews.tsx",
+        "apps/web/src/designer-astryx.ts",
+        "apps/web/src/digital-development-workspace.css",
+        "apps/web/src/purchase-plan.css",
+        "apps/web/src/purchase-plan.tsx",
+        "apps/web/src/sourcing-workspace.css",
+        "tests/unit/astryx-workspace-controls.test.ts"
       ],
       "checks": [
-        "fields",
-        "library"
+        "views",
+        "handling"
       ],
       "newTests": [
-        "tests/unit/astryx-field-boundaries.test.ts"
+        "tests/unit/astryx-workspace-controls.test.ts"
       ]
     }
   ]

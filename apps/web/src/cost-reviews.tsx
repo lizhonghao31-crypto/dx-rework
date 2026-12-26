@@ -1,3 +1,6 @@
+import {designerAstryxCss} from './designer-astryx.js';
+import {TextInput} from '@astryxdesign/core/TextInput';
+import {Button} from '@astryxdesign/core/Button';
 import type {AdvanceRequest} from '@dx-rework/contracts/production-readiness';
 import './purchase-plan.css';
 import {TodoReadBoundary,useTodoContentRead} from './todo-content-read.js';
@@ -135,13 +138,22 @@ function CostDirectory(){
   history.replaceState(history.state,'',url);setId(review);
  };
  return <main className="cr">
-  <header><h1>成本核价审核</h1>
-   {id?<button onClick={()=>{setAdvance(!!detail&&'applicant' in detail);open('');}}>返回核价列表</button>:<>
-    <button aria-pressed={!advance} onClick={()=>{setAdvance(false);setQ('');}}>核价单</button>
-    <button aria-pressed={advance} onClick={()=>{setAdvance(true);setQ('');}}>预投料联系单</button>
-    {(Object.keys(state) as CostReviewHeader['status'][]).map(key=><button key={key} aria-pressed={status===key} onClick={()=>setStatus(key)}>{state[key]}</button>)}
-    <input aria-label="搜索核价单" placeholder={advance?'单号、款号、跟单':'单号、款号、客户'} maxLength={100} value={q} onChange={e=>setQ(e.target.value)}/></>}
-   <button onClick={()=>setRefresh(n=>n+1)}>重新读取</button>
+  <header className="cr-tools dx-designer-astryx">
+   <style>{designerAstryxCss}</style>
+   <h1>成本核价审核</h1>
+   {id?<Button variant="secondary" label="返回核价列表" onClick={()=>{setAdvance(!!detail&&'applicant' in detail);open('');}}/>:<>
+    <div role="group" aria-label="单据类型">
+     <Button label="核价单" variant={!advance?'primary':'secondary'} aria-pressed={!advance} onClick={()=>{setAdvance(false);setQ('');}}/>
+     <Button label="预投料联系单" variant={advance?'primary':'secondary'} aria-pressed={advance} onClick={()=>{setAdvance(true);setQ('');}}/>
+    </div>
+    <div role="group" aria-label="审核状态">
+     {(Object.keys(state) as CostReviewHeader['status'][]).map(key=><Button key={key} label={state[key]}
+      variant={status===key?'primary':'secondary'} aria-pressed={status===key} onClick={()=>setStatus(key)}/>)}
+    </div>
+    <TextInput label="搜索核价单" isLabelHidden containerClassName="cr-query" placeholder={advance?'单号、款号、跟单':'单号、款号、客户'}
+     ref={input=>{if(input)input.maxLength=100;}} value={q} onChange={setQ}/>
+   </>}
+   <Button variant="secondary" label="重新读取" onClick={()=>setRefresh(n=>n+1)}/>
   </header>
   {error?<p role="alert">{error}</p>:!loaded?<p>正在读取…</p>:!id?
    items.length?items.map(r=>'applicant' in r?<button className="cr-row" key={r.id} onClick={()=>open(r.id)}>
