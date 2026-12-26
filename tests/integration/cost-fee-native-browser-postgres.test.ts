@@ -795,6 +795,10 @@ async function purchaseWorkflow(orderFirst:boolean,yards:boolean,sharedColor=fal
   const usage=[{materialId:main.materialId,unit:'米',consumption:'0.84'},{materialId:extra.materialId,unit:'米',consumption:yards?'0.84':'0.20'}];
   await read();
   await publishedTechnicalFixture(db,f.root,sourceId,doc,published.version,paper.actorId,undefined,undefined,1,usage);
+  if(sharedColor){
+   const added={...doc.materials[0]!,materialId:randomUUID(),category:'配布' as const,label:'配布',name:'TEST 新增配布',available:false,fabricType:undefined};
+   await expect(forms.convertToPreorder(designer,sourceId,{customerCode:'PD',expectedRound:1,expectedVersion:published.version,materials:[...doc.materials,added]},randomUUID())).rejects.toThrow('请选择面料类型');
+  }
   await forms.convertToPreorder(designer,sourceId,{customerCode:'PD',expectedRound:1,expectedVersion:published.version,materials:doc.materials},randomUUID());
   const state=()=>service.read(merch,resource);
   const plan=(await state()).purchasePlan!;

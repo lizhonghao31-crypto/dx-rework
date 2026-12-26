@@ -560,7 +560,11 @@ export class DigitalDevelopmentService {
       const snapshot=withoutDevelopmentAlternateSizeDraft({...original,
         materials:[...planned,...original.materials.filter(material=>material.category==='辅料')],
         customerOrderDraft:{withOrder:true,stage:'preorder',order}});
-      const issues=developmentPreparationQuantityIssues({...snapshot,materials},true);
+      const added=materials.filter(row=>{
+        const prior=byId.get(row.materialId);
+        return !prior||isDevelopmentMaterialPlaceholder(prior);
+      });
+      const issues=[...developmentPreparationQuantityIssues({...snapshot,materials},true),...fabricTypeIssues({materials:added})];
       if(issues.length)throw new ApplicationError('VALIDATION_ERROR',issues.map(issue=>issue.message).join('；'),400);
       validateDevelopmentMaterialPlan(snapshot,original);
       await validateDevelopmentMaterialSuppliers(db,snapshot,original,{catalog:true,publish:true});
