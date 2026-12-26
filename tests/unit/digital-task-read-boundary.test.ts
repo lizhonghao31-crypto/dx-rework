@@ -106,8 +106,8 @@ function fixture(sla: "absent" | "unenrolled" | "frozen" = "absent") {
     else if (sql.startsWith("SELECT min((CASE WHEN customer_date_version>0 THEN customer_delivery_date END)")) found = [{ day: "2026-10-20" }];
     else if (sql.startsWith("SELECT child_id FROM digital_production_child_links")) found = [];
     else if (sql === "SELECT to_regclass('digital_accessory_movements') AS r") found = [{ r: "digital_accessory_movements" }];
-    else if (sql.startsWith("SELECT movement_id AS id,lot_id AS ") && sql.includes("FROM digital_accessory_movements WHERE source_id=$4")) {
-      expect(params).toEqual([false, [], null, sourceId]);
+    else if (sql.startsWith("SELECT movement_id AS id,lot_id AS ") && sql.includes("FROM digital_accessory_movements WHERE source_id=ANY($4::uuid[])")) {
+      expect(params).toEqual([false, [], null, [sourceId]]);
       found = [];
     }
     else throw new Error(`Unexpected isolated query: ${sql}`);
