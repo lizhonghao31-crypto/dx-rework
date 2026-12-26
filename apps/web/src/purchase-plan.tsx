@@ -1,3 +1,5 @@
+import {designerAstryxCss} from './designer-astryx.js';
+import {Button} from '@astryxdesign/core/Button';
 import type {StockUse} from '@dx-rework/contracts/production-readiness';
 import {StockPicker} from './accessory-stock.js';
 import {purchaseQuantity} from '@dx-rework/contracts/auxiliary-catalog';
@@ -34,10 +36,10 @@ function AdvanceForm({plan,apply,dirty}:{plan:PurchasePlan;apply:(a:AdvanceAppli
    })}
    <label>提前投料原因<textarea maxLength={500} placeholder="说明为什么需要先买" value={reason} onChange={e=>setReason(e.target.value)}/></label>
    <footer><strong>未税合计 ¥{money(quotationAmount(total))}</strong>
-    <button type="button" onClick={()=>setOpen(false)}>收起</button>
-    <button type="button" disabled={!selected.length||!reason.trim()||selected.some(r=>!cents(values[r.materialId]!,r.price))}
-     onClick={()=>apply({basis:plan.basis,reason,rows:selected.map(({materialId})=>({materialId,quantity:values[materialId]!}))})}>提交财务</button></footer>
-  </section>:<button type="button" onClick={()=>setOpen(true)}>申请预投料</button>)}
+    <Button type="button" variant="secondary" label="收起" onClick={()=>setOpen(false)}/>
+    <Button type="button" variant="primary" label="提交财务" isDisabled={!selected.length||!reason.trim()||selected.some(r=>!cents(values[r.materialId]!,r.price))}
+     onClick={()=>apply({basis:plan.basis,reason,rows:selected.map(({materialId})=>({materialId,quantity:values[materialId]!}))})}/></footer>
+  </section>:<Button type="button" variant="primary" label="申请预投料" onClick={()=>setOpen(true)}/>)}
  </>;
 }
 
@@ -59,7 +61,8 @@ export function PurchaseSheet({plan,rows,lines,apply,change,dirty,stock}:{stock:
  });
  const fill=items.filter(x=>!x.r.issue&&x.value.lineId!=='choose'&&!x.value.quantity&&Number(x.remaining)>0);
  const selected=lines.filter(l=>ordered.some(x=>x.lines.some(y=>y.lineId===l.lineId)));
- return <section className="pp" aria-label="采购清单">
+ return <section className="pp dx-designer-astryx" aria-label="采购清单">
+  <style>{designerAstryxCss}</style>
   <header><strong>{advance?'预投料':plan.review?'采购清单 · 核价 v'+plan.review+' · 财务通过':'采购清单'}</strong>
    {plan.mode!=='blocked'&&<span>还缺 {items.filter(x=>Number(x.r.remaining)>0).length} 项</span>}</header>
   {plan.priorStock?.map(item=><p key={item.materialId}>原批 · {item.name} · 已留 {item.held} {item.unit} · 净领 {item.issued} {item.unit} · 净领成本 ¥{money(item.cost)}</p>)}
@@ -71,8 +74,8 @@ export function PurchaseSheet({plan,rows,lines,apply,change,dirty,stock}:{stock:
    <div>余量预计采购<b>¥{money(plan.remainingCost)}</b></div>
   </div>
   {!advance&&<StockPicker key={plan.basis} plan={plan} lines={lines} onReserve={stock} dirty={dirty}/>}
-  <header><button type="button" aria-pressed={group} onClick={()=>set(!group)}>{group?'按原顺序':'按供应商排列'}</button>
-   <button type="button" disabled={!fill.length} onClick={()=>change(Object.fromEntries(fill.map(x=>[x.row.id,purchaseDraft(x.value,x.remaining)])))}>填入全部余量</button></header>
+  <header><Button type="button" variant={group?'primary':'secondary'} label={group?'按原顺序':'按供应商排列'} aria-pressed={group} onClick={()=>set(!group)}/>
+   <Button type="button" variant="primary" label="填入全部余量" isDisabled={!fill.length} onClick={()=>change(Object.fromEntries(fill.map(x=>[x.row.id,purchaseDraft(x.value,x.remaining)])))}/></header>
   <div className="pp-flow"><table><thead><tr><th>物料 / 规格</th><th>供应商 · 单价</th>
    {selected.map(l=><th key={l.lineId}>{l.color} {l.orderQuantity}件</th>)}
    <th>{advance?'已批准':'总需求'}</th><th>已投</th><th>{advance?'可投':'还需'}</th><th>本次投量</th></tr></thead>

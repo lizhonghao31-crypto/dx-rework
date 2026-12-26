@@ -35,8 +35,7 @@
 
 .sourcing-form-grid input,
 .sourcing-form-grid select,
-.sourcing-owner-actions input,
-.sourcing-search input {
+.sourcing-owner-actions input {
   width: 100%;
   min-height: var(--dx-form-control-height);
   padding: 0 12px;
@@ -50,8 +49,7 @@
 
 .sourcing-form-grid input:focus,
 .sourcing-form-grid select:focus,
-.sourcing-owner-actions input:focus,
-.sourcing-search input:focus {
+.sourcing-owner-actions input:focus {
   border-color: var(--dx-v2-color-primary);
   outline: none;
   box-shadow: 0 0 0 3px rgb(47 107 255 / 12%);
@@ -122,6 +120,7 @@
   font-weight: var(--dx-form-label-weight);
 }
 
+/* Keep the datalist and native filter choices. One indicator owns focus. */
 .sourcing-search :is(input, select) {
   width: 100%;
   min-width: 0;
@@ -130,16 +129,15 @@
   padding: 0 12px;
   color: var(--dx-v2-color-text);
   border: 1px solid var(--dx-form-control-border);
-  border-radius: 10px;
+  border-radius: var(--dx-form-control-radius, 8px);
   background: var(--dx-form-control-background);
   font: inherit;
   font-size: var(--dx-form-control-font-size);
 }
 
-.sourcing-search :is(input, select):focus {
-  border-color: var(--dx-v2-color-primary);
-  outline: none;
-  box-shadow: 0 0 0 3px rgb(47 107 255 / 12%);
+.sourcing-search input:focus {
+  outline: 2px solid var(--dx-v2-color-primary);
+  outline-offset: 1px;
 }
 
 .sourcing-list-message {

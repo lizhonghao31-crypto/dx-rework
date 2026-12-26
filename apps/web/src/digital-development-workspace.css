@@ -129,8 +129,9 @@
 .pattern-golden .pattern-board-title>span{color:#6680a7;font-size:12px}
 .dx-production-ui .pattern-golden .pattern-board-filters .dx-production-filters{border:0;padding:6px 0;gap:8px;flex-wrap:nowrap}
 .pattern-golden .pattern-board-filters label{display:flex;align-items:center;gap:5px;min-width:0;font-size:12px}
-.pattern-golden .pattern-board-filters input{width:170px;min-height:30px;padding:3px 6px;font-size:12px}
-.pattern-golden .pattern-board-filters select{max-width:135px;min-width:0;min-height:30px;font-size:12px}
+.pattern-golden .pattern-board-filters :is(input,select){min-height:32px;border-radius:var(--dx-form-control-radius,8px);font-size:var(--dx-form-control-font-size)}
+.pattern-golden .pattern-board-filters input{width:170px;max-width:100%;padding:3px 6px}
+.pattern-golden .pattern-board-filters select{max-width:135px;min-width:0}
 .pattern-golden .pattern-board-filters>p{display:none}
 .pattern-golden .pattern-board-columns{grid-template-columns:repeat(var(--pattern-lanes),minmax(180px,1fr));gap:8px}
 .pattern-golden .pattern-board-scroll{overflow-x:auto;overflow-y:hidden}
