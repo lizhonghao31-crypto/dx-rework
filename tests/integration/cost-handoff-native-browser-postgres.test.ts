@@ -1,3 +1,6 @@
+import {bindFixtureCraftApprover} from '../helpers/secondary-craft-approval-fixture.js';
+import {approvedFixtureCost} from '../helpers/cost-approval-fixture.js';
+import {legacyChangedPrice} from '../helpers/legacy-cost-confirmation.js';
 import {budgetRequest} from '../../apps/web/src/digital-budget-panel.js';
 import {SourcingService} from '../../apps/api/src/sourcing/sourcing-service.js';
 import {taskDocuments} from '../../apps/api/src/production-platform/task-documents.js';
@@ -95,7 +98,30 @@ describe.skipIf(!url)('B6 核价、采购与外发',()=>{
     evidenceNote:'TEST B6 核价',workbenchPricing:{field:'customerUnitPrice',value:'50',tax:{basis:'includes_tax',rate:'13'}},
     confirmedAt:new Date(Date.now()-1000).toISOString()},randomUUID());
    const sent=await quotes.sendCosts(designer,resource,{expectedVersion:confirmed.version,confirmationVersion:confirmed.version,round:1,documentVersion:published.version,previousReview:null},randomUUID());
-   await quotes.financeCosts.decide(f.root,sent.costReviews![0]!.id,{action:'approve'});
+   const reviewId=sent.costReviews![0]!.id;
+   if(!split)await approvedFixtureCost(f,quotes,reviewId);
+   else{
+    const finance=await h.dedicated('finance_director'),final=await bindFixtureCraftApprover(f);
+    const act=async(actor:string,button:string,path:string)=>{
+     const tab=await h.open(actor,390,{},'/ui/my-tasks');
+     try{
+      const task=tab.page.locator('.my-todo-row').filter({hasText:style}).filter({hasText:'成本核价单'});
+      await task.waitFor();expect(await task.count()).toBe(1);
+      await task.getByText(/成本核价单/).first().click();
+      const [response]=await Promise.all([tab.page.waitForResponse(r=>r.url().endsWith('/'+reviewId+'/'+path)),
+       tab.page.getByRole('button',{name:button,exact:true}).click()]);
+      expect(response.ok(),await response.text()).toBe(true);
+      return await response.json();
+     }finally{await tab.close()}
+    };
+    expect((await act(finance.id,'初审通过','decision')).status).toBe('pending');
+    const gate=new DigitalBudgetService(db,true);
+    expect((await service.read(merch,target)).purchasePlan?.mode).not.toBe('formal');
+    expect((await gate.read(merch,target.id)).canSubmitSourcing).toBe(false);
+    await expect(gate.prepareSourcing(merch,target.id,1,f.attachments)).rejects.toMatchObject({statusCode:409});
+    expect((await act(final.actorId,'终审通过','final-decision')).status).toBe('approved');
+    console.log('finance + owner from original inbox',style,reviewId,target.id);
+   }
    await service.assign(f.root,target,{expectedVersion:0,warehouseWorkerId:warehouse.actorId,colorConfirmationWorkerId:null,colorConfirmationRole:null,reason:'TEST 收货'},randomUUID());
    const state=()=>service.read(merch,target);
    const lineId=(await state()).lines[0]!.lineId;
@@ -130,6 +156,10 @@ describe.skipIf(!url)('B6 核价、采购与外发',()=>{
    const sql=await readFile(new URL('../../apps/api/migrations/'+version+'.sql',import.meta.url),'utf8');
    await db.query(sql);
    await db.query('INSERT INTO schema_migrations(version,checksum) VALUES($1,$2)',[version,createHash('sha256').update(sql).digest('hex')]);
+   const ownerVersion='0256_cost_owner_review';
+   const upgrade=await readFile(new URL('../../apps/api/migrations/'+ownerVersion+'.sql',import.meta.url),'utf8');
+   await db.query(upgrade);
+   await db.query('INSERT INTO schema_migrations(version,checksum) VALUES($1,$2)',[ownerVersion,createHash('sha256').update(upgrade).digest('hex')]);
    const handoff=new DigitalBudgetService(db,true);
    expect((await db.query('SELECT document,published_at FROM digital_cost_history WHERE production_order_id=$1',[first.target.id])).rows).toEqual([{document:history,published_at:null}]);
    const currentHandoff=await handoff.read(merch,first.target.id);
@@ -307,13 +337,34 @@ describe.skipIf(!url)('B6 核价、采购与外发',()=>{
    const previous=await readSeenSourcingOwnerReview(f.sourcing,boss,caseId);
    const ieProvenance=async()=>(await db.query("SELECT price_sources->($2::text) AS origin FROM digital_quotation_documents WHERE production_order_id=$1",[id,ready.document!.rows.find(row=>row.unitPrice==='15.50'||Number(row.unitPrice)===15.5)!.rowId])).rows[0].origin;
    const ieBefore=await ieProvenance();
-   const changed=await quotes.confirm(designer,o.resource,{customerCode:'PD',amountScope:'per_piece',quantity:null,quantityUnit:'件',currency:'人民币',taxBasis:'includes_tax',sourceKind:'explicit_customer_confirmation',sourceField:'customerConfirmedTotal',templateVersion:'online-quotation-v1',evidenceNote:'TEST B6 新确认',confirmedAt:new Date().toISOString(),expectedVersion:o.confirmed.version,
-     reviseConfirmed:true,customerConfirmedTotal:'57.63',workbenchPricing:{field:'customerUnitPrice',value:'51',tax:{basis:'includes_tax',rate:'13'}}},randomUUID());
+   const held=await h.open(boss.actorId,390,{},'/ui/sourcing/orders/'+caseId+'?node=owner');
+   const stale=held.page;stale.setDefaultTimeout(10000);
+   await stale.getByRole('button',{name:'批准方案',exact:true}).waitFor();
+   await expect(quotes.confirm(designer,o.resource,{customerCode:'PD',amountScope:'per_piece',quantity:null,quantityUnit:'件',currency:'人民币',taxBasis:'includes_tax',sourceKind:'explicit_customer_confirmation',sourceField:'customerConfirmedTotal',templateVersion:'online-quotation-v1',evidenceNote:'TEST B6 新确认',confirmedAt:new Date().toISOString(),expectedVersion:o.confirmed.version,
+     reviseConfirmed:true,customerConfirmedTotal:'57.63',workbenchPricing:{field:'customerUnitPrice',value:'51',tax:{basis:'includes_tax',rate:'13'}}},randomUUID())).rejects.toThrow('财务审核通过');
+   expect((await quotes.read(designer,o.resource)).confirmedVersion).toBe(o.confirmed.version);
+   await legacyChangedPrice(db,id,'51');
+   const changed=await quotes.read(designer,o.resource);
+   expect(changed.confirmation?.customerConfirmedTotal).toBe('57.63');
    expect(await ieProvenance()).toEqual(ieBefore);
-   await expect(f.sourcing.decideOwner(boss,caseId,{...previous.basis,decision:'approved'},randomUUID())).rejects.toMatchObject({statusCode:409});
-   await f.sourcing.returnToMerchandiser(boss,caseId,{...(await readSeenSourcingOwnerReview(f.sourcing,boss,caseId)).basis,reason:'TEST 对客价变化'},randomUUID());
+   try{
+    const [rejected]=await Promise.all([stale.waitForResponse(r=>r.url().endsWith('/owner-decisions')),
+      stale.getByRole('button',{name:'批准方案',exact:true}).click()]);
+    expect(rejected.status()).toBe(409);
+    expect(await rejected.json()).toMatchObject({error:{code:'BUDGET_CONFLICT'}});
+    await stale.getByRole('alert').filter({hasText:'正式核价依据已变化'}).waitFor();
+    await expect(f.sourcing.decideOwner(boss,caseId,{...previous.basis,decision:'approved'},randomUUID())).rejects.toMatchObject({statusCode:409});
+    await stale.screenshot({path:join(evidence,'refused.png'),fullPage:true});
+    await stale.getByRole('button',{name:'退回跟单修改',exact:true}).click();
+    const dialog=stale.getByRole('dialog',{name:'退回跟单修改'});
+    await dialog.locator('textarea').fill('TEST 对客价变化');
+    const [returned]=await Promise.all([stale.waitForResponse(r=>r.url().endsWith('/return-to-merchandiser')),
+      dialog.getByRole('button',{name:'确认退回'}).click()]);
+    expect(returned.ok(),await returned.text()).toBe(true);
+    console.log('legacy 50 → 51; blocked, returned without reload',caseId,rejected.status(),returned.status());
+   }finally{await held.close()}
    const again=await quotes.sendCosts(designer,o.resource,{expectedVersion:changed.version,confirmationVersion:changed.version,round:1,documentVersion:o.documentVersion,previousReview:ready.reviewId!},randomUUID());
-   await quotes.financeCosts.decide(f.root,again.costReviews![0]!.id,{action:'approve'});
+   await approvedFixtureCost(f,quotes,again.costReviews![0]!.id);
    const retry=await h.open(merch.actorId,1165,{},'/ui/sourcing/orders/'+caseId);
    try{
     const page=retry.page;page.setDefaultTimeout(8000);

@@ -1,3 +1,5 @@
+import {approvedFixtureCost} from '../helpers/cost-approval-fixture.js';
+import {legacyChangedPrice} from '../helpers/legacy-cost-confirmation.js';
 
 import {InitialCustomerOrderDraftSchema} from '@dx-rework/contracts/digital-production';
 import {reviewAmounts} from '../../apps/api/src/production-platform/cost-snapshot.js';
@@ -68,7 +70,7 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
   const quotes=new DigitalQuotationService(db,true),forms=new DigitalDevelopmentService(db,true),resource={kind:'source' as const,id:sourceId};
   const q=await quotes.read(designer,resource),technical=await forms.read(designer,sourceId);
   const sent=await quotes.sendCosts(designer,resource,{expectedVersion:q.version,confirmationVersion:q.confirmedVersion!,round:1,documentVersion:technical.version,previousReview},randomUUID());
-  await quotes.financeCosts.decide(f.root,sent.costReviews![0]!.id,{action:'approve'});
+  await approvedFixtureCost(f,quotes,sent.costReviews![0]!.id);
   if(!previousReview){
    const preparation=new ProductionReadinessService(db),target={kind:'order' as const,id};
    const read=()=>preparation.read(merch,target);
@@ -1072,8 +1074,11 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
   await select();const seen=await readSeenSourcingOwnerReview(sourcing,owner,created.sourcingCaseId);
   const ieSource=async()=>(await db.query('SELECT price_sources -> ($2::text) AS source FROM digital_quotation_documents WHERE production_order_id=$1',[id,ieRow.rowId])).rows[0].source;
   const ieBefore=await ieSource();expect(ieBefore).toMatchObject({version:priced.version,actorId:alternateIe.id});
-  const newQuote=await quotes.confirm(designer,resource,{...Object.fromEntries(Object.entries(confirmed.confirmation!).filter(([key])=>key!=='netUnitPrice')),expectedVersion:confirmed.version,
+  const update=quotes.confirm(designer,resource,{...Object.fromEntries(Object.entries(confirmed.confirmation!).filter(([key])=>key!=='netUnitPrice')),expectedVersion:confirmed.version,
    reviseConfirmed:true,customerConfirmedTotal:'41',workbenchPricing:{field:'customerUnitPrice',value:'41',tax:{basis:'excludes_tax',rate:'13'}}},randomUUID());
+  await expect(update).rejects.toThrow('财务审核通过');
+  await legacyChangedPrice(db,id,'41');
+  const newQuote=await quotes.read(designer,resource);
   expect(await ieSource()).toEqual(ieBefore);
   await expect(sourcing.decideOwner(owner,created.sourcingCaseId,{...seen.basis,decision:'approved'},randomUUID())).rejects.toMatchObject({statusCode:409});
   const secondReturn=(await sourcing.returnToMerchandiser(owner,created.sourcingCaseId,{
@@ -1222,8 +1227,11 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
   await select();const seen=await readSeenSourcingOwnerReview(sourcing,owner,created.sourcingCaseId);
   const ieSource=async()=>(await db.query('SELECT price_sources -> ($2::text) AS source FROM digital_quotation_documents WHERE production_order_id=$1',[id,ieRow.rowId])).rows[0].source;
   const ieBefore=await ieSource();expect(ieBefore.version).toBe(priced.version);
-  const newQuote=await quotes.confirm(designer,resource,{...Object.fromEntries(Object.entries(confirmed.confirmation!).filter(([key])=>key!=='netUnitPrice')),expectedVersion:confirmed.version,
+  const update=quotes.confirm(designer,resource,{...Object.fromEntries(Object.entries(confirmed.confirmation!).filter(([key])=>key!=='netUnitPrice')),expectedVersion:confirmed.version,
    reviseConfirmed:true,customerConfirmedTotal:'41',workbenchPricing:{field:'customerUnitPrice',value:'41',tax:{basis:'excludes_tax',rate:'13'}}},randomUUID());
+  await expect(update).rejects.toThrow('财务审核通过');
+  await legacyChangedPrice(db,id,'41');
+  const newQuote=await quotes.read(designer,resource);
   expect(await ieSource()).toEqual(ieBefore);
   await expect(sourcing.decideOwner(owner,created.sourcingCaseId,{...seen.basis,decision:'approved'},randomUUID())).rejects.toMatchObject({statusCode:409});
   const secondReturn=(await sourcing.returnToMerchandiser(owner,created.sourcingCaseId,{

@@ -851,5 +851,16 @@
     ],
     "onlineCompatible": false,
     "rollback": "restart-previous-only-if-entire-history-unchanged"
+  },
+  {
+    "version": "0256_cost_owner_review",
+    "checksum": "f198a680ccb483939964772773c4e43126b91e019e4a36c6b72dac751e3892bd",
+    "strategy": "quiesce-backup-transactional-ddl",
+    "schema": "public",
+    "tables": [],
+    "functions": [],
+    "languages": [],
+    "onlineCompatible": false,
+    "rollback": "restart-previous-only-if-entire-history-unchanged"
   }
 ]

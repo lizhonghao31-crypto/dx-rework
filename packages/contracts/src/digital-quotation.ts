@@ -368,6 +368,7 @@ export const CostDecisionSchema=z.discriminatedUnion('action',[
  z.object({action:z.literal('return'),rowId:z.string().min(1).max(128),reason:z.string().trim().min(1,'请填写退回原因').max(500)}).strict(),
 ]);
 export type CostReviewHeader={
+ financeApprovedAt?:string;
  id:string;revision:number;version:number;confirmationVersion:number;style:string;customer:string;number:string;
  submittedAt:string;decidedAt:string|null;reason:string|null;rowId:string|null;rowName:string|null;
  status:'pending'|'approved'|'returned';cost:string;orderCost:string|null;pieces:number|null;
@@ -378,5 +379,5 @@ export type CostSnapshot=Pick<CostReviewHeader,'version'|'style'|'customer'|'num
  rows:BudgetRow[];lines:{lineId:string;poNumber:string;color:string;quantity:number}[];
  profit:string;profitRate:string;multiplier:string;basis:string;confirmedAt:string;evidence:string;
 };
-export type CostReview=CostReviewHeader & {active:boolean;snapshot:CostSnapshot;previous:CostReviewHeader|null};
+export type CostReview=CostReviewHeader & {actionStage?:'finance'|'owner';active:boolean;snapshot:CostSnapshot;previous:CostReviewHeader|null};
 export {costLayout,type CostCell} from './cost-layout.js';

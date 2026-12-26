@@ -244,7 +244,7 @@ export function DigitalQuotationPanel({resource,onChanged,originalSnapshot,desig
  const validDocument=BudgetDocumentSchema.safeParse(document),totals=validDocument.success?calculateBudget(validDocument.data):null;
  const costOnly=sheet?.costPrice?.state==='confirmed'&&!!sheet.workbenchReadiness?.canConfirm;
  const needsPrice=sheet?.costPrice?.state==='changed'||sheet?.costPrice?.state==='invalid';
- const workbenchPricing=!costOnly&&!sheet?.pendingPatternRound&&(ownsQuote||sheet?.requiresWorkbenchPricing&&sheet.canConfirm)&&!history&&sheet?.status==='draft'&&sheet.quoteId;
+ const workbenchPricing=!costOnly&&!sheet?.pendingPatternRound&&(ownsQuote||sheet?.requiresWorkbenchPricing&&sheet.canConfirm)&&(!native||sheet?.canEditCosts)&&!history&&sheet?.status==='draft'&&sheet.quoteId;
  const saveCosts=(edit:DesignCosts)=>void mutate(`${base}/design-costs`,'PUT',edit);
  const direct:DirectPricing|undefined=!sheet?.pendingPatternRound&&sheet?.requiresWorkbenchPricing&&!history&&(!workbench||ownsQuote)?{
   draftCosts:costEdit&&preview?{valid:!preview.error,cost:preview.total?.cost??null,
@@ -322,18 +322,18 @@ export function DigitalQuotationPanel({resource,onChanged,originalSnapshot,desig
   currentCost={customerCost}
   multiplier={ratio?.multiplierPercent?quotationAmountDisplay(ratio.multiplierPercent)+'%':ratio?.exactMultiplierPercent?quotationPercentageFraction(ratio.exactMultiplierPercent)+'%':'—'} disabled={busy||uncertain||dirty} sheet={sheet}
   onSave={(input,record)=>void mutate(`${base}/workbench-pricing`,'PUT',{expectedVersion:sheet.version,input,record,...(sheet.canRevisePrice?{reviseConfirmed:true}:{})})}/></div>}
- {native&&ownsQuote&&sheet.canEditCosts&&sheet.confirmedVersion&&sheet.costReviews&&!history&&!originalSnapshot&&
+ {native&&ownsQuote&&sheet.confirmedVersion&&sheet.costReviews&&!history&&!originalSnapshot&&
   <section className="cr-design" aria-label="财务审核">
-   <strong>{needsPrice?'待客户确认报价，确认后可送财务':sheet.costReviews[0]?('核价 v'+sheet.costReviews[0].revision+' · '+({pending:'待财务审核',approved:'财务已通过',returned:'财务已退回'})[sheet.costReviews[0].status]):'客户已确认报价 · 待送财务'}</strong>
+   <strong>{needsPrice?'待客户确认报价，确认后可送财务':sheet.costReviews[0]?('核价 v'+sheet.costReviews[0].revision+' · '+({pending:sheet.costReviews[0].financeApprovedAt?'财务已通过 · 待伍云峰终审':'待财务审核',approved:sheet.costReviews[0].financeApprovedAt?'财务已通过 · 终审已通过':'财务已通过',returned:sheet.costReviews[0].financeApprovedAt?'终审已退回':'财务已退回'})[sheet.costReviews[0].status]):'客户已确认报价 · 待送财务'}</strong>
    {sheet.costReviews[0]?.reason&&<span className="cr-reason">{sheet.costReviews[0].rowName} · {sheet.costReviews[0].reason}</span>}
    {sheet.costReviews[0]&&sheet.costReviews[0].version!==sheet.version&&<span>当前明细已更新，上次审核仅对应当时的核价单。</span>}
-   {!needsPrice&&sheet.costReviews[0]?.status!=='pending'&&!(sheet.costReviews[0]?.status==='approved'&&
+   {sheet.canEditCosts&&!needsPrice&&sheet.costReviews[0]?.status!=='pending'&&!(sheet.costReviews[0]?.status==='approved'&&
     sheet.costReviews[0].version===sheet.version&&sheet.costReviews[0].confirmationVersion===sheet.confirmedVersion&&sheet.costReviews[0].pieces===native.pieces)&&
     <button type="button" disabled={busy||uncertain||dirty||confirmationDirty||!!costEdit||!!sheet.pendingPatternRound||!sameRound||sheet.workbenchReadiness?.canConfirm===false}
      onClick={()=>void mutate(base+'/cost-review','POST',{expectedVersion:sheet.version,confirmationVersion:sheet.confirmedVersion,
       documentVersion:native.expectedDocumentVersion,round:native.roundNumber,previousReview:sheet.costReviews?.[0]?.id??null})}>提交财务审核</button>}
    {!!sheet.costReviews.length&&<details><summary>送审记录 · {sheet.costReviews.length}</summary>
-    {sheet.costReviews.map(r=><p key={r.id}>核价 v{r.revision} · 客户确认报价 v{r.confirmationVersion} · 成本 {quotationAmountDisplay(r.cost)} 元/件 · {r.status==='approved'?'已通过':r.status==='pending'?'待审核':r.rowName+' · '+r.reason}</p>)}</details>}
+    {sheet.costReviews.map(r=><p key={r.id}>核价 v{r.revision} · 客户确认报价 v{r.confirmationVersion} · 成本 {quotationAmountDisplay(r.cost)} 元/件 · {r.status==='approved'?'已通过':r.status==='pending'?(r.financeApprovedAt?'待伍云峰终审':'待财务审核'):r.rowName+' · '+r.reason}</p>)}</details>}
   </section>}
  {native&&draft&&preview?<DesignCostTable sheet={sheet} source={native} draft={draft} preview={preview}
   edit={setCostEdit} save={()=>saveCosts(draft)} dirty={!!costEdit} disabled={busy||uncertain||!!history||!sameRound||!!sheet.pendingPatternRound}

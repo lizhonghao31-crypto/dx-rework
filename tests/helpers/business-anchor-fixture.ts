@@ -1,3 +1,4 @@
+import {approvedFixtureCost} from './cost-approval-fixture.js';
 import {precutoverFactoryCase} from './precutover-factory-case.js';
 import {InitialCustomerOrderDraftSchema} from '@dx-rework/contracts/digital-production';
 import {DigitalQuotationService} from '../../apps/api/src/production-platform/quotation-service.js';
@@ -70,7 +71,7 @@ export async function businessAnchorFixture(url:string,options?:{throughVersion?
  const dispose=async()=>{await db.end();await releaseOwnedPostgresSchema(admin, schema);await admin.end();};
  try{
   const version=Number((await db.query('SHOW server_version_num')).rows[0].server_version_num);
-  const frozenRelease=options?.throughVersion&&!['0254_accessory_stock',beforeAdvancePurchases].includes(options.throughVersion);
+  const frozenRelease=options?.throughVersion&&!['0255_cost_handoff','0254_accessory_stock',beforeAdvancePurchases].includes(options.throughVersion);
   const manifest=JSON.parse(await readFile(frozenRelease ? releaseManifest : new URL('../../apps/api/src/platform/migration-manifest.json',import.meta.url),'utf8'));
   if(options?.throughVersion&&!manifest.migrations.some((row:{version:string})=>row.version===options.throughVersion))throw Error('Exact historical fixture migration required');
   await db.query('CREATE TABLE schema_migrations(version text PRIMARY KEY,checksum char(64) NOT NULL,applied_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP)');
@@ -190,7 +191,7 @@ export async function businessAnchorFixture(url:string,options?:{throughVersion?
      sourceKind:'explicit_customer_confirmation',sourceField:'customerConfirmedTotal',templateVersion:'online-quotation-v1',evidenceNote:'TEST 业务链客户报价',
      workbenchPricing:{field:'customerUnitPrice',value:'100',tax:{basis:'excludes_tax',rate:'13'}},confirmedAt:businessNow().toISOString()},randomUUID());
    const sent=await quotes.sendCosts(designer,resource,{expectedVersion:confirmed.version,confirmationVersion:confirmed.version,round:1,documentVersion:technical.version,previousReview:null},randomUUID());
-   await quotes.financeCosts.decide(root,sent.costReviews![0]!.id,{action:'approve'});
+   await approvedFixtureCost({db,root,people,access},quotes,sent.costReviews![0]!.id,craftApproverId);
    const read=()=>service.read(primary,target);
    if(!(await read()).facts.some(row=>row.kind==='design_handover')){
     await service.record(designer,target,{kind:'design_handover',scopeRef:'whole',expectedVersion:0,state:'ready',occurredAt:businessNow().toISOString(),

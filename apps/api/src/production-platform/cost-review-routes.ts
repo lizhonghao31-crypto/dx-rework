@@ -7,7 +7,7 @@ import {businessActor} from '../access/business-authority.js';
 import {assertBusinessExportAllowed} from '../access/export-authority.js';
 import {ApplicationError} from '../platform/errors.js';
 import type {DigitalIdentityDependencies} from './identity-routes.js';
-import {costGrant,type FinanceCostReviews} from './cost-review.js';
+import {canReview,costGrant,type FinanceCostReviews} from './cost-review.js';
 import {costWorkbook} from './cost-workbook.js';
 
 export function registerCostReviews(app:FastifyInstance,deps:DigitalIdentityDependencies,service:FinanceCostReviews){
@@ -44,10 +44,17 @@ export function registerCostReviews(app:FastifyInstance,deps:DigitalIdentityDepe
   reply.header('cache-control','private, no-store');
   return service.decide(await actor(request),id(request),parse(CostDecisionSchema,request.body));
  });
+ app.post(base+'/:id/final-decision',async(request,reply)=>{
+  reply.header('cache-control','private, no-store');
+  return service.decide(await actor(request),id(request),parse(CostDecisionSchema,request.body),true);
+ });
  for(const format of ['image','excel'] as const){
   app.get(base+'/:id/'+format,async(request,reply)=>{
    const user=await actor(request),review=await service.detail(user,id(request));
-   if(format==='excel')assertBusinessExportAllowed(user.actorRoles);
+   if(format==='excel'){
+    if(!canReview(user))throw new ApplicationError('FORBIDDEN','无权导出核价单',403);
+    assertBusinessExportAllowed(user.actorRoles);
+   }
    const {image}=review.snapshot;
    let png:Buffer|undefined;
    if(image){

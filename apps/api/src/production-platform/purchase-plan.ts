@@ -1,3 +1,4 @@
+import {firstStage} from './cost-review-stage.js';
 import {stockProduct,stockLots,stockSchema,stockUsage} from './accessory-stock.js';
 import {stockCoverage,attachStock,stockNeed,originalReceiptBalance} from './accessory-stock-plan.js';
 import {createHash} from 'node:crypto';
@@ -78,10 +79,11 @@ export function materialDemand(row:Pick<ReviewRow,'unitBasis'|'unit'|'consumptio
 type Approved={review_id:string;revision:number;snapshot:CostSnapshot;version:number;confirmed_version:number;confirmation_version:number;
  decided_at:Date|null;returned_row:string|null;draft:boolean;current_rows:ReviewRow[]};
 export async function latestCostReview(db:PurchaseDB,sourceId:string){
- const review=(await db.query<Omit<Approved,'draft'>&{quote:AssembledQuotation;submitted_by:string}>(`SELECT r.review_id,r.revision,r.snapshot,r.confirmation_version,
+ const review=(await db.query<Omit<Approved,'draft'>&{quote:AssembledQuotation;submitted_by:string;waiting_owner:boolean}>(`SELECT r.review_id,r.revision,r.snapshot,r.confirmation_version,
+  (f.approved_at IS NOT NULL AND d.decided_at IS NULL) AS waiting_owner,
   q.version,q.confirmed_version,q.document->'rows' AS current_rows,d.decided_at,d.returned_row,r.submitted_by,to_jsonb(q) AS quote
   FROM digital_cost_reviews r JOIN digital_quotation_documents q USING(quote_id)
-  LEFT JOIN digital_cost_decisions d USING(review_id)
+  LEFT JOIN digital_cost_decisions d USING(review_id) LEFT JOIN ${await firstStage(db)} f USING(review_id)
   WHERE r.source_id=$1 ORDER BY r.revision DESC LIMIT 1`,[sourceId])).rows[0];
  if(!review)return;
  const basis=await costPriceBasis(db,review.quote,sourceId,review.submitted_by);
@@ -119,7 +121,7 @@ export async function purchasePlan(db:PurchaseDB,context:PurchaseContext,facts:P
  const vendors=(await db.query(`SELECT supplier_id,version,supplier_name,to_jsonb(s)->'supply_scope' AS kinds
   FROM current_supplier_catalog s WHERE supplier_type='fabric' AND active AND supplier_id=ANY($1::uuid[])`,[ids])).rows;
  let warning=handover.state!=='ready'||!handover.valid||scope.materialIds.length!==materials.length?'请先核对有效物料交接':
-  review&&!formal?'正式核价依据已变化或待财务审核，请核对最新版本':undefined;
+  review?.waiting_owner?'核价待伍云峰终审':review&&!formal?'正式核价依据已变化或待财务审核，请核对最新版本':undefined;
  const rows:PurchaseLine[]=[];
  const skus=materials.flatMap(m=>stockProduct(m)?.sku??[]);
  const stocked=!!orderId&&await stockSchema(db);

@@ -1,3 +1,4 @@
+import {cachedVerifiedSession} from './auth-session.js';
 import {designerAstryxCss} from './designer-astryx.js';
 import {TextInput} from '@astryxdesign/core/TextInput';
 import {Button} from '@astryxdesign/core/Button';
@@ -16,6 +17,12 @@ import './cost-reviews.css';
 const urls=createWebUrls(import.meta.env.BASE_URL);
 const base='cost-reviews';
 const state={pending:'待审核',approved:'已通过',returned:'已退回'};
+const financeView=()=>{
+ const session=cachedVerifiedSession();
+ const user=session&&session!=='denied'?session.user:undefined;
+ return !!(user?.isRoot||user?.businessRoles?.includes('finance_director')&&user.capabilities.includes('cost_sheet:review'));
+};
+const stage=(r:CostReviewHeader)=>r.status==='pending'&&r.financeApprovedAt?'待伍云峰终审':state[r.status];
 const endpoint=(id:string,file:string)=>urls.apiUrl(`digital-production/${base}/${id}/${file}`);
 const message=(e:unknown)=>e instanceof Error?e.message:'读取失败，请刷新重试';
 
@@ -36,15 +43,16 @@ function Detail({data,refresh}:{data:CostReview;refresh:(r:CostReview)=>void}){
  const [error,setError]=useState(''),[image,setImage]=useState<boolean|null>(data.snapshot.image?null:true);
  const lock=useRef(false),box=useRef<HTMLTextAreaElement>(null);
  const read=useTodoContentRead({routeName:'cost_review',entityId:data.id},true);
- const pending=data.status==='pending'&&data.active;
+ const pending=data.status==='pending'&&data.active&&!!data.actionStage;
+ const final=data.actionStage==='owner';
  const decide=async(action:'approve'|'return')=>{
   if(lock.current)return;
   lock.current=true;setBusy(true);setError('');
   try{
-   const result=await digitalRequest<CostReview>(base+'/'+data.id+'/decision','POST',
+   const result=await digitalRequest<CostReview>(base+'/'+data.id+(final?'/final-decision':'/decision'),'POST',
     action==='return'?{action,rowId:selected,reason}:{action},createClientRequestId());
    refresh(result);
-   if(result.status!==(action==='approve'?'approved':'returned'))setError('其他财务已先办理，已显示实际结果。');
+   if(result.status!==(action==='approve'?(final?'approved':'pending'):'returned'))setError('本单已办理，已显示实际结果。');
   }catch(e){setError(message(e));}
   finally{setBusy(false);lock.current=false;}
  };
@@ -60,11 +68,12 @@ function Detail({data,refresh}:{data:CostReview;refresh:(r:CostReview)=>void}){
   return ()=>{active=false;window.removeEventListener('afterprint',clear);};
  },[print]);
  return <article ref={read} className="cr-detail">
-  <header><strong>{data.style} · 核价 v{data.revision} · {state[data.status]}</strong>
-   <a download href={endpoint(data.id,'excel')}>导出 Excel</a>
-   <button disabled={!image} onClick={()=>setPrint(true)}>打印内部 A4</button></header>
+  <header><strong>{data.style} · 核价 v{data.revision} · {stage(data)}</strong>
+   {financeView()&&<><a download href={endpoint(data.id,'excel')}>导出 Excel</a>
+   <button disabled={!image} onClick={()=>setPrint(true)}>打印内部 A4</button></>}</header>
   {image===false&&<p role="alert">本版款图读取失败，请重新读取。</p>}
   <p>客户确认报价 v{data.confirmationVersion} · {new Date(data.snapshot.confirmedAt).toLocaleString()} · {data.snapshot.evidence}</p>
+  {data.financeApprovedAt&&<p>财务初审通过 · {new Date(data.financeApprovedAt).toLocaleString()} · {data.status==='pending'?'等待伍云峰终审':data.status==='returned'?'终审退回':'终审通过'}</p>}
   {data.previous&&<p>上版 v{data.previous.revision} · {state[data.previous.status]}
    {data.previous.reason&&' · '+data.previous.rowName+' · '+data.previous.reason}
    {'　'}成本 {money(data.previous.cost)} → {money(data.cost)} 元/件 · 未税价 {money(data.previous.net)} → {money(data.net)} 元/件</p>}
@@ -78,7 +87,7 @@ function Detail({data,refresh}:{data:CostReview;refresh:(r:CostReview)=>void}){
    </select>
    {selected&&<textarea ref={box} placeholder="写明这一行需要修改的原因" aria-label="退回原因" maxLength={500} value={reason} onChange={e=>setReason(e.target.value)}/>}
    <button disabled={!selected||!reason.trim()} onClick={()=>void decide('return')}>退回设计师</button>
-   <button className="cr-primary" disabled={Boolean(selected)} onClick={()=>void decide('approve')}>审核通过</button>
+   <button className="cr-primary" disabled={Boolean(selected)} onClick={()=>void decide('approve')}>{final?'终审通过':'初审通过'}</button>
   </fieldset>}
   {error&&<p role="alert">{error}</p>}
   {print&&createPortal(<div className="cr-print"><Sheet review={data}/></div>,document.body)}
@@ -142,10 +151,10 @@ function CostDirectory(){
    <style>{designerAstryxCss}</style>
    <h1>成本核价审核</h1>
    {id?<Button variant="secondary" label="返回核价列表" onClick={()=>{setAdvance(!!detail&&'applicant' in detail);open('');}}/>:<>
-    <div role="group" aria-label="单据类型">
+    {financeView()&&<div role="group" aria-label="单据类型">
      <Button label="核价单" variant={!advance?'primary':'secondary'} aria-pressed={!advance} onClick={()=>{setAdvance(false);setQ('');}}/>
      <Button label="预投料联系单" variant={advance?'primary':'secondary'} aria-pressed={advance} onClick={()=>{setAdvance(true);setQ('');}}/>
-    </div>
+    </div>}
     <div role="group" aria-label="审核状态">
      {(Object.keys(state) as CostReviewHeader['status'][]).map(key=><Button key={key} label={state[key]}
       variant={status===key?'primary':'secondary'} aria-pressed={status===key} onClick={()=>setStatus(key)}/>)}
@@ -160,7 +169,7 @@ function CostDirectory(){
     <strong>{r.number!==r.style&&r.number+' · '}{r.style} · v{r.revision}</strong><span>{r.applicant} · {r.rows.length} 项</span><span>未税 ¥{money(r.total)}</span>
     <span>{new Date(r.submittedAt).toLocaleString()} · 查看 →</span></button>:<button className="cr-row" key={r.id} onClick={()=>open(r.id)}>
     <strong>{r.style} · v{r.revision}</strong><span>{r.customer} · {r.pieces?r.pieces+' 件':'按单件'}</span>
-    <span>成本 ¥{money(r.cost)} · 未税 ¥{money(r.net)}</span><span>{new Date(r.submittedAt).toLocaleString()} · 查看 →</span>
+    <span>{stage(r)} · 成本 ¥{money(r.cost)} · 未税 ¥{money(r.net)}</span><span>{new Date(r.submittedAt).toLocaleString()} · 查看 →</span>
    </button>):<p>没有符合条件的核价单</p>:detail&&detail.id===id&&('applicant' in detail?<AdvanceDetail key={id} data={detail} refresh={r=>{setDetail(r);setStatus(r.status);}}/>:<Detail key={id} data={detail} refresh={r=>{setDetail(r);setStatus(r.status);}}/>)}
  </main>;
 }

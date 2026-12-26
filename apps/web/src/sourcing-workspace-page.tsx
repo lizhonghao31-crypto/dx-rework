@@ -1303,11 +1303,12 @@ function OrderDetailPage({
   const returnKey = useRef<string | null>(null);
   const returnReason = useRef("");
   const returnSnapshot=useRef<{id:string;version:number;basis:SourcingOwnerApprovalBasis|null}|null>(null);
+  const [ownerCostConflict,setOwnerCostConflict]=useState("");
   const [ownerRefreshRequired,setOwnerRefreshRequired]=useState(false);
   const [ownerReceiptWarning,setOwnerReceiptWarning]=useState(false);
   useEffect(()=>{
     returnSnapshot.current=null;returnKey.current=null;returnReason.current="";
-    setReturnOpen(false);setReturnDraft("");setOwnerRefreshRequired(false);setOwnerReceiptWarning(false);
+    setReturnOpen(false);setReturnDraft("");setOwnerCostConflict("");setOwnerRefreshRequired(false);setOwnerReceiptWarning(false);
   },[sourcingCaseId]);
   const [budgetCorrectionError, setBudgetCorrectionError] = useState("");
   const [financeReview, setFinanceReview] = useState<FinanceReviewDraft>({ differenceFields: [], differenceReason: "" });
@@ -1512,6 +1513,7 @@ function OrderDetailPage({
   </>:null;
   const submitOwnerDecision=async(decision:"approved"|"rejected")=>{
     if(ownerActionBlocked||!ownerReview)return;
+    setOwnerCostConflict("");
     const path=`sourcing/cases/${ownerReview.item.sourcingCaseId}/owner-decisions`,key=createClientRequestId();
     const body=JSON.stringify({decision,...ownerReview.basis});
     const success=decision==="approved"?"老板已批准":"已驳回供应链总监重新调整";
@@ -1521,7 +1523,13 @@ function OrderDetailPage({
       read.apply(identity,{item:updated,ownerReview:null});setMessage(success);
       try{await read.reload();}
       catch{if(read.owns(identity))setOwnerReceiptWarning(true);}
-    },handleOwnerRefusal);
+    },(error,identity)=>{
+      if(error instanceof SubmissionRequestError&&error.status===409&&error.code==="BUDGET_CONFLICT"){
+        if(read.owns(identity))setOwnerCostConflict(error.message);
+        return true;
+      }
+      return handleOwnerRefusal(error,identity);
+    });
   };
   const openReturn=()=>{
     if(!item||writeBlocked||item.status==="pending_owner_approval"&&ownerActionBlocked)return;
@@ -1916,6 +1924,8 @@ function OrderDetailPage({
             <section id="node-workspace" className="sourcing-node-workspace" aria-label="节点办理区">
                 {!returnOpen&&!budgetCorrectionOpen&&!financeDifferenceOpen?<SubmissionFeedback feedback={feedback} busy={busy||contractUploading}/>:null}
                 {ownerReadWarning}
+                {ownerCostConflict&&item.status==="pending_owner_approval"&&selectedNode==="owner"?
+                  <p role="alert" className="sourcing-action-message">{ownerCostConflict}{canReturn?"。可退回跟单修改。":""}</p>:null}
                 {read.error&&!ownerReceiptWarning?<button type="button" disabled={busy||read.loading} onClick={()=>void (read.recordsFailed?read.retryRecords():read.reloadForeground()).catch(()=>undefined)}>{read.recordsFailed?"重新读取图片、时间线和转厂记录":"重新读取订单"}</button>:null}
                 {item.status === "pending_ie_quote" && selectedNode === "ie_quote" ? <Surface className="rework-detail-node-preview">
                   <h2>IE 给价</h2>

@@ -1093,5 +1093,23 @@
       "guard_production_order_root_immutable"
     ],
     "sequences": []
+  },
+  "0256_cost_owner_review": {
+    "checksum": "f198a680ccb483939964772773c4e43126b91e019e4a36c6b72dac751e3892bd",
+    "tables": [],
+    "functions": [],
+    "references": [
+      "app_users",
+      "digital_cost_reviews"
+    ],
+    "insert": [],
+    "update": [],
+    "creates": [
+      "digital_cost_finance_approvals"
+    ],
+    "execute": [
+      "guard_production_order_root_immutable"
+    ],
+    "sequences": []
   }
 }
