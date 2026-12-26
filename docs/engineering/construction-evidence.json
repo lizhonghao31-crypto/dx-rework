@@ -18,15 +18,15 @@
       "passed": 1,
       "failed": 0,
       "skipped": 0,
-      "log": "/tmp/dx-wh255/1/proof/h1.log",
-      "logSha256": "18806a5c8a22c40514ffc3f063417f4948566d90231a2198fdcb230e1e143f14",
+      "log": "/tmp/dx-wh255/1/proof/h1.json",
+      "logSha256": "f755371c26133496526b314f67287c44cb37be8320962fadfbff03c5e228dbab",
       "resultReports": [
         {
           "format": "vitest-json",
           "sha256": "f755371c26133496526b314f67287c44cb37be8320962fadfbff03c5e228dbab"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。同一正式单原财务和指定老板从手机待办办理，查采购、库存、外发及原厂批准、历史已批订单。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。同一正式单原财务和指定老板从手机待办办理，查采购、库存、外发及原厂批准、历史已批订单。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-wh255/1/proof/h1.log SHA256 18806a5c8a22c40514ffc3f063417f4948566d90231a2198fdcb230e1e143f14。"
     },
     {
       "id": "f1",
@@ -42,15 +42,15 @@
       "passed": 2,
       "failed": 0,
       "skipped": 8,
-      "log": "/tmp/dx-wh255/1/proof/f1.log",
-      "logSha256": "cbb7c87fe4096fd6e25603324b0948b834994f6f2f3a3ba68b00dbdc70b23f2a",
+      "log": "/tmp/dx-wh255/1/proof/f1.json",
+      "logSha256": "7c2d794504e6a6150e51d00d61672f489accf54e27c7e3a5a003892689790b29",
       "resultReports": [
         {
           "format": "vitest-json",
           "sha256": "7c2d794504e6a6150e51d00d61672f489accf54e27c7e3a5a003892689790b29"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。客户确认和内部成本分开保留，原财务与老板先后退回、重送、旧窗口越权反例及正式生效，原预投与正式采购在途衔接。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。客户确认和内部成本分开保留，原财务与老板先后退回、重送、旧窗口越权反例及正式生效，原预投与正式采购在途衔接。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-wh255/1/proof/f1.log SHA256 cbb7c87fe4096fd6e25603324b0948b834994f6f2f3a3ba68b00dbdc70b23f2a。"
     },
     {
       "id": "fit1",
@@ -66,15 +66,15 @@
       "passed": 52,
       "failed": 0,
       "skipped": 0,
-      "log": "/tmp/dx-wh255/1/proof/fit1.log",
-      "logSha256": "499021a44a7107e197496777b678664a4faab48380f21a11e0cf864393177ac6",
+      "log": "/tmp/dx-wh255/1/proof/fit1.json",
+      "logSha256": "2809b98b9d935f9694b5ee1ab92223d911e163ef6a52f0d67ec00711bab493f9",
       "resultReports": [
         {
           "format": "vitest-json",
           "sha256": "2809b98b9d935f9694b5ee1ab92223d911e163ef6a52f0d67ec00711bab493f9"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。成本、税价、入账精度、权限与原导航定向回归。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。成本、税价、入账精度、权限与原导航定向回归。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-wh255/1/proof/fit1.log SHA256 499021a44a7107e197496777b678664a4faab48380f21a11e0cf864393177ac6。"
     },
     {
       "id": "repr1",
@@ -90,15 +90,15 @@
       "passed": 2,
       "failed": 0,
       "skipped": 33,
-      "log": "/tmp/dx-wh255/1/proof/repr1.log",
-      "logSha256": "37dae992744b432cc7c7cc59e3ef3c509bd8cc0faf08894e53ca29325a18ec35",
+      "log": "/tmp/dx-wh255/1/proof/repr1.json",
+      "logSha256": "5f543c9a7ec9fbba57dbce67a794aabc26b16eff63a32282650dbf9f272d1fd9",
       "resultReports": [
         {
           "format": "vitest-json",
           "sha256": "5f543c9a7ec9fbba57dbce67a794aabc26b16eff63a32282650dbf9f272d1fd9"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原同岗位 IE 退回重报及旧版客户改价 40 至 41 的外发更正，保留原报价和合同断言。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原同岗位 IE 退回重报及旧版客户改价 40 至 41 的外发更正，保留原报价和合同断言。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-wh255/1/proof/repr1.log SHA256 37dae992744b432cc7c7cc59e3ef3c509bd8cc0faf08894e53ca29325a18ec35。"
     }
   ],
   "rules": [
