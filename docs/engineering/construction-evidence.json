@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "93bd69e369e4a3eec8aa3663f98e5e10386c6fed",
-  "sourceFingerprint": "3b1194c3080a817f38c13f58b8f279e04a9766bbfae59d4779751c1c98a0cde2",
+  "sourceFingerprint": "43ccf5d06b169972243efecc86f5abb761b65a91d2bc96bf6768e8483898fdc9",
   "risk": "full",
   "checks": [
     {
@@ -26,7 +26,38 @@
           "sha256": "bf26a10410fb0149743e01303a3016d28e391e6dfdf5907223381225890df7b0"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原仓管实收和库存查询、跟单制单及保存重开、首次制单前后发料和重复拦截、原收据升级补漏与重复执行。复核第二版采用用量、第三版未重留、实际发料和重复拦截。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-wh255/2/proof/laterstock.log SHA256 fd206830856d6f67232370d7318d52c3c8371819fb2eb97ba0ae2690b1ed8f96。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原仓管实收和库存查询、跟单制单及保存重开、首次制单前后发料和重复拦截、原收据升级补漏与重复执行。复核第二版采用用量、第三版未重留、实际发料和重复拦截。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-wh255/2/proof/laterstock.log SHA256 fd206830856d6f67232370d7318d52c3c8371819fb2eb97ba0ae2690b1ed8f96。",
+      "inputPaths": [
+        ".env.example",
+        ".gitattributes",
+        ".github",
+        ".gitignore",
+        ".node-version",
+        ".nvmrc",
+        "AGENTS.md",
+        "apps",
+        "eslint.config.js",
+        "infra",
+        "package-lock.json",
+        "package.json",
+        "packages",
+        "scripts",
+        "tests/acceptance",
+        "tests/fixtures",
+        "tests/helpers",
+        "tests/inspection-report-fixture.ts",
+        "tests/integration/accessory-stock-native-browser-postgres.test.ts",
+        "tests/integration/accessory-stock-postgres.test.ts",
+        "tests/integration/cost-fee-native-browser-postgres.test.ts",
+        "tests/integration/cost-handoff-native-browser-postgres.test.ts",
+        "tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts",
+        "tests/unit",
+        "tsconfig.base.json",
+        "vitest.business-chain.config.ts",
+        "vitest.config.ts",
+        "vitest.postgres-immediate.config.ts"
+      ],
+      "inputFingerprint": "d107f24b4785edfdecd4e1ecc76972140f5462dea2c948a63a2b827a614dde95"
     },
     {
       "id": "aflow",
@@ -50,7 +81,38 @@
           "sha256": "e2bfd70345a28a86093b73d55a577db750290de71a9e5da06a7f767c1ceaad6f"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原工作台两级核价、采购和外发至批准，普通财务及终审人用各自个人待办，Root 用财务中心办理两级并核对重试保护。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-wh255/2/proof/aflow.log SHA256 044ef37f8565ea0500516212805acd88dfa8ed8dff023c7e7b81394b556bfbc3。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原工作台两级核价、采购和外发至批准，普通财务及终审人用各自个人待办，Root 用财务中心办理两级并核对重试保护。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-wh255/2/proof/aflow.log SHA256 044ef37f8565ea0500516212805acd88dfa8ed8dff023c7e7b81394b556bfbc3。",
+      "inputPaths": [
+        ".env.example",
+        ".gitattributes",
+        ".github",
+        ".gitignore",
+        ".node-version",
+        ".nvmrc",
+        "AGENTS.md",
+        "apps",
+        "eslint.config.js",
+        "infra",
+        "package-lock.json",
+        "package.json",
+        "packages",
+        "scripts",
+        "tests/acceptance",
+        "tests/fixtures",
+        "tests/helpers",
+        "tests/inspection-report-fixture.ts",
+        "tests/integration/accessory-stock-native-browser-postgres.test.ts",
+        "tests/integration/accessory-stock-postgres.test.ts",
+        "tests/integration/cost-fee-native-browser-postgres.test.ts",
+        "tests/integration/cost-handoff-native-browser-postgres.test.ts",
+        "tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts",
+        "tests/unit",
+        "tsconfig.base.json",
+        "vitest.business-chain.config.ts",
+        "vitest.config.ts",
+        "vitest.postgres-immediate.config.ts"
+      ],
+      "inputFingerprint": "d107f24b4785edfdecd4e1ecc76972140f5462dea2c948a63a2b827a614dde95"
     },
     {
       "id": "afee",
@@ -74,7 +136,38 @@
           "sha256": "76d44c937bde2d211d758bd3d84465462fee104194998a4fdfb2cc9b18bdb601"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原设计师、财务总监、终审用户、Root 原页面验证锁价、只调整新版本、旧确认金额冻结及普通财务核价接采购。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-wh255/2/proof/afee.log SHA256 b641f805933ef0f017c28ecbd616493c31097ab712e51948d3cdf8f3ba2a77ad。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原设计师、财务总监、终审用户、Root 原页面验证锁价、只调整新版本、旧确认金额冻结及普通财务核价接采购。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-wh255/2/proof/afee.log SHA256 b641f805933ef0f017c28ecbd616493c31097ab712e51948d3cdf8f3ba2a77ad。",
+      "inputPaths": [
+        ".env.example",
+        ".gitattributes",
+        ".github",
+        ".gitignore",
+        ".node-version",
+        ".nvmrc",
+        "AGENTS.md",
+        "apps",
+        "eslint.config.js",
+        "infra",
+        "package-lock.json",
+        "package.json",
+        "packages",
+        "scripts",
+        "tests/acceptance",
+        "tests/fixtures",
+        "tests/helpers",
+        "tests/inspection-report-fixture.ts",
+        "tests/integration/accessory-stock-native-browser-postgres.test.ts",
+        "tests/integration/accessory-stock-postgres.test.ts",
+        "tests/integration/cost-fee-native-browser-postgres.test.ts",
+        "tests/integration/cost-handoff-native-browser-postgres.test.ts",
+        "tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts",
+        "tests/unit",
+        "tsconfig.base.json",
+        "vitest.business-chain.config.ts",
+        "vitest.config.ts",
+        "vitest.postgres-immediate.config.ts"
+      ],
+      "inputFingerprint": "d107f24b4785edfdecd4e1ecc76972140f5462dea2c948a63a2b827a614dde95"
     },
     {
       "id": "apriv",
@@ -98,7 +191,38 @@
           "sha256": "2e9eced63a58cb0f6bb1b2c2ef8ccf1f085050ed6eecb4e243eeb70212733329"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原工艺流程和报价确认边界，未审核的普通首报仍受原权限保护。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-wh255/2/proof/apriv.log SHA256 19c6a93ee88adc6227172d3f0ecabbfaeb70d9f67a272e240c854bcfb355942b。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原工艺流程和报价确认边界，未审核的普通首报仍受原权限保护。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-wh255/2/proof/apriv.log SHA256 19c6a93ee88adc6227172d3f0ecabbfaeb70d9f67a272e240c854bcfb355942b。",
+      "inputPaths": [
+        ".env.example",
+        ".gitattributes",
+        ".github",
+        ".gitignore",
+        ".node-version",
+        ".nvmrc",
+        "AGENTS.md",
+        "apps",
+        "eslint.config.js",
+        "infra",
+        "package-lock.json",
+        "package.json",
+        "packages",
+        "scripts",
+        "tests/acceptance",
+        "tests/fixtures",
+        "tests/helpers",
+        "tests/inspection-report-fixture.ts",
+        "tests/integration/accessory-stock-native-browser-postgres.test.ts",
+        "tests/integration/accessory-stock-postgres.test.ts",
+        "tests/integration/cost-fee-native-browser-postgres.test.ts",
+        "tests/integration/cost-handoff-native-browser-postgres.test.ts",
+        "tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts",
+        "tests/unit",
+        "tsconfig.base.json",
+        "vitest.business-chain.config.ts",
+        "vitest.config.ts",
+        "vitest.postgres-immediate.config.ts"
+      ],
+      "inputFingerprint": "d107f24b4785edfdecd4e1ecc76972140f5462dea2c948a63a2b827a614dde95"
     },
     {
       "id": "aunit",
@@ -122,7 +246,86 @@
           "sha256": "44b40d04db97afe17316954dd89ceef538843d6d4d8f9e125947c104e6993241"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。核价、报价计算、财务导航和预算取值回归。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-wh255/2/proof/aunit.log SHA256 6565f91c8944ba07f44c8fb111d19320bfeb74a5eaeb55bdb093c876995c7796。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。核价、报价计算、财务导航和预算取值回归。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-wh255/2/proof/aunit.log SHA256 6565f91c8944ba07f44c8fb111d19320bfeb74a5eaeb55bdb093c876995c7796。",
+      "inputPaths": [
+        ".env.example",
+        ".gitattributes",
+        ".github",
+        ".gitignore",
+        ".node-version",
+        ".nvmrc",
+        "AGENTS.md",
+        "apps",
+        "eslint.config.js",
+        "infra",
+        "package-lock.json",
+        "package.json",
+        "packages",
+        "scripts",
+        "tests/acceptance",
+        "tests/fixtures",
+        "tests/helpers",
+        "tests/inspection-report-fixture.ts",
+        "tests/integration/accessory-stock-native-browser-postgres.test.ts",
+        "tests/integration/accessory-stock-postgres.test.ts",
+        "tests/integration/cost-fee-native-browser-postgres.test.ts",
+        "tests/integration/cost-handoff-native-browser-postgres.test.ts",
+        "tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts",
+        "tests/unit",
+        "tsconfig.base.json",
+        "vitest.business-chain.config.ts",
+        "vitest.config.ts",
+        "vitest.postgres-immediate.config.ts"
+      ],
+      "inputFingerprint": "d107f24b4785edfdecd4e1ecc76972140f5462dea2c948a63a2b827a614dde95"
+    },
+    {
+      "id": "proof034",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts -t 034\\ publishes\\ directly --hookTimeout=250000 --testTimeout=330000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-wh255/2/proof/proof034.json",
+      "testedHead": "866508d15df3b09bfac012ec3f4378ac06aa1052",
+      "sourceFingerprint": "43ccf5d06b169972243efecc86f5abb761b65a91d2bc96bf6768e8483898fdc9",
+      "cwd": "/tmp/dx-wh255/2/w",
+      "startedAt": "2026-12-26T19:01:38Z",
+      "endedAt": "2026-12-26T19:04:04Z",
+      "exitCode": 0,
+      "passed": 1,
+      "failed": 0,
+      "skipped": 65,
+      "log": "/tmp/dx-wh255/2/proof/proof034.json",
+      "logSha256": "9de36f2da6ed73d7c62e4f7fa6f9aff1040c70beee49a68e982179ccf1144ccc",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "9de36f2da6ed73d7c62e4f7fa6f9aff1040c70beee49a68e982179ccf1144ccc"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。同单预投30米、仓管两批，正式转单后原财务总监与绑定终审人从各自待办分别签署，审批成本2945.20元，跟单补投54米。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-wh255/2/proof/proof034.log SHA256 4781304a615373cdddeac6ef9082804ca7f15a520fbd9afdaf166b97181891a7。"
+    },
+    {
+      "id": "origentry",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts -t resumes\\ an\\ unnumbered\\ draft --hookTimeout=250000 --testTimeout=330000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-wh255/2/proof/origentry.json",
+      "testedHead": "866508d15df3b09bfac012ec3f4378ac06aa1052",
+      "sourceFingerprint": "43ccf5d06b169972243efecc86f5abb761b65a91d2bc96bf6768e8483898fdc9",
+      "cwd": "/tmp/dx-wh255/2/w",
+      "startedAt": "2026-12-26T19:02:20Z",
+      "endedAt": "2026-12-26T19:04:27Z",
+      "exitCode": 0,
+      "passed": 1,
+      "failed": 0,
+      "skipped": 65,
+      "log": "/tmp/dx-wh255/2/proof/origentry.json",
+      "logSha256": "339c2e64b12ba88fb3625b4b1042aae23092cb66dc77e7230a669d527997f599",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "339c2e64b12ba88fb3625b4b1042aae23092cb66dc77e7230a669d527997f599"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。对照原草稿恢复、预下单发布、确认同单正式订单。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-wh255/2/proof/origentry.log SHA256 af8a7268b2a27cbf620cb0f3257f09a235e5983c95596f158ff927eb7bd45867。"
     }
   ],
   "rules": [
@@ -162,6 +365,7 @@
         "tests/integration/accessory-stock-postgres.test.ts",
         "tests/integration/cost-fee-native-browser-postgres.test.ts",
         "tests/integration/cost-handoff-native-browser-postgres.test.ts",
+        "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
         "apps/api/migrations/0257_accessory_receipt_stock.sql#digital_accessory_movements",
         "apps/api/src/platform/migration-manifest.json#0257_accessory_receipt_stock",
         "apps/api/src/production-platform/accessory-stock-plan.ts#recordStockReceipt",
@@ -185,14 +389,17 @@
         "aflow",
         "afee",
         "apriv",
-        "aunit"
+        "aunit",
+        "proof034",
+        "origentry"
       ],
       "newTests": [
         "tests/helpers/warehouse-original-issue-fixture.ts",
         "tests/integration/accessory-stock-native-browser-postgres.test.ts",
         "tests/integration/accessory-stock-postgres.test.ts",
         "tests/integration/cost-fee-native-browser-postgres.test.ts",
-        "tests/integration/cost-handoff-native-browser-postgres.test.ts"
+        "tests/integration/cost-handoff-native-browser-postgres.test.ts",
+        "tests/integration/development-creation-draft-native-browser-postgres.test.ts"
       ]
     }
   ],
