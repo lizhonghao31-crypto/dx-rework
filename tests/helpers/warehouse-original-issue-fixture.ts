@@ -27,7 +27,7 @@ import type {NativeTestFabricFixture} from './production-readiness-fixture.js';
 /** Actual publishes, assignment, approval and original investment. Caller
  * chooses when to exercise the warehouse's first real incoming batch. */
 export async function warehouseReceiptSetup(f:Awaited<ReturnType<typeof businessAnchorFixture>>,options?:{legacyPoHandover?:boolean;splitPrint?:boolean;singlePo?:boolean;fabricPurchase?:boolean;receiptBeforeFormal?:boolean;
- sharedStock?:boolean|'pattern';accessoryQuantity?:number;expense?:'车缝辅料'|'尾部辅料';secondFabric?:boolean;investmentAt?:string;fabricPurchaseQuantity?:number;firstFabricReceipt?:string;exerciseFabric?:NativeTestFabricFixture;
+ sharedStock?:boolean|'pattern';laterPattern?:boolean;accessoryQuantity?:number;expense?:'车缝辅料'|'尾部辅料';secondFabric?:boolean;investmentAt?:string;fabricPurchaseQuantity?:number;firstFabricReceipt?:string;exerciseFabric?:NativeTestFabricFixture;
  beforeFormalization?:(fixture:{source:PreparationResource;preparation:ProductionReadinessService;
   warehouse:TrustedActorContext;item:WarehouseReceiptWorkItem;now:string})=>Promise<void>}){
  await prepareRewashSettings(f);
@@ -139,7 +139,7 @@ export async function warehouseOriginalIssueFixture(f:Awaited<ReturnType<typeof 
    const published=await design.read(designer,sourceId);
    await publishedTechnicalFixture(f.db,root,sourceId,published.document!,published.version,f.people['pattern-room-worker']!.actorId);
    const artifact=(await publishedTechnicalArtifact(f.db,sourceId,1))!.artifact;
-   await legacyPatternRows(f.db,artifact.artifactSetId,artifact.version,[...artifact.body.consumptionRows,
+   if(!options.laterPattern)await legacyPatternRows(f.db,artifact.artifactSetId,artifact.version,[...artifact.body.consumptionRows,
     {materialId:accessory.materialId,unit:'个',consumption:'1'}]);
   }
   const ready=await f.bulkReady(split?'印花':'无',undefined,options?.singlePo?1:2,f.sourcing,{stopBeforeCompletion:true,preshrink:'无需预缩',designerActor:designer,
