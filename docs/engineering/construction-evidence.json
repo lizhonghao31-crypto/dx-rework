@@ -1,104 +1,104 @@
 {
   "version": 1,
   "base": "6de957d086c31c35cf83335b19f63430b5533fc1",
-  "sourceFingerprint": "96f437998dc09478a15148260cccb1375df52972049a174d01a8381db2664e86",
+  "sourceFingerprint": "d76d24c9829577ac7ac9e7e6e271759857ab1b1a9aaf44745269642ede5b5ed8",
   "risk": "full",
   "checks": [
     {
-      "id": "native7",
+      "id": "native10",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/cost-handoff-native-browser-postgres.test.ts --testTimeout=300000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-b6/native7.json",
-      "testedHead": "32f0b9cbca5facb703f2cc275bb774fc29f50955",
-      "sourceFingerprint": "96f437998dc09478a15148260cccb1375df52972049a174d01a8381db2664e86",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/cost-handoff-native-browser-postgres.test.ts --testTimeout=300000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-b6/native10.json",
+      "testedHead": "0c6c0acb59c53b1c82c4b50de2d2cc8d51be6860",
+      "sourceFingerprint": "d76d24c9829577ac7ac9e7e6e271759857ab1b1a9aaf44745269642ede5b5ed8",
       "cwd": "/tmp/dx-b6/src",
-      "startedAt": "2026-12-26T05:16:54Z",
-      "endedAt": "2026-12-26T05:19:09Z",
+      "startedAt": "2026-12-26T05:27:14Z",
+      "endedAt": "2026-12-26T05:29:04Z",
       "exitCode": 0,
       "passed": 1,
       "failed": 0,
       "skipped": 0,
-      "log": "/tmp/dx-b6/native7.json",
-      "logSha256": "202a31f034aa3af1c6f08ddc0968fa3c26a01e4fbe68b2786e530af12f72405c",
+      "log": "/tmp/dx-b6/native10.json",
+      "logSha256": "98bca961cc910c9321a76d9c016259eaf494bf6064522d8b1d302547e769ec1d",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "202a31f034aa3af1c6f08ddc0968fa3c26a01e4fbe68b2786e530af12f72405c"
+          "sha256": "98bca961cc910c9321a76d9c016259eaf494bf6064522d8b1d302547e769ec1d"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。第07批实际Chromium浏览器和PostgreSQL，从原跟单采购页留用库存并办理、跟单从原订单发起外发、总监选择承包范围、已改确认价的原申请退回采用新核价、老板批准及仓管发料。核查正式订单、旧草稿只读、可发数量和金额。开发、财务核价、采购订正、生产前置、改派和拒绝等使用隔离样本和原服务，没有操作真实工厂。 复核同单外发改价至1510、转厂至1500，两次均保留已选的车缝及尾部范围。原任务仅给当前核价标识，不能把财审号用于历史预算链接。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-b6/native7.log SHA256 3240e9d3065ba0b3a737e1bdab7f9c9064f3432b8504c3493e8cc4f83a89f9fd。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。第07批实际Chromium浏览器和PostgreSQL，从原跟单采购页留用库存并办理、跟单从原订单发起外发、总监选择承包范围、已改确认价的原申请退回采用新核价、老板批准及仓管发料。核查正式订单、旧草稿只读、可发数量和金额。开发、财务核价、采购订正、生产前置、改派和拒绝等使用隔离样本和原服务，没有操作真实工厂。 复核同单外发改价至1510、转厂至1500，两次均保留已选的车缝及尾部范围。原任务仅给当前核价标识，不能把财审号用于历史预算链接。 另实际从原只读预算历史页核对运费、CM、原售价、成本、利润和整单成本。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-b6/native10.log SHA256 1546cdc62c6ea34c44d4ab388d96b1c4ca51a6814cd6c3d2d98de34a1b57c273。"
     },
     {
-      "id": "compat7",
+      "id": "feedback10",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/digital-budget-shared-postgres.test.ts tests/integration/budget-washing-fees-postgres.test.ts --testTimeout=300000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-b6/compat7.json",
-      "testedHead": "32f0b9cbca5facb703f2cc275bb774fc29f50955",
-      "sourceFingerprint": "96f437998dc09478a15148260cccb1375df52972049a174d01a8381db2664e86",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.config.ts tests/unit/budget-request-feedback.test.ts --testTimeout=300000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-b6/feedback10.json",
+      "testedHead": "0c6c0acb59c53b1c82c4b50de2d2cc8d51be6860",
+      "sourceFingerprint": "d76d24c9829577ac7ac9e7e6e271759857ab1b1a9aaf44745269642ede5b5ed8",
       "cwd": "/tmp/dx-b6/src",
-      "startedAt": "2026-12-26T05:19:19Z",
-      "endedAt": "2026-12-26T05:21:43Z",
-      "exitCode": 0,
-      "passed": 15,
-      "failed": 0,
-      "skipped": 0,
-      "log": "/tmp/dx-b6/compat7.log",
-      "logSha256": "64cff6ba60ae3b27e2e3ed7c1b7cde35de59e8a7762cca42b700c20d3345736c",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "91d9926fd064e1bde9822b1d5df3e740d76dcf71224637caffb3edbc8f0de95b"
-        }
-      ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。按原权限验证历史依据与成本交接、洗水核价和禁止旧写，不把旧预算当作新审核。"
-    },
-    {
-      "id": "feedback7",
-      "kind": "tests",
-      "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.config.ts tests/unit/budget-request-feedback.test.ts --testTimeout=300000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-b6/feedback7.json",
-      "testedHead": "32f0b9cbca5facb703f2cc275bb774fc29f50955",
-      "sourceFingerprint": "96f437998dc09478a15148260cccb1375df52972049a174d01a8381db2664e86",
-      "cwd": "/tmp/dx-b6/src",
-      "startedAt": "2026-12-26T05:16:54Z",
-      "endedAt": "2026-12-26T05:16:59Z",
+      "startedAt": "2026-12-26T05:27:48Z",
+      "endedAt": "2026-12-26T05:27:52Z",
       "exitCode": 0,
       "passed": 14,
       "failed": 0,
       "skipped": 0,
-      "log": "/tmp/dx-b6/feedback7.log",
-      "logSha256": "2bb36af5e01803581cf16319a2a0b46a55f827930396367d6613e1eca528420b",
+      "log": "/tmp/dx-b6/feedback10.log",
+      "logSha256": "9b73e8d0f66e9f3572b3ca3812775bc4492bcca366c1826a98a95bef0fd958b6",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "04296b171f688cf3a12f50dd5aedb9e1501bc91ee18a922e7e5620523d4880ff"
+          "sha256": "bcbbe3ae43c8b11148135e9026366dfc0d225ae65d4f5dff24584b784e004538"
         }
       ],
       "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。按历史接口的实际外层订单及内层文件测试订单、版本、可写及权限边界。当前待办按未指定历史的方式读取。"
     },
     {
-      "id": "guards7",
+      "id": "guards10",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.config.ts tests/unit/development-material-readiness.test.ts tests/unit/budget-washing-fees.test.ts tests/unit/budget-cost-source.test.ts tests/unit/budget-po-pricing.test.ts tests/unit/customer-quotation.test.ts tests/integration/digital-budget-routes.test.ts --testTimeout=300000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-b6/guards7.json",
-      "testedHead": "32f0b9cbca5facb703f2cc275bb774fc29f50955",
-      "sourceFingerprint": "96f437998dc09478a15148260cccb1375df52972049a174d01a8381db2664e86",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.config.ts tests/unit/development-material-readiness.test.ts tests/unit/budget-washing-fees.test.ts tests/unit/budget-cost-source.test.ts tests/unit/budget-po-pricing.test.ts tests/unit/customer-quotation.test.ts tests/integration/digital-budget-routes.test.ts --testTimeout=300000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-b6/guards10.json",
+      "testedHead": "0c6c0acb59c53b1c82c4b50de2d2cc8d51be6860",
+      "sourceFingerprint": "d76d24c9829577ac7ac9e7e6e271759857ab1b1a9aaf44745269642ede5b5ed8",
       "cwd": "/tmp/dx-b6/src",
-      "startedAt": "2026-12-26T05:19:19Z",
-      "endedAt": "2026-12-26T05:19:36Z",
+      "startedAt": "2026-12-26T05:27:52Z",
+      "endedAt": "2026-12-26T05:28:08Z",
       "exitCode": 0,
       "passed": 40,
       "failed": 0,
       "skipped": 0,
-      "log": "/tmp/dx-b6/guards7.log",
-      "logSha256": "8462ff906d6f590b1a0490f3fabd46c188b42c157740619afaad8b0d41412ae0",
+      "log": "/tmp/dx-b6/guards10.log",
+      "logSha256": "7af13b5f08416037f4dbb08374d65b8a816026961a53e804e7c71c200f87dc7e",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "fa7d691e43093e13a3ef32cd98dbf186d996e122abe3646f921830da74b3c696"
+          "sha256": "af5c3901169b7c3afa17c312ad1c21a63d853d207774c8857826386b7e0baf28"
         }
       ],
       "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。核旧写拒绝、岗位读权、材料、洗水、成本、逐 PO 金额和车板实收。"
+    },
+    {
+      "id": "entry10",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/fixed-timeline-native-browser-postgres.test.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts -t fixed\\\\\\ timeline\\\\\\ choices\\\\\\ through\\\\\\ the\\\\\\ original\\\\\\ production\\\\\\ App\\\\\\ and\\\\\\ AuthService\\\\\\ saves\\\\\\ the\\\\\\ actual\\\\\\ chosen\\\\\\ craft\\\\\\ order\\\\\\ as\\\\\\ a\\\\\\ native\\\\\\ draft\\\\\\ and\\\\\\ restores\\\\\\ it\\\\\\ at1165px\\|C2\\\\\\ G2\\\\\\ numbered\\\\\\ preorder\\\\\\ native\\\\\\ entry\\\\\\ resumes\\\\\\ an\\\\\\ unnumbered\\\\\\ draft\\,\\\\\\ recovers\\\\\\ preorder\\\\\\ publication\\\\\\ and\\\\\\ formally\\\\\\ confirms\\\\\\ the\\\\\\ same\\\\\\ numbered\\\\\\ source\\|preorder\\\\\\ material\\\\\\ investment\\\\\\ on\\\\\\ the\\\\\\ original\\\\\\ signed\\\\\\ App\\\\\\ converts\\\\\\ the\\\\\\ original\\\\\\ preorder\\\\\\ in\\\\\\ the\\\\\\ wizard\\\\\\ and\\\\\\ keeps\\\\\\ its\\\\\\ handover\\,\\\\\\ procurement\\,\\\\\\ attachments\\\\\\ and\\\\\\ time\\|preorder\\\\\\ material\\\\\\ investment\\\\\\ on\\\\\\ the\\\\\\ original\\\\\\ signed\\\\\\ App\\\\\\ lets\\\\\\ the\\\\\\ actual\\\\\\ merchandiser\\\\\\ enter\\\\\\ from\\\\\\ My\\\\\\ Tasks\\,\\\\\\ save\\\\\\ real\\\\\\ procurement\\\\\\ and\\\\\\ keep\\\\\\ the\\\\\\ draft\\\\\\ unpublished\\\\\\ and\\\\\\ untimed --testTimeout=300000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-b6/entry10.json",
+      "testedHead": "0c6c0acb59c53b1c82c4b50de2d2cc8d51be6860",
+      "sourceFingerprint": "d76d24c9829577ac7ac9e7e6e271759857ab1b1a9aaf44745269642ede5b5ed8",
+      "cwd": "/tmp/dx-b6/src",
+      "startedAt": "2026-12-26T05:28:22Z",
+      "endedAt": "2026-12-26T05:32:28Z",
+      "exitCode": 0,
+      "passed": 4,
+      "failed": 0,
+      "skipped": 71,
+      "log": "/tmp/dx-b6/entry10.log",
+      "logSha256": "e615f7ae9b9ad779dc2220c3a8a8c8fd9c328c6147197d536a4f12dedb995256",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "587c4dc265593961e8dee0457660e3d7143423d684997b93aa296c65d2a7c991"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。按原分支实际受影响清单复验建单、时效选择、预下单原办入采购以及确认正式单四项。其余用例未被本次过滤器选中。"
     }
   ],
   "rules": [
@@ -216,10 +216,10 @@
         "apps/api/src/sourcing/sourcing-service.ts#priorFinishing"
       ],
       "checks": [
-        "native7",
-        "compat7",
-        "feedback7",
-        "guards7"
+        "native10",
+        "feedback10",
+        "guards10",
+        "entry10"
       ],
       "newTests": [
         "tests/helpers/acceptance-sourcing-approval-fixture.ts",
