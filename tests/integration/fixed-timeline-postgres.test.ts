@@ -99,6 +99,10 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const tables=cost.indexOf('CREATE TABLE digital_cost_reviews (');
   if(tables<0)throw Error('Missing cost review tables');
   await f.db.query(cost.slice(tables));
+  const history=await readFile(new URL('../../apps/api/migrations/0255_cost_handoff.sql',import.meta.url),'utf8');
+  const archive=history.match(/CREATE TABLE digital_cost_history [^;]+;/)?.[0];
+  if(!archive)throw Error('Missing cost archive DDL');
+  await f.db.query(archive);
   expect((await f.db.query("SELECT current_setting('is_superuser') AS superuser")).rows[0].superuser).toBe('off');
   scene=await f.scene('2026-11-09T08:00:00.000Z');
  });

@@ -9,6 +9,8 @@ import {readSeenSourcingOwnerReview} from '../helpers/sourcing-owner-approval-fi
 import {ProductionInstructionService} from '../../apps/api/src/production-platform/production-instruction-service.js';
 import {BulkPreparationService} from '../../apps/api/src/production-platform/bulk-preparation-service.js';
 import {productionReadinessFixture,completeBulkRangeFixture} from '../helpers/production-readiness-fixture.js';
+import {DigitalJourneyQuery} from '../../apps/api/src/production-platform/journey-query.js';
+import {hasPriorSourcingRoute} from '../../apps/api/src/production-platform/fixed-order-work.js';
 import {DigitalBudgetService} from '../../apps/api/src/production-platform/budget-service.js';
 import {AuxiliaryCatalogService} from '../../apps/api/src/access/auxiliary-catalog-service.js';
 import {RootAuthority} from '../../apps/api/src/access/root-authority.js';
@@ -147,6 +149,9 @@ describe.skipIf(!url)('B6 核价、采购与外发',()=>{
      const archived={fabricType:'梭织',productCategory:'TEST 切换前原版',monthSeries:'',date:'2026-10-20',
       currency:'人民币',rows:[],freight:'1.25',cm:'2.75',salePrice:'12',outsourcingScope:'TEST车缝',outsourcingUnitPrice:'1',imageAttachmentIds:[]};
      await db.query('INSERT INTO digital_cost_history VALUES($1,2,$2,$3,CURRENT_TIMESTAMP)',[first.target.id,archived,{totals:{main:'0',accessories:'0',processes:'0',cost:'4.00',profit:'8.00',orderCost:'320',pieces:80,rows:[]}}]);
+     const journey=await new DigitalJourneyQuery(db).read(f.root,first.target.id,undefined,true);
+     expect(journey.stages.flatMap(stage=>stage.nodes).find(node=>node.key==='budget'&&node.current))
+      .toMatchObject({state:'completed',records:[{version:1,url:`/ui/digital-production?budget=${first.target.id}`}]});
      const originalId=first.target.id,path='orders/'+originalId+'/budget/original-versions/2';
      const api=page.request;
      const originalFetch=globalThis.fetch;
@@ -265,6 +270,7 @@ describe.skipIf(!url)('B6 核价、采购与外发',()=>{
     // The original form navigates after submission. Read the persisted case through the primary merchandiser.
     const links=(await db.query("SELECT child_id FROM digital_production_child_links WHERE module='sourcing' AND production_order_id=$1",[id])).rows;
     expect(links).toHaveLength(1);
+    expect(await hasPriorSourcingRoute(db,id)).toBe(false);
     const item=await f.sourcing.getCase({...merch,authorizationCapability:'sourcing:view'},links[0]!.child_id);
     expect(item).toMatchObject({status:'pending_management_decision',ieQuote:{adoptedFromBudget:{
      orderId:id,budgetVersion:ready.version,reviewId:ready.reviewId}}});

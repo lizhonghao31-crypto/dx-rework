@@ -30,7 +30,7 @@ import {boardRevisionRoute,isBoardRevisionRound} from './development-board-revis
 import {readDevelopmentRevisionPlan} from './development-round-plan.js';
 import {FixedTimelineAdoptionRepository,type FixedTimelineInput} from './fixed-timeline-adoptions.js';
 import {fixedDevelopmentWork} from './fixed-development-work.js';
-import {fixedOrderWork} from './fixed-order-work.js';
+import {fixedOrderWork,hasPriorSourcingRoute} from './fixed-order-work.js';
 import type {FixedWorkInputs} from './fixed-work-definition.js';
 import {OrderTimePlanRepository,type OrderTimeInput} from './order-time-plan-repository.js';
 import {currentOrderTimeCompany,historicalOrderTimeCompany,orderTimeAdmission} from './order-time-admission.js';
@@ -225,7 +225,8 @@ export async function loadOrderTimeOperation(database:Pool,db:DB,actor:TrustedAc
   frameworkRoute=colorMatching===true?'A':colorMatching===false?'B':undefined;
   if(plan.company.framework&&!frameworkRoute)throw new ApplicationError('VALIDATION_ERROR','请在原单确认是否需要对色',400);
   for(const line of lines)if(!line.date)missingCustomerDates.push(`${line.po||'本PO'}的客户交期尚未填写`);
-  const bulk=fixedOrderWork(initial,order?.production_order_id??'planned-order',sourceId??'planned-source',round,production?.preshrink?'需要预缩':'无需预缩',declaredSteps,hasBothBuiltinCrafts(declaredSteps),dev,lines.map(line=>({line_id:line.id,goal:line.date?{precision:'date',value:line.date,source:'本单客户交期'}:{precision:'unknown',reason:'请填写本单客户交期'},customerDateVersion:line.customerDateVersion??1,...(washing?.get(line.id)?.document?{washing:washing.get(line.id)!.document!.arrangement}:{})})),frameworkRoute,{preorder,keepLegacyGraph:Boolean(priorFramework&&priorScope===undefined)});
+  const priorSourcing=Boolean(order&&plan.company.framework&&await hasPriorSourcingRoute(db,order.production_order_id));
+  const bulk=fixedOrderWork(initial,order?.production_order_id??'planned-order',sourceId??'planned-source',round,production?.preshrink?'需要预缩':'无需预缩',declaredSteps,hasBothBuiltinCrafts(declaredSteps),dev,lines.map(line=>({line_id:line.id,goal:line.date?{precision:'date',value:line.date,source:'本单客户交期'}:{precision:'unknown',reason:'请填写本单客户交期'},customerDateVersion:line.customerDateVersion??1,...(washing?.get(line.id)?.document?{washing:washing.get(line.id)!.document!.arrangement}:{})})),frameworkRoute,{preorder,priorSourcing,keepLegacyGraph:Boolean(priorFramework&&priorScope===undefined)});
   route={work:bulk.work,consumers:bulk.consumers.map(consumer=>({...consumer,lineId:resource?.kind==='order'?consumer.lineId:null}))};
  }else{
   if(!dev)return conflict('请先保存本单开发资料');

@@ -1,3 +1,4 @@
+import type {PoolClient} from 'pg';
 import type {SeriesRoute} from '@dx-rework/contracts/digital-series-plan';
 import type {SlaAnchor} from '@dx-rework/domain/digital-sla-plan';
 import type {CraftStepChoice} from '@dx-rework/contracts/digital-craft';
@@ -8,8 +9,17 @@ import type {BulkWashingArrangement} from '@dx-rework/contracts/bulk-washing';
 import {bulkWashingWork} from './bulk-washing-work.js';
 type Work=FixedTimelineInput['work'][number];
 export type FixedOrderPlanningLine={line_id:string;goal:SlaAnchor|undefined;customerDateVersion:number;washing?:BulkWashingArrangement};
+// A linked order whose original IE price predates the finance handoff
+// must not acquire a new purchasing dependency on a later instruction.
+// This is a scheduling fact only. It cannot authorize a sourcing request.
+export async function hasPriorSourcingRoute(db:Pick<PoolClient,'query'>,orderId:string){
+ return !!(await db.query(`SELECT 1 FROM digital_production_child_links l
+   JOIN sourcing_ie_quotes q ON q.sourcing_case_id=l.child_id AND q.quote_version=1
+   WHERE l.module='sourcing' AND l.production_order_id=$1
+     AND to_jsonb(q)->>'adopted_cost_review_id' IS NULL LIMIT 1`,[orderId])).rowCount;
+}
 /** The native capture and the read-only calculator share this exact DAG. */
-export function fixedOrderWork(initial:FixedWorkInputs,orderId:string,sourceId:string,sourceRound:number,preshrink:string,craftSteps:Array<CraftStepChoice&{stepId:string}>,dual:boolean,source:Pick<FixedTimelineInput,'work'|'route'>|null,lines:FixedOrderPlanningLine[],frameworkRoute?:SeriesRoute,materialHandover?:{preorder:boolean;keepLegacyGraph?:boolean}){
+export function fixedOrderWork(initial:FixedWorkInputs,orderId:string,sourceId:string,sourceRound:number,preshrink:string,craftSteps:Array<CraftStepChoice&{stepId:string}>,dual:boolean,source:Pick<FixedTimelineInput,'work'|'route'>|null,lines:FixedOrderPlanningLine[],frameworkRoute?:SeriesRoute,materialHandover?:{preorder:boolean;keepLegacyGraph?:boolean;priorSourcing?:boolean}){
   const work:Work[]=[],route:NonNullable<FixedTimelineInput['route']>=[];
   const add=(id:string,parameterKey:string,dependsOn:string[]=[],options:Partial<Work>={})=>{
    const policy=frozenWorkDefinition(initial,parameterKey,dual&&['bulk_embroidery','bulk_printing'].includes(parameterKey));
@@ -46,7 +56,7 @@ export function fixedOrderWork(initial:FixedWorkInputs,orderId:string,sourceId:s
   add('budget','budget',['customer_confirmation'],{accountingRole:'event',minutes:0,calendar:null});
   add('production_sheet','production_sheet',['customer_confirmation',...(framework?['client_sample_approval','fabric_inspection']:sourceEnd?[sourceEnd]:[])]);
   add('bulk_pattern','bulk_pattern',['production_sheet']);
-  add('sourcing_ie','sourcing_ie',['budget',...(framework?['material_investment']:[])],
+  add('sourcing_ie','sourcing_ie',['budget',...(framework&&!materialHandover?.priorSourcing?['material_investment']:[])],
    {accountingRole:'event',minutes:0,calendar:null,responsibilitySlaRef:null,planningParameterRef:null});
   add('sourcing_selection','sourcing_selection',['sourcing_ie']);add('sourcing_approval','sourcing_approval',['sourcing_selection']);
   add('fabric_inspection','fabric_inspection',framework?['fabric_receipt']:[]);

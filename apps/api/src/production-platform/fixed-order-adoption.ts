@@ -9,7 +9,7 @@ import {CraftStepChoicesSchema} from '@dx-rework/contracts/digital-craft';
 import {FixedTimelineAdoptionRepository} from './fixed-timeline-adoptions.js';
 import {readInitialTimelineInput} from './fixed-timeline-initial-input.js';
 import {captureFixedCraftSteps} from './fixed-craft-steps.js';
-import {fixedOrderWork} from './fixed-order-work.js';
+import {fixedOrderWork,hasPriorSourcingRoute} from './fixed-order-work.js';
 import {captureFixedOrderRoute} from './fixed-order-route.js';
 import {OrderTimePlanRepository} from './order-time-plan-repository.js';
 import {orderTimeBulkSteps,orderTimeStoredBulkSteps} from './order-time-route-identities.js';
@@ -35,7 +35,8 @@ export async function captureOrderTimeline(db:PoolClient,actorId:string,orderId:
    planningLines.push({line_id:String(line.line_id),goal:original.plan_json.anchors[`customer_shipping_date:${line.line_id}`] as SlaAnchor|undefined,customerDateVersion:Number(recorded?.version??0)});
   }
   const colorMatching=initial.data.orderTimePlan?.company.framework?(await db.query('SELECT requires_color_matching FROM digital_production_orders WHERE production_order_id=$1',[orderId])).rows[0]?.requires_color_matching:null;
-  const {work,route,consumers}=fixedOrderWork(initial,orderId,sourceId,sourceRound,document.preshrink,craftSteps,dual,source?.input??null,planningLines,colorMatching===true?'A':colorMatching===false?'B':undefined);
+  const {work,route,consumers}=fixedOrderWork(initial,orderId,sourceId,sourceRound,document.preshrink,craftSteps,dual,source?.input??null,planningLines,colorMatching===true?'A':colorMatching===false?'B':undefined,
+    {preorder:false,priorSourcing:Boolean(initial.data.orderTimePlan?.company.framework&&await hasPriorSourcingRoute(db,orderId))});
   return {timelineSchemaVersion:2,routeSchemaVersion:2,calculationVersion:initial.data.orderTimePlan?'fixed-backward-v2':'fixed-backward-v1',resource,round:1,
    originalPlan:{ref:`digital_sla_plans:${original.plan_id}`,revision:original.revision,plan:original.plan_json},
    unified:{snapshotRef:initial.data.unified.snapshotRef,values:initial.data.unified.values},development:initial.data.development,...(initial.data.orderTimePlan?{orderTimePlan:initial.data.orderTimePlan}:{}),
