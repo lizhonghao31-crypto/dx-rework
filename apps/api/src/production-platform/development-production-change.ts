@@ -1,3 +1,4 @@
+import {stockNeed,resizeStock} from './accessory-stock-plan.js';
 import {randomUUID} from "node:crypto";
 import {isDeepStrictEqual} from "node:util";
 import type {Pool,PoolClient} from 'pg';
@@ -76,8 +77,12 @@ export async function changeProductionMaterial(db:PoolClient,pool:Pool,actor:Tru
    document.materials=structuredClone(original.materials);
  }
  const lines=await productionLines(db,orderId);
- if((await productionImpact(db,sourceId,orderId)).preview!==input.preview)
-   fail("投料、收发、实裁或审批记录有变化，请刷新核对后再提交。未覆盖原记录");
+ const impact=await productionImpact(db,sourceId,orderId);
+ if(impact.preview!==input.preview){
+  const stock=input.action!=='增加'&&impact.inventory?.find(s=>s.materialId===input.materialId);
+  if(stock)fail('原记录已变化，已发 '+stock.issued+stock.unit+'、未发留用 '+stock.held+stock.unit+'，请刷新后核对');
+  fail("投料、收发、实裁或审批记录有变化，请刷新核对后再提交。未覆盖原记录");
+ }
  if(!isDeepStrictEqual(lines,input.lines))fail('PO 或件数有变动，请刷新后再提交');
  const index=input.action==='增加'?-1:original.materials.findIndex(m=>m.materialId===input.materialId);
  const prior=original.materials[index];
@@ -118,6 +123,10 @@ export async function changeProductionMaterial(db:PoolClient,pool:Pool,actor:Tru
  const change:Change={field:input.action==='补每件用量'?'designerUsage':'productionMaterial',before:prior?.name??'',after:next?.name??'',
    ...(prior?{previousId:prior.materialId}:{}),...(next?{materialId:next.materialId}:{}),...("lineIds" in input?{lineIds:input.lineIds}:{})};
  const result=await appendProductionChange(db,actor,sourceId,input,document,input.action+(next?.name??prior!.name),[change]);
+ if(prior?.category==='辅料'&&orderId){
+  const scope=next?(await productionMaterialScopes(db,sourceId,orderId))[next.materialId]:undefined;
+  await resizeStock(db,actor.actorId,sourceId,prior.materialId,next,next?stockNeed(next,lines.filter(l=>!scope||scope.includes(l.lineId))):[]);
+ }
  if(input.action!=='补每件用量'&&input.action!=='增加')await followUp(db,pool,actor,sourceId,input.roundNumber);
  return result;
 }

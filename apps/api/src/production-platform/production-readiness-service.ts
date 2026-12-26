@@ -1,3 +1,6 @@
+import type {StockUse} from '@dx-rework/contracts/production-readiness';
+import {stockBalances,stockLots} from './accessory-stock.js';
+import {reserveStock,recordStockReceipt} from './accessory-stock-plan.js';
 import type {DevelopmentMaterial} from '@dx-rework/contracts/digital-development';
 import type {AdvanceApplication} from '@dx-rework/contracts/production-readiness';
 import {submitAdvance} from './advance-purchases.js';
@@ -314,7 +317,7 @@ export class ProductionReadinessService{
    }):[];
   const prior=orderId&&handover&&(a.merch||a.designer||a.leader||a.warehouse)
    ?await readPriorPurchases(db,orderId,a.history,handover,asOf):[];
-  const plan=a.merch||root?await purchasePlan(db,a.context,a.facts):undefined;
+  const plan=a.merch||root?await purchasePlan(db,a.context,a.facts,false,progress):undefined;
   return {...(plan?{purchasePlan:plan}:{}),...(received?{sampleReceipt:{round:received.round,documentVersion:received.documentVersion,
    occurredAt:received.occurredAt,confirmedByName:received.confirmedByName}}:{}),...(progress.length?{purchaseProgress:progress}:{}),...(prior.length?{priorPurchases:prior}:{}),...(warehouseFacts?{warehouseReceiptFacts:warehouseFacts}:{}),...(cutover?{warehouseReceiptCutover:{mode:cutover.mode,generation:cutover.generation}}:{}),...(candidates.length?{preorderApplicabilityCandidates:candidates}:{}),...(reminder?{materialInvestmentReminder:{...reminder,canClose:writable&&!reminder.termination&&reminder.enabled
    &&reminder.status!=='waiting'&&(a.merch||root)}}:{}),...(canRecordInstructionHandover?{orderInstructionVersion:orderInstruction?.version??null}:{}),sourceIsPreorderDraft:sourceIsPreorderDraft===true,sourceDocumentVersion:sourceDocument?.version??null,lines:a.context.lines.map(l=>({lineId:l.line_id,color:l.color,poNumber:l.po_number,orderQuantity:l.order_quantity})),resource,orderId,sourceId:a.context.sourceId,enrolled,ruleVersion:enrolled?PREPARATION_RULE_VERSION:null,revision,facts:a.facts,history:a.history,canRecord,responsibility:a.responsibility,canAssign:writable&&a.leader,
@@ -324,6 +327,19 @@ export class ProductionReadinessService{
    finalWindow:orderId?await preparationWindow(db,orderId,'final',readiness?.finalReasons):{startedAt:null,dueAt:null,completedAt:null,minutes:null,reason:null,status:'waiting'},
    instructionDeliveries:deliveries.map(r=>({eventId:r.event_id,instructionVersion:r.instruction_version,recipient:r.recipient,occurredAt:preparationIso(r.occurred_at)!,note:r.note,evidenceIds:r.evidence_ids})),
    ranges:ranges.map(r=>({rangeId:r.range_id,preparationId:r.preparation_id,kind:r.kind,version:r.version,lineIds:r.line_ids,complete:r.complete,pendingMaterialIds:r.pending_material_ids,note:r.note,recordedAt:preparationIso(r.occurred_at)!,evidenceIds:r.evidence_ids,basis:r.basis_json}))};
+ }
+ async stockList(actor:TrustedActorContext){
+  const policy=new DigitalProductionAccessPolicy(this.database);
+  if(!isRootActor(actor)&&!await policy.activeRole(actor.actorId,'warehouse_receiver')&&!await policy.activeRole(actor.actorId,'warehouse_supervisor'))digitalForbidden();
+  return stockBalances(await stockLots(this.database,{all:true}));
+ }
+ async stock(actor:TrustedActorContext,resource:PreparationResource,input:StockUse,key:string){
+  return this.command(actor,resource,'use_stock',input,key,async(db,a)=>{
+   if(!a.merch&&!isRootActor(actor))digitalForbidden();
+   const plan=await purchasePlan(db,a.context,a.facts,true);
+   if(!plan||!a.context.sourceId||!a.context.orderId)return conflict('请先核对正式订单和财务核价');
+   await reserveStock(db,actor.actorId,a.context.sourceId,plan,input);
+  });
  }
  async advance(actor:TrustedActorContext,resource:PreparationResource,input:AdvanceApplication,key:string){
   return this.command(actor,resource,'advance_purchase',input,key,async(db,a)=>{
@@ -356,7 +372,7 @@ export class ProductionReadinessService{
      else if(['fabric_receipt','accessories_ready','style_label_ready'].includes(kind)&&a.warehouse)required=actor.actorRoles.includes('warehouse_supervisor')?'warehouse_supervisor':'warehouse_receiver';
      else if(kind==='color_confirmation'&&a.color)required=a.responsibility.colorConfirmationRole;
     }else if(action==='confirm_preorder_material'){if(a.originalPreorderMerch)required='order_merchandiser';}
-    else if(action==='advance_purchase'||action==='acknowledge'||action==='close_material_investment_reminder'){if(a.merch)required='order_merchandiser';}
+    else if(action==='use_stock'||action==='advance_purchase'||action==='acknowledge'||action==='close_material_investment_reminder'){if(a.merch)required='order_merchandiser';}
     else if(a.leader)required=actor.actorRoles.includes('owner_group')?'owner_group':'production_management';
     if(!required||!await a.policy.lockActiveRole(actor.actorId,required))digitalForbidden();
    }
@@ -599,9 +615,11 @@ export class ProductionReadinessService{
     ...(input.replaces?{replaces:input.replaces}:{})};
    await this.bindFiles(db,actor,resource,input.evidenceIds);
    const quantity=Number(input.quantity);
-   await appendPreparationMaterial(db,a.context,actor.actorId,{kind:input.kind,scopeRef,expectedVersion:input.expectedReceiptVersion,
+   const receiptRef=await appendPreparationMaterial(db,a.context,actor.actorId,{kind:input.kind,scopeRef,expectedVersion:input.expectedReceiptVersion,
     state:'partial',occurredAt:input.occurredAt,note:input.note,quantities:quantity?[{lineId:input.lineId,materialId:input.materialId,
      name:item.name,quantity,unit:input.unit}]:[],evidenceIds:input.evidenceIds,sourceDocumentVersion:null,recipientId:null},{target,evidence});
+   if(input.kind==='accessories_ready'&&a.context.sourceId)
+    await recordStockReceipt(db,actor.actorId,a.context.sourceId,receiptRef,evidence,input.occurredAt,input.evidenceIds,item);
    return pending?{continued:{resource:pending.resource,key:pending.key,hash:pending.hash,rowIndex,last:pending.remainingRows.length===1}}:undefined;
   });
  }
@@ -696,6 +714,10 @@ export class ProductionReadinessService{
     (row.activeBatches.length||row.received&&Number(row.received.quantity)>0||row.receiptVersion&&!row.received)):[];
    const plan=input.kind==='material_investment'?await purchasePlan(db,a.context,a.facts,true):undefined;
    const managed=a.facts.some(f=>f.kind==='design_handover'&&f.scopeRef==='whole'&&f.investmentScopeBasis?.purchasePlan);
+   if(input.kind==='material_investment'&&plan&&input.purchaseBasis!==plan.basis){
+    const row=plan.rows.find(r=>r.stock&&input.quantities.some(x=>x.materialId===r.materialId));
+    if(row?.stock)conflict(row.name+' 已投 '+row.invested+row.unit+'，已留 '+row.stock.held+row.stock.unit+'，还需采购 '+row.remaining+row.unit+'，请重新读取');
+   }
    if(input.kind==='material_investment'&&(input.purchaseBasis||plan||managed)){
     if(!plan||input.purchaseBasis!==plan.basis||input.scopeRef!=='whole'||input.state!=='ready'||
      (!input.investmentAddition&&!input.investmentQuantityCorrection))

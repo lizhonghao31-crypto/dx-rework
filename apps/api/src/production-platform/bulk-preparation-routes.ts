@@ -1,3 +1,4 @@
+import {StockReturnSchema} from "@dx-rework/contracts/production-readiness";
 import type { FastifyInstance,FastifyRequest } from "fastify";
 import { z } from "zod";
 import { BulkDispatchSchema,BulkCompletionSchema,BulkWorkroomFilterSchema,BulkFabricReportSchema,BulkFabricDecisionSchema,BulkMaterialsDispatchSchema } from "@dx-rework/contracts/bulk-preparation";
@@ -26,6 +27,7 @@ export function registerBulkPreparationRoutes(app:FastifyInstance,deps:DigitalId
  app.put(`${base}/dispatch`,async r=>service.dispatch(await actor(r),id(r),parse(BulkDispatchSchema,r.body),key(r)));
  app.post(`${base}/fabric-report`,async r=>service.reportFabric(await actor(r),id(r),parse(BulkFabricReportSchema,r.body),key(r)));
  app.post(`${base}/fabric-decision`,async r=>service.decideFabric(await actor(r),id(r),parse(BulkFabricDecisionSchema,r.body),key(r)));
+ app.post(`${base}/stock-return`,async r=>service.returnMaterials(await actor(r),id(r),parse(StockReturnSchema,r.body),key(r)));
  app.post(`${base}/materials-dispatch`,async r=>service.dispatchMaterials(await actor(r),id(r),parse(BulkMaterialsDispatchSchema,r.body),key(r)));
  app.post(`${base}/complete`,async r=>service.complete(await actor(r),id(r),parse(BulkCompletionSchema,r.body),key(r)));
  if(deps.root){

@@ -1,5 +1,5 @@
 import type {PreparationMaterialFact,ProductionReadinessState,WarehouseReceiptWorkItem} from '@dx-rework/contracts/production-readiness';
-import {sourceHandoverChanged} from './preparation-material-repository.js';
+import {materialBasisChanged,sourceHandoverChanged} from './preparation-material-repository.js';
 import {businessNow} from '../acceptance-clock/business-time.js';
 import {demandForWarehouseReceipt} from './warehouse-instruction-demand.js';
 import {productionReceiptGap,scopedWarehouseReceiptQuantity,warehouseMaterialBalance,warehouseReceiptTaskBasis,
@@ -11,6 +11,7 @@ const receiptKey=(ref:WarehouseReceiptMovement['original'])=>JSON.stringify([ref
 
 export function warehouseReceiptMovements(history:readonly PreparationMaterialFact[],basis:WarehouseReceiptBasis):WarehouseReceiptMovement[]{
  const scope=warehouseReceiptScope(basis.materialId,basis.lineId);
+ const retired=basis.kind==='accessories_ready'&&history.some(f=>f.retiredStockIds?.includes(basis.materialId));
  return history.filter(row=>row.kind===basis.kind&&row.scopeRef===scope&&row.resource.kind===basis.resource.kind&&row.resource.id===basis.resource.id)
   .sort((left,right)=>left.version-right.version).flatMap(fact=>{
    const evidence=fact.warehouseReceipt;
@@ -18,7 +19,7 @@ export function warehouseReceiptMovements(history:readonly PreparationMaterialFa
     evidence.scopeRef!==basis.scopeRef||evidence.supplierId!==basis.supplierId||evidence.materialFingerprint!==basis.adoptedRef)return [];
    return [{basis:{...basis,unit:evidence.unit},original:{recordId:fact.recordId,version:fact.version},
     ...(evidence.replaces?{replaces:evidence.replaces}:{}),quantity:{unit:evidence.unit,quantity:evidence.quantity},
-    occurredAt:fact.occurredAt,valid:fact.valid}];
+    occurredAt:fact.occurredAt,valid:fact.valid||retired&&fact.invalidReasons.length===1&&fact.invalidReasons[0]===materialBasisChanged}];
   });
 }
 
@@ -41,7 +42,16 @@ function mayOverlapOriginalReceipt(fact:PreparationMaterialFact|undefined,basis:
 
 export function deriveWarehouseReceiptWork(original:Pick<ProductionReadinessState,'history'|'facts'|'lines'>,asOf=businessNow().toISOString(),demand?:Parameters<typeof demandForWarehouseReceipt>[0],bindings?:readonly ReconciliationBinding[]):WarehouseReceiptWorkItem[]{
  const projections=new Map<WarehouseReceiptWorkItem,Parameters<typeof projectWarehouseReceiptReconciliation>[0]>();
- const items=original.facts.flatMap(investment=>{
+ // The current plan omits removed lines. Reconstruct a missing delivery
+ // only from its last actual purchase, never from its former estimate.
+ const retired=original.history.flatMap(i=>{
+  if(!i.retiredStockIds?.length)return [];
+  const visible=original.facts.find(f=>f.recordId===i.recordId&&f.version===i.version);
+  const quantities=i.quantities.filter(q=>q.materialId&&i.retiredStockIds!.includes(q.materialId)&&
+   !visible?.quantities.some(v=>v.materialId===q.materialId&&v.lineId===q.lineId));
+  return quantities.length?[{...i,quantities}]:[];
+ });
+ const items=[...original.facts,...retired].flatMap(investment=>{
   if(investment.kind!=='material_investment'||!investment.investmentScopeBasis)return [];
   const scope=investment.investmentScopeBasis;
   const matches=(fact:PreparationMaterialFact)=>fact.kind==='design_handover'&&fact.scopeRef===investment.scopeRef&&
@@ -55,16 +65,18 @@ export function deriveWarehouseReceiptWork(original:Pick<ProductionReadinessStat
    fact.invalidReasons.every(reason=>reason===sourceHandoverChanged||reason==='设计交接所引用的本单制单资料已有新版本');
   // Compare the purchase line, not the order-wide fingerprint. A changed
   // sibling must not retire this PO or reopen an unrelated physical delivery.
-  const handover=original.facts.find(fact=>matches(fact)&&(fact.valid||fact.preorderApplicability))??
+  const currentHandover=original.facts.find(fact=>matches(fact)&&(fact.valid||fact.preorderApplicability))??
    original.history.find(fact=>matches(fact)&&(fact.preorderApplicability||carried&&originalVersion(fact)));
-  if(!handover)return [];
   return investment.quantities.flatMap(row=>{
+   const former=!!row.materialId&&investment.retiredStockIds?.includes(row.materialId);
+   const handover=currentHandover??(former?original.history.find(f=>matches(f)&&originalVersion(f)):undefined);
+   if(!handover)return [];
    if(!row.materialId||row.lineId&&!original.lines.some(line=>line.lineId===row.lineId)||
-    handover.preorderApplicability&&handover.preorderApplicability.originalFingerprints[row.materialId]!==scope.materialFingerprints[row.materialId])return [];
+    !former&&handover.preorderApplicability&&handover.preorderApplicability.originalFingerprints[row.materialId]!==scope.materialFingerprints[row.materialId])return [];
    const materials=handover.handoverMaterials?.filter(material=>material.materialId===row.materialId)??[];
    if(materials.length!==1||!materials[0]?.category)return [];
    const material=materials[0];
-   if(current.version!==handover.version&&!handover.preorderApplicability){
+   if(!former&&current.version!==handover.version&&!handover.preorderApplicability){
     if(!carried||current.investmentScopeBasis?.materialFingerprints[row.materialId]!==scope.materialFingerprints[row.materialId])return [];
     const next=current.handoverMaterials?.find(item=>item.materialId===row.materialId);
     if(!next||next.supplierId!==material.supplierId||next.garmentColor!==material.garmentColor||next.quantityUnit!==material.quantityUnit)return [];

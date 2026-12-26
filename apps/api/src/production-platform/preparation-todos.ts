@@ -7,7 +7,7 @@ import type {TodoResponse} from '@dx-rework/contracts';
 import type {TrustedActorContext} from '../tools/repositories.js';
 import {acceptanceBusinessContext,acceptanceIncludesNative,businessNow,ContextBusinessClock} from '../acceptance-clock/business-time.js';
 import {DigitalProductionAccessPolicy} from './access-policy.js';
-import {preparationAvailable,preparationIso,preparationResponsibility,preparationHandoverCurrent,purchaseOutstanding,preparationInvestmentComplete,investedMaterialsSql,instructionInvestmentMaterials} from './preparation-material-repository.js';
+import {preparationAvailable,preparationIso,preparationResponsibility,preparationHandoverCurrent,purchaseCovered,investedMaterialsSql,instructionInvestmentMaterials} from './preparation-material-repository.js';
 import type {InstructionDocument} from '@dx-rework/contracts/production-instruction';
 import type {DevelopmentMaterial} from '@dx-rework/contracts/digital-development';
 import {preparationMaterialLabels,type PreparationMaterialFact} from '@dx-rework/contracts/production-readiness';
@@ -133,8 +133,7 @@ async function authorizedInvestmentRows(db:DB,actor:TrustedActorContext,complete
    ?row.handover.orderInstructionVersion===undefined||preparationHandoverCurrent(row.handover,instruction,'instruction')
    :preparationHandoverCurrent(row.handover,source);
   if(!id||!current)continue;
-  const done=preparationInvestmentComplete(row.handover,row.investment??undefined)&&
-   !await purchaseOutstanding(db,row.sourceId,row.handover,row.investment??undefined);
+  const done=await purchaseCovered(db,row.sourceId,row.handover,row.investment??undefined);
   if(done!==completed)continue;
   if(completed&&row.investment?.recordedBy!==actor.actorId)continue;
   if(scoped&&!await acceptanceIncludesNative(observation?.database??db,id,observation?.transaction))continue;

@@ -188,7 +188,10 @@ export class DigitalDevelopmentService {
         !await new DigitalProductionAccessPolicy(db).lockActiveRole(actor.actorId,'sample_designer')))digitalForbidden();
     await assertWholeOrderActive(db,'source',sourceId);
     const preorder=await nativeWorkbenchPreorderPublication(db,sourceId);
-    if(preorder&&!preorder.converted)conflict("预下单不能增减生产信息");
+    // "converted" identifies a development-to-preorder origin. Only the
+    // linked production order establishes formal status for a native preorder.
+    if(preorder&&!(await db.query("SELECT 1 FROM digital_production_orders WHERE source_id=$1",[sourceId])).rowCount)
+      conflict("预下单不能增减生产信息");
     const blocked=await this.productionBlock(db,sourceId);
     if(blocked==='paused')throw new ApplicationError('PRODUCTION_CHANGE_PAUSED','订单已暂停，暂不能增减',409);
     if(blocked)throw new ApplicationError('PRODUCTION_CHANGE_CANCELLED','订单已取消，仅可查看',409);
@@ -301,7 +304,7 @@ export class DigitalDevelopmentService {
       const identity=result.status==='published'||result.preorderPublication
         ?await readDevelopmentCustomer(db,result.customerCode,result.document,result.productionOrderId,basics?.brand,result.preorderPublication?sourceId:undefined):{};
       const productionChange=canEditCurrent&&result.status==="published"&&(result.roundNumber??1)===(result.latestRoundNumber??1)&&
-        (!result.preorderPublication||result.preorderPublication.converted)?{
+        (!result.preorderPublication||result.preorderPublication.converted||result.productionOrderId)?{
         ...await productionImpact(db,sourceId,result.productionOrderId??null),
         ...((blocked)=>blocked?{blocked}:{})(await this.productionBlock(db,sourceId)),
         trials:await designerTrials(db,sourceId),craftRanges:Object.fromEntries(await currentCraftRanges(db,sourceId,result.productionOrderId??null)),

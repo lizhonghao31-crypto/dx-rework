@@ -10,7 +10,7 @@ import {factoryProductionScopes} from './factory-production-facts.js';
 
 const savedScope=z.object({sourceId:z.uuid(),materialId:z.uuid(),supplierId:z.uuid().nullable(),fingerprint:z.string(),scopeRef:z.string(),lineId:z.uuid().nullable()});
 const savedAllocation=z.object({warehouseBasis:savedScope,scope:z.object({allocations:z.array(BulkMaterialIssueAllocationSchema).min(1)}),unit:z.string()});
-type StoredMaterialIssue=BulkMaterialsView['history'][number]['items'][number]&{warehouseBasis?:unknown;scope?:unknown};
+type StoredMaterialIssue=BulkMaterialsView['history'][number]['items'][number]&{stock?:boolean;warehouseBasis?:unknown;scope?:unknown};
 export type MaterialIssueEvent={occurred_at:Date;payload:{items:StoredMaterialIssue[];note:string}};
 
 export async function originalMaterialIssueHistory(db:PreparationDB,orderId:string){
@@ -29,7 +29,9 @@ export function freezeMaterialIssueBasis(basis:WarehouseReceiptBasis){
 export function materialIssuesOnScope(history:readonly MaterialIssueEvent[],instructionMaterialId:string,basis:WarehouseReceiptBasis):WarehouseLotIssue[]|null{
  const key=freezeMaterialIssueBasis(basis),out:WarehouseLotIssue[]=[];
  for(const event of history)for(const row of event.payload.items){
-  if(row.materialId!==instructionMaterialId)continue;
+  // Ledger issues (including cross-order issues) are guarded by the
+  // source batch in recordStockReceipt, not by the legacy own-order scope.
+  if(row.stock||row.materialId!==instructionMaterialId)continue;
   const value=savedAllocation.safeParse(row);
   if(!value.success)return null;
   const source=value.data.warehouseBasis;

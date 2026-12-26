@@ -161,7 +161,7 @@ export type MaterialInvestmentScopeBasis={
  export type StyleLabelRecordRef={recordId:string;version:number;resource:PreparationResource;scopeRef:string;occurredAt:string|null};
  export type StyleLabelOccurrence={ruleVersion:number;orderId:string;lineId:string;requiredQuantity:number;requirementFingerprint:string;quantityFingerprint:string;
    record:StyleLabelRecordRef;completedAt:string|null;precision:'instant'|'unknown';source:StyleLabelRecordRef|null;reason:string|null};
- export type PreparationMaterialFact=Omit<PreparationMaterialRecord,'investmentQuantityCorrection'>&{warehouseReceipt?:WarehouseReceiptBatchEvidence;styleLabelOccurrences?:Record<string,StyleLabelOccurrence>;styleLabelRequirementsBasis?:{orderId:string;fingerprint:string};investmentScopeBasis?:MaterialInvestmentScopeBasis;investmentMaterialOccurrences?:Record<string,InvestmentOccurrence>;investmentQuantityOccurrences?:Record<string,InvestmentOccurrence>;preorderApplicability?:PreorderInvestmentApplicability;preorderApplicabilityAnchorVersion?:number;preorderApplicabilityConfirmation?:PreorderMaterialApplicabilityConfirmation;handoverMaterials?:Array<{name:string;quantity:string;color:string;specification:string;materialId?:string;category?:'主布'|'配布'|'辅料';supplier?:string;supplierId?:string;width?:string;weight?:string;composition?:string;quantityUnit?:string;garmentColor?:string;productionLineIds?:string[]}>;recordId:string;version:number;resource:PreparationResource;recordedAt:string;recordedBy:string;operatorName:string;valid:boolean;invalidReasons:string[]};
+ export type PreparationMaterialFact=Omit<PreparationMaterialRecord,'investmentQuantityCorrection'>&{stockMaterialIds?:string[];retiredStockIds?:string[];warehouseReceipt?:WarehouseReceiptBatchEvidence;styleLabelOccurrences?:Record<string,StyleLabelOccurrence>;styleLabelRequirementsBasis?:{orderId:string;fingerprint:string};investmentScopeBasis?:MaterialInvestmentScopeBasis;investmentMaterialOccurrences?:Record<string,InvestmentOccurrence>;investmentQuantityOccurrences?:Record<string,InvestmentOccurrence>;preorderApplicability?:PreorderInvestmentApplicability;preorderApplicabilityAnchorVersion?:number;preorderApplicabilityConfirmation?:PreorderMaterialApplicabilityConfirmation;handoverMaterials?:Array<{name:string;quantity:string;color:string;specification:string;materialId?:string;category?:'主布'|'配布'|'辅料';supplier?:string;supplierId?:string;width?:string;weight?:string;composition?:string;quantityUnit?:string;garmentColor?:string;productionLineIds?:string[]}>;recordId:string;version:number;resource:PreparationResource;recordedAt:string;recordedBy:string;operatorName:string;valid:boolean;invalidReasons:string[]};
 export const PreparationResponsibilitySchema=z.object({expectedVersion:z.number().int().nonnegative(),warehouseWorkerId:z.uuid().nullable(),colorConfirmationWorkerId:z.uuid().nullable(),colorConfirmationRole:z.string().trim().min(1).max(100).nullable(),reason:z.string().trim().min(1).max(1000)}).strict().refine(x=>Boolean(x.colorConfirmationWorkerId)===Boolean(x.colorConfirmationRole),'对色确认人和现有岗位须同时选择');
 export type PreparationResponsibility=z.infer<typeof PreparationResponsibilitySchema>;
 export const PreparationAdoptionSchema=z.object({previewRevision:z.string().min(1),reason:z.string().trim().min(1).max(1000)}).strict();
@@ -193,9 +193,19 @@ export type PurchaseItem={materialId:string;name:string;specification:string;col
 export type AdvanceRequest={id:string;sourceId:string;revision:number;style:string;number:string;applicant:string;submittedAt:string;
  status:'pending'|'approved'|'returned';reason:string;returnReason:string|null;total:string;
  rows:(PurchaseItem&{quantity:string;amount:string})[]};
-export type PurchaseLine=PurchaseItem&{purchaseScope?:'shared'|'po';invested:string;requested:string;remaining:string;amount:string;
+export type StockCoverage={originalReceived?:string;unit:string;free:string;held:string;issued:string;transit:string;need:string;gap:string;over:string;cost:string;
+ lines:{lineId:string;gap:string;held:string;issued:string;need:string}[]};
+export const StockUseSchema=z.object({basis:z.string().min(1).max(100),rows:z.array(z.object({
+ materialId:z.uuid(),lineId:z.uuid(),quantity:z.string().regex(/^[0-9]{1,12}(?:\.[0-9]{1,6})?$/).refine(q=>Number(q)>0)
+}).strict()).min(1).max(400)}).strict();
+export type StockUse=z.infer<typeof StockUseSchema>;
+export const StockReturnSchema=z.object({issueId:z.uuid(),expectedRemaining:z.string().min(1).max(50),quantity:z.string().regex(/^[0-9]{1,12}(?:\.[0-9]{1,6})?$/).refine(q=>Number(q)>0)}).strict();
+export type StockReturn=z.infer<typeof StockReturnSchema>;
+export type StockBalance={id:string;sku:string;name:string;color:string;specification:string;unit:string;onHand:string;free:string;held:string;
+ supplier:string;batch:string;receivedAt:string;issued:string;returned:string};
+export type PurchaseLine=PurchaseItem&{stock?:StockCoverage;purchaseScope?:'shared'|'po';invested:string;requested:string;remaining:string;amount:string;
  lines:{lineId:string;quantity:string;remaining:string}[]};
-export type PurchasePlan={basis:string;mode:'advance'|'formal'|'blocked';warning?:string;review:number|null;
+export type PurchasePlan={basis:string;priorStock?:{materialId:string;name:string;unit:string;held:string;issued:string;cost:string}[];mode:'advance'|'formal'|'blocked';warning?:string;review:number|null;
  rows:PurchaseLine[];total:string;remainingCost:string;requests:AdvanceRequest[]};
 export type ProductionReadinessState={
  purchasePlan?:PurchasePlan;

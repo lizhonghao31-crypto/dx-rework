@@ -1,3 +1,4 @@
+import {StockList} from './accessory-stock.js';
 import {Button} from '@astryxdesign/core/Button';
 import {Link} from '@astryxdesign/core/Link';
 import {Selector} from '@astryxdesign/core/Selector';
@@ -81,6 +82,7 @@ function Receipts({route,change,back}:{route:WarehouseWorkbenchRoute;change:(nex
  </section>;
 }
 export function WarehouseCenter(){
+ const [stock,showStock]=useState(false);
  const [route,setRoute]=useState(()=>readWarehouseWorkbenchRoute(new URLSearchParams(window.location.search)));
  if(!route)return <p role="alert">仓库中心筛选不正确，请从原入口重新进入。</p>;
  const back=warehouseWorkbenchPath(route,urls.base);
@@ -92,11 +94,12 @@ export function WarehouseCenter(){
   <style>{designerAstryxCss}</style>
   <h1>仓库中心</h1>
   <nav className="pattern-actions" aria-label="仓库业务范围">
-   {sections.map(([key,label])=><Button key={key} type="button" aria-pressed={route.tab===key}
-    variant={route.tab===key?'primary':'secondary'} label={label}
-    onClick={()=>{if(route.tab!==key)change({...route,tab:key,search:'',page:1,status:'open'});}}/>)}
+   {sections.map(([key,label])=><Button key={key} type="button" aria-pressed={!stock&&route.tab===key}
+    variant={!stock&&route.tab===key?'primary':'secondary'} label={label}
+    onClick={()=>{showStock(false);if(route.tab!==key)change({...route,tab:key,search:'',page:1,status:'open'});}}/>)}
+   <Button type="button" aria-pressed={stock} variant={stock?'primary':'secondary'} label="物料库存" onClick={()=>showStock(true)}/>
   </nav>
-  {route.tab==='receive'?<Receipts key="receive" route={route} change={change} back={back}/>:
+  {stock?<StockList/>:route.tab==='receive'?<Receipts key="receive" route={route} change={change} back={back}/>:
    <WarehouseNativeTaskTable key={route.tab} initial={{kind:route.tab,status:route.status,page:route.page,search:route.search}}
     onFilter={query=>change({...route,page:query.page,status:query.status,search:query.search})} returnTo={back}/>}
  </div>;

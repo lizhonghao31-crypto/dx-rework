@@ -1040,5 +1040,30 @@
       "guard_production_order_root_immutable"
     ],
     "sequences": []
+  },
+  "0254_accessory_stock": {
+    "checksum": "535df7ec6a4636df75ad284de9f96c1ca4ef53e91dc21e7a29179d4c3695dbdb",
+    "tables": [],
+    "functions": [],
+    "references": [
+      "app_users",
+      "digital_production_sources"
+    ],
+    "insert": [],
+    "update": [],
+    "creates": [
+      "digital_accessory_movements",
+      "digital_accessory_origins"
+    ],
+    "execute": [
+      "guard_production_order_root_immutable"
+    ],
+    "sequences": [
+      {
+        "name": "digital_accessory_movements_sequence_seq",
+        "table": "digital_accessory_movements",
+        "column": "sequence"
+      }
+    ]
   }
 }

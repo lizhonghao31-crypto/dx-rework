@@ -1,3 +1,4 @@
+import type {StockUse} from '@dx-rework/contracts/production-readiness';
 import {PurchaseSheet} from './purchase-plan.js';
 import {Link as WarehouseReceiptLink} from '@astryxdesign/core/Link';
 import {Selector} from '@astryxdesign/core/Selector';
@@ -91,6 +92,11 @@ export function ProductionReadinessPanel({resource,sourceDocumentVersion,product
   }finally{if(generation===context.current){writing.current=false;if(mounted.current)setBusy(false);}}
  };
  const send=(path:string,input:unknown,method='POST')=>{if(writing.current||pending)return;const form:Form=path==='/materials'?'materials':path==='/responsibility'?'responsibility':path==='/material-investment-reminder/close'?'materialReminder':path==='/material-investment/confirm-applicability'?'investmentApplicability':'adoption';activeForm.current=form;const key=createClientRequestId(),generation=context.current,active=attempts.current[form];return feedback(async()=>{const result=await digitalRequest<ProductionReadinessState>(base+path,method,input,key);active.markConfirmed();if(!mounted.current||generation!==context.current)return;
+  if(path==='/stock'){
+   const selected=(input as StockUse).rows;
+   const kept=Object.fromEntries(Object.entries(purchases).filter(([id])=>!selected.some(row=>row.materialId===id)));
+   setPurchases(kept);setDirty(Object.values(kept).some(v=>v.quantity));
+  }
   if(path==='/advance-purchases'){setDirty(false);setPurchases({});}if(form==='responsibility'){responsibilityEdited.current=false;setResponsibilityDirty(false);}apply(result);
   if(form==='materials'){setEditingVersion(result.facts.find(f=>f.kind===(input as {kind:string}).kind&&f.scopeRef==='whole')?.version??0);if(quantityIndex===null&&quantity&&name&&unit)setQuantityIndex((input as {quantities:unknown[]}).quantities.length-1);setDirty(false);if(kind==='material_investment'&&(input as {investmentAddition?:unknown}).investmentAddition)beginPurchase(result,result.facts.find(f=>f.kind===kind&&f.scopeRef==='whole'));}
   if(form==='materialReminder')setReminderCloseReason('');if(form==='investmentApplicability'){
@@ -240,7 +246,7 @@ export function ProductionReadinessPanel({resource,sourceDocumentVersion,product
  {kind==='design_handover'&&personSelect('接收订单跟单',recipient,setRecipient,p=>p.roles.includes('order_merchandiser'))}
  {batch&&plan?<PurchaseSheet key={plan.basis} rows={purchaseRows} plan={plan} lines={sheet.lines}
   change={patch=>touch(()=>setPurchases(old=>({...old,...patch})))} dirty={()=>setDirty(true)}
-  apply={application=>void send('/advance-purchases',application)}/>:batch?<InvestmentGrid rows={purchaseRows} readonly={false} change={patch=>touch(()=>setPurchases(old=>({...old,...patch})))}/>:
+  stock={selection=>void send('/stock',selection)} apply={application=>void send('/advance-purchases',application)}/>:batch?<InvestmentGrid rows={purchaseRows} readonly={false} change={patch=>touch(()=>setPurchases(old=>({...old,...patch})))}/>:
  ['material_investment','fabric_receipt','accessories_ready','style_label_ready'].includes(kind)&&<>{kind==='material_investment'&&handedMaterials.length?<label>本次交接物料<select value={materialId} onChange={e=>{const id=e.target.value,material=handedMaterials.find(row=>row.materialId===id);touch(()=>{setMaterialId(id);setName(material?.name??'');
  const original=selectedFact?.quantities.filter(q=>q.materialId===id)??[];
  if(quantityIndex===null){setUnit(material?.quantityUnit||original[0]?.unit||'');setLineId(original.length===1?original[0]!.lineId??'':'');}});}}>

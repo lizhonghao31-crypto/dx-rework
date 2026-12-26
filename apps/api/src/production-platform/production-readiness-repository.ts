@@ -1,3 +1,5 @@
+import {mixedStockReady,stockOptions} from './accessory-stock-issue.js';
+import {stockLots} from './accessory-stock.js';
 import type {DevelopmentMaterial} from '@dx-rework/contracts/digital-development';
 import {readWarehouseInstructionDemands} from './warehouse-instruction-demand.js';
 import {deriveWarehouseReceiptWork} from './warehouse-receipt-projection.js';
@@ -62,15 +64,19 @@ export async function accessoriesReady(db:PreparationDB,state:Awaited<ReturnType
  const source:DevelopmentMaterial[]=state.document?.document.materials??[];
  const sourceIds=source.filter(m=>m.category==='辅料').map(m=>m.materialId);
  const batches=history.filter(m=>m.kind==='accessories_ready'&&m.warehouseReceipt);
- if(!batches.length)return facts.some(m=>m.kind==='accessories_ready'&&m.scopeRef==='whole'&&m.state==='ready'&&m.valid);
+ const lots=sourceIds.length&&context.sourceId?await stockLots(db,{source:context.sourceId}):[];
+ if(!batches.length&&!lots.length)return facts.some(m=>m.kind==='accessories_ready'&&m.scopeRef==='whole'&&m.state==='ready'&&m.valid);
  const active=(await readWarehouseInstructionDemands(db,[context.orderId!])).get(context.orderId!);
  if(!active||!sourceIds.length||sourceIds.length!==instructionIds.length)return false;
  const lines=context.lines.map(l=>({lineId:String(l.line_id),orderQuantity:Number(l.order_quantity),color:String(l.color)}));
  const work=deriveWarehouseReceiptWork({history,facts,lines},undefined,active).filter(item=>item.kind==='accessories_ready');
+ const stock=stockOptions(lots,active,()=>true);
  return sourceIds.every(id=>{
   const binding=active.demand.rows.filter(row=>row.sourceMaterialId===id);
   if(binding.length!==1||!instructionIds.includes(binding[0]!.instructionMaterialId))return false;
+  const allocated=stock.get(binding[0]!.instructionMaterialId);
   const rows=work.filter(item=>item.materialId===id);
+  if(allocated)return mixedStockReady(active,binding[0]!.instructionMaterialId,allocated,rows);
   // A shared purchase covers the order once. Otherwise every PO has its
   // own requirement, with no cross-colour offset or duplicate credit.
   const covered=rows.length===1&&rows[0]!.lineId===null||

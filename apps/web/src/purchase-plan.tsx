@@ -1,3 +1,5 @@
+import type {StockUse} from '@dx-rework/contracts/production-readiness';
+import {StockPicker} from './accessory-stock.js';
 import {purchaseQuantity} from '@dx-rework/contracts/auxiliary-catalog';
 import {useState} from 'react';
 import type {AdvanceApplication,PurchasePlan,ProductionReadinessState} from '@dx-rework/contracts/production-readiness';
@@ -43,7 +45,7 @@ export function purchaseDraft(value:PurchaseInputs[string],remaining:string){
  return {...value,quantity:purchaseQuantity(remaining)};
 }
 
-export function PurchaseSheet({plan,rows,lines,apply,change,dirty}:{plan:PurchasePlan;rows:Rows;lines:ProductionReadinessState['lines'];
+export function PurchaseSheet({plan,rows,lines,apply,change,dirty,stock}:{stock:(v:StockUse)=>void;plan:PurchasePlan;rows:Rows;lines:ProductionReadinessState['lines'];
  apply:(a:AdvanceApplication)=>void;change:(p:PurchaseInputs)=>void;dirty:()=>void}){
  const advance=plan.mode==='advance';
  const [group,set]=useState(false);
@@ -60,6 +62,7 @@ export function PurchaseSheet({plan,rows,lines,apply,change,dirty}:{plan:Purchas
  return <section className="pp" aria-label="采购清单">
   <header><strong>{advance?'预投料':plan.review?'采购清单 · 核价 v'+plan.review+' · 财务通过':'采购清单'}</strong>
    {plan.mode!=='blocked'&&<span>还缺 {items.filter(x=>Number(x.r.remaining)>0).length} 项</span>}</header>
+  {plan.priorStock?.map(item=><p key={item.materialId}>原批 · {item.name} · 已留 {item.held} {item.unit} · 净领 {item.issued} {item.unit} · 净领成本 ¥{money(item.cost)}</p>)}
   {plan.warning&&<p role="alert">{plan.warning}</p>}
   {advance&&<AdvanceForm plan={plan} apply={apply} dirty={dirty}/>}
   {plan.mode!=='blocked'&&<>
@@ -67,6 +70,7 @@ export function PurchaseSheet({plan,rows,lines,apply,change,dirty}:{plan:Purchas
    <div>{advance?'获批金额':'材料核价金额'}<b>¥{money(plan.total)}</b></div>
    <div>余量预计采购<b>¥{money(plan.remainingCost)}</b></div>
   </div>
+  {!advance&&<StockPicker key={plan.basis} plan={plan} lines={lines} onReserve={stock} dirty={dirty}/>}
   <header><button type="button" aria-pressed={group} onClick={()=>set(!group)}>{group?'按原顺序':'按供应商排列'}</button>
    <button type="button" disabled={!fill.length} onClick={()=>change(Object.fromEntries(fill.map(x=>[x.row.id,purchaseDraft(x.value,x.remaining)])))}>填入全部余量</button></header>
   <div className="pp-flow"><table><thead><tr><th>物料 / 规格</th><th>供应商 · 单价</th>
@@ -74,12 +78,14 @@ export function PurchaseSheet({plan,rows,lines,apply,change,dirty}:{plan:Purchas
    <th>{advance?'已批准':'总需求'}</th><th>已投</th><th>{advance?'可投':'还需'}</th><th>本次投量</th></tr></thead>
    <tbody>{items.map(({r,row,value,remaining})=>{
     const update=(v:Partial<typeof value>)=>change({[row.id]:{...value,...v}});
+    const suggest=r.stock&&r.stock.unit!==r.unit&&['包','卷'].includes(r.unit)&&!Number.isInteger(Number(remaining));
     return <tr key={row.id}><th>{r.name}<small>{r.color} {r.specification}</small></th>
      <td>{r.supplier}<small>{r.issue??('¥'+money(r.price)+'/'+r.unit)}</small></td>
      {selected.map(l=>{const line=r.lines.find(x=>x.lineId===l.lineId);
       return <td key={l.lineId} data-label={l.color}>{line?line.quantity+r.unit:'—'}</td>;})}
      <td data-label={advance?'已批准':'总需求'}>{r.requested}{r.unit}</td><td data-label="已投">{r.invested}{r.unit}</td>
-     <td data-label={advance?'可投':'还需'}><b>{r.remaining}{r.unit}</b></td>
+     <td data-label={advance?'可投':'还需'}><b>{r.remaining}{r.unit}</b>
+      {suggest&&<small>按整{r.unit}采购建议 {Math.ceil(Number(remaining))} {r.unit}</small>}</td>
      <td>{!advance&&r.lines.length>1&&(r.purchaseScope==='shared'?<span>共享物料</span>:<select aria-label={r.name+' · 采购范围'} value={value.lineId} onChange={e=>update({lineId:e.target.value,quantity:''})}>
       {value.lineId==='choose'&&<option value="choose">请选择 PO</option>}
       {r.purchaseScope!=='po'&&r.lines.length===lines.length&&<option value="">共享物料</option>}

@@ -1,3 +1,4 @@
+import {freezeStockPurchases} from './accessory-stock-plan.js';
 import type {PurchasePlan} from '@dx-rework/contracts/production-readiness';
 import {approvedPurchaseLineIds,verifyPurchase,purchasePlan,purchaseSchema} from './purchase-plan.js';
 import {warehouseReceiptBatches} from './warehouse-material-balance.js';
@@ -171,6 +172,17 @@ export async function attachCurrentPreorderApplicability(db:PreparationDB,histor
  sourceId:string|null,document:{document:Pick<DevelopmentDocument,'materials'>;version:number;round_number:number;convertedPreorder?:boolean}|null|undefined,
  preloadedProofs?:Awaited<ReturnType<typeof readPreorderApplicabilityProofs>>){
  if(!sourceId||!document)return history;
+ // Cancelling use does not cancel the supplier's shipment. Keep only the
+ // last evidenced purchase for each retired item, never a stale version
+ // of a still-current row. Synthetic state exists on this read only.
+ const activeIds=new Set(document.document.materials.map(x=>x.materialId));
+ const retired=new Set<string>();
+ history=history.map(f=>{
+  if(!f.stockMaterialIds?.length)return f;
+  const ids=f.stockMaterialIds.filter(id=>!activeIds.has(id)&&!retired.has(id));
+  for(const id of f.stockMaterialIds)retired.add(id);
+  return ids.length?{...f,retiredStockIds:ids}:f;
+ });
  const investment=history.find(fact=>fact.kind==='material_investment'&&fact.scopeRef==='whole'&&fact.resource.kind==='source'&&fact.resource.id===sourceId);
  const handovers=history.filter(fact=>fact.kind==='design_handover'&&fact.scopeRef==='whole'&&fact.resource.kind==='source'&&fact.resource.id===sourceId);
  const initial=handovers[0],purchaseBasis=investment?.investmentScopeBasis;
@@ -250,6 +262,16 @@ export async function preparationMaterialHistory(db:PreparationDB,context:Awaite
  return history;
 }
 
+// A stock-only PO has no artificial investment record. Both the work list and
+// the management board resolve completion from this same live basis.
+export async function purchaseCovered(db:PreparationDB,sourceId:string|null,h:PreparationMaterialFact,i?:PreparationMaterialFact){
+ if(!h.investmentScopeBasis?.purchasePlan||!sourceId)return preparationInvestmentComplete(h,i);
+ const plan=await purchasePlan(db,await preparationContext(db,{kind:'source',id:sourceId}),[
+  {...h,kind:'design_handover',scopeRef:'whole'},...(i?[{...i,kind:'material_investment' as const,scopeRef:'whole'}]:[])]);
+ if(plan?.mode==='formal'&&plan.rows.some(r=>r.stock))
+  return plan.rows.every(r=>!r.issue&&r.remaining==='0'&&r.requested!=='0');
+ return preparationInvestmentComplete(h,i)&&!!plan&&plan.mode!=='blocked'&&plan.rows.every(r=>r.remaining==='0'&&r.requested!=='0');
+}
 export async function purchaseOutstanding(db:PreparationDB,sourceId:string|null,h:PreparationMaterialFact,
  investment:PreparationMaterialFact|undefined,context?:Awaited<ReturnType<typeof preparationContext>>){
  if(!sourceId||!h.investmentScopeBasis?.purchasePlan||investment?.state!=='ready'||!investment.valid)return false;
@@ -574,7 +596,7 @@ export async function appendPreparationMaterial(db:PreparationDB,context:Awaited
    const {rowOccurrences,materialOccurrences}=investmentQuantitiesWithEvidence(input,prior,scopeBasis,quantities,changed);
    investmentQuantityOccurrences=rowOccurrences;
    investmentMaterialOccurrences=materialOccurrences;
-   const fulfilled=!plan||verifyPurchase(plan,input.quantities,quantities);
+   const fulfilled=!plan||verifyPurchase(plan,input.quantities,quantities,retained);
    // Keep the approved range with the actual PO purchase, including POs still
    // missing receipts. A later price review cannot rewrite earlier inspections.
    const approvedPoLineIds:Record<string,string[]>={};
@@ -600,7 +622,9 @@ export async function appendPreparationMaterial(db:PreparationDB,context:Awaited
    input={...input,quantities:corrected};
   }
  }
- const snapshot={...input};
+ const tracked=plan&&context.sourceId&&input.kind==='material_investment'&&['ready','partial'].includes(input.state)
+  ?await freezeStockPurchases(db,context.sourceId,{recordId,version},input.quantities):[];
+ const snapshot={...input,...(tracked.length?{stockMaterialIds:tracked}:{})};
  delete snapshot.investmentQuantityCorrection;
  // Retain the validated handover reference only for explicit additions.
  // It distinguishes a continuous purchase from an absolute correction.

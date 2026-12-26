@@ -335,7 +335,7 @@ DX_REWORK_RESTORE_DRILL=true DX_REWORK_RESTORE_CONFIRM=RESTORE_TO_ISOLATED_DRILL
  execute(earlyApply,'early-prefix-repeat');
  assert.deepEqual((await db.query('SELECT version,checksum,applied_at::text AS applied_at FROM schema_migrations ORDER BY version')).rows,earlyAfter);
  assert.match(backup(),/"status":"pass"/);
- report('217 prefix upgraded through every inventory entry; six identity sequences verified, including ALTER-existing-table; low-privilege backup and repeat passed');
+ report(`217 prefix upgraded through every inventory entry; ${Object.values(requirements).flatMap(check=>check.sequences).length} identity sequences verified, including ALTER-existing-table; low-privilege backup and repeat passed`);
  // The Node migrator must select the same audited execution variant, retain
  // the original fingerprint and leave every already-applied row untouched.
  const nodeDatabase='dx_rework_drill_node_migration';

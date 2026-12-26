@@ -1,3 +1,6 @@
+import type {StockReturn} from '@dx-rework/contracts/production-readiness';
+import {separateOriginalReceipts,issueStock,returnStock,returnable,stockOptions} from './accessory-stock-issue.js';
+import {stockLots} from './accessory-stock.js';
 import {hasAdoptedCraftSteps} from './production-craft-scope.js';
 import {failedFabricReports,usableFabricReceipts,fabricIssueEvidence} from './bulk-fabric-facts.js';
 import {instructionSourcing} from './instruction-sourcing.js';
@@ -209,11 +212,19 @@ export class BulkPreparationService {
   const options=active&&readiness&&g.ownerApproved?materialIssueOptions(readiness,active,materialHistory,businessNow().toISOString(),
    await readMaterialIssueDestination(db,id,g.approval,readiness.lines.map(line=>line.lineId)),
    new Map(cuttingRows.map(row=>[row.lineId,row.poNumber??row.formalStyleNo??row.color])),availableFabric):undefined;
+  const stockSource=g.order.source_id;
+  const stockAuthorized=stockSource&&await this.warehouseAllowed(db,actor,id);
+  const lots=stockAuthorized?await stockLots(db,{source:stockSource}):[];
+  const stock=lots.length&&active&&readiness&&g.ownerApproved?stockOptions(lots,active,
+   await readMaterialIssueDestination(db,id,g.approval,readiness.lines.map(l=>l.lineId)),
+   new Map(cuttingRows.map(row=>[row.lineId,row.poNumber??row.formalStyleNo??row.color]))):undefined;
+  if(active&&stock&&options)separateOriginalReceipts(active,options,stock);
+  const returns=returnable(lots,stockSource).map(({eventId,issueId,name,unit,batch,returned,remaining})=>({eventId,issueId,name,unit,batch,returned,remaining}));
   const fabricItems=currentFabric.filter(row=>active?.demand.rows.some(binding=>binding.instructionMaterialId===row.id&&scopedFabric?.some(lot=>lot.materialId===binding.sourceMaterialId)))
    .map(row=>({id:row.id,name:row.name,specification:row.remarks,materialColor:[...new Set(Object.values(row.colors))].join('、'),group:row.part,kind:'fabric' as const,
     issueOptions:options?.get(row.id)?.map(value=>value.option)??[]}));
-  const materials={canDispatch:materialCanDispatch,supplierId:g.approval?.supplier_id??null,supplierName:g.approval?.supplier_name_snapshot??null,instructionVersion:g.instruction?.version??null,items:[...fabricItems,...currentAccessories.map(m=>({id:m.id,name:m.name,specification:m.specification,materialColor:m.materialColor,group:m.group,
-   ...(readiness?{issueOptions:options?.get(m.id)?.map(value=>value.option)??[]}:{}),
+  const materials={...(returns.length?{returns}:{}),canDispatch:materialCanDispatch,supplierId:g.approval?.supplier_id??null,supplierName:g.approval?.supplier_name_snapshot??null,instructionVersion:g.instruction?.version??null,items:[...fabricItems,...currentAccessories.map(m=>({id:m.id,name:m.name,specification:m.specification,materialColor:m.materialColor,group:m.group,
+   ...(readiness?{issueOptions:[...(options?.get(m.id)??[]),...(stock?.get(m.id)??[])].map(value=>value.option)}:{}),
   }))],history:materialHistory.map(e=>({eventId:e.event_id,occurredAt:new Date(e.occurred_at).toISOString(),operatorName:e.display_name,...materialIssueSummary(e.payload)}))};
   const uncutLines=cuttingRows.filter(r=>r.actualCutCount===null).map(r=>r.lineId as string);const physicalCuttingReasons=uncutLines.length?[...(g.fabric?.warehouseInspection?.writePaused?[g.fabric.warehouseInspection.writePaused]:[]),...(await styleLabelCuttingReason(db,id,uncutLines)?[await styleLabelCuttingReason(db,id,uncutLines) as string]:[]),...await preparationTestReasons(db,id)]:[];
   return {publishedBasis,physicalCuttingReasons,...(readiness?{readiness}:{}),materials,...(g.fabric?{fabric:g.fabric}:{}),canReportFabric,canDecideFabric,reference,cutting:{mode:g.approval?.cutting_process??null,completed:cuttingRows.length>0&&cuttingRows.every(r=>r.actualCutCount!==null),lines:cuttingRows.map(r=>({...r,actualCutCount:r.actualCutCount===null?null:Number(r.actualCutCount),pieceCount:r.pieceCount===null?null:Number(r.pieceCount)})) as BulkPreparationSheet['cutting']['lines']},orderId:id,instructionVersion:g.instruction?.version??null,sourceRound:g.source?.round_number??null,adoptedRound:g.instruction?.source_round??null,customerConfirmed:g.customerConfirmed,ownerApproved:g.ownerApproved,instructionValid:g.instructionValid,reasons:g.reasons,preparationId:prep?.preparation_id??null,preshrink:(await readBulkPreshrinkRequirement(db,prep,g.instruction?.document)).requirement,
@@ -303,15 +314,17 @@ export class BulkPreparationService {
   if(!/^[A-Za-z0-9._:-]{1,128}$/.test(key))fail('缺少有效操作标识');const db=await this.database.connect();try{
    await db.query('BEGIN');await lock(db);await new DigitalProductionAccessPolicy(db).assert(actor,'order',id,'technical');
    await db.query("SELECT production_order_id FROM digital_production_orders WHERE production_order_id=$1 FOR UPDATE",[id]);
-   if(action==='materials-dispatch'&&(!await this.warehouseAllowed(db,actor,id)||!isRootActor(actor)&&!await new DigitalProductionAccessPolicy(db).lockActiveRole(actor.actorId,'warehouse_receiver')))digitalForbidden();
+   if((action==='materials-dispatch'||action==='stock-return')&&(!await this.warehouseAllowed(db,actor,id)||!isRootActor(actor)&&!await new DigitalProductionAccessPolicy(db).lockActiveRole(actor.actorId,'warehouse_receiver')))digitalForbidden();
    const hash=createHash('sha256').update(JSON.stringify(input)).digest('hex'),command=`bulk:${id}:${action}`;
    const prior=(await db.query('SELECT * FROM digital_production_commands WHERE actor_id=$1 AND command=$2 AND key=$3',[actor.actorId,command,key])).rows[0];
    if(prior&&prior.payload_hash!==hash)fail('操作标识已用于不同内容');
    if(prior){await db.query('COMMIT');return prior.response as BulkPreparationSheet;}
+   if(action!=='stock-return'){
    const state=(await db.query("SELECT state FROM digital_production_resource_lifecycle WHERE resource_kind='order' AND resource_id=$1",[id])).rows[0]?.state;if(state&&state!=='active')fail('母单已暂停或取消');
    const sourceId=(await db.query('SELECT source_id FROM digital_production_orders WHERE production_order_id=$1',[id])).rows[0]?.source_id;
    if(sourceId&&(await db.query("SELECT 1 FROM digital_production_resource_lifecycle WHERE resource_kind='source' AND resource_id=$1 AND state<>'active'",[sourceId])).rowCount)fail('开发来源已暂停或取消，不能保存预派或派交');
    if((await db.query("SELECT to_regclass('digital_order_closures') AS relation")).rows[0]?.relation&&(await db.query('SELECT 1 FROM digital_order_closures WHERE production_order_id=$1',[id])).rowCount)fail('母单已特殊结案，不能保存预派或派交；原安排与历史保留');
+   }
    await work(db);const result=await this.read(actor,id,db);
    await db.query('INSERT INTO digital_production_commands(actor_id,command,key,payload_hash,response) VALUES($1,$2,$3,$4,$5)',[actor.actorId,command,key,hash,JSON.stringify(result)]);
    await db.query("INSERT INTO audit_events(id,request_id,actor_id,action,entity_type,entity_id,after_state) VALUES($1,$2,$3,$4,'digital_bulk_preparation',$5,$6)",[randomUUID(),actor.requestId,actor.actorId,action,id,JSON.stringify(input)]);
@@ -349,6 +362,13 @@ export class BulkPreparationService {
   if(!await preparationAdoption(db,{kind:'order',id}))return true;
   return (await preparationResponsibility(db,await preparationContext(db,{kind:'order',id}))).warehouseWorkerId===actor.actorId;
  }
+ async returnMaterials(actor:TrustedActorContext,id:string,input:StockReturn,key:string){
+  return this.command(actor,id,'stock-return',input,key,async db=>{
+   const source=(await preparationContext(db,{kind:'order',id})).sourceId;
+   if(!source)return fail('请在原订单核对发料记录');
+   await returnStock(db,actor.actorId,source,input);
+  });
+ }
  async dispatchMaterials(actor:TrustedActorContext,id:string,input:BulkMaterialsDispatch,key:string){
   input=BulkMaterialsDispatchSchema.parse(input);
   return this.command(actor,id,'materials-dispatch',input,key,async db=>{
@@ -367,27 +387,40 @@ export class BulkPreparationService {
    const availableFabric=usableFabricReceipts(g.fabric);
    const scoped=active&&scopedState?materialIssueOptions(scopedState,active,await originalMaterialIssueHistory(db,id),businessNow().toISOString(),
     await readMaterialIssueDestination(db,id,g.approval,scopedState.lines.map(line=>line.lineId)),undefined,availableFabric):undefined;
-   const items=input.items.map(item=>{
+   const eventId=randomUUID();
+   const stock=active&&scopedState?stockOptions(await stockLots(db,{source:active.demand.sourceId},true),active,
+    await readMaterialIssueDestination(db,id,g.approval,scopedState.lines.map(l=>l.lineId))):new Map();
+   if(active&&scoped)separateOriginalReceipts(active,scoped,stock);
+   const items=[];
+   for(const item of input.items){
     const accessory=g.instruction.document.accessories.find((m:InstructionDocument['accessories'][number])=>m.id===item.materialId);
     const fabric:InstructionDocument['fabrics'][number]|undefined=item.scope?g.instruction.document.fabrics.find((m:InstructionDocument['fabrics'][number])=>m.id===item.materialId):undefined;
     const material=accessory??fabric;
     if(!material||accessory&&fabric)fail('面辅料必须来自本单当前制单，面料须引用当前已有效验布的实际批次');
     const requiresBasis=active?.demand.tracked.includes(item.materialId);
     if(adopted&&!requiresBasis)fail('此项缺少已采用的物料来源和收料批次，不能直接发料');
-    if(!requiresBasis){if(item.scope)fail('原授权物料批次和采用依据已变化，请刷新');return {...item,name:material.name};}
+    if(!requiresBasis){if(item.scope)fail('原授权物料批次和采用依据已变化，请刷新');items.push({...item,name:material.name});continue;}
     const allocation=item.scope;
     if(!allocation)return fail('请选择本项当前实际收料批次，不能按采购数直接发料');
+    const reserved=stock.get(item.materialId);
+    if(reserved&&allocation.scopeRef.startsWith('stock:')){
+     if(!accessory)fail('请核对原制单辅料');
+     await issueStock(db,actor.actorId,reserved,item,input.occurredAt,eventId);
+     items.push({...item,name:material.name,stock:true,warehouseDestination:{sourcingCaseId:g.approval.sourcing_case_id,
+      sourcingDecisionId:g.approval.sourcing_decision_id,approvalSnapshotId:g.approval.sourcing_approval_snapshot_id,supplierId:g.approval.supplier_id}});
+     continue;
+    }
     const eligible=scoped?.get(item.materialId)?.find(value=>value.option.lineId===allocation.lineId&&value.option.scopeRef===allocation.scopeRef);
-    if(!eligible?.item.productionRequired||eligible.item.kind!==(fabric?'fabric_receipt':'accessories_ready')||!warehouseIssueFits(eligible.ledger,eligible.item.productionRequired,
+    if(!eligible?.item.productionRequired||reserved&&item.quantity>Number(eligible.option.remaining)||eligible.item.kind!==(fabric?'fabric_receipt':'accessories_ready')||!warehouseIssueFits(eligible.ledger,eligible.item.productionRequired,
      {unit:item.unit,quantity:String(item.quantity)},{occurredAt:input.occurredAt,allocations:allocation.allocations}))return fail('实际批次、单位、时间或可发数量已变化，请核对原收料和本项余量');
     const quality=fabric?fabricIssueEvidence(g.fabric,eligible.item.materialId,allocation):{};
     if(!quality)return fail('验布批次或使用决定已变化，请核对本项实收');
-    return {...item,name:material.name,warehouseBasis:freezeMaterialIssueBasis(eligible.item.basis),
+    items.push({...item,name:material.name,warehouseBasis:freezeMaterialIssueBasis(eligible.item.basis),
      ...quality,
      warehouseDestination:{sourcingCaseId:g.approval.sourcing_case_id,sourcingDecisionId:g.approval.sourcing_decision_id,
-      approvalSnapshotId:g.approval.sourcing_approval_snapshot_id,supplierId:g.approval.supplier_id}};
-   });
-   await db.query(`INSERT INTO digital_production_task_events(event_id,resource_kind,resource_id,event_kind,actor_id,occurred_at,time_quality,payload) VALUES($1,'order',$2,'bulk_materials_dispatched',$3,$4,'补报未核实',$5)`,[randomUUID(),id,actor.actorId,input.occurredAt,JSON.stringify({...input,items})]);
+      approvalSnapshotId:g.approval.sourcing_approval_snapshot_id,supplierId:g.approval.supplier_id}});
+   }
+   await db.query(`INSERT INTO digital_production_task_events(event_id,resource_kind,resource_id,event_kind,actor_id,occurred_at,time_quality,payload) VALUES($1,'order',$2,'bulk_materials_dispatched',$3,$4,'补报未核实',$5)`,[eventId,id,actor.actorId,input.occurredAt,JSON.stringify({...input,items})]);
    // A warehouse issue is not a factory receipt, task completion or extra 24h deadline.
   });
  }

@@ -17,7 +17,7 @@ function projectedCost(unitPrice:string|undefined,usage:string|undefined,count:n
 }
 const display=(row:DevelopmentMaterial)=>[row.name,row.specification,row.category==='辅料'?row.samplePurpose??'车缝':'',row.supplier].filter(Boolean).join(' · ');
 export function ProductionChangePanel({sheet,changed}:{sheet:DevelopmentSheet;changed:(proof:ProductionReceipt)=>void}){
- const document=sheet.document!,{lines,scopes,preview,purchases,hasCut,hasApproval}=sheet.productionChange!;
+ const document=sheet.document!,{lines,scopes,preview,purchases,inventory,hasCut,hasApproval}=sheet.productionChange!;
  const [rejected,setRejected]=useState<'paused'|'cancelled'>();
  const blocked=sheet.productionChange!.blocked??rejected;
  function checkBlocked(error:unknown){
@@ -83,8 +83,10 @@ export function ProductionChangePanel({sheet,changed}:{sheet:DevelopmentSheet;ch
     measurementIds={{current:[]}} successfulUploads={{current:new Map()}} imageUrl={()=>''} upload={async()=>{}} fileKind="款图" setFileKind={()=>{}} issue={()=>undefined}/>}
    {action==='补每件用量'&&<label>每件用量（{target?.unitBasis?.usage??target?.quantityUnit}）<input inputMode="decimal" value={usage} onChange={e=>setUsage(e.target.value)}/></label>}
    {next&&<p>{estimate?(pieces?pieces+" 件预计用料成本 ":"每件预计用料成本 ")+estimate+" 元（按当前单件用量）":"单价和单件用量填齐后计算，采购总量不作为单件用量。"}</p>}
+   {target&&inventory?.filter(r=>r.materialId===target.materialId).map(r=>
+    <p key={r.materialId}>已发 {r.issued} {r.unit} · {action==='取消'?'可释放':'未发留用'} {r.held} {r.unit}</p>)}
    {target&&purchases?.filter(p=>p.materialId===target.materialId).map(p=>
-    <p key={[p.recordId,p.materialId,p.lineId].join("/")}>{lines.find(l=>l.lineId===p.lineId)?.poNumber||"共用"} · {p.unit} · 待收 {p.pending??"待核"} · 已收未发 {p.unissued??"待核"} · 已发 {p.issued??"待核"}</p>)}
+    <p key={[p.recordId,p.materialId,p.lineId].join("/")}>{lines.find(l=>l.lineId===p.lineId)?.poNumber||"共用"} · {p.unit} · 待收 {p.pending??"待核"} {!inventory?.some(r=>r.materialId===target.materialId)&&<>· 已收未发 {p.unissued??"待核"} · 已发 {p.issued??"待核"}</>}</p>)}
    {(hasCut||hasApproval)&&<p>已有{hasCut?"实裁记录":"审批依据"}，本次调整不撤销原合同或已执行数量。</p>}
    <p>保存后更新当前用料和报价。请核对待采购数量与预算，已确认的客户价和原收发记录保留。</p>
    {error&&<p role="alert">{error}</p>}

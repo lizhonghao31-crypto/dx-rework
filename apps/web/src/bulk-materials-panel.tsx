@@ -1,3 +1,4 @@
+import './accessory-stock.css';
 import {Button} from '@dx-rework/ui';
 import {useState} from 'react';
 import type {BulkMaterialsDispatch,BulkPreparationSheet} from '@dx-rework/contracts/bulk-preparation';
@@ -57,6 +58,14 @@ export function BulkMaterialsPanel({sheet,busy,readonly,save,initiallyOpen=false
    </div>}
   </div>;
  })}<label>实际时间（北京时间）<input name="at" type="datetime-local" required/></label><label>说明<textarea name="note" maxLength={1000} rows={2}/></label> {!available&&<p role="status">暂无可发明细，请核对收料、验布和剩余可发数量。</p>}<Button type="submit" disabled={!available||!entered||busy}>保存{materialLabel}发出</Button></fieldset></form>}
- {m.history.map(h=><p key={h.eventId}>{new Date(h.occurredAt).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'})} · {h.operatorName} · {h.items.map(i=>`${i.name} ${i.quantity}${i.unit}`).join('；')} {h.note}</p>)}
+ {m.history.map(h=><div key={h.eventId}><p>{new Date(h.occurredAt).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'})} · {h.operatorName} · {h.items.map(i=>`${i.name} ${i.quantity}${i.unit}`).join('；')} {h.note}</p>
+  {m.returns?.filter(row=>row.eventId===h.eventId).map(row=><div className="stock-return" key={row.issueId}>
+   <span>{row.name} · 批次 {row.batch} · 已退 {row.returned} · 可退 {row.remaining} {row.unit}</span>
+   {!readonly&&Number(row.remaining)>0&&<><label>本次实收可用 <input type="number" min="0" step="any" value={inputs[row.issueId]??''}
+    onChange={e=>setInputs({...inputs,[row.issueId]:e.target.value})}/></label>
+    <Button type="button" disabled={busy||!(Number(inputs[row.issueId])>0)||Number(inputs[row.issueId])>Number(row.remaining)}
+     onClick={()=>void save('/stock-return',{issueId:row.issueId,expectedRemaining:row.remaining,quantity:inputs[row.issueId]}).then(ok=>{if(ok)setInputs(old=>({...old,[row.issueId]:''}));})}>登记退回</Button></>}
+  </div>)}
+ </div>)}
  </details>;
 }
