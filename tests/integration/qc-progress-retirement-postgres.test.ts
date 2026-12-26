@@ -44,7 +44,8 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   qc={...person,authorizationCapabilities:[...person.authorizationCapabilities!,QC_PROGRESS_CAPABILITY]};
  });
  afterAll(async()=>{await f?.dispose();});
- const dispatch=async(poCount=1,assign=true)=>{
+ const dispatch=async(poCount=1,assign=true,scope={f,flow,tasks,qc})=>{
+  const {f,flow,tasks,qc}=scope;
   const ready=await f.bulkReady('无',undefined,poCount),cutter={...f.people['cutting-worker']!,authorizationCapability:'cutting:records:create',authorizationCapabilities:['cutting:records:create']};
   for(const cut of (await f.db.query('SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1',[ready.caseId])).rows){await physicalCuttingLabelsFixture(f.db,f.root,cut.cutting_order_id,10);await ready.cutting.record(cutter,cut.cutting_order_id,{pieceCount:1,actualCutCount:10,attachmentIds:[await f.image(cutter)]},randomUUID());}
   const before=await flow.read(f.people.warehouse!,ready.id);await flow.dispatch(f.people.warehouse!,ready.id,{expectedRevision:before.revision,supplierId:f.supplierId,occurredAt:businessNow().toISOString(),note:'TEST original warehouse dispatch'},randomUUID());
@@ -329,23 +330,36 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   }finally{await app.close();}
  });
  it('honors real readonly-member policy for management writes, replay and reminder routing while retaining Root',async()=>{
-  const manager=f.people['production-management']!,owner=f.people.owner!;
-  await f.access.assignRole(f.root,{userId:manager.actorId,roleCode:'owner_group',reason:'TEST isolated readonly owner policy fixture'});
-  await f.access.assignRole(f.root,{userId:manager.actorId,roleCode:'quality_control',reason:'TEST isolated combined owner/QC policy fixture'});
-  const readonly={...manager,actorRoles:[...new Set([...manager.actorRoles,'owner_group','quality_control'])],authorizationCapabilities:[...manager.authorizationCapabilities!,QC_PROGRESS_CAPABILITY]},scene=await f.scene('2026-11-12T00:00:00Z');
-  let ready!:Awaited<ReturnType<typeof dispatch>>,key!:string;
-  await f.runtime.run(scene,f.root,async()=>{ready=await dispatch();await tasks.reassign(f.root,ready.taskId,readonly.actorId,randomUUID());key=randomUUID();await service.settingsCommand(readonly,ready.id,{expectedVersion:0,qualityLeadId:readonly.actorId},key);});
-  // Original Root-audited binding command, outside the business scenario; no trigger disabling.
-  await new MemberModuleBindingService(f.db).run(f.root.actorId,{li_zhonghao:owner.actorId,wu_yunfeng:readonly.actorId,li_junyue:f.root.actorId},true);
-  await f.advance(scene,'2026-11-15T00:00:00Z');await f.runtime.run(scene,f.root,async()=>{
-   const sheet=await service.read(readonly,ready.id);expect(sheet).toMatchObject({canManage:false,canRecord:false});
-   await expect(service.settingsCommand(readonly,ready.id,{expectedVersion:0,qualityLeadId:readonly.actorId},key)).rejects.toMatchObject({statusCode:403});
-   const e=(await service.read(f.root,ready.id)).executions[0]!;
-   await expect(service.adopt(readonly,ready.id,{factoryDecisionId:e.factoryDecisionId,expectedScopeRevision:e.scopeRevision,reason:'TEST readonly cannot adopt'},randomUUID())).rejects.toMatchObject({statusCode:403});
-   const people=[...Object.values(f.people).filter(p=>p.actorId!==readonly.actorId),readonly],notices=await qcProgressNotices(f.db,people,ready.id);
-   expect(notices.length).toBeGreaterThan(0);expect(notices.every(n=>!n.recipients.includes(readonly.actorId))).toBe(true);
-   await expect(service.settingsCommand(f.root,ready.id,{expectedVersion:1,qualityLeadId:qc.actorId},randomUUID())).resolves.toMatchObject({committed:true,version:2});
-  });
+  const f=await businessAnchorFixture(url!,{throughVersion:'0255_cost_handoff'});
+  try{
+   const flow=new FactoryFlowService(f.db),service=new QcProductionProgressService(f.db),tasks=new DigitalProductionTaskService(f.db);
+   const qc=Object.values(f.people).find(person=>person.actorRoles.includes('quality_control'))!;
+   const manager=f.people['production-management']!,owner=f.people.owner!;
+   await f.access.assignRole(f.root,{userId:manager.actorId,roleCode:'owner_group',reason:'TEST isolated readonly owner policy fixture'});
+   await f.access.assignRole(f.root,{userId:manager.actorId,roleCode:'quality_control',reason:'TEST isolated combined owner/QC policy fixture'});
+   const readonly={...manager,actorRoles:[...new Set([...manager.actorRoles,'owner_group','quality_control'])],authorizationCapabilities:[...manager.authorizationCapabilities!,QC_PROGRESS_CAPABILITY]},scene=await f.scene('2026-11-12T00:00:00Z');
+   // Prepare a genuine pre-cutover order. New orders already bind the final
+   // approver, so they cannot reproduce a member becoming read-only later.
+   const ready=await f.runtime.run(scene,f.root,()=>dispatch(1,true,{f,flow,tasks,qc}));
+   const version='0256_cost_owner_review';
+   const sql=await readFile(new URL('../../apps/api/migrations/'+version+'.sql',import.meta.url),'utf8');
+   await f.db.query(sql);
+   await f.db.query('INSERT INTO schema_migrations(version,checksum) VALUES($1,$2)',[version,createHash('sha256').update(sql).digest('hex')]);
+   expect((await f.db.query('SELECT 1 FROM business_module_owner_bindings')).rowCount).toBe(0);
+   let key!:string;
+   await f.runtime.run(scene,f.root,async()=>{await tasks.reassign(f.root,ready.taskId,readonly.actorId,randomUUID());key=randomUUID();await service.settingsCommand(readonly,ready.id,{expectedVersion:0,qualityLeadId:readonly.actorId},key);});
+   // Original Root-audited binding command, outside the business scenario; no trigger disabling.
+   await new MemberModuleBindingService(f.db).run(f.root.actorId,{li_zhonghao:owner.actorId,wu_yunfeng:readonly.actorId,li_junyue:f.root.actorId},true);
+   await f.advance(scene,'2026-11-15T00:00:00Z');await f.runtime.run(scene,f.root,async()=>{
+    const sheet=await service.read(readonly,ready.id);expect(sheet).toMatchObject({canManage:false,canRecord:false});
+    await expect(service.settingsCommand(readonly,ready.id,{expectedVersion:0,qualityLeadId:readonly.actorId},key)).rejects.toMatchObject({statusCode:403});
+    const e=(await service.read(f.root,ready.id)).executions[0]!;
+    await expect(service.adopt(readonly,ready.id,{factoryDecisionId:e.factoryDecisionId,expectedScopeRevision:e.scopeRevision,reason:'TEST readonly cannot adopt'},randomUUID())).rejects.toMatchObject({statusCode:403});
+    const people=[...Object.values(f.people).filter(p=>p.actorId!==readonly.actorId),readonly],notices=await qcProgressNotices(f.db,people,ready.id);
+    expect(notices.length).toBeGreaterThan(0);expect(notices.every(n=>!n.recipients.includes(readonly.actorId))).toBe(true);
+    await expect(service.settingsCommand(f.root,ready.id,{expectedVersion:1,qualityLeadId:qc.actorId},randomUUID())).resolves.toMatchObject({committed:true,version:2});
+   });
+  }finally{await f.dispose();}
  });
  it('retires a genuine previous-schema pending task without completed facts or losing queued/history records',async()=>{
   const old=await businessAnchorFixture(url!,{throughVersion:'0270_production_readiness_materials'});try{

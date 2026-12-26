@@ -71,7 +71,7 @@ export async function businessAnchorFixture(url:string,options?:{throughVersion?
  const dispose=async()=>{await db.end();await releaseOwnedPostgresSchema(admin, schema);await admin.end();};
  try{
   const version=Number((await db.query('SHOW server_version_num')).rows[0].server_version_num);
-  const frozenRelease=options?.throughVersion&&!['0254_accessory_stock',beforeAdvancePurchases].includes(options.throughVersion);
+  const frozenRelease=options?.throughVersion&&!['0255_cost_handoff','0254_accessory_stock',beforeAdvancePurchases].includes(options.throughVersion);
   const manifest=JSON.parse(await readFile(frozenRelease ? releaseManifest : new URL('../../apps/api/src/platform/migration-manifest.json',import.meta.url),'utf8'));
   if(options?.throughVersion&&!manifest.migrations.some((row:{version:string})=>row.version===options.throughVersion))throw Error('Exact historical fixture migration required');
   await db.query('CREATE TABLE schema_migrations(version text PRIMARY KEY,checksum char(64) NOT NULL,applied_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP)');
