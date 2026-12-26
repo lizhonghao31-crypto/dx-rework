@@ -127,7 +127,7 @@ export async function businessAnchorFixture(url:string,options?:{throughVersion?
    }catch(error){await client.query('ROLLBACK');throw error;}finally{client.release();}
   };
   const advance=async(id:string,at:string)=>runtime.run(id,root,async()=>{const row=await runtime.repository.row(id);await runtime.repository.change(id,root.actorId,{expectedVersion:row.version,requestKey:randomUUID(),at});});
-  type ReadyOptions={legacyExemption?:boolean;preshrink?:'需要预缩'|'无需预缩';budgetRows?:BudgetRow[];stopBeforeCompletion?:boolean;cuttingProcess?:'in_house'|'outsourced';accessory?:boolean;quantity?:number;orderPlan?:Required<Pick<DigitalOrderInput,'requiresColorMatching'|'productionPlanning'>>;poQuantities?:readonly number[];poColors?:readonly string[];primaryActor?:TrustedActorContext;designerActor?:TrustedActorContext;stylePrefix?:string;developmentReturnDate?:string;craftSteps?:CraftStepChoice[];existingOrder?:{orderId:string;sourceId:string};adoptSourceMaterials?:boolean;beforeInstructionPublish?:(orderId:string)=>Promise<void>;beforeSelection?:(orderId:string,caseId:string)=>Promise<void>;nativeFabric?:Parameters<typeof productionReadinessFixture>[5];imageCount?:number;washingPrices?:string[];fabricType?:"针织"|"梭织"};
+  type ReadyOptions={legacyExemption?:boolean;preshrink?:'需要预缩'|'无需预缩';budgetRows?:BudgetRow[];stopBeforeCompletion?:boolean;cuttingProcess?:'in_house'|'outsourced';accessory?:boolean;quantity?:number;orderPlan?:Required<Pick<DigitalOrderInput,'requiresColorMatching'|'productionPlanning'>>;poQuantities?:readonly number[];poColors?:readonly string[];primaryActor?:TrustedActorContext;designerActor?:TrustedActorContext;stylePrefix?:string;developmentReturnDate?:string;craftSteps?:CraftStepChoice[];existingOrder?:{orderId:string;sourceId:string;nativeCosts?:true};adoptSourceMaterials?:boolean;beforeInstructionPublish?:(orderId:string)=>Promise<void>;beforeSelection?:(orderId:string,caseId:string)=>Promise<void>;nativeFabric?:Parameters<typeof productionReadinessFixture>[5];imageCount?:number;washingPrices?:string[];fabricType?:"针织"|"梭织"};
   const costReady=async(secondaryCraft:'无'|'印花'|'绣花'|'印绣花'|'特殊工艺',poCount=1,options?:ReadyOptions)=>{
    const designer=options?.designerActor??people['sample-designer']!,primary=options?.primaryActor??people.merchandiser!,manager=people['production-management']!,owner=people.owner!,ie=people.ie!;
    const identity=new DigitalProductionIdentityService(db,true),forms=new DigitalDevelopmentService(db,true),bulk=new BulkPreparationService(db),instruction=new ProductionInstructionService(db,true),budget=new DigitalBudgetService(db,true);
@@ -155,12 +155,15 @@ export async function businessAnchorFixture(url:string,options?:{throughVersion?
    // Development completion is a fixture precondition; the production path below uses native commands.
    await db.query("INSERT INTO digital_development_route_facts(fact_id,source_id,route_version,kind,payload,actor_id) VALUES($1,$2,1,'最终设计确认','{}',$3)",[randomUUID(),source.sourceId,designer.actorId]);
    }
-   if(!options?.existingOrder&&!frozenRelease){
+   // An order created by a running scenario may already have its real paper
+   // artifact. Keep it and run the same finance and purchasing path as a new order.
+   const nativeCosts=!frozenRelease&&(!options?.existingOrder||options.existingOrder.nativeCosts);
+   if(nativeCosts){
    const technical=await forms.read(designer,source.sourceId);
    const target={kind:'order' as const,id},resource={kind:'source' as const,id:source.sourceId};
    const workerId=people['pattern-room-worker']!.actorId;
    const quotes=new DigitalQuotationService(db,true),service=new ProductionReadinessService(db);
-   await publishedTechnicalFixture(db,root,source.sourceId,technical.document!,technical.version,workerId);
+   if(!options?.existingOrder)await publishedTechnicalFixture(db,root,source.sourceId,technical.document!,technical.version,workerId);
    let basis=await quotes.readSnapshot(designer,resource);
    const processing=basis.rows.find(row=>row.assignment.priceRole==='ie_reviewer')!;
    await quotes.saveIePrice(ie,resource,processing.rowId,{expectedVersion:basis.version,unitPrice:'5'},randomUUID());
@@ -200,10 +203,10 @@ export async function businessAnchorFixture(url:string,options?:{throughVersion?
     note:'TEST 采购',quantities:plan.rows.map(r=>({materialId:r.materialId,lineId:r.lineId??null,name:r.name,quantity:Number(r.requested),unit:r.unit})),
     evidenceIds:[],sourceDocumentVersion:null,recipientId:null,purchaseBasis:plan.basis,investmentAddition:{recordId:hand.recordId,version:hand.version}},randomUUID());
    }
-   return {id,primary,designer,manager,owner,ie,identity,bulk,instruction,budget,photo,photos,source,order};
+   return {id,primary,designer,manager,owner,ie,identity,bulk,instruction,budget,photo,photos,source,order,nativeCosts};
   };
   const bulkReady=async(secondaryCraft:'无'|'印花'|'绣花'|'印绣花'|'特殊工艺',beforeCreate?:(input:Parameters<SourcingService['createCase']>[1],key:string,primary:TrustedActorContext)=>Promise<void>,poCount=1,sourcingCommands=sourcing,options?:ReadyOptions)=>{
-   const {id,primary,manager,owner,ie,identity,bulk,instruction,budget,photo,source,order}=await costReady(secondaryCraft,poCount,options);
+   const {id,primary,manager,owner,ie,identity,bulk,instruction,budget,photo,source,order,nativeCosts}=await costReady(secondaryCraft,poCount,options);
    // This clock fixture performs a real warehouse preshrink action below; request it explicitly.
    const current=await identity.read(primary,id);
    // Fixtures declare the actual production scope on the design, not via a later merchandiser edit.
@@ -216,7 +219,7 @@ export async function businessAnchorFixture(url:string,options?:{throughVersion?
    // Orders brought forward with real pre-cutover receipts already have a
    // material history. Carry over their linked factory case before the first IE price.
    const input=await (async()=>{
-    if(options?.existingOrder||frozenRelease){
+    if(!nativeCosts){
      const lines=await db.query(`SELECT l.line_id,l.color,l.formal_style_no,
        (SELECT sum(s.quantity)::int FROM digital_production_po_sizes s WHERE s.line_id=l.line_id) quantity
        FROM digital_production_po_lines l WHERE l.production_order_id=$1 ORDER BY position`,[id]);
@@ -228,7 +231,7 @@ export async function businessAnchorFixture(url:string,options?:{throughVersion?
    return {gender:prepared.gender,styleName:prepared.styleName,deliveryDate:'2026-12-10',estimatedCutPieceSendDate:'2026-11-01',daxingUnitPrice:prepared.daxingUnitPrice,attachmentIds:prepared.images.map(i=>i.attachmentId),lineItems:prepared.lineItems.map(({lineId,styleNo,alternateStyleNo,color,quantity})=>({lineId,styleNo,alternateStyleNo,color,quantity,factoryDeliveryDate:'2026-12-10'})),digitalBudget:{productionOrderId:id,budgetVersion:prepared.budgetVersion,orderVersion:prepared.orderVersion,reviewId:prepared.reviewId}};
    })();
    const key=randomUUID();await beforeCreate?.(input,key,primary);
-   const created=options?.existingOrder||frozenRelease?await precutoverFactoryCase(db,primary,id,input):await sourcingCommands.createCase(primary,input,key);
+   const created=!nativeCosts?await precutoverFactoryCase(db,primary,id,input):await sourcingCommands.createCase(primary,input,key);
    const caseId=created.value.sourcingCaseId;
    const prices=input.lineItems.map((_,index)=>({position:index+1,unitPrice:'5'}));
    if(created.value.status==='pending_ie_quote')await sourcingCommands.quoteIePrice(ie,caseId,{linePrices:prices},randomUUID());
