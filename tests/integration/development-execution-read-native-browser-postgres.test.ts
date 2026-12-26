@@ -1919,7 +1919,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
        await editor.getByRole('button',{name:'添加'+name+'资料'}).click();
        await choose(name);
        if(name==='主布'){
-        await editor.getByRole('combobox',{name:/面料类型/}).first().selectOption('梭织');
+        await editor.getByRole('combobox',{name:'补正 主布 面料类型',exact:true}).selectOption('梭织');
         await editor.getByRole('textbox',{name:'补正 主布 品名',exact:true}).fill('TEST 补料棉');
         await editor.getByRole('textbox',{name:'补正 主布 规格',exact:true}).fill('40支');
         await editor.getByRole('textbox',{name:'补正 主布 成分',exact:true}).fill('棉');
@@ -1949,7 +1949,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
      expect((await forms.read(designer,sourceId)).document?.materials[0]).toMatchObject({supplierReference:next,unitPrice:'12.80',pricingUnit:'米'});
      expect(after.sheet.document?.materials[1]).not.toHaveProperty('unitPrice');
      expect((await forms.read(designer,sourceId)).document?.materials[1]).toMatchObject({materialId:accessoryId,supplierReference:next,unitPrice:'0.37',pricingUnit:'粒'});
-     expect(after.sheet.document?.materials[2]).toMatchObject({name:'TEST 补料棉',supplierReference:{supplierId:next.supplierId,version:next.version}});
+     expect(after.sheet.document?.materials[2]).toMatchObject({name:'TEST 补料棉',fabricType:'梭织',supplierReference:{supplierId:next.supplierId,version:next.version}});
      const rechecks=after.tasks.filter(t=>t.taskKind==='development_material_recheck'&&t.state==='ready');
      expect(rechecks).toHaveLength(1);
      const mine=await new DigitalProductionNotificationService(f.db).todos(clerk);
