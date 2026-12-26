@@ -369,8 +369,12 @@ describe.skipIf(!url)('B6 核价、采购与外发',()=>{
    for(const [label,endpoint] of [['初审通过','decision'],['终审通过','final-decision']] as const){
     const tab=await h.open(f.root.actorId,390,{},'/ui/my-tasks');
     try{
+     await tab.page.getByLabel('搜索全部待办',{exact:true}).fill(o.style);
      const task=tab.page.locator('.my-todo-row').filter({hasText:o.style}).filter({hasText:'成本核价单'});
-     await task.waitFor();expect(await task.count()).toBe(1);
+     await task.waitFor().catch(async error=>{
+      console.log('Root inbox',endpoint,(await tab.page.locator('body').innerText()).slice(0,520));throw error;
+     });
+     expect(await task.count()).toBe(1);
      await task.getByText(/成本核价单/).first().click();
      const [res]=await Promise.all([tab.page.waitForResponse(r=>r.url().endsWith('/'+review+'/'+endpoint)),
       tab.page.getByRole('button',{name:label,exact:true}).click()]);

@@ -121,7 +121,7 @@ export class DigitalQuotationService{
   const pricingEditor=rootRevision||sourceDesigner===actor.actorId&&roles.has('sample_designer');
   // One designer workspace draft drives finance. The command, revision and confirmation record the actual operator.
   const pricingOwner=rootRevision?sourceDesigner:actor.actorId;
-  return {row,sourceDocument,designerId:sourceDesigner,pricingEditor,pricingOwner,orderId,sourceId,quote,roles,full,customerCode:order?.customer_code??row.customer_code??null,structure,confirm,workbenchPolicy};
+  return {row,sourceDocument,designerId:sourceDesigner,rootRevision,pricingEditor,pricingOwner,orderId,sourceId,quote,roles,full,customerCode:order?.customer_code??row.customer_code??null,structure,confirm,workbenchPolicy};
  }
  async workbenchPreview(actor:TrustedActorContext,resource:QuotationResource){
   const db=await this.database.connect();
@@ -316,8 +316,8 @@ export class DigitalQuotationService{
     c.roles.has('sample_designer')&&this.creationEnabled&&assembly?.costSheet;
   const reviews=editableCost&&q?await designerReviews(db,q.quote_id)??[]:undefined;
   const locked=!isRootActor(actor)&&q&&approvedCost(q,reviews);
-  const basisPrice=editableCost&&c.full&&q?.confirmed_version&&q.version!==q.confirmed_version&&c.sourceId
-    ?await costPriceBasis(db,q,c.sourceId,actor.actorId):undefined;
+  const basisPrice=(editableCost||c.rootRevision&&version===undefined)&&c.full&&q?.confirmed_version&&q.version!==q.confirmed_version&&c.sourceId
+    ?await costPriceBasis(db,q,c.sourceId,c.pricingOwner):undefined;
   const confirmed=snapshot??basisPrice?.ref??(q?.confirmed_version?(await db.query("SELECT confirmation,confirmed_by_internal,to_jsonb(v)->'workbench_pricing' AS workbench_pricing FROM digital_quotation_versions v WHERE quote_id=$1 AND version=$2" ,[q.quote_id,q.confirmed_version])).rows[0]:null);
   const confirmation=confirmed?.confirmation??null;
   const confirmedBy=c.full&&c.workbenchPolicy&&confirmed?.confirmed_by_internal

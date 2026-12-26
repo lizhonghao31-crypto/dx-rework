@@ -547,6 +547,8 @@ async function nativeCost(b4:boolean,formal=false,stopped=false,verifyOutput?:Ve
       expect(changed.costReviews![0]).toMatchObject({status:'approved',id:fresh.id,net:'57',gross:'64.41'});
       expect(changed.costReviews![1]).toMatchObject({status:'returned',id:current.id,reason:'TEST 复核损耗'});
       expect(changed.canRevisePrice).not.toBe(true);
+      const rootRead=await quotes.read(f.root,resource);
+      expect(rootRead).toMatchObject({costPrice:{state:'confirmed'},canConfirm:true});
       const rootTab=await open(f.root.actorId,path);
       try{
        const view=rootTab.page,card=view.getByRole('region',{name:'对客户报价表',exact:true});
@@ -557,7 +559,8 @@ async function nativeCost(b4:boolean,formal=false,stopped=false,verifyOutput?:Ve
         card.getByRole('button',{name:'保存草稿',exact:true}).click()]);
        expect(edited.status(),await edited.text()).toBe(200);
        const updated=await read();
-       expect(updated.version).toBeGreaterThan(changed.version);
+       expect(updated.version).toBe(changed.version);
+       expect(updated.canConfirm).toBe(false);
        expect(updated.confirmedVersion).toBe(ack.version);
        expect(updated.costPrice?.state).toBe('changed');
        expect(updated.costReviews![0]).toMatchObject({status:'approved',id:fresh.id,net:'57',gross:'64.41',orderCost:'3814'});
