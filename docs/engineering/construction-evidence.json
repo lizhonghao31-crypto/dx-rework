@@ -1,90 +1,92 @@
 {
   "version": 1,
-  "base": "d134cdd1b8e7389bddabad33b772a0cf984b44d9",
-  "sourceFingerprint": "efdb9b231d545a2eee88a961b2fb74027711f8f4fcd4527a44777e28c4e23718",
-  "risk": "full",
+  "base": "58336e8b2452bcc240bf739421b46e5f2dd1780d",
+  "sourceFingerprint": "73ebcfeabd15b019ab3f13ded74f51d69c355a2bfb21111efdfa6fb5808866ad",
+  "risk": "quick",
   "checks": [
     {
-      "id": "tool",
+      "id": "fields",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/unit/recovery244-update.test.ts tests/unit/acceptance-update-flow.test.ts tests/unit/acceptance-update-policy.test.ts tests/unit/acceptance-update-verification.test.ts tests/unit/acceptance-runtime-path.test.ts tests/unit/acceptance-capacity.test.ts tests/unit/acceptance-maintenance-generator.test.ts --testTimeout=300000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-b6/incr244/tool.json",
-      "testedHead": "f6c68b42e2345f2247b1cc4513603a2222d3a093",
-      "sourceFingerprint": "efdb9b231d545a2eee88a961b2fb74027711f8f4fcd4527a44777e28c4e23718",
-      "cwd": "/tmp/dx-b6/incr244/work",
-      "startedAt": "2026-12-26T13:06:50Z",
-      "endedAt": "2026-12-26T13:06:59Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/unit/astryx-field-boundaries.test.ts tests/unit/auxiliary-catalog-price.test.ts tests/unit/ui-prototype.test.ts tests/unit/mobile-operation-controls-responsive.test.ts tests/unit/n02-mobile-form-control-font-size.test.ts tests/unit/v1-prelaunch-pr-09-mobile-density.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-ui255/one/fields.json",
+      "testedHead": "9cd165288d7f3d80b9b9f969d9e01d52c9fc8c41",
+      "sourceFingerprint": "73ebcfeabd15b019ab3f13ded74f51d69c355a2bfb21111efdfa6fb5808866ad",
+      "cwd": "/tmp/dx-ui255/work",
+      "startedAt": "2026-12-26T14:10:04Z",
+      "endedAt": "2026-12-26T14:10:08Z",
       "exitCode": 0,
-      "passed": 73,
+      "passed": 32,
       "failed": 0,
       "skipped": 0,
-      "log": "/tmp/dx-b6/incr244/tool.log",
-      "logSha256": "aa809daab4616afd90cbfbeb9198f830b13ef0ed7c05e603b49dd3d16c03595a",
+      "log": "/tmp/dx-ui255/one/fields.log",
+      "logSha256": "858c2d3b94e4c9f19871fd2f6ffb6ddaf75f072b4fcdba4af829b16750359cac",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "10fc9d03ca260de3ef11a535ede7f4a9c99b70a4fe532bc6273a4bcf59419263"
+          "sha256": "b15a988dd5c75a906fe7529e68e7c96f82cdcf21ddc098b5807ba389cfee06b2"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。使用真实 Git 临时仓库和离线传输验证冷启动、增量、复用、超时拒绝和失败重试、损坏重建，原锁外的系统账号及服务操作由隔离替身完成，验证旧入口、安装摘要、身份与回退。未访问 ECS。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。6 份组件与手机样式单测，原 3 项错误在修改前重现。 另用 Chromium 在 25 个分区对照触摸、点击、Shift+Tab 返回 50/50，原建单弹窗十档可选、已停用禁选。测量原件 SHA256 67517fbe157ddc84d04f2de1730049af584e9c9eaa0e1717dbe465b6518755c4。额外历史目录套件 5/6，旧 C2 用例在查找已被基线替换的“辅料 数量”时超时，原应用早已改为“数量（样衣）”。没有改旧业务或断言。"
     },
     {
-      "id": "compatibility",
+      "id": "library",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/migration-compatibility-postgres.test.ts tests/integration/acceptance-maintenance-postgres.test.ts --testTimeout=300000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-b6/incr244/compatibility.json",
-      "testedHead": "f6c68b42e2345f2247b1cc4513603a2222d3a093",
-      "sourceFingerprint": "efdb9b231d545a2eee88a961b2fb74027711f8f4fcd4527a44777e28c4e23718",
-      "cwd": "/tmp/dx-b6/incr244/work",
-      "startedAt": "2026-12-26T13:07:54Z",
-      "endedAt": "2026-12-26T13:09:42Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/material-library-native-browser-postgres.test.ts --testTimeout=360000 --hookTimeout=360000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-ui255/one/library.json",
+      "testedHead": "9cd165288d7f3d80b9b9f969d9e01d52c9fc8c41",
+      "sourceFingerprint": "73ebcfeabd15b019ab3f13ded74f51d69c355a2bfb21111efdfa6fb5808866ad",
+      "cwd": "/tmp/dx-ui255/work",
+      "startedAt": "2026-12-26T14:12:13Z",
+      "endedAt": "2026-12-26T14:14:23Z",
       "exitCode": 0,
-      "passed": 17,
+      "passed": 1,
       "failed": 0,
       "skipped": 0,
-      "log": "/tmp/dx-b6/incr244/compatibility.log",
-      "logSha256": "4c1c123e8fdc40b08f90c3c3c64feec89f3437d8d83fac5fa9294caadefbda2d",
+      "log": "/tmp/dx-ui255/one/library.log",
+      "logSha256": "8278377396b6d78918b80ccd2bfb7a44a78163ffc693d3f165dbfcc79dad37ff",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "ed9293e3ba9252a79a673c1e4792dc49af0f0ab2fc1c551d5b1e438522c3923d"
+          "sha256": "3e887c06294fbb382dab7168bbbc8e44f1b685052d4aa926e553f73784377fbf"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原两组历史迁移和低权限核查。首次本地浅检出缺 209b008 历史对象，补入本机同仓历史对象后重新核实，保留原测试、断言和历史数据。部署脚本属于维护执行器，无业务页面调整。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原岗位从物料库建档、选供应商、配置辅料包，建单选料，保存后重开并核价。"
     }
   ],
   "rules": [
     {
-      "rule": "测试站原更新命令只下载缺少的 Git 对象，失效缓存退回完整下载，显示进度，原安装和回退规则保留。配套低权限升级恢复演练继续验证真实可用的写入入口。",
-      "source": "用户报告测试站下载 5 分钟约 40 MiB 时 STOP source，退出 124，要求改成增量更新、显示进度并保留所有保护。原实现每次空仓库取整段历史，取源超时 300 秒。原 Full 51942419835 的同一维护演练对已停写的旧预算调用了不存在的 save。",
-      "initialization": "沿用原站点与三把锁，允许校验过的在用 197ca02c 版本升级。私有目录仅原子保存单分支 Git bundle，仅读取低权限 Git 子进程返回的对象和精确引用。新建独立目录，保留现有临时清理，损坏重取。无业务、迁移、账号或站点配置变更。",
-      "dateAndPermission": "原 root 入口、低权限取源及构建账号、主机密钥与精确版本校验保持。Git 下载限时 3600 秒，其他 Git 操作 300 秒，保留构建限时和升级回退条件。旧预算只读，维护演练检查原客户报价确认以及恢复前后同一金额和版本。",
-      "expectation": "原入口进度可见、超时返回 124、不覆盖已验缓存；每次重验分支目标、完整性、祖先、迁移、身份和 HTTPS。退出或中断清理只影响临时目录，仍按原序恢复。隔离 Git 同版本对照 46357927 字节首取、1164054 字节增量、重复无新包，不作为现场网速承诺。",
+      "rule": "一处输入一个可见焦点，选料首字和主要操作不裁切，桌面与手机均能使用原目录，不变更资料与选料权限。",
+      "source": "用户确认 AstrYX 第一批，修复已复现的重复焦点、手机输入压标签和目录首列、操作出屏。原入口是已确认订单选择辅料、仓库待收、核价及旧工资筛选。",
       "reads": [
-        "scripts/deploy/update-recovery244.sh#pin()",
-        "scripts/deploy/update-recovery244.sh#recover()",
-        "scripts/deploy/update-recovery244.sh#same_site()",
-        "scripts/deploy/prepare-acceptance-dependencies.mjs",
-        "scripts/ci/full-gate-risk-map.mjs",
-        "apps/api/src/production-platform/budget-service.ts"
+        "apps/web/src/development-document-fields.tsx",
+        "apps/web/src/auxiliary-catalog-dialog.tsx",
+        "packages/ui/src/index.tsx",
+        "apps/web/src/warehouse-center.tsx"
       ],
       "oldTests": [
-        "tests/unit/recovery244-update.test.ts",
-        "tests/unit/acceptance-update-policy.test.ts",
-        "tests/integration/migration-compatibility-postgres.test.ts",
-        "tests/integration/acceptance-maintenance-postgres.test.ts"
+        "tests/unit/ui-prototype.test.ts",
+        "tests/unit/auxiliary-catalog-price.test.ts",
+        "tests/integration/material-library-native-browser-postgres.test.ts",
+        "tests/integration/auxiliary-catalog-native-browser-postgres.test.ts"
       ],
+      "initialization": "独立 PostgreSQL 16 合成身份和资料，未修改初始化、历史材料版本和供应商。原页面取样对照独立资料库与建单内的选择器。",
+      "dateAndPermission": "没有日期修改。沿用 canManage、canReadReferencePricing、locked 和物料有效状态。原点击选择与改名、停用、历史入口使用同一组回调。",
+      "expectation": "原入口 25 组双视口焦点 50/50、弹窗 360 至 1363 宽十档首字、选择、禁用和关闭回焦均正常。非空布局用合成目录响应，另从真实目录办理保存、重开、价格和选商。",
       "writes": [
-        "scripts/ci/acceptance-maintenance-drill.mjs",
-        "scripts/deploy/update-recovery244.sh",
-        "tests/unit/recovery244-update.test.ts"
+        "apps/web/src/auxiliary-catalog-dialog.css",
+        "apps/web/src/auxiliary-catalog-dialog.tsx",
+        "apps/web/src/digital-kpi-density.css",
+        "apps/web/src/styles.css",
+        "packages/ui/src/components.css",
+        "packages/ui/src/production.css",
+        "tests/unit/astryx-field-boundaries.test.ts"
       ],
       "checks": [
-        "tool",
-        "compatibility"
+        "fields",
+        "library"
       ],
       "newTests": [
-        "tests/unit/recovery244-update.test.ts"
+        "tests/unit/astryx-field-boundaries.test.ts"
       ]
     }
   ]
