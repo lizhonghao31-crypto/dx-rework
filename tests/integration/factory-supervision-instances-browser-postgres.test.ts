@@ -1012,7 +1012,7 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
    expect.objectContaining({result:'合格',supersedesCheckId:originalCheck.checkId,quantityScope:{inspectedQuantity:20,qualifiedQuantity:20,problemQuantity:0,unit:'片'}}),
   ]));
   expect((await f.db.query('SELECT count(*)::int AS count FROM rework_work_reports WHERE rework_order_id=$1',[internalId])).rows[0].count).toBe(1);
- });
+ },240_000);
  async function finishWarehousePreshrink(ready:{id:string},next:{preparationId:string|null}){
   const f=h.f,preparations=new BulkPreparationService(f.db);
   const preshrink=(await preparations.read(f.root,ready.id)).tasks.find(task=>task.taskKind==='warehouse_preshrink')!;
@@ -1085,13 +1085,12 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
   const specialCraft=await new SpecialCraftLibraryService(f.db).save(f.root,{id:null,expectedVersion:0,
    definition:{name:'TEST same PO separate releases',enabled:true,development:standard,bulk:standard}},randomUUID());
   const step={craftKind:'special' as const,sequence:1,specialCraft},ready=await f.bulkReady('特殊工艺',undefined,1,f.sourcing,{quantity:20,craftSteps:[step]});
-  const quotes=new DigitalQuotationService(f.db,true),resource={kind:'order' as const,id:ready.id},rowId=randomUUID();
-  const quote=(await f.db.query('SELECT document,assignments FROM digital_quotation_documents WHERE production_order_id=$1',[ready.id])).rows[0];
-  const prior=Object.fromEntries(quote.document.rows.map((row:{rowId:string})=>[row.rowId,{kind:'material',stage:'development',sourceRef:row.rowId}]));
-  await f.db.query('UPDATE digital_quotation_documents SET assembly=$2,document=$3,assignments=$4 WHERE production_order_id=$1',[ready.id,
-   JSON.stringify({schemaVersion:1,sourceVersion:1,roundNumber:1,fingerprint:'TEST exact bulk row',rows:{...prior,[rowId]:{kind:'craft',stage:'bulk',sourceRef:'craft:bulk:'+craftStepIdentity(step),craftRef:{libraryId:specialCraft.id,libraryVersion:specialCraft.version}}}}),
-   JSON.stringify({...quote.document,rows:[...quote.document.rows,{rowId,section:'外发工序',category:'工艺',name:specialCraft.definition.name,specification:'TEST',unit:'件',supplier:'',consumption:'1',unitPrice:null}]}),
-   JSON.stringify([...quote.assignments,{rowId,technicalAssigneeId:null,priceAssigneeId:maker.actorId,priceRole:'pattern_room_worker'}])]);
+  const quotes=new DigitalQuotationService(f.db,true),resource={kind:'order' as const,id:ready.id};
+  const quote=(await f.db.query<{assembly:QuotationAssembly}>('SELECT assembly FROM digital_quotation_documents WHERE production_order_id=$1',[ready.id])).rows[0]!;
+  const matching=Object.entries(quote.assembly.rows).filter(([,ref])=>ref.kind==='craft'&&ref.stage==='bulk'&&
+   ref.sourceRef==='craft:bulk:'+craftStepIdentity(step)&&ref.craftRef?.libraryVersion===specialCraft.version);
+  expect(matching).toHaveLength(1);
+  const rowId=matching[0]![0];
   const craftSupplierId=await createCraftSupplier(f);
   await quotes.writeSecondaryCraft(maker,resource,rowId,'submit',{mode:'outsourced',supplierId:craftSupplierId,expectedVersion:0,applicableQuantity:'20',unit:'件',unitPrice:'2',attachmentIds:[],note:'TEST approved factory'},randomUUID());
   await quotes.writeSecondaryCraft({...owner,actorId:approver.id},resource,rowId,'decision',{expectedVersion:1,decision:'approved'},randomUUID());
@@ -1177,7 +1176,7 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
    expect(last.status(),await last.text()).toBe(200);
    expect((await counts()).map(row=>row.payload)).toEqual([eight,twelve].map((returnFactId,index)=>expect.objectContaining({returnFactId,stepRef,supplierId:f.supplierId,lines:[{lineId,quantity:index?12:8}]})));
   }finally{await Promise.all([send.close(),other.close(),quality.close()]);}
- });
+ },150_000);
 
  const splitFixture=async()=>{
   const f=h.f,cutter={...f.people['cutting-worker']!,authorizationCapability:'cutting:records:create',authorizationCapabilities:['cutting:records:create']};

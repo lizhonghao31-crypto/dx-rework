@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "985e4ccdbf825668f273f5cbfaad6bff15bfc9a5",
-  "sourceFingerprint": "d58901439fba0ae57e0565f02bf16d6069de62fa4cd298507cba86a5bba815fb",
+  "sourceFingerprint": "c9797802723159a04bae56178916106863565cb9ee8b8e2a2556401e68e6e88e",
   "risk": "full",
   "checks": [
     {
@@ -9,342 +9,192 @@
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts tests/integration/accessory-stock-native-browser-postgres.test.ts -t B5-A\\ 05-01\\|Same\\ order\\ PDF\\ delivery\\|转正式未有单件用量 --testTimeout=280000 --hookTimeout=240000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-wh255/3/proof/rcpt.json",
-      "testedHead": "2e8077e71cb29189f05742a06ce5e3a5de87a5b3",
-      "sourceFingerprint": "22fcbeace9b987cca3264e39ef66b0a37e8a3564aa8634fdc31243cc4b555bfd",
+      "testedHead": "9a9249aaa0990fa8f47f312786bf383e22305c47",
+      "sourceFingerprint": "c9797802723159a04bae56178916106863565cb9ee8b8e2a2556401e68e6e88e",
       "cwd": "/tmp/dx-wh255/3/w",
-      "startedAt": "2026-12-26T18:19:44Z",
-      "endedAt": "2026-12-26T18:21:49Z",
+      "startedAt": "2026-12-26T19:51:19Z",
+      "endedAt": "2026-12-26T19:53:50Z",
       "exitCode": 0,
       "passed": 3,
       "failed": 0,
-      "skipped": 8,
+      "skipped": 9,
       "log": "/tmp/dx-wh255/3/proof/rcpt.json",
-      "logSha256": "1cc39617ea40731ba874f37b54b12034214be69ced95e4c7bf5e146cb4fb745a",
+      "logSha256": "3cd1ab752327240a7510da909b5b07a79a804a0bddfa1cbdc1c230eb9a07b944",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "1cc39617ea40731ba874f37b54b12034214be69ced95e4c7bf5e146cb4fb745a"
+          "sha256": "3cd1ab752327240a7510da909b5b07a79a804a0bddfa1cbdc1c230eb9a07b944"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。从原收料页保存仓库收货单，检查实际批次和库存。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-wh255/3/proof/rcpt.log SHA256 b0353290fcbd13afdbfd12906a16a7c67d30a17e017f5f80d750f881f0b2abc3。",
-      "inputPaths": [
-        ".env.example",
-        ".gitattributes",
-        ".github",
-        ".gitignore",
-        ".node-version",
-        ".nvmrc",
-        "AGENTS.md",
-        "apps",
-        "eslint.config.js",
-        "infra",
-        "package-lock.json",
-        "package.json",
-        "packages",
-        "scripts",
-        "tests/acceptance",
-        "tests/fixtures",
-        "tests/helpers",
-        "tests/inspection-report-fixture.ts",
-        "tests/integration/accessory-stock-native-browser-postgres.test.ts",
-        "tests/integration/factory-supervision-instances-browser-postgres.test.ts",
-        "tests/integration/preorder-material-investment-native-browser-postgres.test.ts",
-        "tests/integration/production-readiness-postgres.test.ts",
-        "tests/unit",
-        "tsconfig.base.json",
-        "vitest.business-chain.config.ts",
-        "vitest.config.ts",
-        "vitest.postgres-immediate.config.ts"
-      ],
-      "inputFingerprint": "45141b992afd1c1711e8766cf066edb8435abbaf860f421dc45391426b62247f"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。从原收料页保存仓库收货单，检查实际批次和库存。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-wh255/3/proof/rcpt.log SHA256 9109b73850364d50192c9b611d0db30c53aaf42b54e78bdc1e8427bbbacc2fbc。"
     },
     {
       "id": "orders",
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/accessory-stock-native-browser-postgres.test.ts tests/integration/factory-supervision-instances-browser-postgres.test.ts -t 跟单两窗抢同一实收\\|原发料页发30\\|仓管从原待预缩办理\\|R07\\ selects\\ actual\\ cloth\\|posts\\ a\\ real\\ partial\\ dispatch --testTimeout=310000 --hookTimeout=240000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-wh255/3/proof/orders.json",
-      "testedHead": "2e8077e71cb29189f05742a06ce5e3a5de87a5b3",
-      "sourceFingerprint": "22fcbeace9b987cca3264e39ef66b0a37e8a3564aa8634fdc31243cc4b555bfd",
+      "testedHead": "9a9249aaa0990fa8f47f312786bf383e22305c47",
+      "sourceFingerprint": "c9797802723159a04bae56178916106863565cb9ee8b8e2a2556401e68e6e88e",
       "cwd": "/tmp/dx-wh255/3/w",
-      "startedAt": "2026-12-26T18:21:49Z",
-      "endedAt": "2026-12-26T18:26:43Z",
+      "startedAt": "2026-12-26T19:53:50Z",
+      "endedAt": "2026-12-26T19:58:57Z",
       "exitCode": 0,
       "passed": 6,
       "failed": 0,
-      "skipped": 17,
+      "skipped": 18,
       "log": "/tmp/dx-wh255/3/proof/orders.json",
-      "logSha256": "c8f178ff953edf850b8046115f29cbbf44da611d37863d9538badc0f8d83aa99",
+      "logSha256": "c47b106aedd0a1a8e72eb23859e9b1753d3c986deca9605e71eac6488084f9a4",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "c8f178ff953edf850b8046115f29cbbf44da611d37863d9538badc0f8d83aa99"
+          "sha256": "c47b106aedd0a1a8e72eb23859e9b1753d3c986deca9605e71eac6488084f9a4"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。按原授权进入验布和预缩，验证分次发厂后订单归档、留用查找及退料。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-wh255/3/proof/orders.log SHA256 35724c9afa984c49d2d37199b59bf94f7dc87ddc3b124d304e60ea48abb08e74。",
-      "inputPaths": [
-        ".env.example",
-        ".gitattributes",
-        ".github",
-        ".gitignore",
-        ".node-version",
-        ".nvmrc",
-        "AGENTS.md",
-        "apps",
-        "eslint.config.js",
-        "infra",
-        "package-lock.json",
-        "package.json",
-        "packages",
-        "scripts",
-        "tests/acceptance",
-        "tests/fixtures",
-        "tests/helpers",
-        "tests/inspection-report-fixture.ts",
-        "tests/integration/accessory-stock-native-browser-postgres.test.ts",
-        "tests/integration/factory-supervision-instances-browser-postgres.test.ts",
-        "tests/integration/preorder-material-investment-native-browser-postgres.test.ts",
-        "tests/integration/production-readiness-postgres.test.ts",
-        "tests/unit",
-        "tsconfig.base.json",
-        "vitest.business-chain.config.ts",
-        "vitest.config.ts",
-        "vitest.postgres-immediate.config.ts"
-      ],
-      "inputFingerprint": "45141b992afd1c1711e8766cf066edb8435abbaf860f421dc45391426b62247f"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。按原授权进入验布和预缩，验证分次发厂后订单归档、留用查找及退料。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-wh255/3/proof/orders.log SHA256 e4a5e998f8375834bc7bce927b54072eb089b12f069cfd13434afe008f3e778c。"
     },
     {
       "id": "wguards",
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/production-readiness-postgres.test.ts -t WH-02\\ uses\\ the\\ real\\|WH-02\\ certifies\\|WH-01\\ records\\ only\\|X3\\ reads\\ work\\|Acceptance\\ H1\\ projects\\|D1\\ reads\\ the\\ same --hookTimeout=230000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-wh255/3/proof/wguards.json",
-      "testedHead": "2e8077e71cb29189f05742a06ce5e3a5de87a5b3",
-      "sourceFingerprint": "22fcbeace9b987cca3264e39ef66b0a37e8a3564aa8634fdc31243cc4b555bfd",
+      "testedHead": "9a9249aaa0990fa8f47f312786bf383e22305c47",
+      "sourceFingerprint": "c9797802723159a04bae56178916106863565cb9ee8b8e2a2556401e68e6e88e",
       "cwd": "/tmp/dx-wh255/3/w",
-      "startedAt": "2026-12-26T18:26:43Z",
-      "endedAt": "2026-12-26T18:28:17Z",
+      "startedAt": "2026-12-26T19:58:57Z",
+      "endedAt": "2026-12-26T20:00:49Z",
       "exitCode": 0,
       "passed": 6,
       "failed": 0,
       "skipped": 75,
       "log": "/tmp/dx-wh255/3/proof/wguards.json",
-      "logSha256": "f2ac38c26e64046453396f5f9b6e6768612be5f6246cfffe1e6750ad70f83ab7",
+      "logSha256": "e0a5e811dfa76c985d7185900d2cc7594ab6e0272138404f7d2c5e3de9adfcb8",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "f2ac38c26e64046453396f5f9b6e6768612be5f6246cfffe1e6750ad70f83ab7"
+          "sha256": "e0a5e811dfa76c985d7185900d2cc7594ab6e0272138404f7d2c5e3de9adfcb8"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。检查原单凭据和旧收料权限。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-wh255/3/proof/wguards.log SHA256 1a8d2bb7eda681686c59cee8bb62ee1bba6fb294379e9b21375667a7af1dbf5a。",
-      "inputPaths": [
-        ".env.example",
-        ".gitattributes",
-        ".github",
-        ".gitignore",
-        ".node-version",
-        ".nvmrc",
-        "AGENTS.md",
-        "apps",
-        "eslint.config.js",
-        "infra",
-        "package-lock.json",
-        "package.json",
-        "packages",
-        "scripts",
-        "tests/acceptance",
-        "tests/fixtures",
-        "tests/helpers",
-        "tests/inspection-report-fixture.ts",
-        "tests/integration/accessory-stock-native-browser-postgres.test.ts",
-        "tests/integration/factory-supervision-instances-browser-postgres.test.ts",
-        "tests/integration/preorder-material-investment-native-browser-postgres.test.ts",
-        "tests/integration/production-readiness-postgres.test.ts",
-        "tests/unit",
-        "tsconfig.base.json",
-        "vitest.business-chain.config.ts",
-        "vitest.config.ts",
-        "vitest.postgres-immediate.config.ts"
-      ],
-      "inputFingerprint": "45141b992afd1c1711e8766cf066edb8435abbaf860f421dc45391426b62247f"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。检查原单凭据和旧收料权限。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-wh255/3/proof/wguards.log SHA256 299045dfef207aea26b32a76853c72951da7324a661a6b0c748a8e1e9485dd0f。"
     },
     {
       "id": "wunit",
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/unit/warehouse-order-page.test.ts tests/unit/warehouse-receipt-status.test.ts tests/unit/digital-detail-route.test.ts tests/unit/warehouse-supervisor-access.test.ts tests/unit/warehouse-material-balance.test.ts tests/unit/warehouse-issued-order-number.test.ts tests/unit/warehouse-issue-allocation.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-wh255/3/proof/wunit.json",
-      "testedHead": "2e8077e71cb29189f05742a06ce5e3a5de87a5b3",
-      "sourceFingerprint": "22fcbeace9b987cca3264e39ef66b0a37e8a3564aa8634fdc31243cc4b555bfd",
+      "testedHead": "9a9249aaa0990fa8f47f312786bf383e22305c47",
+      "sourceFingerprint": "c9797802723159a04bae56178916106863565cb9ee8b8e2a2556401e68e6e88e",
       "cwd": "/tmp/dx-wh255/3/w",
-      "startedAt": "2026-12-26T18:28:17Z",
-      "endedAt": "2026-12-26T18:28:30Z",
+      "startedAt": "2026-12-26T20:00:49Z",
+      "endedAt": "2026-12-26T20:01:04Z",
       "exitCode": 0,
       "passed": 92,
       "failed": 0,
       "skipped": 0,
       "log": "/tmp/dx-wh255/3/proof/wunit.json",
-      "logSha256": "36251f66479757816403d723c00bc9106aca2d39ae67ba8d5b6122df7766f35c",
+      "logSha256": "b205dd19cc52635f881bd407bdcd4b308c74608cc26159aa173c81e0c12fec98",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "36251f66479757816403d723c00bc9106aca2d39ae67ba8d5b6122df7766f35c"
+          "sha256": "b205dd19cc52635f881bd407bdcd4b308c74608cc26159aa173c81e0c12fec98"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。列表、搜索、分页、余额、原权限和发料分配。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-wh255/3/proof/wunit.log SHA256 1078aaaf79854812fc4685e1da13bbf35fb80d4ce7d66d0875aeb8861c855cad。",
-      "inputPaths": [
-        ".env.example",
-        ".gitattributes",
-        ".github",
-        ".gitignore",
-        ".node-version",
-        ".nvmrc",
-        "AGENTS.md",
-        "apps",
-        "eslint.config.js",
-        "infra",
-        "package-lock.json",
-        "package.json",
-        "packages",
-        "scripts",
-        "tests/acceptance",
-        "tests/fixtures",
-        "tests/helpers",
-        "tests/inspection-report-fixture.ts",
-        "tests/integration/accessory-stock-native-browser-postgres.test.ts",
-        "tests/integration/factory-supervision-instances-browser-postgres.test.ts",
-        "tests/integration/preorder-material-investment-native-browser-postgres.test.ts",
-        "tests/integration/production-readiness-postgres.test.ts",
-        "tests/unit",
-        "tsconfig.base.json",
-        "vitest.business-chain.config.ts",
-        "vitest.config.ts",
-        "vitest.postgres-immediate.config.ts"
-      ],
-      "inputFingerprint": "45141b992afd1c1711e8766cf066edb8435abbaf860f421dc45391426b62247f"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。列表、搜索、分页、余额、原权限和发料分配。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-wh255/3/proof/wunit.log SHA256 2d891e76ea9e7de1a4e6fdca3fde5b94e20e0b0d30f9ec2ad515122404567e0f。"
     },
     {
       "id": "wscope",
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/unit/digital-task-read-boundary.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-wh255/3/proof/wscope.json",
-      "testedHead": "2e8077e71cb29189f05742a06ce5e3a5de87a5b3",
-      "sourceFingerprint": "22fcbeace9b987cca3264e39ef66b0a37e8a3564aa8634fdc31243cc4b555bfd",
+      "testedHead": "9a9249aaa0990fa8f47f312786bf383e22305c47",
+      "sourceFingerprint": "c9797802723159a04bae56178916106863565cb9ee8b8e2a2556401e68e6e88e",
       "cwd": "/tmp/dx-wh255/3/w",
-      "startedAt": "2026-12-26T18:28:30Z",
-      "endedAt": "2026-12-26T18:28:39Z",
+      "startedAt": "2026-12-26T20:01:04Z",
+      "endedAt": "2026-12-26T20:01:14Z",
       "exitCode": 0,
       "passed": 26,
       "failed": 0,
       "skipped": 0,
       "log": "/tmp/dx-wh255/3/proof/wscope.json",
-      "logSha256": "c93a1322e6c44cf7bd26cbe82cefbdf6e5a9708de994fa0fea28994debc3f632",
+      "logSha256": "78bb759a49194a96c58a34beaa848faad595401460ac997e838c0f90fc5dc33d",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "c93a1322e6c44cf7bd26cbe82cefbdf6e5a9708de994fa0fea28994debc3f632"
+          "sha256": "78bb759a49194a96c58a34beaa848faad595401460ac997e838c0f90fc5dc33d"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。筛选多个订单用来源编号数组，核单单查看参数仅含一个来源。覆盖原仓管读权、其他岗位限制和原任务读取边界。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-wh255/3/proof/wscope.log SHA256 8226019e986559b021a6ed0a4543c9ca7496d874b7dbd6c234f2e6744988c880。",
-      "inputPaths": [
-        ".env.example",
-        ".gitattributes",
-        ".github",
-        ".gitignore",
-        ".node-version",
-        ".nvmrc",
-        "AGENTS.md",
-        "apps",
-        "eslint.config.js",
-        "infra",
-        "package-lock.json",
-        "package.json",
-        "packages",
-        "scripts",
-        "tests/acceptance",
-        "tests/fixtures",
-        "tests/helpers",
-        "tests/inspection-report-fixture.ts",
-        "tests/integration/accessory-stock-native-browser-postgres.test.ts",
-        "tests/integration/factory-supervision-instances-browser-postgres.test.ts",
-        "tests/integration/preorder-material-investment-native-browser-postgres.test.ts",
-        "tests/integration/production-readiness-postgres.test.ts",
-        "tests/unit",
-        "tsconfig.base.json",
-        "vitest.business-chain.config.ts",
-        "vitest.config.ts",
-        "vitest.postgres-immediate.config.ts"
-      ],
-      "inputFingerprint": "45141b992afd1c1711e8766cf066edb8435abbaf860f421dc45391426b62247f"
-    },
-    {
-      "id": "flow034",
-      "kind": "tests",
-      "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts -t 034\\ publishes\\ directly\\|resumes\\ an\\ unnumbered\\ draft --hookTimeout=250000 --testTimeout=330000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-wh255/3/proof/flow034.json",
-      "testedHead": "6d34fd51922e58d08da2e12b569427d8fc4b8010",
-      "sourceFingerprint": "d58901439fba0ae57e0565f02bf16d6069de62fa4cd298507cba86a5bba815fb",
-      "cwd": "/tmp/dx-wh255/3/w",
-      "startedAt": "2026-12-26T19:04:13Z",
-      "endedAt": "2026-12-26T19:08:33Z",
-      "exitCode": 0,
-      "passed": 2,
-      "failed": 0,
-      "skipped": 64,
-      "log": "/tmp/dx-wh255/3/proof/flow034.json",
-      "logSha256": "ef441f803cb339c64c9237e36839758d20dcfd5afeb307efd72de696f3262908",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "ef441f803cb339c64c9237e36839758d20dcfd5afeb307efd72de696f3262908"
-        }
-      ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。保留真实预投采购、原实收单据、首轮正式开发发布和同一单两级核价，再沿新收料入口补收并核三批原料。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-wh255/3/proof/flow034.log SHA256 2cdbe6b8bc2c86f0bd8579781d7a66094a92a782d58c13518f791da117f20733。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。筛选多个订单用来源编号数组，核单单查看参数仅含一个来源。覆盖原仓管读权、其他岗位限制和原任务读取边界。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-wh255/3/proof/wscope.log SHA256 16ae269ceb9bee3e59bc45ba8c24dcaf3fd71c1c56529e850426fd026e68eb41。"
     },
     {
       "id": "entry3",
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts -t converts\\ the\\ original\\ preorder\\ in\\ the\\ wizard\\|lets\\ the\\ actual\\ merchandiser\\ enter\\ from\\ My\\ Tasks --hookTimeout=260000 --testTimeout=350000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-wh255/3/proof/entry3.json",
-      "testedHead": "6d34fd51922e58d08da2e12b569427d8fc4b8010",
-      "sourceFingerprint": "d58901439fba0ae57e0565f02bf16d6069de62fa4cd298507cba86a5bba815fb",
+      "testedHead": "9a9249aaa0990fa8f47f312786bf383e22305c47",
+      "sourceFingerprint": "c9797802723159a04bae56178916106863565cb9ee8b8e2a2556401e68e6e88e",
       "cwd": "/tmp/dx-wh255/3/w",
-      "startedAt": "2026-12-26T19:04:53Z",
-      "endedAt": "2026-12-26T19:06:28Z",
+      "startedAt": "2026-12-26T19:58:52Z",
+      "endedAt": "2026-12-26T20:00:24Z",
       "exitCode": 0,
       "passed": 2,
       "failed": 0,
       "skipped": 6,
       "log": "/tmp/dx-wh255/3/proof/entry3.json",
-      "logSha256": "8fbac6b8eb09cf3f81ae7b6743a0625b909947530d5b90b275ac101aa564237c",
+      "logSha256": "d2be7fe6015174f4e30ba5f4f4196eb7ff2bc7510a829530df6cdf1437ce0b90",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "8fbac6b8eb09cf3f81ae7b6743a0625b909947530d5b90b275ac101aa564237c"
+          "sha256": "d2be7fe6015174f4e30ba5f4f4196eb7ff2bc7510a829530df6cdf1437ce0b90"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原跟单待办进投料及原预下单转正式，核对附件、业务时钟和投料去向。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-wh255/3/proof/entry3.log SHA256 3e87182ccc70aba0e92f114a9b76b7cd7f85eb65e26ecb29220d3ff7b59222c5。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原跟单待办进投料及原预下单转正式，核对附件、业务时钟和投料去向。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-wh255/3/proof/entry3.log SHA256 eb4290801d99bfc4914be72ef213c89e2d5e48e998c023b8a4a3e435f8fbe646。"
     },
     {
-      "id": "oldreceipt",
+      "id": "receipts3",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts -t WH-01\\ original\\ warehouse\\ receipt\\ reconciliation\\|WH-02\\ original\\ warehouse\\ and\\ fabric\\ report\\ pages\\|D1\\ original\\ pending\\ cloth\\ receipt --hookTimeout=250000 --testTimeout=330000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-wh255/3/proof/oldreceipt.json",
-      "testedHead": "6d34fd51922e58d08da2e12b569427d8fc4b8010",
-      "sourceFingerprint": "d58901439fba0ae57e0565f02bf16d6069de62fa4cd298507cba86a5bba815fb",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts -t 034\\ publishes\\ directly\\|resumes\\ an\\ unnumbered\\ draft\\|WH-01\\ original\\ warehouse\\ receipt\\ reconciliation\\|WH-02\\ original\\ warehouse\\ and\\ fabric\\ report\\ pages\\|D1\\ original\\ pending\\ cloth\\ receipt --hookTimeout=300000 --testTimeout=390000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-wh255/3/proof/receipts3.json",
+      "testedHead": "9a9249aaa0990fa8f47f312786bf383e22305c47",
+      "sourceFingerprint": "c9797802723159a04bae56178916106863565cb9ee8b8e2a2556401e68e6e88e",
       "cwd": "/tmp/dx-wh255/3/w",
-      "startedAt": "2026-12-26T19:06:31Z",
-      "endedAt": "2026-12-26T19:10:24Z",
+      "startedAt": "2026-12-26T19:51:18Z",
+      "endedAt": "2026-12-26T19:58:52Z",
       "exitCode": 0,
-      "passed": 5,
+      "passed": 7,
       "failed": 0,
-      "skipped": 61,
-      "log": "/tmp/dx-wh255/3/proof/oldreceipt.json",
-      "logSha256": "bdc1e7655bb18db6bbccffc9ee46a5b3e4ac583586bfc77fa96bf49563441747",
+      "skipped": 59,
+      "log": "/tmp/dx-wh255/3/proof/receipts3.json",
+      "logSha256": "8b5ac8e1eb7abbd232b9e120b1334fdaaf254727cca6fd139ea613a04fecff5f",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "bdc1e7655bb18db6bbccffc9ee46a5b3e4ac583586bfc77fa96bf49563441747"
+          "sha256": "8b5ac8e1eb7abbd232b9e120b1334fdaaf254727cca6fd139ea613a04fecff5f"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原 WH-01 两笔分开核，原 WH-02 同布两批一份报告，两组数量，以及旧收料列表翻页并订正。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-wh255/3/proof/oldreceipt.log SHA256 575a891ae8ce5590583128c13cf42989a4c2ebb5af980a26a2e6eee7f81cee66。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。保留真实预投采购、原实收单据、首轮正式开发发布和同一单两级核价，再沿新收料入口补收并核三批原料。原 WH-01 两笔分开核，原 WH-02 同布两批一份报告，两组数量，以及旧收料列表翻页并订正。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-wh255/3/proof/receipts3.log SHA256 f0af757b8758423901808e0514e53472bba39ea2fe71597cf4b70a0214a9cfc1。"
+    },
+    {
+      "id": "gaplive",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/accessory-stock-native-browser-postgres.test.ts -t 仓库首页按制单缺口 --hookTimeout=250000 --testTimeout=330000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-wh255/3/proof/gaplive.json",
+      "testedHead": "9a9249aaa0990fa8f47f312786bf383e22305c47",
+      "sourceFingerprint": "c9797802723159a04bae56178916106863565cb9ee8b8e2a2556401e68e6e88e",
+      "cwd": "/tmp/dx-wh255/3/w",
+      "startedAt": "2026-12-26T19:50:19Z",
+      "endedAt": "2026-12-26T19:51:09Z",
+      "exitCode": 0,
+      "passed": 1,
+      "failed": 0,
+      "skipped": 3,
+      "log": "/tmp/dx-wh255/3/proof/gaplive.json",
+      "logSha256": "7149db8add97813e038a63c7d0f04f48bc445b9d3d70209259c33087ba7d286c",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "7149db8add97813e038a63c7d0f04f48bc445b9d3d70209259c33087ba7d286c"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。实办采购和实收60、制单需80的仓库首页，检查未收齐。用同料其他来源库存记录构造对照，补19个未齐、再补1个收齐。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-wh255/3/proof/gaplive.log SHA256 b2dab19ea3a0eef937520e32f061222a095c3538fb8d616ba09faf9c7839b516。"
     }
   ],
   "rules": [
@@ -412,9 +262,9 @@
         "wguards",
         "wunit",
         "wscope",
-        "flow034",
         "entry3",
-        "oldreceipt"
+        "receipts3",
+        "gaplive"
       ],
       "newTests": [
         "tests/helpers/production-readiness-fixture.ts",
