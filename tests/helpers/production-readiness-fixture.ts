@@ -68,12 +68,16 @@ export async function accessoryReceiptFixture(db:Pool,root:TrustedActorContext,o
  const original=await new DigitalDevelopmentService(db,true).read(root,state.sourceId!);
  const accessory=original.document!.materials.find(row=>row.category==='辅料')!;
  const now=businessNow().toISOString();
- const recipient=(await db.query('SELECT primary_merchandiser_id FROM digital_production_orders WHERE production_order_id=$1',[orderId])).rows[0].primary_merchandiser_id;
- await service.record(root,resource,{kind:'design_handover',scopeRef:'whole',expectedVersion:0,state:'ready',occurredAt:now,
-  note:'TEST actual material handover',quantities:[],evidenceIds:[],sourceDocumentVersion:original.version,recipientId:recipient},randomUUID());
- await service.record(root,resource,{kind:'material_investment',scopeRef:'whole',expectedVersion:0,state:'partial',
-  occurredAt:now,note:'TEST original accessory purchase',quantities:[{lineId:null,materialId:accessory.materialId,name:accessory.name,quantity,unit}],
-  evidenceIds:[],sourceDocumentVersion:null,recipientId:null},randomUUID());
+ // New-order samples already bought the item for sourcing. The original
+ // pre-cutover case still needs a handover and an actual purchase.
+ if(!state.facts.some(f=>f.kind==='material_investment'&&f.scopeRef==='whole')){
+  const recipient=(await db.query('SELECT primary_merchandiser_id FROM digital_production_orders WHERE production_order_id=$1',[orderId])).rows[0].primary_merchandiser_id;
+  await service.record(root,resource,{kind:'design_handover',scopeRef:'whole',expectedVersion:0,state:'ready',occurredAt:now,
+   note:'TEST actual material handover',quantities:[],evidenceIds:[],sourceDocumentVersion:original.version,recipientId:recipient},randomUUID());
+  await service.record(root,resource,{kind:'material_investment',scopeRef:'whole',expectedVersion:0,state:'partial',
+   occurredAt:now,note:'TEST original accessory purchase',quantities:[{lineId:null,materialId:accessory.materialId,name:accessory.name,quantity,unit}],
+   evidenceIds:[],sourceDocumentVersion:null,recipientId:null},randomUUID());
+ }
  const work=(await service.warehouseReceiptWork(warehouse,resource)).find(row=>row.materialId===accessory.materialId);
  if(!work)throw Error('TEST missing original accessory receipt work');
  const saved=await service.recordWarehouseReceiptBatch(warehouse,resource,{kind:work.kind,scopeRef:work.scopeRef,materialId:work.materialId,

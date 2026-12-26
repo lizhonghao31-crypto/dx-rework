@@ -1863,7 +1863,7 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
    expect(second.items).toEqual(expect.arrayContaining([
     expect.objectContaining({kind:'processing_quote',objectId:quote.quoteId,entryId:ieRow.rowId,state:'returned',orderRush:true,styleName:document.workbenchSheet!.styleName,pricing:{kind:'single',amount:'7.12',unit:'件'}}),
     expect.objectContaining({kind:'sourcing_review',objectId:historic.sourcingCaseId,styleName:null,pricing:{kind:'single',amount:'3.2500',unit:'件'}}),
-    expect.objectContaining({kind:'rework_review',objectId:id,nativeStatus:'pending_ie_review',styleName:null}),
+    expect.objectContaining({kind:'rework_review',objectId:id,nativeStatus:'pending_ie_review',styleName:'上衣'}),
    ]));
    const keys=[...first.items,...second.items].map(row=>`${row.kind}:${row.objectId}:${row.entryId}`);
    expect(new Set(keys).size).toBe(keys.length);

@@ -93,6 +93,12 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const approvedLines=settlement.match(/ALTER TABLE sourcing_finance_reconciliations ADD COLUMN approved_lines [^;]+;/)?.[0];
   if(!approvedLines)throw Error('Missing original reconciliation lines DDL');
   await f.db.query(approvedLines);
+  // The current journey reader uses the cost sheet even for an empty
+  // finance stage. Keep the historical clock schema and permissions intact.
+  const cost=await readFile(new URL('../../apps/api/migrations/0252_cost_sheet_reviews.sql',import.meta.url),'utf8');
+  const tables=cost.indexOf('CREATE TABLE digital_cost_reviews (');
+  if(tables<0)throw Error('Missing cost review tables');
+  await f.db.query(cost.slice(tables));
   expect((await f.db.query("SELECT current_setting('is_superuser') AS superuser")).rows[0].superuser).toBe('off');
   scene=await f.scene('2026-11-09T08:00:00.000Z');
  });

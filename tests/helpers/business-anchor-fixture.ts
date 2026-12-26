@@ -142,7 +142,7 @@ export async function businessAnchorFixture(url:string,options?:{throughVersion?
    // Development completion is a fixture precondition; the production path below uses native commands.
    await db.query("INSERT INTO digital_development_route_facts(fact_id,source_id,route_version,kind,payload,actor_id) VALUES($1,$2,1,'最终设计确认','{}',$3)",[randomUUID(),source.sourceId,designer.actorId]);
    }
-   if(!options?.existingOrder){
+   if(!options?.existingOrder&&!frozenRelease){
    const technical=await forms.read(designer,source.sourceId);
    const target={kind:'order' as const,id},resource={kind:'source' as const,id:source.sourceId};
    const workerId=people['pattern-room-worker']!.actorId;
@@ -201,7 +201,7 @@ export async function businessAnchorFixture(url:string,options?:{throughVersion?
    // Orders brought forward with real pre-cutover receipts already have a
    // material history. Carry over their linked factory case before the first IE price.
    const input=await (async()=>{
-    if(options?.existingOrder){
+    if(options?.existingOrder||frozenRelease){
      const lines=await db.query(`SELECT l.line_id,l.color,l.formal_style_no,
        (SELECT sum(s.quantity)::int FROM digital_production_po_sizes s WHERE s.line_id=l.line_id) quantity
        FROM digital_production_po_lines l WHERE l.production_order_id=$1 ORDER BY position`,[id]);
@@ -213,7 +213,7 @@ export async function businessAnchorFixture(url:string,options?:{throughVersion?
    return {gender:prepared.gender,styleName:prepared.styleName,deliveryDate:'2026-12-10',estimatedCutPieceSendDate:'2026-11-01',daxingUnitPrice:prepared.daxingUnitPrice,attachmentIds:prepared.images.map(i=>i.attachmentId),lineItems:prepared.lineItems.map(({lineId,styleNo,alternateStyleNo,color,quantity})=>({lineId,styleNo,alternateStyleNo,color,quantity,factoryDeliveryDate:'2026-12-10'})),digitalBudget:{productionOrderId:id,budgetVersion:prepared.budgetVersion,orderVersion:prepared.orderVersion,reviewId:prepared.reviewId}};
    })();
    const key=randomUUID();await beforeCreate?.(input,key,primary);
-   const created=options?.existingOrder?await precutoverFactoryCase(db,primary,id,input):await sourcingCommands.createCase(primary,input,key);
+   const created=options?.existingOrder||frozenRelease?await precutoverFactoryCase(db,primary,id,input):await sourcingCommands.createCase(primary,input,key);
    const caseId=created.value.sourcingCaseId;
    const prices=input.lineItems.map((_,index)=>({position:index+1,unitPrice:'5'}));
    if(created.value.status==='pending_ie_quote')await sourcingCommands.quoteIePrice(ie,caseId,{linePrices:prices},randomUUID());
