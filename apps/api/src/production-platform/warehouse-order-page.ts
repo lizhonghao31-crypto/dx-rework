@@ -72,7 +72,11 @@ export function warehouseOrderResult(rows:Row[],input:WarehouseReceiptPageQuery)
  });
  result.sort((a,b)=>Number(Boolean(b.orderRush))-Number(Boolean(a.orderRush))||b.at-a.at||a.resource.id.localeCompare(b.resource.id));
  const offset=(input.page-1)*15;
- return {page:input.page,total:result.length,items:result.slice(offset,offset+15).map(({keywords,at,...item})=>item)};
+ const items=result.slice(offset,offset+15).map(({resource,number,po,orderRush,receiptComplete,receipts,held,hasMaterials,preshrink,dispatch})=>({
+  resource,number,po,receiptComplete,receipts,held,hasMaterials,
+  ...(orderRush?{orderRush}:{}),...(preshrink?{preshrink}:{}),...(dispatch?{dispatch}:{})
+ }));
+ return {page:input.page,total:result.length,items};
 }
 
 export function warehouseOrderPage(pool:Pool,actor:TrustedActorContext,input:WarehouseReceiptPageQuery){
