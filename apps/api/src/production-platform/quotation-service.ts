@@ -49,7 +49,8 @@ type QuoteRow=AssembledQuotation;
 // cannot start one by changing an approved price or editing its inputs.
 function approvedCost(q:QuoteRow,reviews:Awaited<ReturnType<typeof designerReviews>>){
  const latest=reviews?.[0];
- return latest?.status==='approved'&&latest.version===q.version&&latest.confirmationVersion===q.confirmed_version;
+ return latest?.status==='pending'&&!!latest.financeApprovedAt||
+   latest?.status==='approved'&&latest.version===q.version&&latest.confirmationVersion===q.confirmed_version;
 }
 const conflict=(message:string,code='QUOTATION_CONFLICT'):never=>{throw new ApplicationError(code,message,409);};
 const enabledRoles=['sample_designer','order_merchandiser','pattern_room_worker','ie_reviewer','embroidery_washing_merchandiser','bonding_worker','owner_group','production_management'];

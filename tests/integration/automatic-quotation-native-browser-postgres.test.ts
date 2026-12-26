@@ -1,3 +1,4 @@
+import {approvedFixtureCost} from '../helpers/cost-approval-fixture.js';
 import {legacyChangedPrice} from '../helpers/legacy-cost-confirmation.js';
 
 import {InitialCustomerOrderDraftSchema} from '@dx-rework/contracts/digital-production';
@@ -69,7 +70,7 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
   const quotes=new DigitalQuotationService(db,true),forms=new DigitalDevelopmentService(db,true),resource={kind:'source' as const,id:sourceId};
   const q=await quotes.read(designer,resource),technical=await forms.read(designer,sourceId);
   const sent=await quotes.sendCosts(designer,resource,{expectedVersion:q.version,confirmationVersion:q.confirmedVersion!,round:1,documentVersion:technical.version,previousReview},randomUUID());
-  await quotes.financeCosts.decide(f.root,sent.costReviews![0]!.id,{action:'approve'});
+  await approvedFixtureCost(f,quotes,sent.costReviews![0]!.id);
   if(!previousReview){
    const preparation=new ProductionReadinessService(db),target={kind:'order' as const,id};
    const read=()=>preparation.read(merch,target);

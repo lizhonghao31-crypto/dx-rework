@@ -63,7 +63,7 @@ export function PurchaseSheet({plan,rows,lines,apply,change,dirty,stock}:{stock:
  const selected=lines.filter(l=>ordered.some(x=>x.lines.some(y=>y.lineId===l.lineId)));
  return <section className="pp dx-designer-astryx" aria-label="采购清单">
   <style>{designerAstryxCss}</style>
-  <header><strong>{advance?'预投料':plan.review?'采购清单 · 核价 v'+plan.review+' · 财务通过':'采购清单'}</strong>
+  <header><strong>{advance?'预投料':plan.review?'采购清单 · 核价 v'+plan.review+' · 核价通过':'采购清单'}</strong>
    {plan.mode!=='blocked'&&<span>还缺 {items.filter(x=>Number(x.r.remaining)>0).length} 项</span>}</header>
   {plan.priorStock?.map(item=><p key={item.materialId}>原批 · {item.name} · 已留 {item.held} {item.unit} · 净领 {item.issued} {item.unit} · 净领成本 ¥{money(item.cost)}</p>)}
   {plan.warning&&<p role="alert">{plan.warning}</p>}

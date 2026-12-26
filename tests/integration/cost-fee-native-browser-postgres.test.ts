@@ -401,6 +401,35 @@ async function nativeCost(b4:boolean,formal=false,stopped=false,verifyOutput?:Ve
      await gross.fill('63.28');
      expect((await reconfirm()).confirmation.netUnitPrice).toBe('56');
     }
+    const finish=async(id:string,action:'approve'|'return')=>{
+     const api=h.base+'/api/digital-production/cost-reviews/'+id;
+     const approval=await open(owner.actorId,'/ui/my-tasks',390);
+     try{
+      const wp=approval.page,task=wp.locator('.my-todo-row').filter({hasText:'终审成本核价单 · '+style});
+      await task.waitFor();expect(await task.count()).toBe(1);
+      await task.getByText('终审成本核价单 · '+style,{exact:false}).first().click();
+      await wp.getByText('终审通过',{exact:true}).waitFor();
+      expect(wp.url()).toContain(id);
+      expect((await wp.request.get(api+'/excel')).status()).toBe(403);
+      expect((await wp.request.post(api+'/decision',{data:{action:'approve'}})).status()).toBe(403);
+      expect((await db.query('SELECT count(*)::int n FROM digital_cost_decisions WHERE review_id=$1',[id])).rows[0].n).toBe(0);
+      expect((await db.query('SELECT approved_by FROM digital_cost_finance_approvals WHERE review_id=$1',[id])).rows).toEqual([{approved_by:finance.id}]);
+      await wp.screenshot({path:join(evidence,'owner-'+id+'.png'),fullPage:true});
+      if(action==='return'){
+       await wp.getByLabel('退回明细').selectOption({index:1});
+       await wp.getByLabel('退回原因').fill('TEST 复核损耗');
+      }
+      const [done]=await Promise.all([wp.waitForResponse(r=>r.url()===api+'/final-decision'),
+       wp.getByRole('button',{name:action==='return'?'退回设计师':'终审通过',exact:true}).click()]);
+      expect(done.ok(),await done.text()).toBe(true);
+      const response=await done.json();
+      expect(response.status).toBe(action==='approve'?'approved':'returned');
+      expect((await db.query('SELECT decided_by FROM digital_cost_decisions WHERE review_id=$1',[id])).rows).toEqual([{decided_by:owner.actorId}]);
+      console.log('owner todo',id,action,response.cost,response.net,response.orderCost);
+      await wp.goto(h.base+'/ui/my-tasks');await wp.getByText('个人任务',{exact:true}).waitFor();
+      expect(await task.count()).toBe(0);
+     }finally{await approval.close();}
+    };
     const first=await send();
     if(stopped){
      const tasks=new DigitalProductionTaskService(db),target={kind:'order' as const,id:order!.productionOrderId};
@@ -410,11 +439,11 @@ async function nativeCost(b4:boolean,formal=false,stopped=false,verifyOutput?:Ve
       const [receipt]=await Promise.all([p.waitForResponse(r=>r.url().endsWith('/'+first.id+'/read')),
        row.getByText('审核成本核价单 · '+style,{exact:false}).first().click()]);
       expect(receipt.ok()).toBe(true);
-      await p.getByText('审核通过',{exact:true}).waitFor();
+      await p.getByText('初审通过',{exact:true}).waitFor();
       const api=h.base+'/api/digital-production/cost-reviews',one=api+'/'+first.id;
       await tasks.controlResource(merch,target,'pause','TEST 暂停',randomUUID());
       const [stale]=await Promise.all([p.waitForResponse(r=>r.url().endsWith('/decision')),
-       p.getByText('审核通过',{exact:true}).click()]);
+       p.getByText('初审通过',{exact:true}).click()]);
       expect.soft(stale.status()).toBe(409);
       await tasks.controlResource(merch,target,'cancel','TEST 取消',randomUUID());
       const cancel=await p.request.post(one+'/decision',{data:{action:'return',rowId:ieRow.rowId,reason:'TEST 退回'}});
@@ -423,7 +452,7 @@ async function nativeCost(b4:boolean,formal=false,stopped=false,verifyOutput?:Ve
       expect((await p.request.get(one)).status()).toBe(200);
       await p.reload();
       await p.getByText('原单已暂停或取消，仅可查看。').waitFor();
-      expect(await p.getByText('审核通过',{exact:true}).count()).toBe(0);
+      expect(await p.getByText('初审通过',{exact:true}).count()).toBe(0);
       const del=new WholeOrderDeletionService(db),preview=await del.preview(f.root,{ids:[target.id]});
       const result=await del.remove(f.root,{orders:preview.orders.map(({id,revision})=>({id,revision}))},randomUUID());
       expect(result.results[0]?.status).toBe('deleted');
@@ -452,7 +481,7 @@ async function nativeCost(b4:boolean,formal=false,stopped=false,verifyOutput?:Ve
      await expect(quotes.sendCosts(designer,resource,sent,randomUUID())).rejects.toMatchObject({statusCode:409});
      const reviewer=await open(finance.id,'/ui/finance/cost-reviews?review='+first.id);
      try{
-      await reviewer.page.getByText('审核通过',{exact:true}).waitFor();
+      await reviewer.page.getByText('初审通过',{exact:true}).waitFor();
       const direct=h.base+'/api/digital-production/cost-reviews/'+first.id;
       for(const ext of ['image','excel'])expect((await reviewer.page.request.get(direct+'/'+ext)).status()).toBe(200);
       await panel.getByRole('button',{name:'修改报价',exact:true}).click();
@@ -464,7 +493,7 @@ async function nativeCost(b4:boolean,formal=false,stopped=false,verifyOutput?:Ve
       expect(next.confirmedVersion).toBe(first.confirmationVersion);
       expect(next.version).toBeGreaterThan(next.confirmedVersion!);
       const [decision]=await Promise.all([reviewer.page.waitForResponse(r=>r.url().endsWith('/decision')),
-       reviewer.page.getByText('审核通过',{exact:true}).click()]);
+       reviewer.page.getByText('初审通过',{exact:true}).click()]);
       expect(decision.status(),await decision.text()).toBe(409);
       await reviewer.page.getByLabel('退回明细').selectOption({index:1});
       await reviewer.page.getByLabel('退回原因').fill('请核对对客价格');
@@ -488,8 +517,8 @@ async function nativeCost(b4:boolean,formal=false,stopped=false,verifyOutput?:Ve
       expect(await taxed.isChecked()).toBe(false);
       await taxed.check();
       await reviewer.page.goto(h.base+'/ui/finance/cost-reviews?review='+current.id);
-      await reviewer.page.getByText('审核通过',{exact:true}).click();
-      await reviewer.page.getByText(/核价 v2 · 已通过/).waitFor();
+      await reviewer.page.getByText('初审通过',{exact:true}).click();
+      await reviewer.page.getByText(/核价 v2 · 待伍云峰终审/).waitFor();
       const [taxChange]=await Promise.all([page.waitForResponse(r=>r.url().endsWith('/workbench-pricing')&&r.request().method()==='PUT'),
        panel.getByRole('button',{name:'保存草稿',exact:true}).click()]);
       expect(taxChange.status(),await taxChange.text()).toBe(409);
@@ -498,11 +527,25 @@ async function nativeCost(b4:boolean,formal=false,stopped=false,verifyOutput?:Ve
       expect(await panel.locator('.cr-design').innerText()).toContain('财务已通过');
       const verified=(await db.query('SELECT snapshot FROM digital_cost_reviews WHERE review_id=$1',[current.id])).rows[0].snapshot;
       expect(verified).toMatchObject({orderCost:'3824',profit:'18.76',net:'57',gross:'64.41'});
+      await expect(quotes.financeCosts.decide(f.people.owner!,current.id,{action:'approve'},true)).rejects.toMatchObject({statusCode:403});
+      expect((await reviewer.page.request.post(h.base+'/api/digital-production/cost-reviews/'+current.id+'/final-decision',{data:{action:'approve'}})).status()).toBe(403);
+      await finish(current.id,'return');
+      await checkCostOnly('57.00','64.41','18.76');
+      expect(await panel.locator('.cr-design').innerText()).toContain('终审已退回');
+      await panel.getByLabel('另加损耗').fill('0.40');
+      await perform('保存成本修改');
+      const fresh=await send();
+      expect(fresh).toMatchObject({revision:3,cost:'38.14',orderCost:'3814',net:'57',gross:'64.41',confirmationVersion:ack.version});
+      await reviewer.page.goto(h.base+'/ui/finance/cost-reviews?review='+fresh.id);
+      await reviewer.page.getByText('初审通过',{exact:true}).click();
+      await reviewer.page.getByText(/核价 v3 · 待伍云峰终审/).waitFor();
+      await finish(fresh.id,'approve');
       const changed=await read();
-      expect(changed).toMatchObject({confirmedVersion:ack.version,version:current.version,costPrice:{state:'confirmed'}});
+      expect(changed).toMatchObject({confirmedVersion:ack.version,version:fresh.version,costPrice:{state:'confirmed'}});
       await expect(quotes.saveDesignCosts(designer,resource,{...prior,expectedVersion:changed.version},randomUUID())).rejects.toThrow('财务审核通过');
-      expect(changed.costReviews).toHaveLength(2);
-      expect(changed.costReviews![0]).toMatchObject({status:'approved',id:current.id,net:'57',gross:'64.41'});
+      expect(changed.costReviews).toHaveLength(3);
+      expect(changed.costReviews![0]).toMatchObject({status:'approved',id:fresh.id,net:'57',gross:'64.41'});
+      expect(changed.costReviews![1]).toMatchObject({status:'returned',id:current.id,reason:'TEST 复核损耗'});
       console.log('B4',sourceId,style,'40 + 60 | 3844 | old 56 + tax = 63.28 | new 57 draft | blocked',evidence);
      }finally{await reviewer.close();}
      return;
@@ -551,11 +594,13 @@ async function nativeCost(b4:boolean,formal=false,stopped=false,verifyOutput?:Ve
      try{
       await tab2.page.getByLabel('退回明细').selectOption({index:1});
       await tab2.page.getByLabel('退回原因').fill('旧页');
-      await fp.getByText('审核通过',{exact:true}).click();
-      await fp.getByText(/核价 v2 · 已通过/).waitFor();
+      await fp.getByText('初审通过',{exact:true}).click();
+      await fp.getByText(/核价 v2 · 待伍云峰终审/).waitFor();
       await tab2.page.getByText('退回设计师',{exact:true}).click();
-      await tab2.page.getByText(/核价 v2 · 已通过/).waitFor();
+      await tab2.page.getByText(/核价 v2 · 待伍云峰终审/).waitFor();
      }finally{await tab2.close();}
+     await finish(again.id,'approve');
+     await fp.reload();await fp.getByText(/核价 v2 · 已通过/).waitFor();
      const summary=await db.query('select * from digital_cost_decisions where review_id=$1',[again.id]);
      expect(summary.rows).toHaveLength(1);expect(summary.rows[0].returned_row).toBeNull();
      await fp.screenshot({path:join(evidence,'approved.png'),fullPage:true});
@@ -867,7 +912,15 @@ async function purchaseWorkflow(orderFirst:boolean,yards:boolean,sharedColor=fal
     panel.getByRole('button',{name:'提交财务审核',exact:true}).click()]);
    expect(sent.status(),await sent.text()).toBe(200);
    const id=(await sent.json()).costReviews[0].id;
+   const final=await bindFixtureCraftApprover(f);
    await Promise.all([1,2].map(()=>quotes.financeCosts.decide(f.root,id,{action:'approve'})));
+   expect((await db.query('SELECT 1 FROM digital_cost_decisions WHERE review_id=$1',[id])).rowCount).toBe(0);
+   if(created){
+    const goal={kind:'order' as const,id:created.productionOrderId};
+    expect((await service.read(merch,goal)).purchasePlan?.mode).not.toBe('formal');
+   }
+   await Promise.all([1,2].map(()=>quotes.financeCosts.decide(final,id,{action:'approve'},true)));
+   expect((await db.query('SELECT 1 FROM digital_cost_decisions WHERE review_id=$1',[id])).rowCount).toBe(1);
   }catch(error){console.log('designer',(await page.locator('body').innerText()).slice(-950),h.errors);throw error;}
   finally{await tab.close();}
   const order=created??await create();

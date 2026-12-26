@@ -1,3 +1,4 @@
+import {approvedFixtureCost} from './cost-approval-fixture.js';
 import {precutoverFactoryCase} from './precutover-factory-case.js';
 import {InitialCustomerOrderDraftSchema} from '@dx-rework/contracts/digital-production';
 import {DigitalQuotationService} from '../../apps/api/src/production-platform/quotation-service.js';
@@ -190,7 +191,7 @@ export async function businessAnchorFixture(url:string,options?:{throughVersion?
      sourceKind:'explicit_customer_confirmation',sourceField:'customerConfirmedTotal',templateVersion:'online-quotation-v1',evidenceNote:'TEST 业务链客户报价',
      workbenchPricing:{field:'customerUnitPrice',value:'100',tax:{basis:'excludes_tax',rate:'13'}},confirmedAt:businessNow().toISOString()},randomUUID());
    const sent=await quotes.sendCosts(designer,resource,{expectedVersion:confirmed.version,confirmationVersion:confirmed.version,round:1,documentVersion:technical.version,previousReview:null},randomUUID());
-   await quotes.financeCosts.decide(root,sent.costReviews![0]!.id,{action:'approve'});
+   await approvedFixtureCost({db,root,people,access},quotes,sent.costReviews![0]!.id,craftApproverId);
    const read=()=>service.read(primary,target);
    if(!(await read()).facts.some(row=>row.kind==='design_handover')){
     await service.record(designer,target,{kind:'design_handover',scopeRef:'whole',expectedVersion:0,state:'ready',occurredAt:businessNow().toISOString(),

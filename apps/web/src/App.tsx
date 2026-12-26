@@ -554,7 +554,7 @@ function routeContent(navigation:InternalLocation){
   if (path === "/ui/pattern-room" || path.startsWith("/ui/pattern-room/")) {
     return <AuthGate requiredAnyOf={path === "/ui/pattern-room/create" ? patternRoomCreateRequirements : path === "/ui/pattern-room/prices" ? patternRoomPriceRequirements : [...patternRoomPriceRequirements, ...patternRoomOrderRequirements]}>{page}</AuthGate>;
   }
-  if (path === "/ui/finance/cost-reviews") return <AuthGate requiredRole="finance_director" requiredCapability="cost_sheet:review">{page}</AuthGate>;
+  if (path === "/ui/finance/cost-reviews") return <AuthGate requiredAnyOf={[{requiredRole:"finance_director",requiredCapability:"cost_sheet:review"},{requiredRole:"owner_group"}]}>{page}</AuthGate>;
   if (path === "/ui/finance" || path === "/ui/wages" || path.startsWith("/ui/wages/")) {
     return <AuthGate requiredAnyOf={financePageRequirements}>{page}</AuthGate>;
   }

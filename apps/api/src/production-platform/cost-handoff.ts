@@ -42,6 +42,7 @@ export async function costHandoff(db:DB,orderId:string,write?:PoolClient){
     ((l.resource_kind='order' AND l.resource_id=o.production_order_id) OR (l.resource_kind='source' AND l.resource_id=o.source_id)))`,[orderId])).rowCount)
   return blocked('母单已暂停或取消',linked);
  const review=await latestCostReview(db,context.sourceId);
+ if(review?.waiting_owner)return blocked('核价待伍云峰终审',linked);
  if(!review||!review.decided_at||review.returned_row||review.draft)return blocked('请核对当前客户确认报价和财务审核结果',linked);
  const history=await preparationMaterialHistory(db,context),facts=currentPreparationMaterials(history,orderId);
  const handover=facts.find(f=>f.kind==='design_handover'&&f.scopeRef==='whole');

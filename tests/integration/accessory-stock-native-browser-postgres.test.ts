@@ -1,3 +1,4 @@
+import {approvedFixtureCost} from '../helpers/cost-approval-fixture.js';
 import {AuxiliaryCatalogService} from '../../apps/api/src/access/auxiliary-catalog-service.js';
 import {RootAuthority} from '../../apps/api/src/access/root-authority.js';
 import {CreateSupplierSchema} from '@dx-rework/contracts';
@@ -91,7 +92,7 @@ describe.skipIf(!url)('B5-B 库存跨单原入口',()=>{
    evidenceNote:'TEST B5 库存',workbenchPricing:{field:'customerUnitPrice',value:'50',tax:{basis:'includes_tax',rate:'13'}},
    confirmedAt:new Date(Date.now()-1000).toISOString()},randomUUID());
   const sent=await quotes.sendCosts(designer,resource,{expectedVersion:confirmed.version,confirmationVersion:confirmed.version,round:1,documentVersion:published.version,previousReview:null},randomUUID());
-  await quotes.financeCosts.decide(f.root,sent.costReviews![0]!.id,{action:'approve'});
+  await approvedFixtureCost(f,quotes,sent.costReviews![0]!.id);
   await service.assign(f.root,target,{expectedVersion:0,warehouseWorkerId:warehouse.actorId,colorConfirmationWorkerId:null,colorConfirmationRole:null,reason:'TEST 收货'},randomUUID());
   const state=()=>service.read(merch,target);
   const lineId=(await state()).lines[0]!.lineId;
