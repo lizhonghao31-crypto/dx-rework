@@ -1,104 +1,80 @@
 {
   "version": 1,
   "base": "050f8b56a3e460c92aec6719a147dcbfb056bab3",
-  "sourceFingerprint": "86749e66559ff0a112cf5023bbbc1070f5c0fa84207404eee1c0baee49571600",
+  "sourceFingerprint": "92bf9a279c7d2295b1cd83b836061a159470e23b8cb1b3ba5702b696ce390e04",
   "risk": "full",
   "checks": [
     {
-      "id": "h1",
+      "id": "qchain",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/cost-handoff-native-browser-postgres.test.ts --testTimeout=420000 --hookTimeout=240000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-wh255/1/proof/h1.json",
-      "testedHead": "1e2c52f70504151521a813b1650becb0c4773966",
-      "sourceFingerprint": "86749e66559ff0a112cf5023bbbc1070f5c0fa84207404eee1c0baee49571600",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/cost-handoff-native-browser-postgres.test.ts --testTimeout=420000 --hookTimeout=240000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-wh255/1/proof/qchain.json",
+      "testedHead": "9b962f480bdde7e4ca5a2a8e41ec5b9254061aee",
+      "sourceFingerprint": "92bf9a279c7d2295b1cd83b836061a159470e23b8cb1b3ba5702b696ce390e04",
       "cwd": "/tmp/dx-wh255/1/w",
-      "startedAt": "2026-12-26T16:22:38Z",
-      "endedAt": "2026-12-26T16:27:09Z",
+      "startedAt": "2026-12-26T17:04:37Z",
+      "endedAt": "2026-12-26T17:07:14Z",
       "exitCode": 0,
       "passed": 1,
       "failed": 0,
       "skipped": 0,
-      "log": "/tmp/dx-wh255/1/proof/h1.json",
-      "logSha256": "f755371c26133496526b314f67287c44cb37be8320962fadfbff03c5e228dbab",
+      "log": "/tmp/dx-wh255/1/proof/qchain.json",
+      "logSha256": "01364102c7751a8a82ded852ab51a6d9da01eae03e8be60c070125fd56f30a21",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "f755371c26133496526b314f67287c44cb37be8320962fadfbff03c5e228dbab"
+          "sha256": "01364102c7751a8a82ded852ab51a6d9da01eae03e8be60c070125fd56f30a21"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。同一正式单原财务和指定老板从手机待办办理，查采购、库存、外发及原厂批准、历史已批订单。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-wh255/1/proof/h1.log SHA256 18806a5c8a22c40514ffc3f063417f4948566d90231a2198fdcb230e1e143f14。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。同一正式单原财务和指定老板从手机待办办理，查采购、库存、外发及原厂批准、历史已批订单。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-wh255/1/proof/qchain.log SHA256 f33e50f6922a6f7d112882207456621dae73355394723d17b73b528174495b61。"
     },
     {
-      "id": "f1",
+      "id": "qfee",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/cost-fee-native-browser-postgres.test.ts -t B4 正式单 04-03|B5-A 05-05.*先下单 true --hookTimeout=280000 --testTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-wh255/1/proof/f1.json",
-      "testedHead": "1e2c52f70504151521a813b1650becb0c4773966",
-      "sourceFingerprint": "86749e66559ff0a112cf5023bbbc1070f5c0fa84207404eee1c0baee49571600",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/cost-fee-native-browser-postgres.test.ts -t 'B4 正式单 04-03|B5-A 05-05.*先下单 true' --hookTimeout=280000 --testTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-wh255/1/proof/qfee.json",
+      "testedHead": "9b962f480bdde7e4ca5a2a8e41ec5b9254061aee",
+      "sourceFingerprint": "92bf9a279c7d2295b1cd83b836061a159470e23b8cb1b3ba5702b696ce390e04",
       "cwd": "/tmp/dx-wh255/1/w",
-      "startedAt": "2026-12-26T16:26:25Z",
-      "endedAt": "2026-12-26T16:29:56Z",
+      "startedAt": "2026-12-26T17:04:37Z",
+      "endedAt": "2026-12-26T17:07:11Z",
       "exitCode": 0,
       "passed": 2,
       "failed": 0,
       "skipped": 8,
-      "log": "/tmp/dx-wh255/1/proof/f1.json",
-      "logSha256": "7c2d794504e6a6150e51d00d61672f489accf54e27c7e3a5a003892689790b29",
+      "log": "/tmp/dx-wh255/1/proof/qfee.json",
+      "logSha256": "9d54421ba8ea7b291f646ad80c1d1cf800acc50f5d08c5d76ed913082e9d8df5",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "7c2d794504e6a6150e51d00d61672f489accf54e27c7e3a5a003892689790b29"
+          "sha256": "9d54421ba8ea7b291f646ad80c1d1cf800acc50f5d08c5d76ed913082e9d8df5"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。客户确认和内部成本分开保留，原财务与老板先后退回、重送、旧窗口越权反例及正式生效，原预投与正式采购在途衔接。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-wh255/1/proof/f1.log SHA256 cbb7c87fe4096fd6e25603324b0948b834994f6f2f3a3ba68b00dbdc70b23f2a。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。客户确认和内部成本分开保留，原财务与老板先后退回、重送、旧窗口越权反例及正式生效，原预投与正式采购在途衔接。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-wh255/1/proof/qfee.log SHA256 0479dbc5ae7991a3769f6ff4f17702485767740d2ca1211cdb8f24b233d05893。"
     },
     {
-      "id": "fit1",
+      "id": "qcfirst",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/unit/cost-review.test.ts tests/unit/design-cost-sheet.test.ts tests/unit/customer-quotation.test.ts tests/unit/quotation-ie-budget-basis.test.ts tests/unit/quotation-pricing-draft-receipt.test.ts tests/unit/quotation-pricing-recalculation.test.ts tests/unit/quotation-workbench-confirmation.test.ts tests/unit/quotation-workbench-preview.test.ts tests/unit/finance-navigation-hierarchy.test.ts tests/unit/budget-cost-source.test.ts --testTimeout=70000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-wh255/1/proof/fit1.json",
-      "testedHead": "1e2c52f70504151521a813b1650becb0c4773966",
-      "sourceFingerprint": "86749e66559ff0a112cf5023bbbc1070f5c0fa84207404eee1c0baee49571600",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/qc-progress-retirement-postgres.test.ts -t 'honors real readonly-member' --testTimeout=280000 --hookTimeout=220000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-wh255/1/proof/qcfirst.json",
+      "testedHead": "9b962f480bdde7e4ca5a2a8e41ec5b9254061aee",
+      "sourceFingerprint": "92bf9a279c7d2295b1cd83b836061a159470e23b8cb1b3ba5702b696ce390e04",
       "cwd": "/tmp/dx-wh255/1/w",
-      "startedAt": "2026-12-26T16:24:40Z",
-      "endedAt": "2026-12-26T16:25:36Z",
+      "startedAt": "2026-12-26T17:03:53Z",
+      "endedAt": "2026-12-26T17:04:33Z",
       "exitCode": 0,
-      "passed": 52,
+      "passed": 1,
       "failed": 0,
-      "skipped": 0,
-      "log": "/tmp/dx-wh255/1/proof/fit1.json",
-      "logSha256": "2809b98b9d935f9694b5ee1ab92223d911e163ef6a52f0d67ec00711bab493f9",
+      "skipped": 9,
+      "log": "/tmp/dx-wh255/1/proof/qcfirst.json",
+      "logSha256": "a463f6678de5b1c8991e2d77db6acab52f0cbf74c97fcea5e17266fa8b33cda7",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "2809b98b9d935f9694b5ee1ab92223d911e163ef6a52f0d67ec00711bab493f9"
+          "sha256": "a463f6678de5b1c8991e2d77db6acab52f0cbf74c97fcea5e17266fa8b33cda7"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。成本、税价、入账精度、权限与原导航定向回归。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-wh255/1/proof/fit1.log SHA256 499021a44a7107e197496777b678664a4faab48380f21a11e0cf864393177ac6。"
-    },
-    {
-      "id": "repr1",
-      "kind": "tests",
-      "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/automatic-quotation-native-browser-postgres.test.ts -t R05B returns IE|025 re-adopts a revised customer --testTimeout=340000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-wh255/1/proof/repr1.json",
-      "testedHead": "1e2c52f70504151521a813b1650becb0c4773966",
-      "sourceFingerprint": "86749e66559ff0a112cf5023bbbc1070f5c0fa84207404eee1c0baee49571600",
-      "cwd": "/tmp/dx-wh255/1/w",
-      "startedAt": "2026-12-26T16:27:09Z",
-      "endedAt": "2026-12-26T16:29:02Z",
-      "exitCode": 0,
-      "passed": 2,
-      "failed": 0,
-      "skipped": 33,
-      "log": "/tmp/dx-wh255/1/proof/repr1.json",
-      "logSha256": "5f543c9a7ec9fbba57dbce67a794aabc26b16eff63a32282650dbf9f272d1fd9",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "5f543c9a7ec9fbba57dbce67a794aabc26b16eff63a32282650dbf9f272d1fd9"
-        }
-      ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原同岗位 IE 退回重报及旧版客户改价 40 至 41 的外发更正，保留原报价和合同断言。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-wh255/1/proof/repr1.log SHA256 37dae992744b432cc7c7cc59e3ef3c509bd8cc0faf08894e53ca29325a18ec35。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原失败质检成员切换用例，在独立库建0255订单升至0256，核对绑定前后可写状态、旧请求重放和提醒分发。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-wh255/1/proof/qcfirst.log SHA256 ab7d1c9cb7dbaff9161436cf48dc836cbdd57e8bc890b97662794d459fcf4ac9。"
     }
   ],
   "rules": [
@@ -118,7 +94,8 @@
         "tests/integration/cost-handoff-native-browser-postgres.test.ts",
         "tests/integration/cost-fee-native-browser-postgres.test.ts",
         "tests/integration/automatic-quotation-native-browser-postgres.test.ts",
-        "tests/unit/cost-review.test.ts"
+        "tests/unit/cost-review.test.ts",
+        "tests/integration/qc-progress-retirement-postgres.test.ts"
       ],
       "initialization": "隔离 PostgreSQL 16 使用原合成测试角色及身份绑定。先在 0254 准备历史已审单，再实际升级 0255 与 0256。财务初审只追加签署，不改任何历史终态或当前金额。",
       "dateAndPermission": "核验财务总监及其能力和原 Root 例外；终审仅限已验证、在职并绑定伍云峰的老板身份。初审不能代终审，不发放预投、下载等额外权限。沿用各自实际办理时间。",
@@ -149,16 +126,16 @@
         "tests/integration/automatic-quotation-native-browser-postgres.test.ts",
         "tests/integration/cost-fee-native-browser-postgres.test.ts",
         "tests/integration/cost-handoff-native-browser-postgres.test.ts",
+        "tests/integration/qc-progress-retirement-postgres.test.ts",
         "apps/api/migrations/0256_cost_owner_review.sql#digital_cost_finance_approvals",
         "apps/api/src/platform/migration-manifest.json#0256_cost_owner_review",
         "apps/api/src/production-platform/cost-review.ts#decide",
         "apps/api/src/production-platform/quotation-service.ts#approvedCost"
       ],
       "checks": [
-        "h1",
-        "f1",
-        "fit1",
-        "repr1"
+        "qchain",
+        "qfee",
+        "qcfirst"
       ],
       "newTests": [
         "tests/helpers/business-anchor-fixture.ts",
@@ -167,7 +144,8 @@
         "tests/integration/accessory-stock-native-browser-postgres.test.ts",
         "tests/integration/automatic-quotation-native-browser-postgres.test.ts",
         "tests/integration/cost-fee-native-browser-postgres.test.ts",
-        "tests/integration/cost-handoff-native-browser-postgres.test.ts"
+        "tests/integration/cost-handoff-native-browser-postgres.test.ts",
+        "tests/integration/qc-progress-retirement-postgres.test.ts"
       ]
     }
   ],
