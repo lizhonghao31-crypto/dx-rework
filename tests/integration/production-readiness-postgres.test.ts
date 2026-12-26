@@ -315,7 +315,7 @@ async function originalWarehouseReadiness(db:Pool){
      await service.recordWarehouseReceiptBatch(warehouse,resource,{kind:'fabric_receipt',scopeRef:'whole',
       materialId,lineId:null,unit:'米',supplierId:item!.basis.supplierId,investment:item!.purchase.original,
       materialFingerprint:item!.basis.adoptedRef,expectedReceiptVersion:0,quantity:'20',occurredAt:common.occurredAt,
-      note:'TEST 原采购实收',evidenceIds:[]},randomUUID());
+      note:'TEST 原采购实收',evidenceIds:[await f.image(warehouse)]},randomUUID());
      if(size===1){
       const fact=legacy.facts.find(row=>row.kind==='fabric_receipt')!;
       const stored=await f.db.query<{basis:string}>("SELECT body->>'materialBasis' AS basis FROM digital_preparation_material_versions WHERE record_id=$1 AND version=$2",[fact.recordId,fact.version]);
@@ -455,7 +455,7 @@ async function originalWarehouseReadiness(db:Pool){
   expect(original).toBeDefined();
   const command={kind:'fabric_receipt' as const,scopeRef:'whole',materialId:material.materialId,lineId:null,unit:'米',supplierId:original!.basis.supplierId,
    investment:original!.purchase.original,materialFingerprint:original!.basis.adoptedRef,expectedReceiptVersion:0,
-   quantity:'12',occurredAt:businessNow().toISOString(),note:'TEST first physical warehouse batch',evidenceIds:[]};
+   quantity:'12',occurredAt:businessNow().toISOString(),note:'TEST first physical warehouse batch',evidenceIds:[await f.image(warehouse)]};
   expect(command.supplierId).toBe(supplier.supplierReference.supplierId);
   await expect(service.recordWarehouseReceiptBatch(warehouse,resource,{...command,supplierId:randomUUID()},randomUUID())).rejects.toMatchObject({statusCode:409});
   const idempotencyKey=randomUUID();
@@ -1659,7 +1659,7 @@ async function originalWarehouseReadiness(db:Pool){
      for(const row of tasks){
       const saved=await service.recordWarehouseReceiptBatch(warehouse,resource,{kind:row.kind,scopeRef:row.scopeRef,
        materialId:row.materialId,lineId:row.lineId,unit:'米',supplierId:row.basis.supplierId,investment:row.purchase.original,
-       materialFingerprint:row.basis.adoptedRef,expectedReceiptVersion:0,quantity:'500',occurredAt:at,note:'TEST 分料实收',evidenceIds:[]},randomUUID());
+       materialFingerprint:row.basis.adoptedRef,expectedReceiptVersion:0,quantity:'500',occurredAt:at,note:'TEST 分料实收',evidenceIds:[await own.image(warehouse)]},randomUUID());
       const lot=saved.history.find(entry=>entry.warehouseReceipt?.materialId===row.materialId)!;
       const current=await bulk.reportFabric(warehouse,orderId,{expectedReportId:prior,expectedReceiptVersion:0,material:row.name,
        arrivedAt:at,inspectedAt:at,result:'合格',note:'TEST 分料结论',
@@ -1768,7 +1768,7 @@ async function originalWarehouseReadiness(db:Pool){
     expect(use).toMatchObject({unit:'米',consumption:'1'});
     expect(original.lines.reduce((sum,row)=>sum+row.orderQuantity,0)*Number(use!.consumption)).toBe(500);
     const baseBatch={kind:'fabric_receipt',scopeRef:work.scopeRef,materialId:work.materialId,lineId:work.lineId,unit:'米',supplierId:work.basis.supplierId,
-     investment:work.purchase.original,materialFingerprint:work.basis.adoptedRef,expectedReceiptVersion:0,occurredAt:now,note:'TEST native R5 fabric lot'};
+     investment:work.purchase.original,materialFingerprint:work.basis.adoptedRef,expectedReceiptVersion:0,occurredAt:now,note:'TEST native R5 fabric lot',evidenceIds:[await own.image(warehouse)]};
     const report={expectedReportId:null,expectedReceiptVersion:0,material:work.name,arrivedAt:null,inspectedAt:now,result:'不合格' as const,note:'TEST actual R5 quality from warehouse batches only'};
     await blockPublish();
     await expect(bulk.reportFabric(warehouse,orderId,report,randomUUID())).rejects.toMatchObject({statusCode:409});
@@ -1909,7 +1909,7 @@ async function originalWarehouseReadiness(db:Pool){
     expect(item?.purchase).toMatchObject({original:{recordId:fact.recordId,version:fact.version},investedAt,invested:{quantity:'520',unit:'米'}});
     const result=await service.recordWarehouseReceiptBatch(warehouse,original.resource,{kind:item!.kind,materialId:item!.materialId,lineId:item!.lineId,
      supplierId:item!.basis.supplierId,scopeRef:item!.scopeRef,unit:'米',investment:item!.purchase.original,materialFingerprint:item!.basis.adoptedRef,
-     expectedReceiptVersion:0,quantity:'490',occurredAt:investedAt,note:'TEST 原真实收料'},randomUUID());
+     expectedReceiptVersion:0,quantity:'490',occurredAt:investedAt,note:'TEST 原真实收料',evidenceIds:[await f.image(warehouse)]},randomUUID());
     const saved=result.history.find(row=>row.warehouseReceipt?.materialId===original.material.materialId)!;
     acceptedBatch={recordId:saved.recordId,version:saved.version};
    });
@@ -2055,7 +2055,7 @@ async function originalWarehouseReadiness(db:Pool){
    for(const item of items){
     const quantity=item.materialId===fabric.materialId?'490':'110';
     const payload={kind:item.kind,materialId:item.materialId,lineId:item.lineId,supplierId:item.basis.supplierId,scopeRef:item.scopeRef,
-     unit:'米',investment:item.purchase.original,materialFingerprint:item.basis.adoptedRef,expectedReceiptVersion:0,quantity,occurredAt:start,note:'TEST 原入仓批次'};
+     unit:'米',investment:item.purchase.original,materialFingerprint:item.basis.adoptedRef,expectedReceiptVersion:0,quantity,occurredAt:start,note:'TEST 原入仓批次',evidenceIds:[await f.image(warehouse)]};
     const state=await service.recordWarehouseReceiptBatch(warehouse,resource,payload,randomUUID());
     const row=state.history.find(entry=>entry.warehouseReceipt?.materialId===item.materialId)!;
     result.set(item.materialId,{recordId:row.recordId,version:row.version});
@@ -2323,7 +2323,7 @@ async function originalWarehouseReadiness(db:Pool){
    const item=await work(),basis=item.basis;
    return post(rd+'/warehouse-receipts',{kind:'fabric_receipt',scopeRef:item.scopeRef,materialId,lineId:item.lineId,
     supplierId:basis.supplierId,unit:basis.unit,investment:item.purchase.original,materialFingerprint:basis.adoptedRef,
-    expectedReceiptVersion:item.receiptVersion,quantity,occurredAt,note:'TEST real physical receipt',evidenceIds:[],...extra},'warehouse',key);
+    expectedReceiptVersion:item.receiptVersion,quantity,occurredAt,note:'TEST real physical receipt',evidenceIds:'replaces' in extra?[]:[await h.f.image(warehouse)],...extra},'warehouse',key);
   };
   const report=async(at:string)=>{
    const info=(await sheet()).fabric!.warehouseInspection!;
@@ -2560,7 +2560,7 @@ async function originalWarehouseReadiness(db:Pool){
      const result=await service.recordWarehouseReceiptBatch(warehouse,resource,{kind:'fabric_receipt',scopeRef:item.scopeRef,lineId:item.lineId,
       materialId:item.materialId,supplierId:item.basis.supplierId,unit:item.basis.unit,investment:item.purchase.original,
       materialFingerprint:item.basis.adoptedRef,expectedReceiptVersion:item.receiptVersion,
-      quantity:item.purchase.invested.quantity,occurredAt,note:'TEST actual receipt for this PO'},randomUUID());
+      quantity:item.purchase.invested.quantity,occurredAt,note:'TEST actual receipt for this PO',evidenceIds:[await own.image(warehouse)]},randomUUID());
      const row=result.history.find(row=>row.warehouseReceipt?.lineId===item.lineId&&row.warehouseReceipt?.materialId===item.materialId)!;
      lots.push({materialId:item.materialId,receipt:{recordId:row.recordId,version:row.version}});
      if(lots.length===1){
@@ -2938,7 +2938,7 @@ async function originalWarehouseReadiness(db:Pool){
    const state=await service.recordWarehouseReceiptBatch(warehouse,resource,{kind:'fabric_receipt',scopeRef:'whole',
     materialId:first.id,lineId:null,unit:'米',supplierId:null,investment:item!.purchase.original,
     materialFingerprint:item!.basis.adoptedRef,expectedReceiptVersion:0,quantity:'500',occurredAt:started,
-    note:'TEST 仓库实收',evidenceIds:[]},randomUUID());
+    note:'TEST 仓库实收',evidenceIds:[await h.f.image(warehouse)]},randomUUID());
    return state.history.find(row=>row.warehouseReceipt)!;
   });
   const previous=write.quantities[0]!;
@@ -3080,10 +3080,18 @@ async function originalWarehouseReadiness(db:Pool){
      expectedReceiptVersion:0,quantity:'20',note:'TEST original new receipt',evidenceIds:[batchProof]}});
    expect(receipt.statusCode,receipt.body).toBe(200);
    const lining=await get(liningId);
-   const liningReceipt=await app.inject({method:'POST',url:`${base}/warehouse-receipts`,headers:headers('warehouse'),
+   const receiveLining=(evidenceIds:string[],note='')=>app.inject({method:'POST',url:`${base}/warehouse-receipts`,headers:headers('warehouse'),
     payload:{kind:'fabric_receipt',scopeRef:lining.scopeRef,materialId:liningId,lineId:lining.lineId,supplierId:lining.basis.supplierId,unit:lining.basis.unit,
      investment:lining.purchase.original,materialFingerprint:lining.basis.adoptedRef,occurredAt:started,
-     expectedReceiptVersion:0,quantity:'10',note:'TEST clean lining physical receipt',evidenceIds:[]}});
+     expectedReceiptVersion:0,quantity:'10',note,evidenceIds}});
+   const noDeliveryNote=await receiveLining([],'TEST clean lining physical receipt');
+   expect(noDeliveryNote.statusCode).toBe(409);
+   expect(noDeliveryNote.json().message).toContain('收货单');
+   expect((await receiveLining([randomUUID()])).statusCode).toBe(409);
+   expect((await receiveLining([await h.f.image(merch)])).statusCode).toBe(403);
+   expect((await get(liningId)).receiptVersion).toBe(0);
+   // One signed note covers two materials on the same order.
+   const liningReceipt=await receiveLining([batchProof]);
    expect(liningReceipt.statusCode,liningReceipt.body).toBe(200);
    expect((await get(liningId)).reconciliation).toMatchObject({verified:{quantity:'10'},received:null,pending:[{quantity:{quantity:'300'},generation:0}]});
    const pending=await get();
@@ -3225,11 +3233,12 @@ async function originalWarehouseReadiness(db:Pool){
     expect((await receipts.read(warehouse,resource)).history).toEqual((await baseline.read(warehouse,resource)).history);
    };
    const native=await work();
+   const deliveryNote=await h.f.image(warehouse);
    const recordBatch=(item:typeof native[number],quantity:string,expectedReceiptVersion=0,replaces?:{recordId:string;version:number},
     physical:{supplierId:string|null;unit:string}={supplierId:item.basis.supplierId,unit:item.basis.unit})=>
     receipts.recordWarehouseReceiptBatch(warehouse,resource,{kind:item.kind,scopeRef:item.scopeRef,lineId:item.lineId,materialId:item.materialId,
      ...physical,investment:item.purchase.original,materialFingerprint:item.basis.adoptedRef,quantity,
-     expectedReceiptVersion,occurredAt:started,note:'TEST 原仓库实际批次',...(replaces?{replaces}:{})},randomUUID());
+     expectedReceiptVersion,occurredAt:started,note:'TEST 原仓库实际批次',evidenceIds:[deliveryNote],...(replaces?{replaces}:{})},randomUUID());
    const exact= native.find(row=>row.materialId===perPO)!,commonTask=native.find(row=>row.materialId===shared)!;
    await expect(recordBatch(exact,'20',0,undefined,{supplierId:randomUUID(),unit:'米'})).rejects.toMatchObject({statusCode:409});
    await expect(recordBatch(exact,'20',0,undefined,{supplierId:exact.basis.supplierId,unit:'码'})).rejects.toMatchObject({statusCode:409});

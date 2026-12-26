@@ -17,6 +17,14 @@ export function registerProductionReadinessRoutes(app:FastifyInstance,deps:Digit
   reply.header('cache-control','private, no-store');
   return service.stockList(await actor(r));
  });
+ if(deps.workbenchNumberedCreation)app.get('/digital-production/warehouse/orders',async(r,reply)=>{
+  reply.header('cache-control','private, no-store');
+  return service.warehouseOrders(await actor(r),parse(WarehouseReceiptPageQuerySchema,r.query));
+ });
+ if(deps.workbenchNumberedCreation)app.get('/digital-production/warehouse/fabric-stock',async(r,reply)=>{
+  reply.header('cache-control','private, no-store');
+  return service.warehouseFabricStock(await actor(r));
+ });
  if(deps.workbenchNumberedCreation)app.get('/digital-production/warehouse/receipts',async(r,reply)=>{
   reply.header('cache-control','private, no-store');
   return service.warehouseReceipts(await actor(r),parse(WarehouseReceiptPageQuerySchema,r.query),true);

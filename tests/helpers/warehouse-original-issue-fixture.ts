@@ -97,9 +97,10 @@ export async function warehouseReceiptSetup(f:Awaited<ReturnType<typeof business
      investmentAddition:{recordId:handover.recordId,version:handover.version}},randomUUID());
    }
   }
+  const signedReceipt=await f.image(warehouse);
   const originalBatch=(task:Awaited<ReturnType<typeof preparation.warehouseReceiptWork>>[number])=>({kind:task.kind,scopeRef:task.scopeRef,materialId:task.materialId,lineId:task.lineId,unit:task.basis.unit,supplierId:task.basis.supplierId,
    investment:task.purchase.original,materialFingerprint:task.basis.adoptedRef,expectedReceiptVersion:0,quantity:'500',occurredAt:now,
-   note:'TEST original physical batch',evidenceIds:[]});
+   note:'TEST original physical batch',evidenceIds:[signedReceipt]});
   let preorderReceipt:null|{recordId:string;version:number}=null;
   if(options?.receiptBeforeFormal||options?.beforeFormalization)await preparation.assign(root,source,{expectedVersion:0,warehouseWorkerId:warehouse.actorId,colorConfirmationWorkerId:null,colorConfirmationRole:null,reason:'TEST source warehouse assignment before formalization'},randomUUID());
   if(options?.beforeFormalization){

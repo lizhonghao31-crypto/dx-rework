@@ -58,9 +58,10 @@ export const WarehouseReceiptBatchSchema=z.object({
  continuesReceipt:z.object({resource:z.object({kind:z.enum(['source','order']),id:z.uuid()}).strict(),
   key:z.string().regex(/^[A-Za-z0-9._:-]{1,128}$/),rowIndex:z.number().int().min(0).max(399).optional()}).strict().optional(),
  quantity:z.string().regex(/^(?:0|[1-9][0-9]{0,7})(?:\.[0-9]{1,6})?$/).refine(value=>Number(value)<=10000000,'实收数量超出允许范围'),
- occurredAt:z.iso.datetime({offset:true}),note:z.string().trim().min(1).max(1000),
+ occurredAt:z.iso.datetime({offset:true}),note:z.string().trim().max(1000).default(''),
  evidenceIds:z.array(z.uuid()).max(40).refine(ids=>new Set(ids).size===ids.length,'凭证不可重复').default([]),
-}).strict().refine(value=>Number(value.quantity)>0||Boolean(value.replaces),'只有订正已登记的原收料才能记录零');
+}).strict().refine(value=>Number(value.quantity)>0||Boolean(value.replaces),'只有订正已登记的原收料才能记录零')
+ .refine(value=>!value.replaces||Boolean(value.note),'订正请填写原因');
 const LegacyReceiptQuantityRefSchema=z.object({
  ref:WarehouseReceiptRefSchema,quantityRowKey:z.string().min(1).max(750),
 }).strict();
@@ -144,6 +145,13 @@ export type WarehouseReceiptListItem=Pick<WarehouseReceiptWorkItem,'cutover'|'ki
  id:string;resource:PreparationResource;orderNumber:string|null;issuedOrderNumber?:string|null;customerCode:string|null;orderRush?:true;
  poNumber:string|null; assigneeName:string|null; invested:WarehouseQuantity; investedAt:string;
 };
+export type WarehouseOrderItem={
+ resource:PreparationResource;number:string;po:string[];orderRush?:true;
+ receiptComplete:boolean|null;receipts:number;held:string[];hasMaterials:boolean;
+ preshrink?:{taskId:string;done:boolean};dispatch?:{taskId:string;done:boolean};
+};
+export type WarehouseOrderPage={items:WarehouseOrderItem[];page:number;total:number};
+export type WarehouseFabricStock={order:string;material:string;po:string|null;supplier:string|null;remaining:string;unit:string};
 export type WarehouseReceiptPage={items:WarehouseReceiptListItem[];page:number;total:number};
 export type PreparationMaterialRecord=z.infer<typeof PreparationMaterialRecordSchema>;
 export const preparationInvestmentRowKey=(row:PreparationMaterialRecord['quantities'][number])=>

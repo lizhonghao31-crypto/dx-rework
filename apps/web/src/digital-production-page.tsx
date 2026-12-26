@@ -172,8 +172,8 @@ function TaskDetail({ id }: { id: string }) {
   const taskView=digitalTaskView(window.location.search);
   const warehouseTab=task?.taskKind==='warehouse_preshrink'||task?.taskKind==='warehouse_dispatch'
     ?warehouseWorkbenchReturnTab(digitalDetailClosePath(window.location.search,urls.base),urls.base):null;
-  if(task?.orderId&&(task.taskKind==='bulk_pattern'||task.taskKind==='warehouse_preshrink'&&warehouseTab==='preshrink')&&taskView!=='correct')return <BulkTaskWorkbench key={id} task={task} onClose={()=>void closeDetail()}/>;
-  if(task?.orderId&&task.taskKind==='warehouse_dispatch'&&warehouseTab==='dispatch'&&taskView==='handle'&&task.canExecute&&!task.paused)
+  if(task?.orderId&&(task.taskKind==='bulk_pattern'||task.taskKind==='warehouse_preshrink'&&(warehouseTab==='preshrink'||warehouseTab==='orders'))&&taskView!=='correct')return <BulkTaskWorkbench key={id} task={task} onClose={()=>void closeDetail()}/>;
+  if(task?.orderId&&task.taskKind==='warehouse_dispatch'&&(warehouseTab==='dispatch'||warehouseTab==='orders')&&taskView==='handle'&&task.canExecute&&!task.paused)
     return <FactoryFlowPanel key={id} orderId={task.orderId} warehouseDispatchTask={id} onClose={()=>void closeDetail()}/>;
   if(task?.sourceId&&task.taskKind.startsWith('development_')&&digitalTaskView(window.location.search)!=='correct')return <TaskWorkbenchSample key={id} task={task} onClose={()=>void closeDetail()}/>;
   return <><div className="pattern-actions"><Button onClick={() => void closeDetail()}>返回</Button></div>{error&&<><p role="alert">{error}</p><Button onClick={()=>setAttempt(value=>value+1)}>重新读取</Button></>}{access ? task?.taskKind.startsWith("development_") ? <DigitalPatternWorkspace key={id} selectedOnly initialTask={task} initialAccess={access}/> : <DigitalTasksPanel options={access} taskId={id} {...(task?.taskId===id?{initialTask:task}:{})} compact view={digitalTaskView(window.location.search)} /> : !error && <p role="status">正在读取原任务…</p>}</>;
@@ -212,6 +212,7 @@ function DigitalProductionPageContent() {
     case "bulk": detail = new URLSearchParams(location.search).has('originalEvent')?
       <OrderHistoryOriginal orderId={route.id} domain="bulk-preparation" onClose={()=>void closeDetail()}/>:
       <BulkPreparationPanel orderId={route.id} warehouseMaterials={new URLSearchParams(location.search).get('warehouseMaterials')==='1'}
+       warehouseFabric={new URLSearchParams(location.search).get('warehouseFabric')==='1'}
        onClose={() => void closeDetail()} />; break;
     case "instruction":
     case "budget": detail = route.original?<ProductionOriginalReader key={`${route.kind}:${route.id}`} reference={{kind:route.kind,orderId:route.id,version:route.version!}} onClose={()=>void closeDetail()}/>:<OrderDocumentContainer key={`${route.kind}:${route.id}:${route.version}`} initial={{kind:route.kind,id:route.id,version:route.version}} onClose={() => void closeDetail()} />; break;

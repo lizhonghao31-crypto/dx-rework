@@ -17,14 +17,14 @@ import { createClientRequestId } from "./client-request-id.js";
 import { createWebUrls } from "../url-contract.js";
 import { bulkCuttingDetailHref, productionWorkspaceDomainHref } from "./digital-detail-route.js";
 import {TaskPlanTargets,BulkCuttingPlanTargets} from './task-plan-targets.js';
-export function BulkPreparationPanel({orderId,onClose,taskId,onChanged,readonly=false,warehouseMaterials=false}:{
- orderId:string;onClose:()=>void;taskId?:string;onChanged?:()=>void;readonly?:boolean;warehouseMaterials?:boolean;
+export function BulkPreparationPanel({orderId,onClose,taskId,onChanged,readonly=false,warehouseMaterials=false,warehouseFabric=false}:{
+ orderId:string;onClose:()=>void;taskId?:string;onChanged?:()=>void;readonly?:boolean;warehouseMaterials?:boolean;warehouseFabric?:boolean;
 }){
  const [sheet,setSheet]=useState<BulkPreparationSheet|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[people,setPeople]=useState<Array<{id:string;displayName:string;roles:string[]}>>([]);
  const [pattern,setPattern]=useState(''),[warehouse,setWarehouse]=useState(''),[cutting,setCutting]=useState('');
  const writing=useRef(false),pending=useRef<{payload:string;key:string}|null>(null),base=`orders/${orderId}/bulk-preparation`;
  const apply=(next:BulkPreparationSheet)=>{setSheet(next);setPattern(next.dispatch.patternWorkerId??'');setWarehouse(next.dispatch.warehouseWorkerId??'');setCutting(next.dispatch.cuttingWorkerId??'');};
- useEffect(()=>{let live=true;void digitalRequest<BulkPreparationSheet>(base).then(async next=>{if(!live)return;apply(next);if(!warehouseMaterials&&(next.canDispatchPattern||next.canDispatchWarehouse)){const list=await digitalRequest<typeof people>('access/candidates');if(live)setPeople(list);}}).catch(e=>{if(live)setError(e.message);});return()=>{live=false;};},[base,warehouseMaterials]);
+ useEffect(()=>{let live=true;void digitalRequest<BulkPreparationSheet>(base).then(async next=>{if(!live)return;apply(next);if(!warehouseMaterials&&!warehouseFabric&&(next.canDispatchPattern||next.canDispatchWarehouse)){const list=await digitalRequest<typeof people>('access/candidates');if(live)setPeople(list);}}).catch(e=>{if(live)setError(e.message);});return()=>{live=false;};},[base,warehouseMaterials,warehouseFabric]);
  const focusedLine=useRef<string|null>(null);
  useEffect(()=>{const query=new URLSearchParams(window.location.search),line=query.get("line"),key=`${orderId}:${line}`;if(query.getAll("line").length===1&&focusedLine.current!==key&&sheet?.cutting.lines.some(item=>item.lineId===line)){const frame=requestAnimationFrame(()=>{const target=document.getElementById(`bulk-po-line-${line}`);if(target){target.scrollIntoView({block:"center"});target.focus();focusedLine.current=key;}});return()=>cancelAnimationFrame(frame);}},[sheet,orderId]);
  const readTask=sheet?.tasks.find(task=>task.taskId===taskId);
@@ -34,7 +34,18 @@ export function BulkPreparationPanel({orderId,onClose,taskId,onChanged,readonly=
  const saveWithReceipt=async(path:string,body:unknown,method='POST')=>{if(writing.current)return false;writing.current=true;setBusy(true);setError('');const payload=JSON.stringify([path,body]);if(pending.current?.payload!==payload)pending.current={payload,key:createClientRequestId()};try{apply(await digitalRequest<BulkPreparationSheet>(base+path,method,body,pending.current.key));pending.current=null;onChanged?.();return true;}catch(e){setError(e instanceof Error?e.message:'办理失败');return false;}finally{writing.current=false;setBusy(false);}};
  const save=async(path:string,body:unknown,method='POST')=>{await saveWithReceipt(path,body,method);};
  const select=(label:string,role:string,value:string,set:(v:string)=>void)=><label>{label}<SearchableSelect value={value} onChange={e=>set(e.target.value)}><option value="">待指派</option>{people.filter(p=>hasRequiredWarehouseRole(p.roles,role)).map(p=><option key={p.id} value={p.id}>{p.displayName}</option>)}</SearchableSelect></label>;
+ if(warehouseFabric)return <Surface className="bulk-preparation-reference wh-fabric">
+  <Button disabled={busy} onClick={onClose}>返回仓库</Button>
+  <h2>验布报告</h2>{error&&<p role="alert">{error}</p>}
+  {sheet&&<><p>{sheet.reference?.designStyleNo}</p>
+   {sheet.fabric?<BulkFabricPanel key={`${sheet.fabric.report?.reportId}:${sheet.fabric.decision?.decisionId}`}
+    initiallyOpen sheet={sheet} busy={busy} readonly={readonly} onSave={save}/>:<p>本单暂无验布资料。</p>}
+  </>}
+ </Surface>;
+ const dispatchTask=warehouseMaterials&&new URLSearchParams(location.search).get('warehouseDispatchTask');
  if(warehouseMaterials)return <Surface><Button disabled={busy} onClick={onClose}>返回仓库</Button>
+  {dispatchTask&&<a className="dx-button dx-button--secondary" href={productionWorkspaceDomainHref(
+   '/ui/digital-production?task='+dispatchTask+'&taskView=handle',window.location.search)}>本单裁片发厂</a>}
   <h2>仓库实际发料</h2>{error&&<p role="alert">{error}</p>}
   {sheet&&<><p>{sheet.reference?.designStyleNo}</p>
    {!sheet.materials?.canDispatch&&<p>{!sheet.instructionValid?'待有效制单':!sheet.ownerApproved?'待当前工厂批准':'当前账号或订单状态不允许发料'}</p>}

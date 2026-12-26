@@ -139,7 +139,7 @@ describe.skipIf(!url)('B6 核价、采购与外发',()=>{
     const work=(await service.warehouseReceiptWork(warehouse,o.target)).find(r=>r.materialId===o.extra.materialId)!;
     const body={kind:'accessories_ready' as const,scopeRef:work.scopeRef,materialId:o.extra.materialId,lineId:work.lineId,unit:work.basis.unit,
      supplierId:work.basis.supplierId,investment:work.purchase.original,materialFingerprint:work.basis.adoptedRef,expectedReceiptVersion:version,
-     quantity:String(n),occurredAt:new Date().toISOString(),note:'TEST 实收',evidenceIds:[]};
+     quantity:String(n),occurredAt:new Date().toISOString(),note:'TEST 实收',evidenceIds:[await f.image(warehouse)]};
     const result=await service.recordWarehouseReceiptBatch(warehouse,o.target,body,randomUUID());
     const row=result.history.find(x=>x.warehouseReceipt?.materialId===o.extra.materialId&&x.version===version+1)!;
     return {body,ref:{recordId:row.recordId,version:row.version}};
@@ -431,7 +431,7 @@ describe.skipIf(!url)('B6 核价、采购与外发',()=>{
      const saved=await service.recordWarehouseReceiptBatch(warehouse,o.target,{
       kind:item.kind,scopeRef:item.scopeRef,materialId:item.materialId,lineId:item.lineId,unit:item.basis.unit,
       supplierId:item.basis.supplierId,investment:item.purchase.original,materialFingerprint:item.basis.adoptedRef,expectedReceiptVersion:0,
-      quantity:item.purchase.invested!.quantity,occurredAt:at,note:'TEST 实收',evidenceIds:[]
+      quantity:item.purchase.invested!.quantity,occurredAt:at,note:'TEST 实收',evidenceIds:[await f.image(warehouse)]
      },randomUUID());
      const lot=saved.history.find(row=>row.warehouseReceipt?.materialId===item.materialId)!;
      const status=(await bulk.read(warehouse,id)).fabric!;
