@@ -1,87 +1,87 @@
 {
   "version": 1,
   "base": "a029608efac53c9e376c8e989190fb460fe6b29d",
-  "sourceFingerprint": "4787e08b8be2c9959d06e3b259ccf957819eca2688a217f02ff0b28ce621fe38",
+  "sourceFingerprint": "0ca5e9e7db1ec0adad8a0899027bfc2a69ca8966a1d303b34d9b3ef38312909a",
   "risk": "full",
   "checks": [
     {
-      "id": "native5",
+      "id": "native6",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/accessory-stock-native-browser-postgres.test.ts tests/integration/accessory-stock-postgres.test.ts --testTimeout=300000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/workspace/dx-b5b/native5.json",
-      "testedHead": "f301fa16a0a8a56264d6826fc3e1f918f2e6695f",
-      "sourceFingerprint": "4787e08b8be2c9959d06e3b259ccf957819eca2688a217f02ff0b28ce621fe38",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/accessory-stock-native-browser-postgres.test.ts tests/integration/accessory-stock-postgres.test.ts --testTimeout=300000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/workspace/dx-b5b/native6.json",
+      "testedHead": "f629a84d5e2d84474c760181a4975a60c7e9a7ef",
+      "sourceFingerprint": "0ca5e9e7db1ec0adad8a0899027bfc2a69ca8966a1d303b34d9b3ef38312909a",
       "cwd": "/workspace/dx-b5b/src",
-      "startedAt": "2026-12-26T01:15:42Z",
-      "endedAt": "2026-12-26T01:18:55Z",
+      "startedAt": "2026-12-26T01:50:47Z",
+      "endedAt": "2026-12-26T01:55:32Z",
       "exitCode": 0,
       "passed": 6,
       "failed": 0,
       "skipped": 0,
-      "log": "/workspace/dx-b5b/native5.json",
-      "logSha256": "ca723d9d1bd53622b774d4100bd94ac4b8fc367871bdbd31c452f7934ce55509",
+      "log": "/workspace/dx-b5b/native6.json",
+      "logSha256": "f6b40c8e8aac0b6276eb60688899eb076fccfda1b14b40bd34a7f14e84929bd1",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "ca723d9d1bd53622b774d4100bd94ac4b8fc367871bdbd31c452f7934ce55509"
+          "sha256": "f6b40c8e8aac0b6276eb60688899eb076fccfda1b14b40bd34a7f14e84929bd1"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。B5-B 06-01 至21的定向证据。Chromium 两个同岗跟单窗口以不同订单竞争同批100个，80成功、旧页保留输入、改20后只缺60。另从跟单采购页刷新后主动多买120，实收才多出20可用。原仓管库存、发料30，设计师取消只释50，原仓登记退回10，真实净领20、成本7。合成订单的前置资料、财务批准、批次收货、双向旧页、订正及结案用原服务，缩量、强制两种顺序、分行回滚、原批成本、缺1个及在途抵扣用隔离数据库和实际计算函数。无真实供应商付款或生产操作。 同一库升级混用回归，旧岗收发经过原服务，补留用使用隔离批次样本。在实际0253库原收50、实发10，升级0254后先留29未齐，再留1才齐。原批可发40和新留30分别发出，原批多发被拒，余额0。旧批保留原发料和订正依据，已入库存流水的批次从旧可发量中排除，采购页已收数量从在途中分出。 已复现原纸样用量的目录辅料整单实收80但仅可发0。按原已发布制单的物料、供方、单位和PO取纸样用量。转正前未形成可分配需求的收料保留原收据路径。两种先后均从实际仓库服务实收80、齐料、发80、重复发料拒绝。纸样旧来源为隔离历史样本。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /workspace/dx-b5b/native5.log SHA256 d7df4f29259c3284b3e82006302aff159e55c68ca7150a7e1a8dd7c1805c95a1。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。B5-B 06-01 至21的定向证据。Chromium 两个同岗跟单窗口以不同订单竞争同批100个，80成功、旧页保留输入、改20后只缺60。另从跟单采购页刷新后主动多买120，实收才多出20可用。原仓管库存、发料30，设计师取消只释50，原仓登记退回10，真实净领20、成本7。合成订单的前置资料、财务批准、批次收货、双向旧页、订正及结案用原服务，缩量、强制两种顺序、分行回滚、原批成本、缺1个及在途抵扣用隔离数据库和实际计算函数。无真实供应商付款或生产操作。 同一库升级混用回归，旧岗收发经过原服务，补留用使用隔离批次样本。在实际0253库原收50、实发10，升级0254后先留29未齐，再留1才齐。原批可发40和新留30分别发出，原批多发被拒，余额0。旧批保留原发料和订正依据，已入库存流水的批次从旧可发量中排除，采购页已收数量从在途中分出。 已复现原纸样用量的目录辅料整单实收80但仅可发0。按原已发布制单的物料、供方、单位和PO取纸样用量。转正前未形成可分配需求的收料保留原收据路径。两种先后均从实际仓库服务实收80、齐料、发80、重复发料拒绝。纸样旧来源为隔离历史样本。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /workspace/dx-b5b/native6.log SHA256 2a7661ce62ba98aa19d61e6b9bacc08cbf969278d792604ef54ed18b2dcd2563。"
     },
     {
-      "id": "compat5",
+      "id": "compat6",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts tests/integration/fixed-timeline-native-browser-postgres.test.ts tests/integration/production-readiness-postgres.test.ts -t converts\\ the\\ original\\ preorder\\|lets\\ the\\ actual\\ merchandiser\\|resumes\\ an\\ unnumbered\\ draft\\|saves\\ the\\ actual\\ chosen\\ craft\\ order\\|X3\\ guards\\ native\\ accessory\\ issues --testTimeout=300000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/workspace/dx-b5b/compat5.json",
-      "testedHead": "f301fa16a0a8a56264d6826fc3e1f918f2e6695f",
-      "sourceFingerprint": "4787e08b8be2c9959d06e3b259ccf957819eca2688a217f02ff0b28ce621fe38",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts tests/integration/fixed-timeline-native-browser-postgres.test.ts tests/integration/production-readiness-postgres.test.ts -t converts\\ the\\ original\\ preorder\\|lets\\ the\\ actual\\ merchandiser\\|resumes\\ an\\ unnumbered\\ draft\\|saves\\ the\\ actual\\ chosen\\ craft\\ order\\|X3\\ guards\\ native\\ accessory\\ issues --testTimeout=300000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/workspace/dx-b5b/compat6.json",
+      "testedHead": "f629a84d5e2d84474c760181a4975a60c7e9a7ef",
+      "sourceFingerprint": "0ca5e9e7db1ec0adad8a0899027bfc2a69ca8966a1d303b34d9b3ef38312909a",
       "cwd": "/workspace/dx-b5b/src",
-      "startedAt": "2026-12-26T01:15:42Z",
-      "endedAt": "2026-12-26T01:19:23Z",
+      "startedAt": "2026-12-26T01:50:47Z",
+      "endedAt": "2026-12-26T01:55:49Z",
       "exitCode": 0,
       "passed": 5,
       "failed": 0,
       "skipped": 150,
-      "log": "/workspace/dx-b5b/compat5.log",
-      "logSha256": "3d9183fec4b1f872ac7fdd376d502801385704f38393b8c4e19839ab6f18b336",
+      "log": "/workspace/dx-b5b/compat6.log",
+      "logSha256": "ee6f58baaf666bc68b5a6d8b78c2282c99e78522e524a30d6f69d7d14d3c6a68",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "61169e40b481370a58ae33d20811e98bf9d3258472c30cabca4459d0361c9b81"
+          "sha256": "b496e4622c82e970768a4db954f09248b0ec4da8bca8a8b1cea260ab0ea8ac57"
         }
       ],
       "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原映射入口四项和旧共用辅料发料。工艺顺序草稿、编号预下单、转正式和跟单投料以及非目录辅料旧批次发料保护。"
     },
     {
-      "id": "unit5",
+      "id": "unit6",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/advance-purchases.test.ts tests/unit/preparation-prior-purchases.test.ts tests/unit/preorder-investment-applicability.test.ts tests/unit/warehouse-material-balance.test.ts tests/unit/warehouse-receipt-status.test.ts tests/unit/warehouse-issue-allocation.test.ts tests/unit/material-profile.test.ts tests/unit/production-readiness-contract.test.ts tests/unit/recovery244-update.test.ts --testTimeout=300000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/workspace/dx-b5b/unit5.json",
-      "testedHead": "f301fa16a0a8a56264d6826fc3e1f918f2e6695f",
-      "sourceFingerprint": "4787e08b8be2c9959d06e3b259ccf957819eca2688a217f02ff0b28ce621fe38",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/advance-purchases.test.ts tests/unit/preparation-prior-purchases.test.ts tests/unit/preorder-investment-applicability.test.ts tests/unit/warehouse-material-balance.test.ts tests/unit/warehouse-receipt-status.test.ts tests/unit/warehouse-issue-allocation.test.ts tests/unit/material-profile.test.ts tests/unit/production-readiness-contract.test.ts tests/unit/recovery244-update.test.ts tests/unit/acceptance-maintenance-generator.test.ts tests/unit/digital-task-read-boundary.test.ts tests/unit/system-dialog.test.ts tests/unit/full-gate-risk-map.test.ts --testTimeout=300000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/workspace/dx-b5b/unit6.json",
+      "testedHead": "f629a84d5e2d84474c760181a4975a60c7e9a7ef",
+      "sourceFingerprint": "0ca5e9e7db1ec0adad8a0899027bfc2a69ca8966a1d303b34d9b3ef38312909a",
       "cwd": "/workspace/dx-b5b/src",
-      "startedAt": "2026-12-26T01:15:42Z",
-      "endedAt": "2026-12-26T01:15:59Z",
+      "startedAt": "2026-12-26T01:49:29Z",
+      "endedAt": "2026-12-26T01:49:57Z",
       "exitCode": 0,
-      "passed": 95,
+      "passed": 272,
       "failed": 0,
       "skipped": 0,
-      "log": "/workspace/dx-b5b/unit5.log",
-      "logSha256": "548c55f01442c94aa7ced838d03899f5cb4132762997a4154b993d2673bdb211",
+      "log": "/workspace/dx-b5b/unit6.log",
+      "logSha256": "32c0156f6302a7e0b1b0ed8bfd0469698d22acc4da9ad92aae3cd554f591bd6b",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "d15076550b740112745dbd6628ae1eed23f8bb897e5b8448e17c25223b8fe463"
+          "sha256": "e57396d32a4e6d38a25aa70bdd0fa1481b9cbb1fcd353d6cd6207f90092f5551"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。采购范围与计量、在途和金额、旧采购适用性、仓库收发余额、实物批次以及测试站升级器回归。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。采购范围与计量、在途和金额、旧采购适用性、仓库收发余额、实物批次以及测试站升级器回归。 另定向核对原权限边界、系统弹窗规范、长时浏览器用例登记、低权限维护脚本与实际新增序列。"
     }
   ],
   "rules": [
     {
       "source": "Eric 已批准 V6.4 第06批 PR10-B5-B，仅整合分支，全仓辅料库存与投料、仓库实领、退料联动。保留原角色，不增加审批、任务和采购转单。",
       "rule": "仅对可核对的辅料目录、库存规格、原采购价和换算入账。留货和采购共用缺口，按提交时库存重核。取消只释放未发部分，真实退回才恢复库存。原有财务核价及实际采购单据不改。",
-      "initialization": "在0253后追加0254，原数据库账本及旧采购凭证不重算。只在取得可核实的采购快照及实际批次后入账，缺少凭据的旧记录保留本单原处理。隔离库按现有迁移初始化。",
+      "initialization": "在0253后追加0254，原数据库账本及旧采购凭证不重算。只在取得可核实的采购快照及实际批次后入账，缺少凭据的旧记录保留本单原处理。隔离库按现有迁移初始化。 原维护清单补记 0254 创建的 digital_accessory_movements_sequence_seq，原权限和原 SQL 不变。原命令 node scripts/ci/acceptance-maintenance-drill.mjs 13 在隔离 Docker PostgreSQL 13.23 实测 7 个序列、低权限备份、恢复、保留历史和再次执行通过。原始日志 SHA256 58097916e29c8c2ccd9735d01106ecebcb28f5bab45f406dab6e8922019fc59b",
       "dateAndPermission": "原跟单操作本单，原仓管按原授权办理，设计师沿用原资料增减。凭当前已审用量、订单和PO范围及原实收时间，保持暂停、撤销、原审批和会计边界。无真实账号改动。",
       "expectation": "100可用只留一次，冲突保留输入，库存和采购同一缺口不得重复覆盖。发30取消释放50退10净领20。原100个35元、新80个32元按原批成本计算，需求261实买两包仍缺1。仅采购及其后实际到仓形成收料，实测原外部应付动作及外发核账行数不变，未见单独材料应付模块。在实际0253库原收50、实发10，升级0254后先留29未齐，再留1才齐。原批可发40和新留30分别发出，原批多发被拒，余额0。旧批保留原发料和订正依据，已入库存流水的批次从旧可发量中排除，采购页已收数量从在途中分出。 已复现原纸样用量的目录辅料整单实收80但仅可发0。按原已发布制单的物料、供方、单位和PO取纸样用量。转正前未形成可分配需求的收料保留原收据路径。两种先后均从实际仓库服务实收80、齐料、发80、重复发料拒绝。纸样旧来源为隔离历史样本。",
       "reads": [
@@ -107,7 +107,11 @@
         "tests/integration/production-readiness-postgres.test.ts",
         "tests/unit/preorder-investment-applicability.test.ts",
         "tests/unit/advance-purchases.test.ts",
-        "tests/unit/warehouse-material-balance.test.ts"
+        "tests/unit/warehouse-material-balance.test.ts",
+        "tests/unit/digital-task-read-boundary.test.ts",
+        "tests/unit/system-dialog.test.ts",
+        "tests/unit/full-gate-risk-map.test.ts",
+        "tests/unit/acceptance-maintenance-generator.test.ts"
       ],
       "writes": [
         "apps/api/migrations/0254_accessory_stock.sql",
@@ -142,11 +146,14 @@
         "packages/contracts/src/bulk-preparation.ts",
         "packages/contracts/src/digital-development.ts",
         "packages/contracts/src/production-readiness.ts",
+        "scripts/ci/acceptance-maintenance-drill.mjs",
         "scripts/deploy/acceptance-migration-requirements.json",
         "scripts/deploy/main-maintenance-plans.json",
+        "scripts/test-suite-plan.mjs",
         "tests/helpers/warehouse-original-issue-fixture.ts",
         "tests/integration/accessory-stock-native-browser-postgres.test.ts",
         "tests/integration/accessory-stock-postgres.test.ts",
+        "tests/unit/digital-task-read-boundary.test.ts",
         "apps/api/migrations/0254_accessory_stock.sql#digital_accessory_movements",
         "apps/api/migrations/0254_accessory_stock.sql#digital_accessory_origins",
         "apps/api/src/platform/migration-manifest.json#0254_accessory_stock",
@@ -163,14 +170,15 @@
         "apps/api/src/production-platform/accessory-stock.ts#releaseSourceStock"
       ],
       "checks": [
-        "native5",
-        "compat5",
-        "unit5"
+        "native6",
+        "compat6",
+        "unit6"
       ],
       "newTests": [
         "tests/helpers/warehouse-original-issue-fixture.ts",
         "tests/integration/accessory-stock-native-browser-postgres.test.ts",
-        "tests/integration/accessory-stock-postgres.test.ts"
+        "tests/integration/accessory-stock-postgres.test.ts",
+        "tests/unit/digital-task-read-boundary.test.ts"
       ]
     }
   ],
