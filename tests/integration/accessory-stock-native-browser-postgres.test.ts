@@ -247,7 +247,7 @@ describe.skipIf(!url)('B5-B 库存跨单原入口',()=>{
  },540000);
 });
 import {stockUsage,stockLots} from '../../apps/api/src/production-platform/accessory-stock.js';
-import {warehouseOriginalIssueFixture} from '../helpers/warehouse-original-issue-fixture.js';
+import {warehouseOriginalIssueFixture,warehouseReceiptSetup} from '../helpers/warehouse-original-issue-fixture.js';
 import {configureTimelineAdoption} from '../../apps/api/src/production-platform/fixed-timeline-mode.js';
 (url?it:it.skip)('原发料页发30、原设计取消只释放50、原记录实收可用退回10',async()=>{
  const evidence=await mkdtemp(join(tmpdir(),'dx-stock-issue-'));
@@ -303,5 +303,72 @@ import {configureTimelineAdoption} from '../../apps/api/src/production-platform/
    expect(actual).toMatchObject([{issued:'20',cost:'7'}]);
    console.log('06-06 原仓库退料后实领成本',actual);
   }finally{await tab.close();}
+ }finally{await h.writeEvidence();await h.dispose();}
+},300000);
+
+(url?it:it.skip)('转正式未有单件用量、未发布制单，仓管实收即入库，跟单制单继承原分类',async()=>{
+ const evidence=await mkdtemp(join(tmpdir(),'dx-warehouse-linked-'));
+ const h=await supplychainSettingsBrowser(url!,evidence,{fullApp:true,orderTimeFlow:true,cutting:true,workbenchNumberedCreation:true,originalCraftRework:true,merchandiserWorkbench:true});
+ const f=h.f;
+ configureTimelineAdoption(f.db,'fixed_v2');
+ try{
+  console.log(evidence);
+  const {warehouse,preparation,primary,accessory,order,style,sourceId,scene}=await warehouseReceiptSetup(f,{sharedStock:'pattern',singlePo:true,accessoryQuantity:160});
+  const id=order.productionOrderId,resource={kind:'order' as const,id};
+  await f.runtime.run(scene,f.root,()=>preparation.assign(f.root,resource,{expectedVersion:0,warehouseWorkerId:warehouse.actorId,colorConfirmationWorkerId:null,colorConfirmationRole:null,reason:'TEST 预购转正式'} ,randomUUID()));
+  const tab=await h.open(warehouse.actorId,1165,{},'/ui/digital-production?workspace=warehouse&tab=receive&search='+encodeURIComponent(style));
+  const page=tab.page;
+  try{
+   page.setDefaultTimeout(10000);
+   const queue=page.getByRole('region',{name:'待收料',exact:true});
+   await queue.getByRole('row').filter({hasText:accessory.name}).getByRole('link',{name:'实际收料',exact:true}).click();
+   const work=page.getByRole('region',{name:'仓库实际收料',exact:true});
+   await work.getByRole('textbox',{name:'本次数量（个）',exact:true}).fill('160');
+   await work.getByLabel('实际收料时间（北京时间）',{exact:true}).fill('2026-11-19T12:00');
+   await work.getByLabel('本次收料说明 / 订正原因',{exact:true}).fill('TEST 原核准160');
+   const [saved]=await Promise.all([page.waitForResponse(x=>x.url().endsWith('/warehouse-receipts')&&x.request().method()==='POST'),
+    work.getByRole('button',{name:'保存实际收料',exact:true}).click()]);
+   expect(saved.status(),await saved.text()).toBe(200);
+   const item=(await preparation.warehouseReceiptWork(warehouse,resource)).find(row=>row.materialId===accessory.materialId)!;
+   expect(item).toMatchObject({purchase:{invested:{quantity:'160'}},received:{quantity:'160'},balance:{procurementRemaining:'0'}});
+   console.log('原采购、普通仓管原入口实收',item.purchase,item.received,item.balance);
+   await page.screenshot({path:join(evidence,'receipt.png')});
+   await page.goto(h.base+'/ui/digital-production?workspace=warehouse');
+   await page.getByRole('button',{name:'物料库存',exact:true}).click();
+   const stock=await preparation.stockList(warehouse);
+   console.log('同一批库存',stock);
+   expect(stock).toMatchObject([{name:accessory.name,onHand:'160',held:'0',free:'160'}]);
+   await page.getByRole('region',{name:'物料库存'}).waitFor();
+   await page.getByText('可用 160 个',{exact:true}).waitFor();
+   await page.screenshot({path:join(evidence,'stock.png')});
+  }catch(error){console.log(page.url(),(await page.locator('body').innerText()).slice(-950));throw error;}
+  finally{await tab.close();}
+  const mt=await h.open(primary.actorId,1260,{},'/ui/digital-production?order='+id);
+  try{
+   mt.page.setDefaultTimeout(12000);
+   await mt.page.getByRole('link',{name:'大货制单与客户交期',exact:true}).waitFor();
+   const read=mt.page.waitForResponse(r=>r.url().endsWith('/orders/'+id+'/instruction'));
+   await mt.page.getByRole('link',{name:'大货制单与客户交期',exact:true}).click();
+   const sheet=(await (await read).json()).document;
+   console.log('原料明确车缝，制单原分类',sheet.accessories);
+   expect(sheet.accessories[0].group).toBe('车缝');
+   const open=mt.page.getByRole('button',{name:'工厂十表',exact:true});
+   const tab=mt.page.getByRole('navigation',{name:'工厂制单目录'}).getByRole('button',{name:'辅料',exact:true});
+   await open.click();await tab.click();
+   const group=mt.page.getByLabel('分类 1',{exact:true});
+   expect(await group.inputValue()).toBe('车缝');
+   await mt.page.screenshot({path:join(evidence,'classification.png')});
+   const saved=mt.page.waitForResponse(r=>r.url().endsWith('/orders/'+id+'/instruction')&&r.request().method()==='PUT');
+   await group.selectOption('包装');
+   const result=await saved;
+   expect(result.status(),await result.text()).toBe(200);
+   await mt.page.reload();
+   await open.click();await tab.click();
+   expect(await group.inputValue()).toBe('包装');
+  }catch(error){console.log(mt.page.url(),(await mt.page.locator('body').innerText()).slice(-950));throw error;}
+  finally{await mt.close();}
+  await new DigitalProductionTaskService(f.db).controlResource(f.root,resource,'cancel','TEST 转正式后取消原单',randomUUID());
+  expect(await preparation.stockList(warehouse)).toMatchObject([{onHand:'160',free:'160',held:'0',issued:'0'}]);
+  expect((await stockLots(f.db,{source:sourceId}))[0]!.events).toHaveLength(1);
  }finally{await h.writeEvidence();await h.dispose();}
 },300000);

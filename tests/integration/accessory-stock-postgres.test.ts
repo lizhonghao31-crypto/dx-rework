@@ -143,7 +143,7 @@ describe.skipIf(!url)('B5-B 固定实物、原批成本及生命周期',()=>{
 
 import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
-import {warehouseOriginalIssueFixture} from '../helpers/warehouse-original-issue-fixture.js';
+import {warehouseOriginalIssueFixture,warehouseReceiptSetup} from '../helpers/warehouse-original-issue-fixture.js';
 import {accessoriesReady,productionReadiness} from '../../apps/api/src/production-platform/production-readiness-repository.js';
 
 it.skipIf(!url)('06-19 0253 实收50已发10，升级后原批剩40和库存30可分别发，不能重复使用',async()=>{
@@ -211,8 +211,8 @@ async function checkPatternReceipt(receiptBeforeFormal:boolean){
    expect(batch.lineId).toBeNull();
    if(!receiptBeforeFormal)await preparation.recordWarehouseReceiptBatch(warehouse,resource,{...batch,quantity:'80'},randomUUID());
    const lots=await stockLots(f.db,{source:sourceId});
-   expect(lots).toHaveLength(receiptBeforeFormal?0:1);
-   if(!receiptBeforeFormal)expect(lots[0]!.allocations).toMatchObject([{lineId:expect.any(String),held:q('80')}]);
+   expect(lots).toHaveLength(1);
+   expect(lots[0]!.allocations).toMatchObject([{lineId:expect.any(String),held:q('80')}]);
    const options=async()=>(await bulk.read(warehouse,id)).materials!.items.find(row=>row.id===scope.id)!.issueOptions!;
    const list=await options();
    expect(list.map(o=>o.remaining)).toEqual(['80']);
@@ -227,3 +227,50 @@ async function checkPatternReceipt(receiptBeforeFormal:boolean){
   });
  }finally{await f.dispose();}
 }
+
+import {ProductionInstructionService} from '../../apps/api/src/production-platform/production-instruction-service.js';
+import {appendPreparationMaterial,preparationContext} from '../../apps/api/src/production-platform/preparation-material-repository.js';
+import {warehouseReceiptScope} from '../../apps/api/src/production-platform/warehouse-receipt-projection.js';
+import {DigitalProductionTaskService} from '../../apps/api/src/production-platform/task-service.js';
+
+it.skipIf(!url)('0257 原单已取消只补有效订正批次，回退与重复执行不改采购和财务记录',async()=>{
+ const f=await businessAnchorFixture(url!);
+ try{
+  const {warehouse,preparation,sourceId,order,accessory,scene,now,primary}=await warehouseReceiptSetup(f,{singlePo:true,sharedStock:'pattern',accessoryQuantity:160,expense:'尾部辅料'});
+  await f.runtime.run(scene,f.root,async()=>{
+   const resource={kind:'order' as const,id:order.productionOrderId};
+   await preparation.assign(f.root,resource,{expectedVersion:0,warehouseWorkerId:warehouse.actorId,colorConfirmationWorkerId:null,colorConfirmationRole:null,reason:'TEST 旧仓收据'},randomUUID());
+   const draft=await new ProductionInstructionService(f.db,true).read(primary,order.productionOrderId);
+   expect(draft.document.accessories).toMatchObject([{name:accessory.name,group:'包装'}]);
+   const work=(await preparation.warehouseReceiptWork(warehouse,resource)).find(item=>item.materialId===accessory.materialId)!;
+   const context=await preparationContext(f.db,resource);
+   const {kind,materialId,lineId,basis}=work;
+   // Persist through the original receipt writer alone as in 0255, when
+   // the stock projection was skipped for missing pattern usage.
+   const receipt=(quantity:number,replaces?:{recordId:string;version:number})=>appendPreparationMaterial(f.db,context,warehouse.actorId,
+    {kind,scopeRef:warehouseReceiptScope(materialId,lineId),state:'partial',expectedVersion:replaces?.version??0,occurredAt:now,
+     note:'TEST 旧入库收据',quantities:[{materialId,lineId,name:accessory.name,quantity,unit:basis.unit}],evidenceIds:[],recipientId:null,sourceDocumentVersion:null},
+    {target:basis.resource,evidence:{kind,materialId,lineId,unit:basis.unit,scopeRef:work.scopeRef,supplierId:basis.supplierId,
+     investment:work.purchase.original,materialFingerprint:basis.adoptedRef,quantity:String(quantity),...(replaces?{replaces}:{})}});
+   const effective=await receipt(160,await receipt(159));
+   await new DigitalProductionTaskService(f.db).controlResource(f.root,resource,'cancel','TEST 取消原订单',randomUUID());
+   const prior=async()=> (await f.db.query(`SELECT (SELECT count(*) FROM digital_preparation_material_versions) AS records,
+    (SELECT count(*) FROM rework_external_payables_actions) AS payables,(SELECT count(*) FROM sourcing_finance_reconciliations) AS reconciled`)).rows[0];
+   const version='0257_accessory_receipt_stock';
+   const sql=await readFile(new URL('../../apps/api/migrations/'+version+'.sql',import.meta.url),'utf8');
+   const baseline=await prior();
+   const client=await f.db.connect();
+   try{
+    await client.query('BEGIN');
+    expect((await client.query(sql)).rowCount).toBe(1);
+    expect((await stockLots(client,{source:sourceId}))[0]!.product).toMatchObject({...effective,price:'0.35'});
+   }finally{await client.query('ROLLBACK');client.release();}
+   expect(await stockLots(f.db,{source:sourceId})).toEqual([]);
+   expect((await f.db.query(sql)).rowCount).toBe(1);
+   expect((await f.db.query(sql)).rowCount).toBe(0);
+   expect(await preparation.stockList(warehouse)).toMatchObject([{batch:effective.recordId.slice(0,8)+' / 2',free:'160',onHand:'160',held:'0',issued:'0'}]);
+   expect(await prior()).toEqual(baseline);
+   console.log('原账未变，回退再补一次，重放零笔',baseline,effective);
+  });
+ }finally{await f.dispose();}
+},300000);

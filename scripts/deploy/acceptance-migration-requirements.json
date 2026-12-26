@@ -1111,5 +1111,18 @@
       "guard_production_order_root_immutable"
     ],
     "sequences": []
+  },
+  "0257_accessory_receipt_stock": {
+    "checksum": "82ee0c8abb0f0a9584a95eb3afe056b152409e992eb1b412c84091cb6fb79dfb",
+    "tables": [],
+    "functions": [],
+    "references": [],
+    "insert": [
+      "digital_accessory_movements"
+    ],
+    "update": [],
+    "creates": [],
+    "execute": [],
+    "sequences": []
   }
 }

@@ -4,7 +4,7 @@ import type {DevelopmentMaterial} from '@dx-rework/contracts/digital-development
 import type {PreparationMaterialFact,PurchaseLine,PurchasePlan,StockUse,WarehouseReceiptBatchEvidence,WarehouseReceiptWorkItem} from '@dx-rework/contracts/production-readiness';
 import type {PreparationDB} from './preparation-material-repository.js';
 import {currentDevelopmentMaterialRow} from './development-current-materials.js';
-import {demandForWarehouseReceipt,readWarehouseInstructionDemands} from './warehouse-instruction-demand.js';
+import {demandForWarehouseReceipt,readWarehouseInstructionDemands,type ActiveWarehouseInstructionDemand} from './warehouse-instruction-demand.js';
 import {productionLines,productionMaterialScopes} from './production-change-scope.js';
 import {asPurchase,belongs,free,lotCost,minimum,move,stockMoney,positive,receiveLot,stockConflict,stockLots,stockProduct,stockSchema,stockUnits,
  type StockLot,type StockProduct,type ReceiptRef} from './accessory-stock.js';
@@ -134,11 +134,12 @@ export async function recordStockReceipt(db:PreparationDB,actor:string,source:st
    const active=order?(await readWarehouseInstructionDemands(db,[order])).get(order):undefined;
    const rows=active?.demand.rows.filter(r=>r.sourceMaterialId===m.materialId);
    const row=rows?.length===1?rows[0]:undefined;
-   if(!row||!demandForWarehouseReceipt(active,basis,lines.map(l=>({lineId:l.lineId,orderQuantity:l.quantity})))){
-    if(prior)return stockConflict('原批次已分配，请核对原制单物料和单件用量');
-    return;
+   // Usage controls the reservation, never whether the goods arrived.
+   if(row&&demandForWarehouseReceipt(active,basis,lines.map(l=>({lineId:l.lineId,orderQuantity:l.quantity})))){
+    need=stockNeed(m,lines.filter(l=>!row.lineIds||row.lineIds.includes(l.lineId)),row.perPiece);
+   }else if(prior&&(prior.held||prior.issued)){
+    return stockConflict('原批次已分配，请核对原制单物料和单件用量');
    }
-   need=stockNeed(m,lines.filter(l=>!row.lineIds||row.lineIds.includes(l.lineId)),row.perPiece);
   }
  }
  const n=stockUnits(b.quantity,product);
@@ -153,7 +154,7 @@ export async function recordStockReceipt(db:PreparationDB,actor:string,source:st
  }
  const position={sourceId:source,materialId:b.materialId,lineId:b.lineId};
  const id=await receiveLot(db,actor,position,{...product,...ref,at,proof,fingerprint:b.materialFingerprint},b.quantity,prior);
- if(!applies||!m)return;
+ if(!applies||!m||(!m.designerUsage&&!need.length))return;
  const current=await stockLots(db,{sku:[product.sku]},true);
  const lot=current.find(l=>l.id===id)!;
  if(!order){
@@ -209,5 +210,34 @@ export async function assignPreorderStock(db:PreparationDB,actor:string,source:s
   if(m.category!=='辅料'||!m.designerUsage)continue;
   const scope=scopes[m.materialId];
   await resizeStock(db,actor,source,m.materialId,m,stockNeed(m,lines.filter(l=>!scope||scope.includes(l.lineId))));
+ }
+}
+
+// Before designer usage existed a paper row could become authoritative only
+// on instruction publication. Keep those original receipts issuable once,
+// without drawing from another order or reclaiming stock already allocated.
+export async function holdFirstPatternUsage(db:PreparationDB,actor:string,active:ActiveWarehouseInstructionDemand,materials:DevelopmentMaterial[]){
+ const {sourceId,lines,rows}=active.demand;
+ const pending=materials.filter(m=>m.category==='辅料'&&!m.designerUsage&&rows.some(r=>r.sourceMaterialId===m.materialId));
+ if(!pending.length)return;
+ const lots=await stockLots(db,{source:sourceId},true);
+ const current=lines.map(l=>({lineId:l.lineId,orderQuantity:l.pieces}));
+ for(const m of pending){
+  const product=stockProduct(m),row=rows.find(r=>r.sourceMaterialId===m.materialId);
+  if(!row||!product)continue;
+  const need=stockNeed(m,lines.filter(l=>!row.lineIds||row.lineIds.includes(l.lineId))
+   .map(l=>({lineId:l.lineId,quantity:l.pieces})),row.perPiece);
+  for(const lot of lots){
+   const {materialId,lineId}=lot.owner;
+   if(!belongs(lot.owner,sourceId,m.materialId)||lot.product.sku!==product.sku||!free(lot))continue;
+   const basis={resource:{kind:'source' as const,id:sourceId},kind:'accessories_ready' as const,scopeRef:'whole',materialId,lineId,
+    adoptedRef:lot.product.fingerprint,supplierId:lot.product.supplierId,unit:lot.product.purchase};
+   if(!demandForWarehouseReceipt(active,basis,current))continue;
+   for(const line of stockCoverage(lots,product,sourceId,materialId,need,[]).lines){
+    if(lineId&&lineId!==line.lineId)continue;
+    const amount=minimum(free(lot),q(line.gap));
+    if(amount)await move(db,actor,lot,{sourceId,materialId,lineId:line.lineId},'hold',amount,{reason:'原纸样用量首次生效'});
+   }
+  }
  }
 }

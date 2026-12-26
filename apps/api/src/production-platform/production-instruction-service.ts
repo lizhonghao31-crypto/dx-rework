@@ -1,3 +1,4 @@
+import {holdFirstPatternUsage} from './accessory-stock-plan.js';
 import {latestCostReview,matchesReview} from './purchase-plan.js';
 import {newSheetPreshrink} from './bulk-preshrink-requirement.js';
 import {developmentAmendmentsAvailable} from './development-amendment-repository.js';
@@ -64,6 +65,7 @@ export class ProductionInstructionService {
       const row={...input};
       delete row.patternRevision;
       const source=patternRows.get(row.id),stored=storedRows.get(row.id);
+      if(row.group==='待分类'&&source)row.group=source.group;
       if(source?.patternRevision!==undefined&&stored?.consumption&&stored.patternRevision===undefined)return {...row,consumption:row.consumption||stored.consumption};
       if(source?.patternRevision===undefined)return row;
       return {...row,consumption:source.consumption,patternRevision:source.patternRevision};
@@ -114,7 +116,7 @@ export class ProductionInstructionService {
       const usage=linked&&!item.designerUsage&&item.quantityUnit===item.pricingUnit?materialUsage?.(item.materialId,item.unitBasis?.usage??item.quantityUnit??''):undefined;
       // The garment list identifies the scope of one accessory. It does
       // not assign its material swatch to any of the order's fabric cells.
-      return {id:materialRef(item.materialId),group:"待分类",garmentColors:scopes[item.materialId]?.length&&selected(item.materialId).length<order.lines.length?selected(item.materialId).map(l=>[l.poNumber,l.color].filter(Boolean).join(" ")).join("、"):item.garmentColor?.trim()||garmentColors.join("、"),
+      return {id:materialRef(item.materialId),group:item.expense==='车缝辅料'?'车缝':item.expense==='尾部辅料'?'包装':'待分类',garmentColors:scopes[item.materialId]?.length&&selected(item.materialId).length<order.lines.length?selected(item.materialId).map(l=>[l.poNumber,l.color].filter(Boolean).join(" ")).join("、"):item.garmentColor?.trim()||garmentColors.join("、"),
         materialColor:item.color,name:item.name,category:"",part:item.part||item.label,specification:item.specification,
         consumption:item.designerUsage??(usePattern?usage?.consumption??'':item.consumption),remarks:"",
         ...(linked?{patternRevision:item.designerUsage||usage?patternRevision:null}:{})};
@@ -417,6 +419,8 @@ export class ProductionInstructionService {
          await captureInstructionCraftPriceLineage(db,actor,id,order.sourceId,originalCraftSource.sourceRound,originalCraftSource.sourceVersion,current.version,current.document,originalCraftSource.document);
         if(basis)await this.recordDevelopmentBasis(db,actor,id,'instruction_board_basis_published',basis,current.version);
         if(readiness.adoption)await db.query('INSERT INTO digital_instruction_preparation_bases(production_order_id,instruction_version,readiness_revision,technical_revision,basis_json) VALUES($1,$2,$3,$4,$5)',[id,current.version,readiness.revision,readiness.technical!.revision,JSON.stringify({artifact:readiness.technical!.artifactRef,review:readiness.technical!.reviewRef,comment:readiness.technical!.finalCommentRef,...(basis?{developmentBasis:basis}:{}),...(warehouseDemand?{warehouseDemand}:{})})]);
+        if(!current.publishedVersion&&warehouseDemand&&readiness.document)
+          await holdFirstPatternUsage(db,actor.actorId,{version:current.version,demand:warehouseDemand},readiness.document.document.materials);
         await recordInstructionWork(db,actor.actorId,id,'published',current.version,{technicalRevision:readiness.technical?.revision??null});
         await instructionNotice(db,order,current.version,"大货制单已发布",`instruction:${id}:${current.version}`);
         await new BulkPreparationService(this.database).sync(db,actor,id);
