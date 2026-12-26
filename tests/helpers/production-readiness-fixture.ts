@@ -27,8 +27,8 @@ export async function productionReadinessFixture(db:Pool,root:TrustedActorContex
  const technical=new DevelopmentTechnicalService(db,true);
  const materials=await technical.read(root,source,sheet.roundNumber??1);
  for(const material of sheet.document!.materials.filter(m=>m.category!=='辅料'&&m.name.trim())){
-  const old=materials.materialDecisions.find(m=>m.materialId===material.materialId);if(old?.preshrinkMethod)continue;
-  await technical.saveMaterialDecision(root,source,{roundNumber:sheet.roundNumber??1,materialId:material.materialId,expectedVersion:old?.version??0,highTemperatureRequired:false,preshrinkMethod:'常规梭织预缩',basis:'TEST actual technical prerequisite, not a warehouse decision',supplierEvidenceIds:sheet.document!.files.filter(f=>f.kind==='款图').slice(0,1).map(f=>f.attachmentId),warpShrinkPercent:'1',weftShrinkPercent:'1'},randomUUID());
+  const old=materials.materialDecisions.find(m=>m.materialId===material.materialId);if(old&&old.highTemperatureRequired!==null)continue;
+  await technical.saveMaterialDecision(root,source,{roundNumber:sheet.roundNumber??1,materialId:material.materialId,expectedVersion:old?.version??0,highTemperatureRequired:false,basis:'TEST actual technical prerequisite, not a warehouse decision',supplierEvidenceIds:sheet.document!.files.filter(f=>f.kind==='款图').slice(0,1).map(f=>f.attachmentId),warpShrinkPercent:'1',weftShrinkPercent:'1'},randomUUID());
  }
  const readQuantities=async()=>(await db.query('SELECT l.line_id,(SELECT coalesce(sum(quantity),0)::int FROM digital_production_po_sizes s WHERE s.line_id=l.line_id) AS order_quantity FROM digital_production_po_lines l WHERE production_order_id=$1',[orderId])).rows.map(r=>({lineId:r.line_id,materialId:null,name:'TEST款号唛',quantity:r.order_quantity,unit:'枚'}));
  // Read physical counts only when this invocation needs to record a missing fact.

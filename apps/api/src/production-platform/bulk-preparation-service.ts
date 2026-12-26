@@ -496,7 +496,7 @@ export class BulkPreparationService {
   if((await db.query('SELECT 1 FROM digital_bulk_preparation_facts WHERE preparation_id=$1 AND kind=$2',[prep.preparation_id,input.kind])).rowCount)return;
   const readiness=await productionReadiness(db,id);
   if(readiness.adoption){
-   if(input.kind==='预缩完成'){if(readiness.fabric.warehouseInspection?.writePaused)fail(readiness.fabric.warehouseInspection.writePaused);if(!readiness.fabric.usable)fail('当前主料尚未通过有效验布或获准使用，请重新核对到仓及验布依据');const tests=await preparationTestReasons(db,id,true);if(tests.length)fail(tests.join('；'));}
+   if(input.kind==='预缩完成'){if(readiness.fabric.warehouseInspection?.writePaused)fail(readiness.fabric.warehouseInspection.writePaused);if(!readiness.fabric.usable)fail('当前主料尚未通过有效验布或获准使用，请重新核对到仓及验布依据');const tests=await preparationTestReasons(db,id);if(tests.length)fail(tests.join('；'));}
    if(input.expectedReadinessRevision!==readiness.revision)fail('实际物料或技术依据已变化，请刷新当前任务');
    if(input.kind!=='预缩完成'){
     const range=input.range;if(!range)return fail('请明确本次已做范围及仍欠物料，不能把局部准备记为整单完成');

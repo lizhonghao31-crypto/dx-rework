@@ -857,15 +857,10 @@ export class DigitalJourneyQuery {
       if(budgetAllowed) {
         // Preserve the original milestone for a pre-cutover order. A later cost
         // submission, even if returned or pending, always takes precedence.
-        const review=(await db.query(`SELECT revision,decided_at,returned_row,historical FROM (
-          (SELECT r.revision,d.decided_at,d.returned_row,false AS historical
-            FROM digital_cost_reviews r JOIN digital_production_orders o USING(source_id)
-            LEFT JOIN digital_cost_decisions d USING(review_id)
-            WHERE o.production_order_id=$1 ORDER BY r.revision DESC LIMIT 1)
-          UNION ALL
-          (SELECT h.version,h.published_at,NULL,true FROM digital_cost_history h
-            WHERE h.production_order_id=$1 ORDER BY h.version DESC LIMIT 1)
-        ) evidence ORDER BY historical LIMIT 1`,[oid])).rows[0];
+        let review=(await db.query("SELECT r.revision,d.decided_at,d.returned_row FROM digital_cost_reviews r JOIN digital_production_orders o USING(source_id) LEFT JOIN digital_cost_decisions d USING(review_id) WHERE o.production_order_id=$1 ORDER BY r.revision DESC LIMIT 1",[oid])).rows[0];
+        if(!review&&(await db.query("SELECT to_regclass('digital_cost_history') AS relation")).rows[0]?.relation){
+          review=(await db.query("SELECT version AS revision,published_at AS decided_at,true AS historical FROM digital_cost_history WHERE production_order_id=$1 ORDER BY version DESC LIMIT 1",[oid])).rows[0];
+        }
         const approved=review?.decided_at&&!review.returned_row;
         const original=approved&&review.historical?`&budgetVersion=${review.revision}`:"";
         setFact("budget",approved?"completed":review?"active":"uncreated",review?[record("budget",oid,`/ui/digital-production?budget=${oid}${original}`,review.revision)]:[],approved?iso(review.decided_at):null);

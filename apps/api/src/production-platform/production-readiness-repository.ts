@@ -143,25 +143,19 @@ export async function styleLabelCuttingReason(db:PreparationDB,orderId:string,li
 }
 
 /** Technical department owns the existing report; warehouse completion does not stand in for technical confirmation. */
-export async function preparationTestReasons(db:PreparationDB,orderId:string,preshrink=false){
+export async function preparationTestReasons(db:PreparationDB,orderId:string){
  if(!await preparationAdoption(db,{kind:'order',id:orderId}))return [] as string[];
  const context=await preparationContext(db,{kind:'order',id:orderId}),document=context.sourceId?await currentDevelopmentMaterialRow(db,context.sourceId):null;
  if(!document)return ['当前物料技术依据尚未形成'];
- const main=(document.document.materials as DevelopmentMaterial[]).filter(m=>m.category==='主布'&&m.name.trim());
- const historical=preshrink&&main.some(m=>!m.fabricType)?(await db.query(`SELECT document->>'fabricType' AS kind FROM digital_cost_history
-   WHERE production_order_id=$1 AND published_at IS NOT NULL ORDER BY version DESC LIMIT 1`,[orderId])).rows[0]?.kind:undefined;
- const knit=main.some(m=>m.fabricType==='针织'||!m.fabricType&&historical==='针织');
  const rows=(await db.query('SELECT DISTINCT ON(material_id) * FROM digital_development_technical_material_decisions WHERE source_id=$1 AND round_number=$2 ORDER BY material_id,version DESC',[context.sourceId,document.round_number])).rows;
  const reasons:string[]=[];
- if(preshrink&&!knit&&historical!=='梭织'&&(!main.length||main.some(m=>!m.fabricType)))reasons.push('请先核对主布的针织或梭织类型');
  for(const material of document.document.materials.filter((m:{category:string;name:string})=>m.category!=='辅料'&&m.name.trim())){
   const report=rows.find(r=>r.material_id===material.materialId);
   if(!report||report.high_temperature_required===null){reasons.push(`${material.name}：高温测试适用判断尚未由技术确认`);continue;}
-  if(preshrink||report.high_temperature_required){
+  if(report.high_temperature_required){
    if(report.warp_shrink_percent===null||report.weft_shrink_percent===null||!report.supplier_evidence_ids.length)reasons.push(`${material.name}：请技术确认经纬缩率及原报告`);
    if(report.supplier_evidence_ids.length&&(await db.query("SELECT count(*)::int AS n FROM attachments WHERE attachment_id=ANY($1::uuid[]) AND status='ready'",[report.supplier_evidence_ids])).rows[0].n!==report.supplier_evidence_ids.length)reasons.push(`${material.name}：测试报告已失效`);
   }
-  if(preshrink&&(!report.preshrink_method||knit&&report.preshrink_method!=='专业针织预缩'))reasons.push(`${material.name}：${knit?'针织须专业预缩，不以普通混洗代替':'预缩方法尚未由技术确认'}`);
  }
  return reasons;
 }
