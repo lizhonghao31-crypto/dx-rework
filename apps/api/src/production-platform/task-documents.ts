@@ -29,7 +29,7 @@ export async function taskDocuments(db:PoolClient,actor:TrustedActorContext,id:s
   const row=(await db.query(`SELECT r.revision, d.decided_at,d.returned_row FROM digital_cost_reviews r
     JOIN digital_production_orders o USING(source_id) LEFT JOIN digital_cost_decisions d USING(review_id)
     WHERE o.production_order_id=$1 ORDER BY r.revision DESC LIMIT 1`,[orderId])).rows[0];
-  result.budget=row?.decided_at&&!row.returned_row?{state:'published',id:orderId,version:row.revision,label:'当前有效'}:{state:row?'draft':'missing'};
+  result.budget=row?.decided_at&&!row.returned_row?{state:'published',id:orderId,costReviewRevision:row.revision,label:'当前有效'}:{state:row?'draft':'missing'};
  }
  return result;
 }

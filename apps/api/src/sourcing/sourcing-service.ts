@@ -2676,6 +2676,13 @@ export class SourcingService {
     if(databaseCode(error)==="42501") fail("当前身份无权处理该价格申请",403,"FORBIDDEN");
   }
 
+  // Old ledgers and independent factory cases have no finishing election.
+  private async priorFinishing(client:PoolClient,decisionId:string):Promise<boolean|null>{
+    const row=(await client.query(`SELECT (to_jsonb(d)->>'includes_finishing')::boolean AS included
+      FROM sourcing_decisions d WHERE d.sourcing_decision_id=$1`,[decisionId])).rows[0];
+    return row?.included??null;
+  }
+
   private async reviewPriceInTransaction(client:PoolClient,actor:TrustedActorContext,caseId:string,priceRequestId:string,input:DecideSourcingPriceReapplication):Promise<string|null> {
     const request=(await client.query<{unit_price:string;base_decision_id:string;base_document_id:string;requires_owner_approval:boolean;requested_by:string}>(
       "SELECT * FROM sourcing_price_reapplications WHERE price_request_id=$1 AND sourcing_case_id=$2",[priceRequestId,caseId])).rows[0];
@@ -2694,12 +2701,13 @@ export class SourcingService {
     const basis=await this.priceBasis(client,caseId);
     if(basis.decision_id!==request!.base_decision_id||basis.document_id!==request!.base_document_id) fail("价格申请基准已变化",409,"CONFLICT");
     const decisionId=randomUUID(),snapshotId=randomUUID();
+    const finishing=await this.priorFinishing(client,basis.decision_id);
     await client.query(`INSERT INTO sourcing_decisions(sourcing_decision_id,sourcing_case_id,decision_version,source_type,source_ie_quote_id,supersedes_decision_id,source_change_request_id,source_price_request_id,
-      supplier_id,supplier_code_snapshot,supplier_name_snapshot,unit_price,quantity,total_amount,decision_reason,decided_by,operation_event_id,request_id,crafts,cutting_process,cutting_process_other)
+      supplier_id,supplier_code_snapshot,supplier_name_snapshot,unit_price,quantity,total_amount,decision_reason,decided_by,operation_event_id,request_id,crafts,cutting_process,cutting_process_other${finishing!==null?',includes_finishing':''})
       SELECT $1,sourcing_case_id,decision_version+1,'price_reapplication',NULL,sourcing_decision_id,NULL,$2,
       supplier_id,supplier_code_snapshot,supplier_name_snapshot,$3,quantity,
-      (SELECT sum(round(line.quantity*$3::numeric,2)) FROM sourcing_decision_lines line WHERE line.sourcing_decision_id=$4),$5,$6,$7,$8,crafts,cutting_process,cutting_process_other
-      FROM sourcing_decisions WHERE sourcing_decision_id=$4`,[decisionId,priceRequestId,request!.unit_price,basis.decision_id,input.verificationReason,actor.actorId,eventId,actor.requestId]);
+      (SELECT sum(round(line.quantity*$3::numeric,2)) FROM sourcing_decision_lines line WHERE line.sourcing_decision_id=$4),$5,$6,$7,$8,crafts,cutting_process,cutting_process_other${finishing!==null?',$9':''}
+      FROM sourcing_decisions WHERE sourcing_decision_id=$4`,[decisionId,priceRequestId,request!.unit_price,basis.decision_id,input.verificationReason,actor.actorId,eventId,actor.requestId,...(finishing!==null?[finishing]:[])]);
     await client.query(`INSERT INTO sourcing_decision_lines(sourcing_decision_id,sourcing_case_id,position,quantity,unit_price,total_amount)
       SELECT $1,sourcing_case_id,position,quantity,$2,round(quantity*$2::numeric,2) FROM sourcing_decision_lines WHERE sourcing_decision_id=$3`,[decisionId,request!.unit_price,basis.decision_id]);
     await client.query(`INSERT INTO sourcing_approval_snapshots(sourcing_approval_snapshot_id,sourcing_case_id,sourcing_decision_id,decision_version,supplier_id,supplier_code_snapshot,supplier_name_snapshot,
@@ -2801,6 +2809,7 @@ export class SourcingService {
     reason: string,
   ): Promise<string | null> {
     const nextDecisionVersion = Number(source.decision_version) + 1;
+    const finishing=await this.priorFinishing(client,source.sourcing_decision_id);
     const nextStatus = this.factoryChangeTargetStatus(source.status, actor);
     const decisionId = randomUUID();
     let documentId: string | null = null;
@@ -2810,18 +2819,18 @@ export class SourcingService {
          source_ie_quote_id,supersedes_decision_id,source_change_request_id,
          supplier_id,supplier_code_snapshot,supplier_name_snapshot,
          unit_price,quantity,total_amount,decision_reason,decided_by,
-         operation_event_id,request_id,crafts,cutting_process,cutting_process_other
+         operation_event_id,request_id,crafts,cutting_process,cutting_process_other${finishing!==null?',includes_finishing':''}
       ) VALUES($1,$2,$3,'factory_change',NULL,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,
         (SELECT crafts FROM sourcing_decisions WHERE sourcing_decision_id=$4),
         (SELECT cutting_process FROM sourcing_decisions WHERE sourcing_decision_id=$4),
-        (SELECT cutting_process_other FROM sourcing_decisions WHERE sourcing_decision_id=$4))`,
+        (SELECT cutting_process_other FROM sourcing_decisions WHERE sourcing_decision_id=$4)${finishing!==null?',$16':''})`,
       [
         decisionId, source.sourcing_case_id ?? fail("换厂订单标识缺失"),
         nextDecisionVersion, source.sourcing_decision_id, source.factory_change_request_id,
         source.proposed_supplier_id, source.proposed_supplier_code_snapshot,
         source.proposed_supplier_name_snapshot, source.proposed_unit_price,
         Number(source.proposed_quantity), source.proposed_total_amount,
-        reason, actor.actorId, eventId, actor.requestId,
+        reason, actor.actorId, eventId, actor.requestId,...(finishing!==null?[finishing]:[]),
       ],
     );
     await client.query(

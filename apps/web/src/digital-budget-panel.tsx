@@ -9,7 +9,11 @@ import './digital-budget.css';
 
 const urls=createWebUrls(import.meta.env.BASE_URL);
 export async function budgetRequest(path:string,orderId:string,originalVersion?:number):Promise<BudgetSheet>{
- const value=await digitalRequest<BudgetSheet>(path);
+ const value=originalVersion===undefined?await digitalRequest<BudgetSheet>(path):
+   await digitalRequest<{order:DigitalOrder;sheet:BudgetSheet}>(path).then(result=>{
+    if(result?.order?.productionOrderId!==orderId)throw new DigitalRequestError('历史订单与本单不一致',200,'INVALID_RESPONSE');
+    return result.sheet;
+   });
  let valid=Boolean(value&&value.productionOrderId===orderId&&Number.isSafeInteger(value.version)&&value.version>=0&&["draft","published"].includes(value.status)&&typeof value.canEdit==="boolean"&&typeof value.canSubmitSourcing==="boolean"&&typeof value.designerName==="string"&&(value.merchandiserName===null||typeof value.merchandiserName==="string")&&(value.versions===undefined||Array.isArray(value.versions)&&value.versions.every(version=>Number.isSafeInteger(version)&&version>0)));
  if(valid&&value.document!==null){try{valid=Boolean(value.document&&Array.isArray(value.document.rows)&&value.document.rows.every(row=>row&&typeof row.rowId==="string")&&Array.isArray(value.document.imageAttachmentIds)&&value.document.imageAttachmentIds.every(id=>typeof id==="string"));if(valid&&!value.reviewId)calculateBudget(value.document);}catch{valid=false;}}
  if(originalVersion!==undefined)valid=valid&&value.version===originalVersion&&value.status==='published'&&!!value.document&&!value.canEdit&&!value.canSubmitSourcing&&!value.reviewId;

@@ -171,6 +171,9 @@ describe.skipIf(!url)('B6 核价、采购与外发',()=>{
     FROM digital_production_task_access a JOIN digital_production_tasks t USING(task_id)
     WHERE a.production_order_id=$1 AND a.task_kind='sourcing_preparation'`,[id])).rows;
   const assigned=await assignment();
+  const references=await new DigitalProductionTaskService(db).documents(merch,taskId);
+  expect(references.budget).toEqual({state:'published',id,costReviewRevision:ready.version,label:'当前有效'});
+  expect(references.budget).not.toHaveProperty('version');
   const correct=async(quantity:number)=>{
    const view=await o.state(),purchase=view.facts.find(r=>r.kind==='material_investment')!;
    const index=purchase.quantities.findIndex(row=>row.materialId===o.main.materialId);
@@ -352,6 +355,21 @@ describe.skipIf(!url)('B6 核价、采购与外发',()=>{
    expect((await o.state()).purchasePlan!.rows.find(x=>x.materialId===o.extra.materialId)).toMatchObject({remaining:'0',invested:'0'});
    await page.screenshot({path:join(evidence,'07-02-06.png'),fullPage:true});
   }catch(e){console.log((await wh.page.locator('body').innerText()).slice(-1200));throw e}finally{await wh.close();}
+  const director=f.people['production-management']!;
+  const readDecision=async()=> (await f.sourcing.getCase({...merch,authorizationCapability:'sourcing:view'},caseId)).decision!;
+  const contract=(await f.contracts.getCurrent(f.root,caseId)).item!;
+  const selected=await readDecision();
+  expect(selected.includesFinishing).toBe(true);
+  await f.sourcing.requestPriceReapplication(director,caseId,{unitPrice:'15.10',changeReason:'TEST 调价保留承包范围',
+   expectedDecisionId:selected.sourcingDecisionId,expectedContractDocumentId:contract.sourcingContractDocumentId},randomUUID());
+  const repriced=await readDecision();
+  expect(repriced.sourcingDecisionId).not.toBe(selected.sourcingDecisionId);
+  expect(repriced).toMatchObject({includesFinishing:true,totalAmount:'1510.00'});
+  const next=await f.access.createSupplier(f.root,CreateSupplierSchema.parse({supplierCode:'TEST-B6-NEW',supplierType:'factory',
+   supplierName:'TEST B6 新厂',address:'TEST',contractEntityName:'TEST B6 新厂',partyBRepresentative:'TEST',payeeName:'TEST',
+   bankAccount:'TEST0002',bankName:'TEST',changeReason:'TEST 转厂保留承包范围'}));
+  await f.sourcing.requestFactoryChange(director,caseId,{supplierId:next.supplierId,unitPrice:'15',changeReason:'TEST 转厂保留承包范围'},randomUUID());
+  expect(await readDecision()).toMatchObject({supplierId:next.supplierId,includesFinishing:true,totalAmount:'1500.00'});
  }finally{await h.writeEvidence();await h.dispose();}
  },300000);
 });

@@ -50,7 +50,8 @@ export type DigitalTask = {
 export type DigitalDeadlinePolicy = { nodeKey: string; label: string; version: number; slaHours: number | null; warningRatio: number; changedAt: string; changedBy: string | null; note: string; applicationScope?: "new_orders"; warningRatioEditable?: boolean; durationRequired?: boolean; durationEditable?: boolean };
 
 export type DigitalTaskDocumentReference = {state:"unavailable"|"not_applicable"|"missing"|"draft"} | {state:"published";id:string;version:number;label:"本次采用"|"当前有效"};
-export type DigitalTaskDocuments = {development:DigitalTaskDocumentReference & {sourceReadiness?:true};instruction:DigitalTaskDocumentReference;budget:DigitalTaskDocumentReference};
+export type DigitalTaskDocuments = {development:DigitalTaskDocumentReference & {sourceReadiness?:true};instruction:DigitalTaskDocumentReference;budget:DigitalTaskDocumentReference |
+ {state:"published";id:string;costReviewRevision:number;version?:never;label:"当前有效"}};
 
 /** Explanations of existing gates, never additional prerequisites or approvals. */
 export function digitalConditionGuidance(condition:string,requiredRole:string,taskKind?:string):Pick<DigitalTaskBlocker,'name'|'missing'|'responsibleRole'|'action'> {
