@@ -41,7 +41,7 @@ import {workbenchBoardBrief} from './development-workbench-board-brief.js';
 import {approvedOrderTimeOrder} from './order-time-admission.js';
 import {automaticOrderTime} from './order-time-automatic.js';
 import {acceptsNewOrderTime} from './order-time-admission.js';
-import {captureWarehouseInstructionDemand,readWarehouseInstructionDemands,sourcedInstructionMaterialId} from './warehouse-instruction-demand.js';
+import {type ActiveWarehouseInstructionDemand,captureWarehouseInstructionDemand,readWarehouseInstructionDemands,sourcedInstructionMaterialId} from './warehouse-instruction-demand.js';
 
 type Database = Pick<Pool | PoolClient, "query">;
 const fail = (message: string): never => { throw new ApplicationError("INSTRUCTION_CONFLICT", message, 409); };
@@ -367,13 +367,15 @@ export class ProductionInstructionService {
       if(originalCraftSource?.sourceRound)assertInstructionRelease(current.document,originalCraftSource.document,current.technicalSizeTable,previous,
         bulkAppend(current.document,originalCraftSource.document)&&await this.hasBulkAppend(db,id,originalCraftSource.sourceRound,current.document));
       const readiness=await productionReadiness(db,id);
+      let previousDemand:ActiveWarehouseInstructionDemand|undefined;
       let warehouseDemand:ReturnType<typeof captureWarehouseInstructionDemand>=null;
       if(readiness.adoption){if(input.expectedReadinessRevision!==readiness.revision)fail('产前依据已变化，请刷新并核对当前有效资料');if(readiness.finalReasons.length)fail(readiness.finalReasons.join('；'));
        const technical=(await currentSizedPattern(db,order.sourceId!,current.sourceRound!))!.artifact;
        if(!instructionMatchesTechnicalSizes(current.document,order,technical.body.baseSizeTable))fail('制单尺寸与当前有效技术尺寸表不一致，请明确采用技术表；缺订购尺码请由设计师或纸样师补齐');
        if(readiness.document&&technical.artifactSetId===readiness.technical?.artifactRef?.id&&technical.version===readiness.technical.artifactRef.version){
         const inherited=originalCraftSource??await this.seed(db,order,current.sourceRound!);
-        const previousTracked=current.publishedVersion?(await readWarehouseInstructionDemands(db,[id])).get(id)?.demand.tracked:undefined;
+        if(current.publishedVersion)previousDemand=(await readWarehouseInstructionDemands(db,[id])).get(id);
+        const previousTracked=previousDemand?.demand.tracked;
         // Bind the published demand to the same verified original receipts.
         // A filled-in fabric composition must not manufacture a new stock identity.
         const handover=readiness.materials.find(row=>row.kind==='design_handover'&&row.scopeRef==='whole');
@@ -419,8 +421,8 @@ export class ProductionInstructionService {
          await captureInstructionCraftPriceLineage(db,actor,id,order.sourceId,originalCraftSource.sourceRound,originalCraftSource.sourceVersion,current.version,current.document,originalCraftSource.document);
         if(basis)await this.recordDevelopmentBasis(db,actor,id,'instruction_board_basis_published',basis,current.version);
         if(readiness.adoption)await db.query('INSERT INTO digital_instruction_preparation_bases(production_order_id,instruction_version,readiness_revision,technical_revision,basis_json) VALUES($1,$2,$3,$4,$5)',[id,current.version,readiness.revision,readiness.technical!.revision,JSON.stringify({artifact:readiness.technical!.artifactRef,review:readiness.technical!.reviewRef,comment:readiness.technical!.finalCommentRef,...(basis?{developmentBasis:basis}:{}),...(warehouseDemand?{warehouseDemand}:{})})]);
-        if(!current.publishedVersion&&warehouseDemand&&readiness.document)
-          await holdFirstPatternUsage(db,actor.actorId,{version:current.version,demand:warehouseDemand},readiness.document.document.materials);
+        if(warehouseDemand&&readiness.document)
+          await holdFirstPatternUsage(db,actor.actorId,{version:current.version,demand:warehouseDemand},readiness.document.document.materials,previousDemand);
         await recordInstructionWork(db,actor.actorId,id,'published',current.version,{technicalRevision:readiness.technical?.revision??null});
         await instructionNotice(db,order,current.version,"大货制单已发布",`instruction:${id}:${current.version}`);
         await new BulkPreparationService(this.database).sync(db,actor,id);

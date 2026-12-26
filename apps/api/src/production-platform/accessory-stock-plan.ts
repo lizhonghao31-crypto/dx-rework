@@ -216,7 +216,7 @@ export async function assignPreorderStock(db:PreparationDB,actor:string,source:s
 // Before designer usage existed a paper row could become authoritative only
 // on instruction publication. Keep those original receipts issuable once,
 // without drawing from another order or reclaiming stock already allocated.
-export async function holdFirstPatternUsage(db:PreparationDB,actor:string,active:ActiveWarehouseInstructionDemand,materials:DevelopmentMaterial[]){
+export async function holdFirstPatternUsage(db:PreparationDB,actor:string,active:ActiveWarehouseInstructionDemand,materials:DevelopmentMaterial[],previous?:ActiveWarehouseInstructionDemand){
  const {sourceId,lines,rows}=active.demand;
  const pending=materials.filter(m=>m.category==='辅料'&&!m.designerUsage&&rows.some(r=>r.sourceMaterialId===m.materialId));
  if(!pending.length)return;
@@ -232,7 +232,9 @@ export async function holdFirstPatternUsage(db:PreparationDB,actor:string,active
    if(!belongs(lot.owner,sourceId,m.materialId)||lot.product.sku!==product.sku||!free(lot))continue;
    const basis={resource:{kind:'source' as const,id:sourceId},kind:'accessories_ready' as const,scopeRef:'whole',materialId,lineId,
     adoptedRef:lot.product.fingerprint,supplierId:lot.product.supplierId,unit:lot.product.purchase};
-   if(!demandForWarehouseReceipt(active,basis,current))continue;
+   // Newly adopted receipt, even when a different material already had a published instruction.
+   // Republishing an unchanged row must not reserve returned stock again.
+   if(!demandForWarehouseReceipt(active,basis,current)||demandForWarehouseReceipt(previous,basis,current))continue;
    for(const line of stockCoverage(lots,product,sourceId,materialId,need,[]).lines){
     if(lineId&&lineId!==line.lineId)continue;
     const amount=minimum(free(lot),q(line.gap));

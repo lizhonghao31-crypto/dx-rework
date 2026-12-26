@@ -200,16 +200,53 @@ describe.skipIf(!url)('原批按纸样采用的单件用量发料',()=>{
  it('06-19 原纸样用量的目录辅料在转正前实收80，原收据可发80且拒绝重复发料',async()=>{
   await checkPatternReceipt(true);
  },300000);
+ it('06-19 原纸样用量第二版才采用，先收80后留80，重复发布不重留',async()=>{
+  await checkPatternReceipt(false,true);
+ },300000);
 });
 
-async function checkPatternReceipt(receiptBeforeFormal:boolean){
+import {OrderTimeRequestService} from '../../apps/api/src/production-platform/order-time-request-service.js';
+import {orderTimeNativeExecutor} from '../../apps/api/src/production-platform/order-time-native-commands.js';
+import {legacyPatternRows} from '../helpers/development-technical-fixture.js';
+import {publishedTechnicalArtifact} from '../../apps/api/src/production-platform/development-technical-repository.js';
+
+async function checkPatternReceipt(receiptBeforeFormal:boolean,laterPattern=false){
  const f=await businessAnchorFixture(url!);
  try{
-  const {scene,id,sourceId,warehouse,bulk,preparation,scope,resource,batch,accessory,now,instructionVersion}=await warehouseOriginalIssueFixture(f,{singlePo:true,sharedStock:'pattern',receiptBeforeFormal});
+  const {scene,id,sourceId,warehouse,bulk,preparation,scope,resource,batch,accessory,now,instructionVersion:first,primary}=await warehouseOriginalIssueFixture(f,{singlePo:true,sharedStock:'pattern',receiptBeforeFormal,laterPattern});
   await f.runtime.run(scene,f.root,async()=>{
    expect(accessory.designerUsage).toBeUndefined();
    expect(batch.lineId).toBeNull();
    if(!receiptBeforeFormal)await preparation.recordWarehouseReceiptBatch(warehouse,resource,{...batch,quantity:'80'},randomUUID());
+   let instructionVersion=first;
+   if(laterPattern){
+    expect((await stockLots(f.db,{source:sourceId}))[0]!.allocations).toHaveLength(0);
+    const art=(await publishedTechnicalArtifact(f.db,sourceId,1))!.artifact;
+    await legacyPatternRows(f.db,art.artifactSetId,art.version,[...art.body.consumptionRows,
+     {materialId:accessory.materialId,unit:'个',consumption:'1'}]);
+    const sheets=new ProductionInstructionService(f.db,true);
+    for(const name of ['TEST 新增用量','TEST 只修改名称']){
+     const sheet=await sheets.read(primary,id);
+     const next=await sheets.save(primary,id,{expectedVersion:sheet.version,orderVersion:sheet.currentOrderVersion,
+      expectedDevelopmentBasis:sheet.developmentBasis,document:{...sheet.document,styleName:name}},randomUUID());
+     const operation={kind:'instruction_publish' as const,orderId:id,input:{expectedVersion:next.version,
+      orderVersion:next.currentOrderVersion,expectedDevelopmentBasis:next.developmentBasis,expectedReadinessRevision:next.readiness?.revision}};
+     const requests=new OrderTimeRequestService(f.db,orderTimeNativeExecutor(f.db,true));
+     const check=await requests.check(primary,operation);
+     if(check.feasibility==='insufficient'){
+      const manager=f.people['production-management']!,designer=f.people['sample-designer']!;
+      const change=await requests.submit(primary,{operation,fingerprint:check.fingerprint,reason:'TEST 补录原用量'},randomUUID());
+      const design=await requests.read(designer,change.requestId);
+      await requests.resubmit(designer,change.requestId,{expectedVersion:design.version,operation:design.operation,
+       fingerprint:design.check.fingerprint,reason:'TEST 采用原纸样资料'},randomUUID());
+      const review=await requests.read(manager,change.requestId);
+      await requests.apply(manager,change.requestId,{expectedVersion:review.version,
+       fingerprint:review.check.fingerprint,overrides:{},acceptLate:true},randomUUID());
+     }else await sheets.publish(primary,id,operation.input,randomUUID());
+     expect((await sheets.read(primary,id)).publishedVersion).toBe(++instructionVersion);
+     expect((await stockLots(f.db,{source:sourceId}))[0]!.allocations).toMatchObject([{held:q('80')}]);
+    }
+   }
    const lots=await stockLots(f.db,{source:sourceId});
    expect(lots).toHaveLength(1);
    expect(lots[0]!.allocations).toMatchObject([{lineId:expect.any(String),held:q('80')}]);
