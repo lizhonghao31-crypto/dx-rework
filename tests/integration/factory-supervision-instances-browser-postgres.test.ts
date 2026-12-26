@@ -496,6 +496,10 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
   const initial=await flow.read(f.root,ready.id),lineId=initial.lines[0]!.lineId,[first,second]=initial.craftSteps!;
   expect([first!.sequence,second!.sequence]).toEqual([1,2]);
   for(const [i,step] of initial.craftSteps!.entries())await expect(readWarehouseCraftFactoryBasis(f.db,ready.id,step,false)).resolves.toMatchObject({supplierId:factories[i],approvalRevision:1});
+  const summary=await new BulkPreparationService(f.db).read(warehouse,ready.id,undefined,true);
+  expect(summary.shipping?.factories).toContainEqual({kind:'TEST warehouse laser',name:expect.stringMatching(/^TEST craft /)});
+  expect(summary.shipping?.factories).toContainEqual({kind:'TEST warehouse stones',name:'TEST second craft factory'});
+  expect((await new BulkPreparationService(f.db).read(ready.primary,ready.id,undefined,true)).shipping).toBeUndefined();
   const command=async(stepRef:string,factoryId:string,kind:'send'|'return',sourceFactId:string|null,quantity:number)=>{
    const state=await flow.read(f.root,ready.id);
    const raw=(await f.db.query("SELECT p.task_id FROM digital_timeline_task_positions p JOIN digital_production_task_access a USING(task_id) WHERE p.route_ref=$1 AND p.step_id=$2 AND a.task_kind='process_logistics'",[ready.preparationId,stepRef])).rows[0];
@@ -1853,6 +1857,75 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
    expect(sent.postDataJSON().lines).toEqual(input.lines);
    expect(await facts()).toBe(1);
    expect((await flow.read(f.root,ready.id)).facts.filter(row=>row.kind==='仓库实际发厂')).toHaveLength(1);
+  }finally{await tab.close();}
+ });
+ it('shows the approved embroidery supplier without prices or an in-house printer on the warehouse order',async()=>{
+  const f=h.f,warehouse=f.people.warehouse!,maker=f.people['pattern-room-worker']!;
+  const craftSteps:CraftStepChoice[]=[{craftKind:'printing',sequence:1},{craftKind:'embroidery',sequence:2}];
+  const ready=await f.bulkReady('印绣花',undefined,1,f.sourcing,{craftSteps,orderPlan:{requiresColorMatching:false,productionPlanning:{craftSteps,preshrink:true}}});
+  const resource={kind:'order' as const,id:ready.id};
+  const quote=new DigitalQuotationService(f.db,true),approver=await bindFixtureCraftApprover(f);
+  const {rows}=await f.db.query<{assembly:QuotationAssembly}>('SELECT assembly FROM digital_quotation_documents WHERE production_order_id=$1',[ready.id]);
+  const embroidery=Object.entries(rows[0]!.assembly.rows).find(([,ref])=>ref.sourceRef==='craft:embroidery')![0];
+  const supplierId=await createCraftSupplier(f),service=new BulkPreparationService(f.db);
+  const current=await quote.readSecondaryCraft(maker,resource,embroidery);
+  expect(current.state).toBe('approved');
+  const submit=await quote.writeSecondaryCraft(maker,resource,embroidery,'submit',{mode:'outsourced',supplierId,expectedVersion:current.version,
+   applicableQuantity:null,unit:'件',unitPrice:'1',attachmentIds:[],note:'TEST external embroidery'},randomUUID());
+  const factories=async()=>(await service.read(warehouse,ready.id,undefined,true)).shipping!.factories;
+  expect((await factories()).map(r=>r.kind)).toEqual(['加工厂']);
+  await quote.writeSecondaryCraft(approver,resource,embroidery,'decision',{expectedVersion:submit.receipt.appliedVersion!,decision:'approved'},randomUUID());
+  const visible=await factories();
+  expect(visible).toEqual([{kind:'加工厂',name:expect.any(String)},{kind:'绣花',name:expect.stringMatching(/^TEST craft /)}]);
+  const tab=await h.open(warehouse.actorId,1165,{},'/ui/digital-production?bulk='+ready.id+'&warehouseMaterials=1');
+  try{
+   const reference=tab.page.getByRole('region',{name:'本单相关工厂'});
+   await reference.getByText(visible[1]!.name,{exact:true}).waitFor();
+   expect(await reference.locator('dt').allTextContents()).toEqual(['加工厂','绣花']);
+   expect(await reference.locator('input,button,select').count()).toBe(0);
+   expect(await reference.innerText()).not.toMatch(/价格|单价|元|电话|地址/);
+   await tab.page.screenshot({path:join(h.evidence,'shipping-embroidery-desktop.png')});
+  }finally{await tab.close();}
+ });
+ it('ships cut pieces inside the warehouse order and rejects a second submission from the old page',async()=>{
+  const f=h.f,warehouse=f.people.warehouse!;
+  const ready=await f.bulkReady('无',undefined,1,f.sourcing,{quantity:10,orderPlan:{requiresColorMatching:false,productionPlanning:{craftSteps:[],preshrink:true}}});
+  const cut=(await f.db.query('SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1',[ready.caseId])).rows[0]!;
+  const cutter={...f.people['cutting-worker']!,authorizationCapability:'cutting:records:create',authorizationCapabilities:['cutting:records:create']};
+  await ready.cutting.record(cutter,cut.cutting_order_id,{pieceCount:1,actualCutCount:10,attachmentIds:[await f.image(cutter)]},randomUUID());
+  const flow=new FactoryFlowService(f.db),before=await flow.read(warehouse,ready.id);
+  const path='/ui/digital-production?bulk='+ready.id+'&warehouseMaterials=1';
+  const tab=await h.open(warehouse.actorId,390,{},path);
+  try{
+   const stale=await tab.context.newPage();
+   await stale.goto(h.base+path);
+   const {page}=tab,line=before.lines[0]!.lineId;
+   for(const view of [page,stale]){
+    view.setDefaultTimeout(12000);
+    const factories=view.getByRole('region',{name:'本单相关工厂'});
+    await factories.waitFor();
+    expect(await factories.innerText()).toContain(before.supplierName!);
+    await view.getByRole('button',{name:'裁片',exact:true}).click();
+    const work=view.getByRole('region',{name:'仓库实际发厂',exact:true});
+    const quantity=work.locator('input[name="quantity:'+line+'"]');
+    await quantity.fill('4');
+    await view.getByRole('button',{name:'面辅料',exact:true}).click();
+    await view.getByRole('button',{name:'裁片',exact:true}).click();
+    expect(await quantity.inputValue()).toBe('4');
+    expect(await work.getByText('工艺收发',{exact:true}).count()).toBe(0);
+    expect(await view.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
+   }
+   await page.screenshot({path:join(h.evidence,'shipping-cut-phone.png'),fullPage:true});
+   for(const [index,view] of [page,stale].entries()){
+    const reply=view.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/factory-flow/dispatch'));
+    await view.getByRole('button',{name:'保存本批实际发厂',exact:true}).click();
+    const saved=await reply;
+    expect(saved.status(),await saved.text()).toBe(index===0?200:409);
+   }
+   await page.getByText(/裁片已发 4 \/ 应发 10/).waitFor();
+   const after=await flow.read(f.root,ready.id);
+   expect(after.facts.filter(row=>row.kind==='仓库实际发厂')).toHaveLength(1);
+   expect(after.batchTotals).toMatchObject([{lineId:line,sent:4,remaining:6}]);
   }finally{await tab.close();}
  });
  it('retains 0240 first packing rights and only Root corrects on the original order board',async()=>{

@@ -1,3 +1,4 @@
+import {warehouseFactories} from './warehouse-shipping.js';
 import type {StockReturn} from '@dx-rework/contracts/production-readiness';
 import {separateOriginalReceipts,issueStock,returnStock,returnable,stockOptions} from './accessory-stock-issue.js';
 import {stockLots} from './accessory-stock.js';
@@ -175,7 +176,7 @@ export class BulkPreparationService {
    preshrink:(await readBulkPreshrinkRequirement(db,prep,g.instruction?.document)).requirement,
    cutting:{completed:rows.length>0&&rows.every(r=>r.actualCutCount!==null),lines:rows.map(r=>({lineId:r.lineId as string,cuttingOrderId:r.cuttingOrderId as string|null}))},readiness:responsibility?{responsibility}:undefined}};
  }
- async read(actor:TrustedActorContext,id:string,db:DB=this.database):Promise<BulkPreparationSheet>{
+ async read(actor:TrustedActorContext,id:string,db:DB=this.database,shippingView=false):Promise<BulkPreparationSheet>{
   const policy=new DigitalProductionAccessPolicy(db);await policy.assert(actor,'order',id,'technical');const g=await this.gates(db,id),prep=await this.current(db,id,g);
   const adoption=await preparationAdoption(db,{kind:'order',id});
   const publishedSource=g.instruction?.order_snapshot?.sourceId;
@@ -208,7 +209,18 @@ export class BulkPreparationService {
    await readMaterialIssueDestination(db,id,g.approval,readiness.lines.map(line=>line.lineId)),
    new Map(cuttingRows.map(row=>[row.lineId,row.poNumber??row.formalStyleNo??row.color])),availableFabric):undefined;
   const stockSource=g.order.source_id;
-  const stockAuthorized=stockSource&&await this.warehouseAllowed(db,actor,id);
+  const warehouseAuthorized=canReportFabric||Boolean((stockSource||shippingView)&&await this.warehouseAllowed(db,actor,id));
+  const stockAuthorized=stockSource&&warehouseAuthorized;
+  let shipping:BulkPreparationSheet['shipping'];
+  if(shippingView&&(warehouseAuthorized||await policy.activeRole(actor.actorId,'warehouse_receiver'))){
+   const tasks=(await db.query<{task_id:string}>(`SELECT t.task_id FROM digital_factory_routes r
+    JOIN digital_production_tasks t ON t.route_instance_id=r.preparation_id
+    JOIN digital_production_task_access a ON a.task_id=t.task_id AND a.production_order_id=r.production_order_id
+    WHERE r.production_order_id=$1 AND a.task_kind='warehouse_dispatch' AND t.state<>'cancelled'`,[id])).rows;
+   const task=tasks.length===1?tasks[0]:null;
+   const dispatchTaskId=task&&await policy.allowed(actor,'task',task.task_id,warehouseAuthorized?'technical':'execute')?task.task_id:null;
+   if(warehouseAuthorized||dispatchTaskId)shipping={factories:await warehouseFactories(db,id,g.ownerApproved?g.approval:null),dispatchTaskId};
+  }
   const lots=stockAuthorized?await stockLots(db,{source:stockSource}):[];
   const stock=lots.length&&active&&readiness&&g.ownerApproved?stockOptions(lots,active,
    await readMaterialIssueDestination(db,id,g.approval,readiness.lines.map(l=>l.lineId)),
@@ -222,7 +234,7 @@ export class BulkPreparationService {
    ...(readiness?{issueOptions:[...(options?.get(m.id)??[]),...(stock?.get(m.id)??[])].map(value=>value.option)}:{}),
   }))],history:materialHistory.map(e=>({eventId:e.event_id,occurredAt:new Date(e.occurred_at).toISOString(),operatorName:e.display_name,...materialIssueSummary(e.payload)}))};
   const uncutLines=cuttingRows.filter(r=>r.actualCutCount===null).map(r=>r.lineId as string);const physicalCuttingReasons=uncutLines.length?[...(g.fabric?.warehouseInspection?.writePaused?[g.fabric.warehouseInspection.writePaused]:[]),...(await styleLabelCuttingReason(db,id,uncutLines)?[await styleLabelCuttingReason(db,id,uncutLines) as string]:[])]:[];
-  return {publishedBasis,physicalCuttingReasons,...(readiness?{readiness}:{}),materials,...(g.fabric?{fabric:g.fabric}:{}),canReportFabric,canDecideFabric,reference,cutting:{mode:g.approval?.cutting_process??null,completed:cuttingRows.length>0&&cuttingRows.every(r=>r.actualCutCount!==null),lines:cuttingRows.map(r=>({...r,actualCutCount:r.actualCutCount===null?null:Number(r.actualCutCount),pieceCount:r.pieceCount===null?null:Number(r.pieceCount)})) as BulkPreparationSheet['cutting']['lines']},orderId:id,instructionVersion:g.instruction?.version??null,sourceRound:g.source?.round_number??null,adoptedRound:g.instruction?.source_round??null,customerConfirmed:g.customerConfirmed,ownerApproved:g.ownerApproved,instructionValid:g.instructionValid,reasons:g.reasons,preparationId:prep?.preparation_id??null,preshrink:(await readBulkPreshrinkRequirement(db,prep,g.instruction?.document)).requirement,
+  return {...(shipping?{shipping}:{}),publishedBasis,physicalCuttingReasons,...(readiness?{readiness}:{}),materials,...(g.fabric?{fabric:g.fabric}:{}),canReportFabric,canDecideFabric,reference,cutting:{mode:g.approval?.cutting_process??null,completed:cuttingRows.length>0&&cuttingRows.every(r=>r.actualCutCount!==null),lines:cuttingRows.map(r=>({...r,actualCutCount:r.actualCutCount===null?null:Number(r.actualCutCount),pieceCount:r.pieceCount===null?null:Number(r.pieceCount)})) as BulkPreparationSheet['cutting']['lines']},orderId:id,instructionVersion:g.instruction?.version??null,sourceRound:g.source?.round_number??null,adoptedRound:g.instruction?.source_round??null,customerConfirmed:g.customerConfirmed,ownerApproved:g.ownerApproved,instructionValid:g.instructionValid,reasons:g.reasons,preparationId:prep?.preparation_id??null,preshrink:(await readBulkPreshrinkRequirement(db,prep,g.instruction?.document)).requirement,
    dispatch:{version:row?.version??0,patternWorkerId:dispatchPerson(row?.pattern_worker_id),warehouseWorkerId:dispatchPerson(row?.warehouse_worker_id),cuttingWorkerId:dispatchPerson(row?.cutting_worker_id)},canDispatchPattern,canDispatchWarehouse,
    facts:prep?(await db.query('SELECT kind,recorded_at AS "recordedAt" FROM digital_bulk_preparation_facts WHERE preparation_id=$1 ORDER BY recorded_at',[prep.preparation_id])).rows:[],tasks};
  }

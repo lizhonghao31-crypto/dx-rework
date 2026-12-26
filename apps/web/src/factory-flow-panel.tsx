@@ -28,13 +28,14 @@ import {factoryTaskTarget,type FactoryTaskTarget} from './factory-task-target.js
 import {prepareImageUploadCandidate,sha256Hex,uploadImageWithNormalizationRetry} from './attachment-upload.js';
 import {createWebUrls} from '../url-contract.js';
 const urls=createWebUrls(import.meta.env.BASE_URL);
-type Props={orderId:string;onClose:()=>void;warehouseDispatchTask?:string};
+type Props={orderId:string;onClose:()=>void;warehouseDispatchTask?:string;embedded?:boolean;onDispatchWriting?:(writing:boolean)=>void};
 export function FactoryFlowPanel(props:Props){
  const target=readFactoryOriginalSearch(window.location.search);
  return target===undefined?<CurrentFactoryFlowPanel key={props.orderId} {...props}/>:<FactoryFlowOriginal {...props} target={target}/>;
 }
-function CurrentFactoryFlowPanel({orderId,onClose,warehouseDispatchTask}:Props){
+function CurrentFactoryFlowPanel({orderId,onClose,warehouseDispatchTask,embedded,onDispatchWriting}:Props){
  const base=`orders/${orderId}/factory-flow`,[error,setError]=useState(''),[working,setBusy]=useState(false);
+ useEffect(()=>{onDispatchWriting?.(working);},[working,onDispatchWriting]);
  const inheritedGuards=useContext(DocumentGuardContext),ownGuards=useRef(new Set<()=>Promise<boolean>>()),guards=inheritedGuards??ownGuards.current;
  const [readEpoch,setReadEpoch]=useState(0);
  const guarded=async(action:()=>void|Promise<void>)=>{if(navigationWriting.current)return;for(const guard of guards)if(!await guard())return;if(!navigationWriting.current)await action();};
@@ -105,7 +106,7 @@ function CurrentFactoryFlowPanel({orderId,onClose,warehouseDispatchTask}:Props){
  const wholePhotoScope=(lineId:string):FactoryReturnQcPhotoScope|null=>sheet?.preparationId&&sheet.currentReturn?
   {preparationId:sheet.preparationId,stepRef:null,returnFactId:sheet.currentReturn.factId,lineId}:null;
  const wholeImages=(lineId:string)=>{const scope=wholePhotoScope(lineId);return scope?images[factoryQcPhotoKey(scope)]??[]:[];};
- useEffect(()=>{if(!sheet||target.error||target.lineId&&!sheet.lines.some(line=>line.lineId===target.lineId))return;const elementId=target.lineId?`factory-qc-line-${target.lineId}`:`factory-${target.action}`;const frame=window.requestAnimationFrame(()=>document.getElementById(elementId)?.scrollIntoView({block:'start'}));return()=>window.cancelAnimationFrame(frame);},[sheet?.revision,target]);
+ useEffect(()=>{if(embedded||!sheet||target.error||target.lineId&&!sheet.lines.some(line=>line.lineId===target.lineId))return;const elementId=target.lineId?`factory-qc-line-${target.lineId}`:`factory-${target.action}`;const frame=window.requestAnimationFrame(()=>document.getElementById(elementId)?.scrollIntoView({block:'start'}));return()=>window.cancelAnimationFrame(frame);},[sheet?.revision,target,embedded]);
  const time=(unknown=false)=><><label>真实发生时间（北京时间，留空为当前）<input name="at" type="datetime-local"/></label>{unknown&&<label><input name="unknown" type="checkbox"/>真实时间暂不明确</label>}</>;
  if(target.error)return <Surface><Button onClick={()=>void guarded(onClose)}>返回这张订单</Button><p role="alert">{target.error}</p></Surface>;
  if(target.action==='washing')return <DocumentGuardContext.Provider value={guards}><Surface className="factory-flow"><Button onClick={()=>void guarded(onClose)}>返回</Button><h2>大货洗水</h2><BulkWashingPanel orderId={orderId} initialOpen target={{lineId:target.lineId,reference:target.washingWindow??null,factoryId:target.factoryId}}/></Surface></DocumentGuardContext.Provider>;
@@ -136,14 +137,14 @@ function CurrentFactoryFlowPanel({orderId,onClose,warehouseDispatchTask}:Props){
   {sheet&&<FactoryProductionQcPanel sheet={sheet} busy={busy} paused={paused} open save={save} focus={qualityTarget}/>}
  </Surface></DocumentGuardContext.Provider>;
  const qcDisabled=busy||paused||Boolean(target.error)||Boolean(target.lineId&&!sheet?.lines.some(line=>line.lineId===target.lineId))||Boolean(sheet?.inTransit)||sheet?.tasks.find(t=>t.taskKind==='bulk_qc')?.state!=='ready';
- const wholeDispatch=sheet&&!sheet.batchMode&&sheet.canWarehouse&&!sheet.dispatched&&<form onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void save('/dispatch',{...factoryDispatchTime(f),supplierId:sheet.supplierId,note:String(f.get('note')??'')});}}><fieldset disabled={busy||paused||!sheet.allQc||!sheet.supplierId}><legend id="factory-dispatch">仓库整款实际发厂</legend><p>全部PO一起发给 {sheet.supplierName}。登记实际发出后启动原生产监控。</p><FactoryDispatchTimeInput/><label>发厂说明<textarea name="note" maxLength={2000}/></label><Button type="submit">确认整款已实际发厂</Button></fieldset></form>;
+ const wholeDispatch=sheet&&!sheet.batchMode&&sheet.canWarehouse&&!sheet.dispatched&&<form onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void save('/dispatch',{...factoryDispatchTime(f),supplierId:sheet.supplierId,note:String(f.get('note')??'')});}}><fieldset disabled={busy||paused||!sheet.allQc||!sheet.supplierId}><legend id="factory-dispatch">仓库整款实际发厂</legend><p>{embedded?'登记全部 PO 的本次实际寄出。':<>全部PO一起发给 {sheet.supplierName}。登记实际发出后启动原生产监控。</>}</p><FactoryDispatchTimeInput/><label>发厂说明<textarea name="note" maxLength={2000}/></label><Button type="submit">确认整款已实际发厂</Button></fieldset></form>;
  if(warehouseDispatchTask)return <DocumentGuardContext.Provider value={guards}><DocumentEntryScope orderId={orderId}>
   <Surface className="factory-flow"><section aria-label="仓库实际发厂"><div className="pattern-actions">
-   <Button disabled={working} onClick={()=>void guarded(onClose)}>返回来源</Button>
+   {!embedded&&<Button disabled={working} onClick={()=>void guarded(onClose)}>返回来源</Button>}
    <Button disabled={busy} onClick={()=>void guarded(reload).catch(()=>undefined)}>刷新</Button>
   </div><h2>仓库实际发厂</h2>{error&&<p role="alert">{error}</p>}{readError&&<p role="alert">原发厂资料暂不可读：{readError}</p>}
   {loading&&<p role="status">正在读取工厂资料…</p>}
-  {sheet&&<div inert={loading}><p>{sheet.tasks.find(task=>task.taskId===warehouseDispatchTask)?.identity?.designStyleNo??'原订单'} · 当前批准加工厂：{sheet.supplierName??'待批准'}</p>
+  {sheet&&<div inert={loading}>{!embedded&&<p>{sheet.tasks.find(task=>task.taskId===warehouseDispatchTask)?.identity?.designStyleNo??'原订单'} · 当前批准加工厂：{sheet.supplierName??'待批准'}</p>}
    {sheet.reasons.map(reason=><p key={reason}>{reason}</p>)}
    {!sheet.canWarehouse&&<p role="status">当前岗位或派工已变化，只能查看原发厂事实。</p>}
    {wholeDispatch}
