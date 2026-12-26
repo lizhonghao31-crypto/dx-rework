@@ -336,6 +336,7 @@ const fabricWidthField=(page:Page,category:'主布'|'配布')=>page.getByRole('r
 async function fillOriginalFabricWidthSample(page:Page,category:'主布'|'配布',width:string,supplierOption?:string,added=false){
  const fabric=added?page.getByRole('region',{name:/^配布 \d+$/}).last():fabricWidthField(page,category);
  const input=(field:string)=>fabric.locator(`input[id$="-${field}"]`);
+ await fabric.getByRole('combobox',{name:/面料类型/}).selectOption('梭织');
  await input('name').fill(`TEST 幅宽 ${category}`);
  await input('specification').fill('40支');
  await input('color').fill('黑');
@@ -502,6 +503,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     await page.getByRole('option',{name:'无需对色（B路线）',exact:true}).click();
     const fabric=page.locator('.development-material-inline-row').first();
     await fabric.locator('input[id$="-color"]').fill('黑');
+    await fabric.getByRole('combobox',{name:/面料类型/}).selectOption('梭织');
     await fabric.locator('input[id$="-name"]').fill('TEST G2 真实面料');
     await page.getByRole('textbox',{name:/^主布(?: A)? 规格/}).fill('TEST G2 原规格');
     await page.locator('.development-material-inline-row').first().locator('input[id$="-quantity"]').fill('500 米');
@@ -746,7 +748,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     await formalForm.getByRole('textbox',{name:'尺码列 1',exact:true}).fill('M');
     await formalForm.getByRole('textbox',{name:'PO 1 订购数量 1',exact:true}).fill('2');
     await formalForm.getByRole('combobox',{name:'大货工艺是否确定',exact:true}).selectOption('known');
-    await formalForm.getByRole('combobox',{name:'大货是否预缩',exact:true}).selectOption('no');
+    expect(await formalForm.getByRole('combobox',{name:'大货是否预缩',exact:true}).count()).toBe(0);
     await formalForm.getByLabel('辅料是否需要对色',{exact:true}).selectOption('no');
     const originalPoDate=formalForm.locator('#development-po-date-1');
     await originalPoDate.fill('');
@@ -898,6 +900,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     await page.getByRole('option',{name:'无需对色（B路线）',exact:true}).click();
     const fabric=page.locator('.development-material-inline-row').first();
     await fabric.locator('input[id$="-color"]').fill('黑');
+    await fabric.getByRole('combobox',{name:/面料类型/}).selectOption('梭织');
     await fabric.locator('input[id$="-name"]').fill('TEST G2 真实面料');
     await page.getByRole('textbox',{name:/^主布(?: A)? 规格/}).fill('TEST G2 原规格');
     await page.getByRole('button',{name:/^主布(?: A)? 供应商$/}).click();
@@ -1003,7 +1006,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     await formalForm.getByRole('textbox',{name:'尺码列 1',exact:true}).fill('M');
     await formalForm.getByRole('textbox',{name:'PO 1 订购数量 1',exact:true}).fill('40');
     await formalForm.getByRole('combobox',{name:'大货工艺是否确定',exact:true}).selectOption('known');
-    await formalForm.getByRole('combobox',{name:'大货是否预缩',exact:true}).selectOption('no');
+    expect(await formalForm.getByRole('combobox',{name:'大货是否预缩',exact:true}).count()).toBe(0);
     await formalForm.getByLabel('辅料是否需要对色',{exact:true}).selectOption('no');
     const originalPoDate=formalForm.locator('#development-po-date-1');
     await originalPoDate.fill('2027-04-30');
@@ -1352,7 +1355,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     await quantity.fill('2');
     await page.locator('#development-po-date-1').fill('2027-04-30');
     await page.getByRole('combobox',{name:'大货工艺是否确定',exact:true}).selectOption('known');
-    await page.getByRole('combobox',{name:'大货是否预缩',exact:true}).selectOption('no');
+    expect(await page.getByRole('combobox',{name:'大货是否预缩',exact:true}).count()).toBe(0);
     await page.getByRole('button',{name:'添加款色 / PO',exact:true}).click();
     await page.getByRole('textbox',{name:'PO 2 正式款号 / PO',exact:true}).fill('TEST-G2-FORMAL-PO-2');
     await page.getByRole('textbox',{name:'PO 2 颜色',exact:true}).fill('白');
@@ -1678,8 +1681,8 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
    const {sourceId,published,retained,removed}=await h.f.runtime.run(scene,designer,async()=>{
     const {sourceId}=await identity.createSource(designer,{developmentType:'头版',designStyleNo:style,temporaryStyleNo:null,customerCode:'PD'},randomUUID(),true);
     const document=initialDevelopmentDocument();
-    const retained={...document.materials[0]!,materialId:randomUUID(),name:'TEST 保留面料',quantity:'100',quantityUnit:'',supplier:'TEST 布行',specification:'40支',composition:'棉',color:'黑',width:''};
-    const removed={...retained,materialId:randomUUID(),label:'配布 B',category:'配布' as const,name:'TEST 移除面料'};
+    const retained={...document.materials[0]!,materialId:randomUUID(),fabricType:'梭织' as const,name:'TEST 保留面料',quantity:'100',quantityUnit:'',supplier:'TEST 布行',specification:'40支',composition:'棉',color:'黑',width:''};
+    const removed={...retained,materialId:randomUUID(),label:'配布 B',category:'配布' as const,fabricType:'梭织' as const,name:'TEST 移除面料'};
     const category=(await h.db.query("SELECT price_id FROM pattern_room_prices WHERE kind='category' AND enabled ORDER BY price_id LIMIT 1")).rows[0]!;
     const price=await new PatternRoomPriceService(h.db).quote(root,'category',category.price_id);
     const saved=await forms.save(designer,sourceId,{expectedVersion:0,document:{
@@ -1783,7 +1786,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     await form.getByLabel('辅料是否需要对色',{exact:true}).selectOption('no');
     if(await form.getByRole('combobox',{name:'大货工艺是否确定',exact:true}).isVisible()){
      await form.getByRole('combobox',{name:'大货工艺是否确定',exact:true}).selectOption('known');
-     await form.getByRole('combobox',{name:'大货是否预缩',exact:true}).selectOption('no');
+     expect(await form.getByRole('combobox',{name:'大货是否预缩',exact:true}).count()).toBe(0);
     }
     expect(await form.getByRole('button',{name:'保存开发资料草稿',exact:true}).count()).toBe(0);
     const check=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/order-time/check')&&r.request().postDataJSON().operation.kind==='confirm_order');
@@ -1859,7 +1862,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     craftRequirements:[{stepKey:'printing',part:'左幅',specification:'原规格',instructions:'转单只读原说明',attachmentIds:[craftBoard]}],
     workbenchSheet:{version:1,styleName:'TEST 开发品名',brand:'TEST 原品牌',gender:'男装',boardType:'头版',processingSelected:true,referenceNote:'',
      sewingRows:[{rowId:randomUUID(),color:'黑',size:'M',quantity:2}]},files:[{attachmentId:await h.f.image(designer),kind:'款图'},{attachmentId:craftBoard,kind:'工艺开发板'}]});
-   doc.materials=[{...doc.materials[0]!,materialId,name:'TEST 原主料',specification:'40支',supplier:'原供应商',width:'150',composition:'棉'}];
+   doc.materials=[{...doc.materials[0]!,materialId,fabricType:'梭织' as const,name:'TEST 原主料',specification:'40支',supplier:'原供应商',width:'150',composition:'棉'}];
    const buttonId=randomUUID();
    doc.materials.push({...doc.materials[0]!,category:'辅料',label:'纽扣',materialId:buttonId,name:'TEST 原纽扣',
     pricingUnit:'粒',unitPrice:'0.35',quantity:'',quantityUnit:''});
@@ -1902,7 +1905,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     await form.getByLabel('辅料是否需要对色',{exact:true}).selectOption('no');
     if(await form.getByRole('combobox',{name:'大货工艺是否确定',exact:true}).isVisible()){
      await form.getByRole('combobox',{name:'大货工艺是否确定',exact:true}).selectOption('known');
-     await form.getByRole('combobox',{name:'大货是否预缩',exact:true}).selectOption('no');
+     expect(await form.getByRole('combobox',{name:'大货是否预缩',exact:true}).count()).toBe(0);
     }
     const confirmation=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith(`/sources/${sourceId}/confirm`));
     await submit.click();
@@ -1972,7 +1975,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
    Object.assign(doc,{templateConfirmed:true,sizeTableInitialized:true,quantity:2,documentFormatVersion:2,sizes:['M'],sizeQuantities:[2],measurements:[],
     workbenchSheet:{version:1,styleName:'TEST 原品名',brand:'TEST 当前发布夹具前置',gender:'男装',boardType:'头版',processingSelected:true,referenceNote:'',
      sewingRows:[{rowId:randomUUID(),color:'黑',size:'M',quantity:2}]},files:[{attachmentId:await h.f.image(designer),kind:'款图'}]});
-   doc.materials=[{...doc.materials[0]!,materialId,name:'TEST 原主料',specification:'40支',supplier:'原供应商',width:'150',composition:'棉',
+   doc.materials=[{...doc.materials[0]!,materialId,fabricType:'梭织' as const,name:'TEST 原主料',specification:'40支',supplier:'原供应商',width:'150',composition:'棉',
     ...(enabled?{quantity:'500',quantityUnit:'米'}:{})}];
    const saved=await forms.save(designer,sourceId,{expectedVersion:0,document:doc},randomUUID());
    await seedPriorUi02Publication(h,designer,sourceId,saved.version);
@@ -2012,7 +2015,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     await form.getByLabel('辅料是否需要对色',{exact:true}).selectOption('no');
     if(await form.getByRole('combobox',{name:'大货工艺是否确定',exact:true}).isVisible()){
      await form.getByRole('combobox',{name:'大货工艺是否确定',exact:true}).selectOption('known');
-     await form.getByRole('combobox',{name:'大货是否预缩',exact:true}).selectOption('no');
+     expect(await form.getByRole('combobox',{name:'大货是否预缩',exact:true}).count()).toBe(0);
     }
     expect(await form.getByRole('group',{name:'转正前补齐原开发资料',exact:true}).count()).toBe(0);
     const confirmed=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith(`/sources/${sourceId}/confirm`));
@@ -2037,7 +2040,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     customerOrderDraft:{withOrder:true,stage:'formal',order:InitialCustomerOrderDraftSchema.parse({customerCode:'PD',productGroup:'男装',designStyleNo:style,
      orderDate:'2026-11-25',temporaryStyleNo:null,contractDeliveryDate:null,lines:[{formalPoNo:style+'-PO',color:'黑',deliveryDate:null,
       customerDeliveryDate:'2027-04-30',sizes:[{size:'M',quantity:'2'}]}]})}});
-   doc.materials=[{...doc.materials[0]!,materialId,name:'TEST 原续办主料',specification:'40支',supplier:'原供应商',width:'150',composition:'棉'}];
+   doc.materials=[{...doc.materials[0]!,materialId,fabricType:'梭织' as const,name:'TEST 原续办主料',specification:'40支',supplier:'原供应商',width:'150',composition:'棉'}];
    const saved=await forms.save(designer,sourceId,{expectedVersion:0,document:doc},randomUUID());
    await seedPriorUi02Publication(h,designer,sourceId,saved.version);
    const original=await forms.read(designer,sourceId);
@@ -2171,7 +2174,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
    Object.assign(doc,{quantity:1,sizes:['M'],sampleSize:'M',sizeQuantities:[1],measurements:[{name:'胸围',values:['48']}],
     workbenchSheet:{version:1,styleName:'TEST 按本轮出样',gender:'男装',boardType:'头版',brand:'TEST 原品牌',processingSelected:true,referenceNote:'',sewingRows:[{rowId:randomUUID(),color:'黑',size:'M',quantity:1}]},
     files:[{attachmentId:await h.f.image(designer),kind:'款图'}]});
-   doc.materials=[{...doc.materials[0]!,name:'TEST 样板主布',supplier:'TEST 原布行',quantity:'5',quantityUnit:'米',color:'黑',composition:'棉',width:'150',specification:'40支',requiredThisRound:true}];
+   doc.materials=[{...doc.materials[0]!,fabricType:'梭织' as const,name:'TEST 样板主布',supplier:'TEST 原布行',quantity:'5',quantityUnit:'米',color:'黑',composition:'棉',width:'150',specification:'40支',requiredThisRound:true}];
    const draft=await forms.save(designer,sourceId,{expectedVersion:0,document:doc},randomUUID());
    const category=(await h.db.query("SELECT price_id AS id,version FROM pattern_room_prices WHERE kind='category' AND enabled ORDER BY price_id LIMIT 1")).rows[0]!;
    await forms.publish(designer,sourceId,draft.version,randomUUID(),{categoryId:category.id,priceVersion:category.version});
@@ -2288,7 +2291,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
      const original=(await current()).find(t=>t.taskId===cutId)!;
      expect(original.state).toBe('ready');
      const basis=await forms.read(designer,sourceId);
-     const material={...doc.materials[0]!,category:'配布' as const,name:'TEST 黑色里布',supplier:'TEST 新里布行',supplierReference:supplier,
+     const material={...doc.materials[0]!,category:'配布' as const,fabricType:'梭织' as const,name:'TEST 黑色里布',supplier:'TEST 新里布行',supplierReference:supplier,
       consumption:'',available:false,requiredThisRound:true,pricingUnit:'米',unitPrice:'5',weight:'200'};
      await forms.changeProductionMaterial(designer,sourceId,{action:'增加',roundNumber:3,expectedDocumentVersion:basis.version,material,lineIds:[],lines:[]},randomUUID());
      const expectSame=async()=>{
@@ -2346,7 +2349,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
    const {sourceId}=await identity.createSource(designer,{developmentType:'头版',designStyleNo:'TEST-FEEDBACK-'+randomUUID(),temporaryStyleNo:null,customerCode:'PD'},randomUUID());
    const doc=initialDevelopmentDocument();Object.assign(doc,{templateConfirmed:true,sizeTableInitialized:true,quantity:1,sampleSize:'M',sizes:['M'],sizeQuantities:[1],measurements:[{name:'袖长',values:['60']}],
     workbenchSheet:{version:1,styleName:'TEST 评语后直接复版',brand:'TEST 原品牌',gender:'男装',boardType:'头版',processingSelected:true,referenceNote:'',sewingRows:[{rowId:randomUUID(),color:'黑',size:'M',quantity:1}]},files:[{attachmentId:await h.f.image(designer),kind:'款图'}]});
-   doc.materials=[{...doc.materials[0]!,name:'TEST 原主布',supplier:'TEST 来源布行',quantity:'100',quantityUnit:'米',width:'150',color:'黑',specification:'40支',composition:'棉'}];
+   doc.materials=[{...doc.materials[0]!,fabricType:'梭织' as const,name:'TEST 原主布',supplier:'TEST 来源布行',quantity:'100',quantityUnit:'米',width:'150',color:'黑',specification:'40支',composition:'棉'}];
    const saved=await forms.save(designer,sourceId,{expectedVersion:0,document:doc},randomUUID());
    const category=(await h.db.query("SELECT price_id AS id,version FROM pattern_room_prices WHERE kind='category' AND enabled ORDER BY price_id LIMIT 1")).rows[0]!;
    await forms.publish(designer,sourceId,saved.version,randomUUID(),{categoryId:category.id,priceVersion:category.version});
@@ -2847,7 +2850,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
    const doc=initialDevelopmentDocument();Object.assign(doc,{templateConfirmed:true,sizeTableInitialized:true,quantity:2,sampleSize:'M',sizes:['M'],sizeQuantities:[2],measurements:[{name:'袖长',values:['60']}],
     workbenchSheet:{version:1,styleName:'TEST 同单复版',brand:'TEST 原品牌',gender:'男装',boardType:'头版',processingSelected:true,referenceNote:'原版型',sewingRows:[{rowId:randomUUID(),color:'黑',size:'M',quantity:2}]},
     files:[{attachmentId:await h.f.image(designer),kind:'款图'}]});
-   doc.materials=[{...doc.materials[0]!,name:'TEST 原主布',supplier:'TEST 来源布行',quantity:'100',quantityUnit:'米',width:'150',color:'黑',specification:'40支',composition:'棉'}];
+   doc.materials=[{...doc.materials[0]!,fabricType:'梭织' as const,name:'TEST 原主布',supplier:'TEST 来源布行',quantity:'100',quantityUnit:'米',width:'150',color:'黑',specification:'40支',composition:'棉'}];
    const saved=await forms.save(designer,sourceId,{expectedVersion:0,document:doc},randomUUID());
    const category=(await h.db.query("SELECT price_id AS id,version FROM pattern_room_prices WHERE kind='category' AND enabled ORDER BY price_id LIMIT 1")).rows[0]!;
    const originals=await forms.publish(designer,sourceId,saved.version,randomUUID(),{categoryId:category.id,priceVersion:category.version});
@@ -3092,7 +3095,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
    const {sourceId}=await identity.createSource(designer,{developmentType:'头版',designStyleNo:'TEST-BOARD-DOCUMENTS-'+randomUUID(),temporaryStyleNo:null,customerCode:'PD'},randomUUID());
    const doc=initialDevelopmentDocument();Object.assign(doc,{templateConfirmed:true,sizeTableInitialized:true,quantity:1,sampleSize:'M',sizes:['M'],sizeQuantities:[1],measurements:[{name:'袖长',values:['60']}],
     workbenchSheet:{version:1,styleName:'TEST 复版纸样技术资料',brand:'TEST 原品牌',gender:'男装',boardType:'头版',processingSelected:true,referenceNote:'',sewingRows:[{rowId:randomUUID(),color:'黑',size:'M',quantity:1}]},files:[{attachmentId:await h.f.image(designer),kind:'款图'}]});
-   doc.materials=[{...doc.materials[0]!,name:'TEST 原主布',supplier:'TEST 来源布行',quantity:'100',quantityUnit:'米',width:'150',color:'黑',specification:'40支',composition:'棉',unitPrice:'11',pricingUnit:'米'}];
+   doc.materials=[{...doc.materials[0]!,fabricType:'梭织' as const,name:'TEST 原主布',supplier:'TEST 来源布行',quantity:'100',quantityUnit:'米',width:'150',color:'黑',specification:'40支',composition:'棉',unitPrice:'11',pricingUnit:'米'}];
    const saved=await forms.save(designer,sourceId,{expectedVersion:0,document:doc},randomUUID());
    const category=(await h.db.query("SELECT price_id AS id,version FROM pattern_room_prices WHERE kind='category' AND enabled ORDER BY price_id LIMIT 1")).rows[0]!;
    await forms.publish(designer,sourceId,saved.version,randomUUID(),{categoryId:category.id,priceVersion:category.version});
@@ -3174,7 +3177,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
    const doc=initialDevelopmentDocument(),materialId=doc.materials[0]!.materialId,craftBoard=await h.f.image(designer);
    Object.assign(doc,{craft:'印花',craftSteps:[craftCoverageSteps[0]],craftOrderConfirmed:true,craftRequirements:[{stepKey:'printing',part:'原部位',specification:'原规格',instructions:'原工艺说明',attachmentIds:[craftBoard]}],quantity:1,sampleSize:'M',sizes:['M'],sizeQuantities:[1],measurements:[{name:'袖长',values:['60']}],
     workbenchSheet:{version:1,styleName:'TEST 原款名',gender:'男装',boardType:'头版',brand:'TEST 原品牌',processingSelected:true,referenceNote:'',sewingRows:[{rowId:randomUUID(),color:'黑',size:'M',quantity:1}]},
-    materials:[{...doc.materials[0]!,name:'TEST 原主料',supplier:'TEST 原布行',quantity:'5',quantityUnit:'米',width:'150',color:'黑',composition:'棉',specification:'原样 40支',requiredThisRound:true}],
+    materials:[{...doc.materials[0]!,fabricType:'梭织' as const,name:'TEST 原主料',supplier:'TEST 原布行',quantity:'5',quantityUnit:'米',width:'150',color:'黑',composition:'棉',specification:'原样 40支',requiredThisRound:true}],
     files:[{attachmentId:await h.f.image(designer),kind:'款图'},{attachmentId:craftBoard,kind:'工艺开发板'}]});
    const saved=await forms.save(designer,sourceId,{expectedVersion:0,document:doc},randomUUID());
    const category=(await h.db.query("SELECT price_id AS id,version FROM pattern_room_prices WHERE kind='category' AND enabled ORDER BY price_id LIMIT 1")).rows[0]!;
@@ -3500,7 +3503,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
    const {sourceId}=await identity.createSource(designer,{developmentType:'头版',designStyleNo:style,temporaryStyleNo:null,customerCode:'PD'},randomUUID());
    const original=initialDevelopmentDocument(),materialId=randomUUID();
    original.quantity=1;original.files=[{attachmentId:await h.f.image(designer),kind:'款图'}];
-   original.materials=[{...original.materials[0]!,materialId,name:'TEST 原主料',specification:'40支',supplier:'原供应商'}];
+   original.materials=[{...original.materials[0]!,materialId,fabricType:'梭织' as const,name:'TEST 原主料',specification:'40支',supplier:'原供应商'}];
    const saved=await forms.save(designer,sourceId,{expectedVersion:0,document:original},randomUUID());
    const published=await forms.publish(designer,sourceId,saved.version,randomUUID());
    const taskCount=async()=>(await h.db.query('SELECT count(*)::int AS count FROM digital_production_task_access WHERE source_id=$1',[sourceId])).rows[0]!.count;
@@ -3991,7 +3994,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
   const another=await identity.createSource(actor,{...input,designStyleNo:style+'-PUBLISHED'},randomUUID());
   await expect(identity.discardDevelopmentDraft(actor,another.sourceId,0,randomUUID())).rejects.toMatchObject({statusCode:409});
   const oldStyle=style+'-LEGACY-PREORDER',merch=h.f.people.merchandiser!,old=await identity.createSource(actor,{...input,designStyleNo:oldStyle,customerCode:'PD'},randomUUID(),true);
-  const raw=initialDevelopmentDocument(),fabric={...raw.materials[0]!,materialId:randomUUID(),name:'TEST 备料棉布',supplier:'TEST 布行',quantity:'100米',available:false};
+  const raw=initialDevelopmentDocument(),fabric={...raw.materials[0]!,materialId:randomUUID(),fabricType:'梭织' as const,name:'TEST 备料棉布',supplier:'TEST 布行',quantity:'100米',available:false};
   const preorder=await forms.save(actor,old.sourceId,{expectedVersion:0,document:{...raw,materials:[fabric],customerOrderDraft:{withOrder:true,stage:'preorder',order:InitialCustomerOrderDraftSchema.parse({customerCode:'PD',productGroup:'男装',designStyleNo:oldStyle,temporaryStyleNo:null,orderDate:'',contractDeliveryDate:null,lines:[{color:'',deliveryDate:null,sizes:[{size:'',quantity:''}]}]})}}},randomUUID());
   const readiness=new ProductionReadinessService(h.db),resource={kind:'source' as const,id:old.sourceId};
   await readiness.record(actor,resource,{kind:'design_handover',scopeRef:'whole',expectedVersion:0,state:'ready',occurredAt:new Date().toISOString(),note:'TEST 真交接',quantities:[],evidenceIds:[],sourceDocumentVersion:preorder.version,recipientId:merch.actorId},randomUUID());
@@ -4181,7 +4184,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
   const {sourceId}=await identity.createSource(actor,{developmentType:'头版',designStyleNo:style,temporaryStyleNo:null,customerCode:'PD'},randomUUID(),true);
   const garment=initialDevelopmentDocument();
   const materials=Array.from({length:fabricCount+accessoryCount},(_,index)=>({
-   ...garment.materials[0]!,materialId:randomUUID(),category:index<fabricCount?'主布' as const:'辅料' as const,
+   ...garment.materials[0]!,materialId:randomUUID(),category:index<fabricCount?'主布' as const:'辅料' as const,...(index<fabricCount?{fabricType:'梭织' as const}:{}),
    label:'材料 '+(index+1),name:'TEST面辅料 '+(index+1),width:'150 cm',composition:'棉',supplier:index===fabricCount-1?'':'布行',
    color:'米白',garmentColor:'藏青',part:'前幅',quantity:'20',quantityUnit:'米',
   }));
@@ -5187,7 +5190,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     const supplierName='TEST 原布行 '+style;
     const supplier=await h.f.access.createSupplier(h.f.root,CreateSupplierSchema.parse({supplierCode:'TEST-DISC-'+randomUUID().slice(0,8).toUpperCase(),
      supplierName,supplierType:'fabric',changeReason:'TEST 保留原供应方'}));
-    const fabric={...raw.materials[0]!,materialId:randomUUID(),name:'TEST 原主布',
+    const fabric={...raw.materials[0]!,materialId:randomUUID(),fabricType:'梭织' as const,name:'TEST 原主布',
      supplier:supplierName,supplierReference:supplier,quantity:'100',quantityUnit:'米'};
     const other={...fabric,materialId:randomUUID(),name:'TEST 原配布',category:'配布' as const};
     const draft=await forms.save(actor,sourceId,{expectedVersion:0,document:{...raw,materials:[fabric,other],customerOrderDraft:{withOrder:true,stage:'preorder',
@@ -5744,7 +5747,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
      // Reuse the stored native receipt's purchase references in a shared
      // source projection. The only physical difference is garment colour.
      const subject={kind:'source' as const,id:randomUUID()};
-     const fabric={materialId,category:'主布' as const,name:'TEST 原 PO 主布',quantity:'520',color:'本白',garmentColor:'黑',supplier:'',specification:''};
+     const fabric={materialId,category:'主布' as const,fabricType:'梭织' as const,name:'TEST 原 PO 主布',quantity:'520',color:'本白',garmentColor:'黑',supplier:'',specification:''};
      const row=preparationInvestmentScope([fabric]).rows[0]!,hash=preparationHash(row);
      const old={...held,resource:subject,handoverMaterials:[fabric],investmentScopeBasis:{...held.investmentScopeBasis!,
       materialFingerprints:{[materialId]:hash}}};
@@ -6173,7 +6176,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     const originalLive=await h.f.image(designer),doc=initialDevelopmentDocument();
     Object.assign(doc,{templateConfirmed:true,sizeTableInitialized:true,quantity:1,sampleSize:'M',sizes:['M'],sizeQuantities:[1],
      measurements:[{name:'袖长',values:['60']}],files:[{attachmentId:originalLive,kind:'款图'}]});
-    doc.materials=[{...doc.materials[0]!,name:'TEST 主布',supplier:'TEST 来源',quantity:'100',quantityUnit:'米',width:'150',color:'黑',specification:'40支',composition:'棉'}];
+    doc.materials=[{...doc.materials[0]!,fabricType:'梭织' as const,name:'TEST 主布',supplier:'TEST 来源',quantity:'100',quantityUnit:'米',width:'150',color:'黑',specification:'40支',composition:'棉'}];
     const saved=await forms.save(designer,published.sourceId,{expectedVersion:0,document:doc},randomUUID());
     await forms.publish(designer,published.sourceId,saved.version,randomUUID());
     await page.goto(`${h.base}/ui/digital-production?workspace=designer&section=workspace&development=${published.sourceId}&round=1`);

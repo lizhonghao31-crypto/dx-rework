@@ -1,3 +1,4 @@
+import {historicalSheet} from './legacy-preshrink-fixture.js';
 import {randomUUID} from 'node:crypto';
 import {vi} from 'vitest';
 import {businessAnchorFixture} from './business-anchor-fixture.js';
@@ -22,12 +23,14 @@ export async function bulkPreshrinkCorrectionFixture(url:string,choice:'需要�
   const id=ready.id,bulk=new BulkPreparationService(f.db),instruction=new ProductionInstructionService(f.db,true),primary=f.people.merchandiser!;
   const order=(await f.db.query('SELECT version FROM digital_production_orders WHERE production_order_id=$1',[id])).rows[0];
   const original=(await f.db.query('SELECT document FROM digital_instruction_versions WHERE production_order_id=$1 AND version=1',[id])).rows[0].document;
+  await historicalSheet(choice==='无需预缩',async()=>{
   for(const expectedVersion of [1,2])await instruction.save(primary,id,{expectedVersion,orderVersion:order.version,sourceRound:1,document:{...original,preshrink:choice}},randomUUID());
   const readiness=await productionReadiness(f.db,id),resolve=requirements.resolveBulkPreshrinkRequirement;
   // Reproduce the former writer: parallel preparation used '需要预缩' despite published '无需预缩'.
   // No SQL guard is disabled and no existing immutable record is changed.
   const legacyWriter=vi.spyOn(requirements,'resolveBulkPreshrinkRequirement').mockImplementation((prep,document)=>!prep&&document?.preshrink==='无需预缩'?'需要预缩':resolve(prep,document));
   try{await instruction.publish(primary,id,{expectedVersion:3,orderVersion:order.version,expectedReadinessRevision:readiness.revision},randomUUID());}finally{legacyWriter.mockRestore();}
+  });
   let sheet=await bulk.read(f.root,id);
   await bulk.dispatch(f.people['development-clerk']!,id,{expectedVersion:sheet.dispatch.version,patternWorkerId:f.people['pattern-room-worker']!.actorId,deliverPattern:true},randomUUID());
   sheet=await bulk.read(f.root,id);

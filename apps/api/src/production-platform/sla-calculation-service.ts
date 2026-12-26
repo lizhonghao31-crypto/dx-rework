@@ -64,7 +64,7 @@ export class SlaCalculationService{
    const context:SlaCalculationContext={selection:input.selection,identity:{kind:'example',id:null,sourceId:null,orderId:null,round:null,label:'流程示例 · 明确参考条件'},unified:{version:current.version,values:current.values},development,
     graph:null as unknown as CalculationGraph,bindings:{reader:{actorId:actor.actorId,roles:[...actor.actorRoles].sort()},routeVersion:SLA_CALCULATION_ROUTE_VERSION,calculatorVersion:SLA_CALCULATOR_VERSION,calendarVersion:SLA_CALENDAR_VERSION},limitations:[]};
    if(input.selection.mode==='example'){
-    context.graph=buildSlaCalculationRoute({range:input.selection.range,conditions:input.selection.conditions,anchors:input.selection.references,values:current.values,unifiedSource:`统一标准 v${current.version} · 流程示例`,development:development.values,developmentSource:`开发独立标准 v${development.version} · 流程示例`});
+    context.graph=buildSlaCalculationRoute({range:input.selection.range,conditions:{...input.selection.conditions,preshrink:'yes'},anchors:input.selection.references,values:current.values,unifiedSource:`统一标准 v${current.version} · 流程示例`,development:development.values,developmentSource:`开发独立标准 v${development.version} · 流程示例`});
     context.limitations.push('流程示例只在明确参考条件下演算标准窗口，不是实际完成、产能或保证交期；不写入业务实例');
    }else{
     const selection=input.selection;

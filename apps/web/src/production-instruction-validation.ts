@@ -39,8 +39,7 @@ export function instructionIssues(doc: InstructionDocument, order: DigitalOrder,
   for (const message of instructionErrors(parsed.data, order)) {
     if (message === "请填写款名、类型、制单日期") {
       for (const key of ["styleName", "category", "date"] as const) if (!parsed.data[key]) issues.push({ id: `instruction-${key}`, label: `生产主单 · ${instructionLabels[key]}`, tab: "main", message });
-    } else if (message === "请选择是否预缩") issues.push({ id: "instruction-preshrink", label: "生产主单 · 预缩", tab: "main", message });
-    else if (message === "请上传或沿用款图") issues.push({ id: "instruction-upload", label: "工艺单 · 款图", tab: "images", message });
+    } else if (message === "请上传或沿用款图") issues.push({ id: "instruction-upload", label: "工艺单 · 款图", tab: "images", message });
     else if (message === "面料颜色必须对应母单款色") issues.push({ id: "instruction-fabrics", label: "面料单 · 款色对应", tab: "fabrics", message });
     else if (message === "每个尺寸项目须有名称，所有尺码须填写尺寸值") {
       for (const row of parsed.data.measurements) {

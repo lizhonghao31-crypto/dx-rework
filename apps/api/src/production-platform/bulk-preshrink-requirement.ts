@@ -2,6 +2,9 @@ import type {Pool,PoolClient} from 'pg';
 
 export type BulkPreshrinkRequirement = '需要预缩' | '无需预缩';
 
+// New sheets always use the warehouse step. Frozen preparations keep their recorded route.
+export function newSheetPreshrink():BulkPreshrinkRequirement{return '需要预缩';}
+
 /** An existing preparation owns its frozen choice. A later draft/publication cannot replace it. */
 export function resolveBulkPreshrinkRequirement(
  preparation: {preshrink: unknown} | null | undefined,

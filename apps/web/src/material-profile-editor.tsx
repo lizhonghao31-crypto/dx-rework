@@ -1,3 +1,4 @@
+import {FabricTypeField} from './fabric-type-field.js';
 import {useState} from 'react';
 import {factorMode,fixedRatio,materialUnits,type MaterialProfile,type UnitBasis,type MaterialKind,type MaterialOffer} from '@dx-rework/contracts/auxiliary-catalog';
 import {DevelopmentMaterialSupplierPicker} from './development-material-supplier-picker.js';
@@ -56,6 +57,7 @@ export function MaterialProfileEditor({profile,change,price,changePrice,disabled
   }catch{setPictureError('请选 10 MB 以内的 JPG、PNG 或 WebP 图片');}finally{setReading(false);}
  }
  return <fieldset disabled={disabled} className="material-editor">
+  {kind==='面料'&&<FabricTypeField value={profile.fabricType} required change={fabricType=>change({...profile,fabricType})}/>}
   {kind==='辅料'&&<label>费用分类 <b>*</b><select value={profile.expense} onChange={e=>change({...profile,expense:e.target.value as MaterialProfile['expense']})}>
     <option>车缝辅料</option><option>尾部辅料</option></select></label>}
   {!offers.length&&<><small>未选供应商时作为参考价。选商后只用对应供方价。</small>

@@ -169,13 +169,13 @@ export function AuxiliaryCatalogDialog({catalogKind='辅料',onSelect,onClose,di
  const editor=action&&<form ref={form} onInvalid={e=>{
    e.preventDefault();
    const field=e.target as HTMLInputElement;
-   if(field.form?.querySelector('input:invalid')!==field)return;
+   if(field.form?.querySelector('input:invalid,select:invalid')!==field)return;
    field.focus();
-   setError(field.value?'未税单价最多两位小数，请核对输入':'请填'+(field.getAttribute('aria-label')??'必填项'));
+   setError(field.tagName==='SELECT'?'请选择面料类型':field.value?'未税单价最多两位小数，请核对输入':'请填'+(field.getAttribute('aria-label')??'必填项'));
   }} onSubmit={event=>{event.preventDefault();event.stopPropagation();void submit();}}>
   {!pageView&&<h3>{action==='create'?'新增{catalogKind}':actionTitles[action]}</h3>}
   {source&&<div className="auxiliary-catalog-comparison"><div><h3>原{catalogKind}</h3><small>编号 {source.id}</small><p>{source.name} · 版本 {source.version}</p><p>{source.profile?.expense??source.profile?.kind??source.auxiliaryKind} · 规格：{source.specification||'未填写'}</p></div></div>}
-  {action==='create'&&<span className="material-required">* 必填 品名、计价单位、未税单价{catalogKind==='辅料'?'、费用分类':''}</span>}
+  {action==='create'&&<span className="material-required">* 必填 品名、计价单位、未税单价{catalogKind==='辅料'?'、费用分类':'、面料类型'}</span>}
   {(action==='create'||action==='rename')&&<CatalogField page={pageView} label={catalogKind+"品名"} value={name} onChange={setName} disabled={locked} maxLength={100}/>}
   {action==='create'&&<>
    <CatalogField page={pageView} label="规格" value={specification} onChange={setSpecification} disabled={locked} maxLength={100}/>

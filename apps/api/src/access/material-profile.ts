@@ -18,6 +18,7 @@ export async function normalizePreview(profile:MaterialProfile|undefined){
 }
 export async function checkProfile(db:PoolClient,profile?:MaterialProfile,price?:AuxiliaryItem['referencePricing']){
  if(!profile)conflict('请填写计价单位、未税单价和物料分类');
+ if(profile.kind==='面料'&&!profile.fabricType)conflict('请选择面料类型（针织或梭织）');
  if(profile.offers.length){
   if(price||!profile.preferred)conflict('请选择一个默认供应商，按供方登记未税单价');
   const ids=profile.offers.map(o=>o.supplierId).sort();

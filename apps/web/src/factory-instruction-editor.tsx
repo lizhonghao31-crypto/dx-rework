@@ -30,7 +30,7 @@ export function FactoryEditor({sheet,doc,change,readonly,disabled,url,upload}:Pr
   <Pictures {...grid} doc={doc} readonly={readonly} url={url} upload={upload} position={position} label={label} kind={kind}/>;
  const field=(key:'styleName'|'category'|'season'|'fabricType'|'composition'|'patternMaker'|'remarks'|'process'|'comments'|'sewingRequirements'|'shipSample',long=false)=>
   <label key={key}>{instructionLabels[key]}
-   <Field {...grid} cell={{value:doc[key],label:instructionLabels[key],long,source:key==='composition'||key==='comments'||key==='process'?source?.[key]:undefined,...(locked&&(key==='composition'||key==='process'||!sheet.sourceRound&&key==='fabricType')?{}:{write:(draft:Doc,v:string)=>{draft[key]=v;}})}}/>
+   <Field {...grid} cell={{value:doc[key],label:instructionLabels[key],long,source:key==='composition'||key==='comments'||key==='process'?source?.[key]:undefined,...(locked&&(key==='composition'||key==='process'||(!sheet.sourceRound||doc.fabrics.some(row=>row.fabricType))&&key==='fabricType')?{}:{write:(draft:Doc,v:string)=>{draft[key]=v;}})}}/>
   </label>;
  const note=(key:Note,kind?:Target['kind'])=><section key={key} className="factory-note"><h4>{noteLabels[key]}</h4>
   <Field {...grid} cell={{value:doc.factoryNotes?.[key]??'',label:noteLabels[key],long:true,write:(draft,v)=>{(draft.factoryNotes??={})[key]=v;}}}/>
@@ -73,7 +73,7 @@ export function FactoryEditor({sheet,doc,change,readonly,disabled,url,upload}:Pr
    <div className="factory-fields">
     {field('styleName')}{field('category')}{field('season')}{field('patternMaker')}
     <label>制单日期<input type="date" disabled={grid.disabled} value={doc.date??''} onChange={e=>edit(draft=>{draft.date=e.target.value||null;})}/></label>
-    <label>预缩<select disabled={grid.disabled} value={doc.preshrink} onChange={e=>edit(draft=>{draft.preshrink=e.target.value as Doc['preshrink'];})}>{['待确认','需要预缩','无需预缩'].map(v=><option key={v}>{v}</option>)}</select></label>
+    <span className="dx-doc-readonly">{readonly?doc.preshrink:'需要预缩'}</span>
     {field('fabricType')}{field('composition')}{field('process')}
    </div>
    <div className="factory-scroll"><table className="factory-order"><thead><tr>{['PO','款号','颜色','工厂交期',...sizes,'合计'].map((v,i)=><th key={i}>{v}</th>)}</tr></thead>
@@ -103,7 +103,7 @@ export function FactoryEditor({sheet,doc,change,readonly,disabled,url,upload}:Pr
     id:row.id,cells:(['name','part','remarks'] as const).map((key,j)=>({label:['面料','部位','规格'][j]+' '+(i+1),value:row[key],source:source?.fabrics.find(r=>r.id===row.id)?.[key],...(locked&&(key!=='remarks'||!sheet.sourceRound)?{}:{write:(draft:Doc,v:string)=>{draft.fabrics[i]![key]=v;}})})),actions:actions('fabrics',i)
    }))}/>
    {!readonly&&!locked&&<Button type="button" disabled={disabled||doc.fabrics.length>=200} onClick={()=>edit(draft=>draft.fabrics.push({id:createClientRequestId(),name:'',part:'',colors:{},remarks:''}))}>新增面料</Button>}
-   {doc.fabrics.map((row,i)=><section key={row.id}><h4>{row.name||'面料 '+(i+1)} · 配色{row.sourceColor?' · 原物料色 '+row.sourceColor:''}</h4>
+   {doc.fabrics.map((row,i)=><section key={row.id}><h4>{row.name||'面料 '+(i+1)}{row.fabricType?' · '+row.fabricType:''} · 配色{row.sourceColor?' · 原物料色 '+row.sourceColor:''}</h4>
     {pictures('fabric:'+row.id,'布样 '+(i+1))}
     <Grid {...grid} prefix="PO / 成衣颜色" headers={['面料颜色']} rows={order.lines.map((line,j)=>({
      id:line.lineId,prefix:<>{line.poNumber||'—'} / {line.color}{pictures('fabric:'+row.id+':'+line.lineId,'色样 '+(i+1)+'-'+(j+1))}</>,

@@ -338,7 +338,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const s=await source('detail-documents','2027-02-20'),worker=h.f.people['pattern-room-worker']!,materialId=randomUUID(),forms=new DigitalDevelopmentService(h.db,true,h.patternOrders),execution=new DevelopmentExecutionService(h.db,true,h.patternOrders);
   let paperId='',firstFile='',middleCommentId='',finalCommentId='',reviewTaskId='',finalEvidence='';
   await h.f.runtime.run(scene,s.actor,async()=>{
-   const current=await forms.read(s.actor,s.sourceId),document={...current.document!,materials:[{materialId,category:'主布' as const,label:'主布',name:'TEST棉布',supplier:'TEST',width:'150',weight:'200',composition:'棉',consumption:'1.5',color:'黑',specification:'TEST',quantity:'1',requiredThisRound:true,available:true,expectedDate:null}]};
+   const current=await forms.read(s.actor,s.sourceId),document={...current.document!,materials:[{materialId,category:'主布' as const,fabricType:'梭织' as const,label:'主布',name:'TEST棉布',supplier:'TEST',width:'150',weight:'200',composition:'棉',consumption:'1.5',color:'黑',specification:'TEST',quantity:'1',requiredThisRound:true,available:true,expectedDate:null}]};
    const saved=await forms.save(s.actor,s.sourceId,{expectedVersion:current.version,document},randomUUID()),price=await new PatternRoomPriceService(h.db).quote(h.f.root,'category',s.category.price_id);
    await forms.publish(s.actor,s.sourceId,saved.version,randomUUID(),{categoryId:s.category.price_id,priceVersion:price.version});
    let state=await execution.read(h.f.root,s.sourceId);
@@ -554,7 +554,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    for(const actor of [worker,row.actor]){const rows=(await h.db.query('SELECT DISTINCT c.capability FROM user_role_assignments a JOIN role_capabilities c USING(role_code) WHERE a.user_id=$1 AND a.revoked_at IS NULL',[actor.actorId])).rows;actor.authorizationCapabilities=[...new Set([...(actor.authorizationCapabilities??[]),...rows.map(item=>item.capability as string)])];}
    let paperTask='',published:{artifactSetId:string;version:number};
    await h.f.runtime.run(scene,h.f.root,async()=>{
-    const before=await forms.read(row.actor,sourceId),materialId=randomUUID(),document={...before.document!,materials:[{materialId,category:'主布' as const,label:'主布',name:'TEST全链主布',supplier:'TEST',width:'150',weight:'200',composition:'棉',consumption:'1.5',color:'黑',specification:'TEST',quantity:'1',requiredThisRound:true,available:true,expectedDate:null}]};
+    const before=await forms.read(row.actor,sourceId),materialId=randomUUID(),document={...before.document!,materials:[{materialId,category:'主布' as const,fabricType:'梭织' as const,label:'主布',name:'TEST全链主布',supplier:'TEST',width:'150',weight:'200',composition:'棉',consumption:'1.5',color:'黑',specification:'TEST',quantity:'1',requiredThisRound:true,available:true,expectedDate:null}]};
     const saved=await forms.save(row.actor,sourceId,{expectedVersion:before.version,document},randomUUID()),price=await new PatternRoomPriceService(h.db).quote(h.f.root,'category',row.category.price_id);
     await forms.publish(row.actor,sourceId,saved.version,randomUUID(),{categoryId:row.category.price_id,priceVersion:price.version});
     const current=await execution.read(h.f.root,sourceId);await execution.configureFixedCutting(h.f.root,sourceId,{expectedVersion:current.fixedCutting?.version??0,assigneeId:worker.actorId,reason:'TEST全链真实裁板'},randomUUID());

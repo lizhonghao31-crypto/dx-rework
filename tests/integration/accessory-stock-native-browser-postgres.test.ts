@@ -54,7 +54,7 @@ describe.skipIf(!url)('B5-B 库存跨单原入口',()=>{
   const create=async(pieces=80)=>{
   const style='TEST-USE-'+randomUUID().slice(0,8);
   const {sourceId}=await identity.createSource(designer,{developmentType:'头版',designStyleNo:style,temporaryStyleNo:null,customerCode:'PD'},randomUUID());
-  const main={materialId:randomUUID(),category:'主布',label:'主布',supplier:'TEST 原布厂',supplierReference:supplier,name:'TEST 棉',width:'150',weight:'200',composition:'棉',consumption:'',
+  const main={materialId:randomUUID(),category:'主布',fabricType:'梭织' as const,label:'主布',supplier:'TEST 原布厂',supplierReference:supplier,name:'TEST 棉',width:'150',weight:'200',composition:'棉',consumption:'',
    color:'黑',specification:'TEST40支',quantity:'',quantityUnit:'米',pricingUnit:'米',unitPrice:'12.8',requiredThisRound:true,available:true,expectedDate:null};
   const extra={...main,materialId:randomUUID(),expectedDate:beijingCalendarDate(new Date()),label:'辅料',category:'辅料',name:'TEST 滑扣',specification:'12mm',color:'白',unitPrice:'0.35',width:'',weight:'',composition:'',
    pricingUnit:'个',quantityUnit:'个',unitBasis:units,designerUsage:'1',expense:'车缝辅料',auxiliaryKind:'普通辅料',auxiliaryCatalog:{id:entry.id,version:1,usageUnit:'个'}};

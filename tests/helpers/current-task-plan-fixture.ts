@@ -51,7 +51,7 @@ export async function currentTaskPlanFixture(f:Awaited<ReturnType<typeof busines
    const developmentDocument=DevelopmentDocumentSchema.parse({documentFormatVersion:2,sizeQuantities:[1],template:'上衣',quantity:1,sampleSize:'M',orderDate:null,returnDate:'2027-03-01',unit:'cm',sizes:['M'],measurements:[{name:'胸围',values:['50']}],
     interlining:'',placketInterlining:'',sewingThread:'',buttonholeThread:'',stitchDensity:'',washingIroning:'',packaging:'',formalSizes:'',casualSizes:'',mainLabel:false,mainLabelMethod:'',sizeLabel:false,careLabel:false,instructions:'TEST real original task current plan',craft:options?.craft??'无',washing:'免洗',
     productionPlanning:{craftSteps:[],preshrink:false},customerOrderDraft:{withOrder:options?.withOrder!==false,stage:'formal',order:ordering},
-    materials:[{materialId:randomUUID(),category:'主布',label:'主布',supplier:'TEST',name:'TEST真实主布',width:'150',weight:'200',composition:'棉',consumption:'1',color:'黑',specification:'TEST',quantity:'1',requiredThisRound:true,available:true,expectedDate:null,pricingUnit:'米',unitPrice:'20'}],
+    materials:[{materialId:randomUUID(),category:'主布',fabricType:'梭织' as const,label:'主布',supplier:'TEST',name:'TEST真实主布',width:'150',weight:'200',composition:'棉',consumption:'1',color:'黑',specification:'TEST',quantity:'1',requiredThisRound:true,available:true,expectedDate:null,pricingUnit:'米',unitPrice:'20'}],
     files:[{attachmentId:await f.image(f.root),kind:'款图'}]});
    const sourceDraft=await forms.save(f.root,source.sourceId,{expectedVersion:0,document:developmentDocument},randomUUID());
    const price=(await f.db.query("SELECT price_id,version FROM pattern_room_prices WHERE kind='category' AND enabled ORDER BY price_id LIMIT 1")).rows[0]!;

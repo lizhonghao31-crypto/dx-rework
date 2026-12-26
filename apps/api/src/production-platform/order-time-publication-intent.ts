@@ -8,8 +8,8 @@ export function publicationFormalInput(document:DevelopmentDocument|null|undefin
  const draft=document.customerOrderDraft;
  if(!draft?.withOrder||draft.stage==='preorder'||!initialCustomerOrderIsReady(draft.order,calendar))return null;
  const route=document.productionPlanning;
- if(framework&&(typeof draft.order.requiresColorMatching!=='boolean'||!route||route.craftSteps===null||route.preshrink===null))return null;
- return {...initialCustomerOrderInput(draft.order),...(route?{productionPlanning:structuredClone(route)}:{})};
+ if(framework&&(typeof draft.order.requiresColorMatching!=='boolean'||!route||route.craftSteps===null))return null;
+ return {...initialCustomerOrderInput(draft.order),...(route?{productionPlanning:{...structuredClone(route),preshrink:true}}:{})};
 }
 
 /** Preview and approval planning may read the formal facts before any number
@@ -17,5 +17,5 @@ export function publicationFormalInput(document:DevelopmentDocument|null|undefin
 export function deferredPublicationFormalReady(document:DevelopmentDocument,calendar:CustomerOrderCalendar,framework:boolean){
  const draft=document.customerOrderDraft,route=document.productionPlanning;
  return Boolean(draft?.withOrder&&draft.stage!=='preorder'&&initialCustomerOrderIsReady(draft.order,calendar,true)
-  &&(!framework||typeof draft.order.requiresColorMatching==='boolean'&&route&&route.craftSteps!==null&&route.preshrink!==null));
+  &&(!framework||typeof draft.order.requiresColorMatching==='boolean'&&route&&route.craftSteps!==null));
 }

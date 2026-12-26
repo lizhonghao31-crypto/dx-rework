@@ -3,6 +3,7 @@ import {z} from 'zod';
 export const fabricUnits=['米','码','公斤','厘米','英寸','平方米','克','磅','卷','匹'] as const;
 export const accessoryUnits=['个','粒','条','张','套','包','米','箱','片','枚','颗','只','根','支','件','块','双','对','组','打','码','厘米','毫米','英寸','平方米','公斤','克','磅','袋','盒','卷','筒','盘','扎','捆','卡'] as const;
 export const materialUnits=(kind:MaterialKind):readonly string[]=>kind==='面料'?fabricUnits:accessoryUnits;
+export const FabricTypeSchema=z.enum(['针织','梭织']);
 export const MaterialKindSchema=z.enum(['面料','辅料']);
 export type MaterialKind=z.infer<typeof MaterialKindSchema>;
 const label=z.string().trim().max(100);
@@ -63,12 +64,13 @@ export const OfferSchema=z.object({supplierId:z.uuid(),version:z.number().int().
  price:catalogPrice,units:UnitBasisSchema}).strict();
 export type MaterialOffer=z.infer<typeof OfferSchema>;
 export const MaterialProfileSchema=z.object({
- kind:MaterialKindSchema,expense:z.enum(['车缝辅料','尾部辅料']).optional(),
+ kind:MaterialKindSchema,fabricType:FabricTypeSchema.optional(),expense:z.enum(['车缝辅料','尾部辅料']).optional(),
  thumbnail:z.string().max(24000).regex(/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/).optional(),
  color:label.optional(),composition:label.optional(),width:label.optional(),weight:label.optional(),weave:label.optional(),
  units:UnitBasisSchema,offers:z.array(OfferSchema).max(50),preferred:z.uuid().optional(),
 }).strict().superRefine((v,ctx)=>{
  const error=(message:string)=>ctx.addIssue({code:'custom',message});
+ if(v.kind==='辅料'&&v.fabricType)error('辅料不填写面料类型');
  if((v.kind==='辅料')!==Boolean(v.expense))error('请核对辅料费用分类');
  if(new Set(v.offers.map(o=>o.supplierId)).size!==v.offers.length)error('同一供方只能登记一次');
  if(v.preferred&&!v.offers.some(o=>o.supplierId===v.preferred))error('默认供应商不在本行');

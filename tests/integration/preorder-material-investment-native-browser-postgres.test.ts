@@ -116,6 +116,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await chooseDevelopmentCreation(page,'预下单');
    await page.getByRole('textbox',{name:'设计款号',exact:true}).fill(style);
    const fabric=page.locator('.development-material-inline-row').filter({has:page.getByRole('textbox',{name:/^主布(?: A)? 品名/})});
+   await fabric.getByRole('combobox',{name:/面料类型/}).selectOption('梭织');
    await fabric.getByRole('textbox',{name:/ 品名/}).fill('TEST 预下单棉布');
    await fabric.getByRole('textbox',{name:/ 数量/}).fill('75');
    await fabric.getByRole('textbox',{name:/ 供应商/}).fill('TEST 供应商');
@@ -282,7 +283,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const original=await h.f.runtime.run(scene,designer,async()=>{
    const {sourceId}=await identity.createSource(designer,{developmentType:'头版',designStyleNo:style,temporaryStyleNo:null,customerCode:'PD'},randomUUID(),true);
    const resource={kind:'source' as const,id:sourceId},draft=initialDevelopmentDocument();
-   const fabric={...draft.materials[0]!,name:'TEST转换面料',quantity:'75米',supplier:'TEST 布行',specification:'原规格'};
+   const fabric={...draft.materials[0]!,fabricType:'梭织' as const,name:'TEST转换面料',quantity:'75米',supplier:'TEST 布行',specification:'原规格'};
    const category=(await h.db.query("SELECT price_id FROM pattern_room_prices WHERE kind='category' AND enabled ORDER BY price_id LIMIT 1")).rows[0]!;
    await forms.save(designer,sourceId,{expectedVersion:0,document:{
     ...draft,quantity:1,files:[{attachmentId:picture,kind:'款图'}],materials:[fabric],patternCategoryId:category.price_id,

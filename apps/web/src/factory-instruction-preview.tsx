@@ -78,7 +78,7 @@ export function FactorySheets({sheet,url,official,selection=entire}:Pick<Props,'
   </>,i))}
   {(notes?.print||positionImages(d.images,'print').length>0)&&page('印花',note('印花说明',notes?.print,'print'))}
   {page('面料',<table><thead><tr>{['面料','部位','PO','成衣颜色','面料颜色','布样','规格 / 备注'].map(v=><th key={v}>{v}</th>)}</tr></thead>
-   <tbody>{d.fabrics.flatMap(row=>order.lines.map((line,j)=><tr key={row.id+line.lineId}><td>{row.name}</td><td>{row.part}</td><td>{line.poNumber}</td><td>{line.color}</td><td>{row.colors[line.lineId]||'—'}</td><td>{!j&&pictures('fabric:'+row.id,'布样')}{pictures('fabric:'+row.id+':'+line.lineId,'色样')}</td><td>{row.remarks}</td></tr>))}</tbody></table>)}
+   <tbody>{d.fabrics.flatMap(row=>order.lines.map((line,j)=><tr key={row.id+line.lineId}><td>{row.name}{row.fabricType?' · '+row.fabricType:''}</td><td>{row.part}</td><td>{line.poNumber}</td><td>{line.color}</td><td>{row.colors[line.lineId]||'—'}</td><td>{!j&&pictures('fabric:'+row.id,'布样')}{pictures('fabric:'+row.id+':'+line.lineId,'色样')}</td><td>{row.remarks}</td></tr>))}</tbody></table>)}
   {accessories('订购辅料')}
   {page('烫唛',note('烫唛规格与位置',notes?.heat,'heat'))}
   {page('洗水唛吊牌',<>{note('洗水唛',notes?.wash,'wash')}{note('吊牌',notes?.tag,'tag')}{note('包装说明',notes?.packing,'packing')}</>)}
