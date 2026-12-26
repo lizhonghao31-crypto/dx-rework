@@ -1,0 +1,306 @@
+import {AuxiliaryCatalogService} from '../../apps/api/src/access/auxiliary-catalog-service.js';
+import {RootAuthority} from '../../apps/api/src/access/root-authority.js';
+import {CreateSupplierSchema} from '@dx-rework/contracts';
+import {it,expect,describe} from 'vitest';
+import {randomUUID} from 'node:crypto';
+import {join} from 'node:path';
+import {mkdtemp} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {DevelopmentDocumentSchema} from '@dx-rework/contracts/digital-development';
+import {initialDevelopmentDocument} from '../../apps/web/src/digital-development-editing.js';
+import {supplychainSettingsBrowser} from '../acceptance/supplychain-settings-browser.js';
+import {DigitalProductionIdentityService} from '../../apps/api/src/production-platform/identity-service.js';
+import {DigitalDevelopmentService} from '../../apps/api/src/production-platform/development-service.js';
+import {DigitalQuotationService} from '../../apps/api/src/production-platform/quotation-service.js';
+const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATABASE_URL;
+import {captureTechnicalEnrollment} from '../../apps/api/src/production-platform/development-cycle-evidence.js';
+import {publishedTechnicalFixture} from '../helpers/development-technical-fixture.js';
+import {InitialCustomerOrderDraftSchema} from '@dx-rework/contracts/digital-production';
+import {beijingCalendarDate,DigitalOrderCreateSchema} from '@dx-rework/contracts/digital-production';
+import {ProductionReadinessService} from '../../apps/api/src/production-platform/production-readiness-service.js';
+import {prepareRewashSettings} from '../helpers/order-time-rewash-fixture.js';
+import type {ProductionReadinessState} from '@dx-rework/contracts/production-readiness';
+import {DigitalProductionTaskService} from '../../apps/api/src/production-platform/task-service.js';
+async function cancelItem(h:Awaited<ReturnType<typeof supplychainSettingsBrowser>>,sourceId:string,name:string){
+ const f=h.f;
+   const detail=await h.open(f.people['sample-designer']!.actorId,1150,{},'/ui/digital-production?workspace=designer&section=workspace&development='+sourceId);
+   try{
+    detail.page.setDefaultTimeout(12000);
+    const panel=detail.page.getByRole('region',{name:'订单生产信息增减',exact:true});
+    if(!await panel.evaluate(el=>el.hasAttribute('open')))await panel.locator('summary').first().click();
+    await panel.locator('.production-amend-row').filter({hasText:name}).getByText('取消使用').click();
+    const response=detail.page.waitForResponse(r=>r.request().method()==='PUT'&&r.url().endsWith('/production-material'));
+    await panel.getByText('确认取消',{exact:true}).click();
+    const cancelled=await response;
+    expect(cancelled.status(),await cancelled.text()).toBe(200);
+   }finally{await detail.close();}
+}
+describe.skipIf(!url)('B5-B 库存跨单原入口',()=>{
+ it('跟单两窗抢同一实收，原批收货、采购缺口与仓库可用量一致',async()=>{
+ const evidence=await mkdtemp(join(tmpdir(),'dx-stock-'));
+ const h=await supplychainSettingsBrowser(url!,evidence,{fullApp:true,orderTimeFlow:true,merchandiserWorkbench:true,workbenchNumberedCreation:true,accessCatalog:true});
+ const {f,db}=h,designer=f.people['sample-designer']!,ie=f.people.ie!,paper=f.people['pattern-room-worker']!,merch=f.people.merchandiser!,warehouse=f.people.warehouse!;
+ const identity=new DigitalProductionIdentityService(db,true),forms=new DigitalDevelopmentService(db,true),quotes=new DigitalQuotationService(db,true);
+ const service=new ProductionReadinessService(db);
+ try{
+  console.log('evidence',evidence);
+  await prepareRewashSettings(f);
+  const supplier=await f.access.createSupplier(f.root,CreateSupplierSchema.parse({supplierCode:'TEST-STOCK-F',supplierName:'TEST 原布厂',supplierType:'fabric',changeReason:'TEST 选商'}));
+  const units={purchase:'个',stock:'个',usage:'个'};
+  const catalog=new AuxiliaryCatalogService(db,new RootAuthority(db,'anchor-test','uat-root'));
+  const entry=await catalog.create(f.root,{name:'TEST 滑扣',specification:'12mm',auxiliaryKind:'普通辅料',
+   profile:{kind:'辅料',expense:'车缝辅料',color:'白',units,preferred:supplier.supplierId,offers:[{supplierId:supplier.supplierId,version:supplier.version,name:'TEST 原布厂',price:'0.35',units}]}
+  },randomUUID());
+  const create=async(pieces=80)=>{
+  const style='TEST-USE-'+randomUUID().slice(0,8);
+  const {sourceId}=await identity.createSource(designer,{developmentType:'头版',designStyleNo:style,temporaryStyleNo:null,customerCode:'PD'},randomUUID());
+  const main={materialId:randomUUID(),category:'主布',label:'主布',supplier:'TEST 原布厂',supplierReference:supplier,name:'TEST 棉',width:'150',weight:'200',composition:'棉',consumption:'',
+   color:'黑',specification:'TEST40支',quantity:'',quantityUnit:'米',pricingUnit:'米',unitPrice:'12.8',requiredThisRound:true,available:true,expectedDate:null};
+  const extra={...main,materialId:randomUUID(),expectedDate:beijingCalendarDate(new Date()),label:'辅料',category:'辅料',name:'TEST 滑扣',specification:'12mm',color:'白',unitPrice:'0.35',width:'',weight:'',composition:'',
+   pricingUnit:'个',quantityUnit:'个',unitBasis:units,designerUsage:'1',expense:'车缝辅料',auxiliaryKind:'普通辅料',auxiliaryCatalog:{id:entry.id,version:1,usageUnit:'个'}};
+  const doc=DevelopmentDocumentSchema.parse({...initialDevelopmentDocument(),template:'上衣',quotationMode:'automatic_v1',
+   materialUsageSource:'published_pattern',quantity:1,sizes:['M'],sampleSize:'M',sizeQuantities:[1],
+   customerOrderDraft:{withOrder:false,order:InitialCustomerOrderDraftSchema.parse({customerCode:'PD',productGroup:'男装',salesYear:2027,
+    primaryMerchandiserId:merch.actorId,salesSeries:'P04',requiresColorMatching:false,designStyleNo:'',temporaryStyleNo:null,orderDate:'',contractDeliveryDate:null,lines:[{color:'',sizes:[{size:'',quantity:''}]}]})},
+   measurements:[{name:'胸围',values:['50']}],files:[{attachmentId:await f.image(designer),kind:'款图'}],
+   workbenchSheet:{version:1,styleName:'TEST 核价',brand:'TEST',referenceNote:'',gender:'男装',boardType:'头版',processingSelected:true,sewingRows:[]},
+   materials:[main,extra]});
+  const draft=await forms.save(designer,sourceId,{expectedVersion:0,document:doc},randomUUID());
+  const resource={kind:'source' as const,id:sourceId};
+  const published=await forms.publish(designer,sourceId,draft.version,randomUUID());
+  const connection=await db.connect();
+  try{
+   const event=(await connection.query("SELECT id FROM audit_events WHERE action='digital_source_created' AND entity_id=$1",[sourceId])).rows[0];
+   await captureTechnicalEnrollment(connection,designer.actorId,sourceId,event.id);
+  }finally{connection.release();}
+  const read=()=>quotes.readSnapshot(designer,resource);
+  const usage=[{materialId:main.materialId,unit:'米',consumption:'0.84'}];
+  await read();
+  await publishedTechnicalFixture(db,f.root,sourceId,doc,published.version,paper.actorId,undefined,undefined,1,usage);
+  await forms.convertToPreorder(designer,sourceId,{customerCode:'PD',expectedRound:1,expectedVersion:published.version,materials:doc.materials.filter(x=>x.category!=="辅料")},randomUUID());
+  const before=await read(),ieRow=before.rows.find(r=>r.assignment.priceRole==='ie_reviewer')!;
+  await quotes.saveIePrice(ie,resource,ieRow.rowId,{expectedVersion:before.version,unitPrice:'15.50'},randomUUID());
+  const created=await identity.createOrder(designer,DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',salesYear:2027,salesSeries:'P04',requiresColorMatching:false,
+   designStyleNo:style,orderDate:beijingCalendarDate(new Date()),primaryMerchandiserId:merch.actorId,productionPlanning:{craftSteps:[],preshrink:false},
+   lines:[{formalPoNo:style+'-1',color:'黑',customerDeliveryDate:'2027-11-30',sizes:[{size:'M',quantity:pieces}]}]}),randomUUID(),sourceId);
+  const target={kind:'order' as const,id:created.productionOrderId};
+  const priced=await quotes.read(designer,resource);
+  const confirmed=await quotes.confirm(designer,resource,{expectedVersion:priced.version,customerCode:'PD',customerConfirmedTotal:'56.50',
+   amountScope:'per_piece',quantity:null,quantityUnit:'件',currency:'人民币',taxBasis:'includes_tax',
+   sourceKind:'explicit_customer_confirmation',sourceField:'customerConfirmedTotal',templateVersion:'online-quotation-v1',
+   evidenceNote:'TEST B5 库存',workbenchPricing:{field:'customerUnitPrice',value:'50',tax:{basis:'includes_tax',rate:'13'}},
+   confirmedAt:new Date(Date.now()-1000).toISOString()},randomUUID());
+  const sent=await quotes.sendCosts(designer,resource,{expectedVersion:confirmed.version,confirmationVersion:confirmed.version,round:1,documentVersion:published.version,previousReview:null},randomUUID());
+  await quotes.financeCosts.decide(f.root,sent.costReviews![0]!.id,{action:'approve'});
+  await service.assign(f.root,target,{expectedVersion:0,warehouseWorkerId:warehouse.actorId,colorConfirmationWorkerId:null,colorConfirmationRole:null,reason:'TEST 收货'},randomUUID());
+  const state=()=>service.read(merch,target);
+  const lineId=(await state()).lines[0]!.lineId;
+  const post=(sheet:ProductionReadinessState,n:number,key:string=randomUUID(),at=new Date().toISOString())=>{
+   const hand=sheet.facts.find(x=>x.kind==='design_handover')!;
+   return service.record(merch,target,{kind:'material_investment',scopeRef:'whole',expectedVersion:sheet.facts.find(x=>x.kind==='material_investment')?.version??0,state:'ready',
+    occurredAt:at,note:'TEST 真实采购',quantities:[{materialId:extra.materialId,lineId,name:extra.name,quantity:n,unit:'个'}],
+    evidenceIds:[],sourceDocumentVersion:null,recipientId:null,purchaseBasis:sheet.purchasePlan!.basis,investmentAddition:{recordId:hand.recordId,version:hand.version}},key);
+  };
+  return {sourceId,style,target,lineId,extra,state,post};
+  };
+  type Created=Awaited<ReturnType<typeof create>>;
+  const stock=(o:Created,sheet:ProductionReadinessState,n:number)=>({basis:sheet.purchasePlan!.basis,rows:[{materialId:o.extra.materialId,lineId:o.lineId,quantity:String(n)}]});
+  const receipt=async(o:Created,n:number,version=0)=>{
+   const work=(await service.warehouseReceiptWork(warehouse,o.target)).find(r=>r.materialId===o.extra.materialId)!;
+   const body={kind:'accessories_ready' as const,scopeRef:'whole',materialId:o.extra.materialId,lineId:o.lineId,unit:'个',
+    supplierId:work.basis.supplierId,investment:work.purchase.original,materialFingerprint:work.basis.adoptedRef,expectedReceiptVersion:version,
+    quantity:String(n),occurredAt:new Date().toISOString(),note:'TEST 实收',evidenceIds:[]};
+   const result=await service.recordWarehouseReceiptBatch(warehouse,o.target,body,randomUUID());
+   const row=result.history.find(x=>x.warehouseReceipt?.materialId===o.extra.materialId&&x.version===version+1)!;
+   return {body,ref:{recordId:row.recordId,version:row.version}};
+  };
+  const first=await create();
+  await first.post(await first.state(),180);
+  await receipt(first,80);
+  const spare=await receipt(first,100,1);
+  const balance=async()=> (await service.stockList(warehouse)).find(l=>l.batch===spare.ref.recordId.slice(0,8)+' / 2')!;
+  expect(await balance()).toMatchObject({onHand:'100',free:'100',held:'0'});
+  await expect(service.stockList(designer)).rejects.toThrow();
+  const orders=[await create(),await create()];
+  const tabs=await Promise.all(orders.map(o=>h.open(merch.actorId,1200,{},'/ui/digital-production?workspace=merchandiser&kind=preparation&search='+o.style)));
+  try{
+   for(const {page} of tabs){
+    page.setDefaultTimeout(12000);
+    await page.getByRole('button',{name:'办理本单投面辅料',exact:true}).click();
+    await page.getByRole('button',{name:'用 80 个',exact:true}).click();
+    expect(await page.getByRole('region',{name:'辅料库存'}).innerText()).toContain('可用 100 个');
+   }
+   await tabs[0]!.page.getByRole('region',{name:'采购清单'}).screenshot({path:join(evidence,'before.png')});
+   expect((await balance()).free).toBe('100');
+   const before=await Promise.all(orders.map(o=>o.state()));
+   const requests:string[]=[];
+   const results=await Promise.all(tabs.map(async({page},i)=>{
+    const [result]=await Promise.all([page.waitForResponse(r=>r.url().endsWith('/stock')&&r.request().method()==='POST'),page.getByRole('button',{name:'确认用库存'}).click()]);
+    requests[i]=result.request().headers()['idempotency-key']!;return result.status();
+   }));
+   expect([...results].sort()).toEqual([200,409]);
+   const loser=results.indexOf(409),page=tabs[loser]!.page;
+   const win=1-loser,successful=orders[win]!,losing=orders[loser]!;
+   const prior=before[win]!,use=stock(successful,prior,80);
+   expect((await balance()).free).toBe('20');
+   await service.stock(merch,successful.target,use,requests[win]!);
+   await expect(service.stock(merch,successful.target,use,randomUUID())).rejects.toThrow('已留');
+   await expect(service.stock(merch,successful.target,stock(successful,prior,70),requests[win]!)).rejects.toThrow('不同内容');
+   await expect(successful.post(prior,80)).rejects.toThrow('已留');
+   await expect(service.stock(designer,successful.target,use,randomUUID())).rejects.toThrow();
+   await page.getByText(/现可用 20个/).first().waitFor();
+   const input=page.getByLabel(/滑扣.*用库存/);
+   expect(await input.inputValue()).toBe('80');
+   await input.fill('20');
+   const [ok]=await Promise.all([page.waitForResponse(r=>r.url().endsWith('/stock')&&r.request().method()==='POST'),page.getByRole('button',{name:'确认用库存'}).click()]);
+   expect(ok.status(),await ok.text()).toBe(200);
+   const row=(await orders[loser]!.state()).purchasePlan!.rows[1]!;
+   expect(row).toMatchObject({remaining:'60',stock:{free:'0',held:'20'}});
+   await page.getByRole('button',{name:'填入全部余量'}).click();
+   expect(await page.getByLabel('TEST 滑扣 · 本次投量').inputValue()).toBe('60');
+   await page.getByRole('region',{name:'采购清单'}).screenshot({path:join(evidence,'after.png')});
+   console.log('06-01/02/03/07',results,row.stock);
+   await expect(service.recordWarehouseReceiptBatch(warehouse,first.target,{...spare.body,expectedReceiptVersion:2,
+    replaces:spare.ref,quantity:'70'},randomUUID())).rejects.toThrow('留用 100');
+   await cancelItem(h,successful.sourceId,successful.extra.name);
+   expect((await balance()).free).toBe('80');
+   const lifecycle=new DigitalProductionTaskService(db);
+   const control=async(o:Created,kind:'source'|'order',action:'cancel'|'pause'|'resume',key:string=randomUUID())=>
+    lifecycle.controlResource(f.root,kind==='source'?{kind,id:o.sourceId}:o.target,action,'TEST 订单状态',key);
+   await control(losing,'order','pause');
+   expect((await balance()).free).toBe('80');
+   await expect(service.stock(merch,losing.target,stock(losing,await losing.state(),20),randomUUID())).rejects.toThrow();
+   await control(losing,'order','resume');
+   expect((await balance()).held).toBe('20');
+   const key=randomUUID();
+   await control(losing,'order','cancel',key);await control(losing,'order','cancel',key);
+   expect((await balance()).free).toBe('100');
+   // Cancellation alone must release the 80 with no purchase or receipt.
+   const cancel=await create(),cs=await cancel.state();
+   await service.stock(merch,cancel.target,stock(cancel,cs,80),randomUUID());
+   await cancelItem(h,cancel.sourceId,cancel.extra.name);
+   expect((await balance()).free).toBe('100');
+   expect((await cancel.state()).facts.some(x=>x.kind==='material_investment')).toBe(false);
+   console.log('06-04/12/13/16',await balance());
+   const debts=async()=>(await db.query(`select (select count(*) from rework_external_payables_actions) as payables,
+    (select count(*) from sourcing_finance_reconciliations) as reconciled`)).rows[0];
+   const priorDebts=await debts();
+   const only=await create(100),fresh=await only.state();
+   await service.stock(merch,only.target,stock(only,fresh,100),randomUUID());
+   await expect(only.post(fresh,100)).rejects.toThrow('已留');
+   expect((await only.state()).purchasePlan!.rows[1]).toMatchObject({invested:'0',remaining:'0',stock:{held:'100'}});
+   expect((await only.state()).history.filter(x=>x.kind==='material_investment')).toHaveLength(0);
+   await control(only,'order','cancel');
+   const race=await create(100),rs=await race.state();
+   const writes=await Promise.allSettled([service.stock(merch,race.target,stock(race,rs,100),randomUUID()),race.post(rs,100)]);
+   expect(writes.filter(w=>w.status==='fulfilled')).toHaveLength(1);
+   const current=(await race.state()).purchasePlan!.rows[1]!;
+   expect(current.remaining).toBe('0');
+   expect(Number(current.invested)+Number(current.stock!.held)).toBe(100);
+   console.log('06-21 同一缺口100 并发采购和用库存',current.invested,current.stock!.held);
+   await control(race,'order','cancel');
+   const payFirst=await create(100),priorBuy=await payFirst.state();
+   await payFirst.post(priorBuy,100);
+   await expect(service.stock(merch,payFirst.target,stock(payFirst,priorBuy,100),randomUUID())).rejects.toThrow('已投');
+   expect((await payFirst.state()).purchasePlan!.rows[1]).toMatchObject({invested:'100',remaining:'0',stock:{transit:'100',held:'0'}});
+   const buy=await create(100),at=await buy.state();
+   const purchaseTab=await h.open(merch.actorId,1200,{},'/ui/digital-production?workspace=merchandiser&kind=preparation&search='+buy.style);
+   try{
+    const pg=purchaseTab.page;
+    pg.setDefaultTimeout(15000);
+    await pg.reload();
+    await pg.getByRole('button',{name:'办理本单投面辅料',exact:true}).click();
+    await pg.getByLabel('实际发生时间（北京时间）').fill(new Date(Date.now()+8*3600000).toISOString().slice(0,16));
+    await pg.getByLabel('TEST 滑扣 · 本次投量').fill('120');
+    await pg.getByText('超过余量，请核对',{exact:true}).waitFor();
+    const [posted]=await Promise.all([pg.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/materials')),
+      pg.getByRole('button',{name:'登记本次投料',exact:true}).click()]);
+    expect(posted.status(),await posted.text()).toBe(200);
+    await service.record(merch,buy.target,posted.request().postDataJSON(),posted.request().headers()['idempotency-key']!);
+   }finally{await purchaseTab.close();}
+   const buying=await buy.state();
+   expect(buying.history.filter(x=>x.kind==='material_investment')).toHaveLength(1);
+   expect(buying.purchasePlan!.rows[1]).toMatchObject({invested:'120',remaining:'0',stock:{held:'0',transit:'120',free:'100'}});
+   expect((await service.stockList(warehouse)).some(l=>l.onHand==='120')).toBe(false);
+   await expect(service.stock(merch,buy.target,stock(buy,at,100),randomUUID())).rejects.toThrow();
+   expect((await balance()).free).toBe('100');
+   await receipt(buy,120);
+   expect((await service.stockList(warehouse)).find(l=>l.onHand==='120')).toMatchObject({held:'100',free:'20'});
+   const arrived=await buy.state();
+   expect(arrived.history.filter(x=>x.kind==='accessories_ready')).toHaveLength(1);
+   expect(arrived.purchasePlan!.rows[1]).toMatchObject({invested:'120',stock:{held:'100',transit:'0',free:'120'}});
+   expect(await debts()).toEqual(priorDebts);
+   console.log('06-21 实际采购仅一笔120，实收120，留100，新增可用20。核对原有应付与核账记录',priorDebts);
+   const key2=randomUUID();
+   await control(buy,'source','cancel',key2);await control(buy,'source','cancel',key2);
+   expect((await service.stockList(warehouse)).find(l=>l.onHand==='120')).toMatchObject({held:'0',free:'120'});
+   const late=await create();
+   await late.post(await late.state(),10);
+   await cancelItem(h,late.sourceId,late.extra.name);
+   expect((await service.stockList(warehouse)).some(l=>l.onHand==='10')).toBe(false);
+   await receipt(late,10);
+   expect((await service.stockList(warehouse)).find(l=>l.onHand==='10')).toMatchObject({held:'0',free:'10'});
+   console.log('06-18/21 原账未覆盖，无重复在途');
+  }finally{await Promise.all(tabs.map(t=>t.close()));}
+ }finally{await h.writeEvidence();await h.dispose();}
+ },540000);
+});
+import {stockUsage,stockLots} from '../../apps/api/src/production-platform/accessory-stock.js';
+import {warehouseOriginalIssueFixture} from '../helpers/warehouse-original-issue-fixture.js';
+import {configureTimelineAdoption} from '../../apps/api/src/production-platform/fixed-timeline-mode.js';
+(url?it:it.skip)('原发料页发30、原设计取消只释放50、原记录实收可用退回10',async()=>{
+ const evidence=await mkdtemp(join(tmpdir(),'dx-stock-issue-'));
+ const h=await supplychainSettingsBrowser(url!,evidence,{fullApp:true,orderTimeFlow:true,cutting:true,workbenchNumberedCreation:true,originalCraftRework:true,merchandiserWorkbench:true});
+ const f=h.f;
+ configureTimelineAdoption(f.db,'fixed_v2');
+ try{
+  console.log(evidence);
+  const prepared=await warehouseOriginalIssueFixture(f,{sharedStock:true,singlePo:true});
+  const {id,warehouse,resource,batch,preparation,scope,bulk,now,sourceId}=prepared;
+  await f.runtime.run(prepared.scene,f.root,()=>preparation.recordWarehouseReceiptBatch(warehouse,resource,{...batch,quantity:'100'},randomUUID()));
+  const check=async(held:string,free:string,issued:string)=>{
+   const [row]=await preparation.stockList(warehouse);
+   console.log('原批余额',row);expect(row).toMatchObject({held,free,issued,onHand:String(100-Number(issued))});
+  };
+  await check('80','20','0');
+  const po=(await bulk.read(warehouse,id)).cutting.lines[0]!.poNumber!;
+  const tab=await h.open(warehouse.actorId,1165,{},'/ui/digital-production?workspace=warehouse&tab=receive&status=completed&search='+encodeURIComponent(po));
+  try{
+   const page=tab.page;
+   page.setDefaultTimeout(12000);
+   await page.getByRole('button',{name:'物料库存',exact:true}).click();
+   await page.getByRole('region',{name:'物料库存'}).getByText('可用 20 个',{exact:true}).waitFor();
+   await page.screenshot({path:join(evidence,'stock.png')});
+   await page.getByRole('button',{name:'待收料',exact:true}).click();
+   const designer=f.people['sample-designer']!,forms=new DigitalDevelopmentService(f.db,true);
+   const opened=await forms.readDocument(designer,sourceId,undefined,true);
+   await page.getByRole('row').filter({hasText:scope.name}).getByRole('link',{name:'本单发料',exact:true}).click();
+   await page.getByRole('heading',{name:'仓库实际发料',exact:true}).waitFor();
+   await page.getByRole('textbox',{name:'第 1 批实际发出（个，本批可用 80）',exact:true}).fill('30');
+   await page.getByLabel('实际时间（北京时间）',{exact:true}).fill(new Date(Date.parse(now)+8*3600000).toISOString().slice(0,16));
+   const committed=page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/materials-dispatch'));
+   await page.getByRole('button',{name:'保存面辅料发出',exact:true}).click();
+   const sent=await committed;
+   expect(sent.status(),await sent.text()).toBe(200);
+   await check('50','20','30');
+   await page.screenshot({path:join(evidence,'sent.png')});
+   await expect(forms.changeProductionMaterial(designer,sourceId,{action:'取消',materialId:prepared.accessory.materialId,
+    expectedDocumentVersion:opened.version,roundNumber:1,lines:opened.productionChange!.lines,preview:opened.productionChange!.preview},randomUUID())).rejects.toThrow('已发 30');
+   await cancelItem(h,sourceId,scope.name);
+   await check('0','70','30');
+   await expect(bulk.dispatchMaterials(warehouse,id,sent.request().postDataJSON(),randomUUID())).rejects.toThrow();
+   await page.reload();
+   await page.getByLabel('本次实收可用').fill('10');
+   const registered=page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/stock-return'));
+   await page.getByRole('button',{name:'登记退回'}).click();
+   const returned=await registered;expect(returned.status(),await returned.text()).toBe(200);
+   await page.reload();
+   await page.getByText(/已退 10 · 可退 20/).waitFor();
+   await page.screenshot({path:join(evidence,'returned.png')});
+   await check('0','80','20');
+   const actual=stockUsage(await stockLots(f.db,{source:sourceId}),sourceId);
+   expect(actual).toMatchObject([{issued:'20',cost:'7'}]);
+   console.log('06-06 原仓库退料后实领成本',actual);
+  }finally{await tab.close();}
+ }finally{await h.writeEvidence();await h.dispose();}
+},300000);

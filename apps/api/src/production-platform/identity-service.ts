@@ -1,3 +1,4 @@
+import {assignPreorderStock} from './accessory-stock-plan.js';
 import {freezeCostFees} from './cost-fee-settings.js';
 import { customerPoDate, previousOrderPayload, normalizeCustomerPoDate } from "@dx-rework/contracts/digital-production";
 import {convertedPreorderMaterials} from './development-current-materials.js';
@@ -464,6 +465,7 @@ export class DigitalProductionIdentityService {
           [{lineId,date:customerDate,expectedVersion:0}],creationEventId);
         for (const size of line.sizes) await client.query("INSERT INTO digital_production_po_sizes(line_id,size,quantity) VALUES($1,$2,$3)", [lineId, size.size, size.quantity]);
       }
+      if(sourceId&&preorder)await assignPreorderStock(client,actor.actorId,sourceId,root.productionOrderId);
       await consumeShortLead(client,actor,root.productionOrderId,shortApproval,businessTime,creationEventId);
       await new SlaOrderService(this.database).enrollNewOrder(client, actor, root.productionOrderId, creationEventId, businessTime);
       await enrollPreparation(client,{kind:'order',id:root.productionOrderId},actor.actorId,creationEventId);

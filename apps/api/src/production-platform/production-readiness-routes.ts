@@ -1,4 +1,4 @@
-import {AdvanceApplicationSchema} from '@dx-rework/contracts/production-readiness';
+import {StockUseSchema,AdvanceApplicationSchema} from '@dx-rework/contracts/production-readiness';
 import type {FastifyInstance,FastifyRequest} from 'fastify';
 import {z} from 'zod';
 import {ConfirmPreorderMaterialApplicabilitySchema,WarehouseReceiptAttestationSchema,WarehouseReceiptReconciliationSchema,WarehouseReceiptBatchSchema,WarehouseReceiptPageQuerySchema,WarehouseReceiptContinuationQuerySchema,PreparationMaterialRecordSchema,PreparationResponsibilitySchema,PreparationAdoptionSchema,type PreparationResource} from '@dx-rework/contracts/production-readiness';
@@ -13,6 +13,10 @@ export function registerProductionReadinessRoutes(app:FastifyInstance,deps:Digit
  const parse=<T>(schema:z.ZodType<T>,value:unknown):T=>{const result=schema.safeParse(value);if(!result.success)throw new ApplicationError('VALIDATION_ERROR',result.error.issues[0]?.message??'请核对办理内容',400);return result.data;};
  const actor=async(r:FastifyRequest)=>businessActor(deps.root,await deps.authenticate(r.headers.cookie?.split(';').map(v=>v.trim()).find(v=>v.startsWith('dx_rework_session='))?.slice(18)),r.id,'digital_production:view');
  const key=(r:FastifyRequest)=>typeof r.headers['idempotency-key']==='string'?r.headers['idempotency-key']:'';
+ if(deps.workbenchNumberedCreation)app.get('/digital-production/warehouse/stock',async(r,reply)=>{
+  reply.header('cache-control','private, no-store');
+  return service.stockList(await actor(r));
+ });
  if(deps.workbenchNumberedCreation)app.get('/digital-production/warehouse/receipts',async(r,reply)=>{
   reply.header('cache-control','private, no-store');
   return service.warehouseReceipts(await actor(r),parse(WarehouseReceiptPageQuerySchema,r.query),true);
@@ -55,6 +59,7 @@ export function registerProductionReadinessRoutes(app:FastifyInstance,deps:Digit
     return service.recordWarehouseReceiptBatch(await actor(r),resource(r),parse(WarehouseReceiptBatchSchema,r.body),key(r));
    });
   }
+  app.post(`${base}/stock`,async r=>service.stock(await actor(r),resource(r),parse(StockUseSchema,r.body),key(r)));
   app.post(`${base}/advance-purchases`,async r=>service.advance(await actor(r),resource(r),parse(AdvanceApplicationSchema,r.body),key(r)));
   app.post(`${base}/materials`,async r=>{
    const result=await service.record(await actor(r),resource(r),parse(PreparationMaterialRecordSchema,r.body),key(r));

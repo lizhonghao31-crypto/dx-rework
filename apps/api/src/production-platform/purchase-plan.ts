@@ -1,3 +1,5 @@
+import {stockProduct,stockLots,stockSchema,stockUsage} from './accessory-stock.js';
+import {stockCoverage,attachStock,stockNeed} from './accessory-stock-plan.js';
 import {createHash} from 'node:crypto';
 import {costPriceBasis} from './cost-snapshot.js';
 import type {AssembledQuotation} from './quotation-assembly.js';
@@ -118,6 +120,9 @@ export async function purchasePlan(db:PurchaseDB,context:PurchaseContext,facts:P
  let warning=handover.state!=='ready'||!handover.valid||scope.materialIds.length!==materials.length?'请先核对有效物料交接':
   review&&!formal?'正式核价依据已变化或待财务审核，请核对最新版本':undefined;
  const rows:PurchaseLine[]=[];
+ const skus=materials.flatMap(m=>stockProduct(m)?.sku??[]);
+ const stocked=!!orderId&&await stockSchema(db);
+ const lots=stocked?await stockLots(db,{sku:formal?skus:[],source:sourceId},lock):[];
  for(const m of materials){
   const id=m.materialId,vendor=vendors.find(x=>x.supplier_id===m.supplierReference?.supplierId);
   const info=purchaseItem(m,!!vendor&&vendor.version===m.supplierReference?.version&&vendor.supplier_name===m.supplier&&
@@ -144,7 +149,13 @@ export async function purchasePlan(db:PurchaseDB,context:PurchaseContext,facts:P
     held?.productionLineIds&&(!r.productionScope||!isDeepStrictEqual([...held.productionLineIds].sort(),selected.map(l=>l.lineId).sort()))){
     warning='请核对当前 PO 范围';continue;
    }
-   rows.push({...info,...materialDemand(r,selected,bought)});
+   const row:PurchaseLine={...info,...materialDemand(r,selected,bought)};
+   const product=stocked&&stockProduct(m);
+   if(product){
+    const stock=stockCoverage(lots,product,sourceId,id,stockNeed(m,selected,r.consumption),bought);
+    attachStock(row,stock,product);
+   }
+   rows.push(row);
   }else{
    const allowed=requests.filter(r=>r.status==='approved'&&r.orderId===orderId&&r.merchant===(context.order?.primary_merchandiser_id??handover.recipientId))
     .flatMap(r=>r.rows.filter(x=>x.identity===info.identity));
@@ -155,8 +166,9 @@ export async function purchasePlan(db:PurchaseDB,context:PurchaseContext,facts:P
  }
  if(formal&&review&&Object.keys(review.snapshot.sheet.materials).length!==rows.length)warning??='请核对完整物料与核价版本';
  const basis=hash([sourceId,orderId,scope.handoverRecordId,scope.handoverVersion,handover.recipientId,source.version,
-  purchases?.version,requests.map(r=>[r.id,r.status]),review?.review_id,formal,rows.map(r=>[r.identity,r.requested,r.remaining,r.issue,r.lines])]);
- return {basis,mode:warning?'blocked':formal?'formal':'advance',...(warning?{warning}:{}),review:formal?review!.revision:null,rows,
+  purchases?.version,requests.map(r=>[r.id,r.status]),review?.review_id,formal,rows.map(r=>[r.identity,r.requested,r.remaining,r.issue,r.lines,...(r.stock?[r.stock.held,r.stock.issued,r.stock.transit]:[])])]);
+ const retired=stockUsage(lots,sourceId).filter(x=>!rows.some(r=>r.materialId===x.materialId&&r.stock));
+ return {basis,...(retired.length?{priorStock:retired}:{}),mode:warning?'blocked':formal?'formal':'advance',...(warning?{warning}:{}),review:formal?review!.revision:null,rows,
   requests,total:moneyTotal(rows.map(r=>r.amount)),remainingCost:moneyTotal(rows.map(r=>r.issue?'0':purchaseAmount(r.remaining,r.price)))};
 }
 
@@ -168,7 +180,7 @@ export function approvedPurchaseLineIds(plan:PurchasePlan|undefined,materialId:s
 }
 
 type Quantities=PreparationMaterialFact['quantities'];
-export function verifyPurchase(plan:PurchasePlan,entries:Quantities,totals:Quantities){
+export function verifyPurchase(plan:PurchasePlan,entries:Quantities,totals:Quantities,previous:Quantities=[]){
  if(plan.mode==='blocked')purchaseError(plan.warning??'采购依据已变化');
  for(const entry of entries){
   const item=plan.rows.find(x=>x.materialId===entry.materialId);
@@ -183,6 +195,15 @@ export function verifyPurchase(plan:PurchasePlan,entries:Quantities,totals:Quant
  return plan.rows.every(r=>{
   const actual=totals.filter(x=>x.materialId===r.materialId);
   const sum=(list:Quantities)=>list.reduce((a,x)=>a+quotationExact(String(x.quantity)),0n);
+  if(r.stock){
+   const extra=sum(actual)-quotationExact(r.invested);
+   if(extra<quotationExact(r.remaining))return false;
+   if(actual.some(x=>x.lineId))return r.lines.every(l=>{
+    const before=sum(previous.filter(x=>x.materialId===r.materialId&&x.lineId===l.lineId));
+    return sum(actual.filter(x=>x.lineId===l.lineId))-before>=quotationExact(l.remaining);
+   });
+   return true;
+  }
   return quotationExact(r.requested)>0n&&sum(actual)>=quotationExact(r.requested)&&
    (!actual.some(x=>x.lineId)||r.lines.every(l=>sum(actual.filter(x=>x.lineId===l.lineId))>=quotationExact(l.quantity)));
  });

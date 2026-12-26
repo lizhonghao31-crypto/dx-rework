@@ -1,3 +1,4 @@
+import {releaseSourceStock} from './accessory-stock.js';
 import {craftStepLabel,type CraftStepChoice} from '@dx-rework/contracts/digital-craft';
 import {sewingReceipts} from './development-sewing-receipt.js';
 import {returnedRoot} from './development-tail-repair.js';
@@ -876,6 +877,8 @@ export class DigitalProductionTaskService {
         if (!tasks.rowCount) await this.event(client, actor, null, resource, action, actionAt, "现场登记", { reason });
         else if(action==='cancel')await client.query(`INSERT INTO digital_production_task_events(event_id,task_id,resource_kind,resource_id,event_kind,actor_id,occurred_at,time_quality,payload)
           VALUES($1,NULL,$2,$3,'cancel',$4,$5,'现场登记',$6)`,[randomUUID(),resource.kind,resource.id,actor.actorId,actionAt,JSON.stringify({reason,scope:'whole_resource'})]);
+        const source=resource.kind==='source'?resource.id:record.source_id;
+        if(action==='cancel'&&source)await releaseSourceStock(client,actor.actorId,source,'取消');
         return { ...resource, state };
       });
     });

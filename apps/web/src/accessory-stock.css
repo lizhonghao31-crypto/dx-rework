@@ -1,0 +1,11 @@
+.material-stock{margin:12px 0;border:1px solid #d3dfea;border-radius:10px;background:white;overflow:hidden;color:#20324a}
+.material-stock .stock-tools,.stock-entry>div,.stock-return{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}
+.material-stock .stock-tools{padding:10px 14px;background:#edf4fd}
+.material-stock .stock-tools button{margin-inline-start:auto;color:white;background:#225dc0}
+.stock-entry{padding:12px 14px;border-top:1px solid #e0e7ef;display:grid;gap:8px}
+.material-stock small,.stock-entry span{font-size:14px;color:#52637b}
+.stock-entry b{color:#086756;font-variant-numeric:tabular-nums}
+.material-stock button,.stock-return button{min-height:36px;padding:6px 12px;border:1px solid #acc3e1;color:#184e96;background:white;border-radius:7px;cursor:pointer}
+.material-stock button:disabled,.stock-return button:disabled{opacity:.52;cursor:default}
+.stock-entry input[type=number],.stock-return input{max-width:8rem;min-height:36px}
+.stock-return{padding:8px 0}
