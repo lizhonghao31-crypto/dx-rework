@@ -42,15 +42,15 @@
       "passed": 3,
       "failed": 0,
       "skipped": 9,
-      "log": "/tmp/dx-ui255/two/handling.log",
-      "logSha256": "262d1f3a76822b9ad25f9f2cc79491190be1084883ebd2cd9e6a0eccc7747794",
+      "log": "/tmp/dx-ui255/two/handling.json",
+      "logSha256": "8a699fa63805afeae8c08cc1069b2becbaea53d5c73b643201c1d8a1533aa528",
       "resultReports": [
         {
           "format": "vitest-json",
           "sha256": "8a699fa63805afeae8c08cc1069b2becbaea53d5c73b643201c1d8a1533aa528"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原跟单库存与采购、财务核价审核和导出。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原跟单库存与采购、财务核价审核和导出。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-ui255/two/handling.log SHA256 262d1f3a76822b9ad25f9f2cc79491190be1084883ebd2cd9e6a0eccc7747794。"
     }
   ],
   "rules": [
