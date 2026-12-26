@@ -53,6 +53,17 @@ export function DigitalBudgetPanel({ order, onClose, initialVersion:requestedVer
       {!old&&change&&<a className="dx-button dx-button--primary" href={link(`orders/${change.sourcingCaseId}?edit=correction&budgetVersion=${change.budgetVersion}&orderVersion=${change.orderVersion}&reviewId=${sheet.reviewId}`)}>回原外发单采用本次核价</a>}
       {!old&&sheet.sourcingCaseId&&<a className="dx-button dx-button--secondary" href={link('orders/'+sheet.sourcingCaseId)}>查看外发订单</a>}
       {old&&sheet.document&&<>
+        <dl className="archived-costs" aria-label="历史金额（元）">
+          <div><dt>主料合计</dt><dd>{sheet.totals?.main??'—'}</dd></div>
+          <div><dt>辅料合计</dt><dd>{sheet.totals?.accessories??'—'}</dd></div>
+          <div><dt>外发工序合计</dt><dd>{sheet.totals?.processes??'—'}</dd></div>
+          <div><dt>运费</dt><dd>{sheet.document.freight||'—'}</dd></div>
+          <div><dt>CM 加工费用</dt><dd>{sheet.document.cm||'—'}</dd></div>
+          <div><dt>单件成本（不含税）</dt><dd>{sheet.totals?.cost??'—'}</dd></div>
+          <div><dt>销售单价（不含税）</dt><dd>{sheet.document.salePrice||'—'}</dd></div>
+          <div><dt>单件利润</dt><dd>{sheet.totals?.profit??'—'}</dd></div>
+          {sheet.totals?.orderCost!=null&&<div><dt>整单成本（{sheet.totals.pieces} 件）</dt><dd>{sheet.totals.orderCost}</dd></div>}
+        </dl>
         <div id="budget-productCategory">{sheet.document.productCategory}</div>
         <p>{sheet.document.date} · {sheet.document.fabricType} · {sheet.document.outsourcingScope}</p>
         {sheet.document.imageAttachmentIds.map((image,index)=>{

@@ -140,3 +140,7 @@
 .cost-handoff .handoff-rows small{display:block;color:#4b6379;margin-top:.25rem}
 .cost-handoff a.dx-button--primary{color:white;background-color:#174eb4;text-decoration:none}
 .cost-handoff a.dx-button--primary:hover{background-color:#113e94}
+
+.cost-handoff .archived-costs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));gap:.75rem 1rem;padding:1rem 0;border-block:1px solid #dce3eb}
+.cost-handoff .archived-costs dt{color:#4b6379;font-size:.875rem}
+.cost-handoff .archived-costs dd{margin:.25rem 0 0;font-weight:600;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
