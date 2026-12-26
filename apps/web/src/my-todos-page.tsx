@@ -1,3 +1,5 @@
+import { TextInput } from "@astryxdesign/core/TextInput";
+import { designerAstryxCss } from "./designer-astryx.js";
 import { ListPagination } from "./list-pagination.js";
 import {beginForegroundWait} from './foreground-loading.js';
 import {cachedVerifiedSession,refreshSession} from './auth-session.js';
@@ -133,6 +135,22 @@ const taskHref = (todo: TodoResponse): string => [
 ].includes(todo.route.routeName)
   ? pageUrl(`ui/my-tasks/${todo.todoId}`)
   : todoHref(todo);
+
+function TodoSearch({value, maxLength, onChange}: {
+  value: string; maxLength: number; onChange(value: string): void;
+}) {
+  return <div className="my-todos-search dx-designer-astryx">
+    <style>{designerAstryxCss}</style>
+    <TextInput
+      id="my-todos-search" type="search" size="lg"
+      label="搜索全部待办" isLabelHidden aria-label="搜索全部待办"
+      value={value}
+      ref={input => { if (input) { input.maxLength = maxLength; input.autocomplete = "off"; } }}
+      placeholder="搜索全部待办：款号、供应商、跟单或事项"
+      onChange={onChange}
+    />
+  </div>;
+}
 
 export function MyTodosPage() {
   const [state, setState] = useState<LoadState>({ kind: "loading" });
@@ -289,21 +307,10 @@ export function MyTodosPage() {
           <div className="my-todos-hero__title">
             <h1><NavigationIcon route="/ui/my-tasks" size="title" />我的待办</h1>
             <div className="my-todos-intro"><p>这里只显示现在轮到你处理的事项。</p>
-          <label className="my-todos-search" htmlFor="my-todos-search">
-            <input
-              id="my-todos-search"
-              type="search"
-              value={searchQuery}
-              maxLength={100}
-              aria-label="搜索全部待办"
-              placeholder="搜索全部待办：款号、供应商、跟单或事项"
-              autoComplete="off"
-              onChange={(event) => {
-                setSearchQuery(event.target.value);
-                setRequestedPage(1);
-              }}
-            />
-          </label>
+          <TodoSearch value={searchQuery} maxLength={100} onChange={value => {
+            setSearchQuery(value);
+            setRequestedPage(1);
+          }}/>
 </div>
           </div>
           <div><StatusBadge tone="info">个人任务</StatusBadge>{unreadCount!==null&&<p aria-live="polite">开发与大货、生产风险未读：{formatBusinessDecimal(unreadCount)} 项</p>}</div>
