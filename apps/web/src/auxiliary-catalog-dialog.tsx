@@ -2,7 +2,7 @@ import {MaterialProfileEditor,newProfile} from './material-profile-editor.js';
 import type {MaterialKind} from '@dx-rework/contracts/auxiliary-catalog';
 import {ListPagination} from './list-pagination.js';
 import {beginForegroundWait} from "./foreground-loading.js";
-import {useEffect,useRef,useState} from 'react';
+import {useEffect,useRef,useState,useSyncExternalStore} from 'react';
 import {createPortal} from 'react-dom';
 import {Button} from '@dx-rework/ui';
 import {Button as AstryxButton} from '@astryxdesign/core/Button';
@@ -31,6 +31,14 @@ function PageButton({children,disabled,variant='secondary',...props}:{children:s
 function CatalogField({page,label,value,onChange,disabled,maxLength}:{page:boolean;label:string;value:string;onChange(value:string):void;disabled:boolean;maxLength:number}){
  return page?<TextInput label={label} value={value} onChange={onChange} isDisabled={disabled} ref={input=>{if(input)input.maxLength=maxLength;}}/>:<label>{label}<input value={value} maxLength={maxLength} disabled={disabled} onChange={event=>onChange(event.target.value)}/></label>;
 }
+const compactPicker='(max-width: 960px)';
+function watchPickerWidth(update:()=>void){
+ const media=window.matchMedia(compactPicker);
+ media.addEventListener('change',update);
+ return ()=>media.removeEventListener('change',update);
+}
+const compact=()=>window.matchMedia(compactPicker).matches;
+const desktop=()=>false;
 function initialQuery(page:boolean){
  const params=new URLSearchParams(page?location.search:'');
  const parsed=AuxiliaryQuerySchema.safeParse({q:params.get('q')??'',page:params.get('page')??1,includeInactive:params.get('includeInactive')??'false'});
@@ -38,6 +46,7 @@ function initialQuery(page:boolean){
 }
 export function AuxiliaryCatalogDialog({catalogKind='辅料',onSelect,onClose,disabled=false,presentation='dialog',selectionOnly=false,embeddedPage=false}:{catalogKind?:MaterialKind;onSelect?:((item:AuxiliaryItem)=>void|boolean|Promise<boolean>)|undefined;onClose():void;disabled?:boolean;presentation?:'dialog'|'page';selectionOnly?:boolean;embeddedPage?:boolean}){
  const pageView=presentation==='page',ActionButton=pageView?PageButton:Button;
+ const narrow=useSyncExternalStore(watchPickerWidth,compact,desktop);
  const initial=useRef(initialQuery(pageView&&!embeddedPage));
  const [search,setSearch]=useState(initial.current.q),q=useDebouncedValue(search.trim(),250),[page,setPage]=useState(initial.current.page),[includeInactive,setIncludeInactive]=useState(initial.current.includeInactive),[refresh,setRefresh]=useState(0);
  const [result,setResult]=useState<ReturnType<typeof AuxiliaryPageSchema.parse>|null>(null),[readError,setReadError]=useState(''),[error,setError]=useState(''),[notice,setNotice]=useState('');
@@ -136,13 +145,17 @@ export function AuxiliaryCatalogDialog({catalogKind='辅料',onSelect,onClose,di
  };
  const close=async()=>{if(busy||photoBusy||disabled||!await canDiscard()||writing.current)return;onClose();};
  const choose=async(item:AuxiliaryItem)=>{if(locked||!await canDiscard()||writing.current)return;if(await onSelect?.(item)!==false)onClose();};
- const actions=(item:AuxiliaryItem)=>pageView?<div className="auxiliary-catalog-row-actions">
-  {onSelect&&<div><PageButton type="button" size="sm" variant="primary" disabled={locked||!item.active||Boolean(item.mergedInto)}
-    onClick={()=>void choose(item)}>{'选择此'+catalogKind}</PageButton></div>}
+ const selectItem=(item:AuxiliaryItem)=><PageButton type="button" size="sm" variant="primary" disabled={locked||!item.active||Boolean(item.mergedInto)}
+    onClick={()=>void choose(item)}>{'选择此'+catalogKind}</PageButton>;
+ const manageItem=(item:AuxiliaryItem)=><>
   <div>{canManage&&!item.mergedInto&&<PageButton type="button" size="sm" disabled={locked} onClick={()=>void edit('rename',item)}>改名</PageButton>}</div>
   <div>{canManage&&!item.mergedInto&&item.active&&canReadReferencePricing&&<PageButton type="button" size="sm" disabled={locked} onClick={()=>void edit('reference-pricing',item)}>修改参考价</PageButton>}</div>
   <div>{canManage&&!item.mergedInto&&item.active&&<PageButton type="button" size="sm" variant="destructive" disabled={locked} onClick={()=>void edit('disable',item)}>停用</PageButton>}</div>
   <div><PageButton type="button" size="sm" disabled={locked} onClick={()=>setHistoryItem(item)}>版本历史</PageButton></div>
+ </>;
+ const actions=(item:AuxiliaryItem)=>pageView?<div className="auxiliary-catalog-row-actions">
+  {onSelect&&<div>{selectItem(item)}</div>}
+  {manageItem(item)}
  </div>:<div className="auxiliary-catalog-actions">
   {onSelect&&<ActionButton type="button" disabled={locked||!item.active||Boolean(item.mergedInto)} onClick={()=>void choose(item)}>{'选择此'+catalogKind}</ActionButton>}
   {canManage&&!item.mergedInto&&<>
@@ -200,13 +213,28 @@ export function AuxiliaryCatalogDialog({catalogKind='辅料',onSelect,onClose,di
   <header>{pageView?<h1>{embeddedPage?catalogKind:catalogKind==='面料'?'面料库':'共享辅料目录'}</h1>:<h2>{onSelect?'选择共享'+catalogKind:'共享辅料目录'}</h2>}{onSelect&&<p>选择后带入当前行，保存订单后生效。</p>}</header>
   <div className="auxiliary-catalog-search">
    {pageView?<CatalogField page label="搜索品名或规格" value={search} maxLength={100} disabled={busy} onChange={value=>{setSearch(value);setPage(1);}}/>:<label>搜索品名或规格<input ref={input} value={search} maxLength={100} disabled={busy} onChange={event=>{setSearch(event.target.value);setPage(1);}}/></label>}
-   <label><input type="checkbox" checked={includeInactive} disabled={busy} onChange={event=>{setIncludeInactive(event.target.checked);setPage(1);}}/>显示停用及已合并记录</label>
+   <label className="auxiliary-include-inactive"><input type="checkbox" checked={includeInactive} disabled={busy} onChange={event=>{setIncludeInactive(event.target.checked);setPage(1);}}/>显示停用及已合并记录</label>
    {canManage&&canReadReferencePricing&&<ActionButton type="button" variant={pageView?'primary':'secondary'} disabled={locked} onClick={()=>void edit('create')}>{onSelect?'新增并带入':'新增'+catalogKind}</ActionButton>}
   </div>
   {notice&&<p role="status">{notice}</p>}
   {readError&&<p role="alert">{readError}<ActionButton type="button" disabled={busy||reading} onClick={()=>{if(!pendingRead.current)setRefresh(value=>value+1);}}>重新读取目录</ActionButton></p>}
   {!result&&!readError&&<p role="status">正在读取{catalogKind}…</p>}
-  {pageView?<div className="auxiliary-catalog-table" aria-busy={reading||!currentResult}><div className="auxiliary-catalog-table-canvas"><Table data={result?.items??[]} idKey="id" columns={columns} density="balanced" textOverflow="wrap" aria-label={embeddedPage?"辅料目录":"共享辅料目录"} rowIndexStart={(page-1)*(result?.pageSize??15)+1}/></div></div>:<div className="auxiliary-catalog-results">{result?.items.map(item=><article key={item.id}>
+  {pageView&&embeddedPage&&narrow?<div className="catalog-picker-list" aria-busy={reading||!currentResult}>
+   {result?.items.map(item=><article key={item.id}>
+    <div className="catalog-picker-main">
+     <strong>{item.profile?.thumbnail&&<img alt="物料图片" width={36} src={item.profile.thumbnail}/>}{item.name}</strong>
+     {onSelect&&selectItem(item)}
+    </div>
+    <div className="catalog-picker-spec">
+     <span>{item.specification||'未填写规格'}</span>
+     {canReadReferencePricing&&<b>{catalogPrice(item)}</b>}
+    </div>
+    <div className="catalog-picker-meta">
+     <span>{item.profile?.expense??item.profile?.kind??item.auxiliaryKind} · v{item.version} · {item.mergedInto?'已合并':item.active?'有效':'已停用'}</span>
+     <details><summary>目录操作</summary><div className="catalog-picker-tools">{manageItem(item)}</div></details>
+    </div>
+   </article>)}
+  </div>:pageView?<div className="auxiliary-catalog-table" aria-busy={reading||!currentResult}><div className="auxiliary-catalog-table-canvas"><Table data={result?.items??[]} idKey="id" columns={columns} density="balanced" textOverflow="wrap" aria-label={embeddedPage?"辅料目录":"共享辅料目录"} rowIndexStart={(page-1)*(result?.pageSize??15)+1}/></div></div>:<div className="auxiliary-catalog-results">{result?.items.map(item=><article key={item.id}>
    <div><strong>{item.name}</strong><span>{item.profile?.expense??item.profile?.kind??item.auxiliaryKind} · 规格：{item.specification||'未填写'} · v{item.version}</span>{canReadReferencePricing&&<small>参考价：{catalogPrice(item)}</small>}{!item.active&&<small>{item.mergedInto?'已合并，保留原引用':'已停用，旧订单快照保留'}</small>}</div>{actions(item)}
   </article>)}</div>}
   {result&&!reading&&currentResult&&!result.items.length&&<p>没有匹配的{catalogKind}。{selectionOnly?'可换关键词。':'可换关键词，或由有权岗位直接新增。'}</p>}

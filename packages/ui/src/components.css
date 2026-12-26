@@ -90,7 +90,8 @@
 .dx-field:has(input[aria-invalid="true"]) .dx-field__control { border-color: var(--dx-status-danger); }
 .dx-field:has(input:disabled) .dx-field__control { opacity: 0.66; }
 .dx-field:has(input:read-only) .dx-field__control { background: var(--dx-v2-color-surface); }
-.dx-field input:focus-visible { outline: 2px solid var(--dx-v2-color-focus); outline-offset: 2px; }
+.dx-field__control:focus-within { outline: 3px solid var(--dx-v2-color-focus); outline-offset: 2px; }
+.dx-field__control:focus-within > input:focus { outline: none; }
 
 @media (max-width: 800px) {
   .dx-field { min-width: 0; }

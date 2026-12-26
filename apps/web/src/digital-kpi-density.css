@@ -73,7 +73,7 @@
  .dx-production-ui .development-golden .development-detail-columns,.dx-production-ui .pattern-golden .pattern-detail-columns{grid-template-columns:1fr;height:auto;max-height:420px;overflow:auto}
  .development-golden .development-selected-heading,.pattern-golden .pattern-detail-heading{flex-wrap:wrap}
  .development-golden .development-table-scroll table{min-width:900px}
- .dx-production-ui .dx-production-refined:is(.development-golden,.pattern-golden,.analysis-workspace,.production-display,.production-workspace-page) :is(input,select,textarea){font-size:16px;min-height:40px}
+ .dx-production-ui .dx-production-refined:is(.development-golden,.pattern-golden,.analysis-workspace,.production-display,.production-workspace-page) :is(input,select,textarea):where(:not(.astryx-text-input input, .astryx-text-area textarea, .astryx-selector-search input, .astryx-date-input input, .astryx-number-input input, .astryx-checkbox input, .dx-field__control input, input[type=checkbox], input[type=radio])){font-size:16px;min-height:40px}
  .dx-production-ui .dx-production-refined:is(.development-golden,.pattern-golden,.analysis-workspace,.production-display,.production-workspace-page) :is(.dx-production-table td,.dx-production-table th){font-size:16px!important}
  .production-workspace-page .workspace-list-filters{flex-wrap:wrap}
  .dx-production-ui .development-golden .development-tabs{overflow-x:auto;max-width:100%;min-width:0}
