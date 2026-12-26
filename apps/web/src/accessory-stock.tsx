@@ -3,7 +3,7 @@ import type {ProductionReadinessState,PurchasePlan,StockBalance,StockUse} from '
 import {digitalRequest} from './digital-production-api.js';
 import './accessory-stock.css';
 
-export function StockPicker({plan,lines,confirm,dirty}:{plan:PurchasePlan;lines:ProductionReadinessState['lines'];confirm:(v:StockUse)=>void;dirty:()=>void}){
+export function StockPicker({plan,lines,onReserve,dirty}:{plan:PurchasePlan;lines:ProductionReadinessState['lines'];onReserve:(v:StockUse)=>void;dirty:()=>void}){
  const [inputs,set]=useState<Record<string,string>>({});
  const materials=plan.rows.flatMap(m=>m.stock?[{m,s:m.stock}]:[]);
  const selected=materials.flatMap(({m,s})=>s.lines.flatMap(l=>{
@@ -13,7 +13,7 @@ export function StockPicker({plan,lines,confirm,dirty}:{plan:PurchasePlan;lines:
  if(!materials.length)return null;
  return <section className="material-stock" aria-label="辅料库存">
   <div className="stock-tools"><strong>辅料库存</strong><small>确认后才留货，采购只补差额。</small>
-   <button type="button" disabled={!selected.length} onClick={()=>confirm({basis:plan.basis,rows:selected})}>确认用库存</button></div>
+   <button type="button" disabled={!selected.length} onClick={()=>onReserve({basis:plan.basis,rows:selected})}>确认用库存</button></div>
   {materials.map(({m,s})=><div className="stock-entry" key={m.materialId}>
    <div><strong>{m.name} · {m.color} {m.specification}</strong><b>可用 {s.free} {s.unit}</b>
     <small>需要 {s.need}{s.originalReceived&&<> · 原批已收 {s.originalReceived}</>} · 在途 {s.transit} · 已留 {s.held} · 净领 {s.issued} {s.unit} · 净领成本 ¥{s.cost}</small>

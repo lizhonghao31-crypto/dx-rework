@@ -1058,6 +1058,12 @@
     "execute": [
       "guard_production_order_root_immutable"
     ],
-    "sequences": []
+    "sequences": [
+      {
+        "name": "digital_accessory_movements_sequence_seq",
+        "table": "digital_accessory_movements",
+        "column": "sequence"
+      }
+    ]
   }
 }

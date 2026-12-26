@@ -70,7 +70,7 @@ export function PurchaseSheet({plan,rows,lines,apply,change,dirty,stock}:{stock:
    <div>{advance?'获批金额':'材料核价金额'}<b>¥{money(plan.total)}</b></div>
    <div>余量预计采购<b>¥{money(plan.remainingCost)}</b></div>
   </div>
-  {!advance&&<StockPicker key={plan.basis} plan={plan} lines={lines} confirm={stock} dirty={dirty}/>}
+  {!advance&&<StockPicker key={plan.basis} plan={plan} lines={lines} onReserve={stock} dirty={dirty}/>}
   <header><button type="button" aria-pressed={group} onClick={()=>set(!group)}>{group?'按原顺序':'按供应商排列'}</button>
    <button type="button" disabled={!fill.length} onClick={()=>change(Object.fromEntries(fill.map(x=>[x.row.id,purchaseDraft(x.value,x.remaining)])))}>填入全部余量</button></header>
   <div className="pp-flow"><table><thead><tr><th>物料 / 规格</th><th>供应商 · 单价</th>

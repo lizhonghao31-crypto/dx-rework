@@ -105,6 +105,11 @@ function fixture(sla: "absent" | "unenrolled" | "frozen" = "absent") {
     }
     else if (sql.startsWith("SELECT min((CASE WHEN customer_date_version>0 THEN customer_delivery_date END)")) found = [{ day: "2026-10-20" }];
     else if (sql.startsWith("SELECT child_id FROM digital_production_child_links")) found = [];
+    else if (sql === "SELECT to_regclass('digital_accessory_movements') AS r") found = [{ r: "digital_accessory_movements" }];
+    else if (sql.startsWith("SELECT movement_id AS id,lot_id AS ") && sql.includes("FROM digital_accessory_movements WHERE source_id=$4")) {
+      expect(params).toEqual([false, [], null, sourceId]);
+      found = [];
+    }
     else throw new Error(`Unexpected isolated query: ${sql}`);
     return { rows: found, rowCount: found.length };
   });
@@ -234,6 +239,7 @@ describe("task metadata is authorized independently from necessary order documen
         document: { preshrink: "需要预缩", images: [{ attachmentId: randomUUID(), kind: "其它工艺" }, { attachmentId: imageId, kind: "款图" }] } },
       approval: { cutting_process: "in_house" }, customerConfirmed: true, ownerApproved: true, instructionValid: true, technicalReasons: [], parallel: false, snapshotId: null, fabric: null, terminal: false, reasons: [] } as never);
     const sheet = await bulk.read(reader, f.orderId);
+    expect(f.query.mock.calls.some(([sql]) => sql.includes('FROM digital_accessory_movements'))).toBe(role === 'warehouse_receiver');
     expect(sheet.reference).toEqual({ designStyleNo: "TEST-PUBLISHED-V2", customerCode: "TEST-CUSTOMER-V2", styleImageUrl: `/api/digital-production/orders/${f.orderId}/instruction/attachments/${imageId}`, instructionVersion: 2, sourceRound: 2 });
     expect(sheet.tasks).toHaveLength(1);
     expect(JSON.stringify(sheet)).not.toContain(other.task_id);
