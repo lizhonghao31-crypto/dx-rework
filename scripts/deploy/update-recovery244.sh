@@ -10,6 +10,7 @@ mode=$1
 B=$2
 tool_pin=${3:-}
 candidate=
+cache_tmp=
 cd /
 U=dx-acceptance-recovery244.service
 R=/opt/dx-rework-acceptance/recovery244
@@ -634,9 +635,29 @@ wait_live(){
 }
 # PR04 original repository, original read identity and explicit immutable target.
 git_remote(){
+ local limit=300
+ if [[ $1 == fetch ]];then limit=3600;fi
  runuser -u dxrework -- env -i HOME=/home/dxrework PATH="$PATH" GIT_TERMINAL_PROMPT=0 \
-  GIT_SSH_COMMAND='ssh -i /home/dxrework/.ssh/github_dx_rework -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UpdateHostKeys=no -o ConnectTimeout=12' \
-  timeout 300 git -C "${repository:-/}" "$@" 7<&- 8>&- 9>&-
+  GIT_SSH_COMMAND='ssh -i /home/dxrework/.ssh/github_dx_rework -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UpdateHostKeys=no -o ConnectTimeout=12 -o ServerAliveInterval=15 -o ServerAliveCountMax=4' \
+  timeout -k 30 "$limit" git -C "${repository:-/}" "$@" 7<&- 8>&- 9>&-
+}
+# Import objects and a single verified ref only. Never reuse checkout config,
+# hooks or credentials. The root-only store supplies stdin to the Git account.
+load_source_cache(){
+ local row tip
+ [[ -f $cache && ! -L $cache && $(stat -c '%u:%a:%h' "$cache") == "$UID:600:1" ]] || return 1
+ row=$(git_remote bundle unbundle - <"$cache") || return 1
+ tip=${row%% *}
+ [[ $tip =~ ^[0-9a-f]{40}$ && $row == "$tip $ref" ]] || return 1
+ git_remote fsck --full --no-reflogs "$tip" >/dev/null || return 1
+ git_remote update-ref "$ref" "$tip" || return 1
+ cached=$tip
+}
+save_source_cache(){
+ cache_tmp=$(mktemp "$store/source.XXXXXXXXXX") || return 1
+ git_remote -c pack.threads=1 -c pack.windowMemory=32m bundle create --quiet - "$ref" >"$cache_tmp" || return 1
+ mv -Tf -- "$cache_tmp" "$cache" || return 1
+ cache_tmp=
 }
 pin(){
  local result
@@ -645,6 +666,9 @@ pin(){
 }
 cleanup(){
  # Only the mktemp paths from this invocation.
+ if [[ -n ${cache_tmp:-} && $cache_tmp == "$store"/source.?????????? ]];then
+  rm -f -- "$cache_tmp" || echo 'WARN cache cleanup' >&2
+ fi
  if [[ $repository =~ ^/tmp/dx-update-git\.[a-zA-Z0-9]{10}$ ]];then
   rm -rf --one-file-system -- "$repository" || echo "WARN cleanup $repository" >&2
  fi
@@ -759,6 +783,7 @@ same_site(){
  observed=$(work "$@") || return 1
  [[ $observed == "${expected/ $old_schema / $schema }" ]] || { echo 'STOP site, UAT identity or authorization changed' >&2; return 1; }
 }
+echo '正在核对测试站、数据库和账号'
 phase=preflight-service
 service_ok
 phase=preflight-version
@@ -780,13 +805,14 @@ online "$A" "$old"
 echo "VERIFIED $A | PG16 55434 | $schema | ${proof%% *} UAT | API 3206 + HTTPS"
 if [[ $mode == diagnose && $A == "$B" ]];then exit 0;fi
 phase=source
+echo '正在核对远端分支和目标版本'
 pin
 if [[ $mode == install ]];then
  [[ $(realpath "$0") == "$0" && $(stat -c "%u:%a:%h" "$0") == 0:700:1 ]]
  # Only upgrade a known deployed entry. Retain its exact backup.
  prior=$(sha256sum "$entry"|cut -d' ' -f1)
  if cmp -s "$0" "$entry";then echo 'ALREADY INSTALLED dx-acceptance-244';exit 0;fi
- [[ $prior == 5bfa88af9f3b58cb97349e7aa345b26b37c698c734557e51f9d530c3f0259d92 || $prior == 477411880c4779658bc16f9508edfe1817d58fc0abee4bc26e4fa29556526195 || $prior == 7f60f8b31505c7c707416f8c1eac503f980f9aaa839e2fb8b00d893e846090c8 || $prior == e5f3f7d0f5f2b00d528f2fb6957d1abf092fca5682fa36b2ac7ddc4090506322 || $prior == 80572ab1f8b121681b66dce39d4ede86c203d2a6ec46edc3a487ef1dc2e24ad2 || $prior == 265d7a2fb6cbd4c8b553c93b41935b0ade25d9566cd9eaaed8b0c334846c66fd || $prior == 9820c1c4d2f6c88356b40828a3ee984f11a0111ffaf72959c0601f9a90858b2b || $prior == 190348c78f7a49fa4a5ee23dc97cd97ec099ffc7936be1cbd093750a39056812 ]]
+ [[ $prior == 197ca02cbc5c7617378124162904e132b9c9530f75aeffbc4232ee7dff237354 || $prior == 5bfa88af9f3b58cb97349e7aa345b26b37c698c734557e51f9d530c3f0259d92 || $prior == 477411880c4779658bc16f9508edfe1817d58fc0abee4bc26e4fa29556526195 || $prior == 7f60f8b31505c7c707416f8c1eac503f980f9aaa839e2fb8b00d893e846090c8 || $prior == e5f3f7d0f5f2b00d528f2fb6957d1abf092fca5682fa36b2ac7ddc4090506322 || $prior == 80572ab1f8b121681b66dce39d4ede86c203d2a6ec46edc3a487ef1dc2e24ad2 || $prior == 265d7a2fb6cbd4c8b553c93b41935b0ade25d9566cd9eaaed8b0c334846c66fd || $prior == 9820c1c4d2f6c88356b40828a3ee984f11a0111ffaf72959c0601f9a90858b2b || $prior == 190348c78f7a49fa4a5ee23dc97cd97ec099ffc7936be1cbd093750a39056812 ]]
  if [[ ! -e $store/$prior.entry ]];then cp -p "$entry" "$store/$prior.entry";fi
  [[ $(sha256sum "$store/$prior.entry" | cut -d" " -f1) == "$prior" ]]
  same_site check "$A" "$old"
@@ -806,15 +832,44 @@ if [[ $tmp_kib -lt 2500000 || $site_kib -lt 600000 ]];then
  exit 1
 fi
 phase=source
-repository=$(mktemp -d /tmp/dx-update-git.XXXXXXXXXX)
-chown dxrework "$repository"
-git_remote init --quiet --template=
-git_remote fetch --quiet --no-tags "$remote" "refs/heads/$branch:refs/remotes/origin/$branch"
-[[ $(git_remote rev-parse --verify "refs/remotes/origin/$branch^{commit}") == "$B" ]]
+init_source(){
+ repository=$(mktemp -d /tmp/dx-update-git.XXXXXXXXXX)
+ chown dxrework "$repository"
+ git_remote init --quiet --template=
+}
+ref=refs/remotes/origin/$branch
+cache=$store/source.bundle
+cached=
+init_source
+if [[ -e $cache || -L $cache ]];then
+ echo '正在校验本地源码缓存'
+ if ! load_source_cache;then
+  echo 'WARN 源码缓存不可用，重新完整下载' >&2
+  cleanup
+  init_source
+ fi
+fi
+if [[ -n $cached ]];then
+ echo "增量下载 ${cached:0:8} → ${B:0:8}"
+else
+ echo "首次完整下载 ${B:0:8}"
+fi
+if git_remote fetch --progress --no-tags "$remote" "refs/heads/$branch:$ref";then
+ echo '下载完成，正在核对版本和完整性'
+else
+ rc=$?
+ if [[ $rc == 124 ]];then echo '下载超时（60 分钟），未切换站点' >&2;fi
+ exit "$rc"
+fi
+[[ $(git_remote rev-parse --verify "$ref^{commit}") == "$B" ]]
 git_remote update-ref --no-deref HEAD "$B"
 git_remote fsck --full --no-reflogs >/dev/null
 git_remote merge-base --is-ancestor "$baseline" "$A"
 git_remote merge-base --is-ancestor "$A" "$B"
+if [[ $mode == update && $cached != "$B" ]];then
+ echo '正在保存已校验的源码缓存'
+ save_source_cache || echo 'WARN 本次缓存未保存，原缓存保持不变' >&2
+fi
 # A tool upgrade requires an independent caller-supplied digest. Never trust
 # a changed root installer merely because it occurs in an application commit.
 if [[ -n $tool_pin ]];then
@@ -834,6 +889,7 @@ if [[ -n $tool_pin ]];then
 fi
 # A schema, dependency or host adapter change needs its own maintenance review.
 phase=compatibility
+echo '正在核对升级范围和迁移记录'
 changes=$(git_remote diff --name-only --no-renames "$baseline" "$B")
 # Reject any rewrite of installed SQL. Only additions with a matching manifest
 # and both maintenance inventories may reach the offline maintenance step.
@@ -875,14 +931,19 @@ runuser -u dxacceptance -- env -i PATH="$PATH" HOME=/home/dxacceptance APP_BASE_
  cache=/opt/dx-rework-acceptance/build/npm-cache
  if [[ -d $cache && -O $cache && -w $cache && $(realpath "$cache") == "$cache" ]];then export npm_config_cache="$cache";fi
  export npm_config_fetch_retries=1
+ echo "正在准备构建依赖" >&3
  npm ci --ignore-scripts --prefer-offline --no-audit --no-fund
  node scripts/deploy/prepare-acceptance-dependencies.mjs
  npm ls --depth=0
+ echo "正在构建公共组件" >&3
  npm run build:packages
+ echo "正在构建后端" >&3
  npm run build --workspace @dx-rework/api
+ echo "正在构建前端" >&3
  npm run build --workspace @dx-rework/web -- --assetsDir "assets/${3:0:8}"
- ' -- "$R" "$build" "$B" 7<&- 8>&- 9>&- >"$log" 2>&1 || { echo "STOP build | $log"; exit 1; }
+ ' -- "$R" "$build" "$B" 7<&- 8>&- 9>&- 3>&1 >"$log" 2>&1 || { echo "STOP build | $log"; exit 1; }
 phase=stage
+echo '正在准备回退文件并复核站点'
 result=$(work stage "$A" "$old")
 read -r bak next_hash upgrade target_schema <<<"$result"
 [[ $bak =~ ^\.update244-[a-zA-Z0-9_-]+$ && $next_hash =~ ^[0-9a-f]{64}$ ]]
@@ -897,12 +958,15 @@ if ((upgrade));then
  maintenance=1
  systemctl stop "$U" 7<&- 8>&- 9>&-
  phase=backup
+ echo '正在备份测试库'
  work snapshot "$A" "$old"
  snapshot=1
  phase=migrate
+ echo "正在升级数据库 $schema → $target_schema"
  work migrate "$A" "$old"
 fi
 phase=switch
+echo '正在切换测试站并重启服务'
 dirty=1
 work apply "$A" "$old"
 schema=$target_schema
@@ -915,6 +979,7 @@ else
  systemctl restart "$U" 7<&- 8>&- 9>&-
 fi
 phase=verify
+echo '正在验证 API、HTTPS、页面和原账号'
 for i in {1..50};do
  if [[ $(api 2>/dev/null || true) == "$B" ]] && [[ $(web api/version 2>/dev/null | version 2>/dev/null || true) == "$B" ]] && service_ok;then break;fi
  sleep 1

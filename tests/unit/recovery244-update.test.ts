@@ -1,7 +1,7 @@
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawnSync, type SpawnSyncReturns } from "node:child_process";
 import { describe, expect, it } from "vitest";
 
 const path = "scripts/deploy/update-recovery244.sh";
@@ -39,6 +39,7 @@ describe("0244 existing Acceptance update", () => {
   it("accepts the installed pre-fix launcher and refuses unknown predecessors", () => {
     const check = tool.slice(tool.indexOf(" [[ $prior =="), tool.indexOf(" if [[ ! -e $store/$prior.entry"));
     const probe = (sha: string) => spawnSync("bash", ["-ec", 'prior="$1"\n' + check, "--", sha]).status;
+    expect(probe("197ca02cbc5c7617378124162904e132b9c9530f75aeffbc4232ee7dff237354")).toBe(0);
     expect(probe("5bfa88af9f3b58cb97349e7aa345b26b37c698c734557e51f9d530c3f0259d92")).toBe(0);
     expect(probe("80572ab1f8b121681b66dce39d4ede86c203d2a6ec46edc3a487ef1dc2e24ad2")).toBe(0);
     expect(probe("265d7a2fb6cbd4c8b553c93b41935b0ade25d9566cd9eaaed8b0c334846c66fd")).toBe(0);
@@ -342,7 +343,7 @@ describe("recovery244 temporary build lifecycle", () => {
     expect(p.stdout).toContain("RESTORED");
   });
   it("identifies insufficient space before fetch and accepts the exact original limits",()=>{
-    const check=tool.slice(tool.indexOf('if [[ $A == "$B" && -z $tool_pin'),tool.indexOf("repository=$(mktemp"));
+    const check=tool.slice(tool.indexOf('if [[ $A == "$B" && -z $tool_pin'),tool.indexOf("init_source(){"));
     const probe=(tmp:number,site:number)=>spawnSync("bash",["-euc",`
       A=old B=next R=/site phase=source tool_pin=
       df(){ if [[ $2 == /tmp ]];then echo x x x ${tmp};else echo x x x ${site};fi; }
@@ -436,5 +437,102 @@ describe("recovery244 interrupted builds and pinned tool upgrades",()=>{
       expect(readdirSync(root).filter(p=>p.startsWith("installer."))).toEqual([]);
       expect(readFileSync(join(root,"log"),"utf8")).toBe("install "+next+"\nupdate "+next+"\n");
     }finally{rmSync(root,{recursive:true,force:true});}
+  });
+});
+
+describe("recovery244 incremental source", () => {
+  const gitFns = tool.slice(tool.indexOf("git_remote(){"), tool.indexOf("reclaim_stale(){"));
+  const fetchSource = tool.slice(tool.indexOf("init_source(){"),tool.indexOf("# A tool upgrade"));
+  const branch = "unified-p-release-recovery-20261214";
+  // Only replace the two OS accounts and SSH transport. Execute the real Git
+  // commands, timeout, pin, ancestry, integrity, cache and cleanup paths.
+  const exercise = (check: (run: (mode: string, sha?: string) => SpawnSyncReturns<string>,
+    root: string, a: string, b: string) => void) => {
+    const root = mkdtempSync(join(tmpdir(), "recovery244-local-"));
+    const git = (...args: string[]) => execFileSync("git", ["-C", root, "-c", "user.name=Fixture",
+      "-c", "user.email=fixture@example.invalid", "-c", "commit.gpgSign=false", ...args], {encoding:"utf8"}).trim();
+    const probe = (mode: string, sha = "") => spawnSync("bash", ["-c", `
+      set -Eeuo pipefail
+      umask 077
+      store=$1 branch=$2 A=$3 B=$4 test_mode=$5
+      baseline=$A remote=file://$store mode=update build= repository= cache_tmp=
+      exec 7</dev/null 8>/dev/null 9>/dev/null
+      chown(){ [[ $1 == dxrework ]]; }
+      runuser(){
+        while [[ $1 != timeout ]];do shift;done
+        if [[ $8 == fetch ]];then
+          echo "fetch $4 $9"
+          if [[ $test_mode == timeout ]];then return 124;fi
+          export GIT_TRACE_PACKFILE="$store/$test_mode.pack"
+        elif [[ $4 != 300 ]];then return 92
+        elif [[ $test_mode == save-error && "$*" == *"bundle create"* ]];then return 93
+        fi
+        "$@"
+      }
+      ${gitFns.replaceAll("/tmp/",root+"/")}
+      trap cleanup EXIT
+      pin
+      ${fetchSource.replaceAll("/tmp/",root+"/")}
+      git_remote rev-parse HEAD
+    `, "--", root, branch, a, sha || git("rev-parse","HEAD"), mode], {encoding:"utf8"});
+    const a = (() => {
+      git("init","-q","--template=","-b",branch);
+      git("commit","-q","--allow-empty","-m","first");
+      return git("rev-parse","HEAD");
+    })();
+    try {
+      const initial = probe("first");
+      expect(initial.status, initial.stderr).toBe(0);
+      expect(initial.stdout).toContain("首次完整下载");
+      expect(initial.stdout).toContain("fetch 3600 --progress");
+      git("commit","-q","--allow-empty","-m","second");
+      check(probe, root, a, git("rev-parse","HEAD"));
+      expect(readdirSync(root).filter(p=>p.startsWith("dx-update-git.") || (p.startsWith("source.") && p!=="source.bundle"))).toEqual([]);
+    } finally { rmSync(root,{recursive:true,force:true}); }
+  };
+  it("imports only the verified ref, downloads the delta and reuses it after cleanup",()=>{
+    exercise((run,root,a,b)=>{
+      const delta=run("delta");
+      expect(delta.status,delta.stderr).toBe(0);
+      expect(delta.stdout).toContain("增量下载 "+a.slice(0,8));
+      expect(delta.stdout).toContain(b);
+      // The wire pack carries only the second commit, not its parent/tree.
+      expect(readFileSync(join(root,"delta.pack")).readUInt32BE(8)).toBe(1);
+      const repeat=run("repeat");
+      expect(repeat.status,repeat.stderr).toBe(0);
+      expect(repeat.stdout).toContain("增量下载 "+b.slice(0,8));
+      const trace=join(root,"repeat.pack");
+      expect(existsSync(trace) ? readFileSync(trace).length : 0).toBe(0);
+    });
+  });
+  it("rejects a moved pin, keeps the last verified cache on timeout or save failure and permits retry",()=>{
+    exercise((run,root,a,b)=>{
+      const bundle=join(root,"source.bundle");
+      const original=readFileSync(bundle);
+      expect(run("moved",a).status).not.toBe(0);
+      const timed=run("timeout");
+      expect(timed.status).toBe(124);
+      expect(timed.stderr).toContain("下载超时");
+      expect(readFileSync(bundle)).toEqual(original);
+      const failed=run("save-error");
+      expect(failed.status,failed.stderr).toBe(0);
+      expect(failed.stdout).toContain(b);
+      expect(failed.stderr).toContain("未保存");
+      expect(readFileSync(bundle)).toEqual(original);
+      const retry=run("retry");
+      expect(retry.status,retry.stderr).toBe(0);
+      expect(retry.stdout).toContain("增量下载 "+a.slice(0,8));
+    });
+  });
+  it("falls back to a new empty repository after a damaged bundle, then checks the exact head",()=>{
+    exercise((run,root,_a,b)=>{
+      writeFileSync(join(root,"source.bundle"),"invalid bundle");
+      const fresh=run("fresh");
+      expect(fresh.status,fresh.stderr).toBe(0);
+      expect(fresh.stderr).toContain("缓存不可用");
+      expect(fresh.stdout).toContain("首次完整下载");
+      expect(fresh.stdout).toContain(b);
+      expect(run("next").stdout).toContain("增量下载 "+b.slice(0,8));
+    });
   });
 });
