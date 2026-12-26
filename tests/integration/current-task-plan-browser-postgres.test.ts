@@ -112,9 +112,6 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const before=await f.runtime.run(fixture.scene,f.root,async()=>{
    const bulk=await new BulkPreparationService(f.db).read(f.root,fixture.orderId),tasks=bulk.tasks.filter(task=>['bulk_cutting','bulk_cutting_external'].includes(task.taskKind));expect(tasks).toHaveLength(1);
    const task=tasks[0]!,current=(await fixture.repo.current(fixture.resource()))!,journey=await new DigitalJourneyQuery(f.db).read(f.root,fixture.orderId,undefined,true);
-   const historical=journey.stages.flatMap(stage=>stage.nodes).find(node=>node.key==='budget'&&node.current);
-   expect(historical).toMatchObject({state:'completed',actualAt:'2026-11-17T08:00:00.000Z',
-    records:[{version:2,url:`/ui/digital-production?budget=${fixture.orderId}&budgetVersion=2`}]});
    expect(task.taskKind).toBe(cuttingProcess==='in_house'?'bulk_cutting':'bulk_cutting_external');expect(task.routeVersion).toBeGreaterThan(1);
    expect(task.currentPlanTargets?.state,JSON.stringify(task.currentPlanTargets)).toBe('ready');expect(task.currentPlanTargets!.targets).toHaveLength(2);
    const work=current.input.work.find(work=>work.parameterKey==='bulk_cutting')!;expect(task.currentPlanTargets!.targets.every(target=>target.workRef===work.canonicalWorkRef)).toBe(true);

@@ -75,6 +75,18 @@ export async function businessAnchorFixture(url:string,options?:{throughVersion?
   if(options?.throughVersion&&!manifest.migrations.some((row:{version:string})=>row.version===options.throughVersion))throw Error('Exact historical fixture migration required');
   await db.query('CREATE TABLE schema_migrations(version text PRIMARY KEY,checksum char(64) NOT NULL,applied_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP)');
   for(const migration of manifest.migrations.filter((row:{version:string})=>!options?.throughVersion||row.version<=options.throughVersion)){const sql=await readFile(frozenRelease ? releaseSqlUrl(migration.version+".sql") : new URL(`../../apps/api/migrations/${migration.version}.sql`,import.meta.url),'utf8');await db.query(migrationExecutionSql({...migration,sql},version));await db.query('INSERT INTO schema_migrations(version,checksum) VALUES($1,$2)',[migration.version,migration.checksum]);}
+  if(options?.throughVersion==='0280_journey_selection_facts'){
+   // The current journey reader uses the cost sheet even for an empty
+   // finance stage. Keep the historical clock schema and permissions intact.
+   const cost=await readFile(new URL('../../apps/api/migrations/0252_cost_sheet_reviews.sql',import.meta.url),'utf8');
+   const tables=cost.indexOf('CREATE TABLE digital_cost_reviews (');
+   if(tables<0)throw Error('Missing cost review tables');
+   await db.query(cost.slice(tables));
+   const history=await readFile(new URL('../../apps/api/migrations/0255_cost_handoff.sql',import.meta.url),'utf8');
+   const archive=history.match(/CREATE TABLE digital_cost_history [^;]+;/)?.[0];
+   if(!archive)throw Error('Missing cost archive DDL');
+   await db.query(archive);
+  }
   const scoped=new URL(url);scoped.searchParams.set('options',`-c search_path=${schema}`);
   const env={...process.env,DATABASE_URL:'',TEST_DATABASE_URL:url,NODE_ENV:'test',ACCEPTANCE_LAB_ENABLED:'true',ROOT_DINGTALK_USER_ID:'uat-root',DINGTALK_CORP_ID:'anchor-test',ACCEPTANCE_DATABASE_URL:scoped.toString()};
   await promisify(execFile)(process.execPath,['--import','tsx','scripts/acceptance/seed-role-users.ts'],{cwd:process.cwd(),env});
