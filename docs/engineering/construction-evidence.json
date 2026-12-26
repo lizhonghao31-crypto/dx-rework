@@ -146,7 +146,21 @@
         "scripts/deploy/main-maintenance-plans.json",
         "tests/helpers/warehouse-original-issue-fixture.ts",
         "tests/integration/accessory-stock-native-browser-postgres.test.ts",
-        "tests/integration/accessory-stock-postgres.test.ts"
+        "tests/integration/accessory-stock-postgres.test.ts",
+        "apps/api/migrations/0254_accessory_stock.sql#digital_accessory_movements",
+        "apps/api/migrations/0254_accessory_stock.sql#digital_accessory_origins",
+        "apps/api/src/platform/migration-manifest.json#0254_accessory_stock",
+        "apps/api/src/production-platform/accessory-stock-issue.ts#issueStock",
+        "apps/api/src/production-platform/accessory-stock-issue.ts#returnStock",
+        "apps/api/src/production-platform/accessory-stock-plan.ts#reserveStock",
+        "apps/api/src/production-platform/accessory-stock-plan.ts#freezeStockPurchases",
+        "apps/api/src/production-platform/accessory-stock-plan.ts#recordStockReceipt",
+        "apps/api/src/production-platform/accessory-stock-plan.ts#resizeStock",
+        "apps/api/src/production-platform/accessory-stock-plan.ts#assignPreorderStock",
+        "apps/api/src/production-platform/accessory-stock.ts#insert",
+        "apps/api/src/production-platform/accessory-stock.ts#move",
+        "apps/api/src/production-platform/accessory-stock.ts#receiveLot",
+        "apps/api/src/production-platform/accessory-stock.ts#releaseSourceStock"
       ],
       "checks": [
         "native5",
@@ -158,6 +172,62 @@
         "tests/integration/accessory-stock-native-browser-postgres.test.ts",
         "tests/integration/accessory-stock-postgres.test.ts"
       ]
+    }
+  ],
+  "authorizationScope": [
+    {
+      "path": "apps/api/migrations/0254_accessory_stock.sql",
+      "action": "added",
+      "kind": "migration",
+      "symbols": [
+        "digital_accessory_movements",
+        "digital_accessory_origins"
+      ],
+      "behavior": "增加原采购依据和实际库存流水，只允许追加。旧迁移和历史收发均不改写。"
+    },
+    {
+      "path": "apps/api/src/platform/migration-manifest.json",
+      "action": "modified",
+      "kind": "migration",
+      "symbols": [
+        "0254_accessory_stock"
+      ],
+      "behavior": "原账本末尾只追加本次库存迁移号和文件摘要，按既有停写备份流程验证。"
+    },
+    {
+      "path": "apps/api/src/production-platform/accessory-stock-issue.ts",
+      "action": "added",
+      "kind": "core-write",
+      "symbols": [
+        "issueStock",
+        "returnStock"
+      ],
+      "behavior": "原仓管按 PO 和实收批次发料，仅从原发料记录退回实际可用量，防重复。"
+    },
+    {
+      "path": "apps/api/src/production-platform/accessory-stock-plan.ts",
+      "action": "added",
+      "kind": "core-write",
+      "symbols": [
+        "reserveStock",
+        "freezeStockPurchases",
+        "recordStockReceipt",
+        "resizeStock",
+        "assignPreorderStock"
+      ],
+      "behavior": "原投料与实际库存共用缺口。按原采购冻结单价及换算，入库分配，转正及增减仅调整可用数量，原发料保留。"
+    },
+    {
+      "path": "apps/api/src/production-platform/accessory-stock.ts",
+      "action": "added",
+      "kind": "core-write",
+      "symbols": [
+        "insert",
+        "move",
+        "receiveLot",
+        "releaseSourceStock"
+      ],
+      "behavior": "按原批记录实收、留货、释放、领用、退回及同物料沿用，冲突在原事务回滚，原有身份权限不变。"
     }
   ]
 }
