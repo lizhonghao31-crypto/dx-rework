@@ -322,12 +322,12 @@ export function DigitalQuotationPanel({resource,onChanged,originalSnapshot,desig
   currentCost={customerCost}
   multiplier={ratio?.multiplierPercent?quotationAmountDisplay(ratio.multiplierPercent)+'%':ratio?.exactMultiplierPercent?quotationPercentageFraction(ratio.exactMultiplierPercent)+'%':'—'} disabled={busy||uncertain||dirty} sheet={sheet}
   onSave={(input,record)=>void mutate(`${base}/workbench-pricing`,'PUT',{expectedVersion:sheet.version,input,record,...(sheet.canRevisePrice?{reviseConfirmed:true}:{})})}/></div>}
- {native&&ownsQuote&&sheet.canEditCosts&&sheet.confirmedVersion&&sheet.costReviews&&!history&&!originalSnapshot&&
+ {native&&ownsQuote&&sheet.confirmedVersion&&sheet.costReviews&&!history&&!originalSnapshot&&
   <section className="cr-design" aria-label="财务审核">
    <strong>{needsPrice?'待客户确认报价，确认后可送财务':sheet.costReviews[0]?('核价 v'+sheet.costReviews[0].revision+' · '+({pending:'待财务审核',approved:'财务已通过',returned:'财务已退回'})[sheet.costReviews[0].status]):'客户已确认报价 · 待送财务'}</strong>
    {sheet.costReviews[0]?.reason&&<span className="cr-reason">{sheet.costReviews[0].rowName} · {sheet.costReviews[0].reason}</span>}
    {sheet.costReviews[0]&&sheet.costReviews[0].version!==sheet.version&&<span>当前明细已更新，上次审核仅对应当时的核价单。</span>}
-   {!needsPrice&&sheet.costReviews[0]?.status!=='pending'&&!(sheet.costReviews[0]?.status==='approved'&&
+   {sheet.canEditCosts&&!needsPrice&&sheet.costReviews[0]?.status!=='pending'&&!(sheet.costReviews[0]?.status==='approved'&&
     sheet.costReviews[0].version===sheet.version&&sheet.costReviews[0].confirmationVersion===sheet.confirmedVersion&&sheet.costReviews[0].pieces===native.pieces)&&
     <button type="button" disabled={busy||uncertain||dirty||confirmationDirty||!!costEdit||!!sheet.pendingPatternRound||!sameRound||sheet.workbenchReadiness?.canConfirm===false}
      onClick={()=>void mutate(base+'/cost-review','POST',{expectedVersion:sheet.version,confirmationVersion:sheet.confirmedVersion,

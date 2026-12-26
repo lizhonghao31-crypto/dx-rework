@@ -1,3 +1,4 @@
+import {legacyChangedPrice} from '../helpers/legacy-cost-confirmation.js';
 
 import {InitialCustomerOrderDraftSchema} from '@dx-rework/contracts/digital-production';
 import {reviewAmounts} from '../../apps/api/src/production-platform/cost-snapshot.js';
@@ -1072,8 +1073,11 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
   await select();const seen=await readSeenSourcingOwnerReview(sourcing,owner,created.sourcingCaseId);
   const ieSource=async()=>(await db.query('SELECT price_sources -> ($2::text) AS source FROM digital_quotation_documents WHERE production_order_id=$1',[id,ieRow.rowId])).rows[0].source;
   const ieBefore=await ieSource();expect(ieBefore).toMatchObject({version:priced.version,actorId:alternateIe.id});
-  const newQuote=await quotes.confirm(designer,resource,{...Object.fromEntries(Object.entries(confirmed.confirmation!).filter(([key])=>key!=='netUnitPrice')),expectedVersion:confirmed.version,
+  const update=quotes.confirm(designer,resource,{...Object.fromEntries(Object.entries(confirmed.confirmation!).filter(([key])=>key!=='netUnitPrice')),expectedVersion:confirmed.version,
    reviseConfirmed:true,customerConfirmedTotal:'41',workbenchPricing:{field:'customerUnitPrice',value:'41',tax:{basis:'excludes_tax',rate:'13'}}},randomUUID());
+  await expect(update).rejects.toThrow('财务审核通过');
+  await legacyChangedPrice(db,id,'41');
+  const newQuote=await quotes.read(designer,resource);
   expect(await ieSource()).toEqual(ieBefore);
   await expect(sourcing.decideOwner(owner,created.sourcingCaseId,{...seen.basis,decision:'approved'},randomUUID())).rejects.toMatchObject({statusCode:409});
   const secondReturn=(await sourcing.returnToMerchandiser(owner,created.sourcingCaseId,{
@@ -1222,8 +1226,11 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
   await select();const seen=await readSeenSourcingOwnerReview(sourcing,owner,created.sourcingCaseId);
   const ieSource=async()=>(await db.query('SELECT price_sources -> ($2::text) AS source FROM digital_quotation_documents WHERE production_order_id=$1',[id,ieRow.rowId])).rows[0].source;
   const ieBefore=await ieSource();expect(ieBefore.version).toBe(priced.version);
-  const newQuote=await quotes.confirm(designer,resource,{...Object.fromEntries(Object.entries(confirmed.confirmation!).filter(([key])=>key!=='netUnitPrice')),expectedVersion:confirmed.version,
+  const update=quotes.confirm(designer,resource,{...Object.fromEntries(Object.entries(confirmed.confirmation!).filter(([key])=>key!=='netUnitPrice')),expectedVersion:confirmed.version,
    reviseConfirmed:true,customerConfirmedTotal:'41',workbenchPricing:{field:'customerUnitPrice',value:'41',tax:{basis:'excludes_tax',rate:'13'}}},randomUUID());
+  await expect(update).rejects.toThrow('财务审核通过');
+  await legacyChangedPrice(db,id,'41');
+  const newQuote=await quotes.read(designer,resource);
   expect(await ieSource()).toEqual(ieBefore);
   await expect(sourcing.decideOwner(owner,created.sourcingCaseId,{...seen.basis,decision:'approved'},randomUUID())).rejects.toMatchObject({statusCode:409});
   const secondReturn=(await sourcing.returnToMerchandiser(owner,created.sourcingCaseId,{

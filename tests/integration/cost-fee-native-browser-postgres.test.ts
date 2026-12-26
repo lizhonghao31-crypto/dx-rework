@@ -311,7 +311,7 @@ async function nativeCost(b4:boolean,formal=false,stopped=false,verifyOutput?:Ve
    const panel=page.getByRole('region',{name:'对客户报价表',exact:true});
    const enter=async()=>{
     await panel.locator(':scope > summary').click();
-    await panel.getByLabel('TEST 纽扣单件用量').waitFor();
+    await panel.locator('fieldset.dcs').waitFor();
    };
    await enter();
    const status=await read(),basis=status.costSheet!;
@@ -376,7 +376,7 @@ async function nativeCost(b4:boolean,formal=false,stopped=false,verifyOutput?:Ve
      await panel.getByRole('button',{name:'修改报价',exact:true}).waitFor();
      return res.json();
     };
-    const checkCostOnly=async(sale:string,tax:string,profit:string)=>{
+    const checkCostOnly=async(sale:string,tax:string,profit:string,locked=false)=>{
      await page.reload();await enter();
      const status=await panel.locator('.quotation-designer-state').innerText();
      const price=panel.locator('.qp-form').first();
@@ -385,7 +385,8 @@ async function nativeCost(b4:boolean,formal=false,stopped=false,verifyOutput?:Ve
      expect.soft(status).toContain('客户已确认');
      expect.soft(await panel.innerText()).not.toContain('待客户确认');
      for(const value of ['38.24',sale,tax,profit])expect.soft(text).toContain(value);
-     expect.soft(await panel.getByRole('button',{name:'修改报价',exact:true}).count()).toBe(1);
+     expect.soft(await panel.getByRole('button',{name:'修改报价',exact:true}).count()).toBe(locked?0:1);
+     if(locked)expect(await panel.locator('fieldset.dcs').locator('input:enabled,button:enabled').count()).toBe(0);
      await price.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
      await price.screenshot({path:join(evidence,'confirmed-after-edit.png'),animations:'disabled'});
     };
@@ -481,27 +482,25 @@ async function nativeCost(b4:boolean,formal=false,stopped=false,verifyOutput?:Ve
       await checkCostOnly('57.00','64.41','18.76');
       const current=await send();
       expect(current).toMatchObject({revision:2,cost:'38.24',orderCost:'3824',net:'57',gross:'64.41',confirmationVersion:ack.version});
-      await reviewer.page.goto(h.base+'/ui/finance/cost-reviews?review='+current.id);
-      await reviewer.page.getByText('审核通过',{exact:true}).click();
-      await reviewer.page.getByText(/核价 v2 · 已通过/).waitFor();
-      await checkCostOnly('57.00','64.41','18.76');
-      expect(await panel.locator('.cr-design').innerText()).toContain('财务已通过');
-      const verified=(await db.query('SELECT snapshot FROM digital_cost_reviews WHERE review_id=$1',[current.id])).rows[0].snapshot;
-      expect(verified).toMatchObject({orderCost:'3824',profit:'18.76',net:'57',gross:'64.41'});
-      // The latest cost has its own version. Saving a change to the tax basis
-      // must not revise the old confirmation or silently approve the new offer.
+      // Leave the tax edit open in a different session while finance approves.
       await panel.getByRole('button',{name:'修改报价',exact:true}).click();
       const taxed=panel.getByLabel('含税价对客',{exact:true});
       expect(await taxed.isChecked()).toBe(false);
       await taxed.check();
+      await reviewer.page.goto(h.base+'/ui/finance/cost-reviews?review='+current.id);
+      await reviewer.page.getByText('审核通过',{exact:true}).click();
+      await reviewer.page.getByText(/核价 v2 · 已通过/).waitFor();
       const [taxChange]=await Promise.all([page.waitForResponse(r=>r.url().endsWith('/workbench-pricing')&&r.request().method()==='PUT'),
        panel.getByRole('button',{name:'保存草稿',exact:true}).click()]);
-      expect(taxChange.status(),await taxChange.text()).toBe(200);
-      await panel.locator('.cr-design').getByText(/待客户确认/).waitFor();
-      await checkHold();
-      expect(await taxed.isChecked()).toBe(true);
+      expect(taxChange.status(),await taxChange.text()).toBe(409);
+      expect(await taxChange.text()).toContain('财务审核通过');
+      await checkCostOnly('57.00','64.41','18.76',true);
+      expect(await panel.locator('.cr-design').innerText()).toContain('财务已通过');
+      const verified=(await db.query('SELECT snapshot FROM digital_cost_reviews WHERE review_id=$1',[current.id])).rows[0].snapshot;
+      expect(verified).toMatchObject({orderCost:'3824',profit:'18.76',net:'57',gross:'64.41'});
       const changed=await read();
-      expect(changed).toMatchObject({confirmedVersion:ack.version,costPrice:{state:'changed'}});
+      expect(changed).toMatchObject({confirmedVersion:ack.version,version:current.version,costPrice:{state:'confirmed'}});
+      await expect(quotes.saveDesignCosts(designer,resource,{...prior,expectedVersion:changed.version},randomUUID())).rejects.toThrow('财务审核通过');
       expect(changed.costReviews).toHaveLength(2);
       expect(changed.costReviews![0]).toMatchObject({status:'approved',id:current.id,net:'57',gross:'64.41'});
       console.log('B4',sourceId,style,'40 + 60 | 3844 | old 56 + tax = 63.28 | new 57 draft | blocked',evidence);
@@ -616,7 +615,7 @@ async function nativeCost(b4:boolean,formal=false,stopped=false,verifyOutput?:Ve
      await fp.goto(h.base+'/ui/my-tasks');
      await fp.getByText('个人任务',{exact:true}).waitFor();
      expect(await fp.getByText('审核成本核价单 · '+style,{exact:false}).count()).toBe(0);
-     await checkCostOnly('56.00','63.28','17.76');
+     await checkCostOnly('56.00','63.28','17.76',true);
      expect(await panel.locator('.cr-design').innerText()).toContain('财务已通过');
      for(const role of ['warehouse_receiver','finance_read','factory_payables']){
       const other=Object.values(f.people).find(person=>person.actorRoles.includes(role))?.actorId??(await h.dedicated(role)).id;

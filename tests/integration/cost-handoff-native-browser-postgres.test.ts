@@ -1,3 +1,4 @@
+import {legacyChangedPrice} from '../helpers/legacy-cost-confirmation.js';
 import {budgetRequest} from '../../apps/web/src/digital-budget-panel.js';
 import {SourcingService} from '../../apps/api/src/sourcing/sourcing-service.js';
 import {taskDocuments} from '../../apps/api/src/production-platform/task-documents.js';
@@ -307,11 +308,32 @@ describe.skipIf(!url)('B6 核价、采购与外发',()=>{
    const previous=await readSeenSourcingOwnerReview(f.sourcing,boss,caseId);
    const ieProvenance=async()=>(await db.query("SELECT price_sources->($2::text) AS origin FROM digital_quotation_documents WHERE production_order_id=$1",[id,ready.document!.rows.find(row=>row.unitPrice==='15.50'||Number(row.unitPrice)===15.5)!.rowId])).rows[0].origin;
    const ieBefore=await ieProvenance();
-   const changed=await quotes.confirm(designer,o.resource,{customerCode:'PD',amountScope:'per_piece',quantity:null,quantityUnit:'件',currency:'人民币',taxBasis:'includes_tax',sourceKind:'explicit_customer_confirmation',sourceField:'customerConfirmedTotal',templateVersion:'online-quotation-v1',evidenceNote:'TEST B6 新确认',confirmedAt:new Date().toISOString(),expectedVersion:o.confirmed.version,
-     reviseConfirmed:true,customerConfirmedTotal:'57.63',workbenchPricing:{field:'customerUnitPrice',value:'51',tax:{basis:'includes_tax',rate:'13'}}},randomUUID());
+   const held=await h.open(boss.actorId,390,{},'/ui/sourcing/orders/'+caseId+'?node=owner');
+   const stale=held.page;stale.setDefaultTimeout(10000);
+   await stale.getByRole('button',{name:'批准方案',exact:true}).waitFor();
+   await expect(quotes.confirm(designer,o.resource,{customerCode:'PD',amountScope:'per_piece',quantity:null,quantityUnit:'件',currency:'人民币',taxBasis:'includes_tax',sourceKind:'explicit_customer_confirmation',sourceField:'customerConfirmedTotal',templateVersion:'online-quotation-v1',evidenceNote:'TEST B6 新确认',confirmedAt:new Date().toISOString(),expectedVersion:o.confirmed.version,
+     reviseConfirmed:true,customerConfirmedTotal:'57.63',workbenchPricing:{field:'customerUnitPrice',value:'51',tax:{basis:'includes_tax',rate:'13'}}},randomUUID())).rejects.toThrow('财务审核通过');
+   expect((await quotes.read(designer,o.resource)).confirmedVersion).toBe(o.confirmed.version);
+   await legacyChangedPrice(db,id,'51');
+   const changed=await quotes.read(designer,o.resource);
+   expect(changed.confirmation?.customerConfirmedTotal).toBe('57.63');
    expect(await ieProvenance()).toEqual(ieBefore);
-   await expect(f.sourcing.decideOwner(boss,caseId,{...previous.basis,decision:'approved'},randomUUID())).rejects.toMatchObject({statusCode:409});
-   await f.sourcing.returnToMerchandiser(boss,caseId,{...(await readSeenSourcingOwnerReview(f.sourcing,boss,caseId)).basis,reason:'TEST 对客价变化'},randomUUID());
+   try{
+    const [rejected]=await Promise.all([stale.waitForResponse(r=>r.url().endsWith('/owner-decisions')),
+      stale.getByRole('button',{name:'批准方案',exact:true}).click()]);
+    expect(rejected.status()).toBe(409);
+    expect(await rejected.json()).toMatchObject({error:{code:'BUDGET_CONFLICT'}});
+    await stale.getByRole('alert').filter({hasText:'正式核价依据已变化'}).waitFor();
+    await expect(f.sourcing.decideOwner(boss,caseId,{...previous.basis,decision:'approved'},randomUUID())).rejects.toMatchObject({statusCode:409});
+    await stale.screenshot({path:join(evidence,'refused.png'),fullPage:true});
+    await stale.getByRole('button',{name:'退回跟单修改',exact:true}).click();
+    const dialog=stale.getByRole('dialog',{name:'退回跟单修改'});
+    await dialog.locator('textarea').fill('TEST 对客价变化');
+    const [returned]=await Promise.all([stale.waitForResponse(r=>r.url().endsWith('/return-to-merchandiser')),
+      dialog.getByRole('button',{name:'确认退回'}).click()]);
+    expect(returned.ok(),await returned.text()).toBe(true);
+    console.log('legacy 50 → 51; blocked, returned without reload',caseId,rejected.status(),returned.status());
+   }finally{await held.close()}
    const again=await quotes.sendCosts(designer,o.resource,{expectedVersion:changed.version,confirmationVersion:changed.version,round:1,documentVersion:o.documentVersion,previousReview:ready.reviewId!},randomUUID());
    await quotes.financeCosts.decide(f.root,again.costReviews![0]!.id,{action:'approve'});
    const retry=await h.open(merch.actorId,1165,{},'/ui/sourcing/orders/'+caseId);
