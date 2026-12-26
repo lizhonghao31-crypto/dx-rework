@@ -114,7 +114,14 @@ export class DigitalQuotationService{
   const workbenchPolicy=policy===designerQuotationPolicy;
   const confirm=structure||(!workbenchPolicy&&primaryMerchandiser);
   const sourceDocument=quote?.assembly&&sourceId&&structure?await developmentDocumentRow(db,sourceId):undefined;
-  return {row,sourceDocument,designerId:sourceDesigner,orderId,sourceId,quote,roles,full,customerCode:order?.customer_code??row.customer_code??null,structure,confirm,workbenchPolicy};
+  const review=isRootActor(actor)&&workbenchPolicy&&sourceDesigner&&quote?.assembly?.costSheet&&quote.confirmed_version
+   ?(await designerReviews(db,quote.quote_id))?.[0]:undefined;
+  const rootRevision=!!review&&review.confirmationVersion===quote?.confirmed_version&&
+   (review.status==='approved'||review.status==='pending'&&!!review.financeApprovedAt);
+  const pricingEditor=rootRevision||sourceDesigner===actor.actorId&&roles.has('sample_designer');
+  // One designer workspace draft drives finance. The command, revision and confirmation record the actual operator.
+  const pricingOwner=rootRevision?sourceDesigner:actor.actorId;
+  return {row,sourceDocument,designerId:sourceDesigner,rootRevision,pricingEditor,pricingOwner,orderId,sourceId,quote,roles,full,customerCode:order?.customer_code??row.customer_code??null,structure,confirm,workbenchPolicy};
  }
  async workbenchPreview(actor:TrustedActorContext,resource:QuotationResource){
   const db=await this.database.connect();
@@ -122,10 +129,10 @@ export class DigitalQuotationService{
    await db.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
    const context=await this.context(db,actor,resource,true);
    if(context.sourceId)await assertWholeOrderActive(db,'source',context.sourceId);
-   if(context.designerId!==actor.actorId||!context.roles.has('sample_designer'))digitalNotFound();
+   if(!context.pricingEditor)digitalNotFound();
    const quote=context.quote??digitalNotFound();
    if(quote.version===quote.confirmed_version)digitalNotFound();
-   const result=await readWorkbenchQuotation(db,quote,resource,actor.actorId,context.customerCode);
+   const result=await readWorkbenchQuotation(db,quote,resource,context.pricingOwner,context.customerCode);
    await db.query('COMMIT');
    return result;
   }catch(error){await db.query('ROLLBACK');throw error;}finally{db.release();}
@@ -203,7 +210,7 @@ export class DigitalQuotationService{
   current:QuoteRow,revise:boolean,stale:string){
   if(revise!==(current.version===current.confirmed_version))conflict(stale);
   if(!revise)return current;
-  if(!c.confirm||!c.workbenchPolicy||c.designerId!==actor.actorId||!c.roles.has('sample_designer'))digitalForbidden();
+  if(!c.confirm||!c.workbenchPolicy||!c.pricingEditor)digitalForbidden();
   // The original document, approvals and price sources stay pinned. Do not mutate a confirmed snapshot.
   const result=await db.query(`UPDATE digital_quotation_documents d SET version=d.version+1,updated_by=$3,updated_at=CURRENT_TIMESTAMP
     WHERE d.quote_id=$1 AND d.version=d.confirmed_version AND d.version=$2 AND EXISTS (
@@ -270,7 +277,7 @@ export class DigitalQuotationService{
    if(input.input.field==='customerUnitPrice'&&!quotationPriceValid(input.input.value))conflict('报价单价最多两位小数');
    if(input.reviseConfirmed&&!input.input.tax)conflict(stale);
    const quote=await this.priceVersion(db,actor,context,current,!!input.reviseConfirmed,stale);
-   await persistWorkbenchPricing(db,quote,actor.actorId,input.input,input.record);
+   await persistWorkbenchPricing(db,quote,context.pricingOwner,input.input,input.record);
   });
  }
 
@@ -304,20 +311,20 @@ export class DigitalQuotationService{
   const requiresWorkbenchPricing=Boolean(active&&c.confirm&&q&&version===undefined&&await newWorkbenchQuotation(db,actor,resource,c));
   const newest=c.sourceDocument?.round_number;
   const waiting=version===undefined&&assembly?.costSheet&&c.sourceId&&newest&&newest>assembly.roundNumber&&await workbenchBoardBrief(db,c.sourceId,newest);
-  const canConfirm=!waiting&&active&&c.confirm&&(!requiresWorkbenchPricing||c.designerId===actor.actorId&&c.roles.has('sample_designer'));
+  const canConfirm=!waiting&&active&&c.confirm&&(!requiresWorkbenchPricing||c.pricingEditor);
   const editableCost=version===undefined&&canConfirm&&c.workbenchPolicy&&c.designerId===actor.actorId&&
     c.roles.has('sample_designer')&&this.creationEnabled&&assembly?.costSheet;
   const reviews=editableCost&&q?await designerReviews(db,q.quote_id)??[]:undefined;
-  const locked=q&&approvedCost(q,reviews);
-  const basisPrice=editableCost&&c.full&&q?.confirmed_version&&q.version!==q.confirmed_version&&c.sourceId
-    ?await costPriceBasis(db,q,c.sourceId,actor.actorId):undefined;
+  const locked=!isRootActor(actor)&&q&&approvedCost(q,reviews);
+  const basisPrice=(editableCost||c.rootRevision&&version===undefined)&&c.full&&q?.confirmed_version&&q.version!==q.confirmed_version&&c.sourceId
+    ?await costPriceBasis(db,q,c.sourceId,c.pricingOwner):undefined;
   const confirmed=snapshot??basisPrice?.ref??(q?.confirmed_version?(await db.query("SELECT confirmation,confirmed_by_internal,to_jsonb(v)->'workbench_pricing' AS workbench_pricing FROM digital_quotation_versions v WHERE quote_id=$1 AND version=$2" ,[q.quote_id,q.confirmed_version])).rows[0]:null);
   const confirmation=confirmed?.confirmation??null;
   const confirmedBy=c.full&&c.workbenchPolicy&&confirmed?.confirmed_by_internal
    ?(await db.query('SELECT display_name FROM app_users WHERE id=$1',[confirmed.confirmed_by_internal])).rows[0]?.display_name:undefined;
   const impact=editableCost&&c.sourceId&&c.orderId?(await productionImpact(db,c.sourceId,c.orderId)).preview:undefined;
   const workbench=active&&c.full&&q&&q.version!==q.confirmed_version&&version===undefined&&(requiresWorkbenchPricing||c.workbenchPolicy)
-    ?await readWorkbenchQuotation(db,q,resource,actor.actorId,c.customerCode):undefined;
+    ?await readWorkbenchQuotation(db,q,resource,c.pricingOwner,c.customerCode):undefined;
   const workbenchReadiness=requiresWorkbenchPricing||c.workbenchPolicy&&Boolean(q?.assembly)?workbench?.readiness:undefined;
   const displayVersion=version??q?.version??0,isConfirmed=Boolean(confirmed)&&(version!==undefined||q?.version===q?.confirmed_version);
   const verifiedPricing=QuotationConfirmedPricingSnapshotSchema.safeParse(confirmed?.workbench_pricing);
@@ -442,7 +449,8 @@ export class DigitalQuotationService{
    if(c.sourceId)await assertWholeOrderActive(db,'source',c.sourceId);
    // Read access never permits a pricing save or its receipt. Reject these
    // requests before competing with a session refresh for unrelated role rows.
-   if((action==='workbench-pricing-draft'||action==='design-costs'||action==='cost-review')&&(c.designerId!==actor.actorId||!c.roles.has('sample_designer')))digitalForbidden();
+   if(action==='workbench-pricing-draft'&&!c.pricingEditor)digitalForbidden();
+   if((action==='design-costs'||action==='cost-review')&&(c.designerId!==actor.actorId||!c.roles.has('sample_designer')))digitalForbidden();
    if(action==='refresh-basis'&&!c.structure)digitalForbidden();
    if(action.startsWith('ie-price:')&&!isRootActor(actor)){
     const row=c.quote?.assignments.find(a=>a.rowId===action.slice('ie-price:'.length));
@@ -465,7 +473,7 @@ export class DigitalQuotationService{
     const pricingUnit=action.startsWith('pricing-unit:');
     if(action==='confirm'||action==='workbench-pricing-draft'||action==='design-costs'||pricingUnit){
      if(pricingUnit?!c.structure:!c.confirm)digitalForbidden();
-     if(c.quote?.assembly?.costSheet&&approvedCost(c.quote,await designerReviews(db,c.quote.quote_id)))
+     if(!isRootActor(actor)&&c.quote?.assembly?.costSheet&&approvedCost(c.quote,await designerReviews(db,c.quote.quote_id)))
       conflict('本版核价已由财务审核通过，不能修改，请重新读取。');
     }
     // These commands address their own row/review revision, not an incoming
@@ -569,7 +577,7 @@ export class DigitalQuotationService{
    const joint=await secondaryCraftReady(db),unmapped=await hasUnmappedSecondaryCraft(db,q),applicable=requiredCraftRows(q).length>0||unmapped;
    const authorityReady=(c.workbenchPolicy||input.workbenchPricing)&&await secondaryCraftDecisionAuthorityReady(db);
    const requiresPricing=await newWorkbenchQuotation(db,actor,resource,c,Boolean(authorityReady));
-   if(requiresPricing&&(c.designerId!==actor.actorId||!c.roles.has('sample_designer')))digitalForbidden();
+   if(requiresPricing&&!c.pricingEditor)digitalForbidden();
    if((!joint&&applicable)||((requiresPricing||input.workbenchPricing)&&(!joint||!authorityReady)))conflict('联合报价流程尚未就绪');
    if(requiresPricing&&!input.workbenchPricing)conflict('请采用本报价当前成本测算后，再登记客户实际确认');
    let approvals:unknown[]=[],pricing=null;
@@ -581,7 +589,7 @@ export class DigitalQuotationService{
      approvals=[...confirmed.values()];
     }
     if(input.workbenchPricing){
-     if(c.designerId!==actor.actorId||!c.roles.has('sample_designer'))digitalForbidden();
+     if(!c.pricingEditor)digitalForbidden();
      await assertCurrentWorkbenchTechnicalUse(db,q);
      const cost=workbenchCost(q),proposal=calculateQuotationPricing(cost,input.workbenchPricing);
      const basis=input.workbenchPricing.tax?.basis??'excludes_tax';

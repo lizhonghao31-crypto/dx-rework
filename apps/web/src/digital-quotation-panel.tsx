@@ -78,10 +78,11 @@ export function DigitalQuotationPanel({resource,onChanged,originalSnapshot,desig
  const workbench=designerWorkbench!==undefined;
  const designerId=designerWorkbench?.actorId;
  const ownsQuote=Boolean(designerId&&originalSheet?.designerId===designerId);
+ const priceAccess=ownsQuote||Boolean(originalSheet?.requiresWorkbenchPricing&&(originalSheet.canRevisePrice||originalSheet.canConfirm));
  const sheet=workbench&&originalSheet?{
   ...originalSheet,
   canStructure:ownsQuote&&originalSheet.canStructure,
-  canConfirm:ownsQuote&&originalSheet.canConfirm,
+  canConfirm:priceAccess&&originalSheet.canConfirm,
   rows:originalSheet.rows.map(row=>({
    ...row,canEditPricingUnit:ownsQuote&&Boolean(row.canEditPricingUnit),
    canEditPrice:false,
@@ -244,9 +245,9 @@ export function DigitalQuotationPanel({resource,onChanged,originalSnapshot,desig
  const validDocument=BudgetDocumentSchema.safeParse(document),totals=validDocument.success?calculateBudget(validDocument.data):null;
  const costOnly=sheet?.costPrice?.state==='confirmed'&&!!sheet.workbenchReadiness?.canConfirm;
  const needsPrice=sheet?.costPrice?.state==='changed'||sheet?.costPrice?.state==='invalid';
- const workbenchPricing=!costOnly&&!sheet?.pendingPatternRound&&(ownsQuote||sheet?.requiresWorkbenchPricing&&sheet.canConfirm)&&(!native||sheet?.canEditCosts)&&!history&&sheet?.status==='draft'&&sheet.quoteId;
+ const workbenchPricing=!costOnly&&!sheet?.pendingPatternRound&&(ownsQuote||sheet?.requiresWorkbenchPricing&&sheet.canConfirm)&&(!native||sheet?.canEditCosts||sheet?.requiresWorkbenchPricing&&sheet.canConfirm)&&!history&&sheet?.status==='draft'&&sheet.quoteId;
  const saveCosts=(edit:DesignCosts)=>void mutate(`${base}/design-costs`,'PUT',edit);
- const direct:DirectPricing|undefined=!sheet?.pendingPatternRound&&sheet?.requiresWorkbenchPricing&&!history&&(!workbench||ownsQuote)?{
+ const direct:DirectPricing|undefined=!sheet?.pendingPatternRound&&sheet?.requiresWorkbenchPricing&&!history&&(!workbench||priceAccess)?{
   draftCosts:costEdit&&preview?{valid:!preview.error,cost:preview.total?.cost??null,
    save:(input,record)=>saveCosts({...costEdit,...(input?{draft:{input,record}}:{})})}:undefined,
   onDirty:setConfirmationDirty,canConfirm:sheet.canConfirm||!!sheet.canRevisePrice,
