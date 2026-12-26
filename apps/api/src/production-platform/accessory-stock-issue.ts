@@ -1,11 +1,13 @@
 import type {BulkMaterialsDispatch,BulkMaterialsView} from '@dx-rework/contracts/bulk-preparation';
-import type {StockReturn} from '@dx-rework/contracts/production-readiness';
+import type {StockReturn,WarehouseReceiptWorkItem} from '@dx-rework/contracts/production-readiness';
 import {quotationAmount as text,quotationExact as q} from '@dx-rework/contracts/digital-quotation';
 import {materialRequirement} from '@dx-rework/contracts/auxiliary-catalog';
 import type {PreparationDB} from './preparation-material-repository.js';
 import type {ActiveWarehouseInstructionDemand} from './warehouse-instruction-demand.js';
-import {warehouseIssueFits} from './warehouse-issue-allocation.js';
-import {belongs,minimum,move,positive,stockConflict,stockHash,stockLots,type StockLot} from './accessory-stock.js';
+import {fixedRatio} from '@dx-rework/contracts/auxiliary-catalog';
+import type {materialIssueOptions} from './warehouse-material-issue.js';
+import {restrictWarehouseIssueLots,warehouseIssueFits} from './warehouse-issue-allocation.js';
+import {asPurchase,belongs,minimum,stockUnits,move,positive,stockConflict,stockHash,stockLots,type StockLot} from './accessory-stock.js';
 
 type Option=NonNullable<BulkMaterialsView['items'][number]['issueOptions']>[number];
 type Choice={option:Option;materialId:string;sourceId:string;lots:StockLot[];dispatched:string};
@@ -45,12 +47,64 @@ export function stockOptions(lots:StockLot[],active:ActiveWarehouseInstructionDe
  return out;
 }
 
+// Keep the pre-ledger lots under their original PO (or whole-order)
+// evidence. The current receipt version, not just the material id, owns a lot.
+const tracked=(lots:StockLot[],ref:{recordId:string;version:number})=>
+ lots.some(l=>l.product.recordId===ref.recordId&&l.product.version===ref.version);
+const covers=(choices:Choice[],id:string|null)=>choices.filter(c=>!id||c.option.lineId===id);
+const gap=(c:Choice)=>positive(q(c.option.required)-q(c.dispatched)-q(c.option.remaining));
+function ratio(active:ActiveWarehouseInstructionDemand,id:string){
+ const u=active.demand.rows.find(row=>row.instructionMaterialId===id)?.unitBasis;
+ return !u||u.purchase===u.stock?'1':u.stockPerPurchase??fixedRatio(u.purchase,u.stock);
+}
+
+export function mixedStockReady(active:ActiveWarehouseInstructionDemand,id:string,choices:Choice[],work:WarehouseReceiptWorkItem[]){
+ const factor=ratio(active,id);
+ if(!choices.length||!factor)return false;
+ let shared=0n;
+ const available=new Map<string,bigint>();
+ for(const item of work){
+  if(!item.productionRequired||!item.received)continue;
+  const amount=item.activeBatches.reduce((sum,b)=>sum+(tracked(choices[0]!.lots,b.ref)?0n:stockUnits(b.quantity.quantity,{factor})),0n);
+  if(item.lineId)available.set(item.lineId,amount);
+  else shared=amount;
+ }
+ return choices.reduce((n,c)=>n+positive(gap(c)-(available.get(c.option.lineId!)??0n)),0n)<=shared;
+}
+
+export function separateOriginalReceipts(active:ActiveWarehouseInstructionDemand,original:ReturnType<typeof materialIssueOptions>,stock:ReturnType<typeof stockOptions>){
+ for(const [id,choices] of stock){
+  const factor=ratio(active,id);
+  const earlier=original.get(id)??[];
+  original.set(id,earlier.flatMap(entry=>{
+   const matched=covers(choices,entry.option.lineId);
+   if(!matched.length||!factor)return [];
+   const refs=entry.ledger.lots.map(l=>l.receipt).filter(ref=>!tracked(matched[0]!.lots,ref));
+   const ledger=restrictWarehouseIssueLots(entry.ledger,refs);
+   if(!ledger)return [];
+   const needed=matched.reduce((n,c)=>n+gap(c),0n);
+   const sent=stockUnits(ledger.dispatched.quantity,{factor});
+   // An earlier dispatch stays authoritative even after a reduction in demand.
+   let over=positive(sent-needed);
+   for(const c of matched){
+    const cut=minimum(q(c.option.remaining),over);
+    c.option.remaining=text(q(c.option.remaining)-cut);over-=cut;
+   }
+   const unfilled=positive(needed-sent);
+   const maximum=q(asPurchase(unfilled,factor));
+   const allowed=minimum(q(ledger.available.quantity),minimum(maximum,q(entry.option.remaining)));
+   const option={...entry.option,poLabel:entry.option.poLabel+' · 原收料',lots:ledger.lots,remaining:text(allowed)};
+   return [{...entry,ledger,option}];
+  }));
+ }
+}
+
 export async function issueStock(db:PreparationDB,actor:string,choices:Choice[],item:Issue,at:string,eventId:string){
  const scope=item.scope;
  const picked=choices.find(c=>c.option.scopeRef===scope?.scopeRef&&c.option.lineId===scope.lineId);
  if(!picked||!scope)return stockConflict('已留数量或适用范围有变，请重新读取');
  const o=picked.option,unit=o.unit;
- if(!warehouseIssueFits({available:{quantity:o.remaining,unit},dispatched:{quantity:picked.dispatched,unit},lots:o.lots},
+ if(q(String(item.quantity))>q(o.remaining)||!warehouseIssueFits({available:{quantity:o.remaining,unit},dispatched:{quantity:picked.dispatched,unit},lots:o.lots},
   {quantity:o.required,unit},{quantity:String(item.quantity),unit:item.unit},{allocations:scope.allocations,occurredAt:at}))
   return stockConflict('请核对本 PO 需用量、实收时间和可发数量');
  for(const allocation of scope.allocations){

@@ -193,7 +193,7 @@ export type PurchaseItem={materialId:string;name:string;specification:string;col
 export type AdvanceRequest={id:string;sourceId:string;revision:number;style:string;number:string;applicant:string;submittedAt:string;
  status:'pending'|'approved'|'returned';reason:string;returnReason:string|null;total:string;
  rows:(PurchaseItem&{quantity:string;amount:string})[]};
-export type StockCoverage={unit:string;free:string;held:string;issued:string;transit:string;need:string;gap:string;over:string;cost:string;
+export type StockCoverage={originalReceived?:string;unit:string;free:string;held:string;issued:string;transit:string;need:string;gap:string;over:string;cost:string;
  lines:{lineId:string;gap:string;held:string;issued:string;need:string}[]};
 export const StockUseSchema=z.object({basis:z.string().min(1).max(100),rows:z.array(z.object({
  materialId:z.uuid(),lineId:z.uuid(),quantity:z.string().regex(/^[0-9]{1,12}(?:\.[0-9]{1,6})?$/).refine(q=>Number(q)>0)

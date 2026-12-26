@@ -16,7 +16,7 @@ export function StockPicker({plan,lines,confirm,dirty}:{plan:PurchasePlan;lines:
    <button type="button" disabled={!selected.length} onClick={()=>confirm({basis:plan.basis,rows:selected})}>确认用库存</button></div>
   {materials.map(({m,s})=><div className="stock-entry" key={m.materialId}>
    <div><strong>{m.name} · {m.color} {m.specification}</strong><b>可用 {s.free} {s.unit}</b>
-    <small>需要 {s.need} · 在途 {s.transit} · 已留 {s.held} · 净领 {s.issued} {s.unit} · 净领成本 ¥{s.cost}</small>
+    <small>需要 {s.need}{s.originalReceived&&<> · 原批已收 {s.originalReceived}</>} · 在途 {s.transit} · 已留 {s.held} · 净领 {s.issued} {s.unit} · 净领成本 ¥{s.cost}</small>
     {Number(s.over)>0&&<small role="status">已超领 {s.over} {s.unit}</small>}</div>
    {s.lines.map(l=>{
     const key=m.materialId+l.lineId,po=lines.find(p=>p.lineId===l.lineId);

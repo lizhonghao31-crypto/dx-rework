@@ -1,5 +1,5 @@
 import {stockProduct,stockLots,stockSchema,stockUsage} from './accessory-stock.js';
-import {stockCoverage,attachStock,stockNeed} from './accessory-stock-plan.js';
+import {stockCoverage,attachStock,stockNeed,originalReceiptBalance} from './accessory-stock-plan.js';
 import {createHash} from 'node:crypto';
 import {costPriceBasis} from './cost-snapshot.js';
 import type {AssembledQuotation} from './quotation-assembly.js';
@@ -96,7 +96,7 @@ export function matchesReview(review:Approved,orderId:string,lines:Line[]){
  // Binding an order does not rewrite the approved sheet.
  return s.pieces===null&&review.version===s.version&&isDeepStrictEqual(s.rows,review.current_rows);
 }
-export async function purchasePlan(db:PurchaseDB,context:PurchaseContext,facts:PreparationMaterialFact[],lock=false):Promise<PurchasePlan|undefined>{
+export async function purchasePlan(db:PurchaseDB,context:PurchaseContext,facts:PreparationMaterialFact[],lock=false,receipts:Parameters<typeof originalReceiptBalance>[5]=[]):Promise<PurchasePlan|undefined>{
  const handover=facts.find(f=>f.kind==='design_handover'&&f.scopeRef==='whole'),scope=handover?.investmentScopeBasis;
  const {sourceId,orderId}=context;
  if(!sourceId||!scope?.purchasePlan||!handover||!await purchaseSchema(db))return;
@@ -153,7 +153,7 @@ export async function purchasePlan(db:PurchaseDB,context:PurchaseContext,facts:P
    const product=stocked&&stockProduct(m);
    if(product){
     const stock=stockCoverage(lots,product,sourceId,id,stockNeed(m,selected,r.consumption),bought);
-    attachStock(row,stock,product);
+    attachStock(row,originalReceiptBalance(stock,lots,product,sourceId,id,receipts),product);
    }
    rows.push(row);
   }else{
@@ -166,7 +166,7 @@ export async function purchasePlan(db:PurchaseDB,context:PurchaseContext,facts:P
  }
  if(formal&&review&&Object.keys(review.snapshot.sheet.materials).length!==rows.length)warning??='请核对完整物料与核价版本';
  const basis=hash([sourceId,orderId,scope.handoverRecordId,scope.handoverVersion,handover.recipientId,source.version,
-  purchases?.version,requests.map(r=>[r.id,r.status]),review?.review_id,formal,rows.map(r=>[r.identity,r.requested,r.remaining,r.issue,r.lines,...(r.stock?[r.stock.held,r.stock.issued,r.stock.transit]:[])])]);
+  purchases?.version,requests.map(r=>[r.id,r.status]),review?.review_id,formal,rows.map(r=>[r.identity,r.requested,r.remaining,r.issue,r.lines,...(r.stock?[r.stock.held,r.stock.issued,r.stock.gap]:[])])]);
  const retired=stockUsage(lots,sourceId).filter(x=>!rows.some(r=>r.materialId===x.materialId&&r.stock));
  return {basis,...(retired.length?{priorStock:retired}:{}),mode:warning?'blocked':formal?'formal':'advance',...(warning?{warning}:{}),review:formal?review!.revision:null,rows,
   requests,total:moneyTotal(rows.map(r=>r.amount)),remainingCost:moneyTotal(rows.map(r=>r.issue?'0':purchaseAmount(r.remaining,r.price)))};

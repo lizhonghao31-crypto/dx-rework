@@ -1,11 +1,11 @@
 import {randomUUID} from 'node:crypto';
 import {describe,it,expect} from 'vitest';
-import {businessAnchorFixture} from '../helpers/business-anchor-fixture.js';
+import {businessAnchorFixture,beforeAdvancePurchases,upgradeAdvancePurchases} from '../helpers/business-anchor-fixture.js';
 import {quotationExact as q} from '@dx-rework/contracts/digital-quotation';
 import {FactoryFlowService} from '../../apps/api/src/production-platform/factory-flow-service.js';
 import {OrderClosureService} from '../../apps/api/src/production-platform/order-closure-service.js';
 import {stockBalances,stockLots,stockProduct,stockUsage,receiveLot,move,free} from '../../apps/api/src/production-platform/accessory-stock.js';
-import {resizeStock,stockCoverage,stockNeed,attachStock} from '../../apps/api/src/production-platform/accessory-stock-plan.js';
+import {originalReceiptBalance,resizeStock,stockCoverage,stockNeed,attachStock} from '../../apps/api/src/production-platform/accessory-stock-plan.js';
 import {returnStock,returnable} from '../../apps/api/src/production-platform/accessory-stock-issue.js';
 import {materialDemand,purchaseItem,verifyPurchase} from '../../apps/api/src/production-platform/purchase-plan.js';
 import type {DevelopmentMaterial} from '@dx-rework/contracts/digital-development';
@@ -140,3 +140,55 @@ describe.skipIf(!url)('B5-B 固定实物、原批成本及生命周期',()=>{
   }finally{await f.dispose();}
  },300000);
 });
+
+import {readFile} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
+import {warehouseOriginalIssueFixture} from '../helpers/warehouse-original-issue-fixture.js';
+import {accessoriesReady,productionReadiness} from '../../apps/api/src/production-platform/production-readiness-repository.js';
+
+it.skipIf(!url)('06-19 0253 实收50已发10，升级后原批剩40和库存30可分别发，不能重复使用',async()=>{
+ const f=await businessAnchorFixture(url!,{throughVersion:beforeAdvancePurchases});
+ try{
+  await upgradeAdvancePurchases(f.db);
+  const {scene,id,sourceId,warehouse,bulk,preparation,scope,resource,batch,accessory,now,instructionVersion}=await warehouseOriginalIssueFixture(f,{singlePo:true,sharedStock:true});
+  await f.runtime.run(scene,f.root,async()=>{
+   const options=async()=>(await bulk.read(warehouse,id)).materials!.items.find(row=>row.id===scope.id)!.issueOptions!;
+   const send=(option:Awaited<ReturnType<typeof options>>[number],quantity:number)=>bulk.dispatchMaterials(warehouse,id,{
+    supplierId:f.supplierId,instructionVersion,occurredAt:now,note:'TEST 原批和实际库存分开发料',items:[{materialId:scope.id,quantity,unit:'个',
+     scope:{scopeRef:option.scopeRef,lineId:option.lineId,allocations:[{receipt:option.lots[0]!.receipt,quantity:String(quantity)}]}}]},randomUUID());
+   await preparation.recordWarehouseReceiptBatch(warehouse,resource,{...batch,quantity:'50'},randomUUID());
+   const first=(await options())[0]!;
+   expect(first.remaining).toBe('50');
+   await send(first,10);
+   const v='0254_accessory_stock';
+   const sql=await readFile(new URL('../../apps/api/migrations/'+v+'.sql',import.meta.url),'utf8');
+   await f.db.query(sql);
+   await f.db.query('INSERT INTO schema_migrations(version,checksum) VALUES($1,$2)',[v,createHash('sha256').update(sql).digest('hex')]);
+   const state=await productionReadiness(f.db,id);
+   const lineId=state.context.lines[0]!.line_id;
+   const product=stockProduct(accessory as DevelopmentMaterial)!;
+   const position={sourceId,materialId:accessory.materialId,lineId};
+   const lotId=await receiveLot(f.db,warehouse.actorId,{...position,materialId:randomUUID()},{...product,at:now,proof:[],recordId:randomUUID(),version:1,fingerprint:'other'},'100');
+   const demand=stockNeed(accessory as DevelopmentMaterial,[{lineId,quantity:80}]);
+   const coverage=stockCoverage([],product,sourceId,accessory.materialId,demand,[{materialId:accessory.materialId,lineId:null,name:accessory.name,quantity:50,unit:'个'}]);
+   const received=await preparation.warehouseReceiptWork(warehouse,resource);
+   expect(originalReceiptBalance(coverage,[],product,sourceId,accessory.materialId,received)).toMatchObject({gap:'30',originalReceived:'50',transit:'0'});
+   const reserve=async(n:string)=>move(f.db,f.root.actorId,(await stockLots(f.db,{lot:lotId}))[0]!,position,'hold',q(n),{});
+   await reserve('29');
+   expect(await accessoriesReady(f.db,state,[scope.id])).toBe(false);
+   await reserve('1');
+   const list=await options();
+   expect(list.map(o=>o.remaining).sort()).toEqual(['30','40']);
+   expect(await accessoriesReady(f.db,state,[scope.id])).toBe(true);
+   const prior=list.find(o=>o.scopeRef===first.scopeRef)!,reserved=list.find(o=>o.scopeRef!==first.scopeRef)!;
+   expect(prior.lots[0]!.receipt).toEqual(first.lots[0]!.receipt);
+   await expect(send(prior,41)).rejects.toThrow();
+   await send(prior,40);await send(reserved,30);
+   await expect(send(prior,1)).rejects.toThrow();
+   expect((await options()).every(o=>o.remaining==='0')).toBe(true);
+   expect(await accessoriesReady(f.db,state,[scope.id])).toBe(true);
+   expect(stockUsage(await stockLots(f.db,{source:sourceId}),sourceId)).toMatchObject([{issued:'30',held:'0',cost:'10.5'}]);
+   console.log('06-19 跨版原50已发10，补留29未齐、30齐，旧40和新30均已发，余0');
+  });
+ }finally{await f.dispose();}
+},300000);

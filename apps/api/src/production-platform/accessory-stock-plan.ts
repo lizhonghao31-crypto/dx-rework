@@ -1,7 +1,7 @@
 import {quotationAmount as text,quotationExact as q} from '@dx-rework/contracts/digital-quotation';
 import {purchaseQuantity,materialRequirement} from '@dx-rework/contracts/auxiliary-catalog';
 import type {DevelopmentMaterial} from '@dx-rework/contracts/digital-development';
-import type {PreparationMaterialFact,PurchaseLine,PurchasePlan,StockUse,WarehouseReceiptBatchEvidence} from '@dx-rework/contracts/production-readiness';
+import type {PreparationMaterialFact,PurchaseLine,PurchasePlan,StockUse,WarehouseReceiptBatchEvidence,WarehouseReceiptWorkItem} from '@dx-rework/contracts/production-readiness';
 import type {PreparationDB} from './preparation-material-repository.js';
 import {currentDevelopmentMaterialRow} from './development-current-materials.js';
 import {productionLines,productionMaterialScopes} from './production-change-scope.js';
@@ -41,6 +41,16 @@ export function stockCoverage(lots:StockLot[],product:StockProduct,source:string
  return {lines,unit:product.unit,held:sum('held'),issued:sum('issued'),need:sum('need'),gap:sum('gap'),
   free:text(total(eligible.map(free))),transit:text(transit(null)+total(need.map(l=>transit(l.lineId)))),
   over:text(total(lines.map(x=>positive(q(x.issued)-q(x.need))))),cost:stockMoney(cost)};
+}
+// Legacy receipts are already covered by the original purchase. Split
+// them out for display without giving the order another purchase credit.
+export function originalReceiptBalance(stock:ReturnType<typeof stockCoverage>,lots:StockLot[],product:StockProduct,source:string,material:string,
+ receipts:readonly {materialId:string;received:{quantity:string;unit:string}|null}[]){
+ const received=total(receipts.filter(x=>x.materialId===material&&x.received?.unit===product.purchase)
+  .map(x=>stockUnits(x.received!.quantity,product)));
+ const managed=total(lots.filter(l=>belongs(l.owner,source,material)&&l.product.sku===product.sku).map(l=>l.received));
+ const prior=positive(received-managed);
+ return prior?{...stock,originalReceived:text(prior),transit:text(positive(q(stock.transit)-prior))}:stock;
 }
 export function attachStock(row:PurchaseLine,stock:ReturnType<typeof stockCoverage>,p:StockProduct){
  const purchase=(gap:string)=>purchaseQuantity(asPurchase(q(gap),p.factor));
@@ -93,7 +103,7 @@ export async function freezeStockPurchases(db:PreparationDB,source:string,ref:Re
  return tracked;
 }
 
-export async function recordStockReceipt(db:PreparationDB,actor:string,source:string,ref:ReceiptRef,b:WarehouseReceiptBatchEvidence,at:string,proof:string[]){
+export async function recordStockReceipt(db:PreparationDB,actor:string,source:string,ref:ReceiptRef,b:WarehouseReceiptBatchEvidence,at:string,proof:string[],previous:WarehouseReceiptWorkItem['activeBatches']){
  if(!await stockSchema(db))return;
  const product=(await db.query<{product:StockProduct}>(`SELECT product FROM digital_accessory_origins
   WHERE record_id=$1 AND version=$2 AND source_id=$3 AND material_id=$4`,[b.investment.recordId,b.investment.version,source,b.materialId])).rows[0]?.product;
@@ -127,7 +137,9 @@ export async function recordStockReceipt(db:PreparationDB,actor:string,source:st
  }
  const scope=(await productionMaterialScopes(db,source,order))[m.materialId];
  const need=stockNeed(m,(await productionLines(db,order)).filter(l=>!scope||scope.includes(l.lineId)));
- const coverage=stockCoverage(current,product,source,m.materialId,need,[]);
+ const original=previous.filter(batch=>!lots.some(l=>l.product.recordId===batch.ref.recordId&&l.product.version===batch.ref.version))
+  .map(batch=>({lineId:b.lineId,materialId:m.materialId,quantity:Number(batch.quantity.quantity),name:m.name,unit:b.unit}));
+ const coverage=stockCoverage(current,product,source,m.materialId,need,original);
  for(const row of coverage.lines){
   if(b.lineId&&row.lineId!==b.lineId)continue;
   const amount=minimum(free(lot),q(row.gap));

@@ -1,5 +1,4 @@
-import {stockOptions} from './accessory-stock-issue.js';
-import {quotationExact} from '@dx-rework/contracts/digital-quotation';
+import {mixedStockReady,stockOptions} from './accessory-stock-issue.js';
 import {stockLots} from './accessory-stock.js';
 import type {DevelopmentMaterial} from '@dx-rework/contracts/digital-development';
 import {readWarehouseInstructionDemands} from './warehouse-instruction-demand.js';
@@ -76,8 +75,8 @@ export async function accessoriesReady(db:PreparationDB,state:Awaited<ReturnType
   const binding=active.demand.rows.filter(row=>row.sourceMaterialId===id);
   if(binding.length!==1||!instructionIds.includes(binding[0]!.instructionMaterialId))return false;
   const allocated=stock.get(binding[0]!.instructionMaterialId);
-  if(allocated)return allocated.length>0&&allocated.every(x=>quotationExact(x.option.remaining)+quotationExact(x.dispatched)>=quotationExact(x.option.required));
   const rows=work.filter(item=>item.materialId===id);
+  if(allocated)return mixedStockReady(active,binding[0]!.instructionMaterialId,allocated,rows);
   // A shared purchase covers the order once. Otherwise every PO has its
   // own requirement, with no cross-colour offset or duplicate credit.
   const covered=rows.length===1&&rows[0]!.lineId===null||

@@ -1,5 +1,5 @@
 import type {StockReturn} from '@dx-rework/contracts/production-readiness';
-import {issueStock,returnStock,returnable,stockOptions} from './accessory-stock-issue.js';
+import {separateOriginalReceipts,issueStock,returnStock,returnable,stockOptions} from './accessory-stock-issue.js';
 import {stockLots} from './accessory-stock.js';
 import {hasAdoptedCraftSteps} from './production-craft-scope.js';
 import {failedFabricReports,usableFabricReceipts,fabricIssueEvidence} from './bulk-fabric-facts.js';
@@ -218,12 +218,13 @@ export class BulkPreparationService {
   const stock=lots.length&&active&&readiness&&g.ownerApproved?stockOptions(lots,active,
    await readMaterialIssueDestination(db,id,g.approval,readiness.lines.map(l=>l.lineId)),
    new Map(cuttingRows.map(row=>[row.lineId,row.poNumber??row.formalStyleNo??row.color]))):undefined;
+  if(active&&stock&&options)separateOriginalReceipts(active,options,stock);
   const returns=returnable(lots,stockSource).map(({eventId,issueId,name,unit,batch,returned,remaining})=>({eventId,issueId,name,unit,batch,returned,remaining}));
   const fabricItems=currentFabric.filter(row=>active?.demand.rows.some(binding=>binding.instructionMaterialId===row.id&&scopedFabric?.some(lot=>lot.materialId===binding.sourceMaterialId)))
    .map(row=>({id:row.id,name:row.name,specification:row.remarks,materialColor:[...new Set(Object.values(row.colors))].join('、'),group:row.part,kind:'fabric' as const,
     issueOptions:options?.get(row.id)?.map(value=>value.option)??[]}));
   const materials={...(returns.length?{returns}:{}),canDispatch:materialCanDispatch,supplierId:g.approval?.supplier_id??null,supplierName:g.approval?.supplier_name_snapshot??null,instructionVersion:g.instruction?.version??null,items:[...fabricItems,...currentAccessories.map(m=>({id:m.id,name:m.name,specification:m.specification,materialColor:m.materialColor,group:m.group,
-   ...(readiness?{issueOptions:(stock?.get(m.id)??options?.get(m.id))?.map(value=>value.option)??[]}:{}),
+   ...(readiness?{issueOptions:[...(options?.get(m.id)??[]),...(stock?.get(m.id)??[])].map(value=>value.option)}:{}),
   }))],history:materialHistory.map(e=>({eventId:e.event_id,occurredAt:new Date(e.occurred_at).toISOString(),operatorName:e.display_name,...materialIssueSummary(e.payload)}))};
   const uncutLines=cuttingRows.filter(r=>r.actualCutCount===null).map(r=>r.lineId as string);const physicalCuttingReasons=uncutLines.length?[...(g.fabric?.warehouseInspection?.writePaused?[g.fabric.warehouseInspection.writePaused]:[]),...(await styleLabelCuttingReason(db,id,uncutLines)?[await styleLabelCuttingReason(db,id,uncutLines) as string]:[]),...await preparationTestReasons(db,id)]:[];
   return {publishedBasis,physicalCuttingReasons,...(readiness?{readiness}:{}),materials,...(g.fabric?{fabric:g.fabric}:{}),canReportFabric,canDecideFabric,reference,cutting:{mode:g.approval?.cutting_process??null,completed:cuttingRows.length>0&&cuttingRows.every(r=>r.actualCutCount!==null),lines:cuttingRows.map(r=>({...r,actualCutCount:r.actualCutCount===null?null:Number(r.actualCutCount),pieceCount:r.pieceCount===null?null:Number(r.pieceCount)})) as BulkPreparationSheet['cutting']['lines']},orderId:id,instructionVersion:g.instruction?.version??null,sourceRound:g.source?.round_number??null,adoptedRound:g.instruction?.source_round??null,customerConfirmed:g.customerConfirmed,ownerApproved:g.ownerApproved,instructionValid:g.instructionValid,reasons:g.reasons,preparationId:prep?.preparation_id??null,preshrink:(await readBulkPreshrinkRequirement(db,prep,g.instruction?.document)).requirement,
@@ -389,6 +390,7 @@ export class BulkPreparationService {
    const eventId=randomUUID();
    const stock=active&&scopedState?stockOptions(await stockLots(db,{source:active.demand.sourceId},true),active,
     await readMaterialIssueDestination(db,id,g.approval,scopedState.lines.map(l=>l.lineId))):new Map();
+   if(active&&scoped)separateOriginalReceipts(active,scoped,stock);
    const items=[];
    for(const item of input.items){
     const accessory=g.instruction.document.accessories.find((m:InstructionDocument['accessories'][number])=>m.id===item.materialId);
@@ -401,7 +403,7 @@ export class BulkPreparationService {
     const allocation=item.scope;
     if(!allocation)return fail('请选择本项当前实际收料批次，不能按采购数直接发料');
     const reserved=stock.get(item.materialId);
-    if(reserved){
+    if(reserved&&allocation.scopeRef.startsWith('stock:')){
      if(!accessory)fail('请核对原制单辅料');
      await issueStock(db,actor.actorId,reserved,item,input.occurredAt,eventId);
      items.push({...item,name:material.name,stock:true,warehouseDestination:{sourcingCaseId:g.approval.sourcing_case_id,
@@ -409,7 +411,7 @@ export class BulkPreparationService {
      continue;
     }
     const eligible=scoped?.get(item.materialId)?.find(value=>value.option.lineId===allocation.lineId&&value.option.scopeRef===allocation.scopeRef);
-    if(!eligible?.item.productionRequired||eligible.item.kind!==(fabric?'fabric_receipt':'accessories_ready')||!warehouseIssueFits(eligible.ledger,eligible.item.productionRequired,
+    if(!eligible?.item.productionRequired||reserved&&item.quantity>Number(eligible.option.remaining)||eligible.item.kind!==(fabric?'fabric_receipt':'accessories_ready')||!warehouseIssueFits(eligible.ledger,eligible.item.productionRequired,
      {unit:item.unit,quantity:String(item.quantity)},{occurredAt:input.occurredAt,allocations:allocation.allocations}))return fail('实际批次、单位、时间或可发数量已变化，请核对原收料和本项余量');
     const quality=fabric?fabricIssueEvidence(g.fabric,eligible.item.materialId,allocation):{};
     if(!quality)return fail('验布批次或使用决定已变化，请核对本项实收');
