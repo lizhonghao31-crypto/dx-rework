@@ -1,3 +1,4 @@
+import {digitalTodoOrder} from '../../apps/api/src/production-platform/notification-policy.js';
 import {ProductionInstructionService} from '../../apps/api/src/production-platform/production-instruction-service.js';
 import {readIssuedFabric} from '../../apps/api/src/cutting/cutting-fabric-use.js';
 import {warehouseOriginalIssueFixture} from '../helpers/warehouse-original-issue-fixture.js';
@@ -149,7 +150,7 @@ const nativeIt=(name:string,action:()=>Promise<void>)=>it(name,action,testExecut
     }
     const preparationWindows=(await f.db.query('SELECT kind,started_at,minutes FROM digital_preparation_windows WHERE production_order_id=$1 ORDER BY kind',[ready.id])).rows;
     expect(preparationWindows).toHaveLength(2);for(const window of preparationWindows){expect(window.minutes).toBe(1440);if(scene)expect(window.started_at.toISOString()).toBe(initial);else expect(window.started_at.getTime()).toBeGreaterThanOrEqual(wall);}
-    const budget=(await f.db.query(`SELECT t.completed_at,c.occurred_at FROM digital_budget_preparations p JOIN digital_production_tasks t USING(task_id) JOIN digital_production_task_conditions c ON c.task_id=t.task_id AND c.condition_key='business_recorded' WHERE p.production_order_id=$1`,[ready.id])).rows[0];
+    const budget=(await f.db.query(`SELECT t.completed_at,c.occurred_at FROM digital_production_task_access p JOIN digital_production_tasks t USING(task_id) JOIN digital_production_task_conditions c ON c.task_id=t.task_id AND c.condition_key='business_recorded' WHERE p.production_order_id=$1 AND p.task_kind='sourcing_preparation'`,[ready.id])).rows[0];
     expect(budget.completed_at.toISOString()).toBe(budget.occurred_at.toISOString());
     if(scene)expect(budget.completed_at.toISOString()).toBe(initial);
     expect((await f.db.query('SELECT count(*)::int n FROM sourcing_cases WHERE sourcing_case_id=$1',[ready.caseId])).rows[0].n).toBe(1);
@@ -314,6 +315,72 @@ const nativeIt=(name:string,action:()=>Promise<void>)=>it(name,action,testExecut
   expect((await f.db.query("SELECT DISTINCT authorization_capability FROM operation_events WHERE entity_id=$1::text AND action='rework.work_report.submit' ORDER BY authorization_capability",[id])).rows.map(r=>r.authorization_capability)).toEqual(['work:report','work:report_for_worker']);
   expect(await run(()=>work.submitReportsBatch(worker,id,input,key))).toMatchObject({reused:true});
  });
+ nativeIt("P09 carries all PO quantities and owned image copies into exactly one original sourcing case", async () => {
+    const f=fixture;
+    const {db:database,attachments,sourcing:service}=f;
+    const {id,primary,budget,photo:imageId}=await f.costReady('无',2,{poQuantities:[137,63]});
+    const merchandiserActor=()=>primary;
+    const task=(await database.query(`SELECT a.task_id,a.assignee_id,t.state FROM digital_production_task_access a JOIN digital_production_tasks t USING(task_id)
+      WHERE a.production_order_id=$1 AND a.task_kind='sourcing_preparation'`,[id])).rows;
+    expect(task).toEqual([{task_id:expect.any(String),assignee_id:primary.actorId,state:'ready'}]);
+    await expect(new DigitalProductionTaskService(database).complete(primary,task[0].task_id,{note:"不能手动完成"},randomUUID())).rejects.toMatchObject({statusCode:409});
+    await expect(budget.prepareSourcing(primary,id,0,attachments)).rejects.toMatchObject({statusCode:409});
+    const prepared=await budget.prepareSourcing(primary,id,1,attachments);
+    expect(prepared.lineItems.map(line=>line.quantity)).toEqual([137,63]);
+    expect(prepared.daxingUnitPrice).toBe('5');
+    expect(prepared.contractDeliveryDate).toBeNull();expect(prepared.lineItems.map(row=>row.customerDeliveryDate)).toEqual(['2027-03-01','2027-03-01']);
+    expect(prepared.images[0]!.attachmentId).not.toBe(imageId);
+    expect((await budget.prepareSourcing(primary,id,1,attachments)).images).toEqual(prepared.images);
+    const original=(await database.query('SELECT entity_type,entity_id FROM attachments WHERE attachment_id=$1',[imageId])).rows[0];
+
+
+
+
+
+
+
+
+    const input = {
+      gender: prepared.gender, styleName: prepared.styleName, deliveryDate: "2026-11-10",
+      estimatedCutPieceSendDate: "2026-10-20", daxingUnitPrice: prepared.daxingUnitPrice,
+      attachmentIds: prepared.images.map(image => image.attachmentId),
+      lineItems: prepared.lineItems.map(({ lineId, styleNo, alternateStyleNo, color, quantity }) => ({ lineId, styleNo, alternateStyleNo, color, quantity, factoryDeliveryDate:"2026-11-10" })),
+      digitalBudget: { productionOrderId: id, reviewId:prepared.reviewId, budgetVersion: prepared.budgetVersion, orderVersion: prepared.orderVersion },
+    };
+    await expect(service.createCase(merchandiserActor(), { ...input, lineItems: input.lineItems.slice(0, 1) }, randomUUID())).rejects.toMatchObject({ statusCode: 409 });
+    await expect(service.createCase(merchandiserActor(), { ...input, daxingUnitPrice: "8.30" }, randomUUID())).rejects.toMatchObject({ statusCode: 409 });
+    for(const factoryDeliveryDate of ['2026-10-19','2027-03-02'])
+      await expect(service.createCase(primary,{...input,lineItems:input.lineItems.map((line,index)=>index===1?{...line,factoryDeliveryDate}:line)},randomUUID())).rejects.toMatchObject({statusCode:409});
+    const beforeMissingIds=await budget.read(primary,id);
+    await expect(service.createCase(primary,{...input,lineItems:input.lineItems.map(line=>({...line,lineId:undefined}))},randomUUID())).rejects.toMatchObject({statusCode:409});
+    await expect(service.createCase(primary,{...input,lineItems:input.lineItems.map((line,index)=>({...line,lineId:input.lineItems[(index+1)%input.lineItems.length]!.lineId}))},randomUUID())).rejects.toMatchObject({statusCode:409});
+    expect(await budget.read(primary,id)).toEqual(beforeMissingIds);
+    const key = randomUUID();
+    const results = await Promise.all([service.createCase(merchandiserActor(), input, key), service.createCase(merchandiserActor(), input, key)]);
+    const caseId = results[0]!.value.sourcingCaseId;
+    expect(results[1]!.value.sourcingCaseId).toBe(caseId);
+    expect(results[0]!.value.status).toBe("pending_management_decision");
+    expect(results[0]!.value.deliveryDate).toBe("2026-11-10");
+    expect((await database.query("SELECT workflow_generation FROM sourcing_cases WHERE sourcing_case_id=$1", [caseId])).rows[0].workflow_generation).toBe("digital_production_v1");
+    expect((await database.query("SELECT count(*)::int AS n FROM digital_production_child_lines WHERE child_id=$1", [caseId])).rows[0].n).toBe(2);
+    expect((await database.query("SELECT entity_type,entity_id FROM attachments WHERE attachment_id=$1", [imageId])).rows[0]).toEqual(original);
+    expect((await database.query("SELECT entity_type,entity_id FROM attachments WHERE attachment_id=$1", [input.attachmentIds[0]])).rows[0]).toEqual({ entity_type: "sourcing_case", entity_id: caseId });
+    expect((await database.query('SELECT state FROM digital_production_tasks WHERE task_id=$1',[task[0].task_id])).rows[0].state).toBe('completed');
+    expect(await digitalTodoOrder(database, { routeName: "sourcing_detail", entityId: caseId })).toBe(id);
+    await expect(service.createCase(merchandiserActor(), input, randomUUID())).rejects.toMatchObject({ statusCode: 409 });
+    expect('save' in budget).toBe(false);
+    // Corrupt only this owned test schema to prove a missing mapping never falls back to legacy.
+    const corruption = await database.connect();
+    try {
+      await corruption.query("BEGIN");
+      await corruption.query("ALTER TABLE digital_production_child_lines DISABLE TRIGGER digital_production_child_lines_immutable");
+      await corruption.query("ALTER TABLE digital_production_child_links DISABLE TRIGGER digital_production_child_links_immutable");
+      await corruption.query("DELETE FROM digital_production_child_lines WHERE child_id=$1", [caseId]);
+      await corruption.query("DELETE FROM digital_production_child_links WHERE child_id=$1", [caseId]);
+      await expect(digitalTodoOrder(corruption, { routeName: "sourcing_detail", entityId: caseId })).rejects.toMatchObject({ code: "DIGITAL_LINK_MISSING" });
+    } finally { await corruption.query("ROLLBACK"); corruption.release(); }
+
+  });
  nativeIt('rolls back budget binding after native task completion, then preserves same-key and different-key protections',async()=>{
   const f=fixture,at=new Date(Date.now()-86400000).toISOString(),scene=await f.scene(at);
   const ready=await f.runtime.run(scene,f.root,()=>f.bulkReady('无',async(input,key,primary)=>{

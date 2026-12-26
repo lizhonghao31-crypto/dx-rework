@@ -65,7 +65,7 @@ export type MaterialOffer=z.infer<typeof OfferSchema>;
 export const MaterialProfileSchema=z.object({
  kind:MaterialKindSchema,expense:z.enum(['车缝辅料','尾部辅料']).optional(),
  thumbnail:z.string().max(24000).regex(/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/).optional(),
- color:label.optional(),composition:label.optional(),width:label.optional(),weight:label.optional(),weave:label.optional(),
+ color:label.optional(),composition:label.optional(),width:label.optional(),weight:label.optional(),weave:label.optional(),fabricType:z.enum(['针织','梭织']).optional(),
  units:UnitBasisSchema,offers:z.array(OfferSchema).max(50),preferred:z.uuid().optional(),
 }).strict().superRefine((v,ctx)=>{
  const error=(message:string)=>ctx.addIssue({code:'custom',message});

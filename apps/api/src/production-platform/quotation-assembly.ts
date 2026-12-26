@@ -7,7 +7,7 @@ import {developmentSourceLifecycle} from './development-source-lifecycle.js';
 import {wholeSourceActive} from './whole-order-visibility.js';
 import {currentCraftRanges,checkedRange} from "./production-craft-scope.js";
 import {productionTrials,trialDecision,trialTarget} from './production-trials.js';
-import {productionLines,productionMaterialScopes,productionScope} from "./production-change-scope.js";
+import {productionLines,productionMaterialScopes,productionScope,materialLineScope} from "./production-change-scope.js";
 import {quotationMaterialConsumptionBasis,effectiveMaterialPriceBasis,quotationMaterialPricingUnit} from './quotation-material-unit.js';
 import {notifySpecialCraftQuotes} from './special-craft-quotation-todos.js';
 import {readInstructionCraftPriceLineage,readOriginalDevelopmentCraftDecisions} from './secondary-craft-instruction-lineage.js';
@@ -40,10 +40,40 @@ function rowId(sourceId:string,key:string){const h=digest([sourceId,key]);return
 
 const commercialFingerprint=(document:DevelopmentDocument)=>technicalDocumentFingerprint({...document,craft:'无',washing:'免洗'});
 
-type QuotationBasisChange={kind:'unchanged'|'source_pointer'|'commercial';quote:AssembledQuotation};
+type QuotationBasisChange={kind:'unchanged'|'source_pointer'|'commercial';movedToInstruction?:boolean;quote:AssembledQuotation};
 
 /** Compare the effective source to the stored quote under the caller's lifecycle
  * lock. Calculation never writes, notifies, or changes the stored version. */
+// A sheet can move the exact approved design step to its production row.
+// Only its ID changes in the monetary document. Verify the original decision,
+// scope, worker, units and all other rows before keeping the commercial version.
+function isInstructionHandoff(old:AssembledQuotation,next:AssembledQuotation){
+ const from=old.assembly,to=next.assembly;
+ if(!from?.costSheet||!to||from.sourceVersion!==to.sourceVersion||from.roundNumber!==to.roundNumber||
+    !isDeepStrictEqual(from.costSheet,to.costSheet)||!isDeepStrictEqual(old.consumption_sources,next.consumption_sources))return false;
+ const moved=new Map<string,string>();
+ for(const [id,ref] of Object.entries(to.rows)){
+  if(from.rows[id]){
+   if(!isDeepStrictEqual(from.rows[id],ref))return false;
+   continue;
+  }
+  const price=next.price_sources[id],origin=price?.craftPriceOrigin;
+  if(ref.stage!=='bulk'||!ref.craftRef||origin?.kind!=='instruction'||origin.quoteId!==old.quote_id||
+    origin.designSourceId!==old.source_id||origin.designRound!==from.roundNumber||origin.designVersion!==from.sourceVersion||
+    !price?.secondaryCraftDecisionId)return false;
+  const before=from.rows[origin.rowId],previous=old.price_sources[origin.rowId];
+  if(before?.stage!=='development'||before.craftRef?.libraryId!==ref.craftRef.libraryId||
+    before.craftRef.libraryVersion!==ref.craftRef.libraryVersion||!previous||previous.craftPriceOrigin||
+    !isDeepStrictEqual({...previous,craftPriceOrigin:origin},price))return false;
+  moved.set(id,origin.rowId);
+ }
+ if(!moved.size)return false;
+ const remap=<T extends {rowId:string}>(v:T)=>({...v,rowId:moved.get(v.rowId)??v.rowId});
+ return isDeepStrictEqual(old.document,{...next.document,rows:next.document.rows.map(remap)})&&
+  isDeepStrictEqual(old.assignments,next.assignments.map(remap))&&Object.entries(old.price_sources).every(([id,price])=>
+   [...moved.values()].includes(id)||isDeepStrictEqual(next.price_sources[id],price));
+}
+
 export async function planQuotationBasis(db:PoolClient,sourceId:string,appliedVersion?:number,previousSource?:Awaited<ReturnType<typeof developmentDocumentRow>>,edit?:Pick<DesignCosts,'fees'|'loss'>):Promise<QuotationBasisChange|undefined>{
  if(!await wholeSourceActive(db,sourceId))return;
  const saved=await developmentDocumentRow(db,sourceId);
@@ -107,10 +137,8 @@ export async function planQuotationBasis(db:PoolClient,sourceId:string,appliedVe
  const add=(row:BudgetRow,assignment:QuotationAssignment,ref:QuotationAssembly['rows'][string])=>{rows.push(row);assignments.push(assignment);refs[row.rowId]=ref;};
  for(const m of document.materials.filter(m=>!isDevelopmentMaterialPlaceholder(m))){
   const id=m.materialId,tech=recipient('development_pattern',old?.assignments.find(a=>a.rowId===id)?.technicalAssigneeId??null),correction=quotationMaterialPricingUnit(m,old?.assembly?.materialPricingUnits?.[id]),unit=correction?.unit??m.pricingUnit??'';
-  if(costSheet&&!scopes[id]&&m.garmentColor&&lines.length){
-   const matched=lines.filter(l=>l.color===m.garmentColor);
-   if(matched.length===1&&lines.length>1)scopes[id]=[matched[0]!.lineId];
-  }
+  const lineScope=materialLineScope(lines,scopes[id],costSheet?m.garmentColor:undefined);
+  if(lineScope)scopes[id]=lineScope;
   if(correction)materialPricingUnits[id]=correction;
   const basis=quotationMaterialConsumptionBasis(m,unit,commercialFingerprint(document),tech);
   const prior=old?.document.rows.find(r=>r.rowId===id),same=matches(id,basis,()=>digest([old!.assembly!.roundNumber,m.materialId,m.name,m.specification,unit,technicalDocumentFingerprint(legacyDocument!),tech]))
@@ -301,6 +329,11 @@ export async function planQuotationBasis(db:PoolClient,sourceId:string,appliedVe
   if(row&&assignment)priorCraftRows[id]={row,assignment,ref,...(old!.price_sources[id]?{priceSource:old!.price_sources[id]}:{})};
  }
  const assembly:QuotationAssembly={...(costSheet?{costSheet}:{}),...(Object.keys(priorCraftRows).length?{priorCraftRows}:{}),schemaVersion:1,sourceVersion:saved.version,roundNumber:round,...(Object.keys(materialPricingUnits).length?{materialPricingUnits}:{}),fingerprint:digest(Object.keys(materialPricingUnits).length?[output,assignments,refs,materialPricingUnits]:[output,assignments,refs]),rows:refs};
+ if(old&&bulkSpecial.length&&isInstructionHandoff(old,{...old,assembly,document:output,price_sources:prices,consumption_sources:consumptions,assignments})){
+  for(const ref of Object.values(refs))if(ref.assignmentVersion===nextVersion)ref.assignmentVersion=old.version;
+  assembly.fingerprint=digest(Object.keys(materialPricingUnits).length?[output,assignments,refs,materialPricingUnits]:[output,assignments,refs]);
+  return {kind:'source_pointer',movedToInstruction:true,quote:{...old,assembly,document:output,assignments,price_sources:prices,consumption_sources:consumptions}};
+ }
  // A new paper version with identical commercial inputs updates lineage
  // only. Never relabel the original customer confirmation or frozen budget.
  if(carryBoard&&old?.assembly&&validArtifact&&isDeepStrictEqual(old.document,output)
@@ -326,7 +359,13 @@ export async function applyQuotationBasis(db:PoolClient,change:QuotationBasisCha
  const quote=change.quote;
  if(change.kind==='unchanged')return quote;
  if(change.kind==='source_pointer'){
-  await db.query('UPDATE digital_quotation_documents SET assembly=$2,consumption_sources=$3 WHERE quote_id=$1',[quote.quote_id,JSON.stringify(quote.assembly),JSON.stringify(quote.consumption_sources)]);
+  if(!change.movedToInstruction){
+   await db.query('UPDATE digital_quotation_documents SET assembly=$2,consumption_sources=$3 WHERE quote_id=$1',[quote.quote_id,JSON.stringify(quote.assembly),JSON.stringify(quote.consumption_sources)]);
+   return quote;
+  }
+  await db.query(`UPDATE digital_quotation_documents SET assembly=$2,consumption_sources=$3,document=$4,
+    assignments=$5,price_sources=$6 WHERE quote_id=$1`,[quote.quote_id,quote.assembly,quote.consumption_sources,quote.document,
+     JSON.stringify(quote.assignments),quote.price_sources]);
   return quote;
  }
  const result=await db.query(`INSERT INTO digital_quotation_documents(quote_id,source_id,production_order_id,version,document,assignments,consumption_sources,price_sources,assembly,updated_by)

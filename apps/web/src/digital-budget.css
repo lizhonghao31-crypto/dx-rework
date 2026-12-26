@@ -129,3 +129,14 @@
   .dx-doc-budget.budget-editor .budget-detail-table :is(.dx-doc-readonly,.budget-money,.quotation-delta){overflow-wrap:anywhere}
   .dx-doc-budget.budget-editor .budget-detail-table .budget-long-field textarea{height:auto;min-height:30px;max-height:180px;field-sizing:content;resize:vertical}
 }
+
+.cost-handoff header,.cost-handoff .budget-heading{display:flex;align-items:center;flex-wrap:wrap;gap:1rem;justify-content:space-between}
+.cost-handoff .budget-heading{margin-block:1rem;padding:1rem;background:#f1f6fb;border-radius:8px;color:#1e4167}
+.cost-handoff .handoff-rows{max-width:100%;overflow:auto;margin-top:1rem}
+.cost-handoff table{width:100%;border-collapse:collapse;white-space:nowrap}
+.cost-handoff :is(caption,td,th){text-align:left;padding:.65rem;border-bottom:1px solid #dce3eb}
+.cost-handoff :is(caption,th){font-weight:600}
+.cost-handoff{padding:.75rem;min-width:0}
+.cost-handoff .handoff-rows small{display:block;color:#4b6379;margin-top:.25rem}
+.cost-handoff a.dx-button--primary{color:white;background-color:#174eb4;text-decoration:none}
+.cost-handoff a.dx-button--primary:hover{background-color:#113e94}

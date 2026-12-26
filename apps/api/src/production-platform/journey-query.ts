@@ -854,7 +854,11 @@ export class DigitalJourneyQuery {
         }
       }
       const budgetAllowed=!actor||await policy.allowed(actor,"order",oid,"budget");
-      if(budgetAllowed) {const budget=(await db.query("SELECT version,status,published_at FROM digital_budget_documents WHERE production_order_id=$1",[oid])).rows[0];setFact("budget",budget?.status==="published"?"completed":budget?"active":"uncreated",budget?[record("budget",oid,`/ui/digital-production?budget=${oid}${budget.status==="published"?`&budgetVersion=${budget.version}`:""}`,budget.version)]:[],iso(budget?.published_at));}
+      if(budgetAllowed) {
+        const review=(await db.query("SELECT r.revision,d.decided_at,d.returned_row FROM digital_cost_reviews r JOIN digital_production_orders o USING(source_id) LEFT JOIN digital_cost_decisions d USING(review_id) WHERE o.production_order_id=$1 ORDER BY r.revision DESC LIMIT 1",[oid])).rows[0];
+        const approved=review?.decided_at&&!review.returned_row;
+        setFact("budget",approved?"completed":review?"active":"uncreated",review?[record("budget",oid,`/ui/digital-production?budget=${oid}`,review.revision)]:[],approved?iso(review.decided_at):null);
+      }
       else replace("budget",emptyNode("budget","unavailable"));
       if(sourcing&&!sourcingAllowed)for(const key of ["sourcing_ie","sourcing_director","sourcing_owner"])replace(key,emptyNode(key,"unavailable"));
       if(sourcing&&sourcingFields) {

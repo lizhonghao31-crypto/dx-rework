@@ -79,6 +79,7 @@ export const DevelopmentMaterialSchema = z.object({
   supplierReference:z.object({supplierId:z.uuid(),version:z.number().int().positive()}).strict().optional(),
   auxiliaryCatalog:AuxiliaryReferenceSchema.optional(),
   unitBasis:UnitBasisSchema.optional(),expense:z.enum(['车缝辅料','尾部辅料']).optional(),
+  fabricType:z.enum(['针织','梭织']).optional(),
   garmentColor: short.optional(),
   part: short.optional(),
   quantityUnit: short.optional(),

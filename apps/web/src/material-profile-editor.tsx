@@ -77,6 +77,9 @@ export function MaterialProfileEditor({profile,change,price,changePrice,disabled
    setPick(false);
   }}/>}
   <details><summary>更多资料（选填）</summary><div className="material-grid">
+   {kind==='面料'&&<label>面料类型<select value={profile.fabricType??''}
+    onChange={e=>change({...profile,fabricType:e.target.value==='针织'?'针织':e.target.value==='梭织'?'梭织':undefined})}>
+    <option value="">未填写</option><option>针织</option><option>梭织</option></select></label>}
    {([['color','颜色'],['composition','成分'],['width','幅宽'],['weight','克重'],['weave','组织']] as const).map(([key,text])=>
     <label key={key}>{text}<input value={profile[key]??''} maxLength={100} onChange={e=>change({...profile,[key]:e.target.value})}/></label>)}
   </div>

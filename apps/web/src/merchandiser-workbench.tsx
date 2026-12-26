@@ -28,7 +28,7 @@ import {DocumentGuardContext} from './use-digital-detail-navigation-guard.js';
 import {useInternalReturnScroll} from './use-internal-return-scroll.js';
 import {merchandiserWorkbenchPath,readMerchandiserWorkbenchRoute,type MerchandiserWorkbenchRoute} from './merchandiser-workbench-route.js';
 
-const labels={preparation:'接资料与投料',commercial:'预算与制单',sourcing:'外发与合同',delivery:'生产与交付',exceptions:'差异处理及返工协同'} as const;
+const labels={preparation:'接资料与投料',commercial:'核价与制单',sourcing:'外发与合同',delivery:'生产与交付',exceptions:'差异处理及返工协同'} as const;
 const states={mine:'待我办理',waiting:'等待其他岗位',returned:'退回要改',completed:'已办理'} as const;
 const urls=createWebUrls(import.meta.env.BASE_URL);
 type OriginalWorkRow=MerchandiserWorkResponse['items'][number];

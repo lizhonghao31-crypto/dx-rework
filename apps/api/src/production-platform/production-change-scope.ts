@@ -25,3 +25,11 @@ export function productionScope(lines:ProductionLine[],ids:string[]|undefined){
    throw new ApplicationError('DEVELOPMENT_CONFLICT','PO 或件数有变动，请核对生产范围后再办理',409);
  return {productionScope:{lines:selected,total}};
 }
+
+// A designer amendment identifies exact PO lines. On the original cost sheet
+// a garment colour can identify a line only when it is unique.
+export function materialLineScope(lines:readonly {lineId:string;color:string}[],explicit:string[]|undefined,color?:string){
+ if(explicit||!color||lines.length<2)return explicit;
+ const matched=lines.filter(l=>l.color===color);
+ return matched.length===1?[matched[0]!.lineId]:undefined;
+}

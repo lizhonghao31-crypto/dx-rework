@@ -614,7 +614,8 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    .toEqual([{reason,resolve_at:null,resubmit_at:null}]);
   const order=await identity.createOrder(p.designer,DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',designStyleNo:(await forms.read(p.designer,p.sourceId)).designStyleNo,temporaryStyleNo:null,orderDate:'2026-10-20',lines:[{color:'黑',sizes:[{size:'M',quantity:10}],deliveryDate:'2027-03-01'}]}),randomUUID(),p.sourceId);
   const budgets=new DigitalBudgetService(f.db,true),originalBudget=await budgets.read(f.root,order.productionOrderId);
-  expect(originalBudget.comparison?.budgetComparableTotal).toBe('45');
+  expect(originalBudget).toMatchObject({document:null,version:0,canSubmitSourcing:false});
+  expect(calculateBudget((await quotes.read(p.designer,resource,undefined,confirmedVersion)).document!).cost).toBe('45');
   q=await quotes.read(p.designer,resource);const priceKey=randomUUID(),priceInput={expectedVersion:q.version,unitPrice:'22'};
   await expect(quotes.saveIePrice(p.designer,resource,p.materialId,priceInput,priceKey)).rejects.toMatchObject({statusCode:403});
   await expect(quotes.saveIePrice(p.designer,{kind:'order',id:order.productionOrderId},p.accessoryId!,priceInput,randomUUID())).rejects.toMatchObject({statusCode:403});

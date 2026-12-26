@@ -26,9 +26,10 @@ export async function taskDocuments(db:PoolClient,actor:TrustedActorContext,id:s
   result.instruction=row?{state:'published',id:orderId,version:row.version,label:'当前有效'}:{state:draft?'draft':'missing'};
  }
  if(await policy.allowed(actor,'order',orderId,'budget')){
-  const row=(await db.query('SELECT version FROM digital_budget_versions WHERE production_order_id=$1 ORDER BY version DESC LIMIT 1',[orderId])).rows[0];
-  const draft=!row&&(await db.query('SELECT 1 FROM digital_budget_documents WHERE production_order_id=$1',[orderId])).rowCount;
-  result.budget=row?{state:'published',id:orderId,version:row.version,label:'当前有效'}:{state:draft?'draft':'missing'};
+  const row=(await db.query(`SELECT r.revision, d.decided_at,d.returned_row FROM digital_cost_reviews r
+    JOIN digital_production_orders o USING(source_id) LEFT JOIN digital_cost_decisions d USING(review_id)
+    WHERE o.production_order_id=$1 ORDER BY r.revision DESC LIMIT 1`,[orderId])).rows[0];
+  result.budget=row?.decided_at&&!row.returned_row?{state:'published',id:orderId,version:row.revision,label:'当前有效'}:{state:row?'draft':'missing'};
  }
  return result;
 }

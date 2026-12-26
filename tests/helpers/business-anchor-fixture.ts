@@ -1,3 +1,9 @@
+import {precutoverFactoryCase} from './precutover-factory-case.js';
+import {InitialCustomerOrderDraftSchema} from '@dx-rework/contracts/digital-production';
+import {DigitalQuotationService} from '../../apps/api/src/production-platform/quotation-service.js';
+import {ProductionReadinessService} from '../../apps/api/src/production-platform/production-readiness-service.js';
+import {publishedTechnicalFixture} from './development-technical-fixture.js';
+import {approveFixtureCraftPrice} from './secondary-craft-approval-fixture.js';
 import {secondaryCraftDecisionAuthorityReady} from '../../apps/api/src/production-platform/secondary-craft-approval-authority.js';
 import {bindFixtureCraftApprover,prepareFixtureCraftApprover} from './secondary-craft-approval-fixture.js';
 import { releaseManifest, releaseSqlUrl } from './release-history.mjs';
@@ -5,7 +11,6 @@ import {RootAuthority} from '../../apps/api/src/access/root-authority.js';
 import {seenSourcingOwnerDecision} from './sourcing-owner-approval-fixture.js';
 import type {CraftStepChoice} from '@dx-rework/contracts/digital-craft';
 import {productionReadinessFixture,completeBulkRangeFixture} from './production-readiness-fixture.js';
-import {customerQuotationFixture} from './customer-quotation-fixture.js';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {randomUUID,createHash} from 'node:crypto';
@@ -37,7 +42,7 @@ import type {TrustedActorContext} from '../../apps/api/src/tools/repositories.js
 import {maintainAcceptanceCuttingWorker} from '../../scripts/acceptance/cutting-worker-maintenance.js';
 import {DigitalOrderCreateSchema,beijingCalendarDate,type DigitalOrderInput} from '@dx-rework/contracts/digital-production';
 import {DevelopmentDocumentSchema} from '@dx-rework/contracts/digital-development';
-import {BudgetDocumentSchema,type BudgetRow} from '@dx-rework/contracts/digital-budget';
+import type {BudgetRow} from '@dx-rework/contracts/digital-budget';
 import {CreateSupplierSchema} from '@dx-rework/contracts';
 import {ReceivingService} from '../../apps/api/src/receiving/receiving-service.js';
 import {ReworkInitiationService} from '../../apps/api/src/rework/service.js';
@@ -64,7 +69,7 @@ export async function businessAnchorFixture(url:string,options?:{throughVersion?
  const dispose=async()=>{await db.end();await releaseOwnedPostgresSchema(admin, schema);await admin.end();};
  try{
   const version=Number((await db.query('SHOW server_version_num')).rows[0].server_version_num);
-  const frozenRelease=options?.throughVersion&&options.throughVersion!==beforeAdvancePurchases;
+  const frozenRelease=options?.throughVersion&&!['0254_accessory_stock',beforeAdvancePurchases].includes(options.throughVersion);
   const manifest=JSON.parse(await readFile(frozenRelease ? releaseManifest : new URL('../../apps/api/src/platform/migration-manifest.json',import.meta.url),'utf8'));
   if(options?.throughVersion&&!manifest.migrations.some((row:{version:string})=>row.version===options.throughVersion))throw Error('Exact historical fixture migration required');
   await db.query('CREATE TABLE schema_migrations(version text PRIMARY KEY,checksum char(64) NOT NULL,applied_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP)');
@@ -109,22 +114,83 @@ export async function businessAnchorFixture(url:string,options?:{throughVersion?
    }catch(error){await client.query('ROLLBACK');throw error;}finally{client.release();}
   };
   const advance=async(id:string,at:string)=>runtime.run(id,root,async()=>{const row=await runtime.repository.row(id);await runtime.repository.change(id,root.actorId,{expectedVersion:row.version,requestKey:randomUUID(),at});});
-  const bulkReady=async(secondaryCraft:'无'|'印花'|'绣花'|'印绣花'|'特殊工艺',beforeCreate?:(input:Parameters<SourcingService['createCase']>[1],key:string,primary:TrustedActorContext)=>Promise<void>,poCount=1,sourcingCommands=sourcing,options?:{preshrink?:'需要预缩'|'无需预缩';budgetRows?:BudgetRow[];stopBeforeCompletion?:boolean;cuttingProcess?:'in_house'|'outsourced';accessory?:boolean;quantity?:number;orderPlan?:Required<Pick<DigitalOrderInput,'requiresColorMatching'|'productionPlanning'>>;poQuantities?:readonly number[];poColors?:readonly string[];primaryActor?:TrustedActorContext;designerActor?:TrustedActorContext;stylePrefix?:string;developmentReturnDate?:string;craftSteps?:CraftStepChoice[];existingOrder?:{orderId:string;sourceId:string};adoptSourceMaterials?:boolean;beforeInstructionPublish?:(orderId:string)=>Promise<void>;beforeSelection?:(orderId:string,caseId:string)=>Promise<void>;nativeFabric?:Parameters<typeof productionReadinessFixture>[5]})=>{
+  type ReadyOptions={preshrink?:'需要预缩'|'无需预缩';budgetRows?:BudgetRow[];stopBeforeCompletion?:boolean;cuttingProcess?:'in_house'|'outsourced';accessory?:boolean;quantity?:number;orderPlan?:Required<Pick<DigitalOrderInput,'requiresColorMatching'|'productionPlanning'>>;poQuantities?:readonly number[];poColors?:readonly string[];primaryActor?:TrustedActorContext;designerActor?:TrustedActorContext;stylePrefix?:string;developmentReturnDate?:string;craftSteps?:CraftStepChoice[];existingOrder?:{orderId:string;sourceId:string};adoptSourceMaterials?:boolean;beforeInstructionPublish?:(orderId:string)=>Promise<void>;beforeSelection?:(orderId:string,caseId:string)=>Promise<void>;nativeFabric?:Parameters<typeof productionReadinessFixture>[5];imageCount?:number;washingPrices?:string[];fabricType?:"针织"|"梭织"};
+  const costReady=async(secondaryCraft:'无'|'印花'|'绣花'|'印绣花'|'特殊工艺',poCount=1,options?:ReadyOptions)=>{
    const designer=options?.designerActor??people['sample-designer']!,primary=options?.primaryActor??people.merchandiser!,manager=people['production-management']!,owner=people.owner!,ie=people.ie!;
    const identity=new DigitalProductionIdentityService(db,true),forms=new DigitalDevelopmentService(db,true),bulk=new BulkPreparationService(db),instruction=new ProductionInstructionService(db,true),budget=new DigitalBudgetService(db,true);
+   const wash=options?.budgetRows?.find(r=>r.category==='洗水');
    const style=`${options?.stylePrefix??'TEST-ANCHOR-'}${randomUUID()}`;
    const order=options?.existingOrder?await identity.read(designer,options.existingOrder.orderId):await identity.createOrder(designer,DigitalOrderCreateSchema.parse({...options?.orderPlan,customerCode:'PD',productGroup:'男装',designStyleNo:style,orderDate:beijingCalendarDate(businessNow()),primaryMerchandiserId:primary.actorId,lines:Array.from({length:poCount},(_,index)=>({formalPoNo:poCount===1?style:`${style}-${index+1}`,color:options?.poColors?.[index]??(index?'白':'黑'),customerDeliveryDate:'2027-03-01',sizes:[{size:'M',quantity:options?.poQuantities?.[index]??options?.quantity??10}]}))}),randomUUID());
    const id=order.productionOrderId,source=options?.existingOrder?{sourceId:options.existingOrder.sourceId}:await identity.createSource(designer,{developmentType:'头版',designStyleNo:style,temporaryStyleNo:null,customerCode:'PD'},randomUUID());
    const photo=options?.existingOrder?(await forms.read(designer,source.sourceId)).document!.files.find(file=>file.kind==='款图')!.attachmentId:await image(designer);
    // A representative full-chain case supplies its already completed native
    // source/order. Default downstream fixtures retain their labelled precondition.
+   const photos=[photo];
+   while(photos.length<(options?.imageCount??1))photos.push(await image(designer));
    if(!options?.existingOrder){
    await identity.attachSource(designer,id,source.sourceId,randomUUID());
-   const development=DevelopmentDocumentSchema.parse({documentFormatVersion:2,sizeQuantities:[1],template:'上衣',quantity:1,sampleSize:'M',orderDate:null,returnDate:options?.developmentReturnDate??null,unit:'inch',sizes:['M'],measurements:[{name:'袖长',values:['6']}],interlining:'',placketInterlining:'',sewingThread:'',buttonholeThread:'',stitchDensity:'',washingIroning:'',packaging:'',formalSizes:'',casualSizes:'',mainLabel:false,mainLabelMethod:'',sizeLabel:false,careLabel:false,instructions:'',craft:secondaryCraft,...(options?.craftSteps?{craftSteps:options.craftSteps}:{}),washing:'免洗',materials:[{materialId:randomUUID(),category:'主布',label:'主布',supplier:'TEST',name:'TEST真实主布',width:'150',weight:'200',composition:'棉',consumption:'1',color:'黑',specification:'TEST',quantity:'1',requiredThisRound:true,available:true,expectedDate:null},...(options?.accessory?[{materialId:randomUUID(),category:'辅料',label:'扣',name:'TEST纽扣',quantityUnit:'粒',pricingUnit:'粒',designerUsage:'1',part:'门襟',supplier:'TEST',width:'',weight:'',composition:'',quantity:'2',consumption:'1',color:'黑',specification:'TEST',requiredThisRound:true,available:true,expectedDate:null},{materialId:randomUUID(),category:'辅料',label:'款号唛',part:'领口',name:'TEST款号唛',quantityUnit:'枚',pricingUnit:'枚',designerUsage:'1',supplier:'TEST',width:'',weight:'',composition:'',quantity:'1',consumption:'1',color:'黑',specification:'TEST',requiredThisRound:true,available:true,expectedDate:null}]:[])],files:[{attachmentId:photo,kind:'款图'}]});
+   const development=DevelopmentDocumentSchema.parse({documentFormatVersion:2,sizeQuantities:[1],template:'上衣',quantity:1,sampleSize:'M',orderDate:null,returnDate:options?.developmentReturnDate??null,unit:'inch',sizes:['M'],measurements:[{name:'袖长',values:['6']}],interlining:'',placketInterlining:'',sewingThread:'',buttonholeThread:'',stitchDensity:'',washingIroning:'',packaging:'',formalSizes:'',casualSizes:'',mainLabel:false,mainLabelMethod:'',sizeLabel:false,careLabel:false,instructions:'',craft:secondaryCraft,...(options?.craftSteps?{craftSteps:options.craftSteps}:{}),washing:wash?'内洗':'免洗',materials:[{materialId:randomUUID(),category:'主布',label:'主布',supplier:'TEST',name:'TEST真实主布',width:'150',weight:'200',composition:'棉',consumption:'1',color:'黑',specification:'TEST',quantity:'1',requiredThisRound:true,available:true,expectedDate:null},...(options?.accessory?[{materialId:randomUUID(),category:'辅料',label:'扣',name:'TEST纽扣',quantityUnit:'粒',pricingUnit:'粒',designerUsage:'1',part:'门襟',supplier:'TEST',width:'',weight:'',composition:'',quantity:'2',consumption:'1',color:'黑',specification:'TEST',requiredThisRound:true,available:true,expectedDate:null},{materialId:randomUUID(),category:'辅料',label:'款号唛',part:'领口',name:'TEST款号唛',quantityUnit:'枚',pricingUnit:'枚',designerUsage:'1',supplier:'TEST',width:'',weight:'',composition:'',quantity:'1',consumption:'1',color:'黑',specification:'TEST',requiredThisRound:true,available:true,expectedDate:null}]:[])],files:photos.map(attachmentId=>({attachmentId,kind:'款图'}))});
+   const vendor=await access.createSupplier(root,CreateSupplierSchema.parse({supplierCode:'TEST-BO-'+randomUUID().slice(0,8).toUpperCase(),supplierType:'fabric',supplierName:'TEST 布厂 '+style.slice(-8),changeReason:'TEST 财审批次'}));
+   development.materialUsageSource='published_pattern';
+   development.quotationMode='automatic_v1';
+   development.customerOrderDraft={withOrder:false,order:InitialCustomerOrderDraftSchema.parse({customerCode:'PD',productGroup:'男装',salesYear:2027,
+    primaryMerchandiserId:primary.actorId,salesSeries:'P04',requiresColorMatching:false,designStyleNo:'',temporaryStyleNo:null,orderDate:'',contractDeliveryDate:null,lines:[{color:'',sizes:[{size:'',quantity:''}]}]})};
+   development.workbenchSheet={version:1,styleName:'上衣',brand:'PD',referenceNote:'',gender:'男装',boardType:'头版',processingSelected:true,sewingRows:[]};
+   development.materials=development.materials.map(m=>({...m,supplier:'TEST 布厂 '+style.slice(-8),supplierReference:vendor,unitPrice:'1',quantity:'',
+      ...(m.category==='辅料'?{expense:'车缝辅料' as const}:{fabricType:options?.fabricType??'梭织',pricingUnit:'米',quantityUnit:'米'})}));
    const saved=await forms.save(designer,source.sourceId,{expectedVersion:0,document:development},randomUUID());await forms.publish(designer,source.sourceId,saved.version,randomUUID());
    // Development completion is a fixture precondition; the production path below uses native commands.
    await db.query("INSERT INTO digital_development_route_facts(fact_id,source_id,route_version,kind,payload,actor_id) VALUES($1,$2,1,'最终设计确认','{}',$3)",[randomUUID(),source.sourceId,designer.actorId]);
    }
+   if(!options?.existingOrder){
+   const technical=await forms.read(designer,source.sourceId);
+   const target={kind:'order' as const,id},resource={kind:'source' as const,id:source.sourceId};
+   const workerId=people['pattern-room-worker']!.actorId;
+   const quotes=new DigitalQuotationService(db,true),service=new ProductionReadinessService(db);
+   await publishedTechnicalFixture(db,root,source.sourceId,technical.document!,technical.version,workerId);
+   let basis=await quotes.readSnapshot(designer,resource);
+   const processing=basis.rows.find(row=>row.assignment.priceRole==='ie_reviewer')!;
+   await quotes.saveIePrice(ie,resource,processing.rowId,{expectedVersion:basis.version,unitPrice:'5'},randomUUID());
+   if(secondaryCraft!=='无'||wash){
+    const approver=await bindFixtureCraftApprover({db,root,people,access},craftApproverId);
+    if(wash){
+     const row=basis.rows.find(r=>r.assignment.priceRole==='embroidery_washing_merchandiser')!;
+     const maker=people['embroidery-washing-merchandiser']!;
+     if(options?.washingPrices){
+      const current=await quotes.readSecondaryCraft(maker,resource,row.rowId);
+      const poPrices=current.poLines!.map((l,i)=>({...l,unitPrice:options.washingPrices![i]!}));
+      const saved=await quotes.writeSecondaryCraft(maker,resource,row.rowId,'submit',{expectedVersion:current.version,
+       mode:'in_house',supplierId:null,unit:'件',unitPrice:poPrices[0]!.unitPrice,applicableQuantity:null,note:'TEST 按PO洗水',attachmentIds:[],poPrices},randomUUID());
+      await quotes.writeSecondaryCraft(approver,resource,row.rowId,'decision',{decision:'approved',expectedVersion:saved.receipt.appliedVersion!},randomUUID());
+     }else await approveFixtureCraftPrice(quotes,maker,approver,resource,row.rowId,wash.unitPrice);
+    }
+    for(const row of basis.rows.filter(row=>row.assignment.priceRole==='pattern_room_worker')){
+     await approveFixtureCraftPrice(quotes,people['pattern-room-worker']!,approver,resource,row.rowId,'1');
+    }
+   }
+   basis=await quotes.read(designer,resource);
+   const confirmed=await quotes.confirm(designer,resource,{expectedVersion:basis.version,customerCode:'PD',customerConfirmedTotal:'100',
+     amountScope:'per_piece',quantity:null,quantityUnit:'件',currency:'人民币',taxBasis:'excludes_tax',
+     sourceKind:'explicit_customer_confirmation',sourceField:'customerConfirmedTotal',templateVersion:'online-quotation-v1',evidenceNote:'TEST 业务链客户报价',
+     workbenchPricing:{field:'customerUnitPrice',value:'100',tax:{basis:'excludes_tax',rate:'13'}},confirmedAt:businessNow().toISOString()},randomUUID());
+   const sent=await quotes.sendCosts(designer,resource,{expectedVersion:confirmed.version,confirmationVersion:confirmed.version,round:1,documentVersion:technical.version,previousReview:null},randomUUID());
+   await quotes.financeCosts.decide(root,sent.costReviews![0]!.id,{action:'approve'});
+   const read=()=>service.read(primary,target);
+   if(!(await read()).facts.some(row=>row.kind==='design_handover')){
+    await service.record(designer,target,{kind:'design_handover',scopeRef:'whole',expectedVersion:0,state:'ready',occurredAt:businessNow().toISOString(),
+     note:'TEST 交资料',quantities:[],evidenceIds:[],sourceDocumentVersion:technical.version,recipientId:primary.actorId},randomUUID());
+   }
+   const state=await read(),hand=state.facts.find(row=>row.kind==='design_handover')!;
+   const plan=state.purchasePlan!;
+   if(!plan?.rows.length)throw Error('TEST missing plan '+plan?.warning);
+   await service.record(primary,target,{kind:'material_investment',scopeRef:'whole',expectedVersion:0,state:'ready',occurredAt:businessNow().toISOString(),
+    note:'TEST 采购',quantities:plan.rows.map(r=>({materialId:r.materialId,lineId:r.lineId??null,name:r.name,quantity:Number(r.requested),unit:r.unit})),
+    evidenceIds:[],sourceDocumentVersion:null,recipientId:null,purchaseBasis:plan.basis,investmentAddition:{recordId:hand.recordId,version:hand.version}},randomUUID());
+   }
+   return {id,primary,designer,manager,owner,ie,identity,bulk,instruction,budget,photo,photos,source,order};
+  };
+  const bulkReady=async(secondaryCraft:'无'|'印花'|'绣花'|'印绣花'|'特殊工艺',beforeCreate?:(input:Parameters<SourcingService['createCase']>[1],key:string,primary:TrustedActorContext)=>Promise<void>,poCount=1,sourcingCommands=sourcing,options?:ReadyOptions)=>{
+   const {id,primary,manager,owner,ie,identity,bulk,instruction,budget,photo,source,order}=await costReady(secondaryCraft,poCount,options);
    // This clock fixture performs a real warehouse preshrink action below; request it explicitly.
    const current=await identity.read(primary,id);
    // Fixtures declare the actual production scope on the design, not via a later merchandiser edit.
@@ -132,19 +198,26 @@ export async function businessAnchorFixture(url:string,options?:{throughVersion?
    const sourceMaterials=options?.adoptSourceMaterials?original:null;
    await instruction.save(primary,id,{expectedVersion:0,orderVersion:current.version,sourceRound:1,document:{...original,styleName:'TEST产前',category:'上衣',date:beijingCalendarDate(businessNow()),preshrink:options?.preshrink??'需要预缩',images:[{attachmentId:photo,kind:'款图',description:'TEST'}]}},randomUUID());const readyBasis=await productionReadinessFixture(db,root,id,people['pattern-room-worker']!.actorId,people.warehouse!,sourceMaterials||options?.nativeFabric?{...(sourceMaterials?{leaveAccessoriesForReceipt:true}:{}),...options?.nativeFabric}:undefined);await options?.beforeInstructionPublish?.(id);await instruction.publish(primary,id,{expectedVersion:1,orderVersion:current.version,expectedReadinessRevision:readyBasis.revision},randomUUID());
    await bulk.dispatch(manager,id,{expectedVersion:0,patternWorkerId:people['pattern-room-worker']!.actorId,warehouseWorkerId:people.warehouse!.actorId,cuttingWorkerId:people['cutting-worker']!.actorId,deliverPattern:false},randomUUID());
-   const existingIe=options?.adoptSourceMaterials||secondaryCraft!=='无'?{actor:ie,unitPrice:'5'}:undefined;
-   const craftQuote=secondaryCraft!=='无'?{maker:people['pattern-room-worker']!,approver:await bindFixtureCraftApprover({db,root,people,access},craftApproverId)}:undefined;
-   await customerQuotationFixture(db,root,id,undefined,designer,existingIe,craftQuote);
-   const adoptedRows=existingIe?(await budget.read(primary,id)).document?.rows??[]:[];
-   const budgetImage=await image(designer),budgetDoc=BudgetDocumentSchema.parse({fabricType:'梭织',productCategory:'上衣',date:beijingCalendarDate(businessNow()),currency:'人民币',monthSeries:'',rows:[...adoptedRows,...(options?.budgetRows??[])],freight:'0',cm:existingIe?'0':'5',salePrice:'',outsourcingScope:'车缝',outsourcingUnitPrice:'5',imageAttachmentIds:[budgetImage]});
-   await budget.save(designer,id,{expectedVersion:1,document:budgetDoc},randomUUID());await budget.publish(primary,id,2,randomUUID());
-   const prepared=await budget.prepareSourcing(primary,id,2,attachments);
-   const input={gender:prepared.gender,styleName:prepared.styleName,deliveryDate:'2026-12-10',estimatedCutPieceSendDate:'2026-11-01',daxingUnitPrice:prepared.daxingUnitPrice,attachmentIds:prepared.images.map(i=>i.attachmentId),lineItems:prepared.lineItems.map(({lineId,styleNo,alternateStyleNo,color,quantity})=>({lineId,styleNo,alternateStyleNo,color,quantity,factoryDeliveryDate:'2026-12-10'})),digitalBudget:{productionOrderId:id,budgetVersion:prepared.budgetVersion,orderVersion:prepared.orderVersion}};
+   // Orders brought forward with real pre-cutover receipts already have a
+   // material history. Carry over their linked factory case before the first IE price.
+   const input=await (async()=>{
+    if(options?.existingOrder){
+     const lines=await db.query(`SELECT l.line_id,l.color,l.formal_style_no,
+       (SELECT sum(s.quantity)::int FROM digital_production_po_sizes s WHERE s.line_id=l.line_id) quantity
+       FROM digital_production_po_lines l WHERE l.production_order_id=$1 ORDER BY position`,[id]);
+     return {gender:'男装' as const,styleName:'上衣',deliveryDate:'2026-12-10',estimatedCutPieceSendDate:'2026-11-01',daxingUnitPrice:'5',
+      attachmentIds:[],lineItems:lines.rows.map(l=>({lineId:l.line_id as string,styleNo:l.formal_style_no as string,
+        alternateStyleNo:order.designStyleNo,color:l.color as string,quantity:l.quantity as number,factoryDeliveryDate:'2026-12-10'}))};
+    }
+   const prepared=await budget.prepareSourcing(primary,id,1,attachments);
+   return {gender:prepared.gender,styleName:prepared.styleName,deliveryDate:'2026-12-10',estimatedCutPieceSendDate:'2026-11-01',daxingUnitPrice:prepared.daxingUnitPrice,attachmentIds:prepared.images.map(i=>i.attachmentId),lineItems:prepared.lineItems.map(({lineId,styleNo,alternateStyleNo,color,quantity})=>({lineId,styleNo,alternateStyleNo,color,quantity,factoryDeliveryDate:'2026-12-10'})),digitalBudget:{productionOrderId:id,budgetVersion:prepared.budgetVersion,orderVersion:prepared.orderVersion,reviewId:prepared.reviewId}};
+   })();
    const key=randomUUID();await beforeCreate?.(input,key,primary);
-   const created=await sourcingCommands.createCase(primary,input,key),caseId=created.value.sourcingCaseId;
+   const created=options?.existingOrder?await precutoverFactoryCase(db,primary,id,input):await sourcingCommands.createCase(primary,input,key);
+   const caseId=created.value.sourcingCaseId;
    const prices=input.lineItems.map((_,index)=>({position:index+1,unitPrice:'5'}));
    if(created.value.status==='pending_ie_quote')await sourcingCommands.quoteIePrice(ie,caseId,{linePrices:prices},randomUUID());
-   else if(!existingIe||created.value.status!=='pending_management_decision'||!created.value.ieQuote?.adoptedFromBudget)
+   else if(created.value.status!=='pending_management_decision'||!created.value.ieQuote?.adoptedFromBudget)
     throw Error('TEST original sourcing needs an explicit IE input or an exact adopted original IE quote');
    await options?.beforeSelection?.(id,caseId);
    await sourcingCommands.recordManagementDecision(manager,caseId,{supplierId:supplier.supplierId,craftIds:[craft.craftId],linePrices:prices,cuttingProcess:options?.cuttingProcess??'in_house'},randomUUID());
@@ -191,6 +264,6 @@ export async function businessAnchorFixture(url:string,options?:{throughVersion?
    await access.createDelegation({...root,authorizationCapability:'access:admin'}, {grantorUserId:tail.actorId,granteeUserId:worker.actorId,capability:'work:report_for_worker',scopeType:'global',validFrom,validUntil,reason:'TEST temporary worker proxy'});
    return {ready,id,work,state,worker,own,temporary,assign};
   };
-  return {db,people,root,runtime,storage,attachments,contracts,sourcing,access,image,scene,advance,bulkReady,reworkReady,supplierId:supplier.supplierId,dispose};
+  return {db,people,root,runtime,storage,attachments,contracts,sourcing,access,image,scene,advance,costReady,bulkReady,reworkReady,supplierId:supplier.supplierId,dispose};
  }catch(error){await dispose();throw error;}
 }

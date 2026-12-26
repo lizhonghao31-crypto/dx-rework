@@ -108,7 +108,9 @@ export async function readNodeMaterials(pool:Pool,db:PoolClient,actor:TrustedAct
    }
    }
   }
-  if(key==='budget'&&order.orderId){const budget=await new DigitalBudgetService(pool,false).read(actor,order.orderId,db);add({id:'budget',label:'跟单预算及已采用报价版本',purpose:'output',applicability:'required',state:budget.status==='published'?!budget.sourcingCaseId&&budget.comparison?.state==='review_required'?'stale':'effective':budget.document?'present':'missing',reason:budget.comparison?.state==='review_required'?budget.comparison?.reason??'客户报价已有新确认版，请沿原预算入口复核。':budget.status==='published'?'原预算发布版可查看；预算用于选厂参考，执行价格以老板批准的合同为准。':'请在原预算页核对客户已确认报价与预算总额，再按原规则发布。',role:'订单跟单',owner:order.merchandisers[0]??null,versionLabel:budget.version?`预算 v${budget.version}`:null,records:[record('budget',order.orderId,`/ui/digital-production?budget=${order.orderId}${budget.status==='published'?`&budgetVersion=${budget.version}`:''}`,budget.version||null)]});}
+  if(key==='budget'&&order.orderId){const budget=await new DigitalBudgetService(pool,false).read(actor,order.orderId,db);add({id:'budget',label:'成本核价单',purpose:'output',applicability:'required',state:budget.status==='published'?'effective':'missing',
+   reason:budget.sourcingBlockedReason??'财务已审核，工厂成交价以批准的合同为准。',role:'财务总监',owner:null,versionLabel:budget.version?`核价 v${budget.version}`:null,
+   records:[record('budget',order.orderId,`/ui/digital-production?budget=${order.orderId}`,budget.version||null)]});}
   if(key==='production_reporting'&&order.orderId){
    const qc=await new QcProductionProgressService(pool).read(actor,order.orderId,db);
    for(const execution of qc.executions)for(const line of execution.lines.filter(l=>order.lines.some(o=>o.id===l.lineId))){

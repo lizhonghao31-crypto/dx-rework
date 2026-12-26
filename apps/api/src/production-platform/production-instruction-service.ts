@@ -1,3 +1,4 @@
+import {latestCostReview,matchesReview} from './purchase-plan.js';
 import {developmentAmendmentsAvailable} from './development-amendment-repository.js';
 import {instructionCutStarted,instructionExecution,instructionExecutionRevision} from './instruction-execution-scope.js';
 import {bulkAppend,productionDifferences,assertInstructionEdit,assertInstructionRelease} from './instruction-production-fields.js';
@@ -29,7 +30,7 @@ import { DigitalProductionAccessPolicy, digitalForbidden, digitalNotFound } from
 import { DigitalProductionIdentityService } from "./identity-service.js";
 import {currentCraftRanges} from './production-craft-scope.js';
 import {craftStepIdentity,craftStepLabel} from '@dx-rework/contracts/digital-craft';
-import {productionMaterialScopes} from "./production-change-scope.js";
+import {productionLines,productionMaterialScopes,materialLineScope} from "./production-change-scope.js";
 import {effectiveMaterialDocument} from "./development-current-materials.js";
 import {workbenchPreorderPublication} from "./development-source-lifecycle.js";
 import { developmentDocumentRow } from "./development-round-repository.js";
@@ -371,8 +372,23 @@ export class ProductionInstructionService {
         const applied=handover?.valid&&handover.investmentScopeBasis?.purchasePlan?handover.preorderApplicability:undefined;
         const preorderReferences=applied?.full&&applied.sourceVersion===readiness.document.version&&applied.roundNumber===current.sourceRound
           ?applied.originalFingerprints:{};
+        const scopes=await productionMaterialScopes(db,order.sourceId!,id);
+        const design=readiness.document.document as DevelopmentDocument;
+        if(design.materialUsageSource==='published_pattern'){
+         const review=await latestCostReview(db,order.sourceId!);
+         const approved=review?.snapshot.orderId===id&&review.snapshot.sheet.expectedDocumentVersion===readiness.document.version&&matchesReview(review,id,await productionLines(db,id))
+          ?review.snapshot.rows:undefined;
+         for(const material of design.materials){
+          const row=approved?.find(r=>r.rowId===material.materialId);
+          // The approved all-PO scope takes precedence over the sample colour.
+          const matched=row&&!scopes[material.materialId]&&material.garmentColor
+           ?(row.productionScope?.lines??order.lines).map(l=>l.lineId)
+           :materialLineScope(order.lines,scopes[material.materialId],material.garmentColor);
+          if(matched)scopes[material.materialId]=matched;
+         }
+        }
         warehouseDemand=captureWarehouseInstructionDemand({order,preorderReferences,round:current.sourceRound!,document:current.document,inherited:inherited.document,
-         scopes:await productionMaterialScopes(db,order.sourceId!,id),
+         scopes,
          materials:(readiness.document.document as DevelopmentDocument).materials,artifact:technical,adoptedTarget:{sourceId:order.sourceId!,round:current.sourceRound!},...(previousTracked?{previousTracked}:{})});
        }
       }

@@ -147,10 +147,13 @@ export async function preparationTestReasons(db:PreparationDB,orderId:string,pre
  if(!await preparationAdoption(db,{kind:'order',id:orderId}))return [] as string[];
  const context=await preparationContext(db,{kind:'order',id:orderId}),document=context.sourceId?await currentDevelopmentMaterialRow(db,context.sourceId):null;
  if(!document)return ['当前物料技术依据尚未形成'];
- const budget=(await db.query('SELECT document FROM digital_budget_documents WHERE production_order_id=$1',[orderId])).rows[0];
- const knit=budget?.document.fabricType==='针织';
+ const main=(document.document.materials as DevelopmentMaterial[]).filter(m=>m.category==='主布'&&m.name.trim());
+ const historical=preshrink&&main.some(m=>!m.fabricType)?(await db.query(`SELECT document->>'fabricType' AS kind FROM digital_cost_history
+   WHERE production_order_id=$1 AND published_at IS NOT NULL ORDER BY version DESC LIMIT 1`,[orderId])).rows[0]?.kind:undefined;
+ const knit=main.some(m=>m.fabricType==='针织'||!m.fabricType&&historical==='针织');
  const rows=(await db.query('SELECT DISTINCT ON(material_id) * FROM digital_development_technical_material_decisions WHERE source_id=$1 AND round_number=$2 ORDER BY material_id,version DESC',[context.sourceId,document.round_number])).rows;
  const reasons:string[]=[];
+ if(preshrink&&!knit&&historical!=='梭织'&&(!main.length||main.some(m=>!m.fabricType)))reasons.push('请先核对主布的针织或梭织类型');
  for(const material of document.document.materials.filter((m:{category:string;name:string})=>m.category!=='辅料'&&m.name.trim())){
   const report=rows.find(r=>r.material_id===material.materialId);
   if(!report||report.high_temperature_required===null){reasons.push(`${material.name}：高温测试适用判断尚未由技术确认`);continue;}

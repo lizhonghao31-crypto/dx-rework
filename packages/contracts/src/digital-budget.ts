@@ -143,6 +143,7 @@ export function budgetPublishErrors(document: BudgetDocument): string[] {
   return errors;
 }
 export type BudgetSheet = {
+  reviewId?:string; approvedCost?:string; orderVersion?:number;
   comparison?:BudgetQuoteComparison;
   outsourcingIeBasis?:{unitPrice:string|null;reason:string|null;rowId?:string};
   canAdoptQuotation?:boolean;
@@ -157,6 +158,7 @@ export type BudgetSheet = {
   publishedAt: string | null; designerName: string; merchandiserName: string | null;
 };
 export type BudgetSourcingPreparation = {
+  reviewId?:string;
   productionOrderId: string; budgetVersion: number; orderVersion: number;
   gender: "男装" | "女装"; styleName: string; contractDeliveryDate: string | null;
   daxingUnitPrice: string; customerCode?: string | null; budgetRows?: BudgetRow[];

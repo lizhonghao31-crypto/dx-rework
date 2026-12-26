@@ -332,6 +332,11 @@ export function DevelopmentDocumentFields({customerCode,styleProvided=false,sing
         <div className="development-material-inline-grid">
           <div {...materialNameFocus(item)}>{input('name','品名',' *')}</div>
           {input('specification','规格')}
+          {item.category==='主布'&&<label>面料类型（选填）
+            <select disabled={readonly||busy||retained} value={item.fabricType??''}
+              onChange={e=>changeMaterial(index,{fabricType:e.target.value==='针织'?'针织':e.target.value==='梭织'?'梭织':undefined})}>
+             <option value="">未填写</option><option>针织</option><option>梭织</option>
+            </select></label>}
           <div><DevelopmentRequiredLabel label="供应商" required={!auxiliary}/>{retained?<span>{item.supplier}</span>:supplierField(item,index,`${label} 供应商`)}</div>
           {creationView&&input('color','材料颜色',' *')}
           {!creationView&&!light&&input('label','材料标记')}

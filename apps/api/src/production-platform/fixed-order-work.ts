@@ -43,10 +43,12 @@ export function fixedOrderWork(initial:FixedWorkInputs,orderId:string,sourceId:s
   // A new direct formal order has no independent development route. Do not
   // invent a legacy confirmation node and make every real successor unknown.
   add('customer_confirmation','customer_confirmation',[],{minutes:0,calendar:null,accountingRole:'event'});
-  add('budget','budget',['customer_confirmation']);
+  add('budget','budget',['customer_confirmation'],{accountingRole:'event',minutes:0,calendar:null});
   add('production_sheet','production_sheet',['customer_confirmation',...(framework?['client_sample_approval','fabric_inspection']:sourceEnd?[sourceEnd]:[])]);
   add('bulk_pattern','bulk_pattern',['production_sheet']);
-  add('sourcing_ie','sourcing_ie',['budget']);add('sourcing_selection','sourcing_selection',['sourcing_ie']);add('sourcing_approval','sourcing_approval',['sourcing_selection']);
+  add('sourcing_ie','sourcing_ie',['budget',...(framework?['material_investment']:[])],
+   {accountingRole:'event',minutes:0,calendar:null,responsibilitySlaRef:null,planningParameterRef:null});
+  add('sourcing_selection','sourcing_selection',['sourcing_ie']);add('sourcing_approval','sourcing_approval',['sourcing_selection']);
   add('fabric_inspection','fabric_inspection',framework?['fabric_receipt']:[]);
   if(preshrink==='需要预缩')add('warehouse_preshrink','warehouse_preshrink',['fabric_inspection']);
   add('bulk_cutting','bulk_cutting',['bulk_pattern',preshrink==='需要预缩'?'warehouse_preshrink':'fabric_inspection','sourcing_approval',...(framework?['style_label_ready']:[])]);

@@ -244,6 +244,7 @@ export function ProductionReadinessPanel({resource,sourceDocumentVersion,product
    :<label>办理状态<select value={state} onChange={e=>touch(()=>setState(e.target.value as typeof state))}>
      {handoverStates.map(option=><option key={option.value} value={option.value}>{option.label}</option>)}</select></label>}{!['unknown','withdrawn'].includes(state)&&<label>实际发生时间（北京时间）<input type="datetime-local" value={at} onChange={e=>touch(()=>setAt(e.target.value))}/></label>}
  {kind==='design_handover'&&personSelect('接收订单跟单',recipient,setRecipient,p=>p.roles.includes('order_merchandiser'))}
+ {sheet.orderId&&plan?.mode==='formal'&&<a className="dx-button dx-button--secondary" href={urls.pageUrl('ui/digital-production?budget='+sheet.orderId)}>核价与外发</a>}
  {batch&&plan?<PurchaseSheet key={plan.basis} rows={purchaseRows} plan={plan} lines={sheet.lines}
   change={patch=>touch(()=>setPurchases(old=>({...old,...patch})))} dirty={()=>setDirty(true)}
   stock={selection=>void send('/stock',selection)} apply={application=>void send('/advance-purchases',application)}/>:batch?<InvestmentGrid rows={purchaseRows} readonly={false} change={patch=>touch(()=>setPurchases(old=>({...old,...patch})))}/>:
