@@ -127,7 +127,7 @@ export type QuotationSheet={
   designStyleNo:string;designerId:string;customerCode:string|null;version:number;status:'draft'|'confirmed';confirmedVersion:number|null;versions:number[];
   document:BudgetDocument|null;rows:QuotationVisibleRow[];assignments:QuotationAssignment[];
   confirmation:QuotationConfirmation|null;confirmedBy?:string;canStructure:boolean;canConfirm:boolean;canRevisePrice?:true;fullCost:boolean;
-  budget:{state:'waiting_formal_order'|'waiting_confirmation'|'created'|'review_required'|'legacy_published';version:number|null;workbench?:{canOpen:boolean;canEdit:boolean;reason:string}};
+  budget:{state:'waiting_formal_order'|'waiting_confirmation'|'confirmed'|'created'|'review_required'|'legacy_published';version:number|null;workbench?:{canOpen:boolean;canEdit:boolean;reason:string}};
 };
 export type BudgetQuoteComparison={
   pendingProductionChange?:true;

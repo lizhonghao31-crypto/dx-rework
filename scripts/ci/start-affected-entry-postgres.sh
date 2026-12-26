@@ -7,7 +7,7 @@ docker run --rm -d --name "$container" \
   -e POSTGRES_USER=postgres \
   -e POSTGRES_PASSWORD=postgres_ci \
   -e POSTGRES_DB=postgres \
-  -p 127.0.0.1:5432:5432 postgres:16-alpine
+  -p 127.0.0.1:5432:5432 postgres:16-alpine -c max_locks_per_transaction=128
 ready=0
 for _ in $(seq 1 60); do
   if docker exec "$container" pg_isready -U postgres -d postgres >/dev/null 2>&1; then

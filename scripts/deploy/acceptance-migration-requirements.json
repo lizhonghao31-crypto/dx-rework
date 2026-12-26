@@ -1065,5 +1065,33 @@
         "column": "sequence"
       }
     ]
+  },
+  "0255_cost_handoff": {
+    "checksum": "f7806c108a80c08909d6e510ae3b7143dfa4cd42c57b2283eaa933b40bf366f0",
+    "tables": [
+      "sourcing_decisions",
+      "sourcing_ie_quotes"
+    ],
+    "functions": [
+      "guard_sourcing_ie_quote_insert",
+      "guard_sourcing_transition_insert"
+    ],
+    "references": [
+      "app_users",
+      "attachments",
+      "digital_cost_decisions",
+      "digital_cost_reviews",
+      "digital_production_orders"
+    ],
+    "insert": [],
+    "update": [],
+    "creates": [
+      "digital_cost_history",
+      "digital_cost_image_copies"
+    ],
+    "execute": [
+      "guard_production_order_root_immutable"
+    ],
+    "sequences": []
   }
 }

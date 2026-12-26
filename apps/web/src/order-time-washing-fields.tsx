@@ -41,7 +41,7 @@ export function OrderTimeWashingFields({rows,plan,disabled,rebaseRevision=0,onCh
     <label>哪些天计时<select value={draft.calendar} onChange={event=>update(row,{calendar:event.target.value})}>{Object.entries(timeCalendars).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
     <label>检查哪些天计时<select value={draft.inspectionCalendar} onChange={event=>update(row,{inspectionCalendar:event.target.value})}>{Object.entries(timeCalendars).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
     {(['logisticsId','inspectorId'] as const).map(key=><label key={key}>{key==='logisticsId'?'洗水跟单':'质检'}<select value={draft[key]} onChange={event=>update(row,{[key]:event.target.value})}><option value="">请选择</option>{people.filter(person=>person.roles.includes(key==='logisticsId'?'embroidery_washing_merchandiser':'quality_control')).map(person=><option key={person.id} value={person.id}>{person.displayName}</option>)}</select></label>)}
-    <p>{row.document?.fee.kind==='budget_row'?'费用沿用已采用预算行':'费用待原预算补齐'}</p>
+    <p>{row.document?.fee.kind==='budget_row'?'原费用依据已留存':'费用取本单财务核价'}</p>
    </>}
   </fieldset>;
  })}</details>;

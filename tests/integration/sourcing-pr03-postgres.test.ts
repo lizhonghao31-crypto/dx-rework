@@ -1,3 +1,4 @@
+import {precutoverFactoryCase,previousProcurement} from '../helpers/precutover-factory-case.js';
 import scheduleMigration from "../../apps/api/migrations/0249_sourcing_settlement_schedule.sql";
 import { TodoService } from "../../apps/api/src/todos/service.js";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
@@ -82,7 +83,6 @@ import { DigitalProductionIdentityService } from "../../apps/api/src/production-
 import { DigitalProductionAccessPolicy } from "../../apps/api/src/production-platform/access-policy.js";
 import { DigitalProductionNotificationService } from "../../apps/api/src/production-platform/notification-service.js";
 import { DigitalProductionTaskService } from "../../apps/api/src/production-platform/task-service.js";
-import { digitalTodoOrder } from "../../apps/api/src/production-platform/notification-policy.js";
 import { DigitalOrderCreateSchema } from "@dx-rework/contracts/digital-production";
 import { BudgetDocumentSchema } from "@dx-rework/contracts/digital-budget";
 import { CuttingSourceService } from "../../apps/api/src/cutting/cutting-source-service.js";
@@ -3723,9 +3723,11 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
   it('SLA09 keeps sourcing work area, plan and original todo on the same explicitly applied window across the original return and correction flow',async()=>{
     const fixture=await budgetFixture(),id=fixture.order.productionOrderId,primary=merchandiserActor();
     await withSla09Standard(async(tasks,baseline)=>{
-      await fixture.budget.save(fixture.designer,id,{expectedVersion:1,document:fixture.document},randomUUID());await fixture.budget.publish(primary,id,2,randomUUID());
-      const prepared=await fixture.budget.prepareSourcing(primary,id,2,attachments),{service:currentService}=await cycleTodoServices();
-      const created=await currentService.createCase(primary,{gender:prepared.gender,styleName:prepared.styleName,deliveryDate:'2026-11-10',estimatedCutPieceSendDate:'2026-10-20',daxingUnitPrice:prepared.daxingUnitPrice,attachmentIds:prepared.images.map(i=>i.attachmentId),lineItems:prepared.lineItems.map(({lineId,styleNo,alternateStyleNo,color,quantity})=>({lineId,styleNo,alternateStyleNo,color,quantity,factoryDeliveryDate:'2026-11-10'})),digitalBudget:{productionOrderId:id,budgetVersion:prepared.budgetVersion,orderVersion:prepared.orderVersion}},randomUUID());
+      const {service:currentService}=await cycleTodoServices();
+      const prepared={...previousProcurement(fixture.order,fixture.document),attachmentIds:[await readyCuttingSheet(merchandiserId)]};
+      const created=await precutoverFactoryCase(database,primary,id,{...prepared,deliveryDate:'2026-11-10',estimatedCutPieceSendDate:'2026-10-20'},true);
+
+
       const caseId=created.value.sourcingCaseId,original=(await database.query("SELECT * FROM rework_todos WHERE entity_type='sourcing_case' AND entity_id=$1 AND category='sourcing_ie_quote' ORDER BY created_at,todo_id LIMIT 1",[caseId])).rows[0];
       const reader={...ieActor(),authorizationCapability:'todo:view',authorizationCapabilities:['sourcing:view','sourcing:price:quote','todo:view']},todos=new TodoService(database),before=await todos.getForActor(reader,original.todo_id),sla=new SlaOrderService(database),first=await sla.read(rootActor(),id);
       expect(first.status).toBe('planned');if(first.status!=='planned')throw new Error('missing plan');
@@ -3761,7 +3763,7 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
       await tasks.slaSettings(rootActor());expect((await todos.getForActor(reader,original.todo_id)).dueAt).toBe(after.dueAt);
       const prices=prepared.lineItems.map((_,i)=>({position:i+1,unitPrice:'5.25'})),quoted=await currentService.quoteIePrice(ieActor(),caseId,{linePrices:prices},randomUUID());
       const returned=await currentService.returnToMerchandiser(ownerActor(),caseId,{expectedVersion:quoted.value.version,reason:'TEST retain applied deadline'},randomUUID());
-      await currentService.correctCase(primary,caseId,{gender:prepared.gender,styleName:prepared.styleName,deliveryDate:'2026-11-10',estimatedCutPieceSendDate:'2026-10-20',attachmentIds:prepared.images.map(i=>i.attachmentId),lineItems:prepared.lineItems.map(({lineId,styleNo,alternateStyleNo,color,quantity})=>({lineId,styleNo,alternateStyleNo,color,quantity,factoryDeliveryDate:'2026-11-10'})),expectedVersion:returned.value.version,reason:'TEST original correction'},randomUUID());
+      await currentService.correctCase(primary,caseId,{gender:prepared.gender,styleName:prepared.styleName,deliveryDate:'2026-11-10',estimatedCutPieceSendDate:'2026-10-20',attachmentIds:prepared.attachmentIds,lineItems:prepared.lineItems.map(({lineId,styleNo,alternateStyleNo,color,quantity})=>({lineId,styleNo,alternateStyleNo,color,quantity,factoryDeliveryDate:'2026-11-10'})),expectedVersion:returned.value.version,reason:'TEST original correction'},randomUUID());
       const nextTodo=(await database.query("SELECT * FROM rework_todos WHERE entity_id=$1 AND category='sourcing_ie_quote' AND status='pending' ORDER BY created_at DESC LIMIT 1",[caseId])).rows[0];
       expect(nextTodo.due_at.toISOString()).toBe(after.dueAt);expect((await todos.getForActor(reader,nextTodo.todo_id)).dueAt).toBe(after.dueAt);
       const retried=await sla.read(rootActor(),id);if(retried.status!=='planned')throw new Error('missing retry plan');
@@ -3834,7 +3836,7 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
       taskId=existing?.task_id??(await tasks.createWithClient(client,root,{resource:{kind:'source',id:ready.sourceId},kind:'development_pattern',routeId:randomUUID(),routeVersion:1,occurrence:1,assigneeId:worker.actorId})).taskId;
       await client.query('COMMIT');}catch(error){await client.query('ROLLBACK');throw error;}finally{client.release();}
     const full=await tasks.documents(root,taskId);
-    expect(full).toMatchObject({development:{state:'published',id:ready.sourceId,version:1},instruction:{state:'published',id:ready.id,version:1},budget:{state:'published',id:ready.id,version:2}});
+    expect(full).toMatchObject({development:{state:'published',id:ready.sourceId,version:1},instruction:{state:'published',id:ready.id,version:1},budget:{state:'missing'}});
     const limited=await tasks.documents(worker,taskId);
     const {sourceReadiness,...samePublishedDevelopment}=full.development;
     expect(sourceReadiness).toBe(true);
@@ -3875,7 +3877,7 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
       const syntheticFiles:Array<{attachmentId:string;kind:'款图'}>=[{attachmentId:picture,kind:'款图'}];
       for(let index=1;index<8;index++){const attachmentId=randomUUID(),key=`tests/r2/${attachmentId}.png`;await contractStorage.writeImmutable(key,bytes,{mimeType:'image/png',sha256:digest});await database.query("INSERT INTO attachments(attachment_id,object_key,original_filename,mime_type,size_bytes,sha256,uploaded_by,status,ready_at) VALUES($1,$2,'TEST-R2.png','image/png',$3,$4,$5,'ready',CURRENT_TIMESTAMP)",[attachmentId,key,bytes.length,digest,fixture.designer.actorId]);syntheticFiles.push({attachmentId,kind:'款图'});}
 
-      await forms.save(fixture.designer,standalone.sourceId,{expectedVersion:0,document:{...original,materials:Array.from({length:8},(_,i)=>({...original.materials[0]!,materialId:randomUUID(),fabricType:'梭织' as const,name:`TEST分页材料${i+1}`,label:`TEST分页材料${i+1}`,requiredThisRound:true,available:true})),sizes:['XS','S','M','L','XL','2XL','3XL','4XL'],measurements:Array.from({length:40},(_,index)=>({name:`TEST 尺寸 ${index+1}`,values:['1','2','3','4','5','6','7','8']})),files:syntheticFiles}},randomUUID());await forms.publish(fixture.designer,standalone.sourceId,1,randomUUID());
+      await forms.save(fixture.designer,standalone.sourceId,{expectedVersion:0,document:{...original,materials:Array.from({length:8},(_,i)=>({...original.materials[0]!,materialId:randomUUID(),name:`TEST分页材料${i+1}`,label:`TEST分页材料${i+1}`,requiredThisRound:true,available:true})),sizes:['XS','S','M','L','XL','2XL','3XL','4XL'],measurements:Array.from({length:40},(_,index)=>({name:`TEST 尺寸 ${index+1}`,values:['1','2','3','4','5','6','7','8']})),files:syntheticFiles}},randomUUID());await forms.publish(fixture.designer,standalone.sourceId,1,randomUUID());
       const extra=await database.connect();let sewingTaskId:string,standaloneTaskId:string;
       try{await extra.query('BEGIN');sewingTaskId=(await tasks.createWithClient(extra,root,{resource:{kind:'source',id:ready.sourceId},kind:'development_sewing',routeId:randomUUID(),routeVersion:1,occurrence:1,assigneeId:worker.actorId})).taskId;standaloneTaskId=(await tasks.createWithClient(extra,root,{resource:{kind:'source',id:standalone.sourceId},kind:'development_pattern',routeId:randomUUID(),routeVersion:1,occurrence:1,assigneeId:worker.actorId})).taskId;await extra.query('COMMIT');}catch(error){await extra.query('ROLLBACK');throw error;}finally{extra.release();}
       expect(await tasks.documents(root,standaloneTaskId)).toMatchObject({development:{state:'published',id:standalone.sourceId,version:1},instruction:{state:'not_applicable'},budget:{state:'not_applicable'}});
@@ -4049,52 +4051,74 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
   });
   it("P09 preserves published budgets, rejects technical readers and stale or unauthorized writes", async () => {
     const { order, designer, document, imageId, budget } = await budgetFixture(), id = order.productionOrderId;
-    // The confirmed quotation already created this draft: disabling new creation does not revoke an existing shared draft.
-    expect((await new DigitalBudgetService(database,false).read(designer,id)).canEdit).toBe(true);
-    expect((await database.query("SELECT count(*)::int AS n FROM digital_budget_documents WHERE production_order_id=$1",[id])).rows[0].n).toBe(1);
-    const key = randomUUID();
-    const saved = await budget.save(designer, id, { expectedVersion: 1, document }, key);
-    expect((await budget.save(designer, id, { expectedVersion: 1, document }, key)).version).toBe(saved.version);
-    await expect(budget.save(designer, id, { expectedVersion: 1, document: { ...document, cm: "9" } }, key)).rejects.toMatchObject({ statusCode: 409 });
-    expect((await budget.read(merchandiserActor(),id)).canEdit).toBe(true);
-    await expect(budget.publish(designer,id,2,randomUUID())).rejects.toMatchObject({statusCode:403});
-    const technical = { ...ieActor(), actorRoles: ["pattern_room_supervisor"], authorizationCapability: "digital_production:view" };
-    await expect(budget.read(technical, id)).rejects.toMatchObject({ statusCode: 404 });
-    await expect(budget.canDownload(technical, id, imageId)).rejects.toMatchObject({ statusCode: 404 });
-    expect(await budget.canDownload(designer, id, imageId)).toBe(true);
-    const publishKey = randomUUID();
-    const published = await Promise.all([budget.publish(merchandiserActor(), id, 2, publishKey), budget.publish(merchandiserActor(), id, 2, publishKey)]);
-    expect(published.map(value => value.status)).toEqual(["published", "published"]);
-    const task = (await database.query("SELECT p.task_id,t.state,a.assignee_id FROM digital_budget_preparations p JOIN digital_production_tasks t USING(task_id) JOIN digital_production_task_access a USING(task_id) WHERE p.production_order_id=$1", [id])).rows[0];
-    expect(task).toMatchObject({ state: "ready", assignee_id: merchandiserId });
-    await expect(new DigitalProductionTaskService(database).complete(merchandiserActor(), task.task_id, { note: "不能直接完成" }, randomUUID())).rejects.toMatchObject({ statusCode: 409 });
-    await expect(budget.prepareSourcing(merchandiserActor(),id,0,attachments)).rejects.toMatchObject({statusCode:409,message:expect.stringMatching(/预算已更新.*本次未发起外发.*主跟单.*预算页/)});
-    const disabled = new DigitalBudgetService(database, false);
-    await expect(disabled.save(designer, id, { expectedVersion: 1, document: { ...document, cm: "9" } }, randomUUID())).rejects.toMatchObject({statusCode:409});
-    expect((await budget.read(designer, id, undefined, 2)).document?.cm).toBe("8.3");
-    expect((await budget.prepareSourcing(merchandiserActor(), id, 2, attachments)).budgetVersion).toBe(2);
-    await expect(database.query("UPDATE digital_budget_versions SET document='{}' WHERE production_order_id=$1", [id])).rejects.toThrow("immutable");
-    expect((await database.query("SELECT count(*)::int AS n FROM digital_production_task_access WHERE production_order_id=$1 AND task_kind='sourcing_preparation'", [id])).rows[0].n).toBe(1);
+    // Immutable historical original and no shadow writer, even on a stale tab.
+    await database.query('INSERT INTO digital_cost_history VALUES ($1,2,$2,$3,now())',[id,document,{document}]);
+    const technical={...ieActor(),actorRoles:['pattern_room_supervisor'],authorizationCapability:'digital_production:view'};
+    for(const reader of [budget,new DigitalBudgetService(database,false)]){
+      expect('save' in reader||'publish' in reader||'adoptQuotation' in reader).toBe(false);
+      expect((await reader.read(designer,id,undefined,2)).document).toEqual(document);
+      expect((await reader.read(merchandiserActor(),id,undefined,2)).canEdit).toBe(false);
+      await expect(reader.read(technical,id)).rejects.toMatchObject({statusCode:404});
+      await expect(reader.canDownloadOriginal(technical,id,2,imageId)).rejects.toMatchObject({statusCode:404});
+      expect(await reader.canDownloadOriginal(designer,id,2,imageId)).toBe(true);
+      await expect(reader.prepareSourcing(merchandiserActor(),id,2,attachments)).rejects.toMatchObject({statusCode:409});
+    }
+    await expect(database.query("UPDATE digital_cost_history SET document='{}' WHERE production_order_id=$1",[id])).rejects.toThrow();
+    expect((await database.query("SELECT count(*)::int AS n FROM digital_production_task_access WHERE production_order_id=$1 AND task_kind='sourcing_preparation'",[id])).rows[0].n).toBe(0);
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
   });
 
   it("Mother PR03 freezes three PO factory promises and preserves original correction, contract, return and finance boundaries",async()=>{
     const fixture=await budgetFixture(true),id=fixture.order.productionOrderId;
-    await fixture.budget.save(fixture.designer,id,{expectedVersion:1,document:fixture.document},randomUUID());
-    await fixture.budget.publish(merchandiserActor(),id,2,randomUUID());
-    const prepared=await fixture.budget.prepareSourcing(merchandiserActor(),id,2,attachments);
-    const dates=["2026-11-05","2026-11-08","2026-11-11"];
-    const input={gender:prepared.gender,styleName:prepared.styleName,deliveryDate:dates[0]!,estimatedCutPieceSendDate:"2026-10-20",daxingUnitPrice:prepared.daxingUnitPrice,
-      attachmentIds:prepared.images.map(image=>image.attachmentId),lineItems:prepared.lineItems.map((line,index)=>({lineId:line.lineId,alternateStyleNo:line.alternateStyleNo,color:line.color,quantity:line.quantity,factoryDeliveryDate:dates[index]!,styleNo:index===0?`TEST-VERIFY-${id}`:line.styleNo})),
-      digitalBudget:{productionOrderId:id,budgetVersion:prepared.budgetVersion,orderVersion:prepared.orderVersion}};
-    await expect(service.createCase(merchandiserActor(),{...input,lineItems:input.lineItems.map((line,index)=>index===1?{...line,factoryDeliveryDate:"2026-10-19"}:line)},randomUUID())).rejects.toMatchObject({statusCode:409});
-    await expect(service.createCase(merchandiserActor(),{...input,lineItems:input.lineItems.map((line,index)=>index===1?{...line,factoryDeliveryDate:"2026-11-21"}:line)},randomUUID())).rejects.toMatchObject({statusCode:409});
-    const beforeMissingIds=await fixture.budget.read(fixture.designer,id);
-    await expect(service.createCase(merchandiserActor(),{...input,lineItems:input.lineItems.map(line=>({...line,lineId:undefined}))},randomUUID())).rejects.toMatchObject({statusCode:409});
-    await expect(service.createCase(merchandiserActor(),{...input,lineItems:input.lineItems.map((line,index)=>({...line,lineId:input.lineItems[(index+1)%input.lineItems.length]!.lineId}))},randomUUID())).rejects.toMatchObject({statusCode:409});
-    expect(await fixture.budget.read(fixture.designer,id)).toEqual(beforeMissingIds);
-    const created=(await service.createCase(merchandiserActor(),input,randomUUID())).value,caseId=created.sourcingCaseId;
+    // The legacy IE inquiry is in flight at upgrade. The corresponding
+    // create-time PO/date rejects are exercised on a current review below.
+    const dates=['2026-11-05','2026-11-08','2026-11-11'];
+    const prepared=previousProcurement(fixture.order,fixture.document);
+    const input={...prepared,attachmentIds:[await readyCuttingSheet(merchandiserId)],deliveryDate:dates[0]!,estimatedCutPieceSendDate:'2026-10-20',
+      lineItems:prepared.lineItems.map((line,index)=>({...line,factoryDeliveryDate:dates[index]!}))};
+    const {sourcingCaseId:caseId}=(await precutoverFactoryCase(database,merchandiserActor(),id,input)).value;
+    const created=await service.getCase({...rootActor(),authorizationCapability:"sourcing:view"},caseId);
     expect(created.lineItems.map(line=>line.factoryDeliveryDate)).toEqual([null,null,null]);
     expect(created.lineItems.map(line=>line.proposedFactoryDeliveryDate)).toEqual(dates);
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
     expect((await database.query("SELECT po_number,formal_style_no,line_id FROM digital_production_po_lines WHERE production_order_id=$1 ORDER BY position",[id])).rows[0])
       .toMatchObject({po_number:input.lineItems[0]!.styleNo,formal_style_no:input.lineItems[0]!.styleNo,line_id:prepared.lineItems[0]!.lineId});
     const returned=(await service.returnToMerchandiser(ownerActor(),caseId,{expectedVersion:created.version,reason:"TEST原审批前核实编号和交期"},randomUUID())).value;
@@ -4311,11 +4335,12 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
     await bulk.complete(warehouse,id,{preparationId,kind:'预缩完成'},randomUUID());
     expect((await bulk.read(rootActor(),id)).tasks.some(t=>['bulk_cutting','bulk_cutting_external'].includes(t.taskKind))).toBe(false);
     const primary=merchandiserActor();
-    await fixture.budget.save(fixture.designer,id,{expectedVersion:1,document:fixture.document},randomUUID());
-    await fixture.budget.publish(primary,id,2,randomUUID());
-    const prepared=await fixture.budget.prepareSourcing(primary,id,2,attachments);
-    const created=await service.createCase(primary,{gender:prepared.gender,styleName:prepared.styleName,deliveryDate:'2026-11-10',estimatedCutPieceSendDate:'2026-10-20',daxingUnitPrice:prepared.daxingUnitPrice,
-      attachmentIds:prepared.images.map(i=>i.attachmentId),lineItems:prepared.lineItems.map(({lineId,styleNo,alternateStyleNo,color,quantity})=>({lineId,styleNo,alternateStyleNo,color,quantity,factoryDeliveryDate:'2026-11-10'})),digitalBudget:{productionOrderId:id,budgetVersion:prepared.budgetVersion,orderVersion:prepared.orderVersion}},randomUUID());
+    const prepared=previousProcurement(fixture.order,fixture.document);
+    const created=await precutoverFactoryCase(database,primary,id,{...prepared,deliveryDate:'2026-11-10',estimatedCutPieceSendDate:'2026-10-20'});
+
+
+
+
     const caseId=created.value.sourcingCaseId,prices=prepared.lineItems.map((_,i)=>({position:i+1,unitPrice:'5.50'}));
     await service.quoteIePrice(ieActor(),caseId,{linePrices:prices},randomUUID());
     await service.recordManagementDecision(managerActor(),caseId,{supplierId:factoryId,craftIds:[craftId('净色车缝')],linePrices:prices,cuttingProcess:'in_house'},randomUUID());
@@ -4339,13 +4364,15 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
     finally {await database.query("ALTER TABLE user_role_assignments ENABLE TRIGGER user_role_assignments_guard_creation");}
     const secondary={...merchandiserActor(),actorId:additionalId};
     const general=(await database.query("SELECT * FROM todo_policies WHERE policy_key='general'")).rows;
-    await budget.save(designer,id,{expectedVersion:1,document},randomUUID());
-    await budget.publish(merchandiserActor(),id,2,randomUUID());
-    const prepared=await budget.prepareSourcing(merchandiserActor(),id,2,attachments);
-    const input={additionalMerchandiserUserId:additionalId,gender:prepared.gender,styleName:prepared.styleName,deliveryDate:'2026-11-10',estimatedCutPieceSendDate:'2026-10-20',daxingUnitPrice:prepared.daxingUnitPrice,
-      attachmentIds:prepared.images.map(i=>i.attachmentId),lineItems:prepared.lineItems.map(({lineId,styleNo,alternateStyleNo,color,quantity})=>({lineId,styleNo,alternateStyleNo,color,quantity,factoryDeliveryDate:'2026-11-10'})),digitalBudget:{productionOrderId:id,budgetVersion:prepared.budgetVersion,orderVersion:prepared.orderVersion}};
+    const input={...previousProcurement(order,document),attachmentIds:[await readyCuttingSheet(merchandiserId)],additionalMerchandiserUserId:additionalId,deliveryDate:'2026-11-10',estimatedCutPieceSendDate:'2026-10-20',
+     digitalBudget:{productionOrderId:id,budgetVersion:2,orderVersion:order.version}};
+    await database.query('INSERT INTO digital_cost_history VALUES ($1,2,$2,$3,now())',[id,document,{document}]);
+
+
+
+
     await expect(currentService.createCase(merchandiserActor(),{...input,digitalBudget:{...input.digitalBudget,budgetVersion:3}},randomUUID())).rejects.toMatchObject({statusCode:409});
-    const created=await currentService.createCase(merchandiserActor(),input,randomUUID()),caseId=created.value.sourcingCaseId;
+    const created=await precutoverFactoryCase(database,merchandiserActor(),id,input,true),caseId=created.value.sourcingCaseId;
     const todo=async(category:string)=>(await database.query(`SELECT t.*,s.transitioned_at,creation.after_state->'slaTiming' AS sla_timing FROM rework_todos t
       JOIN operation_events creation ON creation.event_id=t.created_operation_event_id
       JOIN sourcing_case_transitions s ON s.operation_event_id=t.source_event_id AND s.sourcing_case_id=$1::uuid
@@ -4367,7 +4394,7 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
     const returned=await currentService.returnToMerchandiser(ownerActor(),caseId,{expectedVersion:quoted.value.version,reason:'TEST核实原资料'},randomUUID());
     expect((await database.query("SELECT recipient_user_id,todo_type FROM rework_todos WHERE entity_id=$1 AND category='sourcing_merchandiser_correction' ORDER BY todo_type",[caseId])).rows).toEqual([
       {recipient_user_id:merchandiserId,todo_type:'business_action'},{recipient_user_id:additionalId,todo_type:'information'}]);
-    await expect(budget.save(secondary,id,{expectedVersion:1,document},randomUUID())).rejects.toMatchObject({statusCode:404});
+    await expect(budget.read(secondary,id,undefined,2)).rejects.toMatchObject({statusCode:404});
     const correction={gender:input.gender,styleName:input.styleName,deliveryDate:input.deliveryDate,estimatedCutPieceSendDate:input.estimatedCutPieceSendDate,attachmentIds:input.attachmentIds,lineItems:input.lineItems};
     await expect(currentService.correctCase(secondary,caseId,{...correction,expectedVersion:returned.value.version,reason:'TEST非主跟单拒绝'},randomUUID())).rejects.toMatchObject({statusCode:403});
     await currentService.correctCase(merchandiserActor(),caseId,{...correction,expectedVersion:returned.value.version,reason:'TEST沿原修改入口重新提交'},randomUUID());
@@ -4398,50 +4425,57 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
     await dates.decide(approver==='owner'?ownerActor():root,id,request.requestId,true,randomUUID());
     expect((await dates.read(root,id)).dateRequests.find(r=>r.requestId===request.requestId)?.status).toBe('已批准');
   });
-  it("P09 carries all PO quantities and owned image copies into exactly one original sourcing case", async () => {
-    const { order, designer, document, imageId, budget } = await budgetFixture(), id = order.productionOrderId;
-    await budget.save(designer, id, { expectedVersion: 1, document }, randomUUID());
-    await budget.publish(merchandiserActor(), id, 2, randomUUID());
-    const prepared = await budget.prepareSourcing(merchandiserActor(), id, 2, attachments);
-    expect(prepared.lineItems.map(line => line.quantity)).toEqual([137, 63]);
-    expect(prepared.daxingUnitPrice).toBe("5.25");
-    expect(prepared.contractDeliveryDate).toBe("2026-11-20");
-    expect(prepared.images[0]!.attachmentId).not.toBe(imageId);
-    expect((await budget.prepareSourcing(merchandiserActor(), id, 2, attachments)).images).toEqual(prepared.images);
-    const input = {
-      gender: prepared.gender, styleName: prepared.styleName, deliveryDate: "2026-11-10",
-      estimatedCutPieceSendDate: "2026-10-20", daxingUnitPrice: prepared.daxingUnitPrice,
-      attachmentIds: prepared.images.map(image => image.attachmentId),
-      lineItems: prepared.lineItems.map(({ lineId, styleNo, alternateStyleNo, color, quantity }) => ({ lineId, styleNo, alternateStyleNo, color, quantity, factoryDeliveryDate:"2026-11-10" })),
-      digitalBudget: { productionOrderId: id, budgetVersion: prepared.budgetVersion, orderVersion: prepared.orderVersion },
-    };
-    await expect(service.createCase(merchandiserActor(), { ...input, lineItems: input.lineItems.slice(0, 1) }, randomUUID())).rejects.toMatchObject({ statusCode: 409 });
-    await expect(service.createCase(merchandiserActor(), { ...input, daxingUnitPrice: "8.30" }, randomUUID())).rejects.toMatchObject({ statusCode: 409 });
-    const key = randomUUID();
-    const results = await Promise.all([service.createCase(merchandiserActor(), input, key), service.createCase(merchandiserActor(), input, key)]);
-    const caseId = results[0]!.value.sourcingCaseId;
-    expect(results[1]!.value.sourcingCaseId).toBe(caseId);
-    expect(results[0]!.value.status).toBe("pending_ie_quote");
-    expect(results[0]!.value.deliveryDate).toBe("2026-11-10");
-    expect((await database.query("SELECT workflow_generation FROM sourcing_cases WHERE sourcing_case_id=$1", [caseId])).rows[0].workflow_generation).toBe("digital_production_v1");
-    expect((await database.query("SELECT count(*)::int AS n FROM digital_production_child_lines WHERE child_id=$1", [caseId])).rows[0].n).toBe(2);
-    expect((await database.query("SELECT entity_type,entity_id FROM attachments WHERE attachment_id=$1", [imageId])).rows[0]).toEqual({ entity_type: "digital_budget", entity_id: id });
-    expect((await database.query("SELECT entity_type,entity_id FROM attachments WHERE attachment_id=$1", [input.attachmentIds[0]])).rows[0]).toEqual({ entity_type: "sourcing_case", entity_id: caseId });
-    expect((await database.query("SELECT t.state FROM digital_budget_preparations p JOIN digital_production_tasks t USING(task_id) WHERE p.production_order_id=$1", [id])).rows[0].state).toBe("completed");
-    expect(await digitalTodoOrder(database, { routeName: "sourcing_detail", entityId: caseId })).toBe(id);
-    await expect(service.createCase(merchandiserActor(), input, randomUUID())).rejects.toMatchObject({ statusCode: 409 });
-    await expect(budget.save(designer, id, { expectedVersion: 1, document }, randomUUID())).rejects.toMatchObject({ statusCode: 409 });
-    // Corrupt only this owned test schema to prove a missing mapping never falls back to legacy.
-    const corruption = await database.connect();
-    try {
-      await corruption.query("BEGIN");
-      await corruption.query("ALTER TABLE digital_production_child_lines DISABLE TRIGGER digital_production_child_lines_immutable");
-      await corruption.query("ALTER TABLE digital_production_child_links DISABLE TRIGGER digital_production_child_links_immutable");
-      await corruption.query("DELETE FROM digital_production_child_lines WHERE child_id=$1", [caseId]);
-      await corruption.query("DELETE FROM digital_production_child_links WHERE child_id=$1", [caseId]);
-      await expect(digitalTodoOrder(corruption, { routeName: "sourcing_detail", entityId: caseId })).rejects.toMatchObject({ code: "DIGITAL_LINK_MISSING" });
-    } finally { await corruption.query("ROLLBACK"); corruption.release(); }
+  it("P09 refuses a stale budget launch even with the original price, image and both PO numbers",async()=>{
+    const {order,document,imageId}=await budgetFixture();
+    const data=previousProcurement(order,document);
+    expect(data.lineItems.map(r=>r.quantity)).toEqual([137,63]);
+    await expect(service.createCase(merchandiserActor(),{...data,attachmentIds:[imageId],deliveryDate:'2026-11-10',
+      estimatedCutPieceSendDate:'2026-10-20',digitalBudget:{productionOrderId:order.productionOrderId,budgetVersion:2,orderVersion:order.version}},randomUUID())).rejects.toMatchObject({statusCode:409});
+    expect((await database.query("SELECT 1 FROM digital_production_child_links WHERE production_order_id=$1 AND module='sourcing'",[order.productionOrderId])).rows).toEqual([]);
   });
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
   it("receiving source regression keeps distinct PO receipts mapped and rejects cross-source repeats", async () => {
@@ -4526,7 +4560,7 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
   it("P10 keeps technical versions, units, date approval and budget boundaries independent", async () => {
     const fixture=await budgetFixture(false,"TEST-P10-HISTORICAL","2026-11-20",true);
     expect(await new ProductionReadinessService(database).read(rootActor(),{kind:"order",id:fixture.order.productionOrderId})).toMatchObject({enrolled:false});
-    await fixture.budget.save(fixture.designer,fixture.order.productionOrderId,{expectedVersion:1,document:fixture.document},randomUUID());
+    await database.query("UPDATE attachments SET entity_id=$1,entity_type='digital_budget' WHERE attachment_id=$2",[fixture.order.productionOrderId,fixture.imageId]);
     await exerciseInstructions(database,fixture.order,merchandiserActor(),fixture.designer,managerActor("TEST P10"),fixture.imageId);
   });
 
@@ -5900,13 +5934,16 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
     }
     const nextActor={...merchandiserActor(),actorId:next},nextContract={...contractActor(),actorId:next},secondActor={...merchandiserActor(),actorId:second};
     const currentVersion=async()=>Number((await database.query("SELECT version FROM digital_production_orders WHERE production_order_id=$1",[id])).rows[0].version);
-    await fixture.budget.save(fixture.designer,id,{expectedVersion:1,document:fixture.document},randomUUID());
-    await fixture.budget.publish(merchandiserActor(),id,2,randomUUID());
-    const prepared=await fixture.budget.prepareSourcing(merchandiserActor(),id,2,attachments);
-    const input={gender:prepared.gender,styleName:prepared.styleName,deliveryDate:"2026-11-10",estimatedCutPieceSendDate:"2026-10-20",daxingUnitPrice:prepared.daxingUnitPrice,
-      additionalMerchandiserUserId:second,attachmentIds:prepared.images.map(image=>image.attachmentId),
-      lineItems:prepared.lineItems.map(line=>({lineId:line.lineId,styleNo:line.styleNo,alternateStyleNo:line.alternateStyleNo,color:line.color,quantity:line.quantity,factoryDeliveryDate:"2026-11-10"})),digitalBudget:{productionOrderId:id,budgetVersion:prepared.budgetVersion,orderVersion:prepared.orderVersion}};
-    const created=(await currentService.createCase(merchandiserActor(),input,randomUUID())).value,caseId=created.sourcingCaseId;
+    const input={...previousProcurement(fixture.order,fixture.document),attachmentIds:[] as string[],deliveryDate:'2026-11-10',estimatedCutPieceSendDate:'2026-10-20',additionalMerchandiserUserId:second};
+    input.attachmentIds.push(await readyCuttingSheet(merchandiserId));
+    const caseId=(await precutoverFactoryCase(database,merchandiserActor(),id,input,true)).value.sourcingCaseId;
+    const created=await currentService.getCase({...rootActor(),authorizationCapability:"sourcing:view"},caseId);
+
+
+
+
+
+
     // P10: the original IE todo supplies the presentation clock/target; no second deadline or task is persisted.
     const ieReader={...ieActor(),authorizationCapability:'todo:view',authorizationCapabilities:['todo:view']};
     const originalTodo=(await new TodoService(database).listForActor(ieReader,{module:'sourcing'})).todos.find(t=>t.entityId===caseId&&t.category==='sourcing_ie_quote')!;
@@ -6021,7 +6058,7 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
     expect(await cycleSnapshot(caseId)).toEqual(correctionSnapshot);
     await currentService.correctCase(nextActor,caseId,correctionInput,randomUUID());
     expect((await returnedWork.merchandiserActionPage(todoReader(nextActor),returnedFilter)).items).toEqual([]);
-    const prices=prepared.lineItems.map((_,index)=>({position:index+1,unitPrice:"5.50"}));
+    const prices=input.lineItems.map((_,index)=>({position:index+1,unitPrice:"5.50"}));
     await currentService.quoteIePrice(ieActor(),caseId,{linePrices:prices},randomUUID());
     await currentService.recordManagementDecision(managerActor(),caseId,{supplierId:factoryId,craftIds:[craftId("净色车缝")],linePrices:prices,cuttingProcess:"in_house"},randomUUID());
     await decideSeenSourcingOwner(currentService,ownerActor(),caseId,{decision:"approved"},randomUUID());
@@ -7412,15 +7449,17 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
   it("10-A commits only the chosen PO factory date together with the ready PDF",async()=>{
     await cycleTodoServices();
     const fixture=await budgetFixture(true),orderId=fixture.order.productionOrderId;
-    await fixture.budget.save(fixture.designer,orderId,{expectedVersion:1,document:fixture.document},randomUUID());
-    await fixture.budget.publish(merchandiserActor(),orderId,2,randomUUID());
-    const prepared=await fixture.budget.prepareSourcing(merchandiserActor(),orderId,2,attachments);
+    const prepared=previousProcurement(fixture.order,fixture.document);
+
+
     const dates=["2026-11-05","2026-11-08","2026-11-11"];
-    const created=(await service.createCase(merchandiserActor(),{gender:prepared.gender,styleName:prepared.styleName,
-      deliveryDate:dates[0]!,estimatedCutPieceSendDate:"2026-10-20",daxingUnitPrice:prepared.daxingUnitPrice,
-      attachmentIds:prepared.images.map(image=>image.attachmentId),lineItems:prepared.lineItems.map((line,index)=>({
-        lineId:line.lineId,styleNo:line.styleNo,alternateStyleNo:line.alternateStyleNo,color:line.color,quantity:line.quantity,factoryDeliveryDate:dates[index]!})),
-      digitalBudget:{productionOrderId:orderId,budgetVersion:prepared.budgetVersion,orderVersion:prepared.orderVersion}},randomUUID())).value;
+    const created=(await precutoverFactoryCase(database,merchandiserActor(),orderId,{...prepared,
+      deliveryDate:dates[0]!,estimatedCutPieceSendDate:'2026-10-20',
+      lineItems:prepared.lineItems.map((line,index)=>({...line,factoryDeliveryDate:dates[index]!}))})).value;
+
+
+
+
     const id=created.sourcingCaseId,prices=prepared.lineItems.map((_,index)=>({position:index+1,unitPrice:"5.50"}));
     await service.quoteIePrice(ieActor(),id,{linePrices:prices},randomUUID());
     await service.recordManagementDecision(managerActor(),id,{supplierId:factoryId,craftIds:[craftId("净色车缝")],linePrices:prices,cuttingProcess:"in_house"},randomUUID());
@@ -7455,15 +7494,17 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
 
   it("keeps reviewed PO history while an approved transfer activates only its frozen factory dates",async()=>{
     const fixture=await budgetFixture(true),orderId=fixture.order.productionOrderId;
-    await fixture.budget.save(fixture.designer,orderId,{expectedVersion:1,document:fixture.document},randomUUID());
-    await fixture.budget.publish(merchandiserActor(),orderId,2,randomUUID());
-    const prepared=await fixture.budget.prepareSourcing(merchandiserActor(),orderId,2,attachments);
+    const prepared=previousProcurement(fixture.order,fixture.document);
+
+
     const dates=["2026-11-05","2026-11-08","2026-11-11"];
-    const created=(await service.createCase(merchandiserActor(),{gender:prepared.gender,styleName:prepared.styleName,
-      deliveryDate:dates[0]!,estimatedCutPieceSendDate:"2026-10-20",daxingUnitPrice:prepared.daxingUnitPrice,
-      attachmentIds:prepared.images.map(image=>image.attachmentId),lineItems:prepared.lineItems.map((line,index)=>({
-        lineId:line.lineId,styleNo:line.styleNo,alternateStyleNo:line.alternateStyleNo,color:line.color,quantity:line.quantity,factoryDeliveryDate:dates[index]!})),
-      digitalBudget:{productionOrderId:orderId,budgetVersion:prepared.budgetVersion,orderVersion:prepared.orderVersion}},randomUUID())).value;
+    const created=(await precutoverFactoryCase(database,merchandiserActor(),orderId,{...prepared,
+      deliveryDate:dates[0]!,estimatedCutPieceSendDate:'2026-10-20',
+      lineItems:prepared.lineItems.map((line,index)=>({...line,factoryDeliveryDate:dates[index]!}))})).value;
+
+
+
+
     const id=created.sourcingCaseId,prices=prepared.lineItems.map((_,index)=>({position:index+1,unitPrice:"5.50"}));
     await service.quoteIePrice(ieActor(),id,{linePrices:prices},randomUUID());
     await service.recordManagementDecision(managerActor(),id,{supplierId:factoryId,craftIds:[craftId("净色车缝")],linePrices:prices,cuttingProcess:"in_house"},randomUUID());

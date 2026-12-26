@@ -12,6 +12,7 @@ import {writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {beforeAll,afterAll,describe,it,expect,vi} from 'vitest';
 import type {Page} from 'playwright-core';
+import {CreateSupplierSchema} from '@dx-rework/contracts';
 import {DevelopmentDocumentSchema} from '@dx-rework/contracts/digital-development';
 import {supplychainSettingsBrowser} from '../acceptance/supplychain-settings-browser.js';
 import {r5OneHourConfiguration} from '../helpers/r5-order-time-fixture.js';
@@ -25,7 +26,7 @@ import {DevelopmentExecutionService} from '../../apps/api/src/production-platfor
 import {PatternRoomPriceService} from '../../apps/api/src/pattern-room/price-service.js';
 import {arrangeTestRound} from '../helpers/development-arrangement-fixture.js';
 import {ORDER_TIME_NODES} from '@dx-rework/contracts/order-time-settings';
-import {DigitalOrderCreateSchema} from '@dx-rework/contracts/digital-production';
+import {DigitalOrderCreateSchema,InitialCustomerOrderDraftSchema} from '@dx-rework/contracts/digital-production';
 import {DeliveryCalendarFiltersSchema} from '@dx-rework/contracts/delivery-calendar';
 import {businessNow} from '../../apps/api/src/acceptance-clock/business-time.js';
 import {FactoryFlowService} from '../../apps/api/src/production-platform/factory-flow-service.js';
@@ -43,11 +44,18 @@ vi.setConfig({testTimeout:testExecutionConfig.correctnessTimeoutMs,hookTimeout:t
 const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATABASE_URL;
 (url?describe.sequential:describe.skip)('R5 original App per-order time application, processing and recovery',()=>{
  let h:Awaited<ReturnType<typeof supplychainSettingsBrowser>>,scene:string;
- const source=async(label:string,date:string|null='2027-01-07',customerCode:string|null=null)=>h.f.runtime.run(scene,h.f.root,async()=>{
+ const source=async(label:string,date:string|null='2027-01-07',customerCode:string|null=null,withCostSheet=false)=>h.f.runtime.run(scene,h.f.root,async()=>{
   const original=h.f.people['sample-designer']!,actor={...original,authorizationCapabilities:[...original.authorizationCapabilities!,'pattern_room:orders:view']};
   const designStyleNo='TEST-R507-UI-'+label+'-'+randomUUID(),item=await new DigitalProductionIdentityService(h.db,true).createSource(actor,{developmentType:'头版',designStyleNo,temporaryStyleNo:null,customerCode},randomUUID());
   const category=(await h.db.query("SELECT price_id,name FROM pattern_room_prices WHERE kind='category' AND enabled ORDER BY price_id LIMIT 1")).rows[0];
   const document=DevelopmentDocumentSchema.parse({documentFormatVersion:2,sizeQuantities:[1],template:'上衣',quantity:1,sampleSize:'M',orderDate:null,returnDate:date,unit:'cm',sizes:['M'],measurements:[{name:'胸围',values:['50']}],interlining:'',placketInterlining:'',sewingThread:'',buttonholeThread:'',stitchDensity:'',washingIroning:'',packaging:'',formalSizes:'',casualSizes:'',mainLabel:false,mainLabelMethod:'',sizeLabel:false,careLabel:false,instructions:'TEST 浏览器原生开发资料',craft:'无',washing:'免洗',materials:[],files:[{attachmentId:await h.f.image(actor),kind:'款图'}],patternCategoryId:category.price_id});
+  if(withCostSheet){
+   document.materialUsageSource='published_pattern';
+   document.quotationMode='automatic_v1';
+   document.workbenchSheet={version:1,styleName:'上衣',brand:'PD',referenceNote:'',gender:'男装',boardType:'头版',processingSelected:true,sewingRows:[]};
+   document.customerOrderDraft={withOrder:false,order:InitialCustomerOrderDraftSchema.parse({customerCode,productGroup:'男装',salesYear:2027,
+    primaryMerchandiserId:h.f.people.merchandiser!.actorId,salesSeries:'P04',requiresColorMatching:false,designStyleNo:'',temporaryStyleNo:null,orderDate:'',contractDeliveryDate:null,lines:[{color:'',sizes:[{size:'',quantity:''}]}]})};
+  }
   await new DigitalDevelopmentService(h.db,true,h.patternOrders).save(actor,item.sourceId,{expectedVersion:0,document},randomUUID());
   return {...item,designStyleNo,actor,category};
  });
@@ -546,7 +554,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const at=async<T>(hours:number,work:()=>Promise<T>)=>{await h.f.advance(scene,new Date(Date.parse('2026-11-20T00:00:00.000Z')+hours*3600000).toISOString());return h.f.runtime.run(scene,h.f.root,work);};
   let sourceId='',orderId='',style='',lineId='';
   try{
-   const row=await source('R509-COMPLETE','2026-12-01','PD');sourceId=row.sourceId;style=row.designStyleNo;
+   const row=await source('R509-COMPLETE','2026-12-01','PD',true);sourceId=row.sourceId;style=row.designStyleNo;
    const worker=h.f.people['pattern-room-worker']!,forms=new DigitalDevelopmentService(h.db,true,h.patternOrders),execution=new DevelopmentExecutionService(h.db,true,h.patternOrders),technical=execution.technicalEvidenceService();
    // This older downstream fixture supplies only digital-read capabilities.
    // Load the real persisted native capabilities for the two actual operators;
@@ -554,7 +562,12 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    for(const actor of [worker,row.actor]){const rows=(await h.db.query('SELECT DISTINCT c.capability FROM user_role_assignments a JOIN role_capabilities c USING(role_code) WHERE a.user_id=$1 AND a.revoked_at IS NULL',[actor.actorId])).rows;actor.authorizationCapabilities=[...new Set([...(actor.authorizationCapabilities??[]),...rows.map(item=>item.capability as string)])];}
    let paperTask='',published:{artifactSetId:string;version:number};
    await h.f.runtime.run(scene,h.f.root,async()=>{
-    const before=await forms.read(row.actor,sourceId),materialId=randomUUID(),document={...before.document!,materials:[{materialId,category:'主布' as const,fabricType:'梭织' as const,label:'主布',name:'TEST全链主布',supplier:'TEST',width:'150',weight:'200',composition:'棉',consumption:'1.5',color:'黑',specification:'TEST',quantity:'1',requiredThisRound:true,available:true,expectedDate:null}]};
+    const vendor=await h.f.access.createSupplier(h.f.root,CreateSupplierSchema.parse({supplierCode:'TEST-R509',supplierType:'fabric',supplierName:'TEST全链布厂',changeReason:'TEST全链财务核价'}));
+    const before=await forms.read(row.actor,sourceId),materialId=randomUUID();
+    const document=DevelopmentDocumentSchema.parse({...before.document!,
+      materials:[{materialId,category:'主布',fabricType:'梭织',label:'主布',name:'TEST全链主布',supplier:'TEST全链布厂',supplierReference:vendor,
+        unitPrice:'1',pricingUnit:'米',quantityUnit:'米',width:'150',weight:'200',composition:'棉',consumption:'1.5',color:'黑',
+        specification:'TEST',quantity:'',requiredThisRound:true,available:true,expectedDate:null}]});
     const saved=await forms.save(row.actor,sourceId,{expectedVersion:before.version,document},randomUUID()),price=await new PatternRoomPriceService(h.db).quote(h.f.root,'category',row.category.price_id);
     await forms.publish(row.actor,sourceId,saved.version,randomUUID(),{categoryId:row.category.price_id,priceVersion:price.version});
     const current=await execution.read(h.f.root,sourceId);await execution.configureFixedCutting(h.f.root,sourceId,{expectedVersion:current.fixedCutting?.version??0,assigneeId:worker.actorId,reason:'TEST全链真实裁板'},randomUUID());
@@ -580,10 +593,15 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await at(9.5,async()=>{const task=(await execution.read(row.actor,sourceId)).tasks.find(task=>task.taskKind==='development_confirmation')!;await execution.route(row.actor,sourceId,{taskId:task.taskId,note:'TEST真实设计确认',result:'通过',craftExecution:null,nextAssigneeId:null,sentDate:null,trackingNo:null},randomUUID());});
    await at(10,async()=>{const task=(await execution.read(h.f.root,sourceId)).tasks.find(task=>task.taskKind==='development_shipping')!;await execution.route(h.f.root,sourceId,{taskId:task.taskId,note:'TEST实际寄样',result:'通过',craftExecution:null,nextAssigneeId:null,sentDate:'2026-11-20',trackingNo:'TEST-R509-'+sourceId},randomUUID());});
    await at(10.5,async()=>{const state=await technical.read(row.actor,sourceId,1),comment=await technical.recordComment(row.actor,sourceId,{roundNumber:1,scopeRef:'整款',expectedVersion:state.comments[0]?.version??0,isFinal:true,decision:'approved',text:'TEST全链客户实际认可',evidenceRefs:[],evidenceNote:'TEST客户确认',occurredAt:businessNow().toISOString()},randomUUID());expect(comment.reviewTaskId).toBeNull();
-    const order=await new DigitalProductionIdentityService(h.db,true).createOrder(row.actor,DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',designStyleNo:style,requiresColorMatching:false,orderDate:'2026-11-20',primaryMerchandiserId:h.f.people.merchandiser!.actorId,productionPlanning:{craftSteps:[],preshrink:true},lines:[{formalPoNo:style+'-PO1',color:'黑',customerDeliveryDate:'2027-03-01',sizes:[{size:'M',quantity:10}]}]}),randomUUID(),sourceId);orderId=order.productionOrderId;lineId=order.lines[0]!.lineId;
+    const order=await new DigitalProductionIdentityService(h.db,true).createOrder(row.actor,DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',salesYear:2027,salesSeries:'P04',designStyleNo:style,requiresColorMatching:false,orderDate:'2026-11-20',primaryMerchandiserId:h.f.people.merchandiser!.actorId,productionPlanning:{craftSteps:[],preshrink:true},lines:[{formalPoNo:style+'-PO1',color:'黑',customerDeliveryDate:'2027-03-01',sizes:[{size:'M',quantity:10}]}]}),randomUUID(),sourceId);orderId=order.productionOrderId;lineId=order.lines[0]!.lineId;
    });
    await at(11.5,async()=>{
-    const ready=await h.f.bulkReady('无',undefined,1,new SourcingService(h.db,undefined,undefined,new TodoProjectionService(new TodoService(h.db)),h.f.contracts),{designerActor:row.actor,existingOrder:{orderId,sourceId}}),cut=(await h.db.query('SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1',[ready.caseId])).rows[0]!.cutting_order_id;
+    const ready=await h.f.bulkReady('无',undefined,1,new SourcingService(h.db,undefined,undefined,new TodoProjectionService(new TodoService(h.db)),h.f.contracts),{designerActor:row.actor,existingOrder:{orderId,sourceId,nativeCosts:true}}),cut=(await h.db.query('SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1',[ready.caseId])).rows[0]!.cutting_order_id;
+    // A completed milestone must come from this order's approved review, not an old factory sample.
+    const adopted=await h.db.query(`SELECT r.source_id,d.decided_at,d.returned_row FROM sourcing_ie_quotes q
+      JOIN digital_cost_reviews r ON r.review_id=q.adopted_cost_review_id JOIN digital_cost_decisions d USING(review_id)
+      WHERE q.sourcing_case_id=$1`,[ready.caseId]);
+    expect(adopted.rows).toEqual([{source_id:sourceId,decided_at:new Date('2026-11-20T11:30:00.000Z'),returned_row:null}]);
     const cutter={...h.f.people['cutting-worker']!,authorizationCapability:'cutting:records:create',authorizationCapabilities:['cutting:records:create']};await ready.cutting.record(cutter,cut,{pieceCount:1,actualCutCount:10,attachmentIds:[await h.f.image(cutter)]},randomUUID());
     const flow=new FactoryFlowService(h.db),before=await flow.read(h.f.root,orderId);await flow.dispatch(h.f.people.warehouse!,orderId,{expectedRevision:before.revision,occurredAt:businessNow().toISOString(),supplierId:h.f.supplierId,note:'TEST全链实际发厂'},randomUUID());
     const qcState=await flow.read(h.f.root,orderId);await flow.productionQc(h.f.root,orderId,{expectedRevision:qcState.revision,factoryDecisionId:null,occurredAt:businessNow().toISOString(),checks:[{lineId,result:'合格',problem:''}],note:'TEST本厂范围成衣质检'},randomUUID());

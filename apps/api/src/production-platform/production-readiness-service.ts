@@ -1,3 +1,4 @@
+import {syncCostHandoff} from './cost-handoff.js';
 import type {StockUse} from '@dx-rework/contracts/production-readiness';
 import {stockBalances,stockLots} from './accessory-stock.js';
 import {reserveStock,recordStockReceipt} from './accessory-stock-plan.js';
@@ -396,7 +397,9 @@ export class ProductionReadinessService{
     if(!this.transactionClient)await db.query('COMMIT');
     return {...response,warehouseReceiptPending:effect.pending};
    }
-   if(action!=='advance_purchase'&&a.context.orderId){await bridgePreparationMaterials(db,a.context,actor.actorId);await refreshPreparationWindows(db,a.context.orderId);await new BulkPreparationService(this.database).sync(db,actor,a.context.orderId);}
+   if(action!=='advance_purchase'&&a.context.orderId){await bridgePreparationMaterials(db,a.context,actor.actorId);await refreshPreparationWindows(db,a.context.orderId);await new BulkPreparationService(this.database).sync(db,actor,a.context.orderId);
+    await syncCostHandoff(db,this.database,actor,a.context.orderId);
+   }
    const response=await this.read(actor,resource,db);
    if(effect&&'continued' in effect){
     const old=effect.continued;

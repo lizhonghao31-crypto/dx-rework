@@ -1,3 +1,9 @@
+import {quotationAmount,quotationExact} from '@dx-rework/contracts/digital-quotation';
+
+export function contractIePrices(ie:SourcingCaseSummary['ieQuote'],include:boolean) {
+ const extra=include&&ie?.finishingUnitPrice?quotationExact(ie.finishingUnitPrice):0n;
+ return (ie?.linePrices??[]).map(line=>extra?{...line,unitPrice:quotationAmount(quotationExact(line.unitPrice)+extra)}:line);
+}
 import { calculateSourcingLinesTotalExact, SourcingNewUnitPriceSchema, type SourcingCaseSummary } from "@dx-rework/contracts";
 import { formatBusinessCurrency, formatBusinessDecimal } from "@dx-rework/contracts/business-display";
 
@@ -78,11 +84,15 @@ export function sourcingFactoryBasis(item: Pick<SourcingCaseSummary, "decision" 
 
   // Compare like quantities. Never use a blended order price for a missing PO.
   function comparableIeTotal() {
-    if (!split || !ieQuote) return ieQuote?.totalAmount;
+    if (!ieQuote) return;
+    const prices=contractIePrices(ieQuote,!!decision?.includesFinishing);
+    if (!split) return decision?.includesFinishing&&ieQuote.finishingUnitPrice
+      ?calculateSourcingLinesTotalExact(prices.map(line=>({quantity:lineItems.find(l=>l.position===line.position)!.quantity,unitPrice:line.unitPrice})))
+      :ieQuote.totalAmount;
     if (decision.linePrices.reduce((sum, row) => sum + row.quantity, 0) !== decision.quantity) return;
     const lines = [];
     for (const row of decision.linePrices) {
-      const quoted = ieQuote.linePrices.find(line => line.position === row.position);
+      const quoted = prices.find(line => line.position === row.position);
       if (!quoted && lineItems.length !== 1) return;
       lines.push({quantity:row.quantity, unitPrice:quoted?.unitPrice ?? ieQuote.unitPrice});
     }

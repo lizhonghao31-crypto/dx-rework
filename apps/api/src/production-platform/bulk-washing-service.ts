@@ -1,4 +1,7 @@
-import {washingPoPrice} from '@dx-rework/contracts/digital-budget';
+import type {CostSnapshot} from '@dx-rework/contracts/digital-quotation';
+import {productionLines} from './production-change-scope.js';
+import {latestCostReview,matchesReview} from './purchase-plan.js';
+import {isWashingBudgetRow,washingPoPrice} from '@dx-rework/contracts/digital-budget';
 import {assertWashingReworkBinding,attachWashingReworkPlans} from './bulk-washing-rework-binding.js';
 import {randomUUID} from 'node:crypto';
 import type {Pool} from 'pg';
@@ -59,8 +62,23 @@ async function assembleWashingSheet(db:WashingDB,orderId:string,plans:WashingPla
   if(!access.canReadAll&&!permissions.canLogistics&&!permissions.canInspect)continue;
   selected.push({input,own,plan,permissions,feeSource:(current??plan).document.fee});
  }
+ const order=access.canReadFees?(await db.query('SELECT source_id FROM digital_production_orders WHERE production_order_id=$1',[orderId])).rows[0]:null;
+ // A later draft or a new price still awaiting adoption cannot reprice
+ // an existing factory case. Before selection, use only the current approved scope.
+ const adopted=order?.source_id?(await db.query(`SELECT r.snapshot,r.revision
+   FROM digital_production_child_links l
+   JOIN LATERAL (SELECT adopted_cost_review_id FROM sourcing_ie_quotes
+     WHERE sourcing_case_id=l.child_id AND adopted_budget_order_id=l.production_order_id
+     ORDER BY quote_version DESC LIMIT 1) i ON true
+   LEFT JOIN digital_cost_reviews r ON r.review_id=i.adopted_cost_review_id AND r.source_id=$2
+   WHERE l.module='sourcing' AND l.production_order_id=$1`,[orderId,order.source_id])).rows[0] as
+     {snapshot:CostSnapshot|null;revision:number}|undefined:undefined;
+ const current=order?.source_id&&!adopted?await latestCostReview(db,order.source_id):undefined;
+ const review=adopted?.snapshot?{snapshot:adopted.snapshot,revision:adopted.revision}:
+  current&&matchesReview(current,orderId,await productionLines(db,orderId))?current:undefined;
+ const prices=review?.snapshot.rows.filter(isWashingBudgetRow)??[];
  const versions=access.canReadFees?[...new Set(selected.flatMap(({feeSource})=>feeSource.kind==='budget_row'?[feeSource.version]:[]))]:[];
- const budgets=versions.length?(await db.query('SELECT version,document FROM digital_budget_versions WHERE production_order_id=$1 AND version=ANY($2::integer[])',[orderId,versions])).rows:[];
+ const budgets=versions.length?(await db.query('SELECT version,document FROM digital_cost_history WHERE published_at IS NOT NULL AND production_order_id=$1 AND version=ANY($2::integer[])',[orderId,versions])).rows:[];
  const budgetByVersion=new Map(budgets.map(budget=>[Number(budget.version),budget.document]));
  const scopes:BulkWashingScopeView[]=[];
  for(const {input,own,plan,permissions,feeSource:source} of selected){
@@ -71,7 +89,11 @@ async function assembleWashingSheet(db:WashingDB,orderId:string,plans:WashingPla
   let fee:BulkWashingScopeView['fee'];
   if(access.canReadFees){
    fee={state:'pending'};
-   if(source.kind==='budget_row'){
+   if(review){
+    const row=prices.length===1?prices[0]:undefined;
+    const price=row&&washingPoPrice(row,input.lineId);
+    if(row?.unit==='件'&&row.consumption==='1'&&price)fee={state:'referenced',version:review.revision,rowId:row.rowId,name:row.name,unitPrice:price,consumption:row.consumption};
+   }else if(source.kind==='budget_row'){
     const row=budgetByVersion.get(source.version)?.rows.find((r:{rowId:string})=>r.rowId===source.rowId);
     const price=row&&washingPoPrice(row,input.lineId);
     if(row&&price!==undefined)fee={state:'referenced',version:source.version,rowId:source.rowId,name:row.name,unitPrice:price,consumption:row.consumption};

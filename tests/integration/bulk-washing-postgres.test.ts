@@ -37,7 +37,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const receipt=(await garmentQuality(f.db,orderId))[0]!;
   await new GarmentQualityService(f.db).record(f.root,orderId,{receiptId:receipt.receiptId,quantityVersion:receipt.quantityVersion,qualifiedQuantity:30,occurredAt:new Date().toISOString(),problem:''},randomUUID());
   const duration={minutes:60,calendar:'continuous' as const,reminder:{enabled:true,percent:70}};
-  adoption={arrangement:{mode:'after_receipt',reference:'TEST frozen washing',revision:1,accounting:'additional',washing:duration,inspection:duration},staff:{logisticsId:logistics.actor.actorId,inspectorId:inspector.actor.actorId},fee:{kind:'budget_row',version:2,rowId:feeRow.rowId},sourceRef:'TEST approved adoption'};
+  adoption={arrangement:{mode:'after_receipt',reference:'TEST frozen washing',revision:1,accounting:'additional',washing:duration,inspection:duration},staff:{logisticsId:logistics.actor.actorId,inspectorId:inspector.actor.actorId},fee:{kind:'pending'},sourceRef:'TEST approved adoption'};
   const db=await f.db.connect();try{await db.query('BEGIN');await adoptBulkWashingWithClient(db,f.root,orderId,lineId,0,adoption);await db.query('COMMIT');}finally{db.release();}
  });
  afterAll(async()=>{await f?.dispose();});
@@ -204,8 +204,8 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
  });
  it('later inspector and duration adoption preserves the started batch clock without restoring revoked access',async()=>{
   const before=(await service.read(f.root,orderId)).scopes[0]!;
-  expect(before.fee).toMatchObject({state:'referenced',version:2,name:'TEST大货洗水',unitPrice:'2',consumption:'1'});
-  const historical=(await f.db.query('SELECT document,totals FROM digital_budget_versions WHERE production_order_id=$1 AND version=2',[orderId])).rows[0];
+  expect(before.fee).toMatchObject({state:'referenced',version:1,name:'内洗',unitPrice:'2',consumption:'1'});
+  const historical=(await f.db.query('SELECT snapshot FROM digital_cost_reviews JOIN digital_quotation_documents USING(quote_id) WHERE production_order_id=$1 AND revision=1',[orderId])).rows[0];
   const db=await f.db.connect();try{
    await db.query('BEGIN');await adoptBulkWashingWithClient(db,f.root,orderId,lineId,1,{...adoption,fee:{kind:'pending'},staff:{logisticsId:logistics.actor.actorId,inspectorId:f.people.qc!.actorId},arrangement:{...adoption.arrangement,washing:{minutes:240,calendar:'continuous',reminder:{enabled:true,percent:70}}} as BulkWashingAdoption['arrangement']});await db.query('COMMIT');
   }finally{db.release();}
@@ -216,9 +216,9 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   expect(after.planId).toBe(before.planId);expect(after.canLogistics).toBe(true);
   expect(after.windows.map(w=>[w.id,w.startedAt,w.dueAt,w.minutes])).toEqual(before.windows.map(w=>[w.id,w.startedAt,w.dueAt,w.minutes]));
   expect(after.windows.find(w=>w.kind==='washing')?.minutes).toBe(60);
-  expect((await service.read(f.root,orderId)).scopes[0]!.fee).toEqual({state:'pending'});
-  expect((await f.db.query('SELECT document,totals FROM digital_budget_versions WHERE production_order_id=$1 AND version=2',[orderId])).rows[0]).toEqual(historical);
-  expect((await f.db.query('SELECT document FROM digital_bulk_washing_plans WHERE plan_id=$1',[before.planId])).rows[0].document.fee.kind).toBe('budget_row');
+  expect((await service.read(f.root,orderId)).scopes[0]!.fee).toEqual(before.fee);
+  expect((await f.db.query('SELECT snapshot FROM digital_cost_reviews JOIN digital_quotation_documents USING(quote_id) WHERE production_order_id=$1 AND revision=1',[orderId])).rows[0]).toEqual(historical);
+  expect((await f.db.query('SELECT document FROM digital_bulk_washing_plans WHERE plan_id=$1',[before.planId])).rows[0].document.fee.kind).toBe('pending');
  });
 
  it.each(['after_receipt','factory'] as const)('preserves real failed checks through two rewash rounds, quantity locks and original receipt coverage on %s',async mode=>{
@@ -324,7 +324,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await db.query('BEGIN');await adoptBulkWashingWithClient(db,f.root,ready.id,po,0,{arrangement:{mode:'none'},fee:{kind:'pending'},sourceRef:'TEST exempt'});await db.query('COMMIT');
    expect((await service.read(f.root,ready.id)).scopes).toEqual([]);
    const budgets=(await f.db.query('SELECT version,document FROM digital_budget_versions WHERE production_order_id=$1 ORDER BY version',[ready.id])).rows;
-   await db.query('BEGIN');await expect(adoptBulkWashingWithClient(db,f.root,ready.id,po,1,{arrangement:{mode:'none'},fee:{kind:'budget_row',version:budgets[0].version,rowId:randomUUID()},sourceRef:'TEST invalid fee'})).rejects.toMatchObject({statusCode:409});await db.query('ROLLBACK');
+   await db.query('BEGIN');await expect(adoptBulkWashingWithClient(db,f.root,ready.id,po,1,{arrangement:{mode:'none'},fee:{kind:'budget_row',version:1,rowId:randomUUID()},sourceRef:'TEST invalid fee'})).rejects.toMatchObject({statusCode:409});await db.query('ROLLBACK');
    expect((await f.db.query('SELECT version,document FROM digital_budget_versions WHERE production_order_id=$1 ORDER BY version',[ready.id])).rows).toEqual(budgets);
    expect((await f.db.query('SELECT count(*)::int n FROM digital_bulk_washing_plans WHERE production_order_id=$1',[ready.id])).rows[0].n).toBe(1);
   }finally{db.release();}

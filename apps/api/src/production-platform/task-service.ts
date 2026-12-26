@@ -95,7 +95,6 @@ const REQUIRED_ACTIVATION: Partial<Record<DigitalTaskKind, readonly typeof DIGIT
 export class DigitalProductionTaskService {
   constructor(private readonly database: Pool,private readonly previewSecret?:string,private readonly orderTimeEnabled=ORDER_TIME_MODEL_ENABLED) {}
   async syncSourcingAssignee(client: PoolClient, actor: TrustedActorContext, orderId: string, assigneeId: string) {
-    if (!(await client.query("SELECT to_regclass('digital_budget_preparations') AS relation")).rows[0]?.relation) return;
     const tasks = (await client.query(`SELECT a.task_id FROM digital_production_task_access a JOIN digital_production_tasks t USING(task_id)
       WHERE a.production_order_id=$1 AND a.task_kind IN ('sourcing_preparation','bulk_cutting_external','bulk_ship_sample') AND t.state NOT IN ('completed','cancelled')`, [orderId])).rows;
     for (const task of tasks) {

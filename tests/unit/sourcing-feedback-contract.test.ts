@@ -1,5 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
+import { contractIePrices, sourcingDecisionNeedsReason } from "../../apps/web/src/sourcing-price-presentation.js";
+import { validateSourcingDecision } from "../../apps/web/src/sourcing-submit-validation.js";
 
 describe("sourcing form feedback", () => {
   it("labels both dates as required while preserving date controls and field bindings", async () => {
@@ -48,11 +50,36 @@ describe("sourcing form feedback", () => {
   it("provides inline reason feedback and avoids sending a known-invalid decision", async () => {
     const source = await readFile("apps/web/src/sourcing-workspace-page.tsx", "utf8");
     expect(source).toContain('aria-describedby={missingDecisionReason ? "sourcing-decision-reason-hint" : undefined}');
-    expect(source).toContain("validateSourcingDecision(decision, item.ieQuote?.linePrices ?? [], processes)");
+    expect(source).toContain("const referenceLines=contractIePrices(item.ieQuote,includesFinishing)");
+    expect(source).toContain("sourcingDecisionNeedsReason(decision.linePrices, referenceLines)");
+    expect(source).toContain("validateSourcingDecision(decision, referenceLines, processes)");
     expect(source).toContain('disabled={writeBlocked || feedback.uncertain || priceComposing("decision")}');
     expect(source).toContain("if (issues.length) { await feedback.reject(issues); return; }");
     expect(source).not.toContain("历史价格不会自动截断");
     expect(source).not.toContain("任一行调价时必须填写原因");
     expect(source).not.toContain("未调价可选");
+  });
+  it("compares every factory line with its chosen IE scope before requiring a reason", () => {
+    const quote = {
+      sourcingIeQuoteId: "1f8856bf-48b8-4a6e-af25-0b5c8b6de658", quoteVersion: 1,
+      quotedBy: "76c83d00-be8c-4017-adcf-fd44ca3ef8f1", quotedAt: "2026-12-26T00:00:00Z", quoteReason: "TEST",
+      unitPrice: "15.50", quantity: 100, totalAmount: "1550.00", finishingUnitPrice: "1.00",
+      linePrices: [
+        { position: 1, quantity: 40, unitPrice: "15.50", totalAmount: "620.00" },
+        { position: 2, quantity: 60, unitPrice: "15.50", totalAmount: "930.00" },
+      ],
+    };
+    const decision = { supplierId: "factory", decisionReason: "", cuttingProcess: "in_house", cuttingProcessOther: "" };
+    for (const [included, price, needsReason] of [
+      [false, "15.50", false], [false, "15.51", true], [true, "16.50", false], [true, "16.51", true],
+    ] as const) {
+      const basis = contractIePrices(quote, included);
+      const linePrices = [{ position: 2, unitPrice: price }, { position: 1, unitPrice: "15" }];
+      expect(sourcingDecisionNeedsReason(linePrices, basis)).toBe(needsReason);
+      expect(validateSourcingDecision({ ...decision, linePrices }, basis, []).map(issue => issue.fieldId))
+        .toEqual(needsReason ? ["sourcing-decision-reason"] : []);
+      expect(validateSourcingDecision({ ...decision, linePrices, decisionReason: "TEST" }, basis, [])).toEqual([]);
+    }
+    expect(quote.linePrices.map(line => line.unitPrice)).toEqual(["15.50", "15.50"]);
   });
 });

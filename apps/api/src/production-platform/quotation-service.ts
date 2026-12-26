@@ -13,7 +13,7 @@ import {activeCraftReworkPricing,inCraftRequote} from './secondary-craft-rework-
 import {developmentCraftCompletionBasis,pricedCraftWorkAtStep} from './development-craft-completion-basis.js';
 import {secondaryCraftExecutionStep,secondaryCraftReworkExecutionStep} from './secondary-craft-order-history.js';
 import {assertWholeOrderActive,wholeSourceActive} from './whole-order-visibility.js';
-import {DigitalBudgetService} from './budget-service.js';
+
 import {quotationMaterialUnitBasis,effectiveMaterialPriceBasis} from './quotation-material-unit.js';
 import {applyQuotationBasis,assembleQuotation,planQuotationBasis,quotationComplete,type AssembledQuotation} from './quotation-assembly.js';
 import type {DevelopmentMaterial} from '@dx-rework/contracts/digital-development';
@@ -31,7 +31,7 @@ import {isRootActor} from '../access/business-authority.js';
 import {ApplicationError} from '../platform/errors.js';
 import type {TrustedActorContext} from '../tools/repositories.js';
 import {DigitalProductionAccessPolicy,digitalNotFound,digitalForbidden} from './access-policy.js';
-import {designerQuotationPolicy,ensureQuotationBudget,workbenchCommercialOrderPolicy} from './quotation-budget-basis.js';
+import {designerQuotationPolicy,workbenchCommercialOrderPolicy} from './quotation-budget-basis.js';
 import {shareApprovedDesignVersions} from './development-electronic-handover.js';
 import {ieProcessingViewer,readIeProcessingDirectory,readIeProcessingPriceReview} from './ie-processing-directory.js';
 import {readIeProcessingBasis,quotationStyleImage} from './quotation-display-basis.js';
@@ -294,7 +294,6 @@ export class DigitalQuotationService{
   const assignments=(snapshot?.assignments??q?.assignments??[]) as QuotationAssignment[];
   const assembly=(original&&snapshot?snapshot.assembly??undefined:snapshot?.assembly??q?.assembly) as AssembledQuotation['assembly'];
   const sources=(snapshot?.consumption_sources??q?.consumption_sources??{}) as Record<string,QuotationConsumptionSource>;
-  const budget=c.orderId?(await db.query('SELECT version,quote_id,quote_version,status FROM digital_budget_documents WHERE production_order_id=$1',[c.orderId])).rows[0]:null;
   const requiresWorkbenchPricing=Boolean(active&&c.confirm&&q&&version===undefined&&await newWorkbenchQuotation(db,actor,resource,c));
   const newest=c.sourceDocument?.round_number;
   const waiting=version===undefined&&assembly?.costSheet&&c.sourceId&&newest&&newest>assembly.roundNumber&&await workbenchBoardBrief(db,c.sourceId,newest);
@@ -332,14 +331,6 @@ export class DigitalQuotationService{
   const unmapped=assessed?await hasUnmappedSecondaryCraft(db,q):false;
   const craftApprovalState=assessed&&(craftRows.length>0||unmapped)
    ?!unmapped&&approved?.required.length&&approved.confirmed.size===approved.required.length?'complete' as const:'waiting' as const:undefined;
-  let workbenchBudget:QuotationSheet['budget']['workbench'];
-  if(c.workbenchPolicy&&c.full&&c.orderId&&version===undefined){
-   const canOpen=await new DigitalProductionAccessPolicy(db).allowed(actor,'order',c.orderId,'budget');
-   const sheet=canOpen?await new DigitalBudgetService(this.database,this.creationEnabled).read(actor,c.orderId,db):null;
-   workbenchBudget={canOpen,canEdit:sheet?.canEdit??false,reason:!sheet?'当前账号没有本单预算读取权限'
-    :sheet.status==='published'?'预算已发布并冻结':sheet.sourcingCaseId?'已进入外发，请从原外发入口核对'
-     :sheet.comparison?.workbenchBasis!=='valid'?sheet.comparison?.reason??'预算依据待核':sheet.canEdit?'本单预算草稿可编辑':'当前账号或订单状态不允许编辑预算'};
-  }
   const rows=(doc?.rows??[]).flatMap(row=>{
    const a=assignments.find(a=>a.rowId===row.rowId);if(!a)return [];
    // A historical assignment never grants current access after reassignment.
@@ -391,7 +382,7 @@ export class DigitalQuotationService{
    document:c.full?doc??null:null,rows:rows.map(row=>unitMismatches.has(row.rowId)&&!matchingUnits.has(row.rowId)?{...row,technicalConsumptionIssue:'unit_mismatch' as const}:row),assignments:c.full?assignments:rows.map(r=>r.assignment),confirmation:c.full?confirmation:null,...(confirmedBy?{confirmedBy}:{}),...(craftApprovalState?{craftApprovalState}:{}),...(requiresWorkbenchPricing?{requiresWorkbenchPricing:true as const}:{}),
    ...(canConfirm&&requiresWorkbenchPricing&&confirmedPricing&&c.customerCode&&this.creationEnabled?{canRevisePrice:true as const}:{}),
    canStructure:active&&version===undefined&&c.structure&&this.creationEnabled,canConfirm:version===undefined&&canConfirm&&Boolean(c.customerCode)&&Boolean(q)&&q?.version!==q?.confirmed_version&&this.creationEnabled,fullCost:c.full,
-   budget:{state:!c.orderId?'waiting_formal_order':!q?.confirmed_version?'waiting_confirmation':!budget?'waiting_confirmation':!budget.quote_id?'legacy_published':budget.quote_id===q.quote_id&&budget.quote_version===q.confirmed_version?'created':'review_required',version:budget?.version??null,...(workbenchBudget?{workbench:workbenchBudget}:{})}};
+   budget:{state:!c.orderId?'waiting_formal_order':!q?.confirmed_version?'waiting_confirmation':'confirmed',version:null}};
  }
  async originalVersions(actor:TrustedActorContext,resource:QuotationResource,page:number,q:string){
   const db=await this.database.connect();
@@ -595,7 +586,7 @@ export class DigitalQuotationService{
    await db.query(`INSERT INTO digital_quotation_versions(quote_id,version,document,assignments,consumption_sources,price_sources,confirmation,customer_code,confirmed_quote_total,confirmed_by_internal${extras.length?','+extras.join(','):''})
     VALUES(${values.map((_,index)=>'$'+(index+1)).join(',')})`,values);
    await db.query('UPDATE digital_quotation_documents SET confirmed_version=$2 WHERE quote_id=$1',[q.quote_id,q.version]);
-   if(c.orderId)await ensureQuotationBudget(db,c.orderId,actor.actorId);
+
    if(c.orderId&&c.sourceId)await shareApprovedDesignVersions(db,actor,c.sourceId);
  }
 }

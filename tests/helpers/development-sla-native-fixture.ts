@@ -41,7 +41,7 @@ export function acceptNativeCraftSample(execution:DevelopmentExecutionService,de
 
 /** Current enrollment, real migrated schema and original native execution/wage integration. */
 export async function exerciseDevelopmentSlaNative(db: Pool, todos: TodoProjectionService, root: TrustedActorContext, workerId: string, clock?:BusinessClock,
-  variants:readonly (readonly [DevelopmentDocument['craft'],DevelopmentDocument['washing']])[]=[["无", "免洗"], ["印花", "内洗"], ["绣花", "外洗"], ["印绣花", "内洗"]],options?:{stopBeforeTail?:boolean;fixedCraftSteps?:CraftStepChoice[];automaticQuotation?:boolean;quotationAuthor?:TrustedActorContext;currentWorkbenchSheet?:boolean;publishedConsumption?:string;routeActualTime?(kind:string):DevelopmentOccurrence|undefined;onRouteComplete?(sourceId:string,kind:string,taskId:string):Promise<void>;submitRoute?(step:ObserveRoute):Promise<unknown>}) {
+  variants:readonly (readonly [DevelopmentDocument['craft'],DevelopmentDocument['washing']])[]=[["无", "免洗"], ["印花", "内洗"], ["绣花", "外洗"], ["印绣花", "内洗"]],options?:{prepareDocument?:(document:DevelopmentDocument)=>Promise<void>;stopBeforeTail?:boolean;fixedCraftSteps?:CraftStepChoice[];automaticQuotation?:boolean;quotationAuthor?:TrustedActorContext;currentWorkbenchSheet?:boolean;publishedConsumption?:string;routeActualTime?(kind:string):DevelopmentOccurrence|undefined;onRouteComplete?(sourceId:string,kind:string,taskId:string):Promise<void>;submitRoute?(step:ObserveRoute):Promise<unknown>}) {
   const created:Array<{sourceId:string;orderId:string}>=[];
   const native = new PatternRoomOrderService(db, todos, { ordersEnabled: true });
   const forms = new DigitalDevelopmentService(db, true, native), execution = new DevelopmentExecutionService(db, true, native);
@@ -65,6 +65,7 @@ export async function exerciseDevelopmentSlaNative(db: Pool, todos: TodoProjecti
       unit: "cm", sizes: ["M"], measurements: [{ name: "胸围", values: ["50"] }], interlining: "", placketInterlining: "", sewingThread: "", buttonholeThread: "", stitchDensity: "", washingIroning: "", packaging: "", formalSizes: "", casualSizes: "",
       mainLabel: false, mainLabelMethod: "", sizeLabel: false, careLabel: false, instructions: "", craft, washing,...(fixedCraftSteps?{craftSteps:fixedCraftSteps}:{}),
       materials: [{ ...(options?.automaticQuotation?{pricingUnit:'米',unitPrice:'20'}:{}),materialId, category: "主布", fabricType:'梭织' as const,label: "主布", name: "棉", supplier: "TEST", width: currentSheet?'150 cm':"", weight: "", composition: currentSheet?'棉 100%':"", consumption: "", color: "黑", specification: "TEST40支", quantity: "1", requiredThisRound: true, available: true, expectedDate: null }], files: [{ attachmentId: fileId, kind: "款图" }] });
+    await options?.prepareDocument?.(document);
     const draft = await forms.save(author, sourceId, { expectedVersion: 0, document }, randomUUID());
     const published = await forms.publish(author, sourceId, draft.version, randomUUID(), { categoryId: price.price_id, priceVersion: price.version });
     const state = () => execution.read(root, sourceId);

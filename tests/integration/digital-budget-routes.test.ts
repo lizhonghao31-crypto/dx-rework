@@ -17,7 +17,7 @@ describe("P09 budget HTTP field and attachment boundary", () => {
       const rows = /FROM digital_production_orders/.test(sql) && values?.[0] === orderId ? [mother] : /FROM app_users u JOIN user_role_assignments/.test(sql) && values?.[0]===primaryId ? [{exists:true}] : [];
       return { rows, rowCount: rows.length };
     });
-    const database = { query } as unknown as Pool;
+    const database = { query,connect:async()=>({query,release:()=>{}}) } as unknown as Pool;
     const budget = new DigitalBudgetService(database, true), storage = new FakeObjectStorage();
     const attachments = new AttachmentService(database, storage, { prefix: "TEST", ttlSeconds: 60, maxUploadBytes: 1000 });
     const signing = vi.spyOn(storage, "createDownloadGrant"), uploading = vi.spyOn(storage, "createExactSizeNonOverwritableUploadGrant");
@@ -38,26 +38,31 @@ describe("P09 budget HTTP field and attachment boundary", () => {
   };
   const headers = { cookie: "dx_rework_session=TEST-session" };
   const base = `/digital-production/orders/${orderId}/budget`;
+  const current=`/digital-production/orders/${orderId}/cost-handoff`;
   for (const role of ["pattern_room_supervisor", "pattern_room_worker", "quality_control", "warehouse_receiver", "order_merchandiser"]) {
     it(`rejects out-of-scope ${role} for current, historical, print-source, and image access`, async () => {
       const { app, signing, uploading } = await setup(role, otherId);
       try {
-        for (const url of [base, `${base}?version=1`, `${base}/attachments/${imageId}`, `${base}/upload-limits`]) {
+        for (const url of [current, `${base}/original-versions/1`, base, `${base}?version=1`, `${base}/attachments/${imageId}`, `${base}/upload-limits`]) {
           expect((await app.inject({ method: "GET", url, headers })).statusCode).toBe(404);
         }
         expect(signing).not.toHaveBeenCalled(); expect(uploading).not.toHaveBeenCalled();
       } finally { await app.close(); }
     });
   }
-  it("allows own designer and active own merchandiser to share drafts, while requiring login", async () => {
-    for (const [role, userId, canEdit] of [["sample_designer", designerId, true], ["order_merchandiser", primaryId, true]] as const) {
+  it("authenticated handoff is read-only, and obsolete URLs cannot recreate or publish a budget", async () => {
+    for (const [role, userId, canEdit] of [["sample_designer", designerId, false], ["order_merchandiser", primaryId, false]] as const) {
       const { app } = await setup(role, userId);
       try {
-        const response = await app.inject({ method: "GET", url: base, headers });
+        for(const suffix of ["","/publish","/adopt-quotation","/prepare-sourcing","/washing-fees"]){
+          const stale=await app.inject({method:suffix?"POST":"PUT",url:base+suffix,headers,payload:{}});
+          expect(stale.statusCode).toBe(404);
+        }
+        const response = await app.inject({ method: "GET", url: current, headers });
         expect(response.statusCode).toBe(200);
         expect(response.json()).toMatchObject({ productionOrderId: orderId, canEdit, document: null, version: 0 });
-        expect((await app.inject({ method: "GET", url: base })).statusCode).toBe(401);
-        expect((await app.inject({ method: "GET", url: `${base}?version=-1`, headers })).statusCode).toBe(400);
+        expect((await app.inject({ method: "GET", url: current })).statusCode).toBe(401);
+        expect((await app.inject({ method: "GET", url: `${current}?version=-1`, headers })).statusCode).toBe(400);
       } finally { await app.close(); }
     }
   });

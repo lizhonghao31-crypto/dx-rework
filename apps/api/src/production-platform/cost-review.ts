@@ -1,3 +1,4 @@
+import {syncCostHandoff} from './cost-handoff.js';
 import type {AdvanceDecision} from '@dx-rework/contracts/production-readiness';
 import {advanceSelect,purchaseSchema,requestRecord} from './purchase-plan.js';
 import {validateAdvance} from './advance-purchases.js';
@@ -180,6 +181,10 @@ export class FinanceCostReviews{
     }
     await db.query(`INSERT INTO digital_cost_decisions(review_id,decided_by,decided_at,returned_row,reason)
      VALUES ($1,$2,$3,$4,$5)`,[id,actor.actorId,businessNow(),input.action==='return'?input.rowId:null,input.action==='return'?input.reason:null]);
+    if(input.action!=='return'){
+     const order=(await db.query('SELECT production_order_id FROM digital_production_orders WHERE source_id=$1',[r.source_id])).rows[0];
+     if(order)await syncCostHandoff(db,this.pool,actor,order.production_order_id);
+    }
     await db.query(`INSERT INTO audit_events(id,request_id,actor_id,action,entity_type,entity_id,after_state)
      VALUES($1,$2,$3,$4,'cost_review',$5,$6)`,[randomUUID(),actor.requestId,actor.actorId,'cost_review_'+input.action,id,JSON.stringify({revision:r.revision})]);
    }

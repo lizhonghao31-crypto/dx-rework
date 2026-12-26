@@ -10,9 +10,10 @@ it('distinguishes an explicit zero price from missing inputs and cannot submit a
  expect(BudgetWashingFeeSchema.safeParse({...input,document:{cm:'0'}}).success).toBe(false);
  expect(BudgetWashingFeeSchema.safeParse({...input,source:{kind:'existing',version:2,rowId:randomUUID()}}).success).toBe(true);
 });
-it('keeps the original budget chapter route readable without adding another business page',()=>{
- expect(documentChapterIds).toContain('budget-washing-fees');
- expect(readDigitalDetailContext('?budget='+randomUUID()+'&documentChapter=budget-washing-fees').chapter).toBe('budget-washing-fees');
+it('keeps the original read view but retires the standalone washing fee writer',()=>{
+ expect(documentChapterIds).not.toContain('budget-washing-fees');
+ expect(readDigitalDetailContext('?budget='+randomUUID()+'&documentChapter=budget-basic').chapter).toBe('budget-basic');
+ expect(readDigitalDetailContext('?budget='+randomUUID()+'&documentChapter=budget-washing-fees').chapter).toBeUndefined();
  expect(readDigitalDetailContext('?documentChapter=budget-washing-fees&documentChapter=budget-summary').chapter).toBeUndefined();
 });
 it('certifies the original order, PO, applied versions and exact financial row rather than any successful JSON',()=>{

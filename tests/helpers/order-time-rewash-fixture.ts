@@ -1,3 +1,4 @@
+import {customerQuotationFixture} from './customer-quotation-fixture.js';
 import {randomUUID} from 'node:crypto';
 import {expect} from 'vitest';
 import type {businessAnchorFixture} from './business-anchor-fixture.js';
@@ -41,7 +42,17 @@ export async function admittedProductionFixture(f:Awaited<ReturnType<typeof busi
  const admitted=await admittedOrderFixture(f,options),{scene,orderId,sourceId,resource,repo}=admitted;
  return f.runtime.run(scene,f.root,async()=>{
    expect(Boolean((await repo.current(resource()))!.input.frameworkPlans)).toBe(framework);
-   const ready=await f.bulkReady('无',undefined,options?.poCount??1,undefined,{quantity:2,designerActor:f.root,existingOrder:{orderId,sourceId},...(options?.cuttingProcess?{cuttingProcess:options.cuttingProcess}:{}),...(options?.preshrink?{preshrink:options.preshrink,legacyExemption:options.preshrink==='无需预缩'}:{})});
+   const originalQuote=async()=>{
+    // Keep the original customer confirmation before factory approval in the historical clock sample.
+    const original=await customerQuotationFixture(f.db,f.root,orderId,undefined,f.root);
+    // The linked pre-cutover order had a published version 2 at the original
+    // business time. A read-only archive is not a new finance approval.
+    const prior={fabricType:'梭织',productCategory:'上衣',date:'2026-11-17',currency:'人民币',monthSeries:'',
+     rows:[],freight:'0',cm:'0',salePrice:'100000',outsourcingScope:'车缝',outsourcingUnitPrice:'5',imageAttachmentIds:[]};
+    await f.db.query('INSERT INTO digital_cost_history(production_order_id,version,document,original,published_at) VALUES($1,$2,$3,$4,$5)',
+     [orderId,original.budgetVersion+1,prior,{document:prior,quote_version:original.quoteVersion},businessNow().toISOString()]);
+   };
+   const ready=await f.bulkReady('无',originalQuote,options?.poCount??1,undefined,{quantity:2,designerActor:f.root,existingOrder:{orderId,sourceId},...(options?.cuttingProcess?{cuttingProcess:options.cuttingProcess}:{}),...(options?.preshrink?{preshrink:options.preshrink,legacyExemption:options.preshrink==='无需预缩'}:{})});
    const lineId=(await f.db.query('SELECT line_id FROM digital_production_po_lines WHERE production_order_id=$1',[orderId])).rows[0].line_id;
    // This original fixture explicitly created a customer approval without a
    // time. Complete only that known fixture precondition via the supported

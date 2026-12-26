@@ -14,7 +14,7 @@ import {factoryTransferLines,transferProductionFactory} from "./factory-transfer
 import { syncBulkSourcing } from "../production-platform/bulk-preparation-service.js";
 import { memberCanWriteModule } from "../access/member-module-policy.js";
 import { assertAdoptedBudgetCurrent,validateBudgetSourcing, bindBudgetSourcing,readBudgetSourcing } from "../production-platform/budget-sourcing-adapter.js";
-import {assertBudgetCraftBasis,readBudgetIeAdoption,readLinkedIeBudgetCorrection} from '../production-platform/quotation-budget-basis.js';
+
 import { resolveDigitalChild } from "../production-platform/child-link-repository.js";
 import { writeSourcingPoStyleRevision } from "../production-platform/sourcing-po-style-revision.js";
 import {readQuoteAnalysis} from "./sourcing-analysis.js";
@@ -1115,17 +1115,17 @@ export class SourcingService {
 
   private async projectAdoptedIe(client:PoolClient,actor:TrustedActorContext,caseId:string,orderId:string,budgetVersion:number,
     basis:NonNullable<Awaited<ReturnType<typeof readBudgetSourcing>>['ieBasis']>,quantities:readonly {quantity:number}[],version:number){
-    const reason=version===1?"采用本单已确认报价的原IE加工价":"明确采用本单新确认报价和已发布预算的前置IE加工价";
+    const reason=version===1?"采用本单财务核价的 IE 加工价":"采用本单最新财务核价的 IE 加工价";
     const adoptionEvent=await this.events.append(client,actor,{action:"sourcing.ie_basis.adopt",entityType:"sourcing_case",entityId:caseId,reason,
       after:{quoteId:basis.quoteId,quoteVersion:basis.quoteVersion,quoteRowId:basis.rowId,fieldVersion:basis.priceVersion,budgetVersion}});
     const lines=quantities.map((line,index)=>({position:index+1,quantity:line.quantity,
       unitPrice:basis.unitPrice,totalAmount:calculateSourcingTotal(basis.unitPrice,line.quantity)}));
     const orderQuantity=quantities.reduce((sum,item)=>sum+item.quantity,0),quoteId=randomUUID();
     await client.query(`INSERT INTO sourcing_ie_quotes(sourcing_ie_quote_id,sourcing_case_id,quote_version,unit_price,quantity,total_amount,
-      quote_reason,quoted_by,operation_event_id,request_id,quoted_at,adopted_budget_order_id,adopted_budget_version,adopted_quotation_row_id)
-      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
+      quote_reason,quoted_by,operation_event_id,request_id,quoted_at,adopted_budget_order_id,adopted_budget_version,adopted_quotation_row_id,adopted_cost_review_id,adopted_finishing)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
     [quoteId,caseId,version,basis.unitPrice,orderQuantity,calculateSourcingLinesTotalExact(lines),reason,
-      basis.actorId,adoptionEvent,actor.requestId,basis.recordedAt,orderId,budgetVersion,basis.rowId]);
+      basis.actorId,adoptionEvent,actor.requestId,basis.recordedAt,orderId,budgetVersion,basis.rowId,basis.reviewId,basis.finishing??null]);
     for(const row of lines)await client.query(`INSERT INTO sourcing_ie_quote_lines(sourcing_ie_quote_id,sourcing_case_id,position,quantity,unit_price,total_amount)
         VALUES($1,$2,$3,$4,$5,$6)`,[quoteId,caseId,row.position,row.quantity,row.unitPrice,row.totalAmount]);
   }
@@ -1155,32 +1155,34 @@ export class SourcingService {
         if (correcting ? before.status !== "pending_merchandiser_correction"
           : !["pending_ie_quote","pending_management_decision","pending_owner_approval"].includes(before.status)) fail(workflowStateRejection("外发订单",before.status,correcting?["pending_merchandiser_correction"]:["pending_ie_quote","pending_management_decision","pending_owner_approval"],"本单报价选厂办理页"),409,"INVALID_STATE_TRANSITION");
         const facts = correcting ? input as CorrectSourcingCase : null;
-        const adopted=facts?(await client.query<{order_id:string;budget_version:number;ie_version:number;price:string}>(`
-          SELECT to_jsonb(quote)->>'adopted_budget_order_id' AS order_id,
+        const adopted=facts?(await client.query<{order_id:string;budget_version:number;ie_version:number;price:string;review_id:string|null}>(`
+          SELECT to_jsonb(quote)->>'adopted_cost_review_id' AS review_id,to_jsonb(quote)->>'adopted_budget_order_id' AS order_id,
             (to_jsonb(quote)->>'adopted_budget_version')::int AS budget_version,quote.quote_version AS ie_version,quote.unit_price::text AS price
           FROM sourcing_ie_quotes quote WHERE quote.sourcing_case_id=$1
             AND to_jsonb(quote)->>'adopted_budget_order_id' IS NOT NULL ORDER BY quote.quote_version DESC LIMIT 1`,[sourcingCaseId])).rows[0]:null;
-        if(facts?.adoptedBudget&&!adopted)fail("本外发单没有可重新采用的前置IE预算",409,"CONFLICT");
-        const reAdopt=adopted&&facts?.adoptedBudget?await readBudgetSourcing(client,actor,adopted.order_id,sourcingCaseId):null;
+        if(facts?.adoptedBudget&&!adopted)fail("本外发单没有可采用的核价依据",409,"CONFLICT");
+        const reAdopt=adopted&&facts?.adoptedBudget?await readBudgetSourcing(client,actor,adopted.order_id,sourcingCaseId,true):null;
         if(reAdopt&&facts?.adoptedBudget&&adopted){
-          const available=await readLinkedIeBudgetCorrection(client,adopted.order_id);
-          if(!available||available.case_id!==sourcingCaseId||!reAdopt.ieBasis||reAdopt.ieBasis.quoteVersion<=available.quote_version||
-            reAdopt.budgetVersion<=available.budget_version||reAdopt.budgetVersion!==facts.adoptedBudget.budgetVersion||
+          if(reAdopt.ieBasis.reviewId!==facts.adoptedBudget.reviewId||adopted.review_id===reAdopt.ieBasis.reviewId||
+            reAdopt.budgetVersion!==facts.adoptedBudget.budgetVersion||
+            facts.lineItems.length!==reAdopt.lines.length||facts.lineItems.some((line,i)=>{
+             const original=reAdopt.lines[i]!;
+             return line.lineId!==original.line_id||line.quantity!==original.quantity||line.color!==original.color||
+              !line.factoryDeliveryDate||line.factoryDeliveryDate<facts.estimatedCutPieceSendDate||
+              original.customer&&line.factoryDeliveryDate>original.customer;
+            })||
             reAdopt.order.version!==facts.adoptedBudget.orderVersion||facts.styleName!==reAdopt.document.productCategory||
             facts.gender!==(['男装','男童'].includes(reAdopt.order.product_group)?'男装':'女装'))
-            fail("请先核对并发布同一母单的新预算，再采用准确版本",409,"CONFLICT");
-          await assertBudgetCraftBasis(client,adopted.order_id,'quote_v1');
+            fail("本单核价或订单已更新，请从原单重新读取",409,"CONFLICT");
         }
         if(adopted&&facts&&!reAdopt){
-          const currentBudget=(await client.query(`SELECT quote_id,quote_version FROM digital_budget_versions
-            WHERE production_order_id=$1 AND version=$2`,[adopted.order_id,adopted.budget_version])).rows[0];
-          const basis=await readBudgetIeAdoption(client,adopted.order_id,currentBudget);
-          if(!basis.basis||!currentBudget||facts.gender!==before.gender||facts.styleName!==before.styleName||
+          await assertAdoptedBudgetCurrent(client,sourcingCaseId);
+          if(facts.gender!==before.gender||facts.styleName!==before.styleName||
             facts.lineItems.length!==before.lineItems.length||facts.lineItems.some((line,index)=>{
              const original=before.lineItems[index]!;
              return (line.styleNo??"")!==(original.formalStyleNo??"")||(line.alternateStyleNo??"")!==(original.alternateStyleNo??"")||
                line.color!==original.color||line.quantity!==original.quantity;
-            }))fail("本次更正会改变已采用的IE报价依据，请回原报价及预算核对后继续",409,"CONFLICT");
+            }))fail("本次更正会改变已采用的IE报价依据，请核对本单财务核价后继续",409,"CONFLICT");
         }
         const nextStatus=correcting?(adopted?"pending_management_decision":"pending_ie_quote"):"pending_merchandiser_correction";
         let after: Record<string,unknown> = {status:nextStatus,...(approvalBasis?{ownerReviewBasis:approvalBasis}:{})};
@@ -1838,7 +1840,7 @@ export class SourcingService {
           craftIds,
           linePrices: requestedLinePrices,
           decisionReason: suppliedReason,
-          cuttingProcess,cuttingProcessOther,
+          cuttingProcess,cuttingProcessOther,includesFinishing:input.includesFinishing,
         }),
         expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
       }, async () => {
@@ -1895,7 +1897,9 @@ export class SourcingService {
         if (source.status !== "pending_management_decision") {
           fail("该询价当前不在供应链总监调价选厂阶段", 409, "INVALID_STATE_TRANSITION");
         }
-        await assertAdoptedBudgetCurrent(client,sourcingCaseId);
+        const currentIe=await assertAdoptedBudgetCurrent(client,sourcingCaseId);
+        if(input.includesFinishing&&!currentIe?.finishing)fail('当前已审核价没有尾部价格，请核对承包范围');
+        const finishing=input.includesFinishing&&currentIe?.finishing?scaledUnitPrice(currentIe.finishing):0n;
         const sourceIeQuoteId = source.sourcing_ie_quote_id;
         const quoteUnitPrice = source.quote_unit_price;
         if (!sourceIeQuoteId || !quoteUnitPrice) {
@@ -1944,7 +1948,7 @@ export class SourcingService {
         const selected = factory.rows[0]
           ?? fail("请选择当前有效的加工厂", 400, "VALIDATION_ERROR");
         const increased = quoteLines.rows.some((line, index) => (
-          scaledUnitPrice(pricedLines[index]!.unitPrice) > scaledUnitPrice(line.unit_price)
+          scaledUnitPrice(pricedLines[index]!.unitPrice) > scaledUnitPrice(line.unit_price)+finishing
         ));
         if (increased && !suppliedReason) {
           fail("价格高于 IE，请填写原因");
@@ -2009,7 +2013,7 @@ export class SourcingService {
             supplierCode: selected.supplier_code,
             supplierName: selected.supplier_name,
             crafts: selectedCrafts,
-            cuttingProcess,cuttingProcessOther,
+            cuttingProcess,cuttingProcessOther,includesFinishing:input.includesFinishing,
             linePrices: pricedLines,
             quantity,
             totalAmount,
@@ -2022,8 +2026,8 @@ export class SourcingService {
              source_ie_quote_id,supersedes_decision_id,source_change_request_id,
              supplier_id,supplier_code_snapshot,supplier_name_snapshot,
              unit_price,quantity,total_amount,decision_reason,decided_by,
-             operation_event_id,request_id,crafts,cutting_process,cutting_process_other
-           ) VALUES($1,$2,$3,$4,$5,$6,NULL,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17::jsonb,$18,$19)`,
+             operation_event_id,request_id,crafts,cutting_process,cutting_process_other${currentIe?',includes_finishing':''}
+           ) VALUES($1,$2,$3,$4,$5,$6,NULL,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17::jsonb,$18,$19${currentIe?',$20':''})`,
           [
             decisionId,
             sourcingCaseId,
@@ -2042,7 +2046,7 @@ export class SourcingService {
             eventId,
             actor.requestId,
             JSON.stringify(selectedCrafts),
-            cuttingProcess,cuttingProcessOther,
+            cuttingProcess,cuttingProcessOther,...(currentIe?[input.includesFinishing??false]:[]),
           ],
         );
         for (const line of pricedLines) {
@@ -2672,6 +2676,13 @@ export class SourcingService {
     if(databaseCode(error)==="42501") fail("当前身份无权处理该价格申请",403,"FORBIDDEN");
   }
 
+  // Old ledgers and independent factory cases have no finishing election.
+  private async priorFinishing(client:PoolClient,decisionId:string):Promise<boolean|null>{
+    const row=(await client.query(`SELECT (to_jsonb(d)->>'includes_finishing')::boolean AS included
+      FROM sourcing_decisions d WHERE d.sourcing_decision_id=$1`,[decisionId])).rows[0];
+    return row?.included??null;
+  }
+
   private async reviewPriceInTransaction(client:PoolClient,actor:TrustedActorContext,caseId:string,priceRequestId:string,input:DecideSourcingPriceReapplication):Promise<string|null> {
     const request=(await client.query<{unit_price:string;base_decision_id:string;base_document_id:string;requires_owner_approval:boolean;requested_by:string}>(
       "SELECT * FROM sourcing_price_reapplications WHERE price_request_id=$1 AND sourcing_case_id=$2",[priceRequestId,caseId])).rows[0];
@@ -2690,12 +2701,13 @@ export class SourcingService {
     const basis=await this.priceBasis(client,caseId);
     if(basis.decision_id!==request!.base_decision_id||basis.document_id!==request!.base_document_id) fail("价格申请基准已变化",409,"CONFLICT");
     const decisionId=randomUUID(),snapshotId=randomUUID();
+    const finishing=await this.priorFinishing(client,basis.decision_id);
     await client.query(`INSERT INTO sourcing_decisions(sourcing_decision_id,sourcing_case_id,decision_version,source_type,source_ie_quote_id,supersedes_decision_id,source_change_request_id,source_price_request_id,
-      supplier_id,supplier_code_snapshot,supplier_name_snapshot,unit_price,quantity,total_amount,decision_reason,decided_by,operation_event_id,request_id,crafts,cutting_process,cutting_process_other)
+      supplier_id,supplier_code_snapshot,supplier_name_snapshot,unit_price,quantity,total_amount,decision_reason,decided_by,operation_event_id,request_id,crafts,cutting_process,cutting_process_other${finishing!==null?',includes_finishing':''})
       SELECT $1,sourcing_case_id,decision_version+1,'price_reapplication',NULL,sourcing_decision_id,NULL,$2,
       supplier_id,supplier_code_snapshot,supplier_name_snapshot,$3,quantity,
-      (SELECT sum(round(line.quantity*$3::numeric,2)) FROM sourcing_decision_lines line WHERE line.sourcing_decision_id=$4),$5,$6,$7,$8,crafts,cutting_process,cutting_process_other
-      FROM sourcing_decisions WHERE sourcing_decision_id=$4`,[decisionId,priceRequestId,request!.unit_price,basis.decision_id,input.verificationReason,actor.actorId,eventId,actor.requestId]);
+      (SELECT sum(round(line.quantity*$3::numeric,2)) FROM sourcing_decision_lines line WHERE line.sourcing_decision_id=$4),$5,$6,$7,$8,crafts,cutting_process,cutting_process_other${finishing!==null?',$9':''}
+      FROM sourcing_decisions WHERE sourcing_decision_id=$4`,[decisionId,priceRequestId,request!.unit_price,basis.decision_id,input.verificationReason,actor.actorId,eventId,actor.requestId,...(finishing!==null?[finishing]:[])]);
     await client.query(`INSERT INTO sourcing_decision_lines(sourcing_decision_id,sourcing_case_id,position,quantity,unit_price,total_amount)
       SELECT $1,sourcing_case_id,position,quantity,$2,round(quantity*$2::numeric,2) FROM sourcing_decision_lines WHERE sourcing_decision_id=$3`,[decisionId,request!.unit_price,basis.decision_id]);
     await client.query(`INSERT INTO sourcing_approval_snapshots(sourcing_approval_snapshot_id,sourcing_case_id,sourcing_decision_id,decision_version,supplier_id,supplier_code_snapshot,supplier_name_snapshot,
@@ -2797,6 +2809,7 @@ export class SourcingService {
     reason: string,
   ): Promise<string | null> {
     const nextDecisionVersion = Number(source.decision_version) + 1;
+    const finishing=await this.priorFinishing(client,source.sourcing_decision_id);
     const nextStatus = this.factoryChangeTargetStatus(source.status, actor);
     const decisionId = randomUUID();
     let documentId: string | null = null;
@@ -2806,18 +2819,18 @@ export class SourcingService {
          source_ie_quote_id,supersedes_decision_id,source_change_request_id,
          supplier_id,supplier_code_snapshot,supplier_name_snapshot,
          unit_price,quantity,total_amount,decision_reason,decided_by,
-         operation_event_id,request_id,crafts,cutting_process,cutting_process_other
+         operation_event_id,request_id,crafts,cutting_process,cutting_process_other${finishing!==null?',includes_finishing':''}
       ) VALUES($1,$2,$3,'factory_change',NULL,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,
         (SELECT crafts FROM sourcing_decisions WHERE sourcing_decision_id=$4),
         (SELECT cutting_process FROM sourcing_decisions WHERE sourcing_decision_id=$4),
-        (SELECT cutting_process_other FROM sourcing_decisions WHERE sourcing_decision_id=$4))`,
+        (SELECT cutting_process_other FROM sourcing_decisions WHERE sourcing_decision_id=$4)${finishing!==null?',$16':''})`,
       [
         decisionId, source.sourcing_case_id ?? fail("换厂订单标识缺失"),
         nextDecisionVersion, source.sourcing_decision_id, source.factory_change_request_id,
         source.proposed_supplier_id, source.proposed_supplier_code_snapshot,
         source.proposed_supplier_name_snapshot, source.proposed_unit_price,
         Number(source.proposed_quantity), source.proposed_total_amount,
-        reason, actor.actorId, eventId, actor.requestId,
+        reason, actor.actorId, eventId, actor.requestId,...(finishing!==null?[finishing]:[]),
       ],
     );
     await client.query(

@@ -66,6 +66,9 @@ export type SourcingCaseRow = Readonly<{
   original_ie_budget_order_id?:string|null;
   adopted_budget_order_id?:string|null;
   adopted_budget_version?:number|null;
+  adopted_finishing?:string|null;
+  adopted_cost_review_id?:string|null;
+  includes_finishing?:boolean|null;
   adopted_quotation_row_id?:string|null;
   sourcing_decision_id: string | null;
   decision_version: number | string | null;
@@ -208,8 +211,9 @@ export const mapSourcingCase = (
         quoteReason: row.quote_reason,
         quotedBy: row.quoted_by,
         quotedAt: toSourcingIso(row.quoted_at),
+        ...(row.adopted_finishing?{finishingUnitPrice:row.adopted_finishing}:{}),
         ...(row.adopted_budget_order_id&&row.adopted_budget_version&&row.adopted_quotation_row_id?{adoptedFromBudget:{
-          orderId:row.adopted_budget_order_id,budgetVersion:row.adopted_budget_version,quotationRowId:row.adopted_quotation_row_id,
+          ...(row.adopted_cost_review_id?{reviewId:row.adopted_cost_review_id}:{}),orderId:row.adopted_budget_order_id,budgetVersion:row.adopted_budget_version,quotationRowId:row.adopted_quotation_row_id,
         }}:{}),
       }
     : null,
@@ -236,6 +240,7 @@ export const mapSourcingCase = (
         linePrices: row.decision_line_prices?.length
           ? row.decision_line_prices.map((line) => ({ ...line, quantity: Number(line.quantity) }))
           : [{ position: 1, quantity: Number(row.decision_quantity), unitPrice: row.decision_unit_price, totalAmount: row.decision_total_amount }],
+        ...(row.includes_finishing!=null?{includesFinishing:row.includes_finishing}:{}),
         cuttingProcess: row.cutting_process ?? null,
         cuttingProcessOther: row.cutting_process_other ?? null,
         decisionReason: row.management_decision_reason,

@@ -142,7 +142,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
  const nativeSnapshot=async()=>{
   const rows=[];for(const table of ['sourcing_production_reports','sourcing_production_transitions','sourcing_production_shipments','receiving_receipts','sourcing_production_receipt_links'])rows.push((await f.db.query(`SELECT coalesce(jsonb_agg(to_jsonb(r) ORDER BY to_jsonb(r)::text),'[]') AS snapshot FROM ${table} r`)).rows[0].snapshot);return rows;
  };
- const publishAdjustment=async(key:'sourcing_ie'|'garment_inspection')=>{
+ const publishAdjustment=async(key:'sourcing_selection'|'garment_inspection')=>{
   const db=await f.db.connect();try{await db.query('BEGIN');const current=(await new SlaConfigurationRepository(db).current())!,values=structuredClone(current.values),value=values[key]!;
    if(value.kind!=='duration')throw Error('Expected the original duration rule');values[key]={...value,minutes:value.minutes+60};
    const saved=await new SlaConfigurationService().publishNewStandard(db,f.root,{expectedVersion:current.version,values,reason:'TEST selected business adjustment',requestKey:randomUUID()});await db.query('COMMIT');return {version:saved.version,minutes:value.minutes+60};
@@ -573,9 +573,14 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
  },testExecutionConfig.correctnessTimeoutMs);
  it('presentation-only logistics cannot manufacture an application change when every selected node is completed',async()=>{
   const ctx=await context('2026-11-18T09:00:00.000Z'),r=await prepare(ctx.run,1,true);await ctx.run(()=>ship(r));
-  const before=await new SlaOrderService(f.db).read(f.root,r.id);expect(before.facts!.sourcing_ie!.businessCompleted).toBe(true);expect(before.nodes!.find(n=>n.id.startsWith('return_logistics:'))!.logisticsWindows).toHaveLength(1);
-  const revision=before.current!.revision,snapshot=before.current!.snapshotId,native=await nativeSnapshot(),configuration=await publishAdjustment('sourcing_ie'),state=await applicationSnapshot();
-  const service=new SlaOrderApplicationService(f.db,'TEST-only-presentation-boundary-'.repeat(3)),input={orderId:r.id,configurationVersion:configuration.version,parameterKeys:['sourcing_ie'],reason:'TEST already completed IE only'};
+  const before=await new SlaOrderService(f.db).read(f.root,r.id);
+  // Linked orders adopt the approved IE price. Selection is the first completed manual step.
+  expect(before.facts!.sourcing_ie).toBeUndefined();
+  expect(before.facts!.sourcing_selection!.businessCompleted).toBe(true);
+  expect(before.facts!.sourcing_approval!.businessCompleted).toBe(true);
+  expect(before.nodes!.find(n=>n.id.startsWith('return_logistics:'))!.logisticsWindows).toHaveLength(1);
+  const revision=before.current!.revision,snapshot=before.current!.snapshotId,native=await nativeSnapshot(),configuration=await publishAdjustment('sourcing_selection'),state=await applicationSnapshot();
+  const service=new SlaOrderApplicationService(f.db,'TEST-only-presentation-boundary-'.repeat(3)),input={orderId:r.id,configurationVersion:configuration.version,parameterKeys:['sourcing_selection'],reason:'TEST already completed factory selection only'};
   await ctx.run(async()=>{
    const db=await f.db.connect();try{await db.query('BEGIN READ ONLY');const strict=await new SlaOrderService(f.db).readWithClient(f.root,r.id,db);expect(strict.nodes!.every(n=>!n.logisticsWindows)).toBe(true);await db.query('COMMIT');}catch(error){await db.query('ROLLBACK');throw error;}finally{db.release();}
    await expect(service.preview(f.root,input)).rejects.toMatchObject({statusCode:409,message:'所选节点均已完成或不适用，没有未完成节点可调整'});
@@ -590,6 +595,9 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   await ctx.run(async()=>{const preview=await service.preview(f.root,input);expect(preview.changes.length).toBeGreaterThan(0);expect(preview.changes.some(c=>c.nodeId.startsWith('return_logistics:'))).toBe(false);expect(preview.changes.some(c=>c.parameterKey==='garment_inspection'&&c.afterMinutes===configuration.minutes)).toBe(true);
    const applied=await service.apply(f.root,{...input,previewToken:preview.token},randomUUID());expect(applied.changedNodes).toBe(preview.changes.length);
   });
-  const after=await new SlaOrderService(f.db).read(f.root,r.id);expect(after.current!.revision).toBe(before.current!.revision+1);expect(after.current!.plan.nodes.find(n=>n.parameterKey==='garment_inspection')!.minutes).toBe(configuration.minutes);expect(after.nodes!.find(n=>n.id.startsWith('return_logistics:'))!.logisticsWindows).toEqual(window);expect(after.facts!.sourcing_ie).toMatchObject(before.facts!.sourcing_ie!);
+  const after=await new SlaOrderService(f.db).read(f.root,r.id);expect(after.current!.revision).toBe(before.current!.revision+1);expect(after.current!.plan.nodes.find(n=>n.parameterKey==='garment_inspection')!.minutes).toBe(configuration.minutes);expect(after.nodes!.find(n=>n.id.startsWith('return_logistics:'))!.logisticsWindows).toEqual(window);
+  expect(before.facts!.sourcing_selection!.businessCompleted).toBe(true);
+  expect(after.facts!.sourcing_selection).toMatchObject(before.facts!.sourcing_selection!);
+  expect(after.facts!.sourcing_ie).toBeUndefined();
  },testExecutionConfig.correctnessTimeoutMs);
 });

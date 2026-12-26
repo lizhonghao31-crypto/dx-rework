@@ -1,3 +1,4 @@
+import {contractIePrices} from './sourcing-price-presentation.js';
 import {beginForegroundWait} from "./foreground-loading.js";
 import {registerSessionInvalidator} from "./auth-session.js";
 import { SourcingPriceReapplicationPanel,emptySourcingPriceReapplicationDraft } from "./sourcing-price-reapplication.js";
@@ -469,7 +470,7 @@ export function SourcingWorkspacePage({
 function CreateOrderPage({ user, correction }: { user: AuthorizedUser | null; correction?: {item:SourcingCaseSummary; attachments:readonly SourcingAttachment[]} }) {
   const [budgetOrderId] = useState(() => correction ? null : new URLSearchParams(window.location.search).get("budget"));
   const [budgetPreparation, setBudgetPreparation] = useState<BudgetSourcingPreparation | null>(null);
-  const [budgetNeedsReview,setBudgetNeedsReview]=useState(false),[budgetDraftStatus,setBudgetDraftStatus]=useState(""),[budgetSourceOpen,setBudgetSourceOpen]=useState(false);
+  const [budgetNeedsReview,setBudgetNeedsReview]=useState(false),[budgetDraftStatus,setBudgetDraftStatus]=useState("");
   const pendingBudgetDraft=useRef<BudgetSourcingDraft|null>(null),savedBudgetFingerprint=useRef(""),initialBudgetScope=useRef("");
   const budgetGuard=useRef({dirty:false,busy:false,confirmed:false});
   const [gender, setGender] = useState<"" | "男装" | "女装">(correction?.item.gender ?? "");
@@ -500,7 +501,7 @@ function CreateOrderPage({ user, correction }: { user: AuthorizedUser | null; co
   const [acceptRevisedBudget,setAcceptRevisedBudget]=useState(false);
   const revisedBudget=correction?.item.originalIeBudgetOrderId?(() => {
     const params=new URLSearchParams(window.location.search),budgetVersion=Number(params.get('budgetVersion')),orderVersion=Number(params.get('orderVersion'));
-    return Number.isSafeInteger(budgetVersion)&&budgetVersion>0&&Number.isSafeInteger(orderVersion)&&orderVersion>0?{budgetVersion,orderVersion}:null;
+    return Number.isSafeInteger(budgetVersion)&&budgetVersion>0&&Number.isSafeInteger(orderVersion)&&orderVersion>0?{budgetVersion,orderVersion,...(params.get('reviewId')?{reviewId:params.get('reviewId')!}:{})}:null;
   })():null;
   const [busy, setBusy] = useState(false);
   const feedback = useSubmissionFeedback(setBusy);
@@ -530,21 +531,21 @@ function CreateOrderPage({ user, correction }: { user: AuthorizedUser | null; co
     if (!budgetOrderId || !canCreate || !user?.id) return;
     let live = true;
     void (async()=>{
-      const current=await digitalRequest<BudgetSheet>(`orders/${budgetOrderId}/budget`);
-      if(current.status!=="published"||!current.canSubmitSourcing)throw Error(current.sourcingCaseId?"该母单已关联外发订单，请打开原订单":current.sourcingBlockedReason??"请先发布当前有效预算，并由本单主跟单发起外发");
-      const prepared=await digitalRequest<BudgetSourcingPreparation>(`orders/${budgetOrderId}/budget/prepare-sourcing`, "POST", { expectedVersion: current.version });
+      const current=await digitalRequest<BudgetSheet>(`orders/${budgetOrderId}/cost-handoff`);
+      if(current.status!=="published"||!current.canSubmitSourcing)throw Error(current.sourcingCaseId?"该母单已关联外发订单，请打开原订单":current.sourcingBlockedReason??"请由本单主跟单在财审通过、投料落实后发起外发");
+      const prepared=await digitalRequest<BudgetSourcingPreparation>(`orders/${budgetOrderId}/cost-handoff/prepare-sourcing`, "POST", { expectedVersion: current.version, reviewId:current.reviewId });
       if (!live) return;
       let previous:BudgetSourcingDraft|null=null;try{previous=readBudgetSourcingDraft(window.localStorage,{userId:user.id,productionOrderId:budgetOrderId,budgetVersion:prepared.budgetVersion});}catch{setBudgetDraftStatus("本机存储不可用，当前表单仍可填写与正式提交。");}
       const staleUrl=Number(new URLSearchParams(window.location.search).get("budgetVersion"))!==prepared.budgetVersion;
       const changed=!!previous&&(previous.budgetVersion!==prepared.budgetVersion||previous.orderVersion!==prepared.orderVersion);
       pendingBudgetDraft.current=previous;setBudgetNeedsReview(staleUrl||changed);
-      setAdditionalMerchandiserUserId("");setEstimatedCutPieceSendDate("");setDeliveryDate("");setBudgetSourceOpen(false);
+      setAdditionalMerchandiserUserId("");setEstimatedCutPieceSendDate("");setDeliveryDate("");
       setBudgetPreparation(prepared);setGender(prepared.gender);setStyleName(prepared.styleName);setDaxingUnitPrice(prepared.daxingUnitPrice);
       factoryDateOverrides.current=new Set();
       setLineItems(prepared.lineItems.map(line => ({lineId:line.lineId, factoryDeliveryDate:"", customerDeliveryDate:line.customerDeliveryDate ?? null, styleNo: line.styleNo, alternateStyleNo: line.alternateStyleNo, color: line.color, quantity: String(line.quantity) })));
       setImages(prepared.images.map(image => ({ ...image, previewUrl: attachmentUrl(image.attachmentId, "preview") })));
       if(previous&&!changed&&!staleUrl)restoreBudgetManual(prepared,previous);
-      else if(staleUrl||changed)setBudgetDraftStatus(`预算或母单来源已变化，当前有效预算第${prepared.budgetVersion}版；请核对后继续。`);
+      else if(staleUrl||changed)setBudgetDraftStatus(`核价或母单来源已变化，当前财务核价第${prepared.budgetVersion}版；请核对后继续。`);
       const url=new URL(window.location.href);url.searchParams.set("budgetVersion",String(prepared.budgetVersion));window.history.replaceState(window.history.state,"",url);
     })().catch(reason => { if (live) setMessage(reason.message); });
     return () => { live = false; };
@@ -575,7 +576,7 @@ function CreateOrderPage({ user, correction }: { user: AuthorizedUser | null; co
   const acceptBudgetReview=()=>{
     if(!budgetPreparation)return;
     if(pendingBudgetDraft.current)restoreBudgetManual(budgetPreparation,pendingBudgetDraft.current);
-    else setBudgetDraftStatus("已核对当前有效预算及母单资料，请补齐加工厂日期后正式提交。");
+    else setBudgetDraftStatus("已核对当前有效核价及母单资料，请补齐加工厂日期后正式提交。");
     pendingBudgetDraft.current=null;setBudgetNeedsReview(false);createKey.current=null;
   };
 
@@ -793,7 +794,7 @@ function CreateOrderPage({ user, correction }: { user: AuthorizedUser | null; co
       lineItems, daxingUnitPrice: normalizedDaxingPrice, imageCount: images.length, uploading, uploadFailed });
     const effectiveIssues = correction ? issues.filter(issue=>issue.fieldId!=="sourcing-create-budget") : issues;
     if(revisedBudget&&!acceptRevisedBudget){
-      await alertInApp('请明确确认采用本单的新报价和已发布预算，再提交更正。',{title:'采用依据待确认'});return;
+      await alertInApp('请先核对本次采用的财务核价，再提交更正。',{title:'采用依据待确认'});return;
     }
     if (correction && !correctionReason.trim()) effectiveIssues.push({fieldId:"sourcing-correction-reason",message:"请填写修改说明"});
     if (effectiveIssues.length) { await feedback.reject(effectiveIssues); return; }
@@ -809,7 +810,7 @@ function CreateOrderPage({ user, correction }: { user: AuthorizedUser | null; co
     const body = JSON.stringify({ gender, styleName: styleName.trim(), estimatedCutPieceSendDate, deliveryDate:effectiveDeliveryDate,
       lineItems: normalizedLines, ...(correction ? {expectedVersion:correction.item.version,reason:correctionReason.trim(),...(revisedBudget&&acceptRevisedBudget?{adoptedBudget:revisedBudget}:{})} : {daxingUnitPrice: normalizedDaxingPrice,
         ...(additionalMerchandiserUserId ? {additionalMerchandiserUserId} : {})}),
-      ...(budgetPreparation ? { digitalBudget: { productionOrderId: budgetPreparation.productionOrderId, budgetVersion: budgetPreparation.budgetVersion, orderVersion: budgetPreparation.orderVersion } } : {}),
+      ...(budgetPreparation ? { digitalBudget: { reviewId:budgetPreparation.reviewId, productionOrderId: budgetPreparation.productionOrderId, budgetVersion: budgetPreparation.budgetVersion, orderVersion: budgetPreparation.orderVersion } } : {}),
       attachmentIds: images.map(image => image.attachmentId) });
     await feedback.run(async () => {
       // Same snapshot and key on recovery: the existing API checks its idempotency record first.
@@ -830,14 +831,13 @@ function CreateOrderPage({ user, correction }: { user: AuthorizedUser | null; co
         title={correction ? "修改订单资料" : "创建订单"}
         badge="外发定价&选厂"
       />
-      {budgetPreparation&&<section aria-label="本单预算来源"><p>客户：{budgetPreparation.customerCode??"未登记"} · 有效预算第{budgetPreparation.budgetVersion}版 · 母单版本{budgetPreparation.orderVersion}</p><p role="status">{budgetDraftStatus}</p>{budgetNeedsReview&&<Button onClick={acceptBudgetReview} disabled={busy||uploading}>已核对当前来源，沿用合法补填</Button>}{budgetPreparation.budgetRows&&<details onToggle={event=>setBudgetSourceOpen(event.currentTarget.open)}><summary>查看设计师预算项</summary>{budgetSourceOpen&&budgetPreparation.budgetRows.map(row=><p key={row.rowId}>{row.section} · {row.category} · {row.name} {row.specification} · 单件用量：{row.consumption||"未填"} · 单价：{row.poPrices?row.poPrices.map(p=>
-        <span key={p.lineId}>{p.poNumber} {p.color} · {p.quantity} 件 × {p.unitPrice} 元/件 </span>):<>{row.unitPrice||"未填"} 元/{row.unit||"未填单位"}</>}</p>)}</details>}</section>}
+      {budgetPreparation&&<section aria-label="本单核价来源"><p>客户：{budgetPreparation.customerCode??"未登记"} · 财务核价第{budgetPreparation.budgetVersion}版 · 母单版本{budgetPreparation.orderVersion}</p><p role="status">{budgetDraftStatus}</p>{budgetNeedsReview&&<Button onClick={acceptBudgetReview} disabled={busy||uploading}>已核对当前来源，沿用合法补填</Button>}</section>}
       {!correction&&budgetOrderId&&sourcingReturnPath(window.location.search)&&<a className="dx-button dx-button--secondary" href={pageUrl(sourcingReturnPath(window.location.search)!)}>返回来源</a>}
       {correction ? <p role="status">退回原因：{correction.item.correctionReason}<a href={detailHref(correction.item)}>返回订单</a></p> : null}
       {correction?.item.originalIeBudgetOrderId&&<section aria-label="本次外发采用依据">
-       <a href={pageUrl(`ui/digital-production?budget=${correction.item.originalIeBudgetOrderId}`)}>打开本单预算核对前置 IE 报价</a>
+       <a href={pageUrl(`ui/digital-production?budget=${correction.item.originalIeBudgetOrderId}`)}>打开本单核价与外发</a>
        {revisedBudget&&<label><input type="checkbox" checked={acceptRevisedBudget} onChange={event=>{setAcceptRevisedBudget(event.target.checked);createKey.current=null;}}/>
-        明确采用本单新确认报价与已发布预算 v{revisedBudget.budgetVersion}</label>}
+        采用本单最新财务核价 v{revisedBudget.budgetVersion}</label>}
       </section>}
       <SubmissionFeedback feedback={feedback} busy={busy} />
       <Surface className="sourcing-create-card">
@@ -856,7 +856,7 @@ function CreateOrderPage({ user, correction }: { user: AuthorizedUser | null; co
           </div>
           <label><span>预计裁片发出日期（工厂发出，必填）</span><input type="date" required aria-required="true" value={estimatedCutPieceSendDate} {...feedback.field("sourcing-create-send-date")} onChange={(event) => { setEstimatedCutPieceSendDate(event.target.value); createKey.current = null; }} /></label>
           <label><span>{digitalPo?"默认加工厂交货日（选填）":"要求交货日期（到工厂，必填）"}</span><input type="date" required={!digitalPo} aria-required={!digitalPo} value={deliveryDate} {...feedback.field("sourcing-create-delivery-date")} onChange={(event) => { setDeliveryDate(event.target.value); createKey.current = null; }} />{digitalPo?<button type="button" className="dx-button dx-button--secondary" disabled={!deliveryDate} onClick={()=>void applyFactoryDefault()}>应用到全部 PO</button>:null}</label>
-          <label><span>预算价（内部，必填）</span><input readOnly={!!correction || Boolean(budgetOrderId)} {...feedback.field("sourcing-create-budget")} value={activeCreateInput === "daxing" ? daxingUnitPrice : newSourcingPriceDisplay(daxingUnitPrice)} onFocus={() => setActiveCreateInput("daxing")} onBlur={() => setActiveCreateInput(null)} inputMode="decimal" onChange={(event) => { setDaxingUnitPrice(businessInputChange(event.target.value)); createKey.current = null; }} placeholder="请输入预算价" aria-invalid={!isNewSourcingPrice(daxingUnitPrice)} /></label>
+          <label><span>{budgetOrderId||correction?.item.originalIeBudgetOrderId?'IE 车缝参考价（内部）':'预算价（内部，必填）'}</span><input readOnly={!!correction || Boolean(budgetOrderId)} {...feedback.field("sourcing-create-budget")} value={activeCreateInput === "daxing" ? daxingUnitPrice : newSourcingPriceDisplay(daxingUnitPrice)} onFocus={() => setActiveCreateInput("daxing")} onBlur={() => setActiveCreateInput(null)} inputMode="decimal" onChange={(event) => { setDaxingUnitPrice(businessInputChange(event.target.value)); createKey.current = null; }} placeholder="请输入预算价" aria-invalid={!isNewSourcingPrice(daxingUnitPrice)} /></label>
           <section className="sourcing-line-editor sourcing-form-wide" aria-label="订单款色明细">
             <div className="sourcing-line-editor__heading">
               <div>
@@ -1288,6 +1288,7 @@ function OrderDetailPage({
   const [styleEdits,setStyleEdits] = useState<Array<{position:number;styleNo:string;alternateStyleNo:string}>>([]);
   const [styleEditRevision,setStyleEditRevision] = useState(0);
   const styleEditKey = useRef<string | null>(null);
+  const [finishingCase,setFinishingCase]=useState<string|null>(null);
   const budgetCorrectionKey = useRef<string | null>(null);
   const [factories, setFactories] = useState<readonly SourcingFactory[]>([]);
   const [craftCatalog, setCraftCatalog] = useState<readonly CraftCatalogItem[]>([]);
@@ -1699,17 +1700,19 @@ function OrderDetailPage({
     </div>;
   }
 
-  const needsDecisionReason = sourcingDecisionNeedsReason(decision.linePrices, item.ieQuote?.linePrices ?? []);
+  const includesFinishing=finishingCase===sourcingCaseId&&!!item.ieQuote?.finishingUnitPrice;
+  const referenceLines=contractIePrices(item.ieQuote,includesFinishing);
+  const needsDecisionReason = sourcingDecisionNeedsReason(decision.linePrices, referenceLines);
   const missingDecisionReason = needsDecisionReason && !decision.decisionReason.trim();
   const submitManagement = async (): Promise<void> => {
     if (writeBlocked || priceComposing("decision")) return;
-    const issues = validateSourcingDecision(decision, item.ieQuote?.linePrices ?? [], processes);
+    const issues = validateSourcingDecision(decision, referenceLines, processes);
     if (issues.length) { await feedback.reject(issues); return; }
     const names = processes.map(value => value.trim());
     const requestKey = actionKey.current ?? createClientRequestId();
     actionKey.current = requestKey;
     // Snapshot before awaiting craft resolution; recovery cannot pick up edited values.
-    const decisionSnapshot = JSON.stringify({ supplierId: decision.supplierId, linePrices: decision.linePrices,
+    const decisionSnapshot = JSON.stringify({ ...(item.ieQuote?.finishingUnitPrice?{includesFinishing}:{}), supplierId: decision.supplierId, linePrices: decision.linePrices,
       ...(decision.cuttingProcess ? { cuttingProcess: decision.cuttingProcess } : {}),
       ...(decision.cuttingProcess === "other" ? { cuttingProcessOther: decision.cuttingProcessOther.trim() } : {}),
       ...(decision.decisionReason.trim() ? { decisionReason: decision.decisionReason.trim() } : {}) });
@@ -1820,7 +1823,7 @@ function OrderDetailPage({
                 },
                 { key: "color", label: "颜色", mobileHeading: true, render: line => line.color ?? "历史未维护" },
                 { key: "quantity", label: basis.split ? "原订单数量" : "数量", render: line => `${formatBusinessDecimal(line.quantity)} 件` },
-                ...("daxingUnitPrice" in item ? [{ key: "budget", label: "预算价", render: (line: SourcingCaseSummary["lineItems"][number]) => item.daxingUnitPrice ? <span className="sourcing-budget-price-value">
+                ...("daxingUnitPrice" in item ? [{ key: "budget", label: item.ieQuote?.adoptedFromBudget?.reviewId?"IE 车缝参考价":"预算价", render: (line: SourcingCaseSummary["lineItems"][number]) => item.daxingUnitPrice ? <span className="sourcing-budget-price-value">
                   {formatBusinessCurrency(item.daxingUnitPrice)}
                   {canCorrectBudget && line.position === item.lineItems[0]?.position ? <button type="button" className="sourcing-budget-price-correct"
                     onClick={() => { budgetCorrectionKey.current = null; setBudgetCorrectionError(""); setBudgetCorrectionOpen(true); }}>更正</button> : null}
@@ -1869,7 +1872,8 @@ function OrderDetailPage({
           ? <a className="dx-button dx-button--primary" href={`${detailHref(item)}?edit=correction`}>修改订单资料</a> : <p>等待原跟单修改资料</p>}
         <a href={sourcingWorkflowNodeHref(item.sourcingCaseId,"created",detailReturnPath,true)}>查看历次提交资料</a>
       </section> : null}
-      {item.ieQuote?.adoptedFromBudget&&<p className="sourcing-order-meta">已采用前置 IE 报价 · 已发布预算 v{item.ieQuote.adoptedFromBudget.budgetVersion}。直接进入原生产管理选厂。</p>}
+      {item.ieQuote?.finishingUnitPrice&&item.decision&&<p>承包范围 {item.decision.includesFinishing?'车缝及尾部':'仅车缝'}</p>}
+      {item.ieQuote?.adoptedFromBudget&&<p className="sourcing-order-meta">已采用前置 IE 报价 · {item.ieQuote.adoptedFromBudget.reviewId?'财务核价':'历史预算'} v{item.ieQuote.adoptedFromBudget.budgetVersion}。直接进入原生产管理选厂。</p>}
       {!item.decision && item.processes.length > 0 ? <p className="sourcing-order-meta">工艺及承包范围：{item.processes.join("、")}</p> : null}
       <div className="sourcing-detail-layout sourcing-reference-layout">
         <SourcingDetailFacts item={item} basis={basis} approvalProposedDate={ownerReview?.proposal?.deliveryDate??null} />
@@ -1942,12 +1946,16 @@ function OrderDetailPage({
                   {canManage ? <fieldset className="sourcing-submission-fields sourcing-form-grid" disabled={writeBlocked || feedback.uncertain}>
                     <label><span>加工厂</span><SearchableSelect disabled={writeBlocked} {...feedback.field("sourcing-decision-factory")} value={decision.supplierId} onChange={(event) => { setDecision({ ...decision, supplierId: event.target.value }); actionKey.current = null; }}><option value="">请选择加工厂</option>{factories.map((factory) => <option key={factory.supplierId} value={factory.supplierId}>{factory.supplierName}</option>)}</SearchableSelect></label>
                     {selectedFactory ? <div className="sourcing-factory-facts sourcing-form-wide"><strong>{selectedFactory.supplierName} · {selectedFactory.supplierCode}</strong><span>工艺：{selectedFactory.supportedCrafts.join("、") || "未维护"}</span><span>日产能：{selectedFactory.dailyCapacity ? `${formatBusinessDecimal(selectedFactory.dailyCapacity)} 件` : "未维护"}</span><span>{selectedFactory.notes || "暂无协同备注"}</span><em>{selectedFactory.contractDataMissing.length ? `合同缺项：${selectedFactory.contractDataMissing.map((field) => contractMissingLabels[field] ?? field).join("、")}` : "合同资料完整"}</em></div> : null}
+                    {item.ieQuote?.finishingUnitPrice&&<label><span>承包范围</span>
+                      <select aria-label="承包范围" value={includesFinishing?"both":"sewing"} onChange={e=>{actionKey.current=null;setFinishingCase(e.target.value==="both"?sourcingCaseId:null)}}>
+                        <option value="sewing">仅车缝</option><option value="both">车缝及尾部</option>
+                      </select></label>}
                     <div className="sourcing-line-price-table sourcing-form-wide" role="table" aria-label="供应链总监逐款价格">
                       {item.lineItems.map((line) => {
                         const price = decision.linePrices.find((entry) => entry.position === line.position)?.unitPrice ?? "";
                         const control = priceInput("decision", line.position, price);
                         const errorId = `sourcing-decision-price-error-${line.position}`;
-                        const iePrice = item.ieQuote?.linePrices.find((entry) => entry.position === line.position)?.unitPrice;
+                        const iePrice = referenceLines.find((entry) => entry.position === line.position)?.unitPrice;
                         return <label className="sourcing-line-price-row" key={line.position}><span><b>{String(line.position).padStart(2, "0")}</b> {line.styleNo} · {line.color ?? "历史未维护颜色"}<small>IE {iePrice ? formatBusinessCurrency(iePrice) : "—"}</small></span><span className="sourcing-price-control"><input aria-label={`${line.styleNo} 生产单价`} {...control.props} {...feedback.field(`sourcing-decision-price-${line.position}`)} aria-describedby={control.error ? errorId : feedback.field(errorId.replace("-error-", "-"))["aria-describedby"]} />{control.error ? <small id={errorId} role="status">{control.error}</small> : null}</span><strong>{fixedBusinessCurrency(isNewSourcingPrice(price) ? totalPreview(price, line.quantity) : "—")}</strong></label>;
                       })}
                     </div>

@@ -3,7 +3,7 @@ import { nodeStatus } from './digital-journey-cockpit-model.js';
 export type ProductionWorkspaceKind = 'preparation' | 'factory';
 export const productionWorkspaceGroups = {
  preparation: [
-  {label:'预算与外发定价', keys:['budget','sourcing_preparation','sourcing_ie','sourcing_director','sourcing_owner']},
+  {label:'核价与外发定价', keys:['budget','sourcing_preparation','sourcing_ie','sourcing_director','sourcing_owner']},
   {label:'客户确认与制单', keys:['customer_sample','production_instruction']},
   {label:'大货纸样 / 唛架', keys:['bulk_pattern','bulk_marker']},
   {label:'预缩', keys:['warehouse_preshrink']},

@@ -13,11 +13,11 @@ const actor: TrustedActorContext = { actorId: randomUUID(), actorRoles: ["order_
 const orderId = randomUUID(), sourceId = randomUUID(), bytes = Buffer.from("TEST private budget image");
 const sha256 = createHash("sha256").update(bytes).digest("hex");
 const source = { attachment_id: sourceId, object_key: "TEST/source.png", original_filename: "TEST.png", mime_type: "image/png", size_bytes: String(bytes.length), sha256,
-  uploaded_by: actor.actorId, status: "ready", entity_type: "digital_budget", entity_id: orderId, created_at: new Date("2026-11-01T00:00:00Z") };
+  uploaded_by: actor.actorId, status: "ready", entity_type: "digital_development", entity_id: orderId, created_at: new Date("2026-11-01T00:00:00Z") };
 const copy = { ...source, attachment_id: randomUUID(), object_key: "TEST/copy.png", entity_type: null as string | null, entity_id: null as string | null };
 
 async function fixture(options: { prior?: typeof copy; fail?: string; rollbackFails?: boolean; dtoFails?: boolean; bound?: boolean } = {}) {
-  vi.mocked(readBudgetSourcing).mockResolvedValue({ budgetVersion: 3, document: { imageAttachmentIds: [sourceId] } } as never);
+  vi.mocked(readBudgetSourcing).mockResolvedValue({ order: {source_id:orderId},ieBasis:{reviewId:randomUUID()},budgetVersion: 3, document: { imageAttachmentIds: [sourceId] } } as never);
   const storage = new FakeObjectStorage();
   await storage.writeImmutable(source.object_key, bytes, { mimeType: source.mime_type, sha256 });
   if (options.prior) await storage.writeImmutable(copy.object_key, bytes, { mimeType: copy.mime_type, sha256 });
@@ -25,11 +25,11 @@ async function fixture(options: { prior?: typeof copy; fail?: string; rollbackFa
   const client = {
     query: vi.fn(async (sql: string, values?: unknown[]) => {
       operations.push(sql);
-      if (sql === options.fail || options.fail === "INSERT" && sql.startsWith("INSERT INTO digital_budget_image_copies")) throw new Error("TEST original failure");
+      if (sql === options.fail || options.fail === "INSERT" && sql.startsWith("INSERT INTO digital_cost_image_copies")) throw new Error("TEST original failure");
       if (sql === "ROLLBACK" && options.rollbackFails) throw new Error("TEST rollback disconnected");
       let rows: unknown[] = [];
-      if (sql.includes("FROM digital_budget_image_copies")) rows = options.prior ? [options.prior] : [];
-      if (sql.includes("FROM attachments a JOIN digital_budget_attachment_bindings")) rows = [source];
+      if (sql.includes("FROM digital_cost_image_copies")) rows = options.prior ? [options.prior] : [];
+      if (sql.includes("FROM attachments WHERE attachment_id=$1 AND entity_type='digital_development'")) rows = [source];
       if (sql.includes("FROM digital_production_child_links")) rows = options.bound ? [{ exists: 1 }] : [];
       if (sql.startsWith("INSERT INTO attachments")) rows = [{ ...copy, attachment_id: values![0], object_key: values![1], ...(options.dtoFails ? { created_at: "TEST invalid date" } : {}) }];
       return { rows, rowCount: rows.length };
