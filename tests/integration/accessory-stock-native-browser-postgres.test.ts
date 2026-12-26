@@ -267,7 +267,8 @@ describe.skipIf(!url)('B5-B 库存跨单原入口',()=>{
  }finally{await h.writeEvidence();await h.dispose();}
  },540000);
 });
-import {stockUsage,stockLots} from '../../apps/api/src/production-platform/accessory-stock.js';
+import {quotationExact} from '@dx-rework/contracts/digital-quotation';
+import {stockUsage,stockLots,move,receiveLot} from '../../apps/api/src/production-platform/accessory-stock.js';
 import {warehouseOriginalIssueFixture,warehouseReceiptSetup} from '../helpers/warehouse-original-issue-fixture.js';
 import {configureTimelineAdoption} from '../../apps/api/src/production-platform/fixed-timeline-mode.js';
 (url?it:it.skip)('原发料页发30、原设计取消只释放50、原记录实收可用退回10',async()=>{
@@ -413,3 +414,44 @@ import {configureTimelineAdoption} from '../../apps/api/src/production-platform/
   expect((await stockLots(f.db,{source:sourceId}))[0]!.events).toHaveLength(1);
  }finally{await h.writeEvidence();await h.dispose();}
 },300000);
+
+(url?it:it.skip)('仓库首页按制单缺口显示待收齐，采购收足不能掩盖仍缺的20个',async()=>{
+ const evidence=await mkdtemp(join(tmpdir(),'dx-stock-gap-'));
+ const h=await supplychainSettingsBrowser(url!,evidence,{fullApp:true,orderTimeFlow:true,cutting:true,workbenchNumberedCreation:true,merchandiserWorkbench:true});
+ const f=h.f;
+ configureTimelineAdoption(f.db,'fixed_v2');
+ try{
+  const {id,warehouse,resource,batch,preparation,bulk,scene,sourceId,now}=await warehouseOriginalIssueFixture(f,{
+   sharedStock:true,singlePo:true,accessoryQuantity:60,fabricPurchaseQuantity:500});
+  await f.runtime.run(scene,f.root,()=>preparation.recordWarehouseReceiptBatch(warehouse,resource,{...batch,quantity:'60'},randomUUID()));
+  const items=await preparation.warehouseReceiptWork(warehouse,resource);
+  console.log('订单实收与制单',items.map(x=>[x.kind,x.received,x.productionRequired,x.balance.procurementRemaining,x.productionReceiptGap]));
+  expect(items.every(x=>x.balance.procurementRemaining==='0')).toBe(true);
+  expect(items.find(x=>x.materialId===batch.materialId)).toMatchObject({productionReceiptGap:'20'});
+  const po=(await bulk.read(warehouse,id)).cutting.lines[0]!.poNumber!;
+  const center=await h.open(warehouse.actorId,1165,{},'/ui/digital-production?workspace=warehouse&search='+encodeURIComponent(po));
+  try{
+   const page=center.page,order=page.getByRole('button',{name:/打开订单/});
+   await order.waitFor({timeout:15000});
+   const label=await page.locator('article').filter({has:order}).innerText();
+   console.log('原单仓管',label);
+   expect(label).toContain('待收齐');
+   // Controlled cross-order stock. Reuse the batch identity but supply 20
+   // through a different material origin. Own holds must not count twice.
+   const [original]=await stockLots(f.db,{source:sourceId});
+   const target={sourceId,materialId:batch.materialId,lineId:items.find(x=>x.materialId===batch.materialId)!.lineId};
+   const lotId=await receiveLot(f.db,warehouse.actorId,{...target,materialId:randomUUID()},
+    {...original!.product,at:now,proof:[],recordId:randomUUID(),version:1,fingerprint:'other'},'20');
+   const [lot]=await stockLots(f.db,{lot:lotId});
+   for(const [quantity,expected] of [['19','待收齐'],['1','已收齐']] as const){
+    await move(f.db,f.root.actorId,lot!,target,'hold',quotationExact(quantity),{});
+    await page.reload();
+    await order.waitFor({timeout:15000});
+    expect(await page.locator('article').filter({has:order}).innerText()).toContain(expected);
+   }
+   await order.press('Enter');
+   await page.getByRole('link',{name:'收料',exact:true}).click();
+   await page.getByRole('region',{name:'仓库实际收料'}).waitFor({timeout:15000});
+  }finally{await center.close();}
+ }finally{await h.writeEvidence();await h.dispose();}
+},260000);
