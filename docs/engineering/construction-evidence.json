@@ -1,99 +1,95 @@
 {
   "version": 1,
-  "base": "7fb16994ffe2a8473b6e1be5678cf77eb5ae0ce6",
-  "sourceFingerprint": "d898b23c3430a77d5d901e3bb4a33b25b16c0d8f8633c5a9956b778ff8d636c6",
+  "base": "aeb2d68d2d9cbf8f3e94d9c60323aba2439ae077",
+  "sourceFingerprint": "afd3cf9d214343341eebb992f0fad61ff5b55efbdee0de84db3faf23058b1530",
   "risk": "quick",
   "checks": [
     {
-      "id": "views",
+      "id": "shared",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/unit/astryx-workspace-controls.test.ts tests/unit/astryx-field-boundaries.test.ts tests/unit/list-pagination.test.ts tests/unit/ui-prototype.test.ts tests/unit/advance-purchases.test.ts tests/unit/cost-review.test.ts tests/unit/sourcing-mobile-workspace.test.ts tests/unit/sourcing-feedback-contract.test.ts tests/unit/warehouse-receipt-status.test.ts tests/unit/v1-prelaunch-pr-09-mobile-density.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-ui255/two/views.json",
-      "testedHead": "cf1983c7c6169d4528ffd50d27d80e415068c94f",
-      "sourceFingerprint": "d898b23c3430a77d5d901e3bb4a33b25b16c0d8f8633c5a9956b778ff8d636c6",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/unit/list-pagination.test.ts tests/unit/master-data-process-pagination.test.ts tests/unit/mobile-bottom-navigation.test.ts tests/unit/mobile-operation-controls-responsive.test.ts tests/unit/mobile-rework-initiation-layout.test.ts tests/unit/my-todos-navigation.test.ts tests/unit/my-todos-pagination-window.test.ts tests/unit/n02-mobile-assignment-sheet.test.ts tests/unit/n02-mobile-form-control-font-size.test.ts tests/unit/order-centered-workflow-ui.test.ts tests/unit/receiving-board-pagination.test.ts tests/unit/receiving-dialog.test.ts tests/unit/role-filter-layout-safety.test.ts tests/unit/shared-button-alignment.test.ts tests/unit/sourcing-list-pagination.test.ts tests/unit/system-dialog.test.ts tests/unit/todo-list-pagination.test.ts tests/unit/ui-prototype.test.ts tests/unit/wage-ui-idempotency.test.ts tests/unit/v1-prelaunch-mobile-filter-order-detail.test.ts tests/unit/astryx-field-boundaries.test.ts tests/unit/astryx-workspace-controls.test.ts tests/unit/astryx-shared-actions.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-ui255/three/shared.json",
+      "testedHead": "b2a783206b05f3637a4de3dee613bfc7a171a99d",
+      "sourceFingerprint": "afd3cf9d214343341eebb992f0fad61ff5b55efbdee0de84db3faf23058b1530",
       "cwd": "/tmp/dx-ui255/work",
-      "startedAt": "2026-12-26T14:22:59Z",
-      "endedAt": "2026-12-26T14:23:22Z",
+      "startedAt": "2026-12-26T14:34:06Z",
+      "endedAt": "2026-12-26T14:34:32Z",
       "exitCode": 0,
-      "passed": 62,
+      "passed": 80,
       "failed": 0,
       "skipped": 0,
-      "log": "/tmp/dx-ui255/two/views.log",
-      "logSha256": "ad29f9cfdf782fe87be21e7f22c07da50e4e4fe53f593e26e75919c31b62887d",
+      "log": "/tmp/dx-ui255/three/shared.json",
+      "logSha256": "9d91e4ce36701b6e1cf540afce1ee864f38f1bd75b556a0fae4168a019d9e1eb",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "394d41b9ac6ca2f924edea345be0366364ed2ef67b84d119b8e29ef021632673"
+          "sha256": "9d91e4ce36701b6e1cf540afce1ee864f38f1bd75b556a0fae4168a019d9e1eb"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。界面边界、筛选、分页、核价金额与采购。另用本地登录后浏览器实查 9 个岗位入口×两档宽度 18/18。首轮跟单手机页读到加载中，改为等待原工作区标题后实测聚焦及宽度通过。核价和库存搜索实测触摸、点击与键盘返回。设计端打开选料弹窗两种视口各 1 份核心样式，关闭焦点返回原按钮。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。共享组件、待办、跳页、角色、弹窗及移动端检查。另在 Chromium 桌面与手机模拟实办待办搜索、清空、供应商目录翻页和跳页提示，12 个旧入口双尺寸焦点共 24 组。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-ui255/three/shared.log SHA256 45359dde2b802ffcbf549eec670d32af093cb4976ce4e58c584d69ea7bca030e。"
     },
     {
-      "id": "handling",
+      "id": "wageui",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/accessory-stock-native-browser-postgres.test.ts tests/integration/cost-fee-native-browser-postgres.test.ts -t 跟单两窗抢同一实收|B4 财务核价单|B5-A 05-05~11.*true --testTimeout=300000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-ui255/two/handling.json",
-      "testedHead": "cf1983c7c6169d4528ffd50d27d80e415068c94f",
-      "sourceFingerprint": "d898b23c3430a77d5d901e3bb4a33b25b16c0d8f8633c5a9956b778ff8d636c6",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/wage-period-pages-native-browser-postgres.test.ts --testTimeout=240000 --hookTimeout=240000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-ui255/three/wageui.json",
+      "testedHead": "b2a783206b05f3637a4de3dee613bfc7a171a99d",
+      "sourceFingerprint": "afd3cf9d214343341eebb992f0fad61ff5b55efbdee0de84db3faf23058b1530",
       "cwd": "/tmp/dx-ui255/work",
-      "startedAt": "2026-12-26T14:22:55Z",
-      "endedAt": "2026-12-26T14:26:57Z",
+      "startedAt": "2026-12-26T14:34:03Z",
+      "endedAt": "2026-12-26T14:34:35Z",
       "exitCode": 0,
-      "passed": 3,
+      "passed": 2,
       "failed": 0,
-      "skipped": 9,
-      "log": "/tmp/dx-ui255/two/handling.json",
-      "logSha256": "8a699fa63805afeae8c08cc1069b2becbaea53d5c73b643201c1d8a1533aa528",
+      "skipped": 0,
+      "log": "/tmp/dx-ui255/three/wageui.json",
+      "logSha256": "fe1d9f36c3f2281af873ae7eb15728393016f8df22bbc0874973bedb5f671aa9",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "8a699fa63805afeae8c08cc1069b2becbaea53d5c73b643201c1d8a1533aa528"
+          "sha256": "fe1d9f36c3f2281af873ae7eb15728393016f8df22bbc0874973bedb5f671aa9"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原跟单库存与采购、财务核价审核和导出。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-ui255/two/handling.log SHA256 262d1f3a76822b9ad25f9f2cc79491190be1084883ebd2cd9e6a0eccc7747794。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。工资表真实 Chromium 原入口及 PostgreSQL 合成数据，跨页金额、失败和旧响应晚到均受保护。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-ui255/three/wageui.log SHA256 4ae903b85eda662f20fbd6a54a2215590315496b394db451e5cfc4a246b77e61。"
     }
   ],
   "rules": [
     {
-      "rule": "常用页面共用一份已发布的 AstrYX 主题。核价、库存与采购使用相同的搜索和动作控件，保留实际筛选条件、禁用、财务金额及单据处理。",
-      "source": "用户授权第二张，限常用工作区的视图、排版和样式边界。",
+      "rule": "待办、共用翻页操作与跨岗位旧控件统一到同一套 AstrYX 风格。取消旧弹窗对整组输入的二次焦点、阴影覆盖。",
+      "source": "用户已授权第三张，限现有界面、样式与回归保护。不变业务动作、查询、权限、金额、跳转和原数据。",
       "reads": [
-        "apps/web/src/warehouse-center.tsx",
-        "apps/web/src/merchandiser-workbench.tsx",
-        "apps/web/src/quality-center.tsx",
-        "apps/web/src/cost-reviews.tsx",
-        "apps/web/src/purchase-plan.tsx",
-        "apps/web/src/designer-astryx.ts",
-        "apps/web/src/digital-development-workspace.css",
-        "apps/web/src/sourcing-workspace.css"
+        "apps/web/src/list-pagination.tsx",
+        "packages/ui/src/page-jump.tsx",
+        "apps/web/src/my-todos-page.tsx",
+        "apps/web/src/dialog-visual-system.css",
+        "packages/ui/src/index.tsx"
       ],
       "oldTests": [
-        "tests/unit/cost-review.test.ts",
         "tests/unit/list-pagination.test.ts",
-        "tests/integration/accessory-stock-native-browser-postgres.test.ts",
-        "tests/integration/cost-fee-native-browser-postgres.test.ts"
+        "tests/unit/my-todos-navigation.test.ts",
+        "tests/unit/system-dialog.test.ts",
+        "tests/unit/role-filter-layout-safety.test.ts",
+        "tests/integration/wage-period-pages-native-browser-postgres.test.ts"
       ],
-      "initialization": "使用现有合成单和本地 PostgreSQL 原岗位，数据库初始化不变。",
-      "dateAndPermission": "无日期与权限修改，原生表单保留数字、禁用、范围、单据上限与原回调。",
-      "expectation": "桌面和手机宽度保留可操作的筛选和主要动作，采购、审核仍读取原金额。",
+      "initialization": "使用本地 PostgreSQL 合成数据和角色，会话、初始化和数据库结构保持原样。",
+      "dateAndPermission": "原翻页禁用、搜索限制、角色可见范围、确认框和日期权限保持原实现。",
+      "expectation": "桌面和手机查看待办、分工、工资、人员和返工，翻页、输入焦点、禁用、取消与原数据一致。",
       "writes": [
-        "apps/web/src/accessory-stock.css",
-        "apps/web/src/accessory-stock.tsx",
-        "apps/web/src/cost-reviews.css",
-        "apps/web/src/cost-reviews.tsx",
-        "apps/web/src/designer-astryx.ts",
-        "apps/web/src/digital-development-workspace.css",
-        "apps/web/src/purchase-plan.css",
-        "apps/web/src/purchase-plan.tsx",
-        "apps/web/src/sourcing-workspace.css",
-        "tests/unit/astryx-workspace-controls.test.ts"
+        "apps/web/src/dialog-visual-system.css",
+        "apps/web/src/list-pagination.tsx",
+        "apps/web/src/my-todos-page.tsx",
+        "apps/web/src/my-todos.css",
+        "apps/web/src/styles.css",
+        "apps/web/src/ui-polish.css",
+        "packages/ui/src/components.css",
+        "tests/unit/astryx-shared-actions.test.ts"
       ],
       "checks": [
-        "views",
-        "handling"
+        "shared",
+        "wageui"
       ],
       "newTests": [
-        "tests/unit/astryx-workspace-controls.test.ts"
+        "tests/unit/astryx-shared-actions.test.ts"
       ]
     }
   ]

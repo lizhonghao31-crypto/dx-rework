@@ -27,14 +27,6 @@
   box-shadow: var(--ui-surface-shadow);
 }
 
-.ui-polish main .dx-button {
-  box-shadow: var(--ui-control-shadow);
-}
-
-.ui-polish main .dx-button:disabled {
-  box-shadow: none;
-}
-
 .ui-polish main .dx-surface .dx-surface {
   box-shadow: none;
   border-color: var(--dx-form-control-border);
