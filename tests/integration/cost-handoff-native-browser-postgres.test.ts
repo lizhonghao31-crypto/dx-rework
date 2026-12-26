@@ -430,6 +430,17 @@ describe.skipIf(!url)('B6 核价、采购与外发',()=>{
    try{
     const {page}=wh;page.setDefaultTimeout(8000);
     await page.getByRole('heading',{name:'仓库实际发料'}).waitFor();
+    await page.getByRole('textbox',{name:/实际发出（个，本批可用 160/}).waitFor();
+    await page.screenshot({path:join(evidence,'warehouse-materials.png'),fullPage:true});
+    const factories=page.getByRole('region',{name:'本单相关工厂'});
+    expect(await factories.count()).toBe(1);
+    expect(await factories.innerText()).toContain(before.materials!.supplierName!);
+    expect(await factories.locator('input,select,button').count()).toBe(0);
+    expect(await factories.innerText()).not.toMatch(/元|单价|电话|地址/);
+    await page.setViewportSize({width:390,height:844});
+    await page.getByText(/库存批次/).first().waitFor();
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
+    await page.screenshot({path:join(evidence,'warehouse-phone.png'),fullPage:true});
     const held=page.getByRole('textbox',{name:/实际发出（个，本批可用 160/});
     await held.fill('60');
     await page.getByRole('textbox',{name:/实际发出（米，本批可用 8）/}).fill('3');
@@ -437,6 +448,8 @@ describe.skipIf(!url)('B6 核价、采购与外发',()=>{
     await page.getByLabel('实际时间（北京时间）',{exact:true}).fill(new Date(Date.now()+8*3600000).toISOString().slice(0,16));
     const [sent]=await Promise.all([page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/materials-dispatch')),page.getByRole('button',{name:'保存面辅料发出',exact:true}).click()]);
     expect(sent.status()).toBe(200);
+    await page.getByText(/已退 0 · 可退 60/).waitFor();
+    expect(await factories.innerText()).toContain(before.materials!.supplierName!);
     const materials=(await bulk.read(warehouse,id)).materials!;
     const issue=materials.items.flatMap(i=>i.issueOptions??[]);
     const usage=stockUsage(await stockLots(db,{source:o.sourceId}),o.sourceId);

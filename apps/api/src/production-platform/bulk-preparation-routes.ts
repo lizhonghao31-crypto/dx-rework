@@ -23,7 +23,7 @@ export function registerBulkPreparationRoutes(app:FastifyInstance,deps:DigitalId
   const user=await actor(r),orderId=id(r);
   return 'eventId'in query?service.documentHistory(user,orderId,undefined,query.eventId):service.documentHistory(user,orderId,query.beforeId);
  });
- app.get(base,async r=>service.read(await actor(r),id(r)));
+ app.get(base,async r=>service.read(await actor(r),id(r),undefined,(r.query as {view?:string}).view==='shipping'));
  app.put(`${base}/dispatch`,async r=>service.dispatch(await actor(r),id(r),parse(BulkDispatchSchema,r.body),key(r)));
  app.post(`${base}/fabric-report`,async r=>service.reportFabric(await actor(r),id(r),parse(BulkFabricReportSchema,r.body),key(r)));
  app.post(`${base}/fabric-decision`,async r=>service.decideFabric(await actor(r),id(r),parse(BulkFabricDecisionSchema,r.body),key(r)));
