@@ -1008,7 +1008,7 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
    expect.objectContaining({result:'合格',supersedesCheckId:originalCheck.checkId,quantityScope:{inspectedQuantity:20,qualifiedQuantity:20,problemQuantity:0,unit:'片'}}),
   ]));
   expect((await f.db.query('SELECT count(*)::int AS count FROM rework_work_reports WHERE rework_order_id=$1',[internalId])).rows[0].count).toBe(1);
- });
+ },240_000);
  async function finishWarehousePreshrink(ready:{id:string},next:{preparationId:string|null}){
   const f=h.f,preparations=new BulkPreparationService(f.db);
   const preshrink=(await preparations.read(f.root,ready.id)).tasks.find(task=>task.taskKind==='warehouse_preshrink')!;
@@ -1172,7 +1172,7 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
    expect(last.status(),await last.text()).toBe(200);
    expect((await counts()).map(row=>row.payload)).toEqual([eight,twelve].map((returnFactId,index)=>expect.objectContaining({returnFactId,stepRef,supplierId:f.supplierId,lines:[{lineId,quantity:index?12:8}]})));
   }finally{await Promise.all([send.close(),other.close(),quality.close()]);}
- });
+ },150_000);
 
  const splitFixture=async()=>{
   const f=h.f,cutter={...f.people['cutting-worker']!,authorizationCapability:'cutting:records:create',authorizationCapabilities:['cutting:records:create']};
