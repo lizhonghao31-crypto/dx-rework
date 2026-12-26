@@ -1,32 +1,32 @@
 {
   "version": 1,
   "base": "db4a1e4fe49bcad439f34dca24192b1adfe7c433",
-  "sourceFingerprint": "48244698562e2e61265d397971503db43a2dbf3f45d1051c987a5bd4375d990e",
+  "sourceFingerprint": "7f1a65b7372f2d79ff9fcd04c8db3c1eaed33cde86d2f48be1fc6433a43635ba",
   "risk": "full",
   "checks": [
     {
-      "id": "linkcurrentfinal",
+      "id": "costtimecurrentfinal",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts tests/integration/cost-handoff-native-browser-postgres.test.ts -t converts\\ the\\ original\\ preorder\\ in\\ the\\ wizard\\|lets\\ the\\ actual\\ merchandiser\\ enter\\ from\\ My\\ Tasks\\|财务核价直接接外发 --testTimeout=300000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-b6/linkCurrentFinal.json",
-      "testedHead": "c355b3d477d8678cda729580db1da0b2141652ee",
-      "sourceFingerprint": "48244698562e2e61265d397971503db43a2dbf3f45d1051c987a5bd4375d990e",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts tests/integration/cost-handoff-native-browser-postgres.test.ts -t converts\\ the\\ original\\ preorder\\ in\\ the\\ wizard\\|lets\\ the\\ actual\\ merchandiser\\ enter\\ from\\ My\\ Tasks\\|财务核价直接接外发 --testTimeout=300000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-b6/costTimeCurrentFinal.json",
+      "testedHead": "30d5cf8e3d8e67151e8bff5ba784b03683b72eaf",
+      "sourceFingerprint": "7f1a65b7372f2d79ff9fcd04c8db3c1eaed33cde86d2f48be1fc6433a43635ba",
       "cwd": "/tmp/dx-b6/prep-b6/check",
-      "startedAt": "2026-12-26T10:19:07Z",
-      "endedAt": "2026-12-26T10:22:19Z",
+      "startedAt": "2026-12-26T11:18:52Z",
+      "endedAt": "2026-12-26T11:22:33Z",
       "exitCode": 0,
       "passed": 3,
       "failed": 0,
       "skipped": 5,
-      "log": "/tmp/dx-b6/linkCurrentFinal.json",
-      "logSha256": "730f699364be860106dcffb67e2c7c8705b7c1f5d80eb4c7cd3d8127cbce76bd",
+      "log": "/tmp/dx-b6/costTimeCurrentFinal.json",
+      "logSha256": "9491dd3fa78032060e4b6191954ae1ecbd1d4a425486e384d8c7405580c17d0d",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "730f699364be860106dcffb67e2c7c8705b7c1f5d80eb4c7cd3d8127cbce76bd"
+          "sha256": "9491dd3fa78032060e4b6191954ae1ecbd1d4a425486e384d8c7405580c17d0d"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。按实际差异核原预下单转正与跟单任务，承接 #1314，主布梭织、配布针织，原仓管预缩完成再核发料。其余用例未被本次过滤器选中。 本次原入口另核以下外发实办。第07批实际Chromium浏览器和PostgreSQL，从原跟单采购页留用库存并办理、跟单从原订单发起外发、总监选择承包范围、已改确认价的原申请退回采用新核价、老板批准及仓管发料。核查正式订单、旧草稿只读、可发数量和金额。开发、财务核价、采购订正、生产前置、改派和拒绝等使用隔离样本和原服务，没有操作真实工厂。 复核同单外发改价至1510、转厂至1500，两次均保留已选的车缝及尾部范围。原任务仅给当前核价标识，不能把财审号用于历史预算链接。 另实际从原只读预算历史页核对运费、CM、原售价、成本、利润和整单成本。 PostgreSQL 16 低权限测试库，100 连接，锁配额128。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-b6/linkCurrentFinal.log SHA256 d0f7d4f8f80c7f693cc35add2aecd6518976fd89985008b63fa5163b9ff68688。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。按实际差异核原预下单转正与跟单任务，承接 #1314，主布梭织、配布针织，原仓管预缩完成再核发料。其余用例未被本次过滤器选中。 本次原入口另核以下外发实办。第07批实际Chromium浏览器和PostgreSQL，从原跟单采购页留用库存并办理、跟单从原订单发起外发、总监选择承包范围、已改确认价的原申请退回采用新核价、老板批准及仓管发料。核查正式订单、旧草稿只读、可发数量和金额。开发、财务核价、采购订正、生产前置、改派和拒绝等使用隔离样本和原服务，没有操作真实工厂。 复核同单外发改价至1510、转厂至1500，两次均保留已选的车缝及尾部范围。原任务仅给当前核价标识，不能把财审号用于历史预算链接。 另实际从原只读预算历史页核对运费、CM、原售价、成本、利润和整单成本。 PostgreSQL 16 低权限测试库，100 连接，锁配额128。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-b6/costTimeCurrentFinal.log SHA256 3aff0275f105f9e4fe17448e175c9067b493b0d5df64d4af2b8ac18a18398ca7。"
     },
     {
       "id": "linkguards1",
@@ -51,7 +51,7 @@
         }
       ],
       "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。核旧写拒绝、岗位读权、材料、洗水、成本、逐 PO 金额和车板实收。按历史接口的实际外层订单及内层文件测试订单、版本、可写及权限边界。当前待办按未指定历史的方式读取。 另验证原外发调价理由、逐款价格和选定范围边界，含一分价差。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-b6/linkguards1.log SHA256 34139293b7f97bc1b3568f9f84a8be4363930dd446cfad1a78717aa49c9fb9f0。",
-      "inputFingerprint": "07328481e4678b45dca51c28fb3ea3f1ce3a22c2fc3f5575c0adc1e47eb30751",
+      "inputFingerprint": "e1cbd43f9c28f5a27a9b7248d26dfe720b8fad2c8924b1180f1c93ac5cc2b78d",
       "inputPaths": [
         ".env.example",
         ".gitattributes",
@@ -376,7 +376,6 @@
         "tests/integration/order-time-linked-applicability-browser-postgres.test.ts",
         "tests/integration/order-time-plan-postgres.test.ts",
         "tests/integration/order-time-reading-postgres.test.ts",
-        "tests/integration/order-time-requests-browser-postgres.test.ts",
         "tests/integration/order-time-requests-postgres.test.ts",
         "tests/integration/order-time-settings-postgres.test.ts",
         "tests/integration/order-time-washing-rework-browser-postgres.test.ts",
@@ -487,220 +486,244 @@
       ]
     },
     {
-      "id": "linkregfinal",
+      "id": "costtimeregfinal",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/factory-logistics-cockpit-postgres.test.ts tests/integration/sourcing-pr03-postgres.test.ts tests/integration/order-time-washing-rework-postgres.test.ts -t presentation-only\\ logistics\\ cannot\\ manufacture\\|P11\\ releases\\ exactly\\ one\\ whole-order\\ cutting\\ task\\|V2\\ hides\\ deleted\\ native\\ sourcing\\ decisions\\|freezes\\ .\\*\\ new\\ work\\ before\\ logistics\\|keeps\\ original\\ v1\\ snapshots\\ valid\\ and\\ rejects --testTimeout=300000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-b6/linkRegFinal.json",
-      "testedHead": "c355b3d477d8678cda729580db1da0b2141652ee",
-      "sourceFingerprint": "48244698562e2e61265d397971503db43a2dbf3f45d1051c987a5bd4375d990e",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/factory-logistics-cockpit-postgres.test.ts tests/integration/sourcing-pr03-postgres.test.ts tests/integration/order-time-washing-rework-postgres.test.ts -t presentation-only\\ logistics\\ cannot\\ manufacture\\|P11\\ releases\\ exactly\\ one\\ whole-order\\ cutting\\ task\\|V2\\ hides\\ deleted\\ native\\ sourcing\\ decisions\\|freezes\\ .\\*\\ new\\ work\\ before\\ logistics\\|keeps\\ original\\ v1\\ snapshots\\ valid\\ and\\ rejects --testTimeout=300000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-b6/costTimeRegFinal.json",
+      "testedHead": "30d5cf8e3d8e67151e8bff5ba784b03683b72eaf",
+      "sourceFingerprint": "7f1a65b7372f2d79ff9fcd04c8db3c1eaed33cde86d2f48be1fc6433a43635ba",
       "cwd": "/tmp/dx-b6/prep-b6/check",
-      "startedAt": "2026-12-26T10:22:19Z",
-      "endedAt": "2026-12-26T10:26:03Z",
+      "startedAt": "2026-12-26T11:22:34Z",
+      "endedAt": "2026-12-26T11:26:49Z",
       "exitCode": 0,
       "passed": 9,
       "failed": 0,
       "skipped": 168,
-      "log": "/tmp/dx-b6/linkRegFinal.json",
-      "logSha256": "1cbe1331c0421ef84d06f8f61c31c9e96203ce6eddc4987905f82877b70e3870",
+      "log": "/tmp/dx-b6/costTimeRegFinal.json",
+      "logSha256": "4083741bb6ba47af66d7b5f32b8fa80bdcbf064fc6609b44ab1eecf7b1488bb5",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "1cbe1331c0421ef84d06f8f61c31c9e96203ce6eddc4987905f82877b70e3870"
+          "sha256": "4083741bb6ba47af66d7b5f32b8fa80bdcbf064fc6609b44ab1eecf7b1488bb5"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。实际物流时效不能修改已完成节点，保留开放节点调整。纸样和预缩三种顺序、原撤销与历史洗水计划、旧库约束。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-b6/linkRegFinal.log SHA256 611650dfa50696dc6771db0fe2257e443271f170c8eee0369f06141260976793。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。实际物流时效不能修改已完成节点，保留开放节点调整。纸样和预缩三种顺序、原撤销与历史洗水计划、旧库约束。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-b6/costTimeRegFinal.log SHA256 92cd681e4443ea7ac1be4c3b95633b53b55dd1a8a08adf09e6d0ad24bd928535。"
     },
     {
-      "id": "linkwashfinal",
+      "id": "costtimewashfinal",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-execution-read-native-browser-postgres.test.ts -t opens\\ the\\ exact\\ native\\ washing\\ facts --testTimeout=300000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-b6/linkWashFinal.json",
-      "testedHead": "c355b3d477d8678cda729580db1da0b2141652ee",
-      "sourceFingerprint": "48244698562e2e61265d397971503db43a2dbf3f45d1051c987a5bd4375d990e",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-execution-read-native-browser-postgres.test.ts -t opens\\ the\\ exact\\ native\\ washing\\ facts --testTimeout=300000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-b6/costTimeWashFinal.json",
+      "testedHead": "30d5cf8e3d8e67151e8bff5ba784b03683b72eaf",
+      "sourceFingerprint": "7f1a65b7372f2d79ff9fcd04c8db3c1eaed33cde86d2f48be1fc6433a43635ba",
       "cwd": "/tmp/dx-b6/prep-b6/check",
-      "startedAt": "2026-12-26T10:33:18Z",
-      "endedAt": "2026-12-26T10:35:07Z",
+      "startedAt": "2026-12-26T11:36:40Z",
+      "endedAt": "2026-12-26T11:38:05Z",
       "exitCode": 0,
       "passed": 1,
       "failed": 0,
       "skipped": 64,
-      "log": "/tmp/dx-b6/linkWashFinal.json",
-      "logSha256": "f5b39eec9c2a530a53d0ae9c0be4d172ce988e4ee605af0cf422b0ff2cc0881f",
+      "log": "/tmp/dx-b6/costTimeWashFinal.json",
+      "logSha256": "5c97c13244619a627566d83740f33c7717296749ddf450d8b9c2319ae7a591e3",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "f5b39eec9c2a530a53d0ae9c0be4d172ce988e4ee605af0cf422b0ff2cc0881f"
+          "sha256": "5c97c13244619a627566d83740f33c7717296749ddf450d8b9c2319ae7a591e3"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原洗水事实查看在前次混合运行耗时超过 100 秒。保留原限时和断言，单独实测同一工厂、收货批次两处原页面及不可写。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-b6/linkWashFinal.log SHA256 df2d1470b20a72da5c69aaf641a2fbd44d16700ea03006212b787f3578ee7757。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原洗水事实查看在前次混合运行耗时超过 100 秒。保留原限时和断言，单独实测同一工厂、收货批次两处原页面及不可写。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-b6/costTimeWashFinal.log SHA256 1cf96070457c8f077a3603e51833d9e94a702bd5fbb98e0b6aad89c97ccbb581。"
     },
     {
-      "id": "linkbaselinefinal",
+      "id": "costtimebaselinefinal",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/automatic-quotation-native-browser-postgres.test.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts -t filters\\ three\\ real\\ IE\\ candidate\\|finds\\ an\\ assigned\\ original\\ order --testTimeout=300000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-b6/linkBaselineFinal.json",
-      "testedHead": "c355b3d477d8678cda729580db1da0b2141652ee",
-      "sourceFingerprint": "48244698562e2e61265d397971503db43a2dbf3f45d1051c987a5bd4375d990e",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/automatic-quotation-native-browser-postgres.test.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts -t filters\\ three\\ real\\ IE\\ candidate\\|finds\\ an\\ assigned\\ original\\ order --testTimeout=300000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-b6/costTimeBaselineFinal.json",
+      "testedHead": "30d5cf8e3d8e67151e8bff5ba784b03683b72eaf",
+      "sourceFingerprint": "7f1a65b7372f2d79ff9fcd04c8db3c1eaed33cde86d2f48be1fc6433a43635ba",
       "cwd": "/tmp/dx-b6/prep-b6/check",
-      "startedAt": "2026-12-26T10:31:20Z",
-      "endedAt": "2026-12-26T10:33:18Z",
+      "startedAt": "2026-12-26T11:31:44Z",
+      "endedAt": "2026-12-26T11:33:30Z",
       "exitCode": 0,
       "passed": 2,
       "failed": 0,
       "skipped": 40,
-      "log": "/tmp/dx-b6/linkBaselineFinal.json",
-      "logSha256": "d4158434256f0b1c7c5e1fa5ad13a0eef240c2dd49247d28f946e6f0e1ef18b6",
+      "log": "/tmp/dx-b6/costTimeBaselineFinal.json",
+      "logSha256": "811c31ec23a7511d0c60e45c82b63786b3b40ee34ffcd10199b075ed48bc0deb",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "d4158434256f0b1c7c5e1fa5ad13a0eef240c2dd49247d28f946e6f0e1ef18b6"
+          "sha256": "811c31ec23a7511d0c60e45c82b63786b3b40ee34ffcd10199b075ed48bc0deb"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原跟单查单、IE 三类价格与部门范围。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-b6/linkBaselineFinal.log SHA256 5c1071edcb101e5390a465bfe9c4773ff8f875079bfbb2e34e47bee2d191d907。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原跟单查单、IE 三类价格与部门范围。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-b6/costTimeBaselineFinal.log SHA256 005002481cf6c14f7ea5e4698736cf86cd5a9d66dc25ed170471311281c4b3e8。"
     },
     {
-      "id": "linkhistoricalfinal",
+      "id": "costtimehistoricalfinal",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/fixed-timeline-postgres.test.ts tests/integration/current-task-plan-browser-postgres.test.ts -t isolates\\ a\\ target\\ storage\\ failure\\|terminal-only\\ dispatch\\|accepts\\ a\\ genuine\\ new\\ instruction\\ scope\\|inherited\\ warehouse\\ handoff\\ current\\|original\\ bulk\\ page\\ with\\ exact\\ independent\\ PO\\|retains\\ adopted\\ warehouse\\ work --testTimeout=300000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-b6/linkHistoricalFinal.json",
-      "testedHead": "c355b3d477d8678cda729580db1da0b2141652ee",
-      "sourceFingerprint": "48244698562e2e61265d397971503db43a2dbf3f45d1051c987a5bd4375d990e",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/fixed-timeline-postgres.test.ts tests/integration/current-task-plan-browser-postgres.test.ts -t isolates\\ a\\ target\\ storage\\ failure\\|terminal-only\\ dispatch\\|accepts\\ a\\ genuine\\ new\\ instruction\\ scope\\|inherited\\ warehouse\\ handoff\\ current\\|original\\ bulk\\ page\\ with\\ exact\\ independent\\ PO\\|retains\\ adopted\\ warehouse\\ work --testTimeout=300000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-b6/costTimeHistoricalFinal.json",
+      "testedHead": "30d5cf8e3d8e67151e8bff5ba784b03683b72eaf",
+      "sourceFingerprint": "7f1a65b7372f2d79ff9fcd04c8db3c1eaed33cde86d2f48be1fc6433a43635ba",
       "cwd": "/tmp/dx-b6/prep-b6/check",
-      "startedAt": "2026-12-26T10:26:03Z",
-      "endedAt": "2026-12-26T10:31:20Z",
+      "startedAt": "2026-12-26T11:26:49Z",
+      "endedAt": "2026-12-26T11:31:44Z",
       "exitCode": 0,
       "passed": 9,
       "failed": 0,
       "skipped": 15,
-      "log": "/tmp/dx-b6/linkHistoricalFinal.json",
-      "logSha256": "bb070d16f131b1c9997a42da4abffdb906da5e88ed4176289c32c2c839c367b1",
+      "log": "/tmp/dx-b6/costTimeHistoricalFinal.json",
+      "logSha256": "fc3d9731e7a22da2d51195426e0dfc39111ed450dbdf478ea9c29a9b48d950ae",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "bb070d16f131b1c9997a42da4abffdb906da5e88ed4176289c32c2c839c367b1"
+          "sha256": "fc3d9731e7a22da2d51195426e0dfc39111ed450dbdf478ea9c29a9b48d950ae"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。从历史时效测试库读核价表，保留旧库权限及原时钟。重发双 PO 制单在同一夹具核原预算历史 v2、日期和链接，保留工厂裁、本厂裁、原仓管待办及目标时间断言。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-b6/linkHistoricalFinal.log SHA256 3fd5ce5cf7569c62b370ccb38cc2b908baa06aa7226e590f3c1b200ef766002a。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。从历史时效测试库读核价表，保留旧库权限及原时钟。重发双 PO 制单在同一夹具核原预算历史 v2、日期和链接，保留工厂裁、本厂裁、原仓管待办及目标时间断言。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-b6/costTimeHistoricalFinal.log SHA256 0662e4d444e2b0488b12eca2b2acf3b1cae18638b313576a6c2cf166ac5785e0。"
     },
     {
-      "id": "linkimagesfinal",
+      "id": "costtimeimagesfinal",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/digital-budget-shared-postgres.test.ts --testTimeout=300000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-b6/linkImagesFinal.json",
-      "testedHead": "c355b3d477d8678cda729580db1da0b2141652ee",
-      "sourceFingerprint": "48244698562e2e61265d397971503db43a2dbf3f45d1051c987a5bd4375d990e",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/digital-budget-shared-postgres.test.ts --testTimeout=300000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-b6/costTimeImagesFinal.json",
+      "testedHead": "30d5cf8e3d8e67151e8bff5ba784b03683b72eaf",
+      "sourceFingerprint": "7f1a65b7372f2d79ff9fcd04c8db3c1eaed33cde86d2f48be1fc6433a43635ba",
       "cwd": "/tmp/dx-b6/prep-b6/check",
-      "startedAt": "2026-12-26T10:32:01Z",
-      "endedAt": "2026-12-26T10:32:58Z",
+      "startedAt": "2026-12-26T11:33:30Z",
+      "endedAt": "2026-12-26T11:34:17Z",
       "exitCode": 0,
       "passed": 6,
       "failed": 0,
       "skipped": 0,
-      "log": "/tmp/dx-b6/linkImagesFinal.json",
-      "logSha256": "bcbf221efde22425ac83f536d6dcc81ea3a3b2cc261dc937a5e9b2b76469f2b8",
+      "log": "/tmp/dx-b6/costTimeImagesFinal.json",
+      "logSha256": "337518b2b531ed9825eff381f154767c099441a00cac9387b58df7aa8ce10320",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "bcbf221efde22425ac83f536d6dcc81ea3a3b2cc261dc937a5e9b2b76469f2b8"
+          "sha256": "337518b2b531ed9825eff381f154767c099441a00cac9387b58df7aa8ce10320"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。隔离库实测原核价下的两张不同款图、两个操作人、并发重复、部分上传失败再续办、未授权不可复制，原版本不可覆盖。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-b6/linkImagesFinal.log SHA256 a90b67548f0e14b815ccc20c19cf493366b404753511ba5c60a2a4b1e1b15c1d。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。隔离库实测原核价下的两张不同款图、两个操作人、并发重复、部分上传失败再续办、未授权不可复制，原版本不可覆盖。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-b6/costTimeImagesFinal.log SHA256 01a8f59678b50d786f32e8feccd88d095330ffacc12a262bfeb4d8f7d23f6b93。"
     },
     {
-      "id": "linkmixedfinal",
+      "id": "costtimemixedfinal",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/special-craft-native-postgres.test.ts -t assigns\\ and\\ completes\\ multiple\\ distinct\\ special\\ tasks\\|S09\\ hands\\ the\\ adopted\\ embroidery\\|S09\\ requires\\ a\\ new\\ craft\\ route --testTimeout=300000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-b6/linkMixedFinal.json",
-      "testedHead": "c355b3d477d8678cda729580db1da0b2141652ee",
-      "sourceFingerprint": "48244698562e2e61265d397971503db43a2dbf3f45d1051c987a5bd4375d990e",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/special-craft-native-postgres.test.ts -t assigns\\ and\\ completes\\ multiple\\ distinct\\ special\\ tasks\\|S09\\ hands\\ the\\ adopted\\ embroidery\\|S09\\ requires\\ a\\ new\\ craft\\ route --testTimeout=300000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-b6/costTimeMixedFinal.json",
+      "testedHead": "30d5cf8e3d8e67151e8bff5ba784b03683b72eaf",
+      "sourceFingerprint": "7f1a65b7372f2d79ff9fcd04c8db3c1eaed33cde86d2f48be1fc6433a43635ba",
       "cwd": "/tmp/dx-b6/prep-b6/check",
-      "startedAt": "2026-12-26T10:32:58Z",
-      "endedAt": "2026-12-26T10:34:35Z",
+      "startedAt": "2026-12-26T11:34:17Z",
+      "endedAt": "2026-12-26T11:35:57Z",
       "exitCode": 0,
       "passed": 3,
       "failed": 0,
       "skipped": 8,
-      "log": "/tmp/dx-b6/linkMixedFinal.json",
-      "logSha256": "180da1cfbadf626ade24ba3412a5d07f7dcab685c4b2f938156b61fb7d2386dd",
+      "log": "/tmp/dx-b6/costTimeMixedFinal.json",
+      "logSha256": "9f3e47c7f36ec916ddb1cf292aa8d9b734c1da7d3dae4b9699340615b5cef4e4",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "180da1cfbadf626ade24ba3412a5d07f7dcab685c4b2f938156b61fb7d2386dd"
+          "sha256": "9f3e47c7f36ec916ddb1cf292aa8d9b734c1da7d3dae4b9699340615b5cef4e4"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。核同一夹具在原多工艺、正式制单、印绣花替换、采购和实裁中的实际交接。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-b6/linkMixedFinal.log SHA256 4fee8e6d8480f4985b53f68f4c592384f013fea9c7959464938606174e14fd0f。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。核同一夹具在原多工艺、正式制单、印绣花替换、采购和实裁中的实际交接。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-b6/costTimeMixedFinal.log SHA256 8171f2d17f721c2d17669cc9a52713aa53a3c613bd5dae842b2260d6a6071b6d。"
     },
     {
-      "id": "linkwashingfinal",
+      "id": "costtimewashingfinal",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/budget-washing-fees-postgres.test.ts tests/integration/budget-washing-fees-browser-postgres.test.ts tests/integration/bulk-washing-postgres.test.ts tests/integration/washing-window-navigation-browser-postgres.test.ts --testTimeout=300000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-b6/linkWashingFinal.json",
-      "testedHead": "c355b3d477d8678cda729580db1da0b2141652ee",
-      "sourceFingerprint": "48244698562e2e61265d397971503db43a2dbf3f45d1051c987a5bd4375d990e",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/budget-washing-fees-postgres.test.ts tests/integration/budget-washing-fees-browser-postgres.test.ts tests/integration/bulk-washing-postgres.test.ts tests/integration/washing-window-navigation-browser-postgres.test.ts --testTimeout=300000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-b6/costTimeWashingFinal.json",
+      "testedHead": "30d5cf8e3d8e67151e8bff5ba784b03683b72eaf",
+      "sourceFingerprint": "7f1a65b7372f2d79ff9fcd04c8db3c1eaed33cde86d2f48be1fc6433a43635ba",
       "cwd": "/tmp/dx-b6/prep-b6/check",
-      "startedAt": "2026-12-26T10:18:13Z",
-      "endedAt": "2026-12-26T10:31:47Z",
+      "startedAt": "2026-12-26T11:20:26Z",
+      "endedAt": "2026-12-26T11:34:49Z",
       "exitCode": 0,
       "passed": 30,
       "failed": 0,
       "skipped": 0,
-      "log": "/tmp/dx-b6/linkWashingFinal.json",
-      "logSha256": "08dfffdbff4d95a69410591c1a0bd1368248ef407bc69056e849b2a615797748",
+      "log": "/tmp/dx-b6/costTimeWashingFinal.json",
+      "logSha256": "b827d1c41007dce1ffa21f7ff2a3138a36e07d3870288318aba22f0c9128512d",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "08dfffdbff4d95a69410591c1a0bd1368248ef407bc69056e849b2a615797748"
+          "sha256": "b827d1c41007dce1ffa21f7ff2a3138a36e07d3870288318aba22f0c9128512d"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。用原洗水报价样本核逐 PO 价格、内洗及回仓的实物和权限。手机与桌面从原记录返回后重开同一洗水窗口，原写入口不出现，禁止重复改金额。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-b6/linkWashingFinal.log SHA256 2ac3bca45c07537beb6f9caad933e6be51fb68b229ade6a71d0a2b11ef0317e7。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。用原洗水报价样本核逐 PO 价格、内洗及回仓的实物和权限。手机与桌面从原记录返回后重开同一洗水窗口，原写入口不出现，禁止重复改金额。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-b6/costTimeWashingFinal.log SHA256 03d539a90cf5ac503a933e04cfe447b2c557997d01f9e9d56c40a14efe522b1e。"
     },
     {
-      "id": "linkadoptedfinal",
+      "id": "costtimeadoptedfinal",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/automatic-quotation-native-browser-postgres.test.ts -t 025\\ rejects\\ retired\\ washing\\ writes --testTimeout=300000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-b6/linkAdoptedFinal.json",
-      "testedHead": "c355b3d477d8678cda729580db1da0b2141652ee",
-      "sourceFingerprint": "48244698562e2e61265d397971503db43a2dbf3f45d1051c987a5bd4375d990e",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/automatic-quotation-native-browser-postgres.test.ts -t 025\\ rejects\\ retired\\ washing\\ writes --testTimeout=300000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-b6/costTimeAdoptedFinal.json",
+      "testedHead": "30d5cf8e3d8e67151e8bff5ba784b03683b72eaf",
+      "sourceFingerprint": "7f1a65b7372f2d79ff9fcd04c8db3c1eaed33cde86d2f48be1fc6433a43635ba",
       "cwd": "/tmp/dx-b6/prep-b6/check",
-      "startedAt": "2026-12-26T10:30:57Z",
-      "endedAt": "2026-12-26T10:32:01Z",
+      "startedAt": "2026-12-26T11:35:57Z",
+      "endedAt": "2026-12-26T11:36:40Z",
       "exitCode": 0,
       "passed": 1,
       "failed": 0,
       "skipped": 34,
-      "log": "/tmp/dx-b6/linkAdoptedFinal.json",
-      "logSha256": "87a676f890d4efae863fc72c4bb2106346b197d5e549089e104f8629189cbbd1",
+      "log": "/tmp/dx-b6/costTimeAdoptedFinal.json",
+      "logSha256": "e19e32b98670bf8887ec353e19872a058c99ea6808b3a699237d475388e57797",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "87a676f890d4efae863fc72c4bb2106346b197d5e549089e104f8629189cbbd1"
+          "sha256": "e19e32b98670bf8887ec353e19872a058c99ea6808b3a699237d475388e57797"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。测试原待办和旧洗水费用入口，保留采用依据与原合同。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-b6/linkAdoptedFinal.log SHA256 736525fb70a61ec9abbccce6e34aaa3dd2837700e2782a2e9818b470b9109083。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。测试原待办和旧洗水费用入口，保留采用依据与原合同。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-b6/costTimeAdoptedFinal.log SHA256 34c2c8f089ef483fc5b18c4bbcc7f1fca78392f0726b979691d43d93b1e4334a。"
     },
     {
-      "id": "linkinherited",
+      "id": "costtimeinherited",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/sourcing-pr03-postgres.test.ts -t R2\\ task\\ document\\ directory\\ preserves\\ independent\\ budget\\ rights --testTimeout=300000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-b6/linkInherited.json",
-      "testedHead": "c355b3d477d8678cda729580db1da0b2141652ee",
-      "sourceFingerprint": "48244698562e2e61265d397971503db43a2dbf3f45d1051c987a5bd4375d990e",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/sourcing-pr03-postgres.test.ts -t R2\\ task\\ document\\ directory\\ preserves\\ independent\\ budget\\ rights --testTimeout=300000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-b6/costTimeInherited.json",
+      "testedHead": "30d5cf8e3d8e67151e8bff5ba784b03683b72eaf",
+      "sourceFingerprint": "7f1a65b7372f2d79ff9fcd04c8db3c1eaed33cde86d2f48be1fc6433a43635ba",
       "cwd": "/tmp/dx-b6/prep-b6/check",
-      "startedAt": "2026-12-26T10:18:25Z",
-      "endedAt": "2026-12-26T10:19:07Z",
+      "startedAt": "2026-12-26T11:34:49Z",
+      "endedAt": "2026-12-26T11:35:31Z",
       "exitCode": 0,
       "passed": 1,
       "failed": 0,
       "skipped": 152,
-      "log": "/tmp/dx-b6/linkInherited.json",
-      "logSha256": "3328e32b9d3c6969cd8922904002599f254eb4a86c1bc5b896a491c1d1eca244",
+      "log": "/tmp/dx-b6/costTimeInherited.json",
+      "logSha256": "606b7a21e350b2551d846d92bf024d5aeaeb13c4b6b3f6fc808d6b85e85b1d84",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "3328e32b9d3c6969cd8922904002599f254eb4a86c1bc5b896a491c1d1eca244"
+          "sha256": "606b7a21e350b2551d846d92bf024d5aeaeb13c4b6b3f6fc808d6b85e85b1d84"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原 R2 权限与分页资料，用发布主布本身的面料类型，移除重复的硬编码，保留原有八条材料与历史查看权限。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-b6/linkInherited.log SHA256 c5e666d2579a6b5359432643cf5699c088d8051b67a0fbf96eaa0830add301b9。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原 R2 权限与分页资料，用发布主布本身的面料类型，移除重复的硬编码，保留原有八条材料与历史查看权限。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-b6/costTimeInherited.log SHA256 5adb721c4ab2682aa448cb6a07a717b343904660c216bd08f93054bc2d431969。"
+    },
+    {
+      "id": "linktimeverified",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/order-time-requests-browser-postgres.test.ts -t R5-09\\ follows --testTimeout=300000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-b6/linkTimeVerified.json",
+      "testedHead": "30d5cf8e3d8e67151e8bff5ba784b03683b72eaf",
+      "sourceFingerprint": "7f1a65b7372f2d79ff9fcd04c8db3c1eaed33cde86d2f48be1fc6433a43635ba",
+      "cwd": "/tmp/dx-b6/prep-b6/check",
+      "startedAt": "2026-12-26T11:18:47Z",
+      "endedAt": "2026-12-26T11:20:25Z",
+      "exitCode": 0,
+      "passed": 1,
+      "failed": 0,
+      "skipped": 16,
+      "log": "/tmp/dx-b6/linkTimeVerified.json",
+      "logSha256": "594d8e999503bf25b97daae5e855aacf89487ca4e51262be4c0eff0675b12688",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "594d8e999503bf25b97daae5e855aacf89487ca4e51262be4c0eff0675b12688"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。R5-09 从新建开发单使用纸样发布的用量，真实完成 IE 价格、客户确认、财务审核和原采购，验证原外发确实采用同一来源的核价。主时钟为 2026-11-20 11:30 UTC，核同单实际完成时间、下游原装箱和交付日历。原用例在本地复现过缺少核价时间，未改变业务代码或时间断言。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-b6/linkTimeVerified.log SHA256 642afec6e24b795e89096d93ee1aebd76507aafa65d76d472b1d36080a0c919c。"
     }
   ],
   "rules": [
@@ -723,7 +746,8 @@
         "tests/integration/business-anchors-clock-postgres.test.ts",
         "tests/integration/budget-washing-fees-postgres.test.ts",
         "tests/integration/digital-budget-shared-postgres.test.ts",
-        "tests/integration/sourcing-pr03-postgres.test.ts"
+        "tests/integration/sourcing-pr03-postgres.test.ts",
+        "tests/integration/order-time-requests-browser-postgres.test.ts"
       ],
       "writes": [
         "apps/api/migrations/0255_cost_handoff.sql",
@@ -801,6 +825,7 @@
         "tests/integration/digital-budget-routes.test.ts",
         "tests/integration/digital-budget-shared-postgres.test.ts",
         "tests/integration/factory-logistics-cockpit-postgres.test.ts",
+        "tests/integration/order-time-requests-browser-postgres.test.ts",
         "tests/integration/preorder-material-investment-native-browser-postgres.test.ts",
         "tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts",
         "tests/integration/sourcing-pr03-postgres.test.ts",
@@ -822,17 +847,18 @@
         "apps/api/src/sourcing/sourcing-service.ts#priorFinishing"
       ],
       "checks": [
-        "linkcurrentfinal",
+        "costtimecurrentfinal",
         "linkguards1",
-        "linkregfinal",
-        "linkwashfinal",
-        "linkbaselinefinal",
-        "linkhistoricalfinal",
-        "linkimagesfinal",
-        "linkmixedfinal",
-        "linkwashingfinal",
-        "linkadoptedfinal",
-        "linkinherited"
+        "costtimeregfinal",
+        "costtimewashfinal",
+        "costtimebaselinefinal",
+        "costtimehistoricalfinal",
+        "costtimeimagesfinal",
+        "costtimemixedfinal",
+        "costtimewashingfinal",
+        "costtimeadoptedfinal",
+        "costtimeinherited",
+        "linktimeverified"
       ],
       "newTests": [
         "tests/helpers/acceptance-sourcing-approval-fixture.ts",
@@ -855,6 +881,7 @@
         "tests/integration/digital-budget-routes.test.ts",
         "tests/integration/digital-budget-shared-postgres.test.ts",
         "tests/integration/factory-logistics-cockpit-postgres.test.ts",
+        "tests/integration/order-time-requests-browser-postgres.test.ts",
         "tests/integration/preorder-material-investment-native-browser-postgres.test.ts",
         "tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts",
         "tests/integration/sourcing-pr03-postgres.test.ts",
