@@ -1,3 +1,4 @@
+import {createPortal} from 'react-dom';
 import {quotationAmountDisplay} from './quotation-amount-display.js';
 import {useId,useState,type ReactNode} from 'react';
 import {
@@ -10,6 +11,7 @@ type Basis='includes_tax'|'excludes_tax';
 type Anchor='multiplier'|'net'|'gross';
 export type CustomerRecord={confirmedAt:string;evidenceNote:string};
 export type DirectPricing={
+ actionBar?:HTMLDivElement|null;
  onDirty:(dirty:boolean)=>void;
  draftCosts?:{cost:string|null;valid:boolean;save:(input?:QuotationPricingInput,record?:CustomerRecord)=>void}|undefined;
  onConfirm:(input:QuotationPricingInput,price:string,record:CustomerRecord)=>void;
@@ -38,7 +40,7 @@ function PriceFields({cost,net,children}:{cost:string|null|undefined;net:string|
   </div>
  </div>;
 }
-export function QuotationPriceForm({cost:savedCost,draftCosts,initial,initialTax,record,disabled,canConfirm,onConfirm,onDirty,onSave,onCancel}:DirectPricing&{
+export function QuotationPriceForm({cost:savedCost,actionBar,draftCosts,initial,initialTax,record,disabled,canConfirm,onConfirm,onDirty,onSave,onCancel}:DirectPricing&{
  cost:string|null;initial?:QuotationPricingInput|undefined;initialTax?:QuotationPricingInput['tax'];record?:Partial<CustomerRecord>|undefined;disabled:boolean;
  onSave?:(input:QuotationPricingInput,record:CustomerRecord)=>void;onCancel?:()=>void;
 }){
@@ -81,6 +83,14 @@ export function QuotationPriceForm({cost:savedCost,draftCosts,initial,initialTax
    <div>¥{field(which,label+'（元/件）',amount)}<small>/ 件</small></div>
   </div>;
  const ready=!disabled&&(!draftCosts||draftCosts.valid)&&cost!==null&&!!net&&!!selected&&valid;
+ const actions=(<div className="qp-actions">
+   <span aria-live="polite">对客报价 <b>¥ {quotedMoney(selected)}</b> / 件 · {basis==='includes_tax'?'含税':'不含税'} · 整单统一</span>
+   {onCancel&&<button type="button" onClick={onCancel}>取消修改</button>}
+   {draftCosts?<button type="button" disabled={!draftCosts.valid||!!value&&!ready} onClick={()=>draftCosts.save(value?input:undefined,recordInput)}>保存草稿</button>
+     :onSave&&<button type="button" disabled={!ready} onClick={()=>onSave(input,recordInput)}>保存草稿</button>}
+   <button type="button" className="qp-main" disabled={!ready||!canConfirm||!recordInput.confirmedAt||!recordInput.evidenceNote}
+    onClick={()=>selected&&onConfirm(input,selected,recordInput)}>客户确认报价</button>
+  </div>);
  return <fieldset className="qp-form" disabled={disabled} aria-label="对客报价">
   <PriceFields cost={cost} net={net}>
    <label>报价倍率<span>{field('multiplier','报价倍率（%）',result?.multiplierPercent)}%</span></label>
@@ -94,14 +104,7 @@ export function QuotationPriceForm({cost:savedCost,draftCosts,initial,initialTax
    <label>客户确认时间<input type="datetime-local" step="1" aria-label="客户确认时间" value={date} onChange={e=>{setDate(e.target.value);onDirty(true);}}/></label>
    <label>确认依据<input aria-label="确认依据" placeholder="例如，客户邮件或原记录位置" maxLength={2000} value={note} onChange={e=>{setNote(e.target.value);onDirty(true);}}/></label>
   </div>
-  <div className="qp-actions">
-   <span aria-live="polite">对客报价 <b>¥ {quotedMoney(selected)}</b> / 件 · {basis==='includes_tax'?'含税':'不含税'} · 整单统一</span>
-   {onCancel&&<button type="button" onClick={onCancel}>取消修改</button>}
-   {draftCosts?<button type="button" disabled={!draftCosts.valid||!!value&&!ready} onClick={()=>draftCosts.save(value?input:undefined,recordInput)}>保存草稿</button>
-     :onSave&&<button type="button" disabled={!ready} onClick={()=>onSave(input,recordInput)}>保存草稿</button>}
-   <button type="button" className="qp-main" disabled={!ready||!canConfirm||!recordInput.confirmedAt||!recordInput.evidenceNote}
-    onClick={()=>selected&&onConfirm(input,selected,recordInput)}>客户确认报价</button>
-  </div>
+  {actionBar?createPortal(<fieldset disabled={disabled}>{actions}</fieldset>,actionBar):actions}
  </fieldset>;
 }
 

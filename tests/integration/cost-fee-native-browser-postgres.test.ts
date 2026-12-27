@@ -219,7 +219,7 @@ import {DigitalProductionTaskService} from '../../apps/api/src/production-platfo
 (url?it:it.skip)('B4 04-08/09 暂停和取消拦截旧决定，删除后待办、历史和输出均不再可见',()=>nativeCost(true,true,true),240000);
 async function nativeCost(b4:boolean,formal=false,stopped=false,verifyOutput?:VerifyOutput){
  const evidence=await mkdtemp(join(tmpdir(),'dx-b3-cost-'));
- const h=await supplychainSettingsBrowser(url!,evidence,{fullApp:true,orderTimeFlow:true,unifiedIeDirectory:true,accessCatalog:true});
+ const h=await supplychainSettingsBrowser(url!,evidence,{fullApp:true,orderTimeFlow:true,workbenchNumberedCreation:!b4,unifiedIeDirectory:true,accessCatalog:true});
  const {f,db}=h,designer=f.people['sample-designer']!,ie=f.people.ie!,paper=f.people['pattern-room-worker']!,merch=f.people.merchandiser!;
  const identity=new DigitalProductionIdentityService(db,true),forms=new DigitalDevelopmentService(db,true),quotes=new DigitalQuotationService(db,true);
  try{
@@ -340,13 +340,49 @@ async function nativeCost(b4:boolean,formal=false,stopped=false,verifyOutput?:Ve
    for(const width of [1260,390,1260]){
     await page.setViewportSize({width,height:900});
     expect(await panel.locator('.dcs-grid section').evaluateAll(cards=>cards.every(card=>card.scrollWidth<=card.clientWidth+1))).toBe(true);
+    const cards=panel.locator('.quotation-workbench-price-fields:has(.qp-profit)');
+    expect(await cards.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+    expect(await cards.evaluate(el=>new Set(Array.from(el.children,c=>Math.round(c.getBoundingClientRect().top))).size)).toBe(width===390?3:1);
+    await cards.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+    await cards.screenshot({path:join(evidence,'prices-'+width+'.png')});
+    expect(await panel.locator('.dcs-scroll').evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+    await panel.locator('.dcs-grid').evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+    const bar=panel.locator('.dcs-actions .qp-actions');
+    await bar.waitFor();
+    expect(await bar.evaluate(el=>{
+     const nav=document.querySelector('.mobile-primary-navigation')?.getBoundingClientRect();
+     return el.getBoundingClientRect().bottom<=(nav?.height?nav.top:innerHeight)+1;
+    })).toBe(true);
+    await page.screenshot({path:join(evidence,'quote-viewport-'+width+'.png')});
     await panel.locator('.dcs-grid').screenshot({path:join(evidence,'details-'+width+'.png')});
    }
    await page.screenshot({path:join(evidence,'design-cost.png'),fullPage:true});
+   await panel.getByRole('button',{name:'查看面料明细'}).click();
+   expect(await panel.locator('.dcs-scroll tbody tr:focus').count()).toBe(1);
    const confirmed=await perform('客户确认报价');
    expect(confirmed.confirmedPricing.cost).toBe('38.44');
    expect(confirmed.confirmation.netUnitPrice).toBe('56');
    expect(confirmed.confirmation.customerConfirmedTotal).toBe('63.28');
+   if(!b4){
+    const changes=page.getByRole('region',{name:'订单生产信息增减',exact:true});
+    await panel.locator(':scope > summary').click();
+    await changes.locator(':scope > summary').click();
+    const strip=changes.locator('.amend-summary');
+    await strip.getByText('¥3,844.00',{exact:true}).waitFor();
+    expect(await strip.innerText()).toContain('¥38.44');
+    const lineText=(name:string)=>changes.locator('.amend-item').filter({hasText:name}).innerText();
+    expect(await lineText('TEST 斜纹棉')).toContain('每件 0.84米');
+    expect(await lineText('TEST 里布')).toMatch(/每件 0[.]30?米/);
+    expect(await lineText('TEST 纽扣')).toContain('每件 2粒');
+    expect(await strip.innerText()).toContain('¥63.28');
+    for(const width of [390,1260]){
+     await page.setViewportSize({width,height:840});
+     expect(await strip.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+     await changes.screenshot({path:join(evidence,'changes-cost-'+width+'.png')});
+    }
+    await strip.getByRole('button',{name:'查看费用明细'}).click();
+    await panel.locator('fieldset.dcs').waitFor();
+   }
    if(b4){
     const finance=await h.dedicated('finance_director'),second=await h.dedicated('finance_director');
     const send=async()=>{
