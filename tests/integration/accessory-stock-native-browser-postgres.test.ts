@@ -335,7 +335,11 @@ import {configureTimelineAdoption} from '../../apps/api/src/production-platform/
    for(const width of [1363,390]){
     await page.setViewportSize({width,height:915});
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
-    await page.screenshot({path:join(evidence,width===390?'sent-phone.png':'sent.png'),fullPage:true});
+    await page.screenshot({path:join(evidence,width===390?'sent-phone.png':'sent.png')});
+    if(width===390){
+     await page.getByRole('button',{name:'保存本次寄料',exact:true}).evaluate(button=>button.scrollIntoView({block:'center'}));
+     await page.screenshot({path:join(evidence,'sent-phone-footer.png')});
+    }
    }
    await page.setViewportSize({width:1165,height:960});
    await expect(forms.changeProductionMaterial(designer,sourceId,{action:'取消',materialId:prepared.accessory.materialId,
@@ -545,7 +549,11 @@ async function warehouseLayout(page:Page,columns:2|4){
    await work.getByRole('textbox',{name:/本次数量/}).waitFor();
    for(const width of [1363,390]){
     await page.setViewportSize({width,height:915});
-    await page.screenshot({path:join(evidence,'receipt-'+width+'.png'),fullPage:true});
+    await page.screenshot({path:join(evidence,'receipt-'+width+'.png')});
+    if(width===390){
+     await work.locator('button[type=submit]').evaluate(button=>button.scrollIntoView({block:'center'}));
+     await page.screenshot({path:join(evidence,'receipt-footer-390.png')});
+    }
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
    }
    expect(await work.innerText()).not.toMatch(/待收齐|已收齐/);

@@ -34,7 +34,8 @@
   background: #f4f7fa; border-radius: 10px; padding: 14px 17px;
   font-size: 14px; gap: 12px 36px; margin-bottom: 22px;
 }
-.shipping-reference strong { white-space: nowrap; }
+.shipping-reference strong,.shipping-reference dt { white-space: nowrap; flex: none; }
+.shipping-reference :is(dt,dd) { font: inherit; }
 .shipping-reference dl { flex-wrap: wrap; gap: 6px 36px; }
 .shipping-reference dl>div { gap: 10px; }
 .shipping-reference dt,.shipping-name span,.shipping-time,.shipping-field>span,.shipping-quantity,.warehouse-shipping small { color: var(--ship-subtle); }
@@ -78,7 +79,8 @@
   position: relative; justify-content: space-between; border: 1px solid #c4cfdf;
   border-radius: 8px; height: 40px; margin-top: 6px; background: #fff; padding: 0 12px; color: var(--ship-ink);
 }
-.shipping-time>span:focus-within { outline: 2px solid #0064e0; }
+.shipping-time>span:focus-within { outline: 2px solid #0064e0; outline-offset:-2px; }
+.warehouse-shipping .shipping-time input:focus-visible { opacity:1; outline:2px solid #0064e0; outline-offset:-2px; background:#fff; color:var(--ship-ink); padding-inline:8px; border:0; border-radius:8px; }
 .shipping-time input { position: absolute; inset: 0; cursor: pointer; opacity: 0; width: 100%; height: 100%; }
 .shipping-history { margin-top: 22px; }
 .shipping-history h3 { font-size: 16px; }
@@ -90,6 +92,8 @@
 .warehouse-shipping .factory-flow .shipping-item input { width: 100%; min-width: 0; padding: 0 10px; min-height: 38px; font-size: 14px; }
 .warehouse-shipping .factory-flow #factory-dispatch { border: 0; margin-block: 12px; padding: 0; }
 .warehouse-shipping .factory-flow .shipping-head { margin-top: 12px; }
+.warehouse-shipping .factory-flow #factory-dispatch>form>fieldset { padding:0; border:0; margin:0; width:100%; }
+.warehouse-shipping .factory-flow :is(input,textarea,select):focus-visible { outline:2px solid #075edf; outline-offset:-2px; }
 @container (max-width:900px) {
   .warehouse-shipping :is(.shipping-head,.shipping-item) { --ship-gap:10px; grid-template-columns: minmax(0,1fr) 15% 20% 23%; }
   .shipping-name>div { gap: 6px; }
@@ -109,8 +113,8 @@
   .warehouse-shipping header button { font-size: 13px; gap: 1px; }
   .warehouse-shipping .shipping-reference { display: grid; gap: 5px; padding: 10px 12px; margin-bottom: 15px; font-size: 12px; }
   .shipping-reference strong { font-size: 13px; }
-  .shipping-reference dl { display: grid; grid-template-columns: 1fr 1fr; gap: 5px 8px; }
-  .shipping-reference dl>div { gap: 6px; }
+  .shipping-reference dl { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(130px,100%),1fr)); gap: 5px 8px; }
+  .shipping-reference dl>div { gap: 6px; align-items:baseline; }
   .warehouse-shipping .shipping-head { display: block; padding: 6px 10px; }
   .shipping-head>span { display: none; }
   .warehouse-shipping .shipping-item { grid-template-columns: 1fr auto; gap: 10px 4px; align-items: start; padding: 14px 0; }
@@ -125,7 +129,8 @@
   .shipping-lot { color:#52687a; font-size: 12px; }
   .shipping-batch small { margin: 0; white-space: nowrap; font-size: 12px; }
   .shipping-field { max-width: 62%; gap: 7px; }
-  .shipping-field>span { white-space: nowrap; font-size: 13px; }
+  .shipping-field>span { white-space: nowrap; font-size: 13px; flex:none; }
+  .shipping-pieces .shipping-field { width:100%; max-width:100%; }
   .shipping-field>span:last-child { min-width: 13px; }
   .shipping-mobile { display: block; }
   .warehouse-shipping .shipping-footer { margin-top: 14px; grid-template-columns: minmax(0,1fr); gap: 13px; }

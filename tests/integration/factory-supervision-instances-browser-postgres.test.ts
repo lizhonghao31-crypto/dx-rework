@@ -1718,6 +1718,7 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
       expect(await picked()).toEqual(['合格']);
       await report.getByText(prior?'8 米':'130 米',{exact:true}).waitFor();
       expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+      expect(await note.evaluate(field=>getComputedStyle(field).outlineOffset)).toBe('-2px');
       expect(await report.locator('.wh-fabric-arrival').evaluate(node=>node.getBoundingClientRect().height)).toBeLessThan(100);
       await page.screenshot({path:join(evidence,prior?'wh-fabric-mobile.png':'wh-fabric-desktop.png'),fullPage:true});
       const posted=page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/fabric-report'));
@@ -1961,7 +1962,14 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
     expect(await work.getByText('工艺收发',{exact:true}).count()).toBe(0);
     expect(await view.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
    }
-   await page.screenshot({path:join(h.evidence,'shipping-cut-phone.png'),fullPage:true});
+   const field=page.locator('.shipping-pieces .shipping-field');
+   expect(await field.evaluate(row=>{
+    const label=row.querySelector('.shipping-mobile')!,input=row.querySelector('input')!;
+    return label.getBoundingClientRect().left+label.scrollWidth<=input.getBoundingClientRect().left;
+   })).toBe(true);
+   const savePiece=page.getByRole('button',{name:'保存裁片寄出',exact:true});
+   await savePiece.evaluate(node=>node.scrollIntoView({block:'center'}));
+   await page.screenshot({path:join(h.evidence,'shipping-cut-phone.png')});
    for(const [index,view] of [page,stale].entries()){
     const submit=view.getByRole('button',{name:'保存裁片寄出',exact:true});
     await submit.scrollIntoViewIfNeeded();

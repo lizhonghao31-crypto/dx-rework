@@ -8,7 +8,7 @@
 .wh-form-sheet .wh-form-heading {display:block;margin:0 calc(-1 * var(--wh-pad)) 16px;padding:14px var(--wh-pad);border-bottom:1px solid var(--wh-line)}
 .wh-form-heading>div {display:flex;align-items:center;justify-content:space-between;gap:10px}
 .wh-form-sheet .wh-form-heading button {color:var(--wh-blue);background:transparent;border:none;padding:0;min-height:34px;box-shadow:none;font-size:14px}
-.wh-form-sheet .wh-form-heading h2 {margin:0;font-size:16px;border:0;padding:0}
+.wh-form-sheet.wh-actual-receipt .wh-form-heading h2,.wh-form-sheet .wh-form-heading h2 {margin:0;font-size:16px;border:0;padding:0}
 .wh-form-heading>strong {display:block;font-size:20px;margin-top:6px}
 .wh-form-heading>small {display:block;font-size:14px;color:var(--wh-muted);margin-top:4px}
 .wh-form-sheet :is(.wh-form-soft,.wh-receipt-summary) {border-radius:11px;padding:13px 16px;background:#f1f6fc;min-width:0}
@@ -19,6 +19,7 @@
 .wh-form-sheet .wh-receipt-form input[type=datetime-local],.wh-form-sheet .wh-form-field :is(input,textarea) {
  border-radius:9px;border:1px solid #bccde0;background:white;color:var(--wh-ink);padding:9px 12px;min-width:0;max-width:100%;width:100%;font-size:16px;font-weight:400;min-height:46px;box-sizing:border-box;
 }
+.wh-form-sheet .wh-form-field :is(input,textarea):focus-visible,.wh-form-sheet .wh-receipt-form input[type=datetime-local]:focus-visible {outline:2px solid var(--wh-blue);outline-offset:-2px}
 .wh-form-sheet .wh-form-field textarea {min-height:76px;resize:vertical}
 .wh-form-sheet .wh-form-required {color:#cb3d2e}
 .wh-form-sheet .wh-form-pick {display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:7px;min-width:0}
@@ -61,7 +62,7 @@
 .wh-fabric-total>b {white-space:nowrap}
 .wh-fabric .bulk-fabric-panel .wh-fabric-arrival {display:flex;flex-direction:row;align-items:center;gap:8px;flex-wrap:wrap;margin:4px 0 0;font-size:14px;color:var(--wh-muted)}
 .wh-fabric .wh-fabric-arrival input[readonly] {background:transparent;color:inherit;font-size:14px;padding:0;width:auto;flex:0 1 auto;max-width:100%;border:0;min-height:24px}
-.wh-fabric .bulk-fabric-panel>fieldset>p {font-size:13px;color:var(--wh-muted)}
+.wh-fabric .bulk-fabric-panel>fieldset>p {margin-top:8px;font-size:13px;color:var(--wh-muted)}
 .wh-fabric .bulk-fabric-panel>fieldset>button {width:100%;min-height:50px;border-radius:9px;font-size:17px}
 .wh-fabric .bulk-fabric-panel>fieldset>button:enabled {background:var(--wh-blue);color:white}
 .wh-shrink-fabrics>div {display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid #e2e9f2;padding:15px 0}
