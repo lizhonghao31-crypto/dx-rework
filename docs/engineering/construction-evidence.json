@@ -1,56 +1,56 @@
 {
   "version": 1,
   "base": "e54f58ed9c52e69eba040586184d21353f490025",
-  "sourceFingerprint": "3154471f5d511cce45d50512d96a62a66d406b9f8f8139fc07da1e758d4d298e",
+  "sourceFingerprint": "b386fa54bab871fc1bf28876a210f693b33e0d5de3fb93497c32a98c67ae823a",
   "risk": "full",
   "checks": [
     {
-      "id": "centerafter",
+      "id": "voucherchain",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/accessory-stock-native-browser-postgres.test.ts -t 仓库首页 --hookTimeout=240000 --testTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-warehouse257/center/proof/centerafter.json",
-      "testedHead": "6aae1b06cb03176677d15b58f6fed379f098a4be",
-      "sourceFingerprint": "3154471f5d511cce45d50512d96a62a66d406b9f8f8139fc07da1e758d4d298e",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/accessory-stock-native-browser-postgres.test.ts -t 仓库首页共享预购转黑 --hookTimeout=300000 --testTimeout=340000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-warehouse257/center/proof/voucherChain.json",
+      "testedHead": "adb61a1fb2b54bf1a4f8e0ce75fa634c0d3904b4",
+      "sourceFingerprint": "b386fa54bab871fc1bf28876a210f693b33e0d5de3fb93497c32a98c67ae823a",
       "cwd": "/tmp/dx-warehouse257/center/w",
-      "startedAt": "2026-12-27T02:56:09Z",
-      "endedAt": "2026-12-27T03:00:59Z",
+      "startedAt": "2026-12-27T03:27:00Z",
+      "endedAt": "2026-12-27T03:27:59Z",
       "exitCode": 0,
-      "passed": 2,
+      "passed": 1,
       "failed": 0,
-      "skipped": 3,
-      "log": "/tmp/dx-warehouse257/center/proof/centerafter.json",
-      "logSha256": "39e317ed6157ccdae7dec1d38151191d13a11125091dad86cd22aead3f3563fe",
+      "skipped": 4,
+      "log": "/tmp/dx-warehouse257/center/proof/voucherChain.json",
+      "logSha256": "8268b1c6a78285fffa7b6976f1c330d2bcca141d7d0bfdf58679f31b6b4d1b7f",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "39e317ed6157ccdae7dec1d38151191d13a11125091dad86cd22aead3f3563fe"
+          "sha256": "8268b1c6a78285fffa7b6976f1c330d2bcca141d7d0bfdf58679f31b6b4d1b7f"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原仓管从桌面导航经 PO 搜索进收料，实际办理并核对无收齐标签。390px 从订单手机页面查共享采购改为黑 PO 后的两张原收货单及库存，验证非仓管拒绝。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-warehouse257/center/proof/centerafter.log SHA256 1b52fbc735f14dbe3fff4a7e535fc7fe4635cf6cf3c797a1da68ab3881609151。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原普通仓管在桌面从同一预下单实收 29、30 个，两张原收货单均上传。将第一个批次无附件订正为 30，转正式再改至黑 PO，390 窄屏从仓库中心原收料入口打开两张原收货单并核原库存、越权拒绝。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-warehouse257/center/proof/voucherChain.log SHA256 f00fb9f22fef6608a585fd356cc130592add38070ba9c53ee06d55c0151773f6。"
     },
     {
-      "id": "centerunit",
+      "id": "voucherunitsnow",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/unit/warehouse-order-page.test.ts tests/unit/warehouse-receipt-status.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-warehouse257/center/proof/centerunit.json",
-      "testedHead": "6aae1b06cb03176677d15b58f6fed379f098a4be",
-      "sourceFingerprint": "3154471f5d511cce45d50512d96a62a66d406b9f8f8139fc07da1e758d4d298e",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/unit/warehouse-order-page.test.ts tests/unit/warehouse-receipt-status.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-warehouse257/center/proof/voucherUnitsNow.json",
+      "testedHead": "adb61a1fb2b54bf1a4f8e0ce75fa634c0d3904b4",
+      "sourceFingerprint": "b386fa54bab871fc1bf28876a210f693b33e0d5de3fb93497c32a98c67ae823a",
       "cwd": "/tmp/dx-warehouse257/center/w",
-      "startedAt": "2026-12-27T03:01:16Z",
-      "endedAt": "2026-12-27T03:02:02Z",
+      "startedAt": "2026-12-27T03:28:41Z",
+      "endedAt": "2026-12-27T03:28:53Z",
       "exitCode": 0,
       "passed": 17,
       "failed": 0,
       "skipped": 0,
-      "log": "/tmp/dx-warehouse257/center/proof/centerunit.json",
-      "logSha256": "7a5d9790e9ce245382e09fc161c27ac1b8457e3844af42fbce51c43b796519bf",
+      "log": "/tmp/dx-warehouse257/center/proof/voucherUnitsNow.json",
+      "logSha256": "de0339d611a4a6ba952ed9da489ecb0f7faf69ae05d6542d73a9739596fbd1cf",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "7a5d9790e9ce245382e09fc161c27ac1b8457e3844af42fbce51c43b796519bf"
+          "sha256": "de0339d611a4a6ba952ed9da489ecb0f7faf69ae05d6542d73a9739596fbd1cf"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。仓库订单分组、实收批次、按 PO 读取和订正去重对照。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-warehouse257/center/proof/centerunit.log SHA256 d264b3e6d96f7d69eac23d9ff917756dc2207f7b79af3977d3217fb55a227c6c。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。同一实收多次订正时凭证沿用、补传、空链和不同 PO 不串用；仓库订单范围、实收批次及原查询。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-warehouse257/center/proof/voucherUnitsNow.log SHA256 29a06480912d677ab4589ef634ebbe9be588c29322fcf81077189166c0275def。"
     }
   ],
   "rules": [
@@ -86,8 +86,8 @@
         "tests/unit/warehouse-order-page.test.ts"
       ],
       "checks": [
-        "centerafter",
-        "centerunit"
+        "voucherchain",
+        "voucherunitsnow"
       ],
       "newTests": [
         "tests/helpers/warehouse-original-issue-fixture.ts",

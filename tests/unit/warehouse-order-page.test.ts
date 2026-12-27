@@ -35,6 +35,13 @@ describe('仓库原订单与库存入口',()=>{
   const lines=[{lineId:'black',poNumber:'PO-1',color:'黑'}];
   expect(priorWarehouseReceipts(facts,[],lines).map(r=>[r.scope,r.quantity.quantity,r.evidenceIds])).toEqual([
    ['共享物料','30',['proof-2']],['共享物料','24',['proof-3']],['PO-1 · 黑','4',['proof-4']]]);
+  const noFile=(version:number,lineId:string|null,n:number,prior:number)=>({...receipt(version,lineId,n,prior),evidenceIds:[]});
+  // Two corrections without an upload retain the original voucher, never another batch.
+  const corrected=priorWarehouseReceipts([noFile(6,null,19,5),...facts,noFile(5,null,21,3)],[],lines);
+  expect(corrected.map(r=>[r.ref.version,r.quantity.quantity,r.evidenceIds])).toEqual([
+   [6,'19',['proof-3']],[2,'30',['proof-2']],[4,'4',['proof-4']]]);
+  expect(priorWarehouseReceipts([receipt(1,null,20),noFile(2,'black',6,1)],[],lines).at(-1)?.evidenceIds).toEqual([]);
+  expect(priorWarehouseReceipts([noFile(2,null,6,1)],[],lines)[0]?.evidenceIds).toEqual([]);
   expect(priorWarehouseReceipts([...facts,receipt(5,null,0,3)],[],lines).map(r=>r.ref.version)).toEqual([2,4]);
  });
  it('先按整单搜索再翻页，保留早期结果、急单与原材料搜索，不返回内部查询信息',()=>{

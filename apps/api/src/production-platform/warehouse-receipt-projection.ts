@@ -9,10 +9,32 @@ export const warehouseReceiptScopePrefix='warehouse-receipt/';
 export const warehouseReceiptScope=(materialId:string,lineId:string|null)=>warehouseReceiptScopePrefix+materialId+'/'+(lineId??'shared');
 const receiptKey=(ref:WarehouseReceiptMovement['original'])=>JSON.stringify([ref.recordId,ref.version]);
 
+// Corrections may omit the file. Walk back only along this batch within
+// the already authorized history. Never infer a receipt from a name or PO.
+function receiptVouchers(history:readonly PreparationMaterialFact[]){
+ const facts=new Map(history.filter(row=>row.warehouseReceipt).map(row=>[receiptKey(row),row]));
+ return (ref:WarehouseReceiptMovement['original'])=>{
+  let current=facts.get(receiptKey(ref));
+  while(current?.warehouseReceipt){
+   if(current.evidenceIds.length)return current.evidenceIds;
+   const prior=current.warehouseReceipt.replaces;
+   if(!prior||prior.version>=current.version)break;
+   const previous=facts.get(receiptKey(prior));
+   if(!previous?.warehouseReceipt||previous.resource.kind!==current.resource.kind||previous.resource.id!==current.resource.id||
+    previous.scopeRef!==current.scopeRef||previous.kind!==current.kind||
+    previous.warehouseReceipt.materialId!==current.warehouseReceipt.materialId||
+    previous.warehouseReceipt.lineId!==current.warehouseReceipt.lineId)break;
+   current=previous;
+  }
+  return [];
+ };
+}
+
 // A revised material/PO can stop a purchase being actionable. Keep its physical
 // receipts readable, never counted against the new scope or offered for edits.
 export function priorWarehouseReceipts(history:readonly PreparationMaterialFact[],items:readonly WarehouseReceiptWorkItem[],
  lines:readonly {lineId:string;poNumber?:string|null;color:string}[]):WarehouseReceiptOrderView['history']{
+ const vouchers=receiptVouchers(history);
  const excluded=new Set(items.flatMap(item=>item.activeBatches.map(batch=>receiptKey(batch.ref))));
  for(const row of history)if(row.warehouseReceipt?.replaces)excluded.add(receiptKey(row.warehouseReceipt.replaces));
  return history.flatMap(row=>{
@@ -23,7 +45,7 @@ export function priorWarehouseReceipts(history:readonly PreparationMaterialFact[
   const line=receipt.lineId?lines.find(line=>line.lineId===receipt.lineId):null;
   const scope=receipt.lineId?[line?.poNumber,line?.color].filter(Boolean).join(' · ')||'原 PO':'共享物料';
   return [{ref:{recordId:row.recordId,version:row.version},name:quantity.name,scope,occurredAt:row.occurredAt,
-   quantity:{quantity:receipt.quantity,unit:receipt.unit},evidenceIds:row.evidenceIds}];
+   quantity:{quantity:receipt.quantity,unit:receipt.unit},evidenceIds:vouchers(row)}];
  });
 }
 
@@ -69,6 +91,7 @@ export function deriveWarehouseReceiptWork(original:Pick<ProductionReadinessStat
    !visible?.quantities.some(v=>v.materialId===q.materialId&&v.lineId===q.lineId));
   return quantities.length?[{...i,quantities}]:[];
  });
+ const vouchers=bindings?receiptVouchers(original.history):null;
  const items=[...original.facts,...retired].flatMap(investment=>{
   if(investment.kind!=='material_investment'||!investment.investmentScopeBasis)return [];
   const scope=investment.investmentScopeBasis;
@@ -114,7 +137,7 @@ export function deriveWarehouseReceiptWork(original:Pick<ProductionReadinessStat
    const replaced=new Set(raw.flatMap(row=>row.replaces?[receiptKey(row.replaces)]:[]));
    const activeBatches=typedBalance?raw.flatMap(row=>row.occurredAt&&!replaced.has(receiptKey(row.original))?
     [{ref:row.original,quantity:row.quantity,occurredAt:row.occurredAt,
-     ...(bindings?{evidenceIds:original.history.find(fact=>fact.recordId===row.original.recordId&&fact.version===row.original.version)?.evidenceIds??[]}:{}),
+     ...(vouchers?{evidenceIds:vouchers(row.original)}:{}),
     }]:[]):[];
    // An unrelated PO or a quantityless status cannot suppress this exact
    // batch. Keep genuinely overlapping old physical quantities unresolved.
