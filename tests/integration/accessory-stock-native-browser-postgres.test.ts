@@ -1,3 +1,4 @@
+import {priorWarehouseReceipts} from '../../apps/api/src/production-platform/warehouse-receipt-projection.js';
 import {approvedFixtureCost} from '../helpers/cost-approval-fixture.js';
 import {AuxiliaryCatalogService} from '../../apps/api/src/access/auxiliary-catalog-service.js';
 import {RootAuthority} from '../../apps/api/src/access/root-authority.js';
@@ -469,7 +470,8 @@ import {configureTimelineAdoption} from '../../apps/api/src/production-platform/
  }finally{await h.writeEvidence();await h.dispose();}
 },260000);
 
-(url?it:it.skip)('仓库首页共享预购转黑 PO 后仍可查原两批实收，不套入新范围',async()=>{
+describe.runIf(Boolean(url))('原仓管历史凭证',()=>{
+it('仓库首页共享预购转黑 PO 后仍可查原两批实收，不套入新范围',async()=>{
  const evidence=await mkdtemp(join(tmpdir(),'dx-shared-history-'));
  const h=await supplychainSettingsBrowser(url!,evidence,{fullApp:true,orderTimeFlow:true,cutting:true,workbenchNumberedCreation:true,merchandiserWorkbench:true});
  const f=h.f;
@@ -513,6 +515,17 @@ import {configureTimelineAdoption} from '../../apps/api/src/production-platform/
    await design.publish(designer,sourceId,updated.version,randomUUID(),patternOrder);
   });
   const rows=await preparation.warehouseReceiptWork(warehouse,resource);
+  const state=await preparation.read(warehouse,resource);
+  const ledger=state.history.filter(r=>r.warehouseReceipt?.materialId===accessory.materialId);
+  const corrected=ledger.find(r=>r.warehouseReceipt?.replaces);
+  const ref=corrected!.warehouseReceipt!.replaces!;
+  const original=ledger.find(r=>r.recordId===ref.recordId&&r.version===ref.version)!;
+  expect(original.evidenceIds).toHaveLength(1);
+  expect(corrected!.evidenceIds).toEqual([]);
+  const history=priorWarehouseReceipts(ledger,rows,state.lines);
+  expect(history).toHaveLength(2);
+  expect(history.find(r=>r.ref.recordId===corrected!.recordId&&r.ref.version===corrected!.version))
+   .toMatchObject({quantity:{quantity:'30'},evidenceIds:original.evidenceIds});
   const before=await stockLots(f.db,{source:sourceId});
   console.log('转正式',style,rows.map(x=>[x.lineId,x.name,x.received]),before.map(x=>x.id));
   expect(rows).toHaveLength(0);
@@ -545,3 +558,4 @@ import {configureTimelineAdoption} from '../../apps/api/src/production-platform/
   expect(await stockLots(f.db,{source:sourceId})).toEqual(before);
  }finally{await h.writeEvidence();await h.dispose();}
 },260000);
+});
