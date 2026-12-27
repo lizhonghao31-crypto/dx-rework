@@ -1,5 +1,5 @@
 import {useState} from 'react';
-import {Button} from '@astryxdesign/core/Button';
+import {Icon} from '@astryxdesign/core/Icon';
 import {Surface} from '@dx-rework/ui';
 import type {BulkPreparationSheet} from '@dx-rework/contracts/bulk-preparation';
 import {designerAstryxCss} from './designer-astryx.js';
@@ -20,19 +20,19 @@ export function WarehouseShipping({sheet,busy,error,readonly,onClose,save}:Props
  return <Surface className="dx-designer-astryx warehouse-shipping">
   <style>{designerAstryxCss}</style>
   <header>
-   <h2>寄料</h2><strong>{sheet?.reference?.designStyleNo}</strong>
-   <Button label="返回仓库" type="button" variant="secondary" isDisabled={busy||dispatchWriting} onClick={onClose}/>
+   <h2>寄料</h2><span>{sheet?.reference?.designStyleNo}</span>
+   <button type="button" disabled={busy||dispatchWriting} onClick={onClose}><Icon icon="chevronLeft" size="sm"/>返回仓库</button>
   </header>
   {error&&<p role="alert">{error}</p>}
   {!sheet&&!error&&<p role="status">正在读取本单寄料记录…</p>}
   {sheet&&<>
    {Boolean(shipping?.factories.length)&&<section aria-label="本单相关工厂" className="shipping-reference">
-    <h3>本单相关工厂</h3>
+    <strong>本单相关工厂</strong>
     <dl>{shipping?.factories.map(({kind,name},index)=>
      <div key={index}><dt>{kind}</dt><dd>{name}</dd></div>)}</dl>
    </section>}
    {cut&&task&&<section aria-label="面料">
-    <h3>面料</h3>
+    <h3 className="shipping-cut-title">面料</h3>
     <FactoryFlowPanel orderId={sheet.orderId} warehouseDispatchTask={task} embedded
      disableDispatch={busy||readonly} onDispatchWriting={setDispatchWriting} onClose={onClose}/>
    </section>}

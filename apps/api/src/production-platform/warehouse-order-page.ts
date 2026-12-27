@@ -94,8 +94,9 @@ export function warehouseOrderResult(rows:Row[],input:WarehouseReceiptPageQuery)
  });
  result.sort((a,b)=>Number(Boolean(b.orderRush))-Number(Boolean(a.orderRush))||b.at-a.at||a.resource.id.localeCompare(b.resource.id));
  const offset=(input.page-1)*15;
- const items=result.slice(offset,offset+15).map(({resource,number,po,orderRush,receiptComplete,receipts,hasReceiptHistory,held,hasMaterials,preshrink,dispatch})=>({
+ const items=result.slice(offset,offset+15).map(({resource,number,po,colors,recentReceipts,orderRush,receiptComplete,receipts,hasReceiptHistory,held,hasMaterials,preshrink,dispatch})=>({
   resource,number,po,receiptComplete,receipts,held,hasMaterials,...(hasReceiptHistory?{hasReceiptHistory}:{}),
+  ...(colors?.length?{colors}:{}),...(recentReceipts?.length?{recentReceipts}:{}),
   ...(orderRush?{orderRush}:{}),...(preshrink?{preshrink}:{}),...(dispatch?{dispatch}:{})
  }));
  return {page:input.page,total:result.length,items};
@@ -115,7 +116,13 @@ export function warehouseOrderPage(pool:Pool,actor:TrustedActorContext,input:War
    const receiptComplete=hasReceiptGap(group,allocation)?false:!remaining.length?(held?true:null):remaining.some(amount=>amount!==null&&Number(amount)>0)
     ?false:remaining.every(amount=>amount==='0')?true:null;
    const prior=priorWarehouseReceipts(history,items,scope.lines);
-   rows.set(resource.kind+resource.id,{resource,number:orderLabel(group),po:labels(scope.lines),
+   // Use the same authorized, correction-aware batches as the receipt panel.
+   // Technical task access alone never grants the order's material history.
+   const recentReceipts=[...items.flatMap(item=>item.activeBatches.map(batch=>({...batch,name:item.name}))),...prior]
+    .sort((a,b)=>Date.parse(b.occurredAt)-Date.parse(a.occurredAt)).slice(0,3)
+    .map(({name,quantity,occurredAt})=>({name,quantity,occurredAt}));
+   rows.set(resource.kind+resource.id,{resource,number:orderLabel(group),po:labels(scope.lines),recentReceipts,
+    colors:scope.lines.map(line=>({color:line.color,quantity:line.orderQuantity})),
     keywords:[scope.order_number??'',scope.source_style_no??'',scope.customer_code??'',...aliases(scope.lines),
      ...items.flatMap(item=>[item.name,item.supplier??'']),...prior.map(batch=>batch.name)],
     at:history.reduce((at,item)=>Math.max(at,Date.parse(item.recordedAt)),0),hasMaterials:true,

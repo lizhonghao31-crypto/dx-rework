@@ -1027,6 +1027,15 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
    await shortcut.click();
    await tab.page.getByRole('heading',{name:'仓库预缩办理',exact:true}).waitFor();
    expect(await tab.page.locator('body').innerText()).not.toMatch(/高温测试|专业针织预缩|是否预缩/);
+   const folder=await mkdtemp(join(tmpdir(),'dx-shrink-form-'));
+   console.log('预缩页面',folder);
+   await tab.page.getByRole('region',{name:'本单面料',exact:true}).waitFor();
+   await tab.page.getByRole('button',{name:'预缩完成',exact:true}).waitFor();
+   for(const width of [390,1363]){
+    await tab.page.setViewportSize({width,height:915});
+    expect(await tab.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+    await tab.page.screenshot({path:join(folder,'shrink-'+width+'.png'),fullPage:true});
+   }
    const done=tab.page.waitForResponse(response=>response.request().method()==='POST'&&new URL(response.url()).pathname.endsWith(`/orders/${ready.id}/bulk-preparation/complete`));
    await tab.page.getByRole('button',{name:'预缩完成',exact:true}).click();
    const response=await done;expect(response.status(),await response.text()).toBe(200);
@@ -1672,7 +1681,7 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
        materialFingerprint:row.basis.adoptedRef,expectedReceiptVersion,quantity,occurredAt:at,note:'TEST 各自实收',evidenceIds:[await f.image(warehouse)]},randomUUID());
      }
      const style=(await bulk.read(warehouse,orderId)).reference!.designStyleNo!;
-     const tab=await h.open(warehouse.actorId,prior?390:1165,{},'/ui/digital-production?workspace=warehouse&search='+encodeURIComponent(style));
+     const tab=await h.open(warehouse.actorId,prior?390:1363,{},'/ui/digital-production?workspace=warehouse&search='+encodeURIComponent(style));
      try{
       const page=tab.page;page.setDefaultTimeout(15000);
       const order=page.getByRole('button',{name:'打开订单 '+style,exact:true});
@@ -1683,28 +1692,34 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
       expect(new URL(page.url()).searchParams.get('bulk')).toBe(orderId);
       const report=page.getByRole('group',{name:'验布报告',exact:true});
       const main=report.getByRole('checkbox',{name:/TEST棉布/}),lining=report.getByRole('checkbox',{name:/配布/});
-      const note=report.getByLabel('检验情况'),inspected=report.getByLabel('验布完成（北京时间）'),result=report.getByRole('combobox');
+      const note=report.getByLabel('检验情况'),inspected=report.getByLabel('验布完成（北京时间）');
+      const choice=(name:string)=>report.getByRole('button',{name,exact:true});
+      const picked=()=>report.getByRole('group',{name:'检验结论'}).getByRole('button',{pressed:true}).allTextContents();
       const arrival=report.getByLabel('到仓时间（北京时间）',{exact:true});
       await arrival.waitFor();
       expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
-      await page.screenshot({path:join(evidence,prior?'wh-fabric-mobile.png':'wh-fabric-desktop.png')});
       const local=prior?'2026-11-19T12:21':'2026-11-19T12:20';
       if(prior){
        await lining.check();
        expect.soft(await arrival.inputValue()).toBe(local);
-       expect(await inspected.inputValue()).toBe('');expect(await result.inputValue()).toBe('');expect(await note.inputValue()).toBe('');
-       await note.fill('TEST 新布未保存');await result.selectOption('不合格');
+       expect(await inspected.inputValue()).toBe('');expect(await picked()).toEqual([]);expect(await note.inputValue()).toBe('');
+       await note.fill('TEST 新布未保存');await choice('不合格').click();expect(await picked()).toEqual(['不合格']);
        await lining.uncheck();await main.check();
        expect(await arrival.inputValue()).toBe('2026-11-19T12:20');
-       expect(await note.inputValue()).toBe('TEST 主布原报告');expect(await result.inputValue()).toBe('合格');
+       expect(await note.inputValue()).toBe('TEST 主布原报告');expect(await picked()).toEqual(['合格']);
        expect(await inspected.inputValue()).not.toBe('');
        await lining.check();
-       expect(await note.inputValue()).toBe('');expect(await result.inputValue()).toBe('');
+       expect(await note.inputValue()).toBe('');expect(await picked()).toEqual([]);
        await main.uncheck();expect(await inspected.inputValue()).toBe('');
       }
       expect.soft(await arrival.inputValue()).toBe(local);
       expect(await arrival.evaluate(node=>(node as HTMLInputElement).readOnly)).toBe(true);
-      await inspected.fill(local);await result.selectOption('合格');await note.fill(prior?'TEST 配布独立报告':'TEST 主布原报告');
+      await inspected.fill(local);await choice('合格').click();await note.fill(prior?'TEST 配布独立报告':'TEST 主布原报告');
+      expect(await picked()).toEqual(['合格']);
+      await report.getByText(prior?'8 米':'130 米',{exact:true}).waitFor();
+      expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+      expect(await report.locator('.wh-fabric-arrival').evaluate(node=>node.getBoundingClientRect().height)).toBeLessThan(100);
+      await page.screenshot({path:join(evidence,prior?'wh-fabric-mobile.png':'wh-fabric-desktop.png'),fullPage:true});
       const posted=page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/fabric-report'));
       await report.getByRole('button',{name:'保存验布报告',exact:true}).click();
       const response=await posted;expect(response.status(),(await response.text()).slice(0,200)).toBe(200);
@@ -1741,7 +1756,18 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
        await stock.getByText('在库 8 米',{exact:true}).waitFor();
        await stock.getByText('在库 130 米',{exact:true}).waitFor();
        expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
-       await page.screenshot({path:join(evidence,'wh-stock-mobile.png')});
+       expect(await stock.locator('.wh-stock-icon').evaluate(node=>{
+        const icon=node.getBoundingClientRect(),field=node.parentElement!.querySelector('input')!.getBoundingClientRect();
+        return Math.abs(icon.y+icon.height/2-field.y-field.height/2);
+       })).toBeLessThan(6);
+       await page.screenshot({path:join(evidence,'wh-stock-mobile.png'),fullPage:true});
+       await page.setViewportSize({width:1363,height:915});
+       expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+       expect(await stock.locator('.wh-stock-icon').evaluate(node=>{
+        const icon=node.getBoundingClientRect(),field=node.parentElement!.querySelector('input')!.getBoundingClientRect();
+        return Math.abs(icon.y+icon.height/2-field.y-field.height/2);
+       })).toBeLessThan(6);
+       await page.screenshot({path:join(evidence,'wh-stock-desktop.png'),fullPage:true});
        await stock.getByRole('searchbox',{name:'搜索库存'}).fill('配布');
        expect(await stock.getByText('在库 130 米',{exact:true}).count()).toBe(0);
        expect(await stock.getByText('在库 8 米',{exact:true}).count()).toBeGreaterThan(0);
@@ -1926,9 +1952,10 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
     const work=view.getByRole('region',{name:'仓库实际发厂',exact:true});
     const quantity=work.locator('input[name="quantity:'+line+'"]');
     await quantity.fill('4');
-    await view.setViewportSize({width:1165,height:820});
+    await view.setViewportSize({width:1363,height:915});
     await work.getByText('本单还需寄 10 件',{exact:true}).waitFor();
     expect(await work.getByText('已寄出 0 件',{exact:true}).count()).toBe(1);
+    if(view===page)await page.screenshot({path:join(h.evidence,'shipping-cut-desktop.png'),fullPage:true});
     await view.setViewportSize({width:390,height:844});
     expect(await quantity.inputValue()).toBe('4');
     expect(await work.getByText('工艺收发',{exact:true}).count()).toBe(0);
