@@ -86,13 +86,14 @@ export function MaterialPacks({customerCode,prepare}:{customerCode?:string;prepa
     })}</tbody></table></div>
    <div className="material-bar"><button type="button" onClick={()=>setPick(true)}>选择辅料</button>
    <button type="button" onClick={()=>setEdit(undefined)}>取消</button><button type="button" onClick={()=>void save()}>保存辅料包</button></div>
+  </fieldset>}
+ </section>;
+ if(!prepare)return <>{body}
    {pick&&<AuxiliaryCatalogDialog presentation="page" embeddedPage selectionOnly onClose={()=>setPick(false)} onSelect={m=>{
     if(!m.profile){setIssue('请先补齐该辅料的计价单位和单价');return;}
     setExtra([...extra,m]);setEdit({...edit,lines:[...edit.lines,{id:m.id,version:m.version,part:'',usage:'1',usageUnit:m.profile.units.usage}]});
    }}/>}
-  </fieldset>}
- </section>;
- if(!prepare)return body;
+ </>;
  return <div className="material-pack-panel">
    <Button type="button" label="带入客户辅料包" variant="primary" onClick={()=>{setNotice('');setOpen(true);}}/>
    {notice&&<small role="status">{notice}</small>}

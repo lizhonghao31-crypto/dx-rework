@@ -29,6 +29,12 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
      await area.evaluate(el=>el.scrollIntoView({block:'center'}));
      await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
      await shot(name+'-'+width);
+     if(name==='picker'){
+      const inactive=area.getByRole('checkbox',{name:'显示停用及已合并记录'});
+      expect((await inactive.boundingBox())!.width).toBeLessThanOrEqual(24);
+      expect((await area.locator('.auxiliary-include-inactive').boundingBox())!.height).toBeLessThanOrEqual(48);
+      expect(await area.getByRole('textbox',{name:'搜索品名或规格'}).evaluate(el=>el===document.activeElement)).toBe(true);
+     }
      expect(await area.evaluate(el=>el.scrollWidth-el.clientWidth),name+' '+width).toBeLessThanOrEqual(1);
     }
    }
