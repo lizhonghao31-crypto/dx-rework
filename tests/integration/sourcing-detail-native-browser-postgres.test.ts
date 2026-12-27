@@ -204,6 +204,40 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
      expect(latest).toMatchObject({status:"ready",contractVersion:old.contractVersion+1});
    }finally{await editor.context().close();}
  });
+ it("10-D keeps separate Root template histories in the original settings and preview",async()=>{
+   const ctx=await browser.newContext({viewport:{width:1180,height:880}});
+   await ctx.addCookies([{name:"dx_rework_session",value:token,url:base}]);
+   const page=await ctx.newPage();
+   page.setDefaultTimeout(20000);
+   try{
+     await page.goto(base+"/ui/contract-template");
+     const selector=page.getByLabel(/合同类型/),name=page.getByLabel(/模板名称/),party=page.getByLabel(/甲方名称/);
+     const untaxed=await name.inputValue(),legal=await party.inputValue();
+     await selector.selectOption("yes");
+     expect(await party.inputValue()).toBe("广州市传麒制衣有限公司");
+     expect(await party.isEditable()).toBe(false);
+     await name.fill("TEST 含税模板");
+     const preview=page.waitForResponse(r=>r.url().endsWith("/contract-template/preview")&&r.request().method()==="POST");
+     await page.getByRole("button",{name:"生成预览"}).click();
+     const binary=await preview;expect(binary.ok()).toBe(true);
+     expect(binary.headers()["content-type"]).toContain("application/pdf");
+     const signature=await page.locator(".contract-template-actions a").evaluate(async link=>{
+       const data=await (await fetch((link as HTMLAnchorElement).href)).blob();
+       return data.slice(0,5).text();
+     });
+     expect(signature).toBe("%PDF-");
+     const save=page.waitForResponse(r=>r.url().endsWith("/contract-template")&&r.request().method()==="POST");
+     await page.getByRole("button",{name:"保存生效"}).click();
+     const res=await save;expect(res.ok(),await res.text()).toBe(true);
+     const result=await res.json();expect(result.taxed.item.templateName).toBe("TEST 含税模板");
+     await page.reload();
+     expect(await name.inputValue()).toBe(untaxed);expect(await party.inputValue()).toBe(legal);
+     await selector.selectOption("yes");
+     expect(await name.inputValue()).toBe("TEST 含税模板");
+     expect(await page.getByLabel(/模板版本/).locator("option").count()).toBeGreaterThan(1);
+     await page.screenshot({path:join(evidence,"10-D-settings.png"),fullPage:true});
+   }finally{await ctx.close();}
+ });
  it.each(["mixed","uniform","selected","before"])("10-A %s reschedules from the manager detail and checks both shares from the finance detail",async(mode)=>{
    const manager=f.people["production-management"]!, merch=f.people.merchandiser!, owner=f.people.owner!;
    const stamp=randomUUID().slice(0,8);
@@ -483,6 +517,14 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
      expect(historical).toContain(mode==="selected"?"600.00":"150.00");
      expect(historical).toContain("200.00");
      await checkLayout(stale,"historical");
+     if(mode==="selected"){
+       expect(historical).toContain("含税 · 甲方 广州市传麒制衣有限公司");
+       await stale.goto(base+"/ui/sourcing/orders/"+id+"?view=node-history&node=finance&entryId="+saved[1].sourcing_reconciliation_id);
+       await stale.getByText("本次核对金额",{exact:true}).waitFor();
+       const nextHistory=await stale.locator(".sourcing-node-history").innerText();
+       expect(nextHistory).toContain("不含税 · 甲方 广州市达兴服装制造有限公司");
+       expect(nextHistory).toContain("440.00");
+     }
      if(mode==="uniform"){
        expect((await receipts())[0]).toEqual(oldReceipt);
        await stale.goto(base+"/ui/sourcing/orders/"+id+"?view=node-history&node=finance&entryId="+saved[1].sourcing_reconciliation_id);
