@@ -94,14 +94,22 @@ const costStyleImage=()=>sharp(Buffer.from('<svg width="240" height="144"><path 
   await expect(quotes.saveIePrice(board,x.resource,ieRow.rowId,{expectedVersion:x.initial.version,unitPrice:'15.50',finishingUnitPrice:'1'},randomUUID())).rejects.toMatchObject({statusCode:404});
   expect((await x.read()).version).toBe(x.initial.version);
   const pagePath='/ui/ie-processing?search='+encodeURIComponent(x.number);
+  const openIeRow=async(p:Awaited<ReturnType<typeof open>>['page'])=>{
+   await p.getByRole('link',{name:x.number,exact:true}).click();
+   const image=p.getByRole('img',{name:'本版款图'});
+   await expect.poll(()=>image.evaluate(el=>(el as HTMLImageElement).naturalWidth)).toBe(240);
+  };
+  const closeIe=async(tab:Awaited<ReturnType<typeof open>>)=>{
+   // Drain signed attachment lookups before closing their browser context.
+   try{await tab.context.unrouteAll({behavior:'wait'});}
+   finally{await tab.close();}
+  };
   const pricing=await open(ie.actorId,pagePath);
   try{
    const p=pricing.page;
-   await p.getByRole('link',{name:x.number,exact:true}).click();
+   await openIeRow(p);
    await p.getByRole('textbox',{name:'加工单价',exact:true}).fill('15.50');
    await p.getByRole('textbox',{name:'尾部单价',exact:true}).fill('1.00');
-   const image=p.getByRole('img',{name:'本版款图'});
-   await expect.poll(()=>image.evaluate(el=>(el as HTMLImageElement).naturalWidth)).toBe(240);
    for(const width of [390,1260]){
     await p.setViewportSize({width,height:844});
     expect(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
@@ -110,10 +118,10 @@ const costStyleImage=()=>sharp(Buffer.from('<svg width="240" height="144"><path 
    const [saved]=await Promise.all([p.waitForResponse(r=>r.url().endsWith('/ie-price/'+ieRow.rowId)&&r.request().method()==='POST'),p.getByRole('button',{name:'保存加工单价'}).click()]);
    expect(saved.status(),await saved.text()).toBe(200);
    await p.goto(h.base+pagePath);
-   await p.getByRole('link',{name:x.number,exact:true}).click();
+   await openIeRow(p);
    expect(await p.getByRole('textbox',{name:'尾部单价',exact:true}).inputValue()).toBe('1.00');
    expect(await p.getByRole('textbox',{name:'加工单价',exact:true}).inputValue()).toBe('15.50');
-  }finally{await pricing.close();}
+  }finally{await closeIe(pricing);}
   const dbQuote=async()=>(await h.db.query('SELECT * FROM digital_quotation_documents WHERE source_id=$1',[x.resource.id])).rows[0];
   expect(workbenchCost(await dbQuote())).toBeNull();
   const center='/ui/secondary-craft-quotation',external=x.api+'/secondary-craft/'+bond.rowId;
@@ -168,7 +176,7 @@ const costStyleImage=()=>sharp(Buffer.from('<svg width="240" height="144"><path 
   const correction=await open(ie.actorId,pagePath);
   try{
    const p=correction.page;
-   await p.getByRole('link',{name:x.number,exact:true}).click();
+   await openIeRow(p);
    const finishing=p.getByRole('textbox',{name:'尾部单价',exact:true});
    await finishing.waitFor();
    expect(await finishing.inputValue()).toBe('1.00');
@@ -177,13 +185,13 @@ const costStyleImage=()=>sharp(Buffer.from('<svg width="240" height="144"><path 
     p.getByRole('button',{name:'保存加工单价'}).click()]);
    expect(saved.status(),await saved.text()).toBe(200);
    await p.goto(h.base+pagePath);
-   await p.getByRole('link',{name:x.number,exact:true}).click();
+   await openIeRow(p);
    expect(await finishing.inputValue()).toBe('');
    expect(await p.getByRole('textbox',{name:'加工单价',exact:true}).inputValue()).toBe('15.50');
   }catch(e){
    console.log((await correction.page.locator('body').innerText()).slice(-450));
    throw e;
-  }finally{await correction.close();}
+  }finally{await closeIe(correction);}
   const cleared=await dbQuote(),snapshot=await x.read();
   expect(cleared.price_sources[ieRow.rowId].finishingUnitPrice).toBeUndefined();
   const finishingId=after.rows.find(r=>r.ieFinishing)!.rowId;
