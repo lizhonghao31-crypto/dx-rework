@@ -645,7 +645,7 @@ export function Shell({
         </div>
 
         <DesktopNavigation
-          globalNavigation={globalNavigation}
+          globalNavigation={[...globalNavigation,...warehouseNavigation]}
           groups={desktopNavigationGroups}
           active={navigationActive}
           basePath={basePath}

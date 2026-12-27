@@ -1,5 +1,5 @@
 import type {Pool,PoolClient} from 'pg';
-import type {PreparationResource,ProductionReadinessState,WarehouseReceiptWorkItem,WarehouseReceiptContinuationPage,WarehouseReceiptContinuationQuery} from '@dx-rework/contracts/production-readiness';
+import type {PreparationResource,ProductionReadinessState,WarehouseReceiptWorkItem,WarehouseReceiptOrderView,WarehouseReceiptContinuationPage,WarehouseReceiptContinuationQuery} from '@dx-rework/contracts/production-readiness';
 import type {TrustedActorContext} from '../tools/repositories.js';
 import {isRootActor} from '../access/business-authority.js';
 import {digitalForbidden,digitalNotFound} from './access-policy.js';
@@ -8,7 +8,7 @@ import {workbenchPreorderPublication} from './development-source-lifecycle.js';
 import {assignedWarehousePreparationResources} from './warehouse-assigned-resources.js';
 import {readWarehouseCutover,warehouseCutoverScopesCurrent} from './warehouse-receipt-cutover-repository.js';
 import {pendingLegacyWarehouseReceiptPage} from './warehouse-receipt-continuation.js';
-import {deriveWarehouseReceiptWork,warehouseReceiptCommonView} from './warehouse-receipt-projection.js';
+import {deriveWarehouseReceiptWork,priorWarehouseReceipts,warehouseReceiptCommonView} from './warehouse-receipt-projection.js';
 import {readWarehouseInstructionDemands} from './warehouse-instruction-demand.js';
 import {readWarehouseReceiptReconciliations,reconciliationResourceKey} from './warehouse-receipt-reconciliation-repository.js';
 import {acceptanceBusinessContext,businessNow} from '../acceptance-clock/business-time.js';
@@ -19,7 +19,8 @@ import {acceptanceBusinessContext,businessNow} from '../acceptance-clock/busines
 type ReadState=(connection:PoolClient)=>Promise<ProductionReadinessState>;
 export function readWarehouseReceiptWork(db:Pool,actor:TrustedActorContext,resource:PreparationResource,read:ReadState,includeReconciliation?:boolean):Promise<WarehouseReceiptWorkItem[]>;
 export function readWarehouseReceiptWork(db:Pool,actor:TrustedActorContext,resource:PreparationResource,read:ReadState,includeReconciliation:boolean,continuation:WarehouseReceiptContinuationQuery):Promise<WarehouseReceiptContinuationPage>;
-export async function readWarehouseReceiptWork(db:Pool,actor:TrustedActorContext,resource:PreparationResource,read:ReadState,includeReconciliation=false,continuation?:WarehouseReceiptContinuationQuery){
+export function readWarehouseReceiptWork(db:Pool,actor:TrustedActorContext,resource:PreparationResource,read:ReadState,includeReconciliation:true,continuation:'order'):Promise<WarehouseReceiptOrderView>;
+export async function readWarehouseReceiptWork(db:Pool,actor:TrustedActorContext,resource:PreparationResource,read:ReadState,includeReconciliation=false,continuation?:WarehouseReceiptContinuationQuery|'order'){
  const connection=await db.connect();
  try{
   await connection.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
@@ -36,7 +37,7 @@ export async function readWarehouseReceiptWork(db:Pool,actor:TrustedActorContext
   const rows=eligible&&(includeReconciliation||cutover)?await readWarehouseReceiptReconciliations(connection,resources):null;
   const bindings=rows?resources.flatMap(scope=>rows.get(reconciliationResourceKey(scope))??[]):undefined;
   const items=eligible?deriveWarehouseReceiptWork(state,businessNow().toISOString(),adopted,bindings):[];
-  if(continuation){
+  if(continuation&&continuation!=='order'){
    const lineId=continuation.lineId==='shared'?null:continuation.lineId;
    const item=items.find(row=>row.kind==='fabric_receipt'&&row.materialId===continuation.materialId&&row.lineId===lineId&&row.scopeRef===continuation.scopeRef);
    if(!item)return digitalNotFound();
@@ -50,8 +51,9 @@ export async function readWarehouseReceiptWork(db:Pool,actor:TrustedActorContext
   }
   const current=cutover?warehouseCutoverScopesCurrent(items,cutover):true;
   await connection.query('COMMIT');
-  return cutover?items.map(item=>item.kind!=='fabric_receipt'?item:{
+  const projected:WarehouseReceiptWorkItem[]=cutover?items.map(item=>item.kind!=='fabric_receipt'?item:{
    ...warehouseReceiptCommonView(item,current),cutover:{generation:cutover.generation,mode:current?cutover.mode:'safe_read'},
   }):items;
+  return continuation==='order'?{items:projected,history:priorWarehouseReceipts(state.history,projected,state.lines)}:projected;
  }catch(error){await connection.query('ROLLBACK');throw error;}finally{connection.release();}
 }

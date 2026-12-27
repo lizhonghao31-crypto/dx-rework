@@ -26,7 +26,7 @@ import type {NativeTestFabricFixture} from './production-readiness-fixture.js';
 
 /** Actual publishes, assignment, approval and original investment. Caller
  * chooses when to exercise the warehouse's first real incoming batch. */
-export async function warehouseReceiptSetup(f:Awaited<ReturnType<typeof businessAnchorFixture>>,options?:{legacyPoHandover?:boolean;splitPrint?:boolean;singlePo?:boolean;fabricPurchase?:boolean;receiptBeforeFormal?:boolean;
+export async function warehouseReceiptSetup(f:Awaited<ReturnType<typeof businessAnchorFixture>>,options?:{accessoryPreorder?:boolean;legacyPoHandover?:boolean;splitPrint?:boolean;singlePo?:boolean;fabricPurchase?:boolean;receiptBeforeFormal?:boolean;
  sharedStock?:boolean|'pattern';laterPattern?:boolean;accessoryQuantity?:number;expense?:'车缝辅料'|'尾部辅料';secondFabric?:boolean;investmentAt?:string;fabricPurchaseQuantity?:number;firstFabricReceipt?:string;exerciseFabric?:NativeTestFabricFixture;
  beforeFormalization?:(fixture:{source:PreparationResource;preparation:ProductionReadinessService;
   warehouse:TrustedActorContext;item:WarehouseReceiptWorkItem;now:string})=>Promise<void>}){
@@ -77,11 +77,12 @@ export async function warehouseReceiptSetup(f:Awaited<ReturnType<typeof business
   // The two historical PO cases need a genuine pre-0253 handover. All
   // later operations (including their purchases) run on the upgraded schema.
   if(options?.legacyPoHandover)await upgradeAdvancePurchases(f.db);
-  const style=(await design.publish(designer,sourceId,draft.version,randomUUID(),{categoryId:category.price_id,priceVersion:price.version})).designStyleNo;
+  const patternOrder={categoryId:category.price_id,priceVersion:price.version};
+  const style=(options?.accessoryPreorder?await design.read(designer,sourceId):await design.publish(designer,sourceId,draft.version,randomUUID(),patternOrder)).designStyleNo;
   const now=businessNow().toISOString();
   if(!split){
    const quantities=[{lineId:null,materialId:accessory.materialId,name:accessory.name,quantity:options?.accessoryQuantity??(options?.sharedStock?100:520),unit:accessory.quantityUnit},
-    ...fabrics.map(row=>({lineId:null,materialId:row.materialId,name:row.name,quantity:options?.fabricPurchaseQuantity??520,unit:'米'}))];
+    ...(options?.accessoryPreorder?[]:fabrics).map(row=>({lineId:null,materialId:row.materialId,name:row.name,quantity:options?.fabricPurchaseQuantity??520,unit:'米'}))];
    const investment={kind:'material_investment' as const,scopeRef:'whole',expectedVersion:0,occurredAt:options?.investmentAt??now,
     note:'TEST procurement is not available stock',quantities,evidenceIds:[],sourceDocumentVersion:null,recipientId:null};
    if(options?.legacyPoHandover){
@@ -118,7 +119,7 @@ export async function warehouseReceiptSetup(f:Awaited<ReturnType<typeof business
    requiresColorMatching:false,productionPlanning:{craftSteps:steps,preshrink:false},primaryMerchandiserId:primary.actorId,
    lines:[{formalPoNo:style+'-PO1',color:'黑',customerDeliveryDate:'2027-04-30',sizes:[{size:'M',quantity:split?40:options?.sharedStock?80:options?.singlePo?500:300}]},
     ...options?.singlePo?[]:[{formalPoNo:style+'-PO2',color:split?'蓝':'白',customerDeliveryDate:'2027-04-30',sizes:[{size:'M',quantity:split?60:200}]}]]}),randomUUID(),sourceId);
-  return {scene,root,warehouse,preparation,primary,bulk,designer,design,sourceId,source,accessory,material,originalBatch,preorderReceipt,style,order,split,now};
+  return {patternOrder,scene,root,warehouse,preparation,primary,bulk,designer,design,sourceId,source,accessory,material,originalBatch,preorderReceipt,style,order,split,now};
  });
 }
 

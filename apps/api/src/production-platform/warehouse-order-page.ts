@@ -9,6 +9,7 @@ import {projectDevelopmentRushResources} from './development-order-rush.js';
 import {readTechnicalTaskListPage} from './journey-selection-access.js';
 import {sourcedInstructionMaterialId} from './warehouse-instruction-demand.js';
 import {ledgerForMaterialIssue,materialIssuesOnScope,type MaterialIssueEvent} from './warehouse-material-issue.js';
+import {priorWarehouseReceipts} from './warehouse-receipt-projection.js';
 import {warehouseReceiptScopes,type WarehouseOrderScope} from './warehouse-receipt-page.js';
 
 type Row=WarehouseOrderItem&{keywords:string[];at:number};
@@ -93,8 +94,8 @@ export function warehouseOrderResult(rows:Row[],input:WarehouseReceiptPageQuery)
  });
  result.sort((a,b)=>Number(Boolean(b.orderRush))-Number(Boolean(a.orderRush))||b.at-a.at||a.resource.id.localeCompare(b.resource.id));
  const offset=(input.page-1)*15;
- const items=result.slice(offset,offset+15).map(({resource,number,po,orderRush,receiptComplete,receipts,held,hasMaterials,preshrink,dispatch})=>({
-  resource,number,po,receiptComplete,receipts,held,hasMaterials,
+ const items=result.slice(offset,offset+15).map(({resource,number,po,orderRush,receiptComplete,receipts,hasReceiptHistory,held,hasMaterials,preshrink,dispatch})=>({
+  resource,number,po,receiptComplete,receipts,held,hasMaterials,...(hasReceiptHistory?{hasReceiptHistory}:{}),
   ...(orderRush?{orderRush}:{}),...(preshrink?{preshrink}:{}),...(dispatch?{dispatch}:{})
  }));
  return {page:input.page,total:result.length,items};
@@ -113,11 +114,12 @@ export function warehouseOrderPage(pool:Pool,actor:TrustedActorContext,input:War
    const remaining=items.map(item=>item.balance.procurementRemaining);
    const receiptComplete=hasReceiptGap(group,allocation)?false:!remaining.length?(held?true:null):remaining.some(amount=>amount!==null&&Number(amount)>0)
     ?false:remaining.every(amount=>amount==='0')?true:null;
+   const prior=priorWarehouseReceipts(history,items,scope.lines);
    rows.set(resource.kind+resource.id,{resource,number:orderLabel(group),po:labels(scope.lines),
     keywords:[scope.order_number??'',scope.source_style_no??'',scope.customer_code??'',...aliases(scope.lines),
-     ...items.flatMap(item=>[item.name,item.supplier??''])],
+     ...items.flatMap(item=>[item.name,item.supplier??'']),...prior.map(batch=>batch.name)],
     at:history.reduce((at,item)=>Math.max(at,Date.parse(item.recordedAt)),0),hasMaterials:true,
-    receipts:items.length,receiptComplete,held:held??[]});
+    receipts:items.length,...(prior.length?{hasReceiptHistory:true}:{}),receiptComplete,held:held??[]});
   }
   for(const task of tasks){
    const key='order'+task.order_id;

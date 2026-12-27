@@ -45,6 +45,12 @@ import {type ActiveWarehouseInstructionDemand,captureWarehouseInstructionDemand,
 
 type Database = Pick<Pool | PoolClient, "query">;
 const fail = (message: string): never => { throw new ApplicationError("INSTRUCTION_CONFLICT", message, 409); };
+function instructionAccessoryGroup(item:DevelopmentDocument['materials'][number]):InstructionDocument['accessories'][number]['group'] {
+  // The order's use governs the factory sheets. Expense is a fallback for older materials.
+  if(item.samplePurpose==='车缝')return '车缝';
+  if(item.samplePurpose==='包装'||item.samplePurpose==='吊牌')return '包装';
+  return item.expense==='车缝辅料'?'车缝':item.expense==='尾部辅料'?'包装':'待分类';
+}
 export class ProductionInstructionService {
   constructor(private readonly database: Pool, private readonly creationEnabled: boolean,private readonly transactionClient?:PoolClient) {}
   inTransaction(client:PoolClient){return new ProductionInstructionService(this.database,this.creationEnabled,client);}
@@ -116,7 +122,7 @@ export class ProductionInstructionService {
       const usage=linked&&!item.designerUsage&&item.quantityUnit===item.pricingUnit?materialUsage?.(item.materialId,item.unitBasis?.usage??item.quantityUnit??''):undefined;
       // The garment list identifies the scope of one accessory. It does
       // not assign its material swatch to any of the order's fabric cells.
-      return {id:materialRef(item.materialId),group:item.expense==='车缝辅料'?'车缝':item.expense==='尾部辅料'?'包装':'待分类',garmentColors:scopes[item.materialId]?.length&&selected(item.materialId).length<order.lines.length?selected(item.materialId).map(l=>[l.poNumber,l.color].filter(Boolean).join(" ")).join("、"):item.garmentColor?.trim()||garmentColors.join("、"),
+      return {id:materialRef(item.materialId),group:instructionAccessoryGroup(item),garmentColors:scopes[item.materialId]?.length&&selected(item.materialId).length<order.lines.length?selected(item.materialId).map(l=>[l.poNumber,l.color].filter(Boolean).join(" ")).join("、"):item.garmentColor?.trim()||garmentColors.join("、"),
         materialColor:item.color,name:item.name,category:"",part:item.part||item.label,specification:item.specification,
         consumption:item.designerUsage??(usePattern?usage?.consumption??'':item.consumption),remarks:"",
         ...(linked?{patternRevision:item.designerUsage||usage?patternRevision:null}:{})};

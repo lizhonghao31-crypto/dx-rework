@@ -140,6 +140,10 @@ export type WarehouseReceiptWorkItem={
  receiptVersion:number;
  activeBatches:{ref:WarehouseReceiptRef;quantity:WarehouseQuantity;occurredAt:string;evidenceIds?:string[]}[];
 };
+export type WarehouseReceiptOrderView={
+ items:WarehouseReceiptWorkItem[];
+ history:Array<{ref:WarehouseReceiptRef;name:string;scope:string;quantity:WarehouseQuantity;occurredAt:string;evidenceIds:string[]}>;
+};
 export type WarehouseReceiptListItem=Pick<WarehouseReceiptWorkItem,'cutover'|'kind'|'materialId'|'name'|'lineId'|'scopeRef'|'supplier'|'received'|'productionRequired'|'balance'> & {
  reconciliation?:Pick<WarehouseReceiptReconciliationProjection,'basisRevision'|'verified'|'received'|'procurementRemaining'|'nativeNeedsReview'> & {pendingCount:number};
  id:string;resource:PreparationResource;orderNumber:string|null;issuedOrderNumber?:string|null;customerCode:string|null;orderRush?:true;
@@ -147,7 +151,7 @@ export type WarehouseReceiptListItem=Pick<WarehouseReceiptWorkItem,'cutover'|'ki
 };
 export type WarehouseOrderItem={
  resource:PreparationResource;number:string;po:string[];orderRush?:true;
- receiptComplete:boolean|null;receipts:number;held:string[];hasMaterials:boolean;
+ receiptComplete:boolean|null;receipts:number;hasReceiptHistory?:true;held:string[];hasMaterials:boolean;
  preshrink?:{taskId:string;done:boolean};dispatch?:{taskId:string;done:boolean};
 };
 export type WarehouseOrderPage={items:WarehouseOrderItem[];page:number;total:number};
