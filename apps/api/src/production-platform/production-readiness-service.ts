@@ -11,7 +11,7 @@ import {wholeSourceActive} from './whole-order-visibility.js';
 import {readWarehouseFabricReceiptBasis} from './warehouse-fabric-report-lots.js';
 import {readWarehouseCutover,warehouseCutoverPaused,warehouseCutoverResources,warehouseCutoverScopeKey,warehouseCutoverScopesCurrent} from './warehouse-receipt-cutover-repository.js';
 import {originalReceiptCommand,pendingWarehouseReceiptOrigin,preserveLegacyWarehouseReceipt,recordWarehouseContinuationRow} from './warehouse-receipt-continuation.js';
-import {WarehouseReceiptAttestationSchema,WarehouseReceiptReconciliationSchema,WarehouseReceiptBatchSchema,type WarehouseReceiptBatchEvidence,type WarehouseReceiptPageQuery,type WarehouseReceiptContinuationQuery} from '@dx-rework/contracts/production-readiness';
+import {needsFirstDeliveryNote,WarehouseReceiptAttestationSchema,WarehouseReceiptReconciliationSchema,WarehouseReceiptBatchSchema,type WarehouseReceiptBatchEvidence,type WarehouseReceiptPageQuery,type WarehouseReceiptContinuationQuery} from '@dx-rework/contracts/production-readiness';
 import {appendWarehouseReceiptReconciliation,readWarehouseReceiptReconciliations,reconciliationResourceKey,warehouseReceiptReconciliationAvailable} from './warehouse-receipt-reconciliation-repository.js';
 import {createWarehouseOperatorAttestation,findWarehouseReceiptReconciliationItem,originalWarehouseReconciliationPair,
  sameReceiptRef,verifyWarehouseReconciliationProof} from './warehouse-receipt-reconciliation-command.js';
@@ -636,7 +636,7 @@ export class ProductionReadinessService{
    // Keep replays, corrections and the original legacy reconciliation
    // contract intact. Only a newly posted physical batch needs a new check.
    const physical=!input.replaces&&!pending;
-   if(physical&&!input.evidenceIds.length)conflict('请上传收货单（图片或 PDF）');
+   if(physical&&!input.evidenceIds.length&&needsFirstDeliveryNote(items,item))conflict('首次收料请上传收货单（图片或 PDF）');
    await this.bindFiles(db,actor,resource,input.evidenceIds,physical?'warehouse-receipt':undefined);
    const quantity=Number(input.quantity);
    const receiptRef=await appendPreparationMaterial(db,a.context,actor.actorId,{kind:input.kind,scopeRef,expectedVersion:input.expectedReceiptVersion,

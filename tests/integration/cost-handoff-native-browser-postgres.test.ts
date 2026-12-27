@@ -453,8 +453,11 @@ describe.skipIf(!url)('B6 核价、采购与外发',()=>{
    const wh=await h.open(warehouse.actorId,1165,{},'/ui/digital-production?bulk='+id+'&warehouseMaterials=1');
    try{
     const {page}=wh;page.setDefaultTimeout(8000);
-    await page.getByRole('heading',{name:'仓库实际发料'}).waitFor();
-    await page.getByRole('textbox',{name:/实际发出（个，本批可用 160/}).waitFor();
+    await page.getByRole('heading',{name:'寄料'}).waitFor();
+    await page.getByRole('heading',{name:'面料',exact:true}).waitFor();
+    await page.getByRole('heading',{name:'辅料',exact:true}).waitFor();
+    await page.getByText('本单还需寄 160 个',{exact:true}).waitFor();
+    await page.getByText('本单还需寄 8 米',{exact:true}).waitFor();
     await page.screenshot({path:join(evidence,'warehouse-materials.png'),fullPage:true});
     const factories=page.getByRole('region',{name:'本单相关工厂'});
     expect(await factories.count()).toBe(1);
@@ -465,14 +468,17 @@ describe.skipIf(!url)('B6 核价、采购与外发',()=>{
     await page.getByText(/库存批次/).first().waitFor();
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
     await page.screenshot({path:join(evidence,'warehouse-phone.png'),fullPage:true});
-    const held=page.getByRole('textbox',{name:/实际发出（个，本批可用 160/});
+    const held=page.getByRole('textbox',{name:/本次寄出（个）/});
     await held.fill('60');
-    await page.getByRole('textbox',{name:/实际发出（米，本批可用 8）/}).fill('3');
+    await page.locator('.shipping-item').filter({hasText:/本单还需寄 8 米/}).getByRole('textbox',{name:/本次寄出（米）/}).fill('3');
     if(Date.now()<firstMinute) await new Promise(r=>setTimeout(r,firstMinute-Date.now()+100));
     await page.getByLabel('实际时间（北京时间）',{exact:true}).fill(new Date(Date.now()+8*3600000).toISOString().slice(0,16));
-    const [sent]=await Promise.all([page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/materials-dispatch')),page.getByRole('button',{name:'保存面辅料发出',exact:true}).click()]);
+    const [sent]=await Promise.all([page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/materials-dispatch')),page.getByRole('button',{name:'保存本次寄料',exact:true}).click()]);
     expect(sent.status()).toBe(200);
     await page.getByText(/已退 0 · 可退 60/).waitFor();
+    for(const text of ['本单还需寄 5 米','已寄出 3 米','库存 5 米','本单还需寄 100 个','已寄出 60 个']){
+     await page.getByText(text,{exact:true}).waitFor();
+    }
     expect(await factories.innerText()).toContain(before.materials!.supplierName!);
     const materials=(await bulk.read(warehouse,id)).materials!;
     const issue=materials.items.flatMap(i=>i.issueOptions??[]);

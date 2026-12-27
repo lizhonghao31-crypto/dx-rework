@@ -28,12 +28,12 @@ import {factoryTaskTarget,type FactoryTaskTarget} from './factory-task-target.js
 import {prepareImageUploadCandidate,sha256Hex,uploadImageWithNormalizationRetry} from './attachment-upload.js';
 import {createWebUrls} from '../url-contract.js';
 const urls=createWebUrls(import.meta.env.BASE_URL);
-type Props={orderId:string;onClose:()=>void;warehouseDispatchTask?:string;embedded?:boolean;onDispatchWriting?:(writing:boolean)=>void};
+type Props={orderId:string;onClose:()=>void;warehouseDispatchTask?:string;embedded?:boolean;disableDispatch?:boolean;onDispatchWriting?:(writing:boolean)=>void};
 export function FactoryFlowPanel(props:Props){
  const target=readFactoryOriginalSearch(window.location.search);
  return target===undefined?<CurrentFactoryFlowPanel key={props.orderId} {...props}/>:<FactoryFlowOriginal {...props} target={target}/>;
 }
-function CurrentFactoryFlowPanel({orderId,onClose,warehouseDispatchTask,embedded,onDispatchWriting}:Props){
+function CurrentFactoryFlowPanel({orderId,onClose,warehouseDispatchTask,embedded,disableDispatch,onDispatchWriting}:Props){
  const base=`orders/${orderId}/factory-flow`,[error,setError]=useState(''),[working,setBusy]=useState(false);
  useEffect(()=>{onDispatchWriting?.(working);},[working,onDispatchWriting]);
  const inheritedGuards=useContext(DocumentGuardContext),ownGuards=useRef(new Set<()=>Promise<boolean>>()),guards=inheritedGuards??ownGuards.current;
@@ -47,12 +47,12 @@ function CurrentFactoryFlowPanel({orderId,onClose,warehouseDispatchTask,embedded
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;currentUploads.current.clear();for(const url of previewUrls.current)URL.revokeObjectURL(url);previewUrls.current.clear();};},[]);
  const search=window.location.search,target=useMemo<FactoryTaskTarget>(()=>warehouseDispatchTask?{action:'dispatch' as const,lineId:null,error:null}:factoryTaskTarget(search),[search,warehouseDispatchTask]);
  const {sheet,people,loading,readError,peopleError,reload,accept:setSheet}=useFactoryFlowRead(orderId,target.action!=='washing'&&!target.error);
- const busy=working||loading;
+ const busy=working||loading||Boolean(disableDispatch);
  const [images,setImages]=useState<Record<string,string[]>>({}),writing=useRef(false),pending=useRef<{payload:string;key:string}|null>(null);
  // A selection change may leave an upload running in its original batch. The
  // existing page-leave guard still protects that write without disabling batch switching.
  const navigationWriting=useMemo(()=>({get current(){return writing.current||currentUploads.current.size>0;}}),[]);
- const save=async(path:string,body:Record<string,unknown>,outside=false)=>{if(writing.current||loading||!sheet)return;writing.current=true;setBusy(true);setError('');const data=outside?body:{...body,expectedRevision:sheet.revision};const payload=JSON.stringify([path,data]);if(pending.current?.payload!==payload)pending.current={payload,key:createClientRequestId()};try{const response=await digitalRequest<FactoryFlowSheet>(outside?path:base+path,'POST',data,pending.current.key);if(outside)await reload();else setSheet(response);pending.current=null;eventTime.current=null;if(path==='/qc'){
+ const save=async(path:string,body:Record<string,unknown>,outside=false)=>{if(writing.current||loading||disableDispatch||!sheet)return;writing.current=true;setBusy(true);setError('');const data=outside?body:{...body,expectedRevision:sheet.revision};const payload=JSON.stringify([path,data]);if(pending.current?.payload!==payload)pending.current={payload,key:createClientRequestId()};try{const response=await digitalRequest<FactoryFlowSheet>(outside?path:base+path,'POST',data,pending.current.key);if(outside)await reload();else setSheet(response);pending.current=null;eventTime.current=null;if(path==='/qc'){
  const acknowledged=new Set((body.checks as Array<{attachmentIds?:string[]}>).flatMap(check=>check.attachmentIds??[]));
  setImages(current=>Object.fromEntries(Object.entries(current).map(([scope,ids])=>[scope,ids.filter(id=>!acknowledged.has(id))])));
  setPreviews(current=>Object.fromEntries(Object.entries(current).map(([scope,photos])=>[scope,photos.filter(photo=>{
@@ -142,14 +142,14 @@ function CurrentFactoryFlowPanel({orderId,onClose,warehouseDispatchTask,embedded
   <Surface className="factory-flow"><section aria-label="仓库实际发厂"><div className="pattern-actions">
    {!embedded&&<Button disabled={working} onClick={()=>void guarded(onClose)}>返回来源</Button>}
    <Button disabled={busy} onClick={()=>void guarded(reload).catch(()=>undefined)}>刷新</Button>
-  </div><h2>仓库实际发厂</h2>{error&&<p role="alert">{error}</p>}{readError&&<p role="alert">原发厂资料暂不可读：{readError}</p>}
+  </div>{!embedded&&<h2>仓库实际发厂</h2>}{error&&<p role="alert">{error}</p>}{readError&&<p role="alert">原发厂资料暂不可读：{readError}</p>}
   {loading&&<p role="status">正在读取工厂资料…</p>}
   {sheet&&<div inert={loading}>{!embedded&&<p>{sheet.tasks.find(task=>task.taskId===warehouseDispatchTask)?.identity?.designStyleNo??'原订单'} · 当前批准加工厂：{sheet.supplierName??'待批准'}</p>}
    {sheet.reasons.map(reason=><p key={reason}>{reason}</p>)}
    {!sheet.canWarehouse&&<p role="status">当前岗位或派工已变化，只能查看原发厂事实。</p>}
    {wholeDispatch}
-   {sheet.batchMode&&<FactoryBatchPanel sheet={sheet} busy={busy} paused={paused} action="dispatch" save={save} photos={photos}/>}
-   <h3>实际发厂记录</h3>{sheet.facts.filter(fact=>fact.kind==='仓库实际发厂').map(fact=><p key={fact.factId}>{fact.occurredAt?new Date(fact.occurredAt).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'}):'时间待核'} · {fact.actorName} · {String(fact.payload.note??'')}</p>)}
+   {sheet.batchMode&&<FactoryBatchPanel sheet={sheet} busy={busy} paused={paused} action="dispatch" shipping={Boolean(embedded)} save={save} photos={photos}/>}
+   {(!embedded||sheet.facts.some(f=>f.kind==='仓库实际发厂'))&&<h3>实际发厂记录</h3>}{sheet.facts.filter(fact=>fact.kind==='仓库实际发厂').map(fact=><p key={fact.factId}>{fact.occurredAt?new Date(fact.occurredAt).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'}):'时间待核'} · {fact.actorName} · {String(fact.payload.note??'')}</p>)}
   </div>}</section></Surface></DocumentEntryScope></DocumentGuardContext.Provider>;
  return <DocumentGuardContext.Provider value={guards}><DocumentEntryScope orderId={orderId}><Surface className="factory-flow"><section aria-label="工厂流程资料"><div className="pattern-actions"><Button disabled={busy} onClick={()=>void guarded(onClose)}>返回</Button><Button disabled={busy||loading} onClick={()=>void guarded(async()=>{await reload();setReadEpoch(v=>v+1);}).catch(()=>undefined)}>刷新</Button></div><h2>{{overview:'裁后工艺、QC与发厂',logistics:'裁后工艺物流',qc:'工艺QC',dispatch:'仓库实际发厂',followup:'工厂跟进',productionQc:'工厂成衣QC',productionProgress:'工厂生产跟踪'}[target.action]}</h2>{error&&<p role="alert">{error}</p>}{readError&&<p role="alert">工厂流程资料暂不可读：{readError}</p>}{peopleError&&<p role="alert">办理人员读取失败：{peopleError}</p>}{loading&&<p role="status">正在读取工厂资料…</p>}{sheet&&<div inert={loading}>
  {target.error||target.lineId&&!sheet.lines.some(line=>line.lineId===target.lineId)?<p role="alert">{target.error||'本单不存在指定PO；请从原订单刷新进入，不能沿用其它单的编号'}</p>:null}

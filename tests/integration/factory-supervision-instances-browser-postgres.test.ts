@@ -1468,6 +1468,7 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
   const contract=async()=>(await f.db.query('SELECT sourcing_contract_document_id,sourcing_approval_snapshot_id FROM sourcing_contract_documents WHERE sourcing_case_id=$1',[ready.caseId])).rows;
   const originalContract=await contract();expect(originalContract).toHaveLength(1);
   const original=await service.read(ready.primary,id);
+  let beforeCut:Parameters<typeof bulk.dispatchMaterials>[2]|undefined;
   for(const line of original.order.lines){
    const materials=(await bulk.read(warehouse,id)).materials!;
    const items=materials.items.map(item=>{
@@ -1477,6 +1478,7 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
      allocations:[{receipt:option.lots[0]!.receipt,quantity}]}};
    });
    expect(items.map(item=>item.quantity)).toEqual(line.color==='黑'?[48,80]:[72,120]);
+   beforeCut={instructionVersion:materials.instructionVersion!,supplierId:f.supplierId,occurredAt:now,note:'TEST 原页面',items:items.slice(0,1)};
    await bulk.dispatchMaterials(warehouse,id,{instructionVersion:materials.instructionVersion!,supplierId:f.supplierId,occurredAt:now,
     note:'TEST 分色发料',items},randomUUID());
   }
@@ -1529,7 +1531,15 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
     }
    }finally{await tab.close();}
   };
-  await cut(0,40,'48');await workbook(false);await cut(1,60,'72');
+  await cut(0,40,'48');await workbook(false);
+  expect((await bulk.read(warehouse,id)).cutting.completed).toBe(false);
+  await cut(1,60,'72');
+  const cutSheet=await bulk.read(warehouse,id,undefined,true);
+  expect(cutSheet.cutting.completed).toBe(true);
+  expect(cutSheet.materials!.items.some(item=>item.kind==='fabric')).toBe(false);
+  expect(cutSheet.materials!.items).toHaveLength(1);
+  await expect(bulk.dispatchMaterials(warehouse,id,beforeCut!,randomUUID())).rejects.toThrow('本单已裁完');
+  expect((await bulk.read(warehouse,id)).materials!.history).toEqual(cutSheet.materials!.history);
   const flow=new FactoryFlowService(f.db),tasks=new DigitalProductionTaskService(f.db),logistics=f.people['embroidery-washing-merchandiser']!;
   let state=await flow.read(f.root,id);
   await tasks.reassign(f.root,state.tasks.find(t=>t.taskKind==='process_logistics')!.taskId,logistics.actorId,randomUUID());
@@ -1609,33 +1619,38 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
   const tab=await h.open(warehouse.actorId,1165,{},list);
   try{
    const page=tab.page,issue=page.getByRole('row').filter({hasText:scope.name}).getByRole('link',{name:'本单发料',exact:true});
-   const balance=(quantity:number)=>page.locator('.bulk-fabric-fields').filter({hasText:scope.name})
+   const row=page.locator('.shipping-item').filter({hasText:scope.name});
+   const balance=async(quantity:number)=>{
+    await row.getByText('本单还需寄 '+quantity+' 米',{exact:true}).waitFor();
+    await row.getByText('已寄出 '+(500-quantity)+' 米',{exact:true}).waitFor();
+    await row.getByText('库存 '+quantity+' 米',{exact:true}).waitFor();
+   };
+   const priorBalance=(quantity:number)=>page.locator('.bulk-fabric-fields').filter({hasText:scope.name})
     .getByText(`共享物料 · 采用需用 500 米 · 本范围可发 ${quantity} 米`,{exact:true});
-   const accessoryInput=(quantity:number)=>page.locator('.bulk-fabric-fields').filter({hasText:scope.name})
-    .getByRole('textbox',{name:`第 1 批实际发出（米，本批可用 ${quantity}）`,exact:true});
+   const accessoryInput=row.getByRole('textbox',{name:/本次寄出（米）/});
    await issue.click();
-   await page.getByRole('heading',{name:'仓库实际发料',exact:true}).waitFor();
+   await page.getByRole('heading',{name:'寄料',exact:true}).waitFor();
    expect(new URL(page.url()).searchParams.get('bulk')).toBe(id);
-   await balance(500).waitFor();
-   const submitIssue=page.getByRole('button',{name:'保存面辅料发出',exact:true});
+   await balance(500);
+   const submitIssue=page.getByRole('button',{name:'保存本次寄料',exact:true});
    expect(await submitIssue.isDisabled()).toBe(true);
-   await accessoryInput(500).fill('300');
+   await accessoryInput.fill('300');
    expect(await submitIssue.isEnabled()).toBe(true);
    await page.getByLabel('实际时间（北京时间）',{exact:true}).fill(new Date(Date.parse(now)+8*3600000).toISOString().slice(0,16));
    const committed=page.waitForResponse(response=>response.request().method()==='POST'&&new URL(response.url()).pathname.endsWith(`/orders/${id}/bulk-preparation/materials-dispatch`));
-   await page.getByRole('button',{name:'保存面辅料发出',exact:true}).click();
+   await page.getByRole('button',{name:'保存本次寄料',exact:true}).click();
    const response=await committed;expect(response.status(),await response.text()).toBe(200);
    expect(response.request().postDataJSON()).toMatchObject({supplierId:f.supplierId,items:[{materialId:scope.id,quantity:300,unit:'米',
     scope:{lineId:null,scopeRef:'whole',allocations:[{receipt:{recordId:receipt.recordId,version:receipt.version},quantity:'300'}]}}]});
-   await balance(200).waitFor();
-   expect(await accessoryInput(200).inputValue()).toBe('');
+   await balance(200);
+   expect(await accessoryInput.inputValue()).toBe('');
    expect((await bulk.read(warehouse,id)).materials?.history).toMatchObject([{items:[{materialId:scope.id,quantity:300,unit:'米'}]}]);
    await page.getByRole('button',{name:'返回仓库',exact:true}).click();
    await issue.waitFor();
    expect(new URL(page.url()).searchParams.get('search')).toBe(po);
    await page.goto(`${h.base}/ui/digital-production?bulk=${id}`);
    await page.getByText('面辅料发出记录 · 1 次',{exact:true}).click();
-   await balance(200).waitFor();
+   await priorBalance(200).waitFor();
   }finally{await tab.close();}
  });
  it('R07 selects actual cloth evidence without carrying a main fabric result into the new lining',async()=>{
@@ -1743,6 +1758,7 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
   const series=await readSeriesPlanFacts(f.db,sample.id,null,'PD');
   expect(series.facts.find(row=>row.key==='fabric_receipt'&&row.scopeRef==='whole')?.occurredAt).toBe(first);
  });
+ // This case includes 101 sequential receipt writes before the browser correction.
  it('S06 saves one fabric report with more than 100 current receipts from the warehouse page',async()=>{
   const f=h.f,p=await warehouseOriginalIssueFixture(f,{fabricPurchase:true,firstFabricReceipt:'1'});
   await f.runtime.run(p.scene,p.warehouse,async()=>{
@@ -1770,7 +1786,7 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
    expect(after.report!.reportId).not.toBe(prior.report!.reportId);
    expect(after.usable).toBe(true);
   }finally{await tab.close();}
- });
+ },240_000);
  it('lets the assigned warehouse record a failed report for a named actual fabric lot without authorizing its release',async()=>{
   const f=h.f,p=await warehouseOriginalIssueFixture(f,{fabricPurchase:true});
   // The fixture already received this lot and inspected it to publish the
@@ -1905,27 +1921,37 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
     const factories=view.getByRole('region',{name:'本单相关工厂'});
     await factories.waitFor();
     expect(await factories.innerText()).toContain(before.supplierName!);
-    await view.getByRole('button',{name:'裁片',exact:true}).click();
+    expect(await view.getByRole('button',{name:/^(裁片|面辅料)$/}).count()).toBe(0);
+    await view.getByRole('heading',{name:'面料',exact:true}).waitFor();
     const work=view.getByRole('region',{name:'仓库实际发厂',exact:true});
     const quantity=work.locator('input[name="quantity:'+line+'"]');
     await quantity.fill('4');
-    await view.getByRole('button',{name:'面辅料',exact:true}).click();
-    await view.getByRole('button',{name:'裁片',exact:true}).click();
+    await view.setViewportSize({width:1165,height:820});
+    await work.getByText('本单还需寄 10 件',{exact:true}).waitFor();
+    expect(await work.getByText('已寄出 0 件',{exact:true}).count()).toBe(1);
+    await view.setViewportSize({width:390,height:844});
     expect(await quantity.inputValue()).toBe('4');
     expect(await work.getByText('工艺收发',{exact:true}).count()).toBe(0);
     expect(await view.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
    }
    await page.screenshot({path:join(h.evidence,'shipping-cut-phone.png'),fullPage:true});
    for(const [index,view] of [page,stale].entries()){
-    const reply=view.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/factory-flow/dispatch'));
-    await view.getByRole('button',{name:'保存本批实际发厂',exact:true}).click();
-    const saved=await reply;
+    const submit=view.getByRole('button',{name:'保存裁片寄出',exact:true});
+    await submit.scrollIntoViewIfNeeded();
+    const [saved]=await Promise.all([
+     view.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/factory-flow/dispatch'),{timeout:30000}),
+     submit.click()
+    ]);
     expect(saved.status(),await saved.text()).toBe(index===0?200:409);
    }
-   await page.getByText(/裁片已发 4 \/ 应发 10/).waitFor();
+   await page.getByText('本单还需寄 6 件',{exact:true}).waitFor();
+   await page.getByText('已寄出 4 件',{exact:true}).waitFor();
    const after=await flow.read(f.root,ready.id);
    expect(after.facts.filter(row=>row.kind==='仓库实际发厂')).toHaveLength(1);
    expect(after.batchTotals).toMatchObject([{lineId:line,sent:4,remaining:6}]);
+   await page.goto(h.base+'/ui/digital-production?factory='+ready.id+'&factoryAction=dispatch');
+   await page.getByText(/裁片已发 4 \/ 应发 10/).waitFor();
+   expect(after.tasks.some(t=>t.taskKind==='factory_production_qc')).toBe(true);
   }finally{await tab.close();}
  });
  it('retains 0240 first packing rights and only Root corrects on the original order board',async()=>{

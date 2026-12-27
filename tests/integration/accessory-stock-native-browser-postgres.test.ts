@@ -162,7 +162,7 @@ describe.skipIf(!url)('B5-B 库存跨单原入口',()=>{
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
     await page.screenshot({path:join(evidence,'warehouse-held-only.png')});
     await ship.click();
-    await page.getByRole('heading',{name:'仓库实际发料',exact:true}).waitFor();
+    await page.getByRole('heading',{name:'寄料',exact:true}).waitFor();
    }finally{await center.close();}
    await expect(service.warehouseOrders(designer,{page:1,status:'open',search:successful.style})).rejects.toThrow();
    expect((await balance()).free).toBe('20');
@@ -304,8 +304,10 @@ import {configureTimelineAdoption} from '../../apps/api/src/production-platform/
    await page.getByRole('heading',{name:'仓库中心'}).waitFor();
    expect(new URL(page.url()).searchParams.get('search')).toBe(po);
    await page.getByRole('link',{name:'寄料',exact:true}).click();
-   await page.getByRole('heading',{name:'仓库实际发料',exact:true}).waitFor();
-   await page.getByRole('textbox',{name:'第 1 批实际发出（个，本批可用 80）',exact:true}).waitFor();
+   await page.getByRole('heading',{name:'寄料',exact:true}).waitFor();
+   await page.getByText('库存 100 个',{exact:true}).waitFor();
+   await page.getByText('本单还需寄 80 个',{exact:true}).waitFor();
+   await page.getByText('已寄出 0 个',{exact:true}).waitFor();
   }finally{await center.close();}
   const tab=await h.open(warehouse.actorId,1165,{},'/ui/digital-production?workspace=warehouse&tab=receive&status=completed&search='+encodeURIComponent(po));
   try{
@@ -318,14 +320,17 @@ import {configureTimelineAdoption} from '../../apps/api/src/production-platform/
    const designer=f.people['sample-designer']!,forms=new DigitalDevelopmentService(f.db,true);
    const opened=await forms.readDocument(designer,sourceId,undefined,true);
    await page.getByRole('row').filter({hasText:scope.name}).getByRole('link',{name:'本单发料',exact:true}).click();
-   await page.getByRole('heading',{name:'仓库实际发料',exact:true}).waitFor();
-   await page.getByRole('textbox',{name:'第 1 批实际发出（个，本批可用 80）',exact:true}).fill('30');
+   await page.getByRole('heading',{name:'寄料',exact:true}).waitFor();
+   await page.getByRole('textbox',{name:/本次寄出（个）/}).fill('30');
    await page.getByLabel('实际时间（北京时间）',{exact:true}).fill(new Date(Date.parse(now)+8*3600000).toISOString().slice(0,16));
    const committed=page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/materials-dispatch'));
-   await page.getByRole('button',{name:'保存面辅料发出',exact:true}).click();
+   await page.getByRole('button',{name:'保存本次寄料',exact:true}).click();
    const sent=await committed;
    expect(sent.status(),await sent.text()).toBe(200);
    await check('50','20','30');
+   await page.getByText('库存 70 个',{exact:true}).waitFor();
+   await page.getByText('本单还需寄 50 个',{exact:true}).waitFor();
+   await page.getByText('已寄出 30 个',{exact:true}).waitFor();
    await page.screenshot({path:join(evidence,'sent.png')});
    await expect(forms.changeProductionMaterial(designer,sourceId,{action:'取消',materialId:prepared.accessory.materialId,
     expectedDocumentVersion:opened.version,roundNumber:1,lines:opened.productionChange!.lines,preview:opened.productionChange!.preview},randomUUID())).rejects.toThrow('已发 30');
@@ -347,6 +352,54 @@ import {configureTimelineAdoption} from '../../apps/api/src/production-platform/
   }finally{await tab.close();}
  }finally{await h.writeEvidence();await h.dispose();}
 },300000);
+
+(url?it:it.skip)('辅料首批有单，补送五个无单，实收和库存按两批保留',async()=>{
+ const evidence=await mkdtemp(join(tmpdir(),'dx-warehouse-supplement-'));
+ const h=await supplychainSettingsBrowser(url!,evidence,{fullApp:true,orderTimeFlow:true,cutting:true,workbenchNumberedCreation:true,originalCraftRework:true,merchandiserWorkbench:true});
+ const f=h.f;
+ configureTimelineAdoption(f.db,'fixed_v2');
+ try{
+  console.log(evidence);
+  const {warehouse,preparation,accessory,order,style,sourceId,scene}=await warehouseReceiptSetup(f,{sharedStock:'pattern',singlePo:true,accessoryQuantity:100});
+  const id=order.productionOrderId,resource={kind:'order' as const,id};
+  await f.runtime.run(scene,f.root,()=>preparation.assign(f.root,resource,{expectedVersion:0,warehouseWorkerId:warehouse.actorId,colorConfirmationWorkerId:null,colorConfirmationRole:null,reason:'TEST 预购转正式'} ,randomUUID()));
+  const tab=await h.open(warehouse.actorId,1165,{},'/ui/digital-production?workspace=warehouse&tab=receive&search='+encodeURIComponent(style));
+  const page=tab.page;
+  try{
+   page.setDefaultTimeout(10000);
+   const queue=page.getByRole('region',{name:'待收料',exact:true});
+   await queue.getByRole('row').filter({hasText:accessory.name}).getByRole('link',{name:'实际收料',exact:true}).click();
+   const work=page.getByRole('region',{name:'仓库实际收料',exact:true});
+   const save=work.getByRole('button',{name:'保存实际收料',exact:true});
+   for(const amount of ['95','5']){
+    await work.getByRole('textbox',{name:'本次数量（个）',exact:true}).fill(amount);
+    await work.getByLabel('实际收料时间（北京时间）',{exact:true}).fill('2026-11-19T12:00');
+    if(amount==='95'){
+     expect(await save.isDisabled()).toBe(true);
+     await selectReceiptImage(page,h);
+    }else{
+     expect(await save.isEnabled()).toBe(true);
+     await work.getByText('收货单（选填）',{exact:true}).waitFor();
+    }
+    const [post]=await Promise.all([page.waitForResponse(x=>x.url().endsWith('/warehouse-receipts')&&x.request().method()==='POST'),save.click()]);
+    expect(post.status(),await post.text()).toBe(200);
+    expect(post.request().postDataJSON().evidenceIds).toHaveLength(amount==='95'?1:0);
+    await work.getByText(amount==='95'?/已实收：95 个/:/已实收：100 个/).waitFor();
+    if(amount==='95')await page.reload();
+   }
+   const item=(await preparation.warehouseReceiptWork(warehouse,resource,true)).find(row=>row.materialId===accessory.materialId)!;
+   expect(item.received?.quantity).toBe('100');
+   expect(item.activeBatches.map(b=>[b.quantity.quantity,b.evidenceIds?.length]).sort()).toEqual([['5',0],['95',1]]);
+   const lots=await stockLots(f.db,{source:sourceId});
+   expect(lots).toHaveLength(2);
+   expect(lots.map(l=>l.received).sort()).toEqual([quotationExact('5'),quotationExact('95')].sort());
+   expect(lots.every(l=>l.events.length===1)).toBe(true);
+   const rows=(await preparation.stockList(warehouse)).filter(l=>l.name===accessory.name);
+   expect(rows.map(l=>l.onHand).sort()).toEqual(['5','95']);
+   await page.screenshot({path:join(evidence,'supplement.png'),fullPage:true});
+  }finally{await tab.close();}
+ }finally{await h.writeEvidence();await h.dispose();}
+},260000);
 
 (url?it:it.skip)('转正式未有单件用量、未发布制单，仓管实收即入库，跟单制单继承原分类',async()=>{
  const evidence=await mkdtemp(join(tmpdir(),'dx-warehouse-linked-'));

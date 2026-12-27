@@ -140,6 +140,13 @@ export type WarehouseReceiptWorkItem={
  receiptVersion:number;
  activeBatches:{ref:WarehouseReceiptRef;quantity:WarehouseQuantity;occurredAt:string;evidenceIds?:string[]}[];
 };
+/** The rows are the current receipt work of one order. A PO split does
+ * not restart receipt numbering for the same material and supplier. */
+export function needsFirstDeliveryNote(rows:readonly WarehouseReceiptWorkItem[],item:WarehouseReceiptWorkItem):boolean{
+ return !rows.some(row=>row.kind===item.kind&&row.materialId===item.materialId&&
+  row.basis.supplierId===item.basis.supplierId&&row.basis.unit===item.basis.unit&&row.basis.adoptedRef===item.basis.adoptedRef&&
+  row.activeBatches.some(batch=>Number(batch.quantity.quantity)>0));
+}
 export type WarehouseReceiptOrderView={
  items:WarehouseReceiptWorkItem[];
  history:Array<{ref:WarehouseReceiptRef;name:string;scope:string;quantity:WarehouseQuantity;occurredAt:string;evidenceIds:string[]}>;
