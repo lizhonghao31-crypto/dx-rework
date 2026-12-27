@@ -1,3 +1,4 @@
+import {addCalendarDays} from '@dx-rework/contracts/series-calendar';
 import {beijingCalendarDate,DigitalOrderCreateSchema} from '@dx-rework/contracts/digital-production';
 import {DevelopmentDocumentSchema} from '@dx-rework/contracts/digital-development';
 import {initialDevelopmentDocument} from '../../apps/web/src/digital-development-editing.js';
@@ -589,10 +590,10 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const {db,f,evidence}=h,designer=f.people['sample-designer']!,merch=f.people.merchandiser!,warehouse=f.people.warehouse!;
   const identity=new DigitalProductionIdentityService(db,true),forms=new DigitalDevelopmentService(db,true),instructions=new ProductionInstructionService(db,true);
   h.setCollectionScene(undefined);
-  const style='TEST-041-'+randomUUID().slice(0,8);
+  const style='TEST-041-'+randomUUID().slice(0,8),today=beijingCalendarDate(new Date());
   const {sourceId}=await identity.createSource(designer,{developmentType:'头版',designStyleNo:style,temporaryStyleNo:null,customerCode:'PD'},randomUUID());
   const main={materialId:randomUUID(),category:'主布',fabricType:'梭织',label:'主布',supplier:'TEST',name:'TEST 棉布',width:'150',weight:'200',composition:'棉',consumption:'1',color:'黑',specification:'测试',quantity:'10',requiredThisRound:true,available:true,expectedDate:null,quantityUnit:'米',pricingUnit:'米',unitPrice:'12.5'};
-  const trim=(name:string,expense?:string,samplePurpose?:string)=>({...main,materialId:randomUUID(),category:'辅料',fabricType:undefined,name,label:name,quantityUnit:'个',pricingUnit:'个',unitPrice:'0.35',designerUsage:'1',expense,samplePurpose});
+  const trim=(name:string,expense?:string,samplePurpose?:string)=>({...main,materialId:randomUUID(),category:'辅料',fabricType:undefined,name,label:name,available:false,expectedDate:today,quantityUnit:'个',pricingUnit:'个',unitPrice:'0.35',designerUsage:'1',expense,samplePurpose});
   const document=DevelopmentDocumentSchema.parse({...initialDevelopmentDocument(),template:'上衣',quantity:1,sizes:['M'],sampleSize:'M',sizeQuantities:[1],
     measurements:[{name:'胸围',values:['50']}],files:[{attachmentId:await f.image(designer),kind:'款图'}],
     materials:[main,trim('TEST 滑扣','车缝辅料'),trim('TEST 纽扣','尾部辅料','车缝'),trim('TEST 吊牌','车缝辅料','吊牌'),trim('TEST 旧袋','尾部辅料'),trim('TEST 旧扣','车缝辅料'),trim('TEST 旧料')]});
@@ -610,8 +611,8 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const draft=await forms.read(designer,sourceId);
   expect(draft.document!.materials[1]).toMatchObject({samplePurpose:'包装',expense:'车缝辅料'});
   await forms.publish(designer,sourceId,draft.version,randomUUID());
-  const order=await identity.createOrder(designer,DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',requiresColorMatching:false,designStyleNo:style,orderDate:beijingCalendarDate(new Date()),primaryMerchandiserId:merch.actorId,
-   lines:[{formalPoNo:style+'-1',color:'黑',customerDeliveryDate:'2027-12-31',sizes:[{size:'M',quantity:10}]}]}),randomUUID(),sourceId);
+  const order=await identity.createOrder(designer,DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',requiresColorMatching:false,designStyleNo:style,orderDate:today,primaryMerchandiserId:merch.actorId,productionPlanning:{craftSteps:[],preshrink:true},
+   lines:[{formalPoNo:style+'-1',color:'黑',customerDeliveryDate:addCalendarDays(today,180),sizes:[{size:'M',quantity:10}]}]}),randomUUID(),sourceId);
   const id=order.productionOrderId;
   // Only production prerequisites are prepared by the existing technical and fabric fixture.
   await productionReadinessFixture(db,f.root,id,f.people['pattern-room-worker']!.actorId,warehouse,{leaveAccessoriesForReceipt:true});
