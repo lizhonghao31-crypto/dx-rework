@@ -20,7 +20,7 @@
 
 .ie-quotation-sides {
   display: grid;
-  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  grid-template-columns: minmax(0, 1fr);
   align-items: start;
   gap: var(--dx-v2-space-4, 16px);
 }
@@ -32,8 +32,32 @@
   background: var(--dx-form-control-background, #fff);
 }
 
-.ie-quotation-price {
-  background: var(--production-surface-muted, #f5f7fa);
+.ie-quotation-price > header,
+.ie-quotation-price form > footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-2);
+  flex-wrap: wrap;
+}
+
+.ie-quotation-price h3 {
+  margin: 0;
+}
+
+.ie-quotation-price > header small {
+  color: var(--color-text-secondary);
+}
+
+.ie-quotation-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--spacing-3);
+  margin-block: var(--spacing-4);
+}
+
+.ie-quotation-fields input {
+  font-variant-numeric: tabular-nums;
 }
 
 .ie-quotation-unit {
@@ -47,13 +71,8 @@
   gap: var(--dx-v2-space-3, 12px);
 }
 
-@media (max-width: 960px) {
-  .ie-quotation-sides {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
 @media (max-width: 580px) {
+  .ie-quotation-fields,
   .ie-quotation-heading,
   .ie-quotation-basis-body {
     grid-template-columns: minmax(0, 1fr);

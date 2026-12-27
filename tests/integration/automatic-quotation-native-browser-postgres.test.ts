@@ -1925,10 +1925,13 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
       const input=page.getByRole('region',{name:'填写加工单价'});
       for(const width of [1165,1366,390]){
        await page.setViewportSize({width,height:820});
-       const left=(await basis.boundingBox())!,right=(await input.boundingBox())!;
+       const fields=(await input.boundingBox())!,info=(await basis.boundingBox())!;
        expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
-       if(width===390)expect(right.y).toBeGreaterThanOrEqual(left.y+left.height);
-       else expect(right.x).toBeGreaterThanOrEqual(left.x+left.width);
+       expect(info.y).toBeGreaterThanOrEqual(fields.y+fields.height);
+       const sewing=(await input.getByRole('textbox',{name:'加工单价',exact:true}).boundingBox())!;
+       const tail=(await input.getByRole('textbox',{name:'尾部单价',exact:true}).boundingBox())!;
+       if(width===390)expect(tail.y).toBeGreaterThanOrEqual(sewing.y+sewing.height);
+       else {expect(sewing.y).toBe(tail.y);expect(tail.x).toBeGreaterThanOrEqual(sewing.x+sewing.width);}
        await page.screenshot({path:join(h.evidence,`quotation-ie-detail-${width}.png`)});
       }
       await page.setViewportSize({width:1165,height:820});

@@ -25,3 +25,122 @@
  .pp td[data-label]:before{content:attr(data-label);color:#596c81}
  .pp footer{position:sticky;bottom:0;padding:8px;background:white;z-index:1}
 }
+/* Only the original merchandiser's purchase sheet has a full order header. */
+.merch-buy {scroll-margin-top:24px}
+.merch-buy .preparation-readiness {margin:0}
+.merch-buy .preparation-readiness>details {margin-top:18px;background:white;border-color:var(--mw-line);border-radius:12px}
+.merch-buy .merch-entry {
+ display:grid;grid-template-columns:minmax(205px,auto) 1fr auto;align-items:end;
+ padding:0;min-width:0;margin:0;gap:0 16px;border:0;
+}
+.merch-entry .preparation-readiness-fields {display:contents}
+.merch-entry .pp {grid-row:1;grid-column:1/-1;display:block;min-width:0;color:var(--mw-ink)}
+.merch-buy .merch-identity {font-size:13px;background:white;border:1px solid var(--mw-line);border-radius:14px;padding:19px 22px}
+.merch-buy .merch-identity:has(+.merch-entry) {border-radius:14px 14px 0 0;border-bottom:0;padding-bottom:0}
+.merch-buy .merch-identity+.merch-entry .pp-overview {border-top:0;border-radius:0 0 14px 14px;padding-top:1px}
+.merch-buy .merch-entry .pp-heading {display:none}
+.merch-buy .merch-caption {display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;color:var(--mw-muted)}
+.merch-buy .merch-caption strong {color:var(--mw-ink);font-size:17px}
+.merch-buy .merch-caption b {color:#11765f;background:#e2f6ef;font-weight:600;font-size:12px;border-radius:5px;padding:3px 9px}
+.merch-buy .merch-caption span:last-child {margin-left:auto}
+.merch-buy .merch-dates {font-size:13px;color:var(--mw-muted);max-width:100%}
+.merch-buy .merch-dates summary {font-size:13px;font-weight:400;color:#45658c;margin-top:3px}
+.merch-entry .pp-overview,.merch-entry .pp-actions,.merch-entry .pp-flow,.merch-entry .pp-picker {
+ background:white;border:1px solid var(--mw-line);padding:0;
+}
+.merch-entry .pp-overview {border-radius:14px;padding:19px 22px;margin-bottom:18px}
+.merch-entry .pp-summary {margin-top:13px;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(155px,100%),1fr))}
+.merch-entry .pp-summary>div {background:#f4f7fb;color:var(--mw-muted);font-size:13px;padding:14px 15px;min-width:0}
+.merch-entry .pp-summary b {font-size:20px;line-height:1.5;color:var(--mw-ink)}
+.merch-entry .pp-summary>div:last-child {background:#edf4ff;color:#3266aa}
+.merch-entry .pp-summary>div:last-child b {color:#1159c6}
+.merch-entry .pp-actions {border-radius:14px 14px 0 0;padding:21px 22px;border-bottom:0;gap:12px}
+.merch-entry .pp-actions strong {font-size:17px}
+.merch-entry .pp-actions>span {font-size:13px;color:var(--mw-muted)}
+.pp .pp-sort-compact {display:none}
+.merch-entry .pp-actions button:first-of-type {margin-left:auto}
+.merch-entry .pp-actions button {background:none;color:var(--mw-blue);padding:0 3px;min-height:37px;font-size:14px;box-shadow:none}
+.merch-entry .pp-actions button:last-child {border:1px solid #ccd8e7;color:var(--mw-ink);border-radius:8px;padding:0 15px}
+.merch-entry .pp-actions button:hover {background:#f1f6ff}
+.merch-entry .pp-flow {border-top:0}
+.merch-entry .pp-flow:has(+.pp-picker) {border-radius:0 0 14px 14px}
+.merch-entry .pp-picker {border-radius:12px 12px 0 0;margin-top:12px;scroll-margin-block:85px}
+.merch-entry .pp-flow :is(td,th) {
+ text-align:right;padding:12px 8px;font-size:14px;line-height:1.5;
+ border-bottom:1px solid var(--mw-line);min-width:74px;
+}
+.merch-entry .pp-flow th:first-child {text-align:left;padding-left:24px;min-width:150px;white-space:normal}
+.merch-entry .pp-flow :is(td,th):last-child {padding-right:24px}
+.merch-entry .pp-flow thead th {background:#f5f8fc;font-size:13px;font-weight:500;color:#536780}
+.merch-entry .pp-flow tbody th small {display:inline;font-size:13px}
+.merch-entry .pp-flow tbody th small+small:before {content:" · "}
+.merch-entry .pp-flow tbody th strong {display:block;font-size:15px}
+.merch-entry .pp-flow .pp-stock {background:#f3f7ff;color:#1256c7}
+.merch-entry .pp-flow .pp-amount input {max-width:100px;width:100%;height:34px;min-height:34px;margin:0 0 0 auto;text-align:right;border:1px solid #ccd8e7;border-radius:8px}
+.merch-entry .pp-amount :is(select,span) {margin:0 0 4px auto;max-width:112px;font-size:12px;color:var(--mw-muted)}
+.merch-entry .pp-picker .material-stock {margin:0;border:0;border-radius:inherit}
+.merch-entry>label,.merch-entry>button,.merch-entry .preparation-readiness-files,.merch-entry .preparation-readiness-fields>a {grid-column:1/-1;justify-self:start;max-width:100%}
+.merch-buy .merch-entry::before {
+ content:"";grid-row:2;grid-column:1/-1;align-self:stretch;background:white;
+ border:1px solid var(--mw-line);border-top:0;border-radius:0 0 14px 14px;
+}
+.merch-buy .merch-entry label.merch-time {grid-row:2;grid-column:1;padding-left:22px}
+.merch-buy .merch-entry label.merch-note {grid-row:2;grid-column:2;justify-self:stretch}
+.merch-buy .merch-entry label:is(.merch-note,.merch-time) {margin:16px 0;gap:6px}
+.merch-buy .merch-entry label.merch-note textarea {min-height:40px;height:40px;resize:vertical}
+.merch-buy .merch-entry .merch-time input {min-height:40px}
+.merch-buy .merch-entry>button:last-child {
+ grid-column:3;grid-row:2;margin:0 22px 16px 0;min-height:40px;
+ border-radius:8px;padding:0 15px;background:var(--mw-blue);color:white;font-weight:500;
+}
+.merch-buy .merch-entry>button:disabled {opacity:.55}
+.merch-buy .merch-entry>label:has(select) {grid-column:1;grid-row:3;margin:16px 0 0;align-self:start;justify-self:stretch;font-size:13px;gap:6px}
+.merch-entry select {font:inherit;min-height:38px;padding:6px 10px;color:var(--mw-ink);border:1px solid #ccd8e7;border-radius:8px;background:white}
+.merch-entry select:disabled {opacity:.67}
+.merch-entry .pp-flow .pp-amount select {min-height:31px;padding:4px}
+.merch-entry>label small {font-size:12px;color:var(--mw-muted)}
+.merch-buy .merch-entry .merch-file {grid-column:2;grid-row:3;align-self:start;min-width:0;max-width:100%;margin-top:16px;font-size:13px}
+.merch-buy .merch-entry .merch-file label {margin:0;font-size:13px}
+.merch-buy .merch-entry .preparation-readiness-fields>a {grid-row:3;grid-column:3;align-self:start;margin:41px 0 0;justify-self:end;min-height:38px;font-size:14px;color:var(--mw-blue);border-color:#ccd8e7}
+.merch-buy .merch-entry .preparation-readiness-files:not(:empty),.merch-buy .merch-entry>button:not(:last-child) {margin-top:12px}
+@media(max-width:760px) {
+ .merch-buy .merch-entry {grid-template-columns:minmax(0,1fr);gap:0}
+ .merch-buy .merch-caption {font-size:12px}
+ .merch-buy .merch-caption strong {font-size:15px}
+ .merch-buy .merch-caption span:last-child {flex-basis:100%}
+ .merch-buy .merch-dates summary {font-size:12px}
+ .merch-buy .merch-identity {padding:13px 12px}
+ .merch-entry .pp-overview {padding:13px 12px 15px;margin-bottom:12px}
+ .merch-entry .pp-summary {grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:10px}
+ .merch-entry .pp-summary>div {font-size:12px;padding:10px}
+ .merch-entry .pp-summary b {font-size:17px}
+ .merch-entry .pp-actions {gap:6px;padding:12px 13px}
+ .merch-entry .pp-actions strong {font-size:15px}
+ .merch-entry .pp-actions button {font-size:13px;min-height:32px}
+ .merch-entry .pp-actions button:last-child {padding-inline:9px}
+ .merch-entry .pp-actions button:first-of-type {margin-left:auto}
+ .merch-entry .pp-actions>span,.merch-entry .pp-sort-full {display:none}
+ .merch-entry .pp-sort-compact {display:inline;color:var(--mw-blue)}
+ .merch-entry .pp-flow :is(table,tbody) {display:block}
+ .merch-entry .pp-flow thead {display:none}
+ .merch-entry .pp-flow tr {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px 8px;align-items:center;padding:12px 13px;border:0;border-radius:0;border-bottom:1px solid var(--mw-line);margin:0}
+ .merch-entry .pp-flow :is(td,th),.merch-entry .pp-flow th:first-child,.merch-entry .pp-flow td:last-child {
+  text-align:left;padding:0;min-width:0;background:none;border:0;display:block;white-space:normal;font-size:13px;
+ }
+ .merch-entry .pp-flow th:first-child {grid-column:1/4;grid-row:1}
+ .merch-entry .pp-flow tbody th strong {display:inline;margin-right:7px}
+ .merch-entry .pp-flow tbody th small {font-size:12px;line-height:1.6}
+ .merch-entry .pp-flow .pp-amount {grid-column:4;grid-row:1}
+ .merch-entry .pp-flow .pp-amount :is(input,select) {min-width:0;width:100%;max-width:100%}
+ .merch-entry .pp-flow .pp-scope {grid-column:span 2;color:var(--mw-muted)}
+ .merch-entry .pp-flow .pp-scope:has(+.pp-stock) {grid-column:1/-1}
+ .merch-entry .pp-flow td[data-label]:before {content:attr(data-label);display:block;font-size:12px;color:var(--mw-muted)}
+ .merch-entry .pp-flow .pp-scope[data-label]:before {display:inline;margin-right:8px}
+ .merch-buy .merch-entry::before {grid-row:2/5}
+ .merch-buy .merch-entry label.merch-time {padding-inline:13px}
+ .merch-buy .merch-entry label.merch-note {padding-inline:13px;grid-row:3;grid-column:1;margin-top:0}
+ .merch-buy .merch-entry>button:last-child {grid-row:4;grid-column:1;margin:0 13px 13px}
+ .merch-buy .merch-entry>label:has(select),.merch-buy .merch-entry .merch-file,
+ .merch-buy .merch-entry .preparation-readiness-fields>a {grid-column:1;grid-row:auto;justify-self:stretch;margin-top:14px}
+ .merch-entry .stock-entry>div {min-width:0}
+}

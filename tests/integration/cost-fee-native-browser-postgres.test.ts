@@ -3,6 +3,7 @@ import {purchaseDraft} from '../../apps/web/src/purchase-plan.js';
 import {AuxiliaryCatalogService} from '../../apps/api/src/access/auxiliary-catalog-service.js';
 import {RootAuthority} from '../../apps/api/src/access/root-authority.js';
 import sharp from 'sharp';
+import {renderAuthorizedQuotationImages} from '../helpers/render-authorized-quotation-images.js';
 import {CreateSupplierSchema} from '@dx-rework/contracts';
 import {historicalBoardPublicationFixture} from '../helpers/historical-board-publication-fixture.js';
 import {DevelopmentTechnicalService} from '../../apps/api/src/production-platform/development-technical-service.js';
@@ -26,6 +27,7 @@ import {confirmedIeBudgetBasis} from '../../apps/api/src/production-platform/quo
 import {workbenchCost} from '../../apps/api/src/production-platform/quotation-workbench.js';
 
 const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATABASE_URL;
+const costStyleImage=()=>sharp(Buffer.from('<svg width="240" height="144"><path d="M60 10H180L200 130H126L120 60L114 130H40Z" fill="#517097"/><path d="M56 28H184M66 29L51 117M174 29L189 117" stroke="#fff" stroke-width="2"/></svg>')).png().toBuffer();
 (url?it:it.skip)('B2 核价默认费用、IE 同时报两项、压胶退回重报与设计成本交接',async()=>{
  const evidence=await mkdtemp(join(tmpdir(),'dx-b2-cost-'));
  const h=await supplychainSettingsBrowser(url!,evidence,{fullApp:true,orderTimeFlow:true,unifiedIeDirectory:true,accessCatalog:true});
@@ -37,7 +39,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    {developmentType:'头版',designStyleNo:number,temporaryStyleNo:null,customerCode:'PD'},randomUUID());
   const document=DevelopmentDocumentSchema.parse({...initialDevelopmentDocument(),...(bondingPrice?{bondingPrice:true}:{}),
    quotationMode:'automatic_v1',template:'上衣',quantity:1,sizes:['M'],sampleSize:'M',sizeQuantities:[1],
-   measurements:[{name:'胸围',values:['50']}],files:[{attachmentId:await h.f.image(designer),kind:'款图'}],
+   measurements:[{name:'胸围',values:['50']}],files:[{attachmentId:await h.f.image(designer,await costStyleImage()),kind:'款图'}],
    workbenchSheet:{version:1,styleName:'TEST 核价',brand:'TEST 品牌',referenceNote:'TEST 核价说明',gender:'男装',boardType:'头版',processingSelected:true,sewingRows:[]}});
   const draft=await forms.save(designer,sourceId,{expectedVersion:0,document},randomUUID());
   await forms.publish(designer,sourceId,draft.version,randomUUID());
@@ -48,6 +50,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
  };
  const open=async(id:string,path:string,width=1165)=>{
   const tab=await h.open(id,width,{},path);
+  if(id===ie.actorId)await renderAuthorizedQuotationImages(tab.context,h.f.storage);
   tab.page.setDefaultTimeout(12_000);
   const reminder=tab.page.getByRole('button',{name:'我知道了',exact:true});
   await tab.page.addLocatorHandler(reminder,async()=>{await reminder.click();});
@@ -91,19 +94,34 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   await expect(quotes.saveIePrice(board,x.resource,ieRow.rowId,{expectedVersion:x.initial.version,unitPrice:'15.50',finishingUnitPrice:'1'},randomUUID())).rejects.toMatchObject({statusCode:404});
   expect((await x.read()).version).toBe(x.initial.version);
   const pagePath='/ui/ie-processing?search='+encodeURIComponent(x.number);
+  const openIeRow=async(p:Awaited<ReturnType<typeof open>>['page'])=>{
+   await p.getByRole('link',{name:x.number,exact:true}).click();
+   const image=p.getByRole('img',{name:'本版款图'});
+   await expect.poll(()=>image.evaluate(el=>(el as HTMLImageElement).naturalWidth)).toBe(240);
+  };
+  const closeIe=async(tab:Awaited<ReturnType<typeof open>>)=>{
+   // Drain signed attachment lookups before closing their browser context.
+   try{await tab.context.unrouteAll({behavior:'wait'});}
+   finally{await tab.close();}
+  };
   const pricing=await open(ie.actorId,pagePath);
   try{
    const p=pricing.page;
-   await p.getByRole('link',{name:x.number,exact:true}).click();
+   await openIeRow(p);
    await p.getByRole('textbox',{name:'加工单价',exact:true}).fill('15.50');
    await p.getByRole('textbox',{name:'尾部单价',exact:true}).fill('1.00');
+   for(const width of [390,1260]){
+    await p.setViewportSize({width,height:844});
+    expect(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+    await p.screenshot({path:join(evidence,'ie-'+width+'.png'),animations:'disabled'});
+   }
    const [saved]=await Promise.all([p.waitForResponse(r=>r.url().endsWith('/ie-price/'+ieRow.rowId)&&r.request().method()==='POST'),p.getByRole('button',{name:'保存加工单价'}).click()]);
    expect(saved.status(),await saved.text()).toBe(200);
    await p.goto(h.base+pagePath);
-   await p.getByRole('link',{name:x.number,exact:true}).click();
+   await openIeRow(p);
    expect(await p.getByRole('textbox',{name:'尾部单价',exact:true}).inputValue()).toBe('1.00');
    expect(await p.getByRole('textbox',{name:'加工单价',exact:true}).inputValue()).toBe('15.50');
-  }finally{await pricing.close();}
+  }finally{await closeIe(pricing);}
   const dbQuote=async()=>(await h.db.query('SELECT * FROM digital_quotation_documents WHERE source_id=$1',[x.resource.id])).rows[0];
   expect(workbenchCost(await dbQuote())).toBeNull();
   const center='/ui/secondary-craft-quotation',external=x.api+'/secondary-craft/'+bond.rowId;
@@ -158,7 +176,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const correction=await open(ie.actorId,pagePath);
   try{
    const p=correction.page;
-   await p.getByRole('link',{name:x.number,exact:true}).click();
+   await openIeRow(p);
    const finishing=p.getByRole('textbox',{name:'尾部单价',exact:true});
    await finishing.waitFor();
    expect(await finishing.inputValue()).toBe('1.00');
@@ -167,13 +185,13 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     p.getByRole('button',{name:'保存加工单价'}).click()]);
    expect(saved.status(),await saved.text()).toBe(200);
    await p.goto(h.base+pagePath);
-   await p.getByRole('link',{name:x.number,exact:true}).click();
+   await openIeRow(p);
    expect(await finishing.inputValue()).toBe('');
    expect(await p.getByRole('textbox',{name:'加工单价',exact:true}).inputValue()).toBe('15.50');
   }catch(e){
    console.log((await correction.page.locator('body').innerText()).slice(-450));
    throw e;
-  }finally{await correction.close();}
+  }finally{await closeIe(correction);}
   const cleared=await dbQuote(),snapshot=await x.read();
   expect(cleared.price_sources[ieRow.rowId].finishingUnitPrice).toBeUndefined();
   const finishingId=after.rows.find(r=>r.ieFinishing)!.rowId;
@@ -219,7 +237,7 @@ import {DigitalProductionTaskService} from '../../apps/api/src/production-platfo
 (url?it:it.skip)('B4 04-08/09 暂停和取消拦截旧决定，删除后待办、历史和输出均不再可见',()=>nativeCost(true,true,true),240000);
 async function nativeCost(b4:boolean,formal=false,stopped=false,verifyOutput?:VerifyOutput){
  const evidence=await mkdtemp(join(tmpdir(),'dx-b3-cost-'));
- const h=await supplychainSettingsBrowser(url!,evidence,{fullApp:true,orderTimeFlow:true,unifiedIeDirectory:true,accessCatalog:true});
+ const h=await supplychainSettingsBrowser(url!,evidence,{fullApp:true,orderTimeFlow:true,workbenchNumberedCreation:!b4,unifiedIeDirectory:true,accessCatalog:true});
  const {f,db}=h,designer=f.people['sample-designer']!,ie=f.people.ie!,paper=f.people['pattern-room-worker']!,merch=f.people.merchandiser!;
  const identity=new DigitalProductionIdentityService(db,true),forms=new DigitalDevelopmentService(db,true),quotes=new DigitalQuotationService(db,true);
  try{
@@ -237,7 +255,7 @@ async function nativeCost(b4:boolean,formal=false,stopped=false,verifyOutput?:Ve
   const profile={kind:'辅料',expense:'车缝辅料',units:{purchase:'粒',stock:'粒',usage:'粒'},offers:[]};
   const original=b4&&!formal?await catalog.create(f.root,{name:'TEST 纽扣',specification:'TEST40支',auxiliaryKind:'普通辅料',profile,
    referencePricing:{amount:'0.90',unit:'粒'}},randomUUID()):null;
-  const png=b4?await sharp(Buffer.from('<svg width="240" height="144"><path d="M60 10H180L200 130H126L120 60L114 130H40Z" fill="#517097"/><path d="M56 28H184M66 29L51 117M174 29L189 117" stroke="#fff" stroke-width="2"/></svg>')).png().toBuffer():undefined;
+  const png=b4?await costStyleImage():undefined;
   const button={...(original?{auxiliaryCatalog:{id:original.id,version:1},unitBasis:profile.units}:{}),...material('TEST 纽扣','辅料','0.90','粒','200'),designerUsage:'1',expense:'车缝辅料'};
   const tag={...material('TEST 挂牌','辅料','0.66','个','100'),designerUsage:'1',expense:'尾部辅料',samplePurpose:'吊牌'};
   const doc=DevelopmentDocumentSchema.parse({...initialDevelopmentDocument(),template:'上衣',quotationMode:'automatic_v1',
@@ -340,13 +358,49 @@ async function nativeCost(b4:boolean,formal=false,stopped=false,verifyOutput?:Ve
    for(const width of [1260,390,1260]){
     await page.setViewportSize({width,height:900});
     expect(await panel.locator('.dcs-grid section').evaluateAll(cards=>cards.every(card=>card.scrollWidth<=card.clientWidth+1))).toBe(true);
+    const cards=panel.locator('.quotation-workbench-price-fields:has(.qp-profit)');
+    expect(await cards.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+    expect(await cards.evaluate(el=>new Set(Array.from(el.children,c=>Math.round(c.getBoundingClientRect().top))).size)).toBe(width===390?3:1);
+    await cards.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+    await cards.screenshot({path:join(evidence,'prices-'+width+'.png')});
+    expect(await panel.locator('.dcs-scroll').evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+    await panel.locator('.dcs-grid').evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+    const bar=panel.locator('.dcs-actions .qp-actions');
+    await bar.waitFor();
+    expect(await bar.evaluate(el=>{
+     const nav=document.querySelector('.mobile-primary-navigation')?.getBoundingClientRect();
+     return el.getBoundingClientRect().bottom<=(nav?.height?nav.top:innerHeight)+1;
+    })).toBe(true);
+    await page.screenshot({path:join(evidence,'quote-viewport-'+width+'.png')});
     await panel.locator('.dcs-grid').screenshot({path:join(evidence,'details-'+width+'.png')});
    }
    await page.screenshot({path:join(evidence,'design-cost.png'),fullPage:true});
+   await panel.getByRole('button',{name:'查看面料明细'}).click();
+   expect(await panel.locator('.dcs-scroll tbody tr:focus').count()).toBe(1);
    const confirmed=await perform('客户确认报价');
    expect(confirmed.confirmedPricing.cost).toBe('38.44');
    expect(confirmed.confirmation.netUnitPrice).toBe('56');
    expect(confirmed.confirmation.customerConfirmedTotal).toBe('63.28');
+   if(!b4){
+    const changes=page.getByRole('region',{name:'订单生产信息增减',exact:true});
+    await panel.locator(':scope > summary').click();
+    await changes.locator(':scope > summary').click();
+    const strip=changes.locator('.amend-summary');
+    await strip.getByText('¥3,844.00',{exact:true}).waitFor();
+    expect(await strip.innerText()).toContain('¥38.44');
+    const lineText=(name:string)=>changes.locator('.amend-item').filter({hasText:name}).innerText();
+    expect(await lineText('TEST 斜纹棉')).toContain('每件 0.84米');
+    expect(await lineText('TEST 里布')).toMatch(/每件 0[.]30?米/);
+    expect(await lineText('TEST 纽扣')).toContain('每件 2粒');
+    expect(await strip.innerText()).toContain('¥63.28');
+    for(const width of [390,1260]){
+     await page.setViewportSize({width,height:840});
+     expect(await strip.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+     await changes.screenshot({path:join(evidence,'changes-cost-'+width+'.png')});
+    }
+    await strip.getByRole('button',{name:'查看费用明细'}).click();
+    await panel.locator('fieldset.dcs').waitFor();
+   }
    if(b4){
     const finance=await h.dedicated('finance_director'),second=await h.dedicated('finance_director');
     const send=async()=>{
@@ -409,6 +463,11 @@ async function nativeCost(b4:boolean,formal=false,stopped=false,verifyOutput?:Ve
       await task.waitFor();expect(await task.count()).toBe(1);
       await task.getByText('终审成本核价单 · '+style,{exact:false}).first().click();
       await wp.getByText('终审通过',{exact:true}).waitFor();
+      const finalButton=wp.getByRole('button',{name:'终审通过',exact:true});
+      expect(await finalButton.evaluate(el=>{
+       const nav=document.querySelector('.mobile-primary-navigation');
+       return el.getBoundingClientRect().bottom<=(nav&&nav.clientHeight?nav.getBoundingClientRect().top:innerHeight);
+      })).toBe(true);
       expect(wp.url()).toContain(id);
       expect((await wp.request.get(api+'/excel')).status()).toBe(403);
       expect((await wp.request.post(api+'/decision',{data:{action:'approve'}})).status()).toBe(403);
@@ -482,6 +541,30 @@ async function nativeCost(b4:boolean,formal=false,stopped=false,verifyOutput?:Ve
      const reviewer=await open(finance.id,'/ui/finance/cost-reviews?review='+first.id);
      try{
       await reviewer.page.getByText('初审通过',{exact:true}).waitFor();
+      const fp=reviewer.page;
+      for(const width of [390,1260]){
+       await fp.setViewportSize({width,height:844});
+       const cards=fp.getByRole('region',{name:'送审金额'});
+       expect(await cards.locator('dd').allTextContents()).toEqual(['¥56.00','¥38.44','¥17.56','¥3,844.00']);
+       expect(await cards.locator('dd').evaluateAll(nodes=>new Set(nodes.map(el=>el.getBoundingClientRect().left)).size)).toBe(width===390?2:4);
+       expect(await cards.innerText()).toContain('未超过客户未税价');
+       expect(await cards.innerText()).toContain('含另加损耗 ¥0.70');
+       const lines=fp.getByRole('table',{name:'送审版成本核价单'});
+       expect(await lines.locator('thead th').allTextContents()).toEqual(['项目','依据','适用范围','单件用量','本轮单价','计入单件成本','整单金额']);
+       expect(await lines.locator('tbody tr').count()).toBe(saved.rows.length);
+       const mainLine=lines.locator('tbody tr').filter({hasText:main.name}).first();
+       expect(await mainLine.innerText()).toContain('0.84');
+       const approve=fp.getByRole('button',{name:'初审通过',exact:true});
+       await fp.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}));
+       expect(await approve.evaluate(node=>{
+        const r=node.getBoundingClientRect();
+        const nav=document.querySelector('.mobile-primary-navigation');
+        const edge=nav&&nav.clientHeight?nav.getBoundingClientRect().top:innerHeight;
+        return r.top>=0&&r.bottom<=edge&&r.right<=innerWidth&&node.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+       })).toBe(true);
+       expect(await fp.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+       await fp.screenshot({path:join(evidence,'finance-'+width+'.png'),animations:'disabled'});
+      }
       const direct=h.base+'/api/digital-production/cost-reviews/'+first.id;
       for(const ext of ['image','excel'])expect((await reviewer.page.request.get(direct+'/'+ext)).status()).toBe(200);
       await panel.getByRole('button',{name:'修改报价',exact:true}).click();
@@ -585,6 +668,8 @@ async function nativeCost(b4:boolean,formal=false,stopped=false,verifyOutput?:Ve
      expect(fp.url()).toContain(first.id);
      const item=h.base+'/api/digital-production/cost-reviews/'+first.id;
      const snapshot=(await (await fp.request.get(item)).json()).snapshot;
+     expect(await fp.getByRole('region',{name:'送审金额'}).locator('dd').allTextContents()).toEqual(['¥56.00','¥38.44','¥17.56','—']);
+     expect(await fp.getByRole('region',{name:'送审金额'}).innerText()).toContain('未下单');
      const parent=(await db.query('SELECT original_source_id FROM digital_development_inherited_files WHERE source_id=$1 AND attachment_id=$2',[sourceId,snapshot.image])).rows[0].original_source_id;
      expect(parent).not.toBe(sourceId);
      expect(await quotes.financeCosts.matchesImage(snapshot,{attachmentId:randomUUID(),entityId:sourceId})).toBe(false);
@@ -979,9 +1064,48 @@ async function purchaseWorkflow(orderFirst:boolean,yards:boolean,sharedColor=fal
   const buyer=await h.open(merch.actorId,1240,{},'/ui/digital-production?workspace=merchandiser&kind=preparation&search='+style);
   const pp=buyer.page;pp.setDefaultTimeout(8000);
   try{
+   const visual=async(kind:'queue'|'orders'|'purchase')=>{
+    for(const width of [1363,390]){
+     await pp.setViewportSize({width,height:width===390?844:838});
+     const selector=kind==='purchase'?'.merch-buy .pp-flow':width===390?'.merch-cards article':'.merch-list tr';
+     await pp.locator(selector).first().waitFor();
+     if(kind!=='purchase'){
+      const search=pp.getByRole('textbox',{name:'搜索订单ID、PO、客户或工厂',exact:true});
+      await search.focus();
+      expect(await search.evaluate(el=>getComputedStyle(el).outlineStyle==='none'||getComputedStyle(el).outlineWidth==='0px')).toBe(true);
+      await search.blur();
+     }
+     await pp.evaluate(async()=>{await document.fonts.ready;window.scrollTo(0,0);});
+     await pp.screenshot({path:join(evidence,'merch-'+kind+'-'+width+'.png')});
+     const dimensions=await pp.locator('.merch-work').evaluate(el=>({
+      width:document.documentElement.clientWidth,body:document.documentElement.scrollWidth,
+      overflow:[...el.querySelectorAll<HTMLElement>('.merch-filters,.merch-nav,.merch-list,.merch-cards,.pp-flow')]
+       .filter(x=>x.scrollWidth>x.clientWidth+1).map(x=>x.className)
+     }));
+     expect(dimensions.body).toBeLessThanOrEqual(dimensions.width+1);
+     expect(dimensions.overflow).toEqual([]);
+    }
+   };
+   if(sharedColor){
+    await pp.getByRole('button',{name:'办理本单投面辅料',exact:true}).waitFor();
+    await visual('queue');
+    await pp.getByRole('button',{name:'查找原授权订单',exact:true}).click();
+    await pp.getByRole('link',{name:'打开原订单',exact:true}).first().waitFor();
+    await visual('orders');
+    await pp.getByRole('button',{name:'返回跟单事项',exact:true}).click();
+    expect(new URL(pp.url()).searchParams.get('search')).toBe(style);
+   }
    await pp.getByRole('button',{name:'办理本单投面辅料',exact:true}).click();
    const panel=pp.getByRole('region',{name:'采购清单'});
    await panel.waitFor();
+   if(sharedColor){
+    await pp.locator('.merch-file').getByText('选择凭证',{exact:true}).waitFor();
+    await visual('purchase');
+    await pp.setViewportSize({width:1363,height:838});
+    expect(await panel.locator('.pp-flow tbody tr').count()).toBe(2);
+    expect(await panel.locator('.pp-flow tbody tr').first().locator('.pp-stock').allTextContents()).toEqual(['—','—']);
+    console.log('跟单三页截图',evidence);
+   }
    await panel.screenshot({path:join(evidence,yards?'yard.png':'plan.png')});
    const invest=async()=>{
     const [response]=await Promise.all([pp.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/materials')),
@@ -1061,10 +1185,22 @@ async function purchaseWorkflow(orderFirst:boolean,yards:boolean,sharedColor=fal
    expect(await pp.getByLabel('TEST 里布 · 本次投量').inputValue()).toBe('8');
    if(sharedColor){
     await pp.getByLabel('TEST 里布 · 本次投量').fill('');
+    for(const width of [1363,390]){
+     await pp.setViewportSize({width,height:width===390?844:838});
+     const file=pp.locator('.merch-entry .merch-file');
+     await file.evaluate(el=>el.scrollIntoView({block:'center'}));
+     expect(await pp.getByRole('button',{name:'登记本次投料'}).isEnabled()).toBe(true);
+     expect(await pp.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1)).toBe(true);
+     await pp.screenshot({path:join(evidence,'merch-submit-'+width+'.png')});
+    }
+    await pp.setViewportSize({width:1363,height:838});
     const purchased=await invest();
     expect(purchased.purchasePlan).toMatchObject({remainingCost:'40',rows:[{invested:'84',remaining:'0',amount:'1050'},{invested:'0',remaining:'8'}]});
     expect(purchased.purchasePlan?.rows[0]?.lines.map(l=>l.quantity)).toEqual(['33.6','50.4']);
     expect(purchased.facts.find(x=>x.kind==='material_investment')?.state).toBe('partial');
+    await expect.poll(async()=>await panel.locator('.pp-flow tbody tr').first().locator('td[data-label="已采购"]').innerText()).toContain('84米');
+    await pp.evaluate(()=>window.scrollTo(0,0));
+    await pp.screenshot({path:join(evidence,'merch-saved-1363.png')});
     await pp.getByRole('button',{name:'填入全部余量'}).click();
     expect(await pp.getByLabel('TEST 里布 · 本次投量').inputValue()).toBe('8');
     const complete=await invest();

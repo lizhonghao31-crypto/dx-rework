@@ -311,7 +311,24 @@ export function DevelopmentDocumentFields({customerCode,styleProvided=false,sing
   const inlineMaterials=Boolean(creationView||designerInput&&!readonly);
   const materialRows=(onlyAuxiliary=false)=>document.materials.map((item,index)=>({item,index}))
     .filter(({item})=>!onlyAuxiliary||item.category==='辅料');
-  const inlineMaterialFields=(onlyAuxiliary=false,onlyFabric=false)=><div className="development-materials-inline">
+  const inlineMaterialFields=(onlyAuxiliary=false,onlyFabric=false)=><div className="development-materials-inline" data-select-material={creationView&&!singleMaterial&&!investmentOnly||undefined}>
+    <div className="material-entry-actions">
+    {!singleMaterial&&!readonly&&<div className="development-actions">
+      {(onlyAuxiliary?['辅料'] as const:onlyFabric?['主布','配布'] as const:['主布','配布','辅料'] as const).map(category=><DevelopmentEntryAction
+        key={category} type="button" className="dx-doc-add-row budget-controls" disabled={busy||document.materials.length>=100}
+        onClick={()=>{const next=material(category,category);edit({materials:[...document.materials,next]});
+        requestAnimationFrame(()=>window.document.getElementById(`development-${next.materialId}-name`)?.focus());}}>{`＋ 添加${category}`}</DevelopmentEntryAction>)}
+    </div>}
+    {!singleMaterial&&!onlyFabric&&!readonly&&customerCode&&!investmentOnly&&<MaterialPacks key={customerCode} customerCode={customerCode} prepare={rows=>{
+      const added=packAdditions(document.materials,rows.map(({item,usage,part})=>({specification:'',color:'',
+       ...selectedMaterial(item),designerUsage:usage,part})));
+      return {count:added.length,apply:()=>{
+       if(added.length+document.materials.length>100||busy)return '未带入，请核对材料数量和保存状态';
+       if(added.length)edit({materials:[...document.materials,...added.map(row=>({...material('辅料','辅料'),...row}))]});
+       return `新增 ${added.length} 项，保留已有 ${rows.length-added.length} 项`;
+      }};
+    }}/>}
+    </div>
     {materialRows(onlyAuxiliary).filter(({item})=>!onlyFabric||item.category!=='辅料').map(({item,index})=>{
       const auxiliary=item.category==='辅料',label=item.label||item.category;
       const retained=investmentOnly?.existingIds.has(item.materialId);
@@ -330,7 +347,9 @@ export function DevelopmentDocumentFields({customerCode,styleProvided=false,sing
            ...((key==='quantity'||key==='unitPrice')&&!auxiliary&&!rawUnit?{quantityUnit:'米'}:{})})}/>;
       };
       return <section key={item.materialId} className="development-material-inline-row" aria-label={`${label} ${index+1}`}>
-        <header><h3>{creationView?[label,item.name].filter(Boolean).join(' '):`${item.category} · ${item.name||index+1}`}</h3>{!singleMaterial&&!readonly&&<DevelopmentEntryAction type="button" disabled={busy} onClick={async()=>{
+        <header><h3>{creationView?[label,item.name].filter(Boolean).join(' '):`${item.category} · ${item.name||index+1}`}</h3>
+         {creationView&&!singleMaterial&&!investmentOnly&&<small>{auxiliary?'用途 · '+(item.samplePurpose??'车缝'):'单件用量由纸样师填写'}</small>}
+         {!singleMaterial&&!readonly&&<DevelopmentEntryAction type="button" disabled={busy} onClick={async()=>{
           if(await confirmInApp(`删除${item.name||label}？`)&&!writing.current)edit({materials:document.materials.filter(row=>row.materialId!==item.materialId)});
         }}>删除</DevelopmentEntryAction>}</header>
         {!readonly&&!retained&&<div className="development-auxiliary-selection">
@@ -353,7 +372,9 @@ export function DevelopmentDocumentFields({customerCode,styleProvided=false,sing
               changeMaterial(index,{quantityUnit:value,pricingUnit:value});
             }}/> :<Selector id={id('quantityUnit')} label={label+' 计量单位'} value={unit} options={[...fabricUnits]} size="sm" isDisabled={busy||readonly||Boolean(retained)} onChange={value=>changeMaterial(index,{quantityUnit:value,pricingUnit:value})}/>}
             {issue(id('quantityUnit'))&&<small role="alert">{issue(id('quantityUnit'))}</small>}</div>
-          <div>{input('unitPrice',`单价（元${unit?'/'+unit:''}）`,creationView?' *':'（选填）')}
+          <div className="material-order-price">{input('unitPrice',`单价（元${unit?'/'+unit:''}）`,creationView?' *':'（选填）')}
+            {creationView&&!singleMaterial&&!investmentOnly&&item.supplierReference&&!item.unitPrice&&!issue(id('unitPrice'))&&
+             <small className="material-price-prompt" role="status">请填写此供应商的单价</small>}
             {missingMaterialConversion(item)&&<small role="alert">{missingMaterialConversion(item)}</small>}
             {priceIdentityIssue&&<small role="status">{priceIdentityIssue}</small>}
             {(item.pricingUnit&&unit&&item.pricingUnit!==unit)&&<small role="status">原单位与当前物理单位不同，请核对后明确采用。
@@ -370,7 +391,7 @@ export function DevelopmentDocumentFields({customerCode,styleProvided=false,sing
               label:[`局部图 ${ordinal+1}`,fileIdentity?.(file.attachmentId)?.filename].filter(Boolean).join(' · ')}))]}
             onChange={value=>changeMaterial(index,{sampleAttachmentId:value||null})}/>}
           {auxiliary&&<Selector label={`${label} 用途`} value={item.samplePurpose??"车缝"} options={["车缝","吊牌","包装"]} isDisabled={readonly||busy} onChange={value=>changeMaterial(index,{samplePurpose:value as DevelopmentMaterial["samplePurpose"]})}/>}
-          {auxiliary&&!readonly&&<label>单件用量（{item.unitBasis?.usage||item.auxiliaryCatalog?.usageUnit||unit}）<input aria-label="辅料每件用量" inputMode="decimal" value={item.designerUsage??""} disabled={busy} onChange={event=>changeMaterial(index,{designerUsage:event.target.value||undefined})}/></label>}
+          {auxiliary&&!readonly&&<label className="material-order-usage">单件用量（{item.unitBasis?.usage||item.auxiliaryCatalog?.usageUnit||unit}）<input aria-label="辅料每件用量" inputMode="decimal" value={item.designerUsage??""} disabled={busy} onChange={event=>changeMaterial(index,{designerUsage:event.target.value||undefined})}/></label>}
           {auxiliary&&!readonly&&auxiliaryPlanning&&<Selector label={`${label} 已有实物（设计填写）`} size="sm" isDisabled={busy}
             value={item.designerHasMaterial===undefined?'':item.designerHasMaterial?'yes':'no'}
             options={[{value:'yes',label:'是'},{value:'no',label:'否'}]} onChange={value=>{if(value==='yes'||value==='no')changeMaterial(index,{designerHasMaterial:value==='yes'});}}/>}
@@ -384,22 +405,6 @@ export function DevelopmentDocumentFields({customerCode,styleProvided=false,sing
    {item.auxiliaryCatalog?.referencePricing&&` · 目录参考价：${item.auxiliaryCatalog.referencePricing.amount} 元 / ${item.auxiliaryCatalog.referencePricing.unit}`}</p>}
       </section>;
     })}
-    {!singleMaterial&&!onlyFabric&&!readonly&&customerCode&&!investmentOnly&&<details>
-     <summary>带入客户辅料包</summary>
-     <MaterialPacks key={customerCode} customerCode={customerCode} apply={rows=>{
-      const added=packAdditions(document.materials,rows.map(({item,usage,part})=>({...material('辅料','辅料'),
-       ...selectedMaterial(item),designerUsage:usage,part})));
-      if(added.length+document.materials.length>100||busy)return '未带入，请核对材料数量和保存状态';
-      if(added.length)edit({materials:[...document.materials,...added]});
-      return `新增 ${added.length} 项，保留已有 ${rows.length-added.length} 项`;
-     }}/>
-    </details>}
-    {!singleMaterial&&!readonly&&<div className="development-actions">
-      {(onlyAuxiliary?['辅料'] as const:onlyFabric?['主布','配布'] as const:['主布','配布','辅料'] as const).map(category=><DevelopmentEntryAction
-        key={category} type="button" className="dx-doc-add-row budget-controls" disabled={busy||document.materials.length>=100}
-        onClick={()=>{const next=material(category,category);edit({materials:[...document.materials,next]});
-        requestAnimationFrame(()=>window.document.getElementById(`development-${next.materialId}-name`)?.focus());}}>{`＋ 添加${category}`}</DevelopmentEntryAction>)}
-    </div>}
   </div>;
   const compactSection=(title:string,summary:string,children:ReactNode)=>compact
     ?<details className="development-optional-section"><summary>{title} · {summary}</summary>{children}</details>:children;

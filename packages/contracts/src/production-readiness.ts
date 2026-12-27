@@ -158,6 +158,8 @@ export type WarehouseReceiptListItem=Pick<WarehouseReceiptWorkItem,'cutover'|'ki
 };
 export type WarehouseOrderItem={
  resource:PreparationResource;number:string;po:string[];orderRush?:true;
+ colors?:Array<{color:string;quantity:number}>;
+ recentReceipts?:Array<{name:string;quantity:WarehouseQuantity;occurredAt:string}>;
  receiptComplete:boolean|null;receipts:number;hasReceiptHistory?:true;held:string[];hasMaterials:boolean;
  preshrink?:{taskId:string;done:boolean};dispatch?:{taskId:string;done:boolean};
 };

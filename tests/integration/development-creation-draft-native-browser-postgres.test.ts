@@ -5770,6 +5770,14 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
       {purchase:{invested:{quantity:'30'}},received:null,activeBatches:[]}]);
      expect(await readPriorPurchases(h.db,baseline.orderId,history,replacement,now)).toMatchObject([{received:'500',pending:'20'}]);
     });
+    if(fractional){
+     await page.goto(new URL('/ui/digital-production?workspace=warehouse&search='+encodeURIComponent(po),page.url()).href);
+     const recent=page.getByRole('region',{name:'最近记录',exact:true});
+     await recent.waitFor();
+     expect((await recent.locator('p').allTextContents()).sort()).toEqual(['TEST 原 PO 主布入库 0.1 米','TEST 原 PO 主布入库 26.9 米']);
+     await page.getByRole('region',{name:'仓库订单',exact:true}).getByText(style,{exact:true}).click();
+     await page.locator('.wh-list article[data-expanded=true]').waitFor();
+    }
    }finally{await tab.close();}
   }finally{await h.writeEvidence();await h.dispose();}
 
