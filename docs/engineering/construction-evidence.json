@@ -1,69 +1,69 @@
 {
   "version": 1,
-  "base": "4555ef44d1edcec7c5f0d323f870982d421366fb",
-  "sourceFingerprint": "d5dff8a69e30e415d60ff61c55ef88a9e6e0117a89d7f45e5edb513ab610824d",
+  "base": "bb3add00a81559cb77fd932f549d28d6eb96cde4",
+  "sourceFingerprint": "cb3bf0f080c76c232f92aa939c599d98897becf3db10e06f1a5b2cc521bc7daa",
   "risk": "full",
   "checks": [
     {
-      "id": "bound",
+      "id": "joint",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/fixed-timeline-native-browser-postgres.test.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts tests/integration/material-library-native-browser-postgres.test.ts tests/integration/auxiliary-catalog-native-browser-postgres.test.ts -t saves\\ the\\ actual\\ chosen\\ craft\\ order\\ as\\ a\\ native\\ draft\\ and\\ restores\\ it\\ at1165px\\|resumes\\ an\\ unnumbered\\ draft\\,\\ recovers\\ preorder\\ publication\\ and\\ formally\\ confirms\\ the\\ same\\ numbered\\ source\\|converts\\ the\\ original\\ preorder\\ in\\ the\\ wizard\\ and\\ keeps\\ its\\ handover\\,\\ procurement\\,\\ attachments\\ and\\ time\\|lets\\ the\\ actual\\ merchandiser\\ enter\\ from\\ My\\ Tasks\\,\\ save\\ real\\ procurement\\ and\\ keep\\ the\\ draft\\ unpublished\\ and\\ untimed\\|建档、按供货范围选商\\|saves\\ the\\ numbered\\ C2\\|uses\\ an\\ old\\ name\\|keeps\\ the\\ old\\ rows --hookTimeout=365000 --testTimeout=425000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-warehouse257/material/proof/bound.json",
-      "testedHead": "74e49ea9e62b5ac1668e515382f6315b48ca0bf9",
-      "sourceFingerprint": "d5dff8a69e30e415d60ff61c55ef88a9e6e0117a89d7f45e5edb513ab610824d",
-      "cwd": "/tmp/dx-warehouse257/material/w",
-      "startedAt": "2026-12-27T07:00:31Z",
-      "endedAt": "2026-12-27T07:11:18Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/cost-fee-native-browser-postgres.test.ts tests/integration/development-execution-read-native-browser-postgres.test.ts -t B3\\ 纸样面料\\|S08\\ adds\\ scoped\\ auxiliary --hookTimeout=365000 --testTimeout=425000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-warehouse257/designui/proof/joint.json",
+      "testedHead": "4958f79719fdec7cfe783d4c84b54e7a58096283",
+      "sourceFingerprint": "cb3bf0f080c76c232f92aa939c599d98897becf3db10e06f1a5b2cc521bc7daa",
+      "cwd": "/tmp/dx-warehouse257/designui/w",
+      "startedAt": "2026-12-27T07:04:03Z",
+      "endedAt": "2026-12-27T07:07:46Z",
       "exitCode": 0,
-      "passed": 8,
+      "passed": 2,
       "failed": 0,
-      "skipped": 75,
-      "log": "/tmp/dx-warehouse257/material/proof/bound.json",
-      "logSha256": "3d8104018494edd1789873e52e8126f6b72b396c923f1ef83cb700e010b21cd2",
+      "skipped": 73,
+      "log": "/tmp/dx-warehouse257/designui/proof/joint.json",
+      "logSha256": "6a762b19d2cc9cbe1d4f6cbfe30331c3a9a84371cb7bafd95a59b46d3dc80809",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "3d8104018494edd1789873e52e8126f6b72b396c923f1ef83cb700e010b21cd2"
+          "sha256": "6a762b19d2cc9cbe1d4f6cbfe30331c3a9a84371cb7bafd95a59b46d3dc80809"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原岗位定向验证通过 8 项。saves the numbered C2 draft with an exact C3 reference and a separately chosen order supplier；uses an old name to find the same effective item and version from the directory and new sheet while preserving the old sheet snapshot；keeps the old rows while a new filter is pending and prevents a jump using the old total, including Enter；resumes an unnumbered draft, recovers preorder publication and formally confirms the same numbered source；saves the actual chosen craft order as a native draft and restores it at1165px；建档、按供货范围选商、建包与复制、带入不覆盖、保存重开换价；lets the actual merchandiser enter from My Tasks, save real procurement and keep the draft unpublished and untimed；converts the original preorder in the wizard and keeps its handover, procurement, attachments and time。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-warehouse257/material/proof/bound.log SHA256 34a36505a05c6ecdd666fc07b8463777ea44c27871d5759e2fd5055ef9b34ebc。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原岗位定向验证通过 2 项。B3 纸样面料、设计师辅料、单件费用、确认报价与冻结版本；S08 adds scoped auxiliary with actual supplier from the original designer panel without adding another clerk verification。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-warehouse257/designui/proof/joint.log SHA256 dff5a3a224e435c89b7523a6aff0c0a09ec4743eacfa88025354262d022329f2。"
     }
   ],
   "rules": [
     {
-      "rule": "还原物料资料库及订单选料的分类、搜索、资料卡和选择操作，分开处理建档与弹窗焦点及窄屏布局。",
-      "source": "用户要求仓库主线三张交付后，继续按确认效果图逐个还原桌面和手机，保留业务和权限，按原流程审查并合入独立整合分支。本次只处理物料资料库、建单选料和客户辅料包适配电脑与手机。",
+      "rule": "核价区整理单件金额、利润和成本明细，保存与客户确认跟随当前报价。增减区按面料、辅料、工艺查看，原动作和版本检查保留。",
+      "source": "用户要求仓库主线三张交付后，继续按确认效果图逐个还原桌面和手机，保留业务和权限，按原流程审查并合入独立整合分支。本次只处理设计师核价与生产增减按桌面和移动端原稿排列。",
       "reads": [
-        "apps/web/src/auxiliary-catalog-dialog.tsx",
-        "apps/web/src/material-packs.tsx",
-        "apps/web/src/development-document-fields.tsx"
+        "apps/web/src/design-cost-sheet.tsx",
+        "apps/web/src/digital-quotation-panel.tsx",
+        "apps/web/src/development-production-panel.tsx",
+        "apps/web/src/production-trials.tsx"
       ],
       "oldTests": [
-        "tests/integration/material-library-native-browser-postgres.test.ts",
-        "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
-        "tests/integration/preorder-material-investment-native-browser-postgres.test.ts"
+        "tests/integration/cost-fee-native-browser-postgres.test.ts",
+        "tests/integration/development-execution-read-native-browser-postgres.test.ts"
       ],
       "initialization": "本地独立 PostgreSQL 和真实浏览器，在已授权岗位的原入口办理，用同一单据核对当前操作和下游读取。",
       "dateAndPermission": "保留原岗位可见范围和操作校验。业务日期、系统时钟、审批和财务规则不变，不修改正式人员权限。",
-      "expectation": "保留原供应商类别、启停、单价与单位校验，品牌包和建单读取同一物料版本，不改发布和转正。",
+      "expectation": "沿用原款、PO 范围、技术用量和税价计算。增减后读回同版，暂停取消只读。客户确认、成本修改与审批锁价沿用原规则。",
       "writes": [
-        "apps/web/src/auxiliary-catalog-dialog.css",
-        "apps/web/src/auxiliary-catalog-dialog.tsx",
-        "apps/web/src/auxiliary-catalog-page.tsx",
-        "apps/web/src/development-document-fields.tsx",
-        "apps/web/src/material-library.css",
-        "apps/web/src/material-packs.tsx",
-        "apps/web/src/material-profile-editor.tsx",
-        "apps/web/src/material-selection.ts",
-        "tests/integration/auxiliary-catalog-native-browser-postgres.test.ts",
-        "tests/integration/material-library-native-browser-postgres.test.ts"
+        "apps/web/src/design-cost-sheet.css",
+        "apps/web/src/design-cost-sheet.tsx",
+        "apps/web/src/designer-order-workbench.tsx",
+        "apps/web/src/development-production-panel.css",
+        "apps/web/src/development-production-panel.tsx",
+        "apps/web/src/digital-quotation-panel.tsx",
+        "apps/web/src/production-trials.tsx",
+        "apps/web/src/quotation-price-form.tsx",
+        "tests/integration/cost-fee-native-browser-postgres.test.ts",
+        "tests/integration/development-execution-read-native-browser-postgres.test.ts"
       ],
       "checks": [
-        "bound"
+        "joint"
       ],
       "newTests": [
-        "tests/integration/auxiliary-catalog-native-browser-postgres.test.ts",
-        "tests/integration/material-library-native-browser-postgres.test.ts"
+        "tests/integration/cost-fee-native-browser-postgres.test.ts",
+        "tests/integration/development-execution-read-native-browser-postgres.test.ts"
       ]
     }
   ]
