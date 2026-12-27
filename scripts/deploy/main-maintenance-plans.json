@@ -873,5 +873,32 @@
     "languages": [],
     "onlineCompatible": false,
     "rollback": "restart-previous-only-if-entire-history-unchanged"
+  },
+  {
+    "version": "0258_retire_budget",
+    "checksum": "ba724447334161764c483ff7b6d04e93c74fcfcd2d585dc69d5e77dd322c4454",
+    "strategy": "quiesce-backup-transactional-ddl",
+    "schema": "public",
+    "tables": [
+      "public.attachments",
+      "public.digital_budget_attachment_bindings",
+      "public.digital_budget_documents",
+      "public.digital_budget_image_copies",
+      "public.digital_budget_preparations",
+      "public.digital_budget_quote_conversions",
+      "public.digital_budget_versions",
+      "public.digital_cost_history"
+    ],
+    "functions": [
+      "public.guard_customer_quotation_budget_publication()"
+    ],
+    "languages": [
+      "plpgsql"
+    ],
+    "onlineCompatible": false,
+    "rollback": "restart-previous-only-if-entire-history-unchanged",
+    "triggerTables": [
+      "public.attachments"
+    ]
   }
 ]

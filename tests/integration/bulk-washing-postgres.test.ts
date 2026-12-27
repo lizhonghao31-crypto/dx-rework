@@ -243,7 +243,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const launch=async(quantity:number,reworkOfInspectionId?:string)=>service.record(logistics.actor,id,{...await command(),kind:mode==='factory'?'factory_start':'send',quantity,...(reworkOfInspectionId?{reworkOfInspectionId}:{})},randomUUID());
   const finish=async(startId:string,quantity:number)=>service.record(logistics.actor,id,{...await command(),...(mode==='factory'?{kind:'factory_complete' as const,startId}:{kind:'return' as const,sendId:startId}),quantity},randomUUID());
   const check=async(completionId:string,quantity:number,qualifiedQuantity:number)=>service.record(qc.actor,id,{...await command(),kind:'inspection',completionId,quantity,qualifiedQuantity},randomUUID());
-  const budgets=(await f.db.query('SELECT version,document,totals FROM digital_budget_versions WHERE production_order_id=$1 ORDER BY version',[id])).rows;
+  const budgets=(await f.db.query("SELECT version,document,original->'totals' AS totals FROM digital_cost_history WHERE published_at IS NOT NULL AND production_order_id=$1 ORDER BY version",[id])).rows;
   const first=await launch(4),done=await finish(first.eventId,4),failed=await check(done.eventId,4,3),original=await read();
   expect(original.ledger).toMatchObject({qualified:3,remaining:1,washed:4,rework:{available:[{inspectionId:failed.eventId,quantity:1,round:1}]}});
   expect((await bulkWashingTodos(f.db,logistics.actor)).some(row=>row.route.entityId===id&&row.taskTitle===(mode==='factory'?'关联工厂洗水与本批收货':'办理不合格返洗'))).toBe(true);
@@ -272,7 +272,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await link(done.eventId,3);await link(secondReturn.eventId,1);
   }
   expect((await readWashingCoverage(f.db,id)).get(receipt.receiptId)).toBe(4);expect((await readPackingQualityCoverage(f.db,[id])).get(po)?.qualified).toBe(4);
-  expect((await f.db.query('SELECT version,document,totals FROM digital_budget_versions WHERE production_order_id=$1 ORDER BY version',[id])).rows).toEqual(budgets);
+  expect((await f.db.query("SELECT version,document,original->'totals' AS totals FROM digital_cost_history WHERE published_at IS NOT NULL AND production_order_id=$1 ORDER BY version",[id])).rows).toEqual(budgets);
   await service.record(f.root,id,{...await command(),kind:'void',factId:failed.eventId,reason:'TEST invalidated original evidence, retain descendants for investigation'},randomUUID());
   expect((await read()).ledger).toMatchObject({conflict:true,qualified:null,complete:false});expect((await readWashingCoverage(f.db,id)).get(receipt.receiptId)).toBeNull();
  });
@@ -323,9 +323,9 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const db=await f.db.connect();try{
    await db.query('BEGIN');await adoptBulkWashingWithClient(db,f.root,ready.id,po,0,{arrangement:{mode:'none'},fee:{kind:'pending'},sourceRef:'TEST exempt'});await db.query('COMMIT');
    expect((await service.read(f.root,ready.id)).scopes).toEqual([]);
-   const budgets=(await f.db.query('SELECT version,document FROM digital_budget_versions WHERE production_order_id=$1 ORDER BY version',[ready.id])).rows;
+   const budgets=(await f.db.query('SELECT version,document FROM digital_cost_history WHERE published_at IS NOT NULL AND production_order_id=$1 ORDER BY version',[ready.id])).rows;
    await db.query('BEGIN');await expect(adoptBulkWashingWithClient(db,f.root,ready.id,po,1,{arrangement:{mode:'none'},fee:{kind:'budget_row',version:1,rowId:randomUUID()},sourceRef:'TEST invalid fee'})).rejects.toMatchObject({statusCode:409});await db.query('ROLLBACK');
-   expect((await f.db.query('SELECT version,document FROM digital_budget_versions WHERE production_order_id=$1 ORDER BY version',[ready.id])).rows).toEqual(budgets);
+   expect((await f.db.query('SELECT version,document FROM digital_cost_history WHERE published_at IS NOT NULL AND production_order_id=$1 ORDER BY version',[ready.id])).rows).toEqual(budgets);
    expect((await f.db.query('SELECT count(*)::int n FROM digital_bulk_washing_plans WHERE production_order_id=$1',[ready.id])).rows[0].n).toBe(1);
   }finally{db.release();}
  });

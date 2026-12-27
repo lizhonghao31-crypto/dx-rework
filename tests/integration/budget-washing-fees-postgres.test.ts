@@ -80,7 +80,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const {orderId,ready}=await setup();
   const old=await history(orderId);
   const sourcing=(await f.db.query('SELECT to_jsonb(c) AS body FROM sourcing_cases c WHERE sourcing_case_id=$1',[ready.caseId])).rows;
-  const preparation=(await f.db.query('SELECT * FROM digital_budget_preparations WHERE production_order_id=$1',[orderId])).rows;
+  const preparation=(await f.db.query("SELECT * FROM digital_production_task_access WHERE production_order_id=$1 AND task_kind='sourcing_preparation' ORDER BY task_id",[orderId])).rows;
   const receipt=(await garmentQuality(f.db,orderId))[0]!;await new GarmentQualityService(f.db).record(f.root,orderId,{receiptId:receipt.receiptId,quantityVersion:receipt.quantityVersion,qualifiedQuantity:4,occurredAt:new Date().toISOString(),problem:''},randomUUID());
   const washing=new BulkWashingService(f.db),scope=(await washing.read(f.root,orderId)).scopes[0]!;
   await washing.record(f.people['embroidery-washing-merchandiser']!,orderId,{kind:'send',planId:scope.planId,scopeId:scope.scopeId,quantityVersion:scope.quantityVersion,expectedRevision:0,quantity:1,occurredAt:new Date().toISOString(),note:'TEST original actual wash'},randomUUID());
@@ -91,7 +91,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     {decision:'approved',expectedVersion:submitted.receipt.appliedVersion!},randomUUID());
   expect(await history(orderId)).toEqual(old);
   expect((await f.db.query('SELECT to_jsonb(c) AS body FROM sourcing_cases c WHERE sourcing_case_id=$1',[ready.caseId])).rows).toEqual(sourcing);
-  expect((await f.db.query('SELECT * FROM digital_budget_preparations WHERE production_order_id=$1',[orderId])).rows).toEqual(preparation);
+  expect((await f.db.query("SELECT * FROM digital_production_task_access WHERE production_order_id=$1 AND task_kind='sourcing_preparation' ORDER BY task_id",[orderId])).rows).toEqual(preparation);
   const after=(await washing.read(f.root,orderId)).scopes[0]!;
   expect(after.windows).toEqual(before.windows);expect(after.planId).toBe(before.planId);
   expect(after.fee).toEqual(before.fee);
@@ -109,7 +109,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const {orderId}=await setup(),original=await history(orderId);
   const {quotes,row,resource,body,maker}=await change(orderId);
   await quotes.writeSecondaryCraft(maker,resource,row.rowId,'submit',body,randomUUID());
-  expect((await f.db.query('SELECT 1 FROM digital_budget_documents WHERE production_order_id=$1',[orderId])).rows).toEqual([]);
+  expect((await f.db.query('SELECT 1 FROM digital_cost_history WHERE production_order_id=$1',[orderId])).rows).toEqual([]);
   expect(await history(orderId)).toEqual(original);
   expect((await wash.read(f.root,orderId)).scopes[0]!.fee).toMatchObject({unitPrice:'2'});
  });

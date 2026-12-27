@@ -1124,5 +1124,35 @@
     "creates": [],
     "execute": [],
     "sequences": []
+  },
+  "0258_retire_budget": {
+    "checksum": "ba724447334161764c483ff7b6d04e93c74fcfcd2d585dc69d5e77dd322c4454",
+    "tables": [
+      "attachments",
+      "digital_budget_attachment_bindings",
+      "digital_budget_documents",
+      "digital_budget_image_copies",
+      "digital_budget_preparations",
+      "digital_budget_quote_conversions",
+      "digital_budget_versions",
+      "digital_cost_history"
+    ],
+    "functions": [
+      "guard_customer_quotation_budget_publication"
+    ],
+    "references": [
+      "attachments",
+      "digital_production_orders"
+    ],
+    "insert": [],
+    "update": [],
+    "creates": [
+      "digital_cost_history_sources"
+    ],
+    "execute": [
+      "digital_journey_register_change",
+      "guard_production_order_root_immutable"
+    ],
+    "sequences": []
   }
 }

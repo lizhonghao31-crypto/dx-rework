@@ -906,7 +906,7 @@ async function originalWarehouseReadiness(db:Pool){
    const report=(await bulk.read(p.warehouse,id)).fabric!.report!;
    await bulk.decideFabric(f.root,id,{reportId:report.reportId,expectedDecisionId:null,allowUse:true,note:'TEST authorized quality decision'},randomUUID());
    const ready=await service.read(p.primary,{kind:'order',id});expect(ready.finalReasons).toEqual([]);expect((await preparationWindowTodos(f.db,p.primary)).filter(t=>t.entityId===id)).toHaveLength(1);expect(ready.finalWindow.startedAt).toBe('2026-11-02T06:00:00.000Z');expect(ready.finalWindow.dueAt).toBe('2026-11-03T06:00:00.000Z');
-   expect((await f.db.query('SELECT count(*)::int AS n FROM digital_budget_documents WHERE production_order_id=$1',[id])).rows[0].n).toBe(0);
+   expect((await f.db.query('SELECT count(*)::int AS n FROM digital_cost_history WHERE production_order_id=$1',[id])).rows[0].n).toBe(0);
    const projected=await nodeMaterialsFixture(f.db,p.primary,id,'production_instruction');expect(projected.data.rows.find(r=>r.id==='instruction-prerequisites')?.state).toBe('effective');expect(projected.data.rows.some(r=>r.id==='budget'||r.label==='预算')).toBe(false);
    const published=await instruction.publish(p.primary,id,{expectedVersion:1,orderVersion,expectedReadinessRevision:ready.revision},randomUUID());expect(published.readiness?.finalWindow.status).toBe('completed_on_time');expect((await preparationWindowTodos(f.db,p.primary)).filter(t=>t.entityId===id)).toHaveLength(0);
    expect((await productionReadiness(f.db,id)).technical?.revision).toBe(ready.technicalRevision);

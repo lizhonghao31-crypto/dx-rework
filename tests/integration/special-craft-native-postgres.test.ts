@@ -481,7 +481,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   expect((await quotes.read(f.root,resource,undefined,confirmedVersion)).rows.filter(row=>row.craftBasis).map(row=>row.unitPrice)).toEqual(['3','4']);
   expect('adoptQuotation' in budgets||'save' in budgets).toBe(false);
   expect(await budgets.read(f.root,order.productionOrderId)).toMatchObject({document:null,version:0,canSubmitSourcing:false});
-  expect((await f.db.query("SELECT 1 FROM digital_budget_documents WHERE production_order_id=$1",[order.productionOrderId])).rows).toEqual([]);
+  expect((await f.db.query("SELECT 1 FROM digital_cost_history WHERE production_order_id=$1",[order.productionOrderId])).rows).toEqual([]);
 
 
   const rows=(await f.db.query("SELECT t.state,a.assignee_id,p.step_id,p.phase FROM digital_timeline_task_positions p JOIN digital_production_tasks t USING(task_id) JOIN digital_production_task_access a USING(task_id) WHERE p.adoption_id=$1 AND p.phase IN ('dispatch','work','confirmation') ORDER BY p.route_position",[saved.adoptionId])).rows;

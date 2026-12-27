@@ -68,6 +68,23 @@ try {
       created.add('public.guard_digital_po_date_change()');
       created.add('public.guard_digital_po_date_commit()');
       created.add('public.guard_digital_po_date_effective()');
+      // Only the pinned pending creator can satisfy a missing object. Objects
+      // already present on the original site still require real ownership.
+      created.add('public.digital_merchandiser_todo_transfer(rework_todos,rework_todos)');
+      created.add('public.sourcing_contract_return_business_state(uuid)');
+      created.add('public.auxiliary_catalog_items');
+      created.add('public.auxiliary_catalog_versions');
+      created.add('public.digital_budget_documents');
+      created.add('public.digital_budget_versions');
+      created.add('public.digital_budget_preparations');
+      created.add('public.digital_budget_attachment_bindings');
+      created.add('public.digital_budget_image_copies');
+      created.add('public.digital_budget_quote_conversions');
+      created.add('public.guard_customer_quotation_budget_publication()');
+    }
+    if (plan.version === '0255_cost_handoff' && plan.schema === 'public'
+      && plan.checksum === 'f7806c108a80c08909d6e510ae3b7143dfa4cd42c57b2283eaa933b40bf366f0') {
+      created.add('public.digital_cost_history');
     }
   }
   process.stdout.write(JSON.stringify({ pending: pending.map(row => row.version), onlineAllowed: pending.length === 0, strategy: 'quiesce-backup-transactional-ddl' }) + '\n');

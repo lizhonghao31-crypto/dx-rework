@@ -149,8 +149,24 @@ describe.skipIf(!url)('B6 核价、采购与外发',()=>{
    const first=await create();
    await first.post(await first.state(),240);
    await receipt(first,240);
+   // Seed the pre-handoff sources before 0255. The original link below must
+   // read the migrated publication, not a synthetic row in the new archive.
+   const originalImage=await f.image(designer),copy=await f.image(merch),order=first.target.id;
+   await db.query("UPDATE attachments SET entity_type='digital_budget',entity_id=$2 WHERE attachment_id=$1",[originalImage,order]);
+   const archived={fabricType:'梭织',productCategory:'TEST 切换前原版',monthSeries:'',date:'2026-10-20',
+      currency:'人民币',rows:[],freight:'1.25',cm:'2.75',salePrice:'12',outsourcingScope:'TEST车缝',outsourcingUnitPrice:'1',imageAttachmentIds:[originalImage]};
+   const totalsV2={main:'0',accessories:'0',processes:'0',cost:'4.00',profit:'8.00',orderCost:'320',pieces:80,rows:[]};
    const history={productCategory:'TEST 旧草稿',rows:[],imageAttachmentIds:[]};
-   await db.query("INSERT INTO digital_budget_documents(production_order_id,version,status,document,updated_by) VALUES($1,1,'draft',$2,$3)",[first.target.id,history,designer.actorId]);
+   await db.query("INSERT INTO digital_budget_documents(production_order_id,version,status,document,updated_by) VALUES($1,3,'draft',$2,$3)",[order,history,designer.actorId]);
+   await db.query(`INSERT INTO digital_budget_quote_conversions(production_order_id,quote_id,quote_version,created_budget_version)
+    SELECT production_order_id,quote_id,confirmed_version,2 FROM digital_quotation_documents WHERE production_order_id=$1`,[order]);
+   await db.query(`INSERT INTO digital_budget_versions(production_order_id,version,document,totals,published_by,quote_id,quote_version,budget_comparable_total,confirmed_quote_total)
+    SELECT $1,2,$2,$3,$4,q.quote_id,q.confirmed_version,4.00,v.confirmed_quote_total
+    FROM digital_quotation_documents q JOIN digital_quotation_versions v ON v.quote_id=q.quote_id AND v.version=q.confirmed_version
+    WHERE q.production_order_id=$1`,[order,archived,totalsV2,designer.actorId]);
+   await db.query('INSERT INTO digital_budget_preparations(production_order_id,budget_version) VALUES($1,2)',[order]);
+   await db.query('INSERT INTO digital_budget_attachment_bindings(attachment_id,production_order_id,bound_by) VALUES($1,$2,$3)',[originalImage,order,designer.actorId]);
+   await db.query('INSERT INTO digital_budget_image_copies VALUES($1,2,$2,$3,$4)',[order,originalImage,merch.actorId,copy]);
    const priorPlan=await first.state();
    const version='0255_cost_handoff';
    const sql=await readFile(new URL('../../apps/api/migrations/'+version+'.sql',import.meta.url),'utf8');
@@ -160,8 +176,37 @@ describe.skipIf(!url)('B6 核价、采购与外发',()=>{
    const upgrade=await readFile(new URL('../../apps/api/migrations/'+ownerVersion+'.sql',import.meta.url),'utf8');
    await db.query(upgrade);
    await db.query('INSERT INTO schema_migrations(version,checksum) VALUES($1,$2)',[ownerVersion,createHash('sha256').update(upgrade).digest('hex')]);
+   const retired=['documents','versions','preparations','quote_conversions','image_copies','attachment_bindings'].map(name=>'digital_budget_'+name);
+   const checkTables=async(present:boolean)=>{
+    const rows=(await db.query('SELECT name,to_regclass(name) IS NOT NULL AS present FROM unnest($1::text[]) name',[retired])).rows;
+    expect(rows).toEqual(retired.map(name=>({name,present})));
+   };
+   for(const step of ['0257_accessory_receipt_stock','0258_retire_budget']){
+    const change=await readFile(new URL('../../apps/api/migrations/'+step+'.sql',import.meta.url),'utf8');
+    if(step==='0258_retire_budget'){
+     const client=await db.connect();
+     try{
+      await client.query('BEGIN');
+      await client.query("UPDATE digital_budget_documents SET document='{}' WHERE production_order_id=$1",[order]);
+      await expect(client.query(change)).rejects.toThrow('unaccounted document');
+     }finally{await client.query('ROLLBACK');client.release();}
+     await checkTables(true);
+    }
+    await db.query(change);
+    await db.query('INSERT INTO schema_migrations(version,checksum) VALUES($1,$2)',[step,createHash('sha256').update(change).digest('hex')]);
+   }
+   await checkTables(false);
    const handoff=new DigitalBudgetService(db,true);
-   expect((await db.query('SELECT document,published_at FROM digital_cost_history WHERE production_order_id=$1',[first.target.id])).rows).toEqual([{document:history,published_at:null}]);
+   const records=(await db.query('SELECT * FROM digital_cost_history WHERE production_order_id=$1 ORDER BY version',[order])).rows;
+   expect(records).toMatchObject([{version:2,document:archived,original:{totals:totalsV2}},{version:3,document:history,published_at:null}]);
+   expect((await db.query('SELECT kind,original FROM digital_cost_history_sources WHERE production_order_id=$1 ORDER BY kind',[order])).rows)
+    .toMatchObject([{kind:'attachment',original:{attachment_id:originalImage}},{kind:'conversion',original:{created_budget_version:2}},
+     {kind:'copy',original:{source_attachment_id:originalImage,attachment_id:copy}},{kind:'preparation',original:{budget_version:2}}]);
+   await expect(db.query('DELETE FROM digital_cost_history_sources WHERE production_order_id=$1',[order])).rejects.toMatchObject({code:'55000'});
+   await db.query('UPDATE attachments SET status=status WHERE attachment_id=$1',[originalImage]);
+   expect(await handoff.canDownloadOriginal(merch,order,2,originalImage)).toBe(true);
+   expect(await handoff.canDownloadOriginal(merch,order,2,copy)).toBe(false);
+   await expect(handoff.originalVersion(warehouse,order,2)).rejects.toMatchObject({statusCode:404});
    const currentHandoff=await handoff.read(merch,first.target.id);
    expect(currentHandoff,currentHandoff.sourcingBlockedReason).toMatchObject({canSubmitSourcing:true,version:1,canEdit:false});
    expect((await first.state()).purchasePlan!.rows).toEqual(priorPlan.purchasePlan!.rows);
@@ -178,9 +223,6 @@ describe.skipIf(!url)('B6 核价、采购与外发',()=>{
      await page.screenshot({path:join(evidence,'07-08.png'),fullPage:true});
      // Same order as the upgrade probe. Original URLs must bind both the
      // envelope and the historical sheet, even if the live review has a different revision.
-     const archived={fabricType:'梭织',productCategory:'TEST 切换前原版',monthSeries:'',date:'2026-10-20',
-      currency:'人民币',rows:[],freight:'1.25',cm:'2.75',salePrice:'12',outsourcingScope:'TEST车缝',outsourcingUnitPrice:'1',imageAttachmentIds:[]};
-     await db.query('INSERT INTO digital_cost_history VALUES($1,2,$2,$3,CURRENT_TIMESTAMP)',[first.target.id,archived,{totals:{main:'0',accessories:'0',processes:'0',cost:'4.00',profit:'8.00',orderCost:'320',pieces:80,rows:[]}}]);
      const journey=await new DigitalJourneyQuery(db).read(f.root,first.target.id,undefined,true);
      expect(journey.stages.flatMap(stage=>stage.nodes).find(node=>node.key==='budget'&&node.current))
       .toMatchObject({state:'completed',records:[{version:1,url:`/ui/digital-production?budget=${first.target.id}`}]});
@@ -280,7 +322,7 @@ describe.skipIf(!url)('B6 核价、采购与外发',()=>{
    expect(replay.images).toEqual(source.images);
    expect(await tasks()).toHaveLength(1);
    console.log('07-07/09/10 paused + reassigned + retry',taskId);
-   expect((await db.query('SELECT count(*) FROM digital_budget_documents WHERE production_order_id=$1',[id])).rows[0].count).toBe('0');
+   expect((await db.query('SELECT count(*) FROM digital_cost_history WHERE production_order_id=$1',[id])).rows[0].count).toBe('0');
    const tab=await h.open(merch.actorId,1165,{},'/ui/digital-production?budget='+id);
    let caseId:string;
    try{

@@ -7,6 +7,13 @@ describe('Acceptance owner maintenance generator', () => {
     const manifest=JSON.parse(readFileSync('apps/api/src/platform/migration-manifest.json','utf8')).migrations as {version:string;checksum:string}[];
     const inventory=JSON.parse(readFileSync('scripts/deploy/acceptance-migration-requirements.json','utf8'));
     for(const entry of manifest.filter(row=>Number(row.version.slice(0,4))>217))expect(inventory[entry.version]?.checksum,entry.version).toBe(entry.checksum);
+    const removed=['attachment_bindings','documents','image_copies','preparations','quote_conversions','versions'].map(name=>'digital_budget_'+name);
+    expect(inventory['0241_release_recovery_structure'].creates).toEqual(expect.arrayContaining(removed));
+    expect(inventory['0258_retire_budget']).toMatchObject({
+      tables:['attachments',...removed,'digital_cost_history'],references:['attachments','digital_production_orders'],
+      functions:['guard_customer_quotation_budget_publication'],creates:['digital_cost_history_sources'],
+      execute:['digital_journey_register_change','guard_production_order_root_immutable']
+    });
     expect(inventory['0222_sourcing_cutting_approved_line_identity']).toMatchObject({
       tables:['cutting_orders','sourcing_approval_snapshots'],references:['sourcing_approval_snapshots'],creates:[],sequences:[],insert:[],update:[]
     });

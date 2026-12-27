@@ -128,7 +128,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   expect(frozen.document?.rows[0]?.poPrices).toEqual(body.poPrices);
   expect(calculateBudget(frozen.document!)).toMatchObject({cost:'42.6',orderCost:'4260'});
   expect('save' in budgets||'publish' in budgets).toBe(false);
-  expect((await db.query('SELECT 1 FROM digital_budget_documents WHERE production_order_id=$1',[id])).rowCount).toBe(0);
+  expect((await db.query('SELECT 1 FROM digital_cost_history WHERE production_order_id=$1',[id])).rowCount).toBe(0);
   const correction={...body,expectedVersion:2,poPrices:[body.poPrices[0]!,{...body.poPrices[1]!,unitPrice:'3.5'}]};
   const repeated=randomUUID();
   await quotes.writeSecondaryCraft(maker,resource,rowId,'submit',correction,repeated);
@@ -143,6 +143,6 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   expect(adopted.document?.rows.filter(row=>row.rowId===rowId)).toMatchObject([{poPrices:correction.poPrices}]);
   expect(calculateBudget(adopted.document!)).toMatchObject({cost:'42.9',orderCost:'4290'});
   expect(calculateBudget((await quotes.read(designer,resource,undefined,quote.version)).document!).orderCost).toBe('4260');
-  expect((await db.query('SELECT 1 FROM digital_budget_documents WHERE production_order_id=$1',[id])).rowCount).toBe(0);
+  expect((await db.query('SELECT 1 FROM digital_cost_history WHERE production_order_id=$1',[id])).rowCount).toBe(0);
  }finally{await h.writeEvidence();await h.dispose();}
 });
