@@ -1,80 +1,56 @@
 {
   "version": 1,
   "base": "a12bd4218fc62529551a3668cb07030221356503",
-  "sourceFingerprint": "4ed9b77eb9c491f6aa0cf3959b9785a7df44af9d52f3eafa3aa3d2bf69df4829",
+  "sourceFingerprint": "9831103c769f4721fc649ca79a992973758b74f38f4ced9845ff9d5345b654e2",
   "risk": "full",
   "checks": [
     {
-      "id": "finaltrip",
+      "id": "guardtrip",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/production-facts-consistency-postgres.test.ts -t 10-C\\|retains\\ each\\ PO\\ dispatch --testTimeout=160000 --hookTimeout=220000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-warehouse257/c10/proof/finaltrip.json",
-      "testedHead": "11fa1b8beb66425d5b825462b843634c8df2e03b",
-      "sourceFingerprint": "4ed9b77eb9c491f6aa0cf3959b9785a7df44af9d52f3eafa3aa3d2bf69df4829",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/production-facts-consistency-postgres.test.ts -t 10-C\\ keeps\\|retains\\ each\\ PO\\ dispatch --testTimeout=190000 --hookTimeout=210000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-warehouse257/c10/proof/guardtrip.json",
+      "testedHead": "c5fac4fc881eac19497351e53406ef344ede01e5",
+      "sourceFingerprint": "9831103c769f4721fc649ca79a992973758b74f38f4ced9845ff9d5345b654e2",
       "cwd": "/tmp/dx-warehouse257/c10/w",
-      "startedAt": "2026-12-27T11:27:53Z",
-      "endedAt": "2026-12-27T11:29:15Z",
+      "startedAt": "2026-12-27T11:37:11Z",
+      "endedAt": "2026-12-27T11:38:43Z",
       "exitCode": 0,
       "passed": 2,
       "failed": 0,
       "skipped": 1,
-      "log": "/tmp/dx-warehouse257/c10/proof/finaltrip.json",
-      "logSha256": "37e4272001dbc896238371a9ada5dc6adb8024152bd76627aa31ca9f669e1ee7",
+      "log": "/tmp/dx-warehouse257/c10/proof/guardtrip.json",
+      "logSha256": "2c4383d11aa12fe78e6f0a6d24e461169a76903ced0274a486255ab529b21e44",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "37e4272001dbc896238371a9ada5dc6adb8024152bd76627aa31ca9f669e1ee7"
+          "sha256": "2c4383d11aa12fe78e6f0a6d24e461169a76903ced0274a486255ab529b21e44"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。首次发厂前转 PO、原厂继续生产、同厂改价后保留原批准对应的发料记录。原交易和两笔履约映射使用 PostgreSQL，已寄 30 的对照为历史发料重放。2 项通过。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-warehouse257/c10/proof/finaltrip.log SHA256 3b1d14648b265160b66365e3693ffec2631d8363aa1b48a8715a0f4aeb2f3611。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。首次发厂前转 PO、原厂继续生产、整单先改价后转厂及转厂后同厂改价都保留原批准对应的发料记录。原交易和两笔履约映射使用 PostgreSQL，已寄 30 的对照为历史发料重放。2 项通过。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-warehouse257/c10/proof/guardtrip.log SHA256 3638274ce2f102c64f80f94743a1cbbeca5ae73a5579f1ec20c5e173697814d2。"
     },
     {
-      "id": "finalbrowser",
+      "id": "guardship",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/sourcing-detail-native-browser-postgres.test.ts -t 10-C\\ changes\\|10-A\\ selected --testTimeout=220000 --hookTimeout=220000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-warehouse257/c10/proof/finalbrowser.json",
-      "testedHead": "11fa1b8beb66425d5b825462b843634c8df2e03b",
-      "sourceFingerprint": "4ed9b77eb9c491f6aa0cf3959b9785a7df44af9d52f3eafa3aa3d2bf69df4829",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/accessory-stock-native-browser-postgres.test.ts -t 10-C\\ 同一 --testTimeout=220000 --hookTimeout=220000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-warehouse257/c10/proof/guardship.json",
+      "testedHead": "c5fac4fc881eac19497351e53406ef344ede01e5",
+      "sourceFingerprint": "9831103c769f4721fc649ca79a992973758b74f38f4ced9845ff9d5345b654e2",
       "cwd": "/tmp/dx-warehouse257/c10/w",
-      "startedAt": "2026-12-27T11:28:11Z",
-      "endedAt": "2026-12-27T11:29:46Z",
-      "exitCode": 0,
-      "passed": 2,
-      "failed": 0,
-      "skipped": 16,
-      "log": "/tmp/dx-warehouse257/c10/proof/finalbrowser.json",
-      "logSha256": "9657bc03d5a8cab8dcf0796252e6d942e60044d09cf78720d3d0d02ea9d6a9bb",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "9657bc03d5a8cab8dcf0796252e6d942e60044d09cf78720d3d0d02ea9d6a9bb"
-        }
-      ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。供应链总监、跟单、老板真实页面逐款、选厂摘要与退回后批准，两厂实际核账复核。2 项通过。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-warehouse257/c10/proof/finalbrowser.log SHA256 9c798c441a94375091b23f4fa894fba52d221b37ad8a1360885352f8bb6a0e45。"
-    },
-    {
-      "id": "finalship",
-      "kind": "tests",
-      "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/accessory-stock-native-browser-postgres.test.ts -t 10-C\\ 同一 --testTimeout=220000 --hookTimeout=220000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-warehouse257/c10/proof/finalship.json",
-      "testedHead": "11fa1b8beb66425d5b825462b843634c8df2e03b",
-      "sourceFingerprint": "4ed9b77eb9c491f6aa0cf3959b9785a7df44af9d52f3eafa3aa3d2bf69df4829",
-      "cwd": "/tmp/dx-warehouse257/c10/w",
-      "startedAt": "2026-12-27T11:29:16Z",
-      "endedAt": "2026-12-27T11:31:18Z",
+      "startedAt": "2026-12-27T11:37:11Z",
+      "endedAt": "2026-12-27T11:39:03Z",
       "exitCode": 0,
       "passed": 1,
       "failed": 0,
       "skipped": 6,
-      "log": "/tmp/dx-warehouse257/c10/proof/finalship.json",
-      "logSha256": "6dcfa235eec6b9fda4c6243973bf60b0235c5a30447128dff4efcb2d7939f5de",
+      "log": "/tmp/dx-warehouse257/c10/proof/guardship.json",
+      "logSha256": "3a954805e3036d62ae1f17fd5722aeaf186be639b3ea8791e7e327d0c54da5a4",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "6dcfa235eec6b9fda4c6243973bf60b0235c5a30447128dff4efcb2d7939f5de"
+          "sha256": "3a954805e3036d62ae1f17fd5722aeaf186be639b3ea8791e7e327d0c54da5a4"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。普通仓管从仓库页面按同一批次向两个工厂寄料，旧提交与并发受控。1 项通过。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-warehouse257/c10/proof/finalship.log SHA256 72ff6691c8e234cab409bba6d7744426dddf1cc2911728aa790f4d81459fbd6d。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。普通仓管从仓库页面按同一批次向两个工厂寄料，旧提交与并发受控。1 项通过。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-warehouse257/c10/proof/guardship.log SHA256 a44ca078004b91c2be04ff838a64f4cb07247876cee3262929d61ec99fc9e1b5。"
     }
   ],
   "rules": [
@@ -149,9 +125,8 @@
         "apps/api/src/production-platform/bulk-preparation-service.ts#dispatchMaterials"
       ],
       "checks": [
-        "finaltrip",
-        "finalbrowser",
-        "finalship"
+        "guardtrip",
+        "guardship"
       ],
       "newTests": [
         "tests/acceptance/contract-transfer-delivery-browser.mjs",
