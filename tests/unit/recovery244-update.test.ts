@@ -39,6 +39,7 @@ describe("0244 existing Acceptance update", () => {
   it("accepts the installed pre-fix launcher and refuses unknown predecessors", () => {
     const check = tool.slice(tool.indexOf(" [[ $prior =="), tool.indexOf(" if [[ ! -e $store/$prior.entry"));
     const probe = (sha: string) => spawnSync("bash", ["-ec", 'prior="$1"\n' + check, "--", sha]).status;
+    expect(probe("f8e55e1751fa7bd56697bbb4ac94d75b91d4e4a6a76f07816c109626781471f6")).toBe(0);
     expect(probe("197ca02cbc5c7617378124162904e132b9c9530f75aeffbc4232ee7dff237354")).toBe(0);
     expect(probe("5bfa88af9f3b58cb97349e7aa345b26b37c698c734557e51f9d530c3f0259d92")).toBe(0);
     expect(probe("80572ab1f8b121681b66dce39d4ede86c203d2a6ec46edc3a487ef1dc2e24ad2")).toBe(0);
@@ -64,6 +65,9 @@ describe("0244 existing Acceptance update", () => {
       'B=candidate; changes="$1"; git_remote(){ if [[ "$2" == candidate:vitest.config.ts ]];then echo "$ordinary";else echo "$business";fi; }\n' + rules,
       "--", files.join("\n")], {env:{...process.env,ordinary:a,business:b}}).status;
     expect(actual(pins[0]!,pins[1]!)).toBe(0);
+    expect(actual("55391f4f175c80bb565e14e7ac96d38511079141","383e1e6bd1d2e4bf0b23a3ed19e90ed9aa90b155")).toBe(0);
+    expect(actual(pins[0]!,"383e1e6bd1d2e4bf0b23a3ed19e90ed9aa90b155")).not.toBe(0);
+    expect(actual("55391f4f175c80bb565e14e7ac96d38511079141",pins[1]!)).not.toBe(0);
     expect(actual(pins[0]!,"0f2a817a889f3730c94aa1046a9408d66bccddde")).not.toBe(0);
     expect(actual("c8b16a51c511b32a2a92003817fa02f46c57a578",pins[1]!)).not.toBe(0);
     for (const file of files) {
