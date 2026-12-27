@@ -1,4 +1,6 @@
 import {describe,expect,it} from 'vitest';
+import type {PreparationMaterialFact} from '@dx-rework/contracts/production-readiness';
+import {priorWarehouseReceipts} from '../../apps/api/src/production-platform/warehouse-receipt-projection.js';
 import {warehouseOrderResult} from '../../apps/api/src/production-platform/warehouse-order-page.js';
 import {readWarehouseWorkbenchRoute,warehouseWorkbenchPath} from '../../apps/web/src/warehouse-workbench-route.js';
 import {digitalDetailRoute} from '../../apps/web/src/digital-detail-route.js';
@@ -17,6 +19,30 @@ describe('仓库原订单与库存入口',()=>{
   expect(warehouseOrderResult(rows,query).items.map(item=>item.number)).toEqual(['UAT-5','UAT-4','UAT-3','UAT-2','UAT-1']);
   expect(warehouseOrderResult(rows,{...query,status:'completed'}).items.map(item=>item.number)).toEqual(['UAT-6']);
   expect(warehouseOrderResult(rows,{...query,search:'滑扣'}).items.map(item=>item.number)).toEqual(['UAT-4']);
+ });
+ it('原收料只读原批次，订正不重复，指定 PO 不改为共享',()=>{
+  const at='2026-11-19T04:00:00Z',materialId='button';
+  function receipt(version:number,lineId:string|null,n:number,replaces?:number):PreparationMaterialFact{
+   const kind='accessories_ready',unit='粒',scopeRef='whole',recordId='receipt';
+   return {recordId,version,kind,scopeRef,expectedVersion:version-1,resource:{kind:'source',id:'source'},
+    note:'TEST',state:'partial',valid:false,invalidReasons:['原物料范围已变化'],operatorName:'仓管',recordedBy:'warehouse',
+    recordedAt:at,occurredAt:at,sourceDocumentVersion:null,recipientId:null,evidenceIds:['proof-'+version],
+    quantities:n?[{lineId,materialId,name:'纽扣',quantity:n,unit}]:[],
+    warehouseReceipt:{kind,scopeRef,lineId,materialId,unit,supplierId:null,materialFingerprint:'old',
+     investment:{recordId:'purchase',version:1},quantity:String(n),...(replaces?{replaces:{recordId,version:replaces}}:{})}};
+  }
+  const facts=[receipt(1,null,30),receipt(2,null,30),receipt(3,null,24,1),receipt(4,'black',4)];
+  const lines=[{lineId:'black',poNumber:'PO-1',color:'黑'}];
+  expect(priorWarehouseReceipts(facts,[],lines).map(r=>[r.scope,r.quantity.quantity,r.evidenceIds])).toEqual([
+   ['共享物料','30',['proof-2']],['共享物料','24',['proof-3']],['PO-1 · 黑','4',['proof-4']]]);
+  const noFile=(version:number,lineId:string|null,n:number,prior:number)=>({...receipt(version,lineId,n,prior),evidenceIds:[]});
+  // Two corrections without an upload retain the original voucher, never another batch.
+  const corrected=priorWarehouseReceipts([noFile(6,null,19,5),...facts,noFile(5,null,21,3)],[],lines);
+  expect(corrected.map(r=>[r.ref.version,r.quantity.quantity,r.evidenceIds])).toEqual([
+   [6,'19',['proof-3']],[2,'30',['proof-2']],[4,'4',['proof-4']]]);
+  expect(priorWarehouseReceipts([receipt(1,null,20),noFile(2,'black',6,1)],[],lines).at(-1)?.evidenceIds).toEqual([]);
+  expect(priorWarehouseReceipts([noFile(2,null,6,1)],[],lines)[0]?.evidenceIds).toEqual([]);
+  expect(priorWarehouseReceipts([...facts,receipt(5,null,0,3)],[],lines).map(r=>r.ref.version)).toEqual([2,4]);
  });
  it('先按整单搜索再翻页，保留早期结果、急单与原材料搜索，不返回内部查询信息',()=>{
   const rows=Array.from({length:34},(_,i)=>row(i));

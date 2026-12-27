@@ -451,6 +451,9 @@ export class ProductionReadinessService{
  warehouseReceipts(actor:TrustedActorContext,input:WarehouseReceiptPageQuery,reconciliation=false){
   return warehouseReceiptPage(this.database,actor,input,reconciliation);
  }
+ warehouseOrderReceipts(actor:TrustedActorContext,resource:PreparationResource){
+  return readWarehouseReceiptWork(this.database,actor,resource,db=>this.read(actor,resource,db),true,'order');
+ }
  warehouseReceiptWork(actor:TrustedActorContext,resource:PreparationResource,reconciliation=false){
   return readWarehouseReceiptWork(this.database,actor,resource,db=>this.read(actor,resource,db),reconciliation);
  }

@@ -1,97 +1,98 @@
 {
   "version": 1,
-  "base": "f86630ea1eb9ee80a72b5ba3a976261a77488142",
-  "sourceFingerprint": "7721fbe46125cb8c783fbe4ec3a9b1e04a273c89a79788ddf5b5f0cb543b84b0",
+  "base": "e54f58ed9c52e69eba040586184d21353f490025",
+  "sourceFingerprint": "b386fa54bab871fc1bf28876a210f693b33e0d5de3fb93497c32a98c67ae823a",
   "risk": "full",
   "checks": [
     {
-      "id": "shiplive",
+      "id": "voucherchain",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/cost-handoff-native-browser-postgres.test.ts tests/integration/accessory-stock-native-browser-postgres.test.ts tests/integration/factory-supervision-instances-browser-postgres.test.ts -t 财务核价直接接外发\\|原发料页发30\\|ships\\ cut\\ pieces\\ inside\\|posts\\ two\\ exact\\ warehouse\\ craft\\ stages\\|opens\\ the\\ assigned\\ warehouse\\ list\\ by\\ PO\\|shows\\ the\\ approved\\ embroidery --hookTimeout=300000 --testTimeout=340000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-wh255/4/proof/shiplive.json",
-      "testedHead": "4fd71fa0cfcfc8bc8b704d6b80ac7b1e897f7bf8",
-      "sourceFingerprint": "7721fbe46125cb8c783fbe4ec3a9b1e04a273c89a79788ddf5b5f0cb543b84b0",
-      "cwd": "/tmp/dx-wh255/4/w",
-      "startedAt": "2026-12-26T20:38:34Z",
-      "endedAt": "2026-12-26T20:44:47Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/accessory-stock-native-browser-postgres.test.ts -t 仓库首页共享预购转黑 --hookTimeout=300000 --testTimeout=340000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-warehouse257/center/proof/voucherChain.json",
+      "testedHead": "adb61a1fb2b54bf1a4f8e0ce75fa634c0d3904b4",
+      "sourceFingerprint": "b386fa54bab871fc1bf28876a210f693b33e0d5de3fb93497c32a98c67ae823a",
+      "cwd": "/tmp/dx-warehouse257/center/w",
+      "startedAt": "2026-12-27T03:27:00Z",
+      "endedAt": "2026-12-27T03:27:59Z",
       "exitCode": 0,
-      "passed": 6,
+      "passed": 1,
       "failed": 0,
-      "skipped": 21,
-      "log": "/tmp/dx-wh255/4/proof/shiplive.json",
-      "logSha256": "8ca21e2b7c5cfcbb84016bfc0265a958011835332719200bee81e9a5b62effeb",
+      "skipped": 4,
+      "log": "/tmp/dx-warehouse257/center/proof/voucherChain.json",
+      "logSha256": "8268b1c6a78285fffa7b6976f1c330d2bcca141d7d0bfdf58679f31b6b4d1b7f",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "8ca21e2b7c5cfcbb84016bfc0265a958011835332719200bee81e9a5b62effeb"
+          "sha256": "8268b1c6a78285fffa7b6976f1c330d2bcca141d7d0bfdf58679f31b6b4d1b7f"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。仓管寄料、裁片发厂、工艺厂资料、发料退回、原采购及外发金额和权限。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-wh255/4/proof/shiplive.log SHA256 a96cbd3907343be3498df8cf94e18932aab7b6811034988e8c14c35239a633a3。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原普通仓管在桌面从同一预下单实收 29、30 个，两张原收货单均上传。将第一个批次无附件订正为 30，转正式再改至黑 PO，390 窄屏从仓库中心原收料入口打开两张原收货单并核原库存、越权拒绝。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-warehouse257/center/proof/voucherChain.log SHA256 f00fb9f22fef6608a585fd356cc130592add38070ba9c53ee06d55c0151773f6。"
     },
     {
-      "id": "shipunit",
+      "id": "voucherunitsnow",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/unit/warehouse-issue-allocation.test.ts tests/unit/warehouse-material-balance.test.ts tests/unit/warehouse-adopted-demand.test.ts tests/unit/warehouse-supervisor-access.test.ts tests/unit/digital-task-read-boundary.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-wh255/4/proof/shipunit.json",
-      "testedHead": "4fd71fa0cfcfc8bc8b704d6b80ac7b1e897f7bf8",
-      "sourceFingerprint": "7721fbe46125cb8c783fbe4ec3a9b1e04a273c89a79788ddf5b5f0cb543b84b0",
-      "cwd": "/tmp/dx-wh255/4/w",
-      "startedAt": "2026-12-26T20:44:47Z",
-      "endedAt": "2026-12-26T20:44:58Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/unit/warehouse-order-page.test.ts tests/unit/warehouse-receipt-status.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-warehouse257/center/proof/voucherUnitsNow.json",
+      "testedHead": "adb61a1fb2b54bf1a4f8e0ce75fa634c0d3904b4",
+      "sourceFingerprint": "b386fa54bab871fc1bf28876a210f693b33e0d5de3fb93497c32a98c67ae823a",
+      "cwd": "/tmp/dx-warehouse257/center/w",
+      "startedAt": "2026-12-27T03:28:41Z",
+      "endedAt": "2026-12-27T03:28:53Z",
       "exitCode": 0,
-      "passed": 57,
+      "passed": 17,
       "failed": 0,
       "skipped": 0,
-      "log": "/tmp/dx-wh255/4/proof/shipunit.json",
-      "logSha256": "1700e9c1c6c33578f3b7a23c517cce311f2bf037828c4583b8926d153b7cb499",
+      "log": "/tmp/dx-warehouse257/center/proof/voucherUnitsNow.json",
+      "logSha256": "de0339d611a4a6ba952ed9da489ecb0f7faf69ae05d6542d73a9739596fbd1cf",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "1700e9c1c6c33578f3b7a23c517cce311f2bf037828c4583b8926d153b7cb499"
+          "sha256": "de0339d611a4a6ba952ed9da489ecb0f7faf69ae05d6542d73a9739596fbd1cf"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原发料分配、制单用料、仓库权限及任务读取边界。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-wh255/4/proof/shipunit.log SHA256 28c6b1992d40ba7556ac1b4a726d22645b6c47ba153644a6621f5913499ed4ac。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。同一实收多次订正时凭证沿用、补传、空链和不同 PO 不串用；仓库订单范围、实收批次及原查询。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-warehouse257/center/proof/voucherUnitsNow.log SHA256 29a06480912d677ab4589ef634ebbe9be588c29322fcf81077189166c0275def。"
     }
   ],
   "rules": [
     {
-      "rule": "寄料页只展示原授权订单的关联工厂，沿用原发料、裁片发出和退回。同页切换保留当前操作。",
-      "source": "用户要求仓管在寄料时可以查看本单加工厂与工艺厂等信息，由仓管决定，不新增指派、审批或收发步骤。",
+      "rule": "仓库中心原授权入口在桌面和窄屏均可用，不以采购量和留用量判断或显示收齐状态。转正式后原实收可查，不把共享收货计入新 PO。",
+      "source": "用户要求去除仓库收齐标签并恢复普通仓管原入口、原实收及凭证，不能改变库存、采购、工艺收发或岗位权限。",
       "reads": [
-        "apps/api/src/production-platform/bulk-preparation-service.ts",
-        "apps/web/src/bulk-materials-panel.tsx",
-        "apps/web/src/bulk-preparation-panel.tsx",
-        "apps/web/src/factory-flow-panel.tsx"
+        "apps/api/src/production-platform/warehouse-receipt-work.ts",
+        "apps/api/src/production-platform/warehouse-order-page.ts",
+        "apps/web/src/warehouse-orders.tsx",
+        "apps/web/src/components.tsx"
       ],
       "oldTests": [
-        "tests/integration/cost-handoff-native-browser-postgres.test.ts",
         "tests/integration/accessory-stock-native-browser-postgres.test.ts",
-        "tests/integration/factory-supervision-instances-browser-postgres.test.ts"
+        "tests/unit/warehouse-order-page.test.ts"
       ],
-      "initialization": "隔离 PostgreSQL 16 合成跟单、设计师、财务、老板、仓管和工厂沿既有业务入口办理。",
-      "dateAndPermission": "使用原订单仓管范围和已有工厂批准记录，保留原业务时间和工厂读写边界。",
-      "expectation": "仓管实际发料和发厂记录可在原单读回，原额度、退回、工艺收发及外发核价不变。",
+      "initialization": "隔离 PostgreSQL 真实入库和核查，普通仓管使用桌面和窄屏 Chromium，从仓库中心原单查看实收和凭证。",
+      "dateAndPermission": "保留按原业务日期的实收批次、仓管订单范围、原凭证权限、已发布制单与原分组。",
+      "expectation": "电脑侧栏可达，列表和手机展开不再用收齐标签。原共享两笔实收可回查，订正不重复计入，原库存与采购范围保持独立，非仓管不能办理。",
       "writes": [
-        "apps/api/src/production-platform/bulk-preparation-routes.ts",
         "apps/api/src/production-platform/bulk-preparation-service.ts",
-        "apps/api/src/production-platform/warehouse-shipping.ts",
-        "apps/web/src/bulk-materials-panel.tsx",
-        "apps/web/src/bulk-preparation-panel.tsx",
-        "apps/web/src/factory-batch-panel.tsx",
-        "apps/web/src/factory-flow-panel.tsx",
-        "apps/web/src/warehouse-shipping.css",
-        "apps/web/src/warehouse-shipping.tsx",
-        "packages/contracts/src/bulk-preparation.ts",
-        "tests/integration/cost-handoff-native-browser-postgres.test.ts",
-        "tests/integration/factory-supervision-instances-browser-postgres.test.ts"
+        "apps/api/src/production-platform/production-readiness-routes.ts",
+        "apps/api/src/production-platform/production-readiness-service.ts",
+        "apps/api/src/production-platform/warehouse-order-page.ts",
+        "apps/api/src/production-platform/warehouse-receipt-projection.ts",
+        "apps/api/src/production-platform/warehouse-receipt-work.ts",
+        "apps/web/src/components.tsx",
+        "apps/web/src/warehouse-orders.tsx",
+        "apps/web/src/warehouse-receipt-batch-panel.tsx",
+        "packages/contracts/src/production-readiness.ts",
+        "tests/helpers/warehouse-original-issue-fixture.ts",
+        "tests/integration/accessory-stock-native-browser-postgres.test.ts",
+        "tests/unit/warehouse-order-page.test.ts"
       ],
       "checks": [
-        "shiplive",
-        "shipunit"
+        "voucherchain",
+        "voucherunitsnow"
       ],
       "newTests": [
-        "tests/integration/cost-handoff-native-browser-postgres.test.ts",
-        "tests/integration/factory-supervision-instances-browser-postgres.test.ts"
+        "tests/helpers/warehouse-original-issue-fixture.ts",
+        "tests/integration/accessory-stock-native-browser-postgres.test.ts",
+        "tests/unit/warehouse-order-page.test.ts"
       ]
     }
   ]
