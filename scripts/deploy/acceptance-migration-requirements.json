@@ -1156,13 +1156,14 @@
     "sequences": []
   },
   "0259_sourcing_po_terms": {
-    "checksum": "b2d8cf6c2e8de6ba8da2b01d9839814eb23ed59c3ab9b85e23fa60be1a4a2320",
+    "checksum": "d5e284c39006f2581241fd7d5c4b23b2b47c3650a32fcdd88496a6203b7db021",
     "tables": [
       "sourcing_decision_lines",
       "sourcing_production_factory_transfer_lines",
       "sourcing_production_factory_orders"
     ],
     "functions": [
+      "guard_sourcing_production_transition",
       "guard_sourcing_production_receipt_link",
       "guard_sourcing_current_contract",
       "guard_sourcing_production_creation",

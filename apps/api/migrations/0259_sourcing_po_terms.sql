@@ -654,3 +654,43 @@ BEGIN
   RETURN NEW;
 END;
 $production_receipt$;
+
+CREATE OR REPLACE FUNCTION guard_sourcing_production_transition() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE previous sourcing_production_transitions%ROWTYPE; production sourcing_production_orders%ROWTYPE; expected_action text;
+BEGIN
+  SELECT * INTO production FROM sourcing_production_orders WHERE production_order_id=NEW.production_order_id FOR UPDATE;
+  SELECT * INTO previous FROM sourcing_production_transitions WHERE production_order_id=NEW.production_order_id AND factory_decision_id IS NOT DISTINCT FROM NEW.factory_decision_id ORDER BY sequence DESC LIMIT 1;
+  IF previous.production_transition_id IS NULL THEN
+    IF NEW.factory_decision_id IS NOT NULL THEN
+      IF NEW.sequence<>1 OR NEW.status<>'in_production' OR NOT EXISTS(SELECT 1 FROM sourcing_production_factory_transfers transfer
+        JOIN operation_events event ON event.event_id=transfer.operation_event_id
+        WHERE transfer.factory_decision_id=NEW.factory_decision_id AND transfer.production_order_id=NEW.production_order_id
+          AND transfer.operation_event_id=NEW.operation_event_id AND event.actor_id=NEW.actor_id
+          AND CASE WHEN EXISTS(
+            SELECT 1 FROM sourcing_production_orders p JOIN operation_events actual ON actual.event_id=p.operation_event_id
+            WHERE p.production_order_id=NEW.production_order_id AND p.xmin::text=(txid_current()%4294967296)::text
+              AND actual.action='sourcing.production.dispatch' AND actual.after_state->>'baseContractId'=p.sourcing_contract_document_id::text
+          ) THEN (production.dispatched_at AT TIME ZONE 'Asia/Shanghai')::date
+          ELSE sourcing_production_business_date(NEW.production_order_id,NEW.operation_event_id) END=NEW.business_date)
+      THEN RAISE EXCEPTION 'new factory execution must start with its approved transfer' USING ERRCODE='23514'; END IF;
+      RETURN NEW;
+    END IF;
+    IF NEW.sequence<>1 OR NEW.status<>'in_production' OR NEW.operation_event_id<>production.operation_event_id
+      OR NEW.actor_id<>production.dispatched_by THEN
+      RAISE EXCEPTION 'production must start with dispatch' USING ERRCODE='55000'; END IF;
+    expected_action := 'sourcing.production.dispatch';
+  ELSE
+    IF NEW.sequence<>previous.sequence+1 OR NEW.business_date<previous.business_date OR NOT (
+      (previous.status='in_production' AND NEW.status='production_completed') OR
+      (previous.status='production_completed' AND NEW.status='shipped')) THEN
+      RAISE EXCEPTION 'illegal production transition' USING ERRCODE='55000'; END IF;
+    expected_action := CASE NEW.status WHEN 'production_completed' THEN 'sourcing.production.complete' ELSE 'sourcing.production.ship' END;
+  END IF;
+  IF NOT EXISTS(SELECT 1 FROM operation_events event WHERE event.event_id=NEW.operation_event_id
+    AND event.actor_id=NEW.actor_id AND event.action=expected_action
+    AND event.after_state->>'factoryDecisionId' IS NOT DISTINCT FROM NEW.factory_decision_id::text
+    AND event.entity_type='sourcing_production_order' AND event.entity_id=NEW.production_order_id::text)
+  THEN RAISE EXCEPTION 'production transition requires matching audit' USING ERRCODE='55000'; END IF;
+  RETURN NEW;
+END;
+$$;

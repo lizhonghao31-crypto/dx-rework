@@ -903,7 +903,7 @@
   },
   {
     "version": "0259_sourcing_po_terms",
-    "checksum": "b2d8cf6c2e8de6ba8da2b01d9839814eb23ed59c3ab9b85e23fa60be1a4a2320",
+    "checksum": "d5e284c39006f2581241fd7d5c4b23b2b47c3650a32fcdd88496a6203b7db021",
     "strategy": "quiesce-backup-transactional-ddl",
     "schema": "public",
     "tables": [
@@ -912,6 +912,7 @@
       "public.sourcing_production_factory_orders"
     ],
     "functions": [
+      "public.guard_sourcing_production_transition()",
       "public.guard_sourcing_production_receipt_link()",
       "public.guard_sourcing_current_contract()",
       "public.guard_sourcing_production_creation()",

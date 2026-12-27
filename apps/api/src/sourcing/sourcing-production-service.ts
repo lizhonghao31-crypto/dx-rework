@@ -245,7 +245,7 @@ export class SourcingProductionService {
           const lines=(await client.query("SELECT child_line_key,line_id FROM digital_production_child_lines WHERE module='sourcing' AND child_id=$1 ORDER BY child_line_key",[sourcingCaseId])).rows;
           await linkNewDigitalChild(client,{module:'production',childId:productionOrderId,productionOrderId:digitalOrderId,lines:lines.map(l=>({childLineKey:l.child_line_key,lineId:l.line_id}))});
         }
-        for(const move of transfers)await transferProductionFactory(client,sourcingCaseId,move.from_id,move.id,move.event);
+        for(const move of transfers)await transferProductionFactory(client,sourcingCaseId,move.from_id,move.id,move.event,true);
         const created = await client.query<ProductionRow>(`${selectProduction} WHERE production.production_order_id=$1`, [productionOrderId]);
         return { statusCode: 201, response: toOrder(created.rows[0]!) };
   }
