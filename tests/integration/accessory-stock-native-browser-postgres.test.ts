@@ -287,7 +287,7 @@ import {configureTimelineAdoption} from '../../apps/api/src/production-platform/
   };
   await check('80','20','0');
   const po=(await bulk.read(warehouse,id)).cutting.lines[0]!.poNumber!;
-  const center=await h.open(warehouse.actorId,1363,{},'/ui/digital-production?workspace=warehouse&tab=receive');
+  const center=await h.open(warehouse.actorId,1165,{},'/ui/digital-production?workspace=warehouse&search='+encodeURIComponent(po));
   try{
    const page=center.page;
    page.setDefaultTimeout(12000);
