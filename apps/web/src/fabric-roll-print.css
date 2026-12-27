@@ -1,0 +1,6 @@
+.fr-preview{min-width:0;max-width:100%}
+.fr-preview>summary{font-weight:600;color:#006e68;padding:10px 0;cursor:pointer}
+.fr-preview>button{background:#00766f;color:white;font:inherit;padding:8px 16px;border:0;border-radius:8px;cursor:pointer}
+.fr-scroll{width:100%;overflow:auto;max-height:75dvh;margin-top:10px}
+.fr-scroll>.fr-paper{padding:14px;box-sizing:content-box;margin-bottom:8px}
+.fr-print-frame{position:fixed;top:0;left:0;border:0;width:1px;height:1px;opacity:0;pointer-events:none}

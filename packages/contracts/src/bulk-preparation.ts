@@ -1,3 +1,5 @@
+import {inspectionSheetSchema,type InspectionReport} from "./fabric-rolls.js";
+export * from "./fabric-rolls.js";
 import type {ProductionReadinessState} from "./production-readiness.js";
 import { z } from "zod";
 import type { DigitalTask } from "./digital-production-tasks.js";
@@ -9,14 +11,14 @@ export type BulkCuttingProgress={mode:"in_house"|"outsourced"|null;completed:boo
 export type BulkPreparationReference={designStyleNo:string;customerCode:string|null;styleImageUrl:string|null;instructionVersion:number|null;sourceRound:number|null};
 /** Frozen published instruction basis; separate from current task eligibility. */
 export type PublishedProductionBasis={instructionVersion:number;sourceId:string|null;sourceRound:number|null;publishedAt:string|null;technicalArtifact:{id:string;version:number;sourceId:string;roundNumber:number;scopeRef:string}|null;technicalBasisState:'recorded'|'missing'|'restricted'};
-export type FabricMaterialReport={
+export type FabricMaterialReport=InspectionReport&{
  reportId:string;material:string;inspectedAt:string;note:string;coveredReceipts:BulkFabricBatchRef[];
  result:'合格'|'不合格';usable:boolean;decision:{decisionId:string;reportId:string;allowUse:boolean;note:string;operatorId:string}|null;
 };
 export type WarehouseFactory={kind:string;name:string};
 export type BulkPreparationSheet={
  shipping?:{factories:WarehouseFactory[];dispatchTaskId:string|null};
- publishedBasis?:PublishedProductionBasis|null;physicalCuttingReasons?:string[];readiness?:ProductionReadinessState;materials?:BulkMaterialsView;fabric?:{materialReports?:FabricMaterialReport[];report:({reportId:string;material:string;arrivedAt:string|null;inspectedAt:string|null;result:'合格'|'不合格'|null;note:string;operatorId:string;receiptBatches?:BulkFabricBatchRef[]})|null;decision:({decisionId:string;reportId:string;allowUse:boolean;note:string;operatorId:string})|null;usable:boolean;usableAt:string|null;warehouseCoverageCurrent?:boolean;warehouseInspection?:{eligible:boolean;reasons:string[];firstReceiptAt:string|null;firstReceiptRef?:BulkFabricBatchRef['receipt']|null;basisRevision?:string;cutover?:{generation:number;mode:'active'|'safe_read'};writePaused?:string;lots?:Array<BulkFabricBatchRef&{name:string;quantity:{quantity:string;unit:string};occurredAt:string}>}};canReportFabric?:boolean;canDecideFabric?:boolean;reference:BulkPreparationReference;cutting:BulkCuttingProgress;orderId:string;instructionVersion:number|null;sourceRound:number|null;adoptedRound?:number|null;customerConfirmed:boolean;ownerApproved:boolean;instructionValid:boolean;reasons:string[];preparationId:string|null;preshrink:string|null;dispatch:{version:number;patternWorkerId:string|null;warehouseWorkerId:string|null;cuttingWorkerId:string|null};canDispatchPattern:boolean;canDispatchWarehouse:boolean;facts:Array<{kind:string;recordedAt:string}>;tasks:DigitalTask[]};
+ publishedBasis?:PublishedProductionBasis|null;physicalCuttingReasons?:string[];readiness?:ProductionReadinessState;materials?:BulkMaterialsView;fabric?:{materialReports?:FabricMaterialReport[];report:(InspectionReport&{reportId:string;material:string;arrivedAt:string|null;inspectedAt:string|null;result:'合格'|'不合格'|null;note:string;operatorId:string;receiptBatches?:BulkFabricBatchRef[]})|null;decision:({decisionId:string;reportId:string;allowUse:boolean;note:string;operatorId:string})|null;usable:boolean;usableAt:string|null;warehouseCoverageCurrent?:boolean;warehouseInspection?:{eligible:boolean;reasons:string[];firstReceiptAt:string|null;firstReceiptRef?:BulkFabricBatchRef['receipt']|null;basisRevision?:string;cutover?:{generation:number;mode:'active'|'safe_read'};writePaused?:string;lots?:Array<BulkFabricBatchRef&{supplier?:string;name:string;quantity:{quantity:string;unit:string};occurredAt:string}>}};canReportFabric?:boolean;canDecideFabric?:boolean;reference:BulkPreparationReference;cutting:BulkCuttingProgress;orderId:string;instructionVersion:number|null;sourceRound:number|null;adoptedRound?:number|null;customerConfirmed:boolean;ownerApproved:boolean;instructionValid:boolean;reasons:string[];preparationId:string|null;preshrink:string|null;dispatch:{version:number;patternWorkerId:string|null;warehouseWorkerId:string|null;cuttingWorkerId:string|null};canDispatchPattern:boolean;canDispatchWarehouse:boolean;facts:Array<{kind:string;recordedAt:string}>;tasks:DigitalTask[]};
 
 export const BulkWorkroomFilterSchema=z.object({page:z.coerce.number().int().min(1).max(100000).default(1),search:z.string().trim().max(100).default(""),scope:z.enum(["mine","all"]).default("mine")}).strict();
 export type BulkWorkroomFilter=z.infer<typeof BulkWorkroomFilterSchema>;
@@ -46,7 +48,7 @@ export function inspectedFabricArrival(lots:readonly {materialId:string;occurred
  for(const lot of lots)if(selected.has(lot.materialId)&&(!earliest||Date.parse(lot.occurredAt)<Date.parse(earliest)))earliest=lot.occurredAt;
  return earliest;
 }
-export const BulkFabricReportSchema=z.object({expectedReportId:z.string().uuid().nullable(),expectedReceiptVersion:z.number().int().nonnegative().optional(),expectedWarehouseBasisRevision:z.string().regex(/^[a-f0-9]{64}$/).optional(),material:z.string().trim().min(1).max(200),
+export const BulkFabricReportSchema=z.object({worksheet:inspectionSheetSchema.optional(),expectedReportId:z.string().uuid().nullable(),expectedReceiptVersion:z.number().int().nonnegative().optional(),expectedWarehouseBasisRevision:z.string().regex(/^[a-f0-9]{64}$/).optional(),material:z.string().trim().min(1).max(200),
  receiptBatches:z.array(BulkFabricBatchRefSchema).min(1).max(100).optional(),
  arrivedAt:z.iso.datetime({offset:true}).nullable(),inspectedAt:z.iso.datetime({offset:true}).nullable(),result:z.enum(['合格','不合格']).nullable(),note:z.string().trim().min(1).max(1000)
 }).strict().refine(v=>(v.result===null)===(v.inspectedAt===null),'检验结论和完成时间需同时填写')

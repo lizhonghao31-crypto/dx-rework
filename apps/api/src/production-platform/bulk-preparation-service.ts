@@ -484,11 +484,22 @@ export class BulkPreparationService {
     if(priorReceipt){if(priorReceipt.state!=='ready'||!priorReceipt.valid||priorReceipt.occurredAt!==input.arrivedAt)fail('请先在原物料记录订正主料实际到仓依据，再办理本次验布');receiptRef={recordId:priorReceipt.recordId,version:priorReceipt.version};}
     else if(input.arrivedAt){const context=await preparationContext(db,{kind:'order',id});receiptRef=await appendPreparationMaterial(db,context,actor.actorId,{kind:'fabric_receipt',scopeRef:'whole',expectedVersion:0,state:'ready',occurredAt:input.arrivedAt,note:input.note,quantities:[],evidenceIds:[],sourceDocumentVersion:null,recipientId:null});await bridgePreparationMaterials(db,context,actor.actorId);}
    }
+   let reportHeader;
+   if(input.worksheet){
+    const refs=input.receiptBatches??[];
+    const lots=inspection?.evidence.lots?.filter(lot=>refs.some(ref=>ref.materialId===lot.materialId))??[];
+    const suppliers=new Set(lots.map(lot=>lot.supplier?.trim()??''));
+    const lines=(await readCuttingRows(db,id)).filter(line=>!lots.length||lots.some(lot=>!lot.lineId||lot.lineId===line.lineId));
+    const styles=[...new Set(lines.flatMap(line=>line.formalStyleNo||line.temporaryStyleNo?[line.formalStyleNo||line.temporaryStyleNo]:[]))];
+    const inspector=(await db.query("SELECT display_name FROM app_users WHERE id=$1",[actor.actorId])).rows[0]?.display_name;
+    reportHeader={inspector:inspector??'',styles:styles.length?styles:[(await this.gates(db,id)).order.design_style_no],
+      supplier:suppliers.size===1?[...suppliers][0]:'',arrival:reportArrival??input.arrivedAt};
+   }
    const prior=await bulkFabricFacts(db,id);
    if((prior.report?.reportId??null)!==input.expectedReportId)fail('验布报告已更新，请刷新');
    if(prior.report?.receiptBatches&&!input.receiptBatches)fail('原报告引用了实际收料批次，请重新选择本次验布范围');
    await db.query(`INSERT INTO digital_production_task_events(event_id,resource_kind,resource_id,event_kind,actor_id,occurred_at,time_quality,corrects_event_id,payload)
-     VALUES($1,'order',$2,'bulk_fabric_report',$3,$4,$5,$6,$7)`,[randomUUID(),id,actor.actorId,input.inspectedAt,input.inspectedAt?'补报未核实':'缺失',input.expectedReportId,JSON.stringify({...input,...(receiptRef?{receiptRef}:{}),
+     VALUES($1,'order',$2,'bulk_fabric_report',$3,$4,$5,$6,$7)`,[randomUUID(),id,actor.actorId,input.inspectedAt,input.inspectedAt?'补报未核实':'缺失',input.expectedReportId,JSON.stringify({...input,...(reportHeader?{reportHeader}:{}),...(receiptRef?{receiptRef}:{}),
       ...(inspection?{warehouseInspection:true,arrivedAt:reportArrival,orderFirstReceiptAt:inspection.evidence.firstReceiptAt}:{}),snapshotId:prior.report?.snapshotId??(await this.gates(db,id)).snapshotId})]);
    await this.sync(db,actor,id);
   });

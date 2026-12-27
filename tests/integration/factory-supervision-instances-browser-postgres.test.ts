@@ -1385,6 +1385,8 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
    const result=tab.page.waitForResponse(response=>response.request().method()==='POST'&&new URL(response.url()).pathname.endsWith(`/orders/${ready.id}/factory-flow/dispatch`));
    await work.getByRole('button',{name:'保存本批实际发厂',exact:true}).click();
    const response=await result;expect(response.status(),await response.text()).toBe(200);
+   const repeated=await tab.page.request.fetch(response.request());
+   expect(repeated.status(),(await repeated.text()).slice(0,180)).toBe(response.status());
    expect(response.request().postDataJSON()).toMatchObject({lines:[{lineId:original.lines[0]!.lineId,quantity:4}],supplierId:f.supplierId});
    await work.getByText(/裁片已发 4 \/ 应发 10/).waitFor();
    await work.getByRole('button',{name:'返回来源',exact:true}).click();
@@ -1609,6 +1611,8 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
    const saved=page.waitForResponse(response=>response.request().method()==='POST'&&new URL(response.url()).pathname.endsWith('/cutting/orders/'+id+'/records'));
    await submit.click();
    const response=await saved;expect(response.status(),await response.text()).toBe(201);
+   const repeated=await page.request.fetch(response.request());
+   expect(repeated.status(),(await repeated.text()).slice(0,180)).toBe(response.status());
    expect(response.request().postDataJSON().fabricUse).toEqual([{key:a!.key,quantity:'8'},{key:b!.key,quantity:'2'}]);
    await page.reload();await page.getByText(/实用 8 米/).waitFor();await page.getByText(/实用 2 米/).waitFor();
    const stored=(await f.db.query(`SELECT e.after_state->'fabricUse' AS lots FROM cutting_records c
@@ -1662,6 +1666,120 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
    await priorBalance(200).waitFor();
   }finally{await tab.close();}
  });
+ it('10-F saves an actual sampled roll sheet, prints the signed A4 and isolates the second fabric',async()=>{
+  const f={...h.f,scene:()=>h.f.scene('2026-11-19T04:21:00Z')};
+  const evidence=await mkdtemp(join(tmpdir(),'dx-10f-'));
+  console.log('10F reports',evidence);
+  const first='2026-11-19T04:20:00.000Z',second='2026-11-19T04:21:00.000Z';
+  const sample=await warehouseOriginalIssueFixture(f,{fabricPurchase:true,secondFabric:true,investmentAt:first,
+   exerciseFabric:async({service,bulk,warehouse,orderId})=>{
+    const resource={kind:'order' as const,id:orderId};
+    const fabrics=(await service.warehouseReceiptWork(warehouse,resource)).filter(row=>row.kind==='fabric_receipt');
+    expect(fabrics).toHaveLength(2);
+    for(const row of fabrics.sort((a,b)=>Number(a.name.includes('配布'))-Number(b.name.includes('配布')))){
+     const other=row.name.includes('配布'),at=other?second:first;
+     for(const [expectedReceiptVersion,quantity] of (other?['8']:['30','80']).entries()){
+      await service.recordWarehouseReceiptBatch(warehouse,resource,{kind:row.kind,scopeRef:row.scopeRef,
+       materialId:row.materialId,lineId:row.lineId,unit:'米',supplierId:row.basis.supplierId,investment:row.purchase.original,
+       materialFingerprint:row.basis.adoptedRef,expectedReceiptVersion,quantity,occurredAt:at,note:'TEST 各自实收',evidenceIds:[await f.image(warehouse)]},randomUUID());
+     }
+     const style=(await bulk.read(warehouse,orderId)).reference!.designStyleNo!;
+     const tab=await h.open(warehouse.actorId,other?390:1363,{},'/ui/digital-production?workspace=warehouse&search='+encodeURIComponent(style));
+     const page=tab.page;page.setDefaultTimeout(14000);
+     try{
+      await page.locator('article .wh-order strong').filter({hasText:style}).click();
+      await page.getByRole('link',{name:'验布',exact:true}).click();
+      const form=page.getByRole('group',{name:'验布报告',exact:true});
+      if(other)await form.getByRole('checkbox',{name:/配布/}).check();
+      const view=()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth);
+      const label=(name:string)=>form.getByLabel(name,{exact:true});
+      const action=(name:RegExp)=>form.getByRole('button',{name});
+      expect(await label('布号').inputValue()).toBe('');
+      expect(await label('总匹数').inputValue()).toBe('');
+      expect(await label('到仓时间（北京时间）').inputValue()).toBe(other?'2026-11-19T12:21':'2026-11-19T12:20');
+      await label('布号').fill(other?'TEST 配布02':'TEST 主布01');
+      await label('总匹数').fill(other?'1':'20');
+      const source:Array<[number,number,number,Record<string,number>]>=other?[[3,8,182,{}]]:[[27.5, 46.2, 184, {"横纱/色档": 4, "破洞/破边": 24}], [23.5, 40.0, 183, {"抽纱": 4, "横纱/色档": 4, "破洞/破边": 20}], [26.2, 45.3, 183, {"抽纱": 8, "破洞/破边": 8}], [27.7, 47.0, 183, {"抽纱": 4, "破洞/破边": 8}], [22.1, 36.1, 183, {"抽纱": 6, "污渍": 12, "驳口": 4, "破洞/破边": 16}], [27.3, 46.2, 181, {"抽纱": 4, "破洞/破边": 16}], [26.6, 45.2, 183, {"擦伤": 8}], [25.7, 43.8, 183, {"横纱/色档": 4, "破洞/破边": 16}], [24.7, 43.0, 183, {"抽纱": 4, "横纱/色档": 4, "破洞/破边": 4}], [26.4, 45.5, 183, {"抽纱": 4, "破洞/破边": 12}]];
+      for(const [i,[weight,metres,width,points]] of source.entries()){
+       await action(/添加一匹/).click();
+       await label('重量 kg').fill(String(weight));await label('客来 m').fill(String(metres));
+       await label('实收 m').fill(String(metres));await label('布封 cm').fill(String(width));
+       for(const [j,[key,score]] of Object.entries(points).entries()){
+        await action(/加疵点/).click();await label('疵点 '+(j+1)).selectOption(key);
+        await label(key+'分值').fill(String(score));
+       }
+       if(i===0&&!other)await form.getByRole('button',{name:'编辑第 1 匹',exact:true}).getByText('16.63%',{exact:true}).waitFor();
+       if(other){
+        expect(await view()).toBe(true);
+        await form.locator('.fr-edit').evaluate(el=>el.scrollIntoView({block:'center'}));
+        await page.screenshot({path:join(evidence,'roll-390.png')});
+        await action(/^返回清单$/).click();
+       }
+      }
+      if(!other){
+       for(const expected of ['12.39%','198','438.3 m','257.7 kg'])await form.locator('.fr-stats').getByText(expected,{exact:true}).waitFor();
+       await action(/编辑第 1 匹$/).click();await label('实收 m').fill('45.2');
+       await form.locator('.fr-stats').getByText('-1 m',{exact:true}).waitFor();
+       await form.locator('.fr-stats').getByText('12.39%',{exact:true}).waitFor();
+       await label('实收 m').fill('46.2');
+      }
+      await form.getByLabel('验布完成（北京时间）').fill(other?'2026-11-19T12:21':'2026-11-19T12:20');
+      await action(/^合格$/).click();await form.getByLabel('检验情况').fill(other?'TEST 配布独立报告':'TEST 主布原报告');
+      expect(await view()).toBe(true);
+      if(!other)await page.screenshot({path:join(evidence,'roll-1363.png'),fullPage:true});
+      const saved=page.waitForResponse(res=>res.url().endsWith('/fabric-report')&&res.request().method()==='POST');
+      await action(/^保存验布报告$/).click();
+      const response=await saved;expect(response.status(),(await response.text()).slice(0,230)).toBe(200);
+      const replay=await page.request.fetch(response.request());
+      expect(replay.status(),(await replay.text()).slice(0,130)).toBe(200);
+      await page.reload();
+      const preview=page.locator('.fr-preview').filter({hasText:other?'TEST 配布02':'TEST 主布01'});
+      await preview.locator('summary').click();
+      await preview.getByText(other?'TEST 配布独立报告':'TEST 主布原报告',{exact:false}).first().waitFor();
+      expect(await view()).toBe(true);
+      if(!other){
+       await page.evaluate(()=>{
+        const watch=new MutationObserver(()=>{
+         const frame=document.querySelector<HTMLIFrameElement>('iframe.fr-print-frame');
+         if(!frame)return;
+         const copy=frame.contentDocument;
+         if(copy?.querySelector('.fr-paper')){document.body.dataset.fabricPrint=copy.documentElement.outerHTML;watch.disconnect();}
+        });
+        watch.observe(document.body,{childList:true,subtree:true});
+       });
+       await preview.getByText('打印验布报告',{exact:true}).click();
+       await page.waitForFunction(()=>Boolean(document.body.dataset.fabricPrint));
+       const documentPage=await page.context().newPage();
+       try{
+        await documentPage.setContent(await page.evaluate(()=>document.body.dataset.fabricPrint!));
+        const pdf=await documentPage.pdf({path:join(evidence,'roll.pdf'),preferCSSPageSize:true,printBackground:true});
+        const loading=(await import('pdfjs-dist/legacy/build/pdf.mjs')).getDocument({data:new Uint8Array(pdf)});
+        try{
+         const doc=await loading.promise;expect(doc.numPages).toBe(1);
+         const printed=await doc.getPage(1);expect(printed.view[2]).toBeGreaterThan(printed.view[3]!);
+         const value=(await printed.getTextContent()).items.map(x=>'str'in x?x.str:'').join('').replace(/\s/g,'');
+         for(const term of ['验布报告','12.39%','16.63%','257.7','438.3','198','TEST主布01','2026-11-19','TEST主布原报告'])expect(value).toContain(term);
+         expect(value).not.toContain('127.95%');
+        }finally{await loading.destroy();}
+       }finally{await documentPage.close();}
+      }
+      const after=(await bulk.read(warehouse,orderId)).fabric!;
+      expect(after.report?.worksheet?.rolls).toHaveLength(other?1:10);
+      expect(after.report?.receiptBatches).toHaveLength(other?1:2);
+      expect(after.report?.reportHeader?.inspector).toBeTruthy();
+      expect(after.report?.arrivedAt).toBe(at);expect(after.warehouseInspection!.firstReceiptAt).toBe(first);
+      expect(after.usable).toBe(other);
+      const events=(await f.db.query("SELECT payload FROM digital_production_task_events WHERE resource_id=$1 AND event_kind='bulk_fabric_report' ORDER BY recorded_at",[orderId])).rows;
+      expect(events).toHaveLength(other?2:1);
+      expect(events[0]!.payload.worksheet.rolls).toHaveLength(10);
+      if(other)await writeFile(join(evidence,'reports.json'),JSON.stringify(events));
+     }catch(error){await page.screenshot({path:join(evidence,'error.png'),fullPage:true}).catch(()=>{});throw error;}
+     finally{await tab.close();}
+    }
+   }});
+  const stock=await sample.preparation.warehouseFabricStock(sample.warehouse);
+  expect(stock).toEqual(expect.arrayContaining([expect.objectContaining({remaining:'110',unit:'米'}),expect.objectContaining({remaining:'8',unit:'米'})]));
+ },180000);
  it('R07 selects actual cloth evidence without carrying a main fabric result into the new lining',async()=>{
   const f={...h.f,scene:()=>h.f.scene('2026-11-19T04:21:00Z')};
   const evidence=await mkdtemp(join(tmpdir(),'dx-warehouse-fabric-'));
