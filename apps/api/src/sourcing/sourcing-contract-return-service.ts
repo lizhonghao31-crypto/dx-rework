@@ -46,6 +46,38 @@ const fileDto = (row: FileRow) => ({
   mimeType: row.mime_type as (typeof MIME_TYPES)[number],sizeBytes: Number(row.size_bytes),
 });
 
+// The most recent PDF is not necessarily the only active factory. Always use
+// the same executed quantities as the ledger. Superseded PDFs stay read-only.
+async function activeReturnContracts(db:Pick<PoolClient,"query">,id:string,latest:string){
+  return (await db.query(`
+    WITH allocated AS (SELECT * FROM sourcing_execution_settlements($1) WHERE quantity>0),
+    scope AS (
+      SELECT document_id,quantity,total_amount,lines FROM allocated
+      UNION ALL SELECT d.sourcing_contract_document_id,a.quantity,a.total_amount,
+        (SELECT jsonb_agg(jsonb_build_object('color',l.color,'styleNo',l.style_no,'quantity',l.quantity) ORDER BY l.position)
+         FROM sourcing_approval_snapshot_lines l WHERE l.sourcing_approval_snapshot_id=a.sourcing_approval_snapshot_id)
+      FROM sourcing_contract_documents d JOIN sourcing_approval_snapshots a USING(sourcing_approval_snapshot_id)
+      WHERE d.sourcing_case_id=$1 AND d.sourcing_contract_document_id=$2
+        AND NOT EXISTS(SELECT 1 FROM allocated)
+    )
+    SELECT d.sourcing_contract_document_id AS "documentId",d.contract_version AS "contractVersion",
+      sourcing_contract_display_number(d.sourcing_contract_document_id,d.contract_number) AS "contractNumber",
+      a.supplier_name_snapshot AS "supplierName",s.quantity,s.total_amount::text AS "totalAmount",
+      t.tax_included AS "taxIncluded",a.processes,d.pdf_attachment_id AS "pdfAttachmentId",
+      (SELECT jsonb_agg(jsonb_build_object('styleNo',coalesce(line->>'styleNo',''),'color',coalesce(line->>'color',''),'quantity',(line->>'quantity')::int) ORDER BY n)
+       FROM jsonb_array_elements(s.lines) WITH ORDINALITY x(line,n) WHERE (line->>'quantity')::int>0) AS lines,
+      files.count AS "uploadedFileCount",files.bytes AS "uploadedTotalBytes"
+    FROM scope s JOIN sourcing_contract_documents d ON d.sourcing_contract_document_id=s.document_id AND d.sourcing_case_id=$1
+    JOIN sourcing_approval_snapshots a USING(sourcing_approval_snapshot_id)
+    JOIN sourcing_contract_template_versions t USING(template_version)
+    CROSS JOIN LATERAL (SELECT count(*)::int AS count,coalesce(sum(file.size_bytes),0)::int AS bytes
+      FROM sourcing_contract_return_submissions sub JOIN sourcing_contract_return_attachments link USING(submission_id)
+      JOIN attachments file USING(attachment_id) WHERE sub.sourcing_contract_document_id=s.document_id) files
+    WHERE d.status='ready' AND d.pdf_attachment_id IS NOT NULL AND s.lines IS NOT NULL
+      AND EXISTS(SELECT 1 FROM scope WHERE document_id=$2)
+    ORDER BY d.contract_version`,[id,latest])).rows;
+}
+
 export class SourcingContractReturnService {
   constructor(private readonly database: Pool, private readonly events = new OperationEventRepository(),
     private readonly todos = new TodoProjectionService(new TodoService(database))) {}
@@ -139,18 +171,23 @@ export class SourcingContractReturnService {
     const currentFiles=current ? [...versions.values()].filter(version=>version.signedContractDocumentId===current.signedContractDocumentId)
       .reverse().flatMap(version=>version.attachments) : [];
 
-    return { ...status,contractReturnCycleId:row.return_cycle_id,uploadedByName:status.contractReturnMonitoring ? row.uploader_name : null,
+    const writable=status.contractReturnMonitoring && await this.canUpload(actor,await effectiveSourcingMerchandiser(this.database,sourcingCaseId,row.created_by),sourcingCaseId);
+    const activeContracts=canViewFile && status.contractReturnMonitoring && row.current_contract_document_id
+      ? (await activeReturnContracts(this.database,sourcingCaseId,row.current_contract_document_id)).map(doc=>({
+        ...doc,canUpload:writable && doc.uploadedFileCount<2 && doc.uploadedTotalBytes<MAX_UPLOAD_BYTES,
+      })) : undefined;
+    return { ...status,activeContracts,contractReturnCycleId:row.return_cycle_id,uploadedByName:status.contractReturnMonitoring ? row.uploader_name : null,
       currentContractReturned:row.current_contract_returned,
       currentContractDocumentId:row.current_contract_document_id,
       signedContractDocumentId:current?.signedContractDocumentId ?? null,
       signedContractVersion:current?.signedContractVersion ?? null,signedContractNumber:current?.signedContractNumber ?? null,
       canUpload: status.contractReturnMonitoring && row.current_contract_accepts_upload
-        && totals.count < 2 && Number(totals.bytes) < MAX_UPLOAD_BYTES && await this.canUpload(actor,await effectiveSourcingMerchandiser(this.database,sourcingCaseId,row.created_by),sourcingCaseId),
+        && totals.count < 2 && Number(totals.bytes) < MAX_UPLOAD_BYTES && writable,
       uploadedFileCount:totals.count,uploadedTotalBytes:Number(totals.bytes),
       attachments:currentFiles,history,versions:[...versions.values()] };
   }
 
-  async submit(actor: TrustedActorContext,sourcingCaseId: string,attachmentIds: readonly string[],key: string,expectedContractDocumentId?: string | null) {
+  async submit(actor: TrustedActorContext,sourcingCaseId: string,attachmentIds: readonly string[],key: string,expectedContractDocumentId?: string | null,expectedLatestDocumentId?:string) {
     if (!actor.actorRoles.includes(ROOT) && !(actor.authorizationCapabilities ?? []).includes(READ)) forbidden();
     if (!actor.actorRoles.includes(ROOT) &&
       !(
@@ -183,12 +220,16 @@ export class SourcingContractReturnService {
         throw new ApplicationError("INVALID_STATE_TRANSITION","该订单尚未批准，暂不能回传合同；请老板在本单原选厂审批完成决定，订单跟单取得当前有效合同后再上传供应商回签件",409);
       }
       if (!(await this.canUpload(actor,await effectiveSourcingMerchandiser(client,sourcingCaseId,monitor.created_by),sourcingCaseId,client))) forbidden();
-      const previous=await client.query<{submitted_by:string;attachment_ids:string[]}>(`SELECT submission.submitted_by,
+      const previous=await client.query<{submitted_by:string;attachment_ids:string[];document_id:string|null}>(`SELECT submission.submitted_by,
+        (SELECT sub.sourcing_contract_document_id FROM sourcing_contract_return_submissions sub
+          JOIN sourcing_contract_return_attachments link USING(submission_id) WHERE sub.sourcing_case_id=$1
+            AND link.attachment_id=submission.attachment_ids[1]) AS document_id,
         submission.attachment_ids
         FROM sourcing_contract_return_requests submission
         WHERE submission.sourcing_case_id=$1 AND submission.request_id=$2`,[sourcingCaseId,key]);
       if (previous.rows[0]) {
-        if (previous.rows[0].submitted_by !== actor.actorId
+        if ((expectedContractDocumentId!==undefined && previous.rows[0].document_id!==expectedContractDocumentId)
+          || previous.rows[0].submitted_by !== actor.actorId
           || JSON.stringify(previous.rows[0].attachment_ids)!==JSON.stringify(attachmentIds)) {
           throw new ApplicationError("INVALID_STATE_TRANSITION","该请求标识已用于另一份回签合同",409);
         }
@@ -201,11 +242,18 @@ export class SourcingContractReturnService {
           EXISTS(SELECT 1 FROM sourcing_decisions decision WHERE decision.sourcing_decision_id=document.sourcing_decision_id
             AND decision.source_change_request_id IS NOT NULL) AS is_transfer
         FROM sourcing_contract_documents document WHERE document.sourcing_case_id=$1 ORDER BY document.contract_version DESC LIMIT 1`,[sourcingCaseId])).rows[0];
-      const documentId=document?.sourcing_contract_document_id ?? null;
+      const latest=document?.sourcing_contract_document_id ?? null;
+      const retained=Boolean(expectedLatestDocumentId && expectedContractDocumentId && expectedContractDocumentId!==latest);
+      if (expectedLatestDocumentId && (latest!==expectedLatestDocumentId || !expectedContractDocumentId ||
+        (retained && (!(actor.actorRoles.includes(ROOT) || actor.authorizationCapabilities?.includes("supplier_contract_data:read")) ||
+          !(await activeReturnContracts(client,sourcingCaseId,expectedLatestDocumentId)).some(d=>d.documentId===expectedContractDocumentId))))) {
+        throw new ApplicationError("INVALID_STATE_TRANSITION","合同或工厂分配已变化，请重新打开对应合同",409);
+      }
+      const documentId=retained?expectedContractDocumentId!:latest;
       if ((document?.is_transfer || document?.requires_version || document?.requires_schedule_version || expectedContractDocumentId !== undefined) && expectedContractDocumentId !== documentId) {
         throw new ApplicationError("INVALID_STATE_TRANSITION", "合同版本已变化，请重新打开当前合同并回传对应版本", 409);
       }
-      if ((document?.is_transfer || document?.requires_version || document?.requires_schedule_version) && document.status !== "ready") {
+      if (!retained && (document?.is_transfer || document?.requires_version || document?.requires_schedule_version) && document.status !== "ready") {
         throw new ApplicationError("INVALID_STATE_TRANSITION", "当前转厂合同尚未生成完成，请生成后再回传签署文件", 409);
       }
       const existing=await client.query<{attachment_id:string;size_bytes:string;submitted_by:string;sourcing_contract_document_id:string|null}>(`SELECT link.attachment_id::text,file.size_bytes,submission.submitted_by,submission.sourcing_contract_document_id
@@ -215,13 +263,13 @@ export class SourcingContractReturnService {
         WHERE submission.sourcing_case_id=$1`,[sourcingCaseId]);
       // A fresh key may retry the very same already-bound files; it consumes no slot or revision.
       if (attachmentIds.every(id=>existing.rows.some(file=>file.attachment_id===id && file.submitted_by===actor.actorId
-        && ((!document?.requires_schedule_version) || file.sourcing_contract_document_id===documentId)))) {
+        && ((!expectedLatestDocumentId&&!document?.requires_schedule_version) || file.sourcing_contract_document_id===documentId)))) {
         await client.query(`INSERT INTO sourcing_contract_return_requests(sourcing_case_id,request_id,submitted_by,attachment_ids)
           VALUES($1,$2,$3,$4::uuid[])`,[sourcingCaseId,key,actor.actorId,attachmentIds]);
         await client.query("COMMIT");
         return this.get({...actor,authorizationCapability:READ},sourcingCaseId);
       }
-      if (document?.requires_schedule_version && attachmentIds.some(id=>existing.rows.some(file=>file.attachment_id===id &&
+      if ((expectedLatestDocumentId||document?.requires_schedule_version) && attachmentIds.some(id=>existing.rows.some(file=>file.attachment_id===id &&
         file.sourcing_contract_document_id!==documentId))) {
         throw new ApplicationError("INVALID_STATE_TRANSITION","旧版回签附件不能用于当前合同，请重新上传新版签署文件",409);
       }
@@ -257,21 +305,21 @@ export class SourcingContractReturnService {
       await client.query(`INSERT INTO sourcing_contract_return_requests(
         sourcing_case_id,request_id,submitted_by,attachment_ids
       ) VALUES($1,$2,$3,$4::uuid[])`,[sourcingCaseId,key,actor.actorId,attachmentIds]);
-      if (!document?.requires_schedule_version) await client.query(`UPDATE sourcing_contract_return_monitors
+      if (!retained && !document?.requires_schedule_version) await client.query(`UPDATE sourcing_contract_return_monitors
         SET contract_returned_at=COALESCE(contract_returned_at,$2::timestamptz),
             contract_return_uploaded_by=COALESCE(contract_return_uploaded_by,$3::uuid),
             contract_return_latest_uploaded_by=$3::uuid
         WHERE sourcing_case_id=$1`,[sourcingCaseId,submission.rows[0]!.submitted_at,actor.actorId]);
       const eventId=await this.events.append(client,actor,{action:"sourcing.contract_return.upload",
         entityType:"sourcing_case",entityId:sourcingCaseId,
-        after:{submissionId,revision:next,attachmentIds:[...attachmentIds],sourcingContractDocumentId:documentId,firstReturn:monitor.contract_returned_at === null,
+        after:{submissionId,revision:next,attachmentIds:[...attachmentIds],sourcingContractDocumentId:documentId,firstReturn:!retained && monitor.contract_returned_at === null,
           ...(businessTime?.scenarioId ? {businessTime} : {})}});
       if(businessTime?.scenarioId)await client.query(`INSERT INTO sourcing_contract_return_business_facts(
         submission_id,sourcing_case_id,business_returned_at,business_time,operation_event_id) VALUES($1,$2,$3,$4,$5)`,
         [submissionId,sourcingCaseId,businessTime.now,JSON.stringify(businessTime),eventId]);
       if (documentId) for(const prefix of [transferContractVersionPrefix(sourcingCaseId,documentId),priceContractVersionPrefix(sourcingCaseId,documentId),scheduleContractVersionPrefix(sourcingCaseId,documentId)])
         await this.todos.completeOpenByDedupePrefix(client,actor,prefix,"当前版本合同已有效回传");
-      if (monitor.contract_returned_at === null && !document?.requires_schedule_version) {
+      if (!retained && monitor.contract_returned_at === null && !document?.requires_schedule_version) {
         await this.todos.completeOpenByDedupePrefix(
           client,actor,`sourcing:${sourcingCaseId}:return:`,"回签合同已上传",
         );

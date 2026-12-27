@@ -3,6 +3,7 @@ export type ContractReturnUpload = {
   attachmentIds: string[];
   key: string;
   expectedContractDocumentId?: string | null;
+  expectedLatestDocumentId?:string;
 };
 
 export function contractReturnFileError(files: readonly Pick<File, "type" | "size">[], existingCount = 0, existingBytes = 0): string | null {
@@ -22,17 +23,18 @@ export async function finishContractReturnUpload(
     pending.attachmentIds.push(await upload(file));
   }
   return { attachmentIds: [...pending.attachmentIds], key: pending.key,
+    ...(pending.expectedLatestDocumentId?{expectedLatestDocumentId:pending.expectedLatestDocumentId}:{}),
     ...(pending.expectedContractDocumentId !== undefined ? {expectedContractDocumentId:pending.expectedContractDocumentId} : {}) };
 }
 import {SourcingContractReturnResponseSchema} from '@dx-rework/contracts';
 import {requestSubmission} from './sourcing-api-client.js';
 
-export type SourcingContractReturnSubmission={attachmentIds:string[];key:string;expectedContractDocumentId?:string|null};
+export type SourcingContractReturnSubmission={attachmentIds:string[];key:string;expectedContractDocumentId?:string|null;expectedLatestDocumentId?:string};
 
 
 export function submitSourcingContractReturn(sourcingCaseId:string,submission:SourcingContractReturnSubmission){
   return requestSubmission(`sourcing/cases/${sourcingCaseId}/contract-return`,SourcingContractReturnResponseSchema,{
     method:'POST',headers:{'idempotency-key':submission.key},
-    body:JSON.stringify({attachmentIds:submission.attachmentIds,expectedContractDocumentId:submission.expectedContractDocumentId}),
+    body:JSON.stringify({attachmentIds:submission.attachmentIds,expectedContractDocumentId:submission.expectedContractDocumentId,expectedLatestDocumentId:submission.expectedLatestDocumentId}),
   });
 }

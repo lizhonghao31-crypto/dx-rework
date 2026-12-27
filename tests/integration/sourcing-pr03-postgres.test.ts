@@ -7388,6 +7388,37 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
     expect(await read()).toMatchObject({canUpload:true,currentContractDocumentId:documentId});
   });
 
+  it("10-E serializes signature replay and factory change on the same contract",async()=>{
+    await ensureReturnTodoRecipient();
+    const id=await reviewedContractCase("SIGNATURE-RACE");
+    const old=(await contractService.getCurrent(rootActor(),id)).item!;
+    const makeFile=async(bytes:number)=>{
+      const file=randomUUID();
+      await database.query(`INSERT INTO attachments(attachment_id,object_key,original_filename,mime_type,size_bytes,sha256,uploaded_by,status,ready_at)
+        VALUES($1,$2,'TEST-version-quota.pdf','application/pdf',$3,$4,$5,'ready',CURRENT_TIMESTAMP)`,
+        [file,`TEST-version-quota/${file}`,bytes,"a".repeat(64),merchandiserId]);
+      return file;
+    };
+
+    const before=old.sourcingContractDocumentId;
+    const file=await makeFile(1200),key=randomUUID();
+    const sign=()=>contractReturns.submit(contractActor(),id,[file],key,before,before);
+    const [move,first,second]=await Promise.allSettled([
+      service.requestFactoryChange(managerActor(),id,{supplierId:replacementFactoryId,unitPrice:"15.5",changeReason:"TEST-race"},randomUUID()),
+      sign(),sign()
+    ]);
+    expect(move.status).toBe("fulfilled");
+    const latest=(await contractService.getCurrent(rootActor(),id)).item!;
+    expect(latest.sourcingContractDocumentId).not.toEqual(before);
+    expect(first.status).toEqual(second.status);
+    if(first.status==="rejected")expect(first.reason).toMatchObject({statusCode:409});
+    if(second.status==="rejected")expect(second.reason).toMatchObject({statusCode:409});
+    const rows=(await database.query("SELECT sourcing_contract_document_id AS id FROM sourcing_contract_return_submissions WHERE sourcing_case_id=$1",[id])).rows;
+    expect(rows).toEqual(first.status==="fulfilled"?[{id:before}]:[]);
+    const current=await contractReturns.get({...rootActor(),authorizationCapability:"sourcing:view"},id);
+    expect(current).toMatchObject({currentContractReturned:false,uploadedFileCount:0});
+  });
+
   it("allocates two files and 20 MB per contract version without rewriting signed history",async()=>{
     await ensureReturnTodoRecipient();
     const id=await reviewedContractCase("VERSION-RETURN-QUOTA");
@@ -7400,7 +7431,9 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
       return file;
     };
     const oldFiles=[await makeFile(10*1024*1024),await makeFile(10*1024*1024)];
-    const first=await contractReturns.submit(contractActor(),id,oldFiles,randomUUID(),old.sourcingContractDocumentId);
+    const key=randomUUID();
+    const previous=old.sourcingContractDocumentId;
+    const first=await contractReturns.submit(contractActor(),id,oldFiles,key,previous,previous);
     expect(first).toMatchObject({uploadedFileCount:2,uploadedTotalBytes:20*1024*1024,canUpload:false});
     const history=(await database.query("SELECT * FROM sourcing_contract_return_submissions WHERE sourcing_case_id=$1 ORDER BY revision",[id])).rows;
     await service.requestFactoryChange(managerActor(),id,{supplierId:replacementFactoryId,unitPrice:"15.5",changeReason:"TEST-version-quota"},randomUUID());
@@ -7409,6 +7442,14 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
     expect(await contractReturns.get({...rootActor(),authorizationCapability:"sourcing:view"},id)).toMatchObject({uploadedFileCount:0,uploadedTotalBytes:0,canUpload:true,currentContractReturned:false});
     const fresh=[await makeFile(19*1024*1024),await makeFile(2*1024*1024)];
     await expect(contractReturns.submit(contractActor(),id,[fresh[0]!],randomUUID(),old.sourcingContractDocumentId)).rejects.toMatchObject({statusCode:409});
+    const latest=current.sourcingContractDocumentId;
+    await expect(contractReturns.submit(contractActor(),id,[fresh[0]!],randomUUID(),previous,previous)).rejects.toMatchObject({statusCode:409});
+    await expect(contractReturns.submit(contractActor(),id,[fresh[0]!],randomUUID(),previous,latest)).rejects.toMatchObject({statusCode:409});
+    await expect(contractReturns.submit(contractActor(),id,oldFiles,key,latest,latest)).rejects.toMatchObject({statusCode:409});
+    await expect(contractReturns.submit(contractActor(),id,oldFiles,randomUUID(),latest,latest)).rejects.toMatchObject({statusCode:409});
+    const duplicate=await Promise.all([0,1].map(()=>contractReturns.submit(contractActor(),id,oldFiles,key,previous,previous)));
+    expect(duplicate.map(x=>x.uploadedFileCount)).toEqual([0,0]);
+    expect((await database.query("SELECT * FROM sourcing_contract_return_submissions WHERE sourcing_case_id=$1",[id])).rows).toEqual(history);
     await contractReturns.submit(contractActor(),id,oldFiles,randomUUID(),current.sourcingContractDocumentId);
     expect(await contractReturns.get({...rootActor(),authorizationCapability:"sourcing:view"},id)).toMatchObject({uploadedFileCount:0,currentContractReturned:false});
     const firstCurrentReturn=await contractReturns.submit(contractActor(),id,[fresh[0]!],randomUUID(),current.sourcingContractDocumentId);

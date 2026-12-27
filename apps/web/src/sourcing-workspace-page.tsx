@@ -1,3 +1,4 @@
+import {FactoryReturns} from "./sourcing-return-section.js";
 import {TransferRows,ProcessChips,TransferPreview,FactorySentence,revisedTotal} from "./sourcing-transfer-rows.js";
 import {rateText,changedTotal} from "./sourcing-po-changes.js";
 import {contractIePrices} from './sourcing-price-presentation.js';
@@ -2111,6 +2112,10 @@ function OrderDetailPage({
                 setStyleEditRevision(item.identityRevision ?? 0);styleEditKey.current=null;setEditingStyles(true);
               }}>修改款号</button> : null}</div> : null}
                     {contractReturn?.contractReturnMonitoring ? <>
+                      {canReadContractData&&(contractReturn.activeContracts?.length??0)>1?<div ref={contractReturnSectionRef} tabIndex={-1} className="sc-return-list">
+                        {new URLSearchParams(window.location.search).get("contractDocumentId")&&!contractReturn.activeContracts.some(doc=>doc.documentId===new URLSearchParams(window.location.search).get("contractDocumentId"))&&<p role="status">原待办对应的合同已换版，请在原合同及回签记录核对。</p>}
+                        <FactoryReturns orderLabel={item.erpOrderNo||item.styleNo} version={contractReturn} caseId={sourcingCaseId} reload={()=>void read.reload()} blocked={writeBlocked}/>
+                      </div>:<>
                       <p>{contractReturn.currentContractReturned && contractReturn.currentContractDocumentId === contract.sourcingContractDocumentId ? `本版本 V${contract.contractVersion} 已回签` : `本版本 V${contract.contractVersion} 无回签记录`}</p>
                       <div ref={contractReturnSectionRef} tabIndex={-1} className="sourcing-contract-bar__actions sourcing-contract-return-actions">
                   {new URLSearchParams(window.location.search).get("contractDocumentId") && new URLSearchParams(window.location.search).get("contractDocumentId") !== contractReturn.currentContractDocumentId ? <p role="status">该待办对应的合同已换版。下方显示当前合同，请核对版本后下载及回传。</p> : null}
@@ -2149,6 +2154,7 @@ function OrderDetailPage({
                           </div>
                         </div>)}
                       </details> : null}
+                      </>}
                       {contractReturnError ? <p role="alert" className="sourcing-contract-return-error">{contractReturnError}</p> : null}
                       {contractReturn.contractReturnTimeQuality === "unknown" ? <p role="status">{contractReturn.contractReturnTimeReason ?? "缺少可信业务时间证据，回签时效无法评估"}</p> : null}
                       <details className="sourcing-contract-return-facts" open={!window.matchMedia("(max-width: 768px)").matches}>
