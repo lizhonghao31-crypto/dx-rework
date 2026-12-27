@@ -1,64 +1,168 @@
 {
   "version": 1,
-  "base": "0add27b75f67678fe2025d7aec64b26507a66623",
-  "sourceFingerprint": "20acf3b6b59ad710c26471e02a750f44da5dcd7b9338f9191e07d7f196899edf",
+  "base": "26f0601b976ca6999618cee1374112618c0fffad",
+  "sourceFingerprint": "16b00a0ab0d1d492488c3715339ef0268dbc8ce1d4af6500fe947454fc8b17a2",
   "risk": "full",
   "checks": [
     {
-      "id": "joint",
+      "id": "catalog",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/instruction-recovery-native-browser-postgres.test.ts -t 09-G2\\ reads\\|09-G3\\ prints\\ the\\ saved --hookTimeout=365000 --testTimeout=425000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-warehouse257/factoryui/proof/joint.json",
-      "testedHead": "775a15b736f6bfc3d2b41caeab5033d5cb167d5c",
-      "sourceFingerprint": "20acf3b6b59ad710c26471e02a750f44da5dcd7b9338f9191e07d7f196899edf",
-      "cwd": "/tmp/dx-warehouse257/factoryui/w",
-      "startedAt": "2026-12-27T07:07:47Z",
-      "endedAt": "2026-12-27T07:10:10Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.config.ts tests/unit/current-migration-manifest-checksum.test.ts tests/unit/migration-execution-compatibility.test.ts tests/unit/migration-history.test.ts tests/unit/migration-branch-compatibility.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-warehouse257/b7/proof/catalog.json",
+      "testedHead": "bfa06ca188d7cfc0a9878496128806d693034a06",
+      "sourceFingerprint": "16b00a0ab0d1d492488c3715339ef0268dbc8ce1d4af6500fe947454fc8b17a2",
+      "cwd": "/tmp/dx-warehouse257/b7/w",
+      "startedAt": "2026-12-27T09:39:40Z",
+      "endedAt": "2026-12-27T09:39:43Z",
       "exitCode": 0,
-      "passed": 2,
+      "passed": 15,
       "failed": 0,
-      "skipped": 16,
-      "log": "/tmp/dx-warehouse257/factoryui/proof/joint.json",
-      "logSha256": "6a6dbf5aedc9243ddfa08337130f86dbda4cd5a1d685fbfde7a096c642854999",
+      "skipped": 0,
+      "log": "/tmp/dx-warehouse257/b7/proof/catalog.json",
+      "logSha256": "ddc92a1d2b5e240bc4c5f66a231e711569184adb0440708099c4c26e7d3033d8",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "6a6dbf5aedc9243ddfa08337130f86dbda4cd5a1d685fbfde7a096c642854999"
+          "sha256": "ddc92a1d2b5e240bc4c5f66a231e711569184adb0440708099c4c26e7d3033d8"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原岗位定向验证通过 2 项。09-G2 reads the approved PO split in the tenth sheet and keeps the original release independent；09-G3 prints the saved workbook, a single form and an internal annex separately from the same authenticated page。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-warehouse257/factoryui/proof/joint.log SHA256 206609b54002e91f04027fc4d63fb5bed4b1be4392d7d4cb67715ea47b1d9b3b。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原入口与旧迁移定向核对通过 15 项。matches every versioned SQL file byte-for-byte。accepts both historical lanes and every resumable prefix without mutating them。rejects holes in either original lane and missing shared migrations。rejects checksum drift, unknown history, duplicates and premature unified markers。only permits exact approved identity/checksum prefix pairs。admits precisely the main hotfix and existing digital 0231 without accepting a third identity or drift。keeps exact PMC main history and pre-PMC release history valid, without admitting another 0232 fork。changes only the exact unsupported statement on PG13/14。rejects a changed frozen SQL, checksum or unknown server。keeps existing SQL, manifest and permission fingerprint identical。accepts an exact prefix before pending Head migrations are applied。rejects checksum drift in an applied migration。rejects an applied migration removed from the Head manifest。rejects a gap or reorder in applied history。accepts both frozen source histories and rejects a bridge receipt missing either main prerequisite。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-warehouse257/b7/proof/catalog.log SHA256 f59a9eee1fd47244e6d419db860068e46b1ae69cee2f04583e9bc09e04cba864。"
+    },
+    {
+      "id": "installed",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/migration-compatibility-postgres.test.ts -t upgrades\\ installed-240 --hookTimeout=150000 --testTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-warehouse257/b7/proof/installed.json",
+      "testedHead": "bfa06ca188d7cfc0a9878496128806d693034a06",
+      "sourceFingerprint": "16b00a0ab0d1d492488c3715339ef0268dbc8ce1d4af6500fe947454fc8b17a2",
+      "cwd": "/tmp/dx-warehouse257/b7/w",
+      "startedAt": "2026-12-27T09:39:43Z",
+      "endedAt": "2026-12-27T09:39:50Z",
+      "exitCode": 0,
+      "passed": 1,
+      "failed": 0,
+      "skipped": 15,
+      "log": "/tmp/dx-warehouse257/b7/proof/installed.json",
+      "logSha256": "48463e2a0c7bcea032d6d423981e4b242b5bd6eda88c5089ac2ff8cfb94ff139",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "48463e2a0c7bcea032d6d423981e4b242b5bd6eda88c5089ac2ff8cfb94ff139"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原入口与旧迁移定向核对通过 1 项。upgrades installed-240 preserving identities, checksums, timestamps and business rows。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-warehouse257/b7/proof/installed.log SHA256 3dbf9826a4e4f050b4e4eadc37fdc4443e0a4d077b19c3f699e8af1056546c97。"
+    },
+    {
+      "id": "adopted",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/automatic-quotation-native-browser-postgres.test.ts -t 025\\ re-adopts\\|025\\ rejects\\ retired --testTimeout=240000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-warehouse257/b7/proof/adopted.json",
+      "testedHead": "bfa06ca188d7cfc0a9878496128806d693034a06",
+      "sourceFingerprint": "16b00a0ab0d1d492488c3715339ef0268dbc8ce1d4af6500fe947454fc8b17a2",
+      "cwd": "/tmp/dx-warehouse257/b7/w",
+      "startedAt": "2026-12-27T09:40:04Z",
+      "endedAt": "2026-12-27T09:41:15Z",
+      "exitCode": 0,
+      "passed": 2,
+      "failed": 0,
+      "skipped": 33,
+      "log": "/tmp/dx-warehouse257/b7/proof/adopted.json",
+      "logSha256": "f52d3df4904d63b6efc64db6a2f147cfcb823005996d33b4ea6da5da9498674f",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "f52d3df4904d63b6efc64db6a2f147cfcb823005996d33b4ea6da5da9498674f"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原入口与旧迁移定向核对通过 2 项。025 re-adopts a revised customer confirmation after return without repricing IE。025 rejects retired washing writes and retains the adopted charge without changing the contract。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-warehouse257/b7/proof/adopted.log SHA256 9416a4afe750ec336d83cdf9179be7280a324b2f3ec227ac34b864d7fde67d7e。"
     }
   ],
   "rules": [
     {
-      "rule": "在原制单预览中定位各表和查看内部工厂附表，保留对外文件与内部资料的原有范围。",
-      "source": "用户要求仓库主线三张交付后，继续按确认效果图逐个还原桌面和手机，保留业务和权限，按原流程审查并合入独立整合分支。本次只处理制单预览与内部工厂附表还原目录和纸张布局。",
+      "rule": "0258 在同一事务内校对发布版、草稿、任务和已采用的外发版本，原始关系只读归档，保留财审、报价、合同及附件原凭据。通用附件触发器按原归属更新进度。停用的旧预算六表和专用发布函数显式删除，任何核对失败都回滚。",
+      "source": "Eric 已批准 V6.4 第 08 批 10-B7 一张 PR 及原五项工程核对。六表逐项核对，原有财务和生效决议不重算，迁移及更新器的对象权限逐项复核。只合入独立整合分支，不含 UI 和上线。",
       "reads": [
-        "apps/web/src/factory-instruction-editor.tsx",
-        "apps/web/src/factory-annex.tsx"
+        "apps/api/src/production-platform/budget-service.ts",
+        "apps/api/src/production-platform/budget-routes.ts",
+        "apps/api/src/production-platform/bulk-washing-service.ts",
+        "apps/api/src/production-platform/cost-snapshot.ts",
+        "apps/api/src/production-platform/task-service.ts",
+        "apps/api/src/sourcing/sourcing-service.ts",
+        "apps/api/migrations/0241_release_recovery_structure.sql",
+        "apps/api/migrations/0255_cost_handoff.sql",
+        "scripts/deploy/prepare-acceptance-migration.py",
+        "scripts/deploy/update-recovery244.sh"
       ],
       "oldTests": [
-        "tests/integration/instruction-recovery-native-browser-postgres.test.ts"
+        "tests/integration/automatic-quotation-native-browser-postgres.test.ts",
+        "tests/integration/cost-handoff-native-browser-postgres.test.ts",
+        "tests/integration/sourcing-pr03-postgres.test.ts",
+        "tests/integration/migration-compatibility-postgres.test.ts",
+        "tests/unit/acceptance-maintenance-generator.test.ts"
       ],
-      "initialization": "本地独立 PostgreSQL 和真实浏览器，在已授权岗位的原入口办理，用同一单据核对当前操作和下游读取。",
-      "dateAndPermission": "保留原岗位可见范围和操作校验。业务日期、系统时钟、审批和财务规则不变，不修改正式人员权限。",
-      "expectation": "打印保持原纸向，内部工厂资料与客户交期不混入厂用件。历史版本沿原路径读取。",
+      "initialization": "按 0240 原账本、0257 独立实验库和两份隔离备份验证升级。合成订单用原岗位从客户确认、财审、跟单外发到合同读回，单列历史凭据和现行核价决定。",
+      "dateAndPermission": "保留原岗位、日期、审计和原历史只读关系，检查缺表、混合所有者和少权限拒绝，不授予新业务权限。",
+      "expectation": "原链接按单号和版本读历史，金额、税别、洗水、已批 IE 及在办任务不重算，客户确认与新财务决定仍按各自版本读取。升级预检区分同次更新将创建的对象与应已存在的对象，0241 的创建和权限校验保留。",
       "writes": [
-        "apps/web/src/factory-annex.tsx",
-        "apps/web/src/factory-instruction-editor.css",
-        "apps/web/src/factory-instruction-editor.tsx",
-        "apps/web/src/factory-instruction-preview.css",
-        "apps/web/src/factory-instruction-preview.tsx",
-        "apps/web/src/factory-preview-reader.tsx",
-        "apps/web/src/factory-reader.css",
-        "tests/integration/instruction-recovery-native-browser-postgres.test.ts"
+        "apps/api/migrations/0258_retire_budget.sql",
+        "apps/api/src/platform/migration-manifest.json",
+        "scripts/check-migrations.mjs",
+        "scripts/ci/acceptance-maintenance-drill.mjs",
+        "scripts/deploy/acceptance-migration-requirements.json",
+        "scripts/deploy/check-main-maintenance-plan.mjs",
+        "scripts/deploy/main-maintenance-plans.json",
+        "tests/integration/automatic-quotation-native-browser-postgres.test.ts",
+        "tests/integration/budget-washing-fees-browser-postgres.test.ts",
+        "tests/integration/budget-washing-fees-postgres.test.ts",
+        "tests/integration/bulk-washing-postgres.test.ts",
+        "tests/integration/cost-handoff-native-browser-postgres.test.ts",
+        "tests/integration/digital-budget-shared-postgres.test.ts",
+        "tests/integration/production-readiness-postgres.test.ts",
+        "tests/integration/special-craft-native-postgres.test.ts",
+        "tests/unit/acceptance-maintenance-generator.test.ts",
+        "apps/api/migrations/0258_retire_budget.sql#digital_cost_history_sources",
+        "apps/api/migrations/0258_retire_budget.sql#journey_fact_dirty",
+        "apps/api/migrations/0258_retire_budget.sql#guard_customer_quotation_budget_publication",
+        "apps/api/src/platform/migration-manifest.json#0258_retire_budget"
       ],
       "checks": [
-        "joint"
+        "catalog",
+        "installed",
+        "adopted"
       ],
       "newTests": [
-        "tests/integration/instruction-recovery-native-browser-postgres.test.ts"
+        "tests/integration/automatic-quotation-native-browser-postgres.test.ts",
+        "tests/integration/budget-washing-fees-browser-postgres.test.ts",
+        "tests/integration/budget-washing-fees-postgres.test.ts",
+        "tests/integration/bulk-washing-postgres.test.ts",
+        "tests/integration/cost-handoff-native-browser-postgres.test.ts",
+        "tests/integration/digital-budget-shared-postgres.test.ts",
+        "tests/integration/production-readiness-postgres.test.ts",
+        "tests/integration/special-craft-native-postgres.test.ts",
+        "tests/unit/acceptance-maintenance-generator.test.ts"
       ]
+    }
+  ],
+  "authorizationScope": [
+    {
+      "path": "apps/api/migrations/0258_retire_budget.sql",
+      "kind": "migration",
+      "action": "added",
+      "symbols": [
+        "digital_cost_history_sources",
+        "journey_fact_dirty",
+        "guard_customer_quotation_budget_publication"
+      ],
+      "behavior": "0258 在同一事务内校对发布版、草稿、任务和已采用的外发版本，原始关系只读归档，保留财审、报价、合同及附件原凭据。通用附件触发器按原归属更新进度。停用的旧预算六表和专用发布函数显式删除，任何核对失败都回滚。"
+    },
+    {
+      "path": "apps/api/src/platform/migration-manifest.json",
+      "kind": "migration",
+      "action": "modified",
+      "symbols": [
+        "0258_retire_budget"
+      ],
+      "behavior": "追加唯一迁移及精确 SHA256。已有 257 个版本内容和指纹保持原样。"
     }
   ]
 }
