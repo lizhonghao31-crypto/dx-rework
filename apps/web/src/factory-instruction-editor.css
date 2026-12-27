@@ -60,7 +60,7 @@
 .factory-book .factory-annex li i {display:inline-grid;width:23px;height:23px;place-items:center;background:#dfecfe;color:#0859b8;border-radius:50%;font-size:13px;font-style:normal;margin-right:4px}
 .factory-book .factory-annex li span {display:block;margin:3px 0 0 30px;color:#516987;font-size:13px}
 .factory-book .factory-annex table {border-collapse:separate;border-spacing:0;border-radius:6px;border:1px solid #cedaeb;overflow:hidden;table-layout:fixed;margin:0}
-.factory-book .factory-annex :is(th,td) {font-size:14px;padding:10px 12px;text-align:left;border:solid #d6e1ee;border-width:0 1px 1px 0;min-width:0;white-space:normal}
+.factory-book .factory-annex tr>:is(th,td) {position:static;max-width:none;height:auto;font-size:14px;padding:10px 12px;text-align:left;border:solid #d6e1ee;border-width:0 1px 1px 0;min-width:0;white-space:normal}
 .factory-book .factory-annex th {background:#eaf1f9;color:#345172;font-weight:500}
 .factory-book .factory-annex tr>:last-child {border-right:0}
 .factory-book .factory-annex tbody:last-child tr:last-child td,.factory-book .annex-lines tbody:last-child td[rowspan] {border-bottom:0}
@@ -85,7 +85,7 @@
  .factory-book .factory-annex li:not(:last-child)::after {display:none}
  .factory-book .factory-annex table,.factory-book .factory-annex :is(tbody,tr) {display:block}
  .factory-book .factory-annex thead {position:absolute;clip-path:inset(100%);width:1px;height:1px;overflow:hidden}
- .factory-book .factory-annex table tr td:is([data-label]) {display:grid;grid-template-columns:70px minmax(0,1fr);text-align:left;gap:3px 6px;width:auto;padding:5px 10px;border:0}
+ .dx-doc-instruction .factory-book .factory-annex table tbody tr>td[data-label] {display:grid;grid-template-columns:70px minmax(0,1fr);text-align:left;gap:3px 6px;width:auto;padding:5px 10px;border:0}
  .factory-book .factory-annex td::before {content:attr(data-label);color:#516987;font-weight:400}
  .factory-book .factory-annex td small {margin:0;grid-column:2}
  .factory-book .factory-annex td[rowspan],.factory-book .annex-contacts td:first-child {background:#eaf1f9}

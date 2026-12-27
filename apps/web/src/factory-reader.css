@@ -22,7 +22,7 @@
 .factory-directory button {display:flex;align-items:center;gap:14px;padding:11px 12px;text-align:left}
 .factory-directory button[aria-current] {background:#e9efff;color:#124cec;font-weight:700}
 .factory-directory button[aria-current]::after {content:"";width:7px;height:7px;border-radius:50%;margin-left:auto;background:currentColor}
-.factory-directory button small:last-child {margin-left:auto}
+.factory-directory button small:nth-of-type(2) {margin-left:auto}
 .factory-directory button:disabled,.factory-reader button:disabled {cursor:default;color:#70829a}
 .factory-directory button:enabled:hover,.factory-reader button:enabled:hover {background:#eff5ff}
 .factory-directory footer {position:static;margin-top:auto;border-top:1px solid #d9e1ec;padding:16px 8px 0;color:#53647a;line-height:1.8;font-size:13px}

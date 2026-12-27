@@ -191,7 +191,15 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    const book=page.locator('.factory-book');
    for(const width of [1363,390]){
     await page.setViewportSize({width,height:960});
-    await book.screenshot({path:join(h.evidence,'g2-annex-'+width+'.png')});
+    if(width===390){
+     await book.evaluate(el=>el.scrollIntoView({block:'start'}));
+     await page.screenshot({path:join(h.evidence,'g2-annex-390.png')});
+     await annex.locator('table').last().evaluate(el=>el.scrollIntoView({block:'center'}));
+     await page.screenshot({path:join(h.evidence,'g2-annex-390-contacts.png')});
+     expect(await annex.locator('td').evaluateAll(nodes=>nodes.every(node=>
+      node.scrollHeight<=node.clientHeight+1&&node.clientWidth>=node.closest('table')!.clientWidth-2
+     ))).toBe(true);
+    }else await book.screenshot({path:join(h.evidence,'g2-annex-'+width+'.png')});
     expect(await book.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.getBoundingClientRect().width<=innerWidth)).toBe(true);
     expect(await annex.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
    }
@@ -399,6 +407,10 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     await nav.getByRole('button',{name:/主单/}).click();
     await page.waitForFunction(()=>document.querySelector('.factory-directory [aria-current]')?.textContent?.includes('主单'));
     await page.screenshot({path:join(h.evidence,'g3-reader-'+width+'.png')});
+    if(width===1363){
+     const offsets=await nav.locator('button>small:first-child').evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().left));
+     expect(new Set(offsets).size).toBe(1);
+    }
     expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
     expect(await frame.locator('body').evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
     await dialog.getByRole('button',{name:'下一表'}).click();
