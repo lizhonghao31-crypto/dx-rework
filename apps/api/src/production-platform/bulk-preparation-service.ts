@@ -76,7 +76,7 @@ export class BulkPreparationService {
   if(!ownerApproved)commercialReasons.push('当前选厂方案尚无有效老板批准：请主跟单在本单原外发选厂页核对当前方案，由老板按原审批流程办理');
   if(!instructionValid)reasons.push('请主跟单核对本轮大货制单并发布');
   if(lifecycle.some(r=>r.state!=='active'))reasons.push('母单或开发来源已暂停/取消');
-  return {order,source,instruction,approval,customerConfirmed,customerSampleFact,technical,ownerApproved,instructionValid,parallel,snapshotId:snapshot?.snapshot_id??null,technicalReasons:[...reasons,...(parallel?[]:commercialReasons)],reasons:[...reasons,...commercialReasons,...(parallel&&!fabric?.usable?['验布尚未合格或获准使用，请在原产前准备办理验布及质量决定']:[])],fabric,terminal:closed||lifecycle.some(r=>r.state!=='active')};
+  return {order,source,instruction,approval,customerConfirmed,customerSampleFact,technical,ownerApproved,instructionValid,parallel,snapshotId:snapshot?.snapshot_id??null,technicalReasons:[...reasons,...(parallel?[]:commercialReasons)],reasons:[...reasons,...commercialReasons,...(parallel&&!fabric?.usable?['验布尚未合格或获准使用，请仓管在仓库中心办理验布，质量决定由原岗位办理']:[])],fabric,terminal:closed||lifecycle.some(r=>r.state!=='active')};
  }
  private async current(db:DB,id:string,g:Awaited<ReturnType<BulkPreparationService['gates']>>){
   if(g.technicalReasons.length)return null;

@@ -5,7 +5,7 @@ import {Selector} from '@astryxdesign/core/Selector';
 import {TextArea} from '@astryxdesign/core/TextArea';
 import {TextInput} from '@astryxdesign/core/TextInput';
 import {useCallback,useEffect,useRef,useState} from 'react';
-import {WarehouseReceiptBatchSchema,type PreparationResource,type WarehouseReceiptWorkItem,type WarehouseReceiptContinuation} from '@dx-rework/contracts/production-readiness';
+import {WarehouseReceiptBatchSchema,type PreparationResource,type WarehouseReceiptWorkItem,type WarehouseReceiptOrderView,type WarehouseReceiptContinuation} from '@dx-rework/contracts/production-readiness';
 import {createWebUrls} from '../url-contract.js';
 import './warehouse-receipt-batch.css';
 import {acceptanceInputNow} from './acceptance-business-time.js';
@@ -39,6 +39,7 @@ export function WarehouseReceiptBatchPanel({resource,onClose}:{resource:Preparat
   if(keys.some(key=>search.getAll(key).length>1)||requested&&(!id||!scope||!kind))return 'invalid-warehouse-scope';
   return id&&scope&&kind?JSON.stringify([id,search.get('warehouseLine')||null,scope,kind]):null;
  });
+ const [history,setHistory]=useState<WarehouseReceiptOrderView['history']>([]);
  const [items,setItems]=useState<WarehouseReceiptWorkItem[]|null>(null),[selected,setSelected]=useState(''),
   [correction,setCorrection]=useState(''),[quantity,setQuantity]=useState(''),[enteredTime,setEnteredTime]=useState<string|null>(null),[note,setNote]=useState('');
  const [currentTime,setCurrentTime]=useState(nowLocal),occurredAt=enteredTime??currentTime;
@@ -59,8 +60,11 @@ export function WarehouseReceiptBatchPanel({resource,onClose}:{resource:Preparat
   inflight.current?.abort();const call=new AbortController();inflight.current=call;
   setReadError(null);setReading(true);
   try{
-   const rows=await digitalRequest<WarehouseReceiptWorkItem[]>(`${base}/warehouse-receipt-work`,'GET',undefined,undefined,{signal:call.signal});
+   const path=`${base}/warehouse-receipt-work`;
+   const view=await digitalRequest<WarehouseReceiptOrderView|WarehouseReceiptWorkItem[]>(wanted?path:path+'?view=order','GET',undefined,undefined,{signal:call.signal});
+   const rows=Array.isArray(view)?view:view.items;
    if(!call.signal.aborted&&active.current){
+    setHistory(Array.isArray(view)?[]:view.history);
     setCurrentTime(nowLocal());setItems(rows);setPendingRevision(n=>n+1);setSelected(value=>rows.some(row=>itemKey(row)===value)?value:wanted?rows.some(row=>itemKey(row)===wanted)?wanted:'':rows.length?itemKey(rows[0]!):'');
    }
   }catch(reason){if(!call.signal.aborted&&active.current)setReadError(reason instanceof Error?reason:new Error('收料范围读取失败'));}
@@ -126,7 +130,15 @@ export function WarehouseReceiptBatchPanel({resource,onClose}:{resource:Preparat
   {readError&&<DigitalReadFailure error={readError} onRetry={()=>void reload()} retryLabel="重试读取收料范围"/>}
   {notice&&<p role="status">{reading?notice:'本次实收已保存。'}</p>}
   {error&&<p role="alert">{error}</p>}
-  {items&&!items.length&&!readError&&<p>当前没有已核实、由本人办理的待收物料。</p>}
+  {!readError&&history.length>0&&<details open={!items?.length}>
+   <summary>原实收记录（{history.length}）</summary>
+   {history.map(batch=><div key={batch.ref.recordId+':'+batch.ref.version} className="wh-receipt-file">
+    <span>{batch.name} · {batch.scope} · {batch.quantity.quantity} {batch.quantity.unit} · {asBeijingLocal(batch.occurredAt).replace('T',' ')}</span>
+    {batch.evidenceIds.map((id,index)=><Link key={id} href={urls.apiUrl(`digital-production/${base}/attachments/${id}`)}
+     target="_blank" rel="noreferrer">收货单 {index+1}</Link>)}
+   </div>)}
+  </details>}
+  {items&&!items.length&&!history.length&&!readError&&<p>当前没有已核实、由本人办理的待收物料。</p>}
   {wanted&&items&&!current&&items.length>0&&<p>所选物料的原范围已变化，请返回仓库列表核对。</p>}
   {items&&items.length>0&&(!wanted||current)&&<Selector label="原投料范围" value={selected} options={items.map(row=>({value:itemKey(row),label:`${row.name} · ${lineText(row)}`}))}
    isDisabled={disabled||dirty||Boolean(wanted)} onChange={value=>{setSelected(value);setError('');setNotice('');clearInput();}}/>}

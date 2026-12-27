@@ -51,6 +51,7 @@ export function registerProductionReadinessRoutes(app:FastifyInstance,deps:Digit
    app.get(`${base}/warehouse-receipt-work`,async(r,reply)=>{
     reply.header('cache-control','private, no-store');
     const trusted=await actor(r),target=resource(r);
+    if(Object.keys(r.query??{}).length===1&&(r.query as {view?:unknown}).view==='order')return service.warehouseOrderReceipts(trusted,target);
     if(Object.keys(r.query??{}).length)return service.warehouseReceiptContinuationPage(trusted,target,parse(WarehouseReceiptContinuationQuerySchema,r.query));
     return service.warehouseReceiptWork(trusted,target,true);
    });
