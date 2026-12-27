@@ -118,8 +118,18 @@ export function warehouseOrderPage(pool:Pool,actor:TrustedActorContext,input:War
    const prior=priorWarehouseReceipts(history,items,scope.lines);
    // Use the same authorized, correction-aware batches as the receipt panel.
    // Technical task access alone never grants the order's material history.
-   const recentReceipts=[...items.flatMap(item=>item.activeBatches.map(batch=>({...batch,name:item.name}))),...prior]
-    .sort((a,b)=>Date.parse(b.occurredAt)-Date.parse(a.occurredAt)).slice(0,3)
+   const current=items.flatMap(item=>{
+    const batches=item.cutover?item.reconciliation?.activeBatches??[]:item.activeBatches;
+    return batches.map(batch=>({...batch,name:item.name}));
+   });
+   const seen=new Set<string>();
+   const recentReceipts=[...current,...prior].filter(batch=>{
+    // An original delivery can carry distinct quantities for several materials.
+    const key=JSON.stringify([batch.ref.recordId,batch.ref.version,'quantityRowKey' in batch?batch.quantityRowKey:null]);
+    if(seen.has(key))return false;
+    seen.add(key);
+    return true;
+   }).sort((a,b)=>Date.parse(b.occurredAt)-Date.parse(a.occurredAt)).slice(0,3)
     .map(({name,quantity,occurredAt})=>({name,quantity,occurredAt}));
    rows.set(resource.kind+resource.id,{resource,number:orderLabel(group),po:labels(scope.lines),recentReceipts,
     colors:scope.lines.map(line=>({color:line.color,quantity:line.orderQuantity})),
