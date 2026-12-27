@@ -89,7 +89,7 @@ async function createFromPage(page:Page,name:string,price?:{amount:string;unit:s
     await suppliers.getByRole('textbox',{name:'搜索面辅料供应商',exact:true}).fill(supplierName);
     await suppliers.getByRole('button',{name:`${supplierName} · ${supplierCode}`,exact:true}).click();await suppliers.waitFor({state:'hidden'});
     expect(page.url()).toBe(originalUrl);
-    const amount=row.getByRole('textbox',{name:/辅料 数量$/});
+    const amount=row.getByRole('textbox',{name:/辅料 数量（样衣）$/});
     await amount.fill('12');
     await row.getByRole('combobox',{name:/^单位/}).click();
     await page.getByRole('option',{name:'个',exact:true}).click();
@@ -101,7 +101,7 @@ async function createFromPage(page:Page,name:string,price?:{amount:string;unit:s
     await picker.getByRole('textbox',{name:'搜索品名或规格',exact:true}).fill(button.name);
     await picker.getByText(button.name,{exact:true}).waitFor();
     await picker.getByRole('row').filter({hasText:button.name}).getByRole('button',{name:'选择此辅料',exact:true}).click();await picker.waitFor({state:'hidden'});
-    await buttons.getByRole('textbox',{name:/辅料 数量$/}).fill('12');
+    await buttons.getByRole('textbox',{name:/辅料 数量（样衣）$/}).fill('12');
     await buttons.getByRole('combobox',{name:/^单位/}).click();
     expect(await page.getByRole('option').allTextContents()).toContain('粒');
     await page.getByRole('option',{name:'粒',exact:true}).click();
@@ -146,7 +146,7 @@ async function createFromPage(page:Page,name:string,price?:{amount:string;unit:s
     };
     const buttonPrice=buttons.getByRole('textbox',{name:/辅料 单价/});
     await choose(supplierName,supplierCode);
-    await buttons.getByRole('textbox',{name:/辅料 数量$/}).fill('100');
+    await buttons.getByRole('textbox',{name:/辅料 数量（样衣）$/}).fill('100');
     await buttonPrice.fill('0.53');
     await choose(supplierName,supplierCode);
     expect(await buttonPrice.inputValue()).toBe('0.53');
@@ -281,11 +281,21 @@ async function createFromPage(page:Page,name:string,price?:{amount:string;unit:s
     expect(bounds.right).toBeLessThanOrEqual(bounds.viewport+1);
     await tab.page.screenshot({path:join(h.evidence,`directory-${width}.png`),fullPage:true});
     if(width===390){
-     const scroller=tab.page.locator('.auxiliary-catalog-page > .auxiliary-catalog-table');
-     await scroller.evaluate(element=>{element.scrollLeft=element.scrollWidth;});
-     const button=tab.page.getByRole('row').filter({hasText:current.name}).getByRole('button',{name:'版本历史',exact:true});
-     const box=await button.boundingBox();expect(box).toBeTruthy();expect(box!.x).toBeGreaterThanOrEqual(0);expect(box!.x+box!.width).toBeLessThanOrEqual(width+1);
-     await scroller.evaluate(element=>{element.scrollLeft=0;});
+     const card=tab.page.locator('.catalog-picker-list').getByRole('article').filter({hasText:current.name});
+     await card.getByText('2.35 元 / 枚',{exact:true}).waitFor();
+     await card.getByText('目录操作',{exact:true}).click();
+     expect(await card.innerText()).toContain('v'+current.version+' · 有效');
+     expect(await card.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+     for(const name of ['改名','修改参考价','停用','版本历史']){
+      const button=card.getByRole('button',{name,exact:true}),box=await button.boundingBox();
+      expect(box).toBeTruthy();expect(box!.x).toBeGreaterThanOrEqual(0);expect(box!.x+box!.width).toBeLessThanOrEqual(width+1);
+     }
+     await tab.page.screenshot({path:join(h.evidence,'directory-actions-390.png'),fullPage:true});
+     await card.getByRole('button',{name:'版本历史',exact:true}).click();
+     const versions=tab.page.getByRole('dialog',{name:current.name+' · 版本历史',exact:true});
+     await versions.getByRole('cell',{name:old.name,exact:true}).waitFor();
+     await versions.getByRole('button',{name:'关闭版本历史',exact:true}).click();
+     await versions.waitFor({state:'hidden'});
     }
    }
    await tab.page.setViewportSize({width:1165,height:900});
