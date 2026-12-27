@@ -41,7 +41,7 @@
 .merch-search>span {position:absolute;left:13px;color:#738baa;display:flex;top:50%;transform:translateY(-50%);pointer-events:none}
 .merch-work .merch-search input {padding-inline-start:29px;font-size:14px}
 .merch-work .merch-kind {width:160px;min-width:0}
-.merch-work .merch-kind button,.merch-work .merch-search .astryx-text-input {
+.merch-work .merch-kind .astryx-selector,.merch-work .merch-search .astryx-text-input {
  min-height:40px;border-radius:8px;background:white;min-width:0;color:var(--mw-ink);
 }
 .merch-work .merch-list {overflow:auto;border-radius:0 0 13px 13px}
@@ -90,7 +90,7 @@
  .merch-work .merch-filters small {display:none}
  .merch-work .merch-search>span {left:10px}
  .merch-work .merch-search input {font-size:13px;padding-inline-start:22px}
- .merch-work .merch-kind {width:102px}
+ .merch-work .merch-kind {width:122px}
  .merch-work .merch-kind button {font-size:13px}
  .merch-work .merch-cards {display:grid;gap:11px}
  .merch-work .merch-cards article {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:3px 10px;padding:15px;border:1px solid #dfe7f1;border-radius:12px;background:white}
