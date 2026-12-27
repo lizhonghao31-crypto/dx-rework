@@ -90,3 +90,8 @@
  .quotation-editor .dcs-actions span { width:100%; }
  .quotation-editor .dcs-grid .dcs-local,.quotation-editor .dcs-grid .dcs-badge { padding:1px 3px; }
 }
+
+@media (max-width:800px) {
+ .app-shell:has(> .mobile-primary-navigation) .quotation-editor .dcs-actions:not(:empty) { bottom:calc(86px + env(safe-area-inset-bottom,0px)); }
+}
+.quotation-editor:has(.dcs-actions:not(:empty)) :is(input,button,textarea) { scroll-margin-block:105px 200px; }

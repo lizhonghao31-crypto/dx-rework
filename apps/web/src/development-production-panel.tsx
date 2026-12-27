@@ -83,14 +83,16 @@ export function ProductionChangePanel({sheet,changed}:{sheet:DevelopmentSheet;ch
     <div className="amend-columns" aria-hidden="true"><span>项目 / 规格</span><span>适用范围</span><span>单件用量 × 单价</span><span>当前记录</span><span>操作</span></div>
     {materials.filter(m=>tab==='全部'||kind(m)===tab).map(m=>{
      const scope=scopes[m.materialId]??[];
-     const applicable=scope.length?lines.filter(l=>scope.includes(l.lineId)):lines;
+     const matches=m.garmentColor?lines.filter(l=>l.color===m.garmentColor):[];
+     const applicable=scope.length?lines.filter(l=>scope.includes(l.lineId)):matches.length===1?matches:lines;
+     const resolved=!scope.length||scope.length===applicable.length;
      const receipts=purchases?.filter(p=>p.materialId===m.materialId)??[];
      return <div key={m.materialId} className="production-amend-row amend-item">
       <div className="amend-name" data-kind={kind(m)}><strong>{m.name}</strong>
        <small>{[m.category,m.specification,m.category==='辅料'?m.samplePurpose??'车缝':'',m.supplier].filter(Boolean).join(' · ')}</small></div>
-      <div>{!lines.length?'整款':applicable.length===lines.length?'全部 PO':applicable.map(l=>l.color+' · '+l.poNumber).join('、')||'待核对'}
-       {!!lines.length&&!!applicable.length&&<small>{applicable.reduce((n,l)=>n+l.quantity,0)} 件</small>}</div>
-      <div>{m.designerUsage?m.designerUsage+' '+(m.unitBasis?.usage??m.quantityUnit):'—'} × {m.unitPrice?'¥ '+m.unitPrice:'—'}
+      <div>{!resolved?'范围待核':!lines.length?'整款':applicable.length===lines.length?'全部 PO':applicable.map(l=>l.color+' · '+l.poNumber).join('、')||'待核对'}
+       {resolved&&!!lines.length&&!!applicable.length&&<small>{applicable.reduce((n,l)=>n+l.quantity,0)} 件</small>}</div>
+      <div>{m.designerUsage?'每件 '+m.designerUsage+(m.unitBasis?.usage??m.quantityUnit):'—'} × {m.unitPrice?'¥ '+m.unitPrice:'—'}
        {m.pricingUnit&&<small>计价单位 · {m.pricingUnit}</small>}</div>
       <div>{receipts.length?receipts.map(r=><small key={r.recordId+'/'+r.lineId}>实收 {r.received??'待核'} {r.unit} · 已投 {r.invested} {r.unit}</small>):
        <small>{m.quantity?'原填 '+m.quantity+' '+m.quantityUnit:'暂无采购记录'}</small>}</div>
