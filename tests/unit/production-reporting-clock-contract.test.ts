@@ -23,6 +23,16 @@ describe('production calendar trust and compatibility contract',()=>{
   const page=await read('apps/web/src/production-reporting-page.tsx'),api=await read('apps/api/src/sourcing/production-reporting-service.ts'),transfer=await read('apps/api/src/sourcing/factory-transfer-service.ts');
   expect(page).not.toMatch(/\btoday\s*=|max=\{today\(/);expect(page).toContain('max={businessToday}');
   expect(api).not.toContain('dateCheck(');expect(api).toContain('expiresAt:new Date(Date.now()+86400000)');
-  expect(transfer).toContain('sourcing_production_business_date($2,$4),event.actor_id,event.event_id,transfer.effective_at');
+  const dispatch=await read('apps/api/src/sourcing/sourcing-production-service.ts');
+  const guard=await read('apps/api/migrations/0259_sourcing_po_terms.sql');
+  // A PO already transferred at initial dispatch has no prior production day.
+  // Only that transaction starts on dispatch day. Live transfers use the audit clock.
+  expect(transfer).toContain('initialDispatch=false');
+  expect(transfer).toContain('decisionId,eventId,initialDispatch]');
+  expect(dispatch).toContain('transferProductionFactory(client,sourcingCaseId,move.from_id,move.id,move.event,true)');
+  expect(transfer).toContain("CASE WHEN $5 THEN (SELECT (dispatched_at AT TIME ZONE 'Asia/Shanghai')::date FROM sourcing_production_orders WHERE production_order_id=$2) ELSE sourcing_production_business_date($2,$4) END,event.actor_id,event.event_id,transfer.effective_at");
+  expect(guard).toContain("p.xmin::text=(txid_current()%4294967296)::text");
+  expect(guard).toContain("actual.action='sourcing.production.dispatch'");
+  expect(guard).toContain('ELSE sourcing_production_business_date(NEW.production_order_id,NEW.operation_event_id) END=NEW.business_date');
  });
 });

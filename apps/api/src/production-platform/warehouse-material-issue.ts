@@ -1,3 +1,4 @@
+import type {FactoryAllocation,FactoryShare} from './warehouse-factory-shares.js';
 import {BulkMaterialIssueAllocationSchema,type BulkFabricBatchRef,type BulkMaterialsView} from '@dx-rework/contracts/bulk-preparation';
 import type {PreparationMaterialFact,ProductionReadinessState,WarehouseReceiptWorkItem} from '@dx-rework/contracts/production-readiness';
 import {z} from 'zod';
@@ -10,8 +11,8 @@ import {factoryProductionScopes} from './factory-production-facts.js';
 
 const savedScope=z.object({sourceId:z.uuid(),materialId:z.uuid(),supplierId:z.uuid().nullable(),fingerprint:z.string(),scopeRef:z.string(),lineId:z.uuid().nullable()});
 const savedAllocation=z.object({warehouseBasis:savedScope,scope:z.object({allocations:z.array(BulkMaterialIssueAllocationSchema).min(1)}),unit:z.string()});
-type StoredMaterialIssue=BulkMaterialsView['history'][number]['items'][number]&{stock?:boolean;warehouseBasis?:unknown;scope?:unknown};
-export type MaterialIssueEvent={occurred_at:Date;payload:{items:StoredMaterialIssue[];note:string}};
+type StoredMaterialIssue=BulkMaterialsView['history'][number]['items'][number]&{stock?:boolean;warehouseBasis?:unknown;scope?:{lineId?:string|null};warehouseDestination?:FactoryShare["destination"]&{name?:string}};
+export type MaterialIssueEvent={event_id?:string;occurred_at:Date;payload:{items:StoredMaterialIssue[];note:string}};
 
 export async function originalMaterialIssueHistory(db:PreparationDB,orderId:string){
  const {rows}=await db.query<MaterialIssueEvent&{event_id:string;display_name:string}>(`SELECT e.event_id,e.occurred_at,e.payload,u.display_name
@@ -77,19 +78,65 @@ type IssueApproval={sourcing_case_id:string;sourcing_decision_id:string;sourcing
 /** Before original factory execution exists, the current approval is the
  * native full-order destination. After a partial factory transfer do not
  * send a shared material or the wrong PO against the replacement decision. */
-export async function readMaterialIssueDestination(db:PreparationDB,orderId:string,approval:IssueApproval,poIds:readonly string[]){
+export async function readMaterialIssueDestination(db:PreparationDB,orderId:string,approval:IssueApproval,poIds:readonly string[]):Promise<((lineId:string|null)=>boolean)&{allocation?:FactoryAllocation}>{
  const production=(await db.query(`SELECT child_id FROM digital_production_child_links WHERE module='production' AND production_order_id=$1`,[orderId])).rows;
  const selects=(lineId:string|null)=>lineId===null?poIds:poIds.filter(id=>id===lineId);
- if(!production.length)return (lineId:string|null)=>selects(lineId).length>0;
+ // Identify an execution, not a supplier name. Returning to a previous factory
+ // must not transfer charges or issued stock between its different assignments.
+ const approvedHistory=()=>db.query<{id:string;execution:string;approval_id:string;previous:string|null}>(`SELECT d.sourcing_decision_id AS id,
+    CASE WHEN d.source_type='price_reapplication' THEN d.supersedes_decision_id END AS previous,
+    sourcing_factory_execution_basis(d.sourcing_case_id,d.sourcing_decision_id) AS execution,a.sourcing_approval_snapshot_id AS approval_id
+  FROM sourcing_decisions d JOIN sourcing_approval_snapshots a USING(sourcing_decision_id)
+  WHERE d.sourcing_case_id=$1 ORDER BY d.decision_version DESC`,[approval.sourcing_case_id]);
+ // Anchor issues to the share actually returned by settlement/production.
+ // On first dispatch its ID can be the last whole-order price revision.
+ // Follow only same-case price revisions, stopping at each factory change.
+ const issuedAgainst=(history:Awaited<ReturnType<typeof approvedHistory>>,shares:FactoryShare[])=>{
+  const prior=new Map(history.rows.map(row=>[row.id,row.previous]));
+  const result=new Map<string,string>();
+  for(const share of shares){
+   let id:string|null=share.destination.sourcingDecisionId;
+   while(id&&prior.has(id)&&!result.has(id)){
+    result.set(id,share.executionId);
+    id=prior.get(id)??null;
+   }
+  }
+  return result;
+ };
+ if(!production.length){
+  const waiting=await db.query(`SELECT s.execution_id,s.approved_id,a.sourcing_approval_snapshot_id,s.supplier_id,s.supplier_name,
+    link.line_id,po.po_number,(l->>'quantity')::int pieces
+    FROM sourcing_execution_settlements($1) s JOIN sourcing_approval_snapshots a ON a.sourcing_decision_id=s.approved_id
+    CROSS JOIN LATERAL jsonb_array_elements(s.lines) l
+    LEFT JOIN digital_production_child_lines link ON link.module='sourcing' AND link.child_id=$1 AND link.production_order_id=$2 AND link.child_line_key=l->>'position'
+    LEFT JOIN digital_production_po_lines po ON po.line_id=link.line_id AND po.production_order_id=$2`,[approval.sourcing_case_id,orderId]);
+  if(!waiting.rows.length)return (lineId:string|null)=>selects(lineId).length>0;
+  if(waiting.rows.some(r=>!poIds.includes(r.line_id)))return ()=>false;
+  const shares:FactoryShare[]=waiting.rows.map(r=>({executionId:r.execution_id,lineId:r.line_id,pieces:r.pieces,po:r.po_number,name:r.supplier_name,
+    destination:{sourcingCaseId:approval.sourcing_case_id,sourcingDecisionId:r.approved_id,approvalSnapshotId:r.sourcing_approval_snapshot_id,supplierId:r.supplier_id}}));
+  const executionByDecision=issuedAgainst(await approvedHistory(),shares);
+  return Object.assign((lineId:string|null)=>selects(lineId).length>0&&selects(lineId).every(id=>shares.some(s=>s.lineId===id)),{allocation:{shares,executionByDecision}});
+ }
  const scopes=await factoryProductionScopes(db,orderId);
  const approved=(await db.query<{decision_id:string|null}>(`SELECT sourcing_factory_execution_basis($1,$2) AS decision_id`,[approval.sourcing_case_id,approval.sourcing_decision_id])).rows[0]?.decision_id;
- return (lineId:string|null)=>{
-  const selected=selects(lineId);
-  return Boolean(approved&&selected.length&&selected.every(id=>{
-   const matches=scopes.filter(scope=>scope.line_id===id);
+ if(!approved)return ()=>false;
+ if(!scopes.some(s=>s.factory_decision_id)){
+  return (lineId:string|null)=>selects(lineId).length>0&&selects(lineId).every(id=>{
+   const matches=scopes.filter(s=>s.line_id===id);
    return matches.length===1&&matches[0].supplier_id===approval.supplier_id&&matches[0].sourcing_decision_id===approved;
-  }));
- };
+  });
+ }
+ const rows=await approvedHistory();
+ const shares:FactoryShare[]=[];
+ for(const s of scopes){
+  const current=rows.rows.find(r=>r.execution===s.sourcing_decision_id);
+  if(!current||!s.line_id||!poIds.includes(s.line_id))return ()=>false;
+  shares.push({executionId:s.sourcing_decision_id,lineId:s.line_id,pieces:Number(s.quantity),po:s.po_number||s.color,name:s.supplier_name_snapshot,
+    destination:{sourcingCaseId:approval.sourcing_case_id,sourcingDecisionId:current.id,approvalSnapshotId:current.approval_id,supplierId:s.supplier_id}});
+ }
+ const eligible=(lineId:string|null)=>selects(lineId).length>0&&selects(lineId).every(id=>shares.some(s=>s.lineId===id));
+ return Object.assign(eligible,{allocation:{shares,executionByDecision:issuedAgainst(rows,shares)}});
+
 }
 
 /** Only for authorized physical issues. A published demand alone does not
@@ -129,5 +176,5 @@ export function materialIssueOptions(state:ProductionReadinessState,active:Activ
 // Detail links and list rows have the same audience. Receipt allocations,
 // procurement fingerprints and supplier approvals remain in the ledger.
 export function materialIssueSummary(payload:MaterialIssueEvent['payload']){
- return {note:payload.note,items:payload.items.map(({materialId,name,quantity,unit})=>({materialId,name,quantity,unit}))};
+ return {note:payload.note,items:payload.items.map(({materialId,name,quantity,unit,warehouseDestination})=>({materialId,name,quantity,unit,...(warehouseDestination?.name?{factoryName:warehouseDestination.name}:{})}))};
 }

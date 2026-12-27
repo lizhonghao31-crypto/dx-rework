@@ -403,12 +403,30 @@ export const RecordSourcingContractSchema = z.object({
   executionReason: z.string().trim().max(500).optional(),
 }).strict();
 
+// A proposal is keyed by immutable line position, never by colour or array index.
+const RevisedFactoryPrice = SourcingLinePriceInputSchema.extend({quantity:z.number().int().positive()});
+const revisedPrices=z.array(RevisedFactoryPrice).min(1).max(MAX_SOURCING_LINE_ITEMS)
+  .refine(lines=>new Set(lines.map(l=>l.position)).size===lines.length,"同一款色不能重复报价");
+const contractProcesses=z.array(ShortTextSchema).min(1).max(MAX_SOURCING_PROCESSES)
+  .refine(names=>new Set(names).size===names.length,"承包工序不能重复");
+const FactoryTerms=z.object({
+  lines:z.array(RevisedFactoryPrice.extend({previousUnitPrice:MoneyInputSchema})),
+  processes:contractProcesses.optional(),
+}).strict();
+export type SourcingFactoryTerms=z.infer<typeof FactoryTerms>;
+
 export const RequestSourcingFactoryChangeSchema = z.object({
+  selectedPositions:z.array(z.number().int().min(1).max(MAX_SOURCING_LINE_ITEMS)).min(1).max(MAX_SOURCING_LINE_ITEMS)
+    .refine(ps=>new Set(ps).size===ps.length,"PO 不能重复").optional(),
+  contractProcesses:contractProcesses.optional(),
+  expectedDecisionId:IdSchema.optional(),
+  linePrices:revisedPrices.optional(),
   deliveryDate: BusinessDateSchema.optional(),
   supplierId: IdSchema,
   unitPrice: MoneyInputSchema,
   changeReason: z.string().trim().min(1, "换厂原因不能为空").max(500),
-}).strict();
+}).strict().refine(i=>!(i.linePrices||i.contractProcesses||i.selectedPositions)||i.expectedDecisionId,"请刷新后核对当前工厂版本")
+ .refine(i=>!i.selectedPositions||i.linePrices?.length===i.selectedPositions.length,"请核对转出 PO 数量和价格");
 
 export const canChangeSourcingTransferDeliveryDate = (actor: {
   isRoot?: boolean; businessRoles?: readonly string[]; capabilities?: readonly string[];
@@ -421,6 +439,7 @@ export const DecideSourcingFactoryChangeSchema = z.object({
 }).strict();
 
 export const SourcingFactoryChangeStateSchema = z.object({
+  terms:FactoryTerms.optional(),
   proposedDeliveryDate: BusinessDateSchema.nullable().optional(),
   changesDeliveryDate: z.boolean().optional(),
   factoryChangeRequestId: IdSchema,
@@ -624,6 +643,11 @@ export const SourcingCaseSummarySchema = z.object({
   updatedAt: z.string().datetime(),
   ieQuote: SourcingIeQuoteSchema.nullable(),
   decision: SourcingDecisionSchema.nullable(),
+  factoryShares:z.array(z.object({
+    supplierName:z.string(),quantity:z.number().int().positive(),totalAmount:z.string(),
+    contractNumber:z.string().nullable(),contractVersion:z.number().nullable(),processes:z.array(z.string()),
+    lines:z.array(z.object({position:z.number().int(),quantity:z.number().int(),unitPrice:z.string(),totalAmount:z.string()}))
+  })).optional(),
   ownerDecision: SourcingOwnerDecisionSchema.nullable(),
   approvalSnapshot: SourcingApprovalSnapshotSchema.nullable().default(null),
   contractReturnTimeQuality: z.enum(["business_projection","legacy_audit","unknown","not_applicable"]).optional(),
@@ -821,6 +845,7 @@ export const FactorySettlementsSchema = z.object({items:z.array(z.object({
 }).strict())}).strict();
 
 export const RequestSourcingPriceReapplicationSchema=z.object({
+  linePrices:revisedPrices.optional(),contractProcesses:contractProcesses.optional(),
   unitPrice:MoneyInputSchema,changeReason:z.string().trim().min(1).max(500),
   expectedDecisionId:IdSchema,expectedContractDocumentId:IdSchema,
 }).strict();
@@ -830,6 +855,7 @@ export const DecideSourcingPriceReapplicationSchema=z.object({
 }).strict();
 export type DecideSourcingPriceReapplication=z.infer<typeof DecideSourcingPriceReapplicationSchema>;
 export const SourcingPriceReapplicationStateSchema=z.object({item:z.object({
+  terms:FactoryTerms.optional(),reviewReason:z.string().optional(),
   priceRequestId:IdSchema,baseDecisionId:IdSchema,baseDocumentId:IdSchema,unitPrice:MoneyInputSchema,
   reason:z.string(),requestedBy:IdSchema,requestedAt:z.string().datetime(),requiresOwnerApproval:z.boolean(),
   status:z.enum(["pending","approved","rejected","returned","cancelled"]),basisChanged:z.boolean(),

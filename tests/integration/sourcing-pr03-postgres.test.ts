@@ -7111,6 +7111,29 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
     expect((await database.query("SELECT * FROM sourcing_decisions WHERE sourcing_case_id=$1 AND decision_version>1",[other])).rows).toHaveLength(1);
   });
 
+  it("10-C rejects stale PO terms in either order and retries the same transfer PDF",async()=>{
+    for(const priceFirst of [true,false]){
+      const id=await reviewedContractCase("C-STALE-"+Number(priceFirst));
+      const price=await priceInput(id,"15");
+      const move={supplierId:replacementFactoryId,unitPrice:"9",expectedDecisionId:price.expectedDecisionId,changeReason:"TEST 原决议转厂"};
+      const submitPrice=()=>service.requestPriceReapplication(managerActor(),id,price,randomUUID());
+      const transfer=()=>service.requestFactoryChange(managerActor(),id,move,randomUUID());
+      if(priceFirst){
+        await submitPrice();await expect(transfer()).rejects.toMatchObject({statusCode:409});
+      }else{
+        const fail=vi.spyOn(contractStorage,"writeImmutable").mockRejectedValueOnce(new Error("TEST factory PDF unavailable"));
+        try{await transfer();}finally{fail.mockRestore();}
+        const pending=(await contractService.getCurrent(rootActor(),id)).item!;
+        expect(pending.status).toBe("generation_failed");
+        expect(pending.sourcingContractDocumentId).not.toBe(price.expectedContractDocumentId);
+        await expect(submitPrice()).rejects.toMatchObject({statusCode:409});
+        await contractService.generateIfReady(contractActor(),id);
+        expect((await contractService.getCurrent(rootActor(),id)).item).toMatchObject({sourcingContractDocumentId:pending.sourcingContractDocumentId,status:"ready"});
+      }
+      expect((await database.query("SELECT * FROM sourcing_decisions WHERE sourcing_case_id=$1 AND decision_version>1",[id])).rows).toHaveLength(1);
+    }
+  });
+
   it("recovers price PDF generation on the same approved request without applying it again",async()=>{
     const id=await reviewedContractCase("PRICE-GENERATION-RETRY");
     const input=await priceInput(id,"15"),key=randomUUID();
@@ -7124,7 +7147,7 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
     expect((await database.query("SELECT * FROM sourcing_price_reviews review JOIN sourcing_price_reapplications request USING(price_request_id) WHERE sourcing_case_id=$1",[id])).rows).toHaveLength(1);
   });
 
-  it("reuses the transfer first-line comparison for multi-style prices and preserves dispatched/cutting facts",async()=>{
+  it("routes any PO increase to the owner despite a lower total and preserves dispatched/cutting facts",async()=>{
     await ensureReturnTodoRecipient();
     const id=(await service.createCase(merchandiserActor(),{gender:"女装",styleName:"TEST-PRICE-MULTI",estimatedCutPieceSendDate:"2026-10-04",deliveryDate:"2026-10-22",
       lineItems:[{styleNo:"TEST-PRICE-MULTI-A",color:"蓝",quantity:10},{styleNo:"TEST-PRICE-MULTI-B",color:"黑",quantity:20}],daxingUnitPrice:"8",attachmentIds:[]},randomUUID())).value.sourcingCaseId;
@@ -7138,12 +7161,17 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
     await cutting.record(cuttingSupervisorActor(),cut.cuttingOrderId,{pieceCount:10,actualCutCount:10,attachmentIds:[await readyCuttingSheet(ownerId)]},randomUUID());
     const productionBefore=(await database.query("SELECT * FROM sourcing_production_orders WHERE sourcing_case_id=$1",[id])).rows;
     const cuttingBefore=(await database.query("SELECT * FROM cutting_records WHERE cutting_order_id=$1",[cut.cuttingOrderId])).rows;
-    // The second line increases, yet 14 <= first-line basis 15: the existing transfer rule auto-applies.
-    await service.requestPriceReapplication(managerActor(),id,await priceInput(id,"14"),randomUUID());
+    // The second line increases even though the total falls from 350 to 340.
+    const input={...await priceInput(id,"12"),linePrices:[{position:1,unitPrice:"12",quantity:10},{position:2,unitPrice:"11",quantity:20}],contractProcesses:["净色车缝","包装"]};
+    await service.requestPriceReapplication(managerActor(),id,input,randomUUID());
     const request=(await service.getCurrentPriceReapplication(readerActor(),id)).item!;
-    expect(request).toMatchObject({requiresOwnerApproval:false,status:"approved"});
+    expect(request).toMatchObject({requiresOwnerApproval:true,status:"pending"});
+    expect((await service.getCase(readerActor(),id)).decision!.totalAmount).toEqual("350.00");
+    await service.decidePriceReapplication(ownerActor(),id,request.priceRequestId,{decision:"approved",verificationReason:"TEST按行核准"},randomUUID());
     const current=await service.getCase(readerActor(),id);
-    expect(current.decision!.linePrices.map(line=>Number(line.unitPrice))).toEqual([14,14]);
+    expect(current.decision!.linePrices.map(line=>Number(line.unitPrice))).toEqual([12,11]);
+    expect(current.decision!.totalAmount).toEqual("340.00");
+    expect(current.approvalSnapshot!.processes).toEqual(["净色车缝","包装"]);
     expect((await database.query("SELECT * FROM sourcing_production_orders WHERE sourcing_case_id=$1",[id])).rows).toEqual(productionBefore);
     expect((await database.query("SELECT * FROM cutting_records WHERE cutting_order_id=$1",[cut.cuttingOrderId])).rows).toEqual(cuttingBefore);
   });
@@ -7821,7 +7849,10 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
   it("effective-quantity: rejects both the old quantity and a forged quantity without weakening audit guards", async () => {
     const id = await quantityTransferCase("FORGED");
     const guard = (await database.query("SELECT pg_get_functiondef('guard_sourcing_factory_change_request_insert()'::regprocedure) AS definition")).rows[0].definition;
-    expect(guard).toContain("sourcing_factory_remaining_lines");
+    expect(guard).toContain("NEW.proposed_quantity IS DISTINCT FROM (SELECT sum(pieces) FROM sourcing_changed_rates(NEW.from_decision_id,NEW.operation_event_id,NEW.proposed_unit_price,true))");
+    const rates=(await database.query("SELECT pg_get_functiondef('sourcing_changed_rates(uuid,uuid,numeric,boolean)'::regprocedure) AS definition")).rows[0].definition;
+    expect(rates).toContain("sourcing_factory_remaining_lines(base_case,base_id)");
+    expect(rates).toContain("row_data.quantity<=0");
     expect(guard).toContain("sourcing_require_operation_event");
     const before = await cycleSnapshot(id);
     for (const quantity of [200, 999, 1000]) {

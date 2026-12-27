@@ -171,12 +171,21 @@ suite('main and digital historical PostgreSQL upgrades',()=>{
    // A missing lower-numbered main migration must not leave old integrated databases
    // with a different guard from a clean replay: only unfinished quantity moves.
    const effectiveGuard=(await client.query("SELECT pg_get_functiondef('guard_sourcing_factory_change_request_insert()'::regprocedure) AS definition")).rows[0].definition;
-   expect(effectiveGuard).toContain('sourcing_factory_remaining_lines');
+   if(historical)expect(effectiveGuard).toContain('sourcing_factory_remaining_lines');
+   else{
+    expect(effectiveGuard).toContain('sourcing_changed_rates(NEW.from_decision_id,NEW.operation_event_id,NEW.proposed_unit_price,true)');
+    const rates=(await client.query("SELECT prosrc FROM pg_proc WHERE oid='sourcing_changed_rates(uuid,uuid,numeric,boolean)'::regprocedure")).rows[0].prosrc;
+    expect(rates).toContain('sourcing_factory_remaining_lines(base_case,base_id)');
+    expect(rates).toContain('row_data.quantity<=0');
+    const terms=catalog.find(m=>m.version==='0259_sourcing_po_terms')!.sql;
+    expect(rates).toBe(terms.split('FUNCTION sourcing_changed_rates(')[1]!.split('AS $$')[1]!.split('$$;')[0]);
+   }
    expect(effectiveGuard).toContain('proposed_total_amount');
    expect(effectiveGuard).toContain('sourcing_require_operation_event');
    // Every admitted old history must install the exact forward-repair body,
    // not merely a function with the right name or a surviving fragment.
-   const expectedGuardBody=(await readFile(releaseSqlUrl('0261_factory_change_guard_history_convergence.sql'),'utf8')).match(/AS \$\$([\s\S]*?)\$\$;/)![1];
+   const expectedGuardBody=historical?(await readFile(releaseSqlUrl('0261_factory_change_guard_history_convergence.sql'),'utf8')).match(/AS \$\$([\s\S]*?)\$\$;/)![1]
+    :catalog.find(m=>m.version==='0259_sourcing_po_terms')!.sql.split('FUNCTION guard_sourcing_factory_change_request_insert()')[1]!.split('AS $$')[1]!.split('$$;')[0];
    const actualGuardBody=(await client.query("SELECT prosrc FROM pg_proc WHERE oid='guard_sourcing_factory_change_request_insert()'::regprocedure")).rows[0].prosrc;
    expect(actualGuardBody).toBe(expectedGuardBody);
    // Check the effective proxy-reporting guard after the complete catalog has

@@ -1,3 +1,4 @@
+import type {SourcingFactoryTerms} from "@dx-rework/contracts";
 import {readSourcingOwnerApprovalBasis,requireSourcingOwnerApproval,sourcingOwnerExpectation} from "./sourcing-owner-approval-basis.js";
 import type {RootAuthority} from "../access/root-authority.js";
 import {readSourcingCase,readSourcingCaseList,sourcingCaseStages,type SourcingCaseHistory,type SourcingCaseStage} from "./sourcing-case-read.js";
@@ -10,7 +11,7 @@ import {sourcingOwnerReady} from '../production-platform/sourcing-owner-readines
 import {SourcingContractReturnService} from "./sourcing-contract-return-service.js";
 import { factoryPoLines, syncFactoryPoNumbers, validateFactoryInputs, approveFactoryPoDates, prepareTransferPoDates, approveTransferPoDates } from "../production-platform/po-factory-date-adapter.js";
 import {factorySettlements,reconcileFactory} from "./factory-settlement-service.js";
-import {factoryTransferLines,transferProductionFactory} from "./factory-transfer-service.js";
+import {factoryTransferLines,initialFactoryPlan,transferProductionFactory} from "./factory-transfer-service.js";
 import { syncBulkSourcing } from "../production-platform/bulk-preparation-service.js";
 import { memberCanWriteModule } from "../access/member-module-policy.js";
 import { assertAdoptedBudgetCurrent,validateBudgetSourcing, bindBudgetSourcing,readBudgetSourcing } from "../production-platform/budget-sourcing-adapter.js";
@@ -181,8 +182,48 @@ const requestHash = (scope: string, payload: unknown): string =>
 const databaseCode = (error: unknown): string | undefined =>
   typeof error === "object" && error !== null ? (error as SqlError).code : undefined;
 
-// Shared with factory changes: the current decision's first-line compatibility price remains authoritative.
-const requiresSourcingPriceOwnerApproval=(proposed:string,basis:string):boolean=>scaledUnitPrice(proposed)>scaledUnitPrice(basis);
+// Always derive the basis and quantities under the case lock. The first rate is
+// retained only as a legacy header; approvals and totals use individual rows.
+async function factoryTerms(client:PoolClient,baseId:string,input:RequestSourcingPriceReapplication|RequestSourcingFactoryChange,
+ remaining?:readonly {position:number;quantity:number}[]):Promise<SourcingFactoryTerms>{
+ const basis=(await client.query<{position:number;quantity:number;unit_price:string}>(`SELECT position,quantity,unit_price
+  FROM sourcing_decision_lines WHERE sourcing_decision_id=$1 ORDER BY position`,[baseId])).rows;
+ const rows=remaining??basis,prices=input.linePrices;
+ const lines=rows.filter(row=>row.quantity>0).map(row=>{
+  const old=basis.find(b=>b.position===row.position);
+  const next=prices?.find(p=>p.position===row.position);
+  if(!old||prices&&next?.quantity!==Number(row.quantity))return fail("工厂或 PO 余量已变化，请刷新后核对",409,"CONFLICT");
+  const unitPrice=normalizeSourcingUnitPrice(next?.unitPrice??input.unitPrice);
+  if(next&&scaledUnitPrice(unitPrice)!==scaledUnitPrice(old.unit_price)&&scaledUnitPrice(unitPrice)%100n)
+    return fail("新加工单价最多两位小数");
+  return {position:row.position,quantity:Number(row.quantity),previousUnitPrice:old.unit_price,unitPrice};
+ });
+ if(!lines.length||prices&&(prices.length!==lines.length||scaledUnitPrice(input.unitPrice)!==scaledUnitPrice(lines[0]!.unitPrice)))
+   return fail("请按当前工厂的全部有效 PO 核对价格",409,"CONFLICT");
+ return {lines,...("contractProcesses" in input&&input.contractProcesses?{processes:input.contractProcesses}:{})};
+}
+function factoryTotal(lines:SourcingFactoryTerms["lines"]){
+ try{return calculateSourcingLinesTotalExact(lines);}catch{return fail("调价金额超出系统范围，请核对单价与数量");}
+}
+const anyIncrease=(terms:SourcingFactoryTerms)=>terms.lines.some(line=>scaledUnitPrice(line.unitPrice)>scaledUnitPrice(line.previousUnitPrice));
+async function writeFactoryLines(client:PoolClient,id:string,caseId:string,lines:SourcingFactoryTerms["lines"]){
+ await client.query(`INSERT INTO sourcing_decision_lines(sourcing_decision_id,sourcing_case_id,position,quantity,unit_price,total_amount)
+  SELECT $1,$2,position,quantity,"unitPrice",round("unitPrice"*quantity,2)
+  FROM jsonb_to_recordset($3::jsonb) AS x(position int,quantity int,"unitPrice" numeric) ORDER BY position`,[id,caseId,JSON.stringify(lines)]);
+}
+async function transferTerms(client:PoolClient,requestId:string,decisionId:string,caseId:string,uniform:string){
+ const proposed=(await client.query<{terms:SourcingFactoryTerms|null}>(`SELECT event.after_state->'terms' AS terms
+   FROM sourcing_factory_change_requests r JOIN operation_events event ON event.event_id=r.operation_event_id
+   WHERE r.factory_change_request_id=$1`,[requestId])).rows[0]?.terms;
+ const remaining=await factoryTransferLines(client,caseId,decisionId);
+ // A report may reduce the outstanding work during an approval. Never
+ // substitute the header price for a different PO. Legacy proposals were uniform.
+ return remaining.filter(r=>r.quantity>0&&(!proposed||proposed.lines.some(l=>l.position===r.position))).map(row=>{
+  const price=proposed?.lines.find(p=>p.position===row.position);
+  if(proposed&&(!price||price.quantity<row.quantity))return fail("转厂范围已变化，请刷新后核对",409,"CONFLICT");
+  return {position:row.position,quantity:Number(row.quantity),unitPrice:price?.unitPrice??uniform,previousUnitPrice:price?.previousUnitPrice??uniform};
+ });
+}
 
 export class SourcingService {
   constructor(
@@ -905,7 +946,7 @@ export class SourcingService {
       management_decision: "approved" | "rejected" | null;
       owner_decision: "approved" | "rejected" | null;
       effective: boolean;
-      proposed_delivery_date: string | null;
+      terms:SourcingFactoryTerms|null;proposed_delivery_date: string | null;
       changes_delivery_date: boolean;
     }>(
       `SELECT change.factory_change_request_id,change.from_decision_id,
@@ -914,7 +955,7 @@ export class SourcingService {
               change.proposed_quantity,change.proposed_total_amount,
               change.change_reason,change.requires_owner_approval,
               change.requested_by,change.requested_at,
-              proposal.after_state->>'deliveryDate' AS proposed_delivery_date,
+              proposal.after_state->'terms' AS terms,proposal.after_state->>'deliveryDate' AS proposed_delivery_date,
               (proposal.after_state->>'deliveryDate') IS DISTINCT FROM (proposal.after_state->>'baseDeliveryDate') AS changes_delivery_date,
               management_review.decision AS management_decision,
               owner_review.decision AS owner_decision,
@@ -953,7 +994,7 @@ export class SourcingService {
         initiatorRole: row.initiator_role,
         proposedSupplierId: row.proposed_supplier_id,
         proposedSupplierName: row.proposed_supplier_name_snapshot,
-        proposedUnitPrice: row.proposed_unit_price,
+        proposedUnitPrice: row.proposed_unit_price,...(row.terms?{terms:row.terms}:{}),
         proposedQuantity: Number(row.proposed_quantity),
         proposedTotalAmount: row.proposed_total_amount,
         changeReason: row.change_reason,
@@ -2182,8 +2223,11 @@ export class SourcingService {
                   sourcing_effective_send_date(source_case.sourcing_case_id,source_case.estimated_cut_piece_send_date)::text AS estimated_cut_piece_send_date,
                   $3::text AS delivery_date,
                   source_case.gender,source_case.style_name_snapshot,
-                  CASE WHEN decision_row.crafts IS NULL THEN source_case.process_items
-                    ELSE ARRAY(SELECT craft->>'craftName' FROM jsonb_array_elements(decision_row.crafts) craft) END AS process_items
+                  COALESCE((SELECT ARRAY(SELECT jsonb_array_elements_text(e.after_state->'terms'->'processes'))
+                     FROM sourcing_factory_change_requests r JOIN operation_events e ON e.event_id=r.operation_event_id
+                     WHERE r.factory_change_request_id=decision_row.source_change_request_id AND e.after_state->'terms' ? 'processes'),
+                    CASE WHEN decision_row.crafts IS NULL THEN source_case.process_items
+                    ELSE ARRAY(SELECT craft->>'craftName' FROM jsonb_array_elements(decision_row.crafts) craft) END) AS process_items
            FROM sourcing_cases source_lock
            CROSS JOIN LATERAL sourcing_case_facts_at(source_lock.sourcing_case_id) source_case
            JOIN LATERAL (
@@ -2588,13 +2632,13 @@ export class SourcingService {
     this.assertReader(actor);
     await this.getCase(actor,caseId);
     const row=(await this.database.query<{price_request_id:string;base_decision_id:string;base_document_id:string;unit_price:string;
-      reason:string;requested_by:string;requested_at:Date;requires_owner_approval:boolean;decision:string|null;basis_changed:boolean}>(`SELECT request.*,review.decision,
+      reason:string;requested_by:string;requested_at:Date;requires_owner_approval:boolean;decision:string|null;terms:SourcingFactoryTerms|null;review_reason:string|null;basis_changed:boolean}>(`SELECT request.*,review.decision,review.reason AS review_reason,event.after_state->'terms' AS terms,
       request.base_decision_id IS DISTINCT FROM (SELECT sourcing_decision_id FROM sourcing_decisions WHERE sourcing_case_id=$1 ORDER BY decision_version DESC LIMIT 1)
       OR request.base_document_id IS DISTINCT FROM (SELECT sourcing_contract_document_id FROM sourcing_contract_documents WHERE sourcing_case_id=$1 ORDER BY contract_version DESC LIMIT 1) AS basis_changed
-      FROM sourcing_price_reapplications request LEFT JOIN sourcing_price_reviews review USING(price_request_id)
+      FROM sourcing_price_reapplications request JOIN operation_events event ON event.event_id=request.operation_event_id LEFT JOIN sourcing_price_reviews review USING(price_request_id)
       WHERE request.sourcing_case_id=$1 ORDER BY request.requested_at DESC,request.price_request_id DESC LIMIT 1`,[caseId])).rows[0];
     return {item:row?{priceRequestId:row.price_request_id,baseDecisionId:row.base_decision_id,baseDocumentId:row.base_document_id,
-      unitPrice:row.unit_price,reason:row.reason,requestedBy:row.requested_by,requestedAt:toIso(row.requested_at),requiresOwnerApproval:row.requires_owner_approval,
+      unitPrice:row.unit_price,...(row.terms?{terms:row.terms}:{}),...(row.review_reason?{reviewReason:row.review_reason}:{}),reason:row.reason,requestedBy:row.requested_by,requestedAt:toIso(row.requested_at),requiresOwnerApproval:row.requires_owner_approval,
       status:(row.decision??"pending") as "pending"|"approved"|"rejected"|"returned"|"cancelled",basisChanged:row.basis_changed}:null};
   }
 
@@ -2614,25 +2658,26 @@ export class SourcingService {
         const basis=await this.priceBasis(client,caseId);
         if(basis.decision_id!==normalized.expectedDecisionId||basis.document_id!==normalized.expectedContractDocumentId)
           fail("价格或合同基准已变化，请刷新后重新申请",409,"CONFLICT");
+        const terms=await factoryTerms(client,basis.decision_id,normalized);
         // One visible pending request per order. The case lock also serializes two tabs/users.
-        const pending=(await client.query<{base_decision_id:string;base_document_id:string;unit_price:string;requested_by:string;reason:string}>(
-          `SELECT request.* FROM sourcing_price_reapplications request WHERE sourcing_case_id=$1
-           AND NOT EXISTS(SELECT 1 FROM sourcing_price_reviews review WHERE review.price_request_id=request.price_request_id) LIMIT 1`,[caseId])).rows[0];
+        const pending=(await client.query<{base_decision_id:string;base_document_id:string;unit_price:string;requested_by:string;reason:string;same_terms:boolean}>(
+          `SELECT request.*,event.after_state->'terms'=$2::jsonb AS same_terms FROM sourcing_price_reapplications request
+           JOIN operation_events event ON event.event_id=request.operation_event_id WHERE request.sourcing_case_id=$1
+           AND NOT EXISTS(SELECT 1 FROM sourcing_price_reviews review WHERE review.price_request_id=request.price_request_id) LIMIT 1`,[caseId,JSON.stringify(terms)])).rows[0];
         if(pending) {
-          if(pending.base_decision_id===basis.decision_id&&pending.base_document_id===basis.document_id
+          if(pending.same_terms&&pending.base_decision_id===basis.decision_id&&pending.base_document_id===basis.document_id
             &&scaledUnitPrice(pending.unit_price)===scaledUnitPrice(normalized.unitPrice)
             &&pending.requested_by===actor.actorId&&pending.reason===normalized.changeReason)
             return {statusCode:200,response:{documentId:null as string|null}};
           fail("本单已有待处理价格申请，请先由老板审批、驳回或退回，或由原申请人撤销后重新申请",409,"CONFLICT");
         }
-        const lines=(await client.query<{position:number;quantity:number;unit_price:string}>("SELECT position,quantity,unit_price FROM sourcing_decision_lines WHERE sourcing_decision_id=$1 ORDER BY position",[basis.decision_id])).rows;
-        try {calculateSourcingLinesTotalExact(lines.map(line=>({position:line.position,quantity:Number(line.quantity),unitPrice:normalized.unitPrice})));}
-        catch {fail("调价金额超出系统范围，请核对单价与数量");}
-        const different=lines.some(line=>scaledUnitPrice(line.unit_price)!==scaledUnitPrice(normalized.unitPrice));
-        if(!different) return {statusCode:200,response:{documentId:null as string|null}};
-        const priceRequestId=randomUUID(),requiresOwnerApproval=requiresSourcingPriceOwnerApproval(normalized.unitPrice,basis.unit_price);
+        const totalAmount=factoryTotal(terms.lines);
+        const changed=terms.lines.some(l=>scaledUnitPrice(l.unitPrice)!==scaledUnitPrice(l.previousUnitPrice));
+        if(!changed&&(!terms.processes||(await client.query("SELECT processes=$2::text[] AS same FROM sourcing_approval_snapshots WHERE sourcing_approval_snapshot_id=$1",[basis.approval_id,terms.processes])).rows[0]?.same))
+          return {statusCode:200,response:{documentId:null as string|null}};
+        const priceRequestId=randomUUID(),requiresOwnerApproval=anyIncrease(terms);
         const eventId=await this.events.append(client,actor,{action:"sourcing.price_reapplication.request",entityType:"sourcing_case",entityId:caseId,
-          before:{decisionId:basis.decision_id,documentId:basis.document_id},after:{priceRequestId,unitPrice:normalized.unitPrice,requiresOwnerApproval},reason:normalized.changeReason});
+          before:{decisionId:basis.decision_id,documentId:basis.document_id},after:{priceRequestId,unitPrice:normalized.unitPrice,requiresOwnerApproval,terms,totalAmount},reason:normalized.changeReason});
         await client.query(`INSERT INTO sourcing_price_reapplications(price_request_id,sourcing_case_id,base_decision_id,base_document_id,unit_price,requires_owner_approval,reason,requested_by,operation_event_id,request_id)
           VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,[priceRequestId,caseId,basis.decision_id,basis.document_id,normalized.unitPrice,requiresOwnerApproval,normalized.changeReason,actor.actorId,eventId,actor.requestId]);
         let documentId:string|null=null;
@@ -2684,15 +2729,15 @@ export class SourcingService {
   }
 
   private async reviewPriceInTransaction(client:PoolClient,actor:TrustedActorContext,caseId:string,priceRequestId:string,input:DecideSourcingPriceReapplication):Promise<string|null> {
-    const request=(await client.query<{unit_price:string;base_decision_id:string;base_document_id:string;requires_owner_approval:boolean;requested_by:string}>(
-      "SELECT * FROM sourcing_price_reapplications WHERE price_request_id=$1 AND sourcing_case_id=$2",[priceRequestId,caseId])).rows[0];
+    const request=(await client.query<{unit_price:string;base_decision_id:string;base_document_id:string;requires_owner_approval:boolean;requested_by:string;terms:SourcingFactoryTerms|null}>(
+      "SELECT r.*,event.after_state->'terms' AS terms FROM sourcing_price_reapplications r JOIN operation_events event ON event.event_id=r.operation_event_id WHERE price_request_id=$1 AND sourcing_case_id=$2",[priceRequestId,caseId])).rows[0];
     if(!request) fail("价格重新申请不存在",404,"NOT_FOUND");
     if((await client.query("SELECT 1 FROM sourcing_price_reviews WHERE price_request_id=$1",[priceRequestId])).rowCount)
       fail("该价格申请已处理",409,"CONFLICT");
     if(input.decision==="cancelled"&&request!.requested_by!==actor.actorId&&!actor.actorRoles.includes(ROOT_ROLE)) fail("仅申请人或Root可撤销",403,"FORBIDDEN");
     const eventId=await this.events.append(client,actor,{action:input.decision==="approved"?"sourcing.price_reapplication.effective":`sourcing.price_reapplication.${input.decision}`,
       entityType:"sourcing_case",entityId:caseId,before:{decisionId:request!.base_decision_id,documentId:request!.base_document_id},
-      after:{priceRequestId,unitPrice:request!.unit_price,decision:input.decision},reason:input.verificationReason});
+      after:{priceRequestId,unitPrice:request!.unit_price,decision:input.decision,...(request!.terms?{terms:request!.terms}:{})},reason:input.verificationReason});
     await client.query(`INSERT INTO sourcing_price_reviews(price_request_id,decision,reason,decided_by,operation_event_id,request_id) VALUES($1,$2,$3,$4,$5,$6)`,
       [priceRequestId,input.decision,input.verificationReason,actor.actorId,eventId,actor.requestId]);
     await this.todoProjection?.completeOpenByDedupePrefix(client,actor,`sourcing:${caseId}:price-request:${priceRequestId}`,input.decision==="approved"?"价格申请已批准":"价格申请已结束");
@@ -2701,24 +2746,24 @@ export class SourcingService {
     const basis=await this.priceBasis(client,caseId);
     if(basis.decision_id!==request!.base_decision_id||basis.document_id!==request!.base_document_id) fail("价格申请基准已变化",409,"CONFLICT");
     const decisionId=randomUUID(),snapshotId=randomUUID();
+    const terms=request!.terms??await factoryTerms(client,basis.decision_id,{unitPrice:request!.unit_price,changeReason:"",expectedDecisionId:basis.decision_id,expectedContractDocumentId:basis.document_id});
     const finishing=await this.priorFinishing(client,basis.decision_id);
     await client.query(`INSERT INTO sourcing_decisions(sourcing_decision_id,sourcing_case_id,decision_version,source_type,source_ie_quote_id,supersedes_decision_id,source_change_request_id,source_price_request_id,
       supplier_id,supplier_code_snapshot,supplier_name_snapshot,unit_price,quantity,total_amount,decision_reason,decided_by,operation_event_id,request_id,crafts,cutting_process,cutting_process_other${finishing!==null?',includes_finishing':''})
       SELECT $1,sourcing_case_id,decision_version+1,'price_reapplication',NULL,sourcing_decision_id,NULL,$2,
       supplier_id,supplier_code_snapshot,supplier_name_snapshot,$3,quantity,
-      (SELECT sum(round(line.quantity*$3::numeric,2)) FROM sourcing_decision_lines line WHERE line.sourcing_decision_id=$4),$5,$6,$7,$8,crafts,cutting_process,cutting_process_other${finishing!==null?',$9':''}
-      FROM sourcing_decisions WHERE sourcing_decision_id=$4`,[decisionId,priceRequestId,request!.unit_price,basis.decision_id,input.verificationReason,actor.actorId,eventId,actor.requestId,...(finishing!==null?[finishing]:[])]);
-    await client.query(`INSERT INTO sourcing_decision_lines(sourcing_decision_id,sourcing_case_id,position,quantity,unit_price,total_amount)
-      SELECT $1,sourcing_case_id,position,quantity,$2,round(quantity*$2::numeric,2) FROM sourcing_decision_lines WHERE sourcing_decision_id=$3`,[decisionId,request!.unit_price,basis.decision_id]);
+      $9,$5,$6,$7,$8,crafts,cutting_process,cutting_process_other${finishing!==null?',$10':''}
+      FROM sourcing_decisions WHERE sourcing_decision_id=$4`,[decisionId,priceRequestId,request!.unit_price,basis.decision_id,input.verificationReason,actor.actorId,eventId,actor.requestId,factoryTotal(terms.lines),...(finishing!==null?[finishing]:[])]);
+    await writeFactoryLines(client,decisionId,caseId,terms.lines);
     await client.query(`INSERT INTO sourcing_approval_snapshots(sourcing_approval_snapshot_id,sourcing_case_id,sourcing_decision_id,decision_version,supplier_id,supplier_code_snapshot,supplier_name_snapshot,
       supplier_address,contract_entity_name,party_b_representative,payee_name,bank_account,bank_name,quantity,total_amount,daxing_unit_price,estimated_cut_piece_send_date,delivery_date,processes,
       approved_by,operation_event_id,request_id,gender,style_name_snapshot)
       SELECT $1,basis.sourcing_case_id,$2,decision.decision_version,basis.supplier_id,basis.supplier_code_snapshot,basis.supplier_name_snapshot,
       COALESCE(sourcing_price_contract_field($7,'address'),basis.supplier_address),COALESCE(sourcing_price_contract_field($7,'contractEntityName'),basis.contract_entity_name),COALESCE(sourcing_price_contract_field($7,'partyBRepresentative'),basis.party_b_representative),
       COALESCE(sourcing_price_contract_field($7,'payeeName'),basis.payee_name),COALESCE(sourcing_price_contract_field($7,'bankAccount'),basis.bank_account),COALESCE(sourcing_price_contract_field($7,'bankName'),basis.bank_name),basis.quantity,decision.total_amount,basis.daxing_unit_price,
-      sourcing_effective_send_date(basis.sourcing_case_id,basis.estimated_cut_piece_send_date),sourcing_effective_delivery_date(basis.sourcing_case_id,basis.delivery_date),basis.processes,$3,$4,$5,basis.gender,basis.style_name_snapshot
+      sourcing_effective_send_date(basis.sourcing_case_id,basis.estimated_cut_piece_send_date),sourcing_effective_delivery_date(basis.sourcing_case_id,basis.delivery_date),COALESCE($8::text[],basis.processes),$3,$4,$5,basis.gender,basis.style_name_snapshot
       FROM sourcing_approval_snapshots basis JOIN sourcing_decisions decision ON decision.sourcing_decision_id=$2
-      WHERE basis.sourcing_approval_snapshot_id=$6`,[snapshotId,decisionId,actor.actorId,eventId,actor.requestId,basis.approval_id,basis.document_id]);
+      WHERE basis.sourcing_approval_snapshot_id=$6`,[snapshotId,decisionId,actor.actorId,eventId,actor.requestId,basis.approval_id,basis.document_id,terms.processes??null]);
     await client.query(`INSERT INTO sourcing_approval_snapshot_lines(sourcing_approval_snapshot_id,position,style_no,alternate_style_no,color,quantity,unit_price,total_amount)
       SELECT $1,original.position,identity.style_no,identity.alternate_style_no,original.color,original.quantity,line.unit_price,line.total_amount
       FROM sourcing_approval_snapshot_lines original JOIN sourcing_decision_lines line ON line.sourcing_decision_id=$2 AND line.position=original.position
@@ -2833,12 +2878,8 @@ export class SourcingService {
         reason, actor.actorId, eventId, actor.requestId,...(finishing!==null?[finishing]:[]),
       ],
     );
-    await client.query(
-      `INSERT INTO sourcing_decision_lines(sourcing_decision_id,sourcing_case_id,position,quantity,unit_price,total_amount)
-       SELECT $1,$3,line.position,line.quantity,$2,round($2::numeric*line.quantity,2)
-       FROM sourcing_factory_remaining_lines($3,$4) line WHERE line.quantity>0 ORDER BY line.position`,
-      [decisionId,source.proposed_unit_price,source.sourcing_case_id,source.sourcing_decision_id],
-    );
+    await writeFactoryLines(client,decisionId,source.sourcing_case_id,
+      await transferTerms(client,source.factory_change_request_id,source.sourcing_decision_id,source.sourcing_case_id,source.proposed_unit_price));
     if (nextStatus === "pending_finance_reconciliation") {
       const snapshotId = randomUUID();
       await client.query(
@@ -2861,8 +2902,12 @@ export class SourcingService {
                   JOIN operation_events proposal ON proposal.event_id=request_row.operation_event_id
                   WHERE request_row.factory_change_request_id=$12),
                   sourcing_effective_delivery_date(source_case.sourcing_case_id,source_case.delivery_date)),
-                CASE WHEN decision.crafts IS NULL THEN COALESCE(source_case.process_items,'{}'::text[])
-                  ELSE ARRAY(SELECT craft->>'craftName' FROM jsonb_array_elements(decision.crafts) craft) END,
+                COALESCE((SELECT ARRAY(SELECT jsonb_array_elements_text(e.after_state->'terms'->'processes'))
+                   FROM sourcing_factory_change_requests r JOIN operation_events e ON e.event_id=r.operation_event_id
+                   WHERE r.factory_change_request_id=$12 AND e.after_state->'terms' ? 'processes'),
+                  (SELECT processes FROM sourcing_approval_snapshots WHERE sourcing_decision_id=decision.supersedes_decision_id),
+                  CASE WHEN decision.crafts IS NULL THEN COALESCE(source_case.process_items,'{}'::text[])
+                  ELSE ARRAY(SELECT craft->>'craftName' FROM jsonb_array_elements(decision.crafts) craft) END),
                 $9,$10,$11,source_case.gender,source_case.style_name_snapshot
          FROM sourcing_cases source_lock
            CROSS JOIN LATERAL sourcing_case_facts_at(source_lock.sourcing_case_id) source_case
@@ -2887,7 +2932,11 @@ export class SourcingService {
          WHERE line.sourcing_decision_id=$3 ORDER BY line.position`,
         [snapshotId,source.sourcing_case_id,decisionId],
       );
-      if(!(await client.query('SELECT 1 FROM sourcing_production_orders WHERE sourcing_case_id=$1',[source.sourcing_case_id])).rowCount)await ensureCuttingOrdersForApproval(client,source.sourcing_case_id,snapshotId);
+      if(!(await client.query('SELECT 1 FROM sourcing_production_orders WHERE sourcing_case_id=$1',[source.sourcing_case_id])).rowCount){
+        // A transfer changes the factory, never the order-wide set of cutting lines.
+        const [base]=await initialFactoryPlan(client,source.sourcing_case_id,snapshotId);
+        await ensureCuttingOrdersForApproval(client,source.sourcing_case_id,base?.snapshot??snapshotId);
+      }
       await approveTransferPoDates(client,actor,source.sourcing_case_id,source.factory_change_request_id,eventId,reason);
       documentId = await this.contractService?.prepareForApproval(client, snapshotId, actor, true) ?? null;
       await transferProductionFactory(client,source.sourcing_case_id,source.sourcing_decision_id,decisionId,eventId);
@@ -2998,7 +3047,7 @@ export class SourcingService {
         actorKey: actor.actorId,
         key: idempotencyKey,
         requestHash: requestHash(scope, {
-          sourcingCaseId, supplierId: input.supplierId, unitPrice, changeReason, ...(input.deliveryDate !== undefined ? {deliveryDate:input.deliveryDate} : {}),
+          sourcingCaseId, supplierId: input.supplierId, unitPrice, changeReason, linePrices:input.linePrices,expectedDecisionId:input.expectedDecisionId, ...(input.deliveryDate !== undefined ? {deliveryDate:input.deliveryDate} : {}),
         }),
         expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
         retainReceipt: true,
@@ -3077,6 +3126,7 @@ export class SourcingService {
           fail("供应链总监首次提交选厂信息后才可发起订单转厂", 409, "INVALID_STATE_TRANSITION");
         }
         await this.assertCurrentTransferBasis(client,sourcingCaseId,source.sourcing_decision_id!);
+        if(input.expectedDecisionId&&input.expectedDecisionId!==source.sourcing_decision_id)fail("工厂或价格版本已变化，请刷新",409,"CONFLICT");
         if (source.open_change_id) fail("该订单已有待处理的转厂申请", 409, "CONFLICT");
         if (source.supplier_id === input.supplierId) fail("新加工厂不能与当前加工厂相同");
         const factory = await client.query<{
@@ -3088,17 +3138,20 @@ export class SourcingService {
           [input.supplierId],
         );
         const selected = factory.rows[0] ?? fail("请选择当前有效的加工厂");
-        const remainingLines=await factoryTransferLines(client,sourcingCaseId,source.sourcing_decision_id!);
+        const eligible=await factoryTransferLines(client,sourcingCaseId,source.sourcing_decision_id!);
+        const positions=input.selectedPositions;
+        const remainingLines=positions?eligible.filter(r=>r.quantity>0&&positions.includes(r.position)):eligible;
+        if(positions&&positions.length!==remainingLines.length)fail("所选 PO 可转余量已变化，请刷新后核对",409,"CONFLICT");
+        if(positions&&remainingLines.length<eligible.filter(r=>r.quantity>0).length
+           &&!(await client.query("SELECT 1 FROM sourcing_approval_snapshots WHERE sourcing_decision_id=$1",[source.sourcing_decision_id])).rowCount)
+          fail("原厂尚未获批，不能把未选 PO 留给未批准的工厂",409,"CONFLICT");
         const baseContractDocumentId = (await client.query<{id:string}>(
           "SELECT sourcing_contract_document_id AS id FROM sourcing_contract_documents WHERE sourcing_case_id=$1 ORDER BY contract_version DESC LIMIT 1",[sourcingCaseId])).rows[0]?.id ?? null;
         const transferPoDates = input.deliveryDate !== undefined ? await prepareTransferPoDates(client,sourcingCaseId,input.deliveryDate,remainingLines.filter(row=>row.quantity>0).map(row=>row.position)) : undefined;
         const quantity=remainingLines.reduce((sum,line)=>sum+line.quantity,0);
-        const totalAmount = calculateSourcingLinesTotalExact(remainingLines.filter(line=>line.quantity>0).map((line) => ({
-          position: line.position,
-          quantity: Number(line.quantity),
-          unitPrice,
-        })));
-        const requiresOwnerApproval = requiresSourcingPriceOwnerApproval(unitPrice,source.decision_unit_price!);
+        const terms=await factoryTerms(client,source.sourcing_decision_id!,input,remainingLines);
+        const totalAmount=factoryTotal(terms.lines);
+        const requiresOwnerApproval=anyIncrease(terms);
         const immediate = initiatorRole === "owner_group"
           || (initiatorRole === "production_management" && !requiresOwnerApproval);
         const effectiveStatus = this.factoryChangeTargetStatus(source.status, actor);
@@ -3122,7 +3175,7 @@ export class SourcingService {
             supplierId: selected.supplier_id,
             supplierCode: selected.supplier_code,
             supplierName: selected.supplier_name,
-            unitPrice, quantity, totalAmount, requiresOwnerApproval,
+            unitPrice, quantity, totalAmount, requiresOwnerApproval,terms,
             effective: immediate,
             ...(input.deliveryDate !== undefined || baseContractDocumentId !== null ? {baseContractDocumentId} : {}),
             baseDeliveryDate:source.current_delivery_date,
@@ -3367,9 +3420,12 @@ export class SourcingService {
         ) fail("该转厂申请当前不需要老板审批", 409, "INVALID_STATE_TRANSITION");
         const willEffect = input.decision === "approved"
           && (reviewerRole === "owner_group" || !source.requires_owner_approval);
-        const actualLines=willEffect?await factoryTransferLines(client,sourcingCaseId,source.from_decision_id):null;
-        if(actualLines){source.proposed_quantity=actualLines.reduce((sum,line)=>sum+line.quantity,0);
-          source.proposed_total_amount=calculateSourcingLinesTotalExact(actualLines.filter(line=>line.quantity>0).map(line=>({position:line.position,quantity:line.quantity,unitPrice:source.proposed_unit_price})));}
+        if(willEffect){
+          const actualLines=await transferTerms(client,factoryChangeRequestId,source.from_decision_id,sourcingCaseId,source.proposed_unit_price);
+          if(!actualLines.length)fail("已选 PO 已无可转数量，请刷新后核对",409,"CONFLICT");
+          source.proposed_quantity=actualLines.reduce((sum,line)=>sum+line.quantity,0);
+          source.proposed_total_amount=factoryTotal(actualLines);
+        }
         const effectiveStatus = this.factoryChangeTargetStatus(source.status, actor);
         const action = willEffect
           ? "sourcing.factory_change.effective"

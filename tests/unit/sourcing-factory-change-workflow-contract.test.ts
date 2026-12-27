@@ -43,8 +43,12 @@ describe("sourcing role-aware factory change backend", () => {
     ]);
     expect(service).toContain('initiatorRole === "owner_group"');
     expect(service).toContain('initiatorRole === "production_management" && !requiresOwnerApproval');
-    expect(service).toContain("requiresSourcingPriceOwnerApproval(unitPrice,source.decision_unit_price!)");
-    expect(service).toContain("scaledUnitPrice(proposed)>scaledUnitPrice(basis)");
+    // Both entry points must compare each PO with its own approved price.
+    // An increase cannot be offset by a reduction on another PO.
+    expect(service.match(/requiresOwnerApproval=anyIncrease\(terms\)/g)).toHaveLength(2);
+    expect(service).toContain("terms.lines.some(line=>scaledUnitPrice(line.unitPrice)>scaledUnitPrice(line.previousUnitPrice))");
+    const policy=await readFile("apps/api/migrations/0259_sourcing_po_terms.sql","utf8");
+    expect(policy).toContain("bool_or(rate>previous_rate) INTO NEW.requires_owner_approval");
     expect(service).toContain('"sourcing.factory_change.management_approved"');
     expect(service).toContain('"sourcing.factory_change.owner_rejected"');
     expect(service).toContain('"sourcing.factory_change.effective"');

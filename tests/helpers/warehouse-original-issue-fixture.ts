@@ -27,7 +27,7 @@ import type {NativeTestFabricFixture} from './production-readiness-fixture.js';
 /** Actual publishes, assignment, approval and original investment. Caller
  * chooses when to exercise the warehouse's first real incoming batch. */
 export async function warehouseReceiptSetup(f:Awaited<ReturnType<typeof businessAnchorFixture>>,options?:{accessoryPreorder?:boolean;legacyPoHandover?:boolean;splitPrint?:boolean;singlePo?:boolean;fabricPurchase?:boolean;receiptBeforeFormal?:boolean;
- sharedStock?:boolean|'pattern';laterPattern?:boolean;accessoryQuantity?:number;expense?:'车缝辅料'|'尾部辅料';secondFabric?:boolean;investmentAt?:string;fabricPurchaseQuantity?:number;firstFabricReceipt?:string;exerciseFabric?:NativeTestFabricFixture;
+ splitFactory?:boolean;sharedStock?:boolean|'pattern';laterPattern?:boolean;accessoryQuantity?:number;expense?:'车缝辅料'|'尾部辅料';secondFabric?:boolean;investmentAt?:string;fabricPurchaseQuantity?:number;firstFabricReceipt?:string;exerciseFabric?:NativeTestFabricFixture;
  beforeFormalization?:(fixture:{source:PreparationResource;preparation:ProductionReadinessService;
   warehouse:TrustedActorContext;item:WarehouseReceiptWorkItem;now:string})=>Promise<void>}){
  await prepareRewashSettings(f);
@@ -60,13 +60,14 @@ export async function warehouseReceiptSetup(f:Awaited<ReturnType<typeof business
   const accessory={...material,materialId:randomUUID(),category:'辅料' as const,label:'腰部用绳',name:'TEST 腰绳',...(options?.sharedStock==='pattern'?{}:{designerUsage:'1'}),quantity:'520',quantityUnit:'米',expectedDate:'2026-11-20',requiredThisRound:true};
   if(options?.sharedStock){
    const expense=options.expense??'车缝辅料';
-   const units={purchase:'个',stock:'个',usage:'个'};
+   const unit=options.splitFactory?'粒':'个',units={purchase:unit,stock:unit,usage:unit};
    const catalog=new AuxiliaryCatalogService(f.db,new RootAuthority(f.db,'anchor-test','uat-root'));
    const entry=await catalog.create(root,{name:'TEST 滑扣',specification:'12mm',auxiliaryKind:'普通辅料',
     profile:{kind:'辅料',expense,color:'白',units,preferred:supplier.supplierId,offers:[{supplierId:supplier.supplierId,version:supplier.version,name:supplierName,price:'0.35',units}]}
    },randomUUID());
-   Object.assign(accessory,{name:entry.name,label:'辅料',quantity:'100',quantityUnit:'个',pricingUnit:'个',color:'白',unitPrice:'0.35',specification:'12mm',
-    unitBasis:units,expense,auxiliaryKind:'普通辅料',auxiliaryCatalog:{id:entry.id,version:1,usageUnit:'个'}});
+   Object.assign(accessory,{name:entry.name,label:'辅料',quantity:'100',quantityUnit:unit,pricingUnit:unit,color:'白',unitPrice:'0.35',specification:'12mm',
+    unitBasis:units,expense,auxiliaryKind:'普通辅料',auxiliaryCatalog:{id:entry.id,version:1,usageUnit:unit}});
+   if(options.splitFactory)Object.assign(accessory,{designerUsage:'4',quantity:'400',consumption:'4'});
   }
   const split=options?.splitPrint,steps=split?[{craftKind:'printing' as const,sequence:1}]:[];
   if(split)Object.assign(accessory,{quantity:'200',quantityUnit:'粒',pricingUnit:'粒',consumption:'2',designerUsage:'2',name:'TEST 纽扣'});
@@ -117,7 +118,7 @@ export async function warehouseReceiptSetup(f:Awaited<ReturnType<typeof business
   }
   const order=await identity.createOrder(designer,DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',salesYear:2027,salesSeries:'P02',designStyleNo:style,orderDate:beijingCalendarDate(businessNow()),
    requiresColorMatching:false,productionPlanning:{craftSteps:steps,preshrink:false},primaryMerchandiserId:primary.actorId,
-   lines:[{formalPoNo:style+'-PO1',color:'黑',customerDeliveryDate:'2027-04-30',sizes:[{size:'M',quantity:split?40:options?.sharedStock?80:options?.singlePo?500:300}]},
+   lines:[{formalPoNo:style+'-PO1',color:'黑',customerDeliveryDate:'2027-04-30',sizes:[{size:'M',quantity:split?40:options?.splitFactory?100:options?.sharedStock?80:options?.singlePo?500:300}]},
     ...options?.singlePo?[]:[{formalPoNo:style+'-PO2',color:split?'蓝':'白',customerDeliveryDate:'2027-04-30',sizes:[{size:'M',quantity:split?60:200}]}]]}),randomUUID(),sourceId);
   return {patternOrder,scene,root,warehouse,preparation,primary,bulk,designer,design,sourceId,source,accessory,material,originalBatch,preorderReceipt,style,order,split,now};
  });

@@ -1,3 +1,4 @@
+import {limitFactoryIssues} from './warehouse-factory-shares.js';
 import {warehouseFactories} from './warehouse-shipping.js';
 import type {StockReturn} from '@dx-rework/contracts/production-readiness';
 import {separateOriginalReceipts,issueStock,returnStock,returnable,stockOptions,shippingOptions} from './accessory-stock-issue.js';
@@ -208,8 +209,9 @@ export class BulkPreparationService {
   const currentFabric=(!cutComplete&&scopedFabric?g.instruction?.document.fabrics??[]:[]) as InstructionDocument['fabrics'];
   const availableFabric=usableFabricReceipts(g.fabric);
   const active=readiness&&materialCanDispatch&&(currentAccessories.length||currentFabric.length)?(await readWarehouseInstructionDemands(db,[id])).get(id):undefined;
-  const options=active&&readiness&&g.ownerApproved?materialIssueOptions(readiness,active,materialHistory,businessNow().toISOString(),
-   await readMaterialIssueDestination(db,id,g.approval,readiness.lines.map(line=>line.lineId)),
+  const destination=active&&readiness&&g.ownerApproved?await readMaterialIssueDestination(db,id,g.approval,readiness.lines.map(line=>line.lineId)):undefined;
+  const options=active&&readiness&&destination?materialIssueOptions(readiness,active,materialHistory,businessNow().toISOString(),
+   destination,
    new Map(cuttingRows.map(row=>[row.lineId,row.poNumber??row.formalStyleNo??row.color])),availableFabric):undefined;
   const stockSource=g.order.source_id;
   const warehouseAuthorized=canReportFabric||Boolean((stockSource||shippingView)&&await this.warehouseAllowed(db,actor,id));
@@ -225,10 +227,10 @@ export class BulkPreparationService {
    if(warehouseAuthorized||dispatchTaskId)shipping={factories:await warehouseFactories(db,id,g.ownerApproved?g.approval:null),dispatchTaskId};
   }
   const lots=stockAuthorized?await stockLots(db,{source:stockSource}):[];
-  const stock=lots.length&&active&&readiness&&g.ownerApproved?stockOptions(lots,active,
-   await readMaterialIssueDestination(db,id,g.approval,readiness.lines.map(l=>l.lineId)),
+  const stock=lots.length&&active&&destination?stockOptions(lots,active,destination,
    new Map(cuttingRows.map(row=>[row.lineId,row.poNumber??row.formalStyleNo??row.color]))):undefined;
   if(active&&stock&&options)separateOriginalReceipts(active,options,stock);
+  if(active&&options)limitFactoryIssues(destination?.allocation,active,materialHistory,lots,options,stock??new Map());
   const returns=returnable(lots,stockSource).map(({eventId,issueId,name,unit,batch,returned,remaining})=>({eventId,issueId,name,unit,batch,returned,remaining}));
   const displayOptions=(materialId:string)=>shippingOptions(active,materialId,options?.get(materialId)??[],stock?.get(materialId)??[]);
   const fabricItems=currentFabric.filter(row=>active?.demand.rows.some(binding=>binding.instructionMaterialId===row.id&&scopedFabric?.some(lot=>lot.materialId===binding.sourceMaterialId)))
@@ -399,12 +401,14 @@ export class BulkPreparationService {
    }
    const scopedState=hasScopedItems&&active?await new ProductionReadinessService(this.database).read(actor,{kind:'order',id},db):null;
    const availableFabric=usableFabricReceipts(g.fabric);
-   const scoped=active&&scopedState?materialIssueOptions(scopedState,active,await originalMaterialIssueHistory(db,id),businessNow().toISOString(),
-    await readMaterialIssueDestination(db,id,g.approval,scopedState.lines.map(line=>line.lineId)),undefined,availableFabric):undefined;
+   const history=active&&scopedState?await originalMaterialIssueHistory(db,id):[];
+   const destination=active&&scopedState?await readMaterialIssueDestination(db,id,g.approval,scopedState.lines.map(line=>line.lineId)):undefined;
+   const scoped=active&&scopedState&&destination?materialIssueOptions(scopedState,active,history,businessNow().toISOString(),destination,undefined,availableFabric):undefined;
    const eventId=randomUUID();
-   const stock=active&&scopedState?stockOptions(await stockLots(db,{source:active.demand.sourceId},true),active,
-    await readMaterialIssueDestination(db,id,g.approval,scopedState.lines.map(l=>l.lineId))):new Map();
+   const lots=active&&scopedState?await stockLots(db,{source:active.demand.sourceId},true):[];
+   const stock=active&&destination?stockOptions(lots,active,destination):new Map();
    if(active&&scoped)separateOriginalReceipts(active,scoped,stock);
+   const destinations=active&&scoped?limitFactoryIssues(destination?.allocation,active,history,lots,scoped,stock):undefined;
    const items=[];
    for(const item of input.items){
     const accessory=g.instruction.document.accessories.find((m:InstructionDocument['accessories'][number])=>m.id===item.materialId);
@@ -416,23 +420,25 @@ export class BulkPreparationService {
     if(!requiresBasis){if(item.scope)fail('原授权物料批次和采用依据已变化，请刷新');items.push({...item,name:material.name});continue;}
     const allocation=item.scope;
     if(!allocation)return fail('请选择本项当前实际收料批次，不能按采购数直接发料');
+    const share=destinations?.get(allocation.scopeRef);
+    if(destination?.allocation&&!share)fail('工厂份额或已寄数量已变化，请刷新');
+    const warehouseDestination=share??{sourcingCaseId:g.approval.sourcing_case_id,sourcingDecisionId:g.approval.sourcing_decision_id,
+      approvalSnapshotId:g.approval.sourcing_approval_snapshot_id,supplierId:g.approval.supplier_id};
     const reserved=stock.get(item.materialId);
     if(reserved&&allocation.scopeRef.startsWith('stock:')){
      if(!accessory)fail('请核对原制单辅料');
      await issueStock(db,actor.actorId,reserved,item,input.occurredAt,eventId);
-     items.push({...item,name:material.name,stock:true,warehouseDestination:{sourcingCaseId:g.approval.sourcing_case_id,
-      sourcingDecisionId:g.approval.sourcing_decision_id,approvalSnapshotId:g.approval.sourcing_approval_snapshot_id,supplierId:g.approval.supplier_id}});
+     items.push({...item,name:material.name,stock:true,warehouseDestination});
      continue;
     }
     const eligible=scoped?.get(item.materialId)?.find(value=>value.option.lineId===allocation.lineId&&value.option.scopeRef===allocation.scopeRef);
-    if(!eligible?.item.productionRequired||reserved&&item.quantity>Number(eligible.option.remaining)||eligible.item.kind!==(fabric?'fabric_receipt':'accessories_ready')||!warehouseIssueFits(eligible.ledger,eligible.item.productionRequired,
+    if(!eligible?.item.productionRequired||(share||reserved)&&item.quantity>Number(eligible.option.remaining)||eligible.item.kind!==(fabric?'fabric_receipt':'accessories_ready')||!warehouseIssueFits(eligible.ledger,eligible.item.productionRequired,
      {unit:item.unit,quantity:String(item.quantity)},{occurredAt:input.occurredAt,allocations:allocation.allocations}))return fail('实际批次、单位、时间或可发数量已变化，请核对原收料和本项余量');
-    const quality=fabric?fabricIssueEvidence(g.fabric,eligible.item.materialId,allocation):{};
+    const quality=fabric?fabricIssueEvidence(g.fabric,eligible.item.materialId,{...allocation,lineId:eligible.item.lineId}):{};
     if(!quality)return fail('验布批次或使用决定已变化，请核对本项实收');
     items.push({...item,name:material.name,warehouseBasis:freezeMaterialIssueBasis(eligible.item.basis),
      ...quality,
-     warehouseDestination:{sourcingCaseId:g.approval.sourcing_case_id,sourcingDecisionId:g.approval.sourcing_decision_id,
-      approvalSnapshotId:g.approval.sourcing_approval_snapshot_id,supplierId:g.approval.supplier_id}});
+     warehouseDestination});
    }
    await db.query(`INSERT INTO digital_production_task_events(event_id,resource_kind,resource_id,event_kind,actor_id,occurred_at,time_quality,payload) VALUES($1,'order',$2,'bulk_materials_dispatched',$3,$4,'补报未核实',$5)`,[eventId,id,actor.actorId,input.occurredAt,JSON.stringify({...input,items})]);
    // A warehouse issue is not a factory receipt, task completion or extra 24h deadline.

@@ -1,4 +1,9 @@
-import {randomUUID} from 'node:crypto';
+import {readMaterialIssueDestination} from '../../apps/api/src/production-platform/warehouse-material-issue.js';
+import {limitFactoryIssues} from '../../apps/api/src/production-platform/warehouse-factory-shares.js';
+import {CreateSupplierSchema} from '@dx-rework/contracts';
+import termsMigration from '../../apps/api/migrations/0259_sourcing_po_terms.sql';
+import {readFile} from 'node:fs/promises';
+import {createHash,randomUUID} from 'node:crypto';
 import {afterAll,beforeAll,describe,expect,it,vi} from 'vitest';
 import {testExecutionConfig} from '../../scripts/test-execution-config.mjs';
 import {businessAnchorFixture} from '../helpers/business-anchor-fixture.js';
@@ -34,6 +39,60 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   });
   await f.advance(scene,'2026-11-20T19:41:46.479Z');return {...ready,scene};
  };
+ it('10-C keeps the original PO factory on a single warehouse trip after moving only its neighbour',async()=>{
+  const r=await prepare(2);
+  await f.runtime.run(r.scene,f.root,async()=>{
+   const incoming=await f.access.createSupplier(f.root,CreateSupplierSchema.parse({supplierCode:'TEST-B-'+randomUUID().slice(0,8).toUpperCase(),supplierType:'factory',supplierName:'TEST 接厂',address:'TEST',contractEntityName:'TEST 新厂',partyBRepresentative:'TEST',payeeName:'TEST',bankAccount:'TEST01',bankName:'TEST',changeReason:'TEST 本单分厂'}));
+   const owner={...f.people.owner!,authorizationCapability:'sourcing:owner:approve'};
+   const base=(await f.db.query('SELECT sourcing_decision_id FROM sourcing_decisions WHERE sourcing_case_id=$1 ORDER BY decision_version DESC LIMIT 1',[r.caseId])).rows[0];
+   // Reprice the whole order BEFORE it splits. Neither issue (before or after
+   // repricing) may disappear when the other PO transfers and production starts.
+   const first=(await f.contracts.getCurrent(f.root,r.caseId)).item!;
+   await f.sourcing.requestPriceReapplication(f.people['production-management']!,r.caseId,{unitPrice:'8.80',changeReason:'TEST 整单改价',expectedDecisionId:base.sourcing_decision_id,expectedContractDocumentId:first.sourcingContractDocumentId},randomUUID());
+   const initialPrice=(await f.sourcing.getCurrentPriceReapplication({...f.root,authorizationCapability:'sourcing:view'},r.caseId)).item!;
+   if(initialPrice.status==='pending')await f.sourcing.decidePriceReapplication(f.people.owner!,r.caseId,initialPrice.priceRequestId,{decision:'approved',verificationReason:'TEST 先改价再只转第二个 PO'},randomUUID());
+   const revised=(await f.db.query('SELECT sourcing_decision_id FROM sourcing_approval_snapshots WHERE sourcing_case_id=$1 ORDER BY decision_version DESC LIMIT 1',[r.caseId])).rows[0];
+   expect(revised.sourcing_decision_id).not.toBe(base.sourcing_decision_id);
+   const changed=(await f.sourcing.requestFactoryChange(owner,r.caseId,{supplierId:incoming.supplierId,unitPrice:'9',selectedPositions:[2],
+    linePrices:[{position:2,quantity:10,unitPrice:'9'}],expectedDecisionId:revised.sourcing_decision_id,changeReason:'TEST 仅第二个 PO 转厂'},randomUUID())).value;
+   // A real price revision creates a new approval but keeps the same factory execution.
+   const old=changed.decision!.sourcingDecisionId;
+   const contract=(await f.contracts.getCurrent(f.root,r.caseId)).item!;
+   await f.sourcing.requestPriceReapplication(f.people['production-management']!,r.caseId,{unitPrice:'8.90',changeReason:'TEST 先寄辅料后同厂调价',expectedDecisionId:old,expectedContractDocumentId:contract.sourcingContractDocumentId},randomUUID());
+   const request=(await f.sourcing.getCurrentPriceReapplication({...f.root,authorizationCapability:'sourcing:view'},r.caseId)).item!;
+   if(request.status==='pending')await f.sourcing.decidePriceReapplication(f.people.owner!,r.caseId,request.priceRequestId,{decision:'approved',verificationReason:'TEST 同厂调价'},randomUUID());
+   const latest=(await f.db.query('SELECT * FROM sourcing_approval_snapshots WHERE sourcing_case_id=$1 ORDER BY decision_version DESC LIMIT 1',[r.caseId])).rows[0];
+   expect(latest.sourcing_decision_id).not.toBe(old);
+   const flow=new FactoryFlowService(f.db),state=await flow.read(f.root,r.id);
+   const lines=state.lines.map(l=>({lineId:l.lineId,quantity:10}));
+   const migration=await readFile(process.cwd()+termsMigration);
+   const ledger=await f.db.query("SELECT checksum FROM schema_migrations WHERE version=$1",["0259_sourcing_po_terms"]);
+   expect(ledger.rows[0].checksum).toBe(createHash("sha256").update(migration).digest("hex"));
+   const verifyIssued=async()=>{
+    const settlements=await f.db.query('SELECT execution_id,approved_id,document_id,quantity,total_amount FROM sourcing_execution_settlements($1) ORDER BY decision_version',[r.caseId]);
+    expect(settlements.rows.map(r=>[r.execution_id,r.approved_id,r.quantity,Number(r.total_amount)])).toEqual([
+     [revised.sourcing_decision_id,revised.sourcing_decision_id,10,88],
+     [old,latest.sourcing_decision_id,10,89],
+    ]);
+    const allocation=(await readMaterialIssueDestination(f.db,r.id,latest,lines.map(l=>l.lineId))).allocation!;
+    const verify=(lineId:string,perPiece:string,ids:string[],remaining:string)=>{
+     const stock=new Map([['b',[{option:{lineId,remaining:'100',scopeRef:'stock:b',unit:'粒'}}]]]) as unknown as Parameters<typeof limitFactoryIssues>[5];
+     const demand={demand:{rows:[{instructionMaterialId:'b',unit:'粒',perPiece,lineIds:[lineId]}]}} as unknown as Parameters<typeof limitFactoryIssues>[1];
+     const prior=ids.map(sourcingDecisionId=>({payload:{items:[{materialId:'b',unit:'粒',quantity:String(30/ids.length),scope:{lineId},warehouseDestination:{sourcingDecisionId}}]}})) as unknown as Parameters<typeof limitFactoryIssues>[2];
+     limitFactoryIssues(allocation,demand,prior,[],new Map(),stock);
+     expect(stock.get('b')?.[0]?.option).toMatchObject({remaining,reference:{sent:'30',outstanding:remaining}});
+    };
+    verify(lines[1]!.lineId,'6',[old],'30');
+    verify(lines[0]!.lineId,'4',[base.sourcing_decision_id,revised.sourcing_decision_id],'10');
+    return settlements.rows;
+   };
+   const beforeDispatch=await verifyIssued();
+   await flow.dispatch(f.people.warehouse!,r.id,{expectedRevision:state.revision,lines,occurredAt:'2026-11-20T19:38:00.000Z',supplierId:incoming.supplierId,note:'TEST 两个 PO 两家工厂'},randomUUID());
+   expect(await verifyIssued()).toEqual(beforeDispatch);
+   const read=await readWarehouseFactoryDispatchScopes(f.db,r.id);
+   expect(read.map(l=>[l.lineId,l.factoryDecisionId,l.quantity])).toEqual([[lines[0]!.lineId,null,10],[lines[1]!.lineId,changed.decision!.sourcingDecisionId,10]]);
+  });
+ });
  it('retains each PO dispatch, closes the whole task at the real last occurrence and preserves explicit original corrections',async()=>{
   const r=await prepare(2);await f.runtime.run(r.scene,f.root,async()=>{
    const flow=new FactoryFlowService(f.db),tasks=new DigitalProductionTaskService(f.db),state=await flow.read(f.root,r.id),lineIds=state.lines.map(line=>line.lineId);

@@ -1,4 +1,3 @@
-import {seedTwoPriceTransfer} from "../helpers/sourcing-split-price-fixture.js";
 import {CreateSupplierSchema} from "@dx-rework/contracts";
 import {ProductionReportingService} from "../../apps/api/src/sourcing/production-reporting-service.js";
 import {afterAll,beforeAll,describe,expect,it,vi} from "vitest";
@@ -60,7 +59,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const todos=new TodoService(f.db);
   approvalService=new SourcingService(f.db,undefined,undefined,new TodoProjectionService(todos),f.contracts,undefined,root);
   app=buildApp({config,auth,checkDatabase:async()=>undefined,getAppliedSchemaHistory:async()=>null,access:{authenticate,root,service:f.access},
-   sourcing:{authenticate,root,service:f.sourcing,contracts:f.contracts,production:new SourcingProductionService(f.db),contractReturns:new SourcingContractReturnService(f.db)},
+   sourcing:{authenticate,root,service:approvalService,contracts:f.contracts,production:new SourcingProductionService(f.db),contractReturns:new SourcingContractReturnService(f.db)},
    todos:{authenticate,root,service:todos,merchandiserWorkbench:true},
    reporting:{authenticate,root,service:reporting,exportService:new ReportExportService(reporting,f.db,"TEST-ie-center")},
    processConfiguration:{authenticate,root,service:new ProcessConfigurationService(f.db),workerPlan:new ProcessWorkerPlanService(f.db)},
@@ -139,7 +138,73 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    }finally{await queue.context().close();}
  });
 
- it.each(["mixed","uniform"])("10-A %s reschedules from the manager detail and checks both shares from the finance detail",async(mode)=>{
+ it("10-C changes one colour and factory scope, returns and approves on mobile",async()=>{
+   const manager=f.people["production-management"]!, merch=f.people.merchandiser!, owner=f.people.owner!;
+   const stamp=randomUUID().slice(0,8);
+   const viewer={...manager,authorizationCapability:"sourcing:view"};
+   const craft=(await f.access.ensureCrafts(manager,{craftNames:["TEST车缝"]}))[0]!;
+   const day=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Shanghai",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+   const date=(days:number)=>new Date(Date.parse(day)+days*86400000).toISOString().slice(0,10);
+   const prices=[{position:1,unitPrice:"15"},{position:2,unitPrice:"10"}];
+   const order=await approvalService.createCase(merch,{gender:"男装",styleName:"TEST 交期与分厂",deliveryDate:date(10),
+    estimatedCutPieceSendDate:day,daxingUnitPrice:"15",lineItems:[{styleNo:"TEST-BK-"+stamp,color:"黑",quantity:40},{styleNo:"TEST-BL-"+stamp,color:"蓝",quantity:60}]},randomUUID());
+   const id=order.value.sourcingCaseId;
+   await approvalService.quoteIePrice(f.people.ie!,id,{linePrices:prices},randomUUID());
+   await approvalService.recordManagementDecision(manager,id,{linePrices:prices,craftIds:[craft.craftId],supplierId:f.supplierId,cuttingProcess:"in_house"},randomUUID());
+   await decideSeenSourcingOwner(approvalService,owner,id,{decision:"approved"},randomUUID());
+   const old=(await f.contracts.getCurrent(f.root,id)).item!;
+   const goto=async(value:string,width:number)=>{
+     const ctx=await browser.newContext({viewport:{width,height:900}});
+     await ctx.addCookies([{name:"dx_rework_session",value,url:base}]);
+     const page=await ctx.newPage();
+     page.setDefaultTimeout(25000);
+     await page.goto(base+"/ui/sourcing/orders/"+id);
+     await page.locator(".sourcing-workflow-rail").waitFor({state:"attached"});
+     return page;
+   };
+   const editor=await goto(managerToken,1363);
+   const form=editor.getByRole("region",{name:"价格重新申请"});
+   try{
+     await form.getByRole("button",{name:"调价与工序"}).click();
+     await form.getByLabel(/本次单价 .*蓝/).fill("11");
+     await form.getByRole("button",{name:"＋ 新增承包工序"}).click();
+     await form.getByLabel("承包工序 2").fill("包装");
+     await form.getByLabel("重新申请原因").fill("TEST 仅蓝增加包装费用");
+     await editor.screenshot({path:join(evidence,"10-C-price.png"),fullPage:true});
+     for(const approve of [false,true]){
+       if(approve){
+         await editor.reload();
+         await form.getByRole("button",{name:"调价与工序"}).click();
+         expect(await form.getByLabel(/本次单价 .*蓝/).inputValue()).toBe("11");
+         expect(await form.getByLabel("承包工序 2").inputValue()).toBe("包装");
+       }
+       const post=editor.waitForResponse(r=>r.url().endsWith("/price-reapplications")&&r.request().method()==="POST");
+       await form.getByRole("button",{name:"提交价格申请"}).click();
+       const res=await post;expect(res.ok(),await res.text()).toBe(true);
+       const page=await goto(ownerToken,approve?320:390);
+       try{
+         const panel=page.getByRole("region",{name:"价格重新申请"});
+         await panel.getByText(/增加 60.00 元 · 合计/).waitFor();
+         const above=await panel.getByText(/仅蓝增加包装费用/).boundingBox();
+         expect(above!.y).toBeLessThan(600);
+         expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+         await panel.getByLabel("处理说明").fill("TEST "+(approve?"批准":"请核实工序"));
+         await page.screenshot({path:join(evidence,"10-C-price-owner-"+(approve?320:390)+".png")});
+         const response=page.waitForResponse(r=>r.url().endsWith("/decision")&&r.request().method()==="POST");
+         await panel.getByRole("button",{name:approve?"批准调价":"退回申请"}).click();
+         const reply=await response;expect(reply.ok(),await reply.text()).toBe(true);
+       }finally{await page.context().close();}
+       const current=await f.sourcing.getCase(viewer,id);
+       expect(current.decision!.totalAmount).toBe(approve?"1260.00":"1200.00");
+       expect(current.decision!.linePrices.map(l=>Number(l.unitPrice))).toEqual([15,approve?11:10]);
+       expect(current.approvalSnapshot!.processes).toEqual(approve?["TEST车缝","包装"]:["TEST车缝"]);
+       expect(current.ieQuote!.linePrices.map(l=>Number(l.unitPrice))).toEqual([15,10]);
+     }
+     const latest=(await f.contracts.getCurrent(f.root,id)).item!;
+     expect(latest).toMatchObject({status:"ready",contractVersion:old.contractVersion+1});
+   }finally{await editor.context().close();}
+ });
+ it.each(["mixed","uniform","selected","before"])("10-A %s reschedules from the manager detail and checks both shares from the finance detail",async(mode)=>{
    const manager=f.people["production-management"]!, merch=f.people.merchandiser!, owner=f.people.owner!;
    const stamp=randomUUID().slice(0,8);
    const viewer={...manager,authorizationCapability:"sourcing:view"};
@@ -211,14 +276,67 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
        }
      }finally{await handover.context().close();}
      const incoming=await f.access.createSupplier(f.root,CreateSupplierSchema.parse({supplierCode:"TEST-N-"+stamp.toUpperCase(),supplierType:"factory",supplierName:"TEST incoming "+stamp,address:"TEST",contractEntityName:"TEST new",partyBRepresentative:"TEST",payeeName:"TEST",bankAccount:"TEST01",bankName:"TEST",changeReason:"TEST 本单分厂"}));
+     if(mode==="before"){
+       const decision=current.decision!.sourcingDecisionId;
+       await approvalService.requestFactoryChange(manager,id,{supplierId:incoming.supplierId,unitPrice:"9",selectedPositions:[2],
+        linePrices:[{position:2,quantity:60,unitPrice:"9"}],expectedDecisionId:decision,changeReason:"开工前仅转蓝色"},randomUUID());
+       const updated=(await f.contracts.getCurrent(f.root,id)).item!;
+       expect(updated.status).toBe("ready");
+       expect(updated.contractVersion).toBe(next.contractVersion+1);
+       const split=async()=> (await f.db.query("SELECT execution_id,quantity,total_amount::text,lines FROM sourcing_execution_settlements($1) ORDER BY decision_version",[id])).rows;
+       const before=await split();
+       expect(before.map(x=>[x.quantity,x.total_amount,x.lines[0].position])).toEqual([[40,"600.00",1],[60,"540.00",2]]);
+       await managerPage.reload();
+       await managerPage.locator(".po-sentence").first().waitFor();
+       const first=await new SourcingProductionService(f.db).dispatch(f.root,id,{sourcingContractDocumentId:updated.sourcingContractDocumentId,confirmed:true},randomUUID());
+       expect(await split()).toEqual(before);
+       const reporting=new ProductionReportingService(f.db);
+       await reporting.report(f.root,first.value.productionOrderId,{position:1,quantity:40,businessDate:day},randomUUID());
+       await reporting.report(f.root,first.value.productionOrderId,{factoryDecisionId:before[1].execution_id,position:2,quantity:60,businessDate:day},randomUUID());
+       expect(await split()).toEqual(before);
+       return;
+     }
      const dispatched=await new SourcingProductionService(f.db).dispatch(f.root,id,{sourcingContractDocumentId:next.sourcingContractDocumentId,confirmed:true},randomUUID());
      const reporting=new ProductionReportingService(f.db);
      for(const [position,quantity] of [[1,10],[2,20]] as const)
        await reporting.report(f.root,dispatched.value.productionOrderId,{position,quantity,businessDate:day},randomUUID());
      await stale.reload();
      await stale.getByRole("button",match).waitFor();
-     if(mode==="mixed"){
-       const approved=await seedTwoPriceTransfer(f,id,incoming.supplierId);
+     if(mode!=="uniform"){
+       // No bypass fixture: use the real form and the owner approval page.
+       await managerPage.reload();
+       const form=managerPage.getByRole("region",{name:"订单转厂"});
+       await form.getByRole("button",{name:"订单转厂"}).click();
+       await form.getByRole("combobox").fill("TEST incoming "+stamp);
+       await form.getByRole("option",{name:/TEST incoming/}).first().click();
+       if(mode==="selected"){
+         await form.getByLabel(/转出 .*黑/).uncheck();
+         await form.getByRole("button",{name:/添加工序/}).click();
+         await form.getByLabel("工序名称").fill("包装装袋");
+         await form.getByLabel("工序名称").press("Enter");
+       }else await form.getByLabel(/新加工单价 .*黑/).fill("14");
+       await form.getByLabel(/新加工单价 .*蓝/).fill("11");
+       await form.getByLabel("转厂原因").fill("TEST 蓝涨黑降，余量按厂核对");
+       await checkLayout(managerPage,mode+"-transfer");
+       if(mode==="selected"){
+         await managerPage.setViewportSize({width:1180,height:852});
+         await checkLayout(managerPage,"selected-transfer-wide");
+       }
+       const post=managerPage.waitForResponse(r=>r.url().endsWith(path+"/factory-changes/management"));
+       await form.getByRole("button",{name:"提交转厂"}).click();
+       const requested=await post;
+       expect(requested.ok(),await requested.text()).toBe(true);
+       const mobile=await goto(ownerToken,360);
+       try{
+         const approval=mobile.getByRole("region",{name:"订单转厂"});
+         await approval.getByText(/10 → 11/).waitFor();
+         await approval.getByLabel("审批说明").fill("TEST 确认两行余量及金额");
+         await checkLayout(mobile,mode+"-owner-transfer");
+         const approve=mobile.waitForResponse(r=>r.url().endsWith("/owner-decision"));
+         await approval.getByRole("button",{name:"批准转厂"}).click();
+         const res=await approve;expect(res.ok(),await res.text()).toBe(true);
+       }finally{await mobile.context().close();}
+       const approved=(await f.contracts.getCurrent(f.root,id)).item!;
        expect(approved?.status).toBe("ready");
        expect(approved?.contractVersion).toBe(next.contractVersion+1);
      }else{
@@ -232,13 +350,32 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
      expect((await f.db.query("SELECT 1 FROM sourcing_finance_reconciliations WHERE sourcing_case_id=$1",[id])).rowCount).toBe(0);
      await stale.reload();
      const former=stale.getByRole("heading",{name:"旧厂生产份额核对"}).locator("..");
-     await former.getByText(/350[.]00/).first().waitFor();
-     for(const amount of ["150.00","200.00"])expect(await former.innerText()).toContain(amount);
+     await former.getByText(mode==="selected"?/800[.]00/:/350[.]00/).first().waitFor();
+     for(const amount of [mode==="selected"?"600.00":"150.00","200.00"])expect(await former.innerText()).toContain(amount);
      if(mode==="mixed"){
        const financial=await stale.locator("body").innerText();
        for(const amount of ["420.00","440.00","860.00"])expect(financial).toContain(amount);
      }
-     await checkLayout(stale,"split");
+     if(mode==="selected"){
+       await managerPage.reload();
+       const sentence=managerPage.locator(".po-sentence").first();
+       await sentence.waitFor();
+       expect(await sentence.innerText()).toMatch(/黑.*40.*蓝.*20.*incoming.*蓝.*40.*1,?240/);
+       await checkLayout(managerPage,"selected-sentence");
+       const approvals=(await f.db.query("SELECT processes,quantity,sourcing_decision_id FROM sourcing_approval_snapshots WHERE sourcing_case_id=$1 ORDER BY decision_version",[id])).rows;
+       expect(approvals.at(-1).processes).toContain("包装装袋");
+       expect(approvals[0].processes).not.toContain("包装装袋");
+       const productionId=dispatched.value.productionOrderId;
+       await reporting.report(f.root,productionId,{position:1,quantity:30,businessDate:day},randomUUID());
+       await reporting.report(f.root,productionId,{factoryDecisionId:approvals.at(-1).sourcing_decision_id,position:2,quantity:40,businessDate:day},randomUUID());
+       const lines=await f.db.query(`SELECT p.decision_version,l.position,l.quantity,l.completed_quantity,p.processes FROM sourcing_production_factory_orders p
+        CROSS JOIN LATERAL sourcing_factory_execution_lines(p.production_order_id,p.sourcing_decision_id) l
+        WHERE p.production_order_id=$1 AND l.quantity>0 ORDER BY p.decision_version,l.position`,[productionId]);
+       expect(lines.rows.map(l=>[l.position,l.quantity,l.completed_quantity])).toEqual([[1,40,40],[2,20,20],[2,40,40]]);
+       expect(lines.rows.at(-1).processes).toContain("包装装袋");
+       await writeFile(join(evidence,"selected-production.json"),JSON.stringify({id,lines:lines.rows,approvals}));
+     }
+     await checkLayout(stale,mode+"-split");
      await former.getByRole("button",{name:"确认本厂一致"}).click();
      await former.getByText("本厂核对已记录").waitFor();
      const receipts=async()=> (await f.db.query("SELECT * FROM sourcing_finance_reconciliations WHERE sourcing_case_id=$1 ORDER BY reconciliation_version",[id])).rows;
@@ -269,9 +406,10 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
      await stale.getByText("与合同一致，订单已归档").first().waitFor();
      const saved=(await f.db.query("SELECT sourcing_reconciliation_id,sourcing_case_id,sourcing_contract_document_id,contract_version,actual_quantity,actual_total_amount,approved_lines FROM sourcing_finance_reconciliations WHERE sourcing_case_id=$1 ORDER BY reconciliation_version",[id])).rows;
      expect(saved.map(row=>[row.actual_quantity,row.actual_total_amount,row.approved_lines.map((line:{totalAmount:string})=>line.totalAmount)]))
-       .toEqual([[30,"350.00",["150.00","200.00"]],mode==="mixed"?[70,"860.00",["420.00","440.00"]]:[70,"770.00",["330.00","440.00"]]]);
+       .toEqual(mode==="selected"?[[60,"800.00",["600.00","200.00"]],[40,"440.00",["440.00"]]]:[[30,"350.00",["150.00","200.00"]],mode==="mixed"?[70,"860.00",["420.00","440.00"]]:[70,"770.00",["330.00","440.00"]]]);
      expect(saved.map(row=>[row.sourcing_case_id,row.contract_version])).toEqual([[id,next.contractVersion],[id,next.contractVersion+(mode==="uniform"?2:1)]]);
      expect(saved[0].sourcing_contract_document_id).toBe(next.sourcingContractDocumentId);
+     if(mode==="selected")await writeFile(join(evidence,"selected-reconciled.json"),JSON.stringify({id,saved}));
      if(mode==="mixed"){
        const totals=await f.db.query("SELECT sum(actual_quantity)::int units,sum(actual_total_amount) amount FROM sourcing_finance_reconciliations WHERE sourcing_case_id=$1",[id]);
        expect(totals.rows).toEqual([{units:100,amount:"1210.00"}]);
@@ -281,8 +419,8 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
      await stale.goto(base+"/ui/sourcing/orders/"+id+"?view=node-history&node=finance&entryId="+saved[0].sourcing_reconciliation_id);
      await stale.getByText("本次核对金额",{exact:true}).waitFor();
      const historical=await stale.locator(".sourcing-node-history").innerText();
-     expect(historical).toContain("350");
-     expect(historical).toContain("150.00");
+     expect(historical).toContain(mode==="selected"?"800":"350");
+     expect(historical).toContain(mode==="selected"?"600.00":"150.00");
      expect(historical).toContain("200.00");
      await checkLayout(stale,"historical");
      if(mode==="uniform"){

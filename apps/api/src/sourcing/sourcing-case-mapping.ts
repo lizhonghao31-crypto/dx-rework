@@ -180,7 +180,7 @@ export const mapSourcingCase = (
   estimatedCutPieceSendDate: row.estimated_cut_piece_send_date,
   deliveryDate: row.delivery_date,
   processDescription: row.process_description,
-  processes: crafts.length
+  processes: row.approval_processes && row.approval_decision_id===row.sourcing_decision_id ? row.approval_processes : crafts.length
     ? crafts.map((craft) => craft.craftName)
     : row.process_items?.length
       ? row.process_items

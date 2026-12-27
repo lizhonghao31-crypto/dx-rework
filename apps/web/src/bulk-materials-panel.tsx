@@ -69,6 +69,7 @@ export function BulkMaterialsPanel({sheet,busy,readonly,save,initiallyOpen:shipp
   return <Fragment key={i.id}>{group}<div className={itemClass}>
    <div className={shipping?'shipping-name':undefined}>
     <div><strong>{i.name}</strong> <span>{[i.materialColor,i.specification].filter(Boolean).join(' · ')}</span></div>
+    {i.issueOptions.filter(row=>row.factoryName).map(row=><div key={row.scopeRef}><small>{row.poLabel} · 应寄 {row.required} · 已寄 {row.reference?.sent} · 可寄 {row.remaining} {row.unit}</small></div>)}
     {shipping&&ref&&<ShippingQuantity {...ref} whole={ref.lineId===null&&option?.lineId!==null}/>}
    </div>
    {!i.issueOptions.length&&<small className="shipping-none">有效收料批次或采用数量待核，暂不能发出。</small>}
@@ -112,7 +113,7 @@ export function BulkMaterialsPanel({sheet,busy,readonly,save,initiallyOpen:shipp
   <Button type="submit" label={`保存${materialLabel}发出`} isDisabled={!available||!entered||busy}/>
  </>}
  </fieldset></form>;
- const history=m.history.map(h=><div key={h.eventId}><p>{new Date(h.occurredAt).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'})} · {h.operatorName} · {h.items.map(i=>`${i.name} ${i.quantity}${i.unit}`).join('；')} {h.note}</p>
+ const history=m.history.map(h=><div key={h.eventId}><p>{new Date(h.occurredAt).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'})} · {h.operatorName} · {h.items.map(i=>`${i.factoryName?i.factoryName+" · ":""}${i.name} ${i.quantity}${i.unit}`).join('；')} {h.note}</p>
   {m.returns?.filter(row=>row.eventId===h.eventId).map(row=><div className={shipping?'shipping-returns':'stock-return'} key={row.issueId}>
    <span>{row.name} · 批次 {row.batch} · 已退 {row.returned} · 可退 {row.remaining} {row.unit}</span>
    {!readonly&&Number(row.remaining)>0&&<>
