@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "4d0d1dbb0d89b295376942dbeb5d39029f26ca8c",
-  "sourceFingerprint": "8c75e1e952f590bc6944dead5a8f05a928a20abbd269d263b0521551490cb739",
+  "sourceFingerprint": "4ba87a651af8130c528b8cf80462784f79972cc1f7ba65202ea023f9d66ecf63",
   "risk": "full",
   "checks": [
     {
@@ -9,72 +9,96 @@
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/sourcing-detail-native-browser-postgres.test.ts -t 10-E\\ accepts\\ the\\ actual\\ write\\ receipt\\|10-E\\ keeps\\ original\\|original\\ versioned\\ contract\\ receipt\\|confirmed\\ quota\\ rejection\\|10-A\\ selected --testTimeout=260000 --hookTimeout=220000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-warehouse257/e10/proof/edetail.json",
-      "testedHead": "a4e747ce9fdfe3779fa5d8f26ac521b8cbbe9d3c",
-      "sourceFingerprint": "8c75e1e952f590bc6944dead5a8f05a928a20abbd269d263b0521551490cb739",
+      "testedHead": "20733580d5e5d6961e47761e672c8232e59f9099",
+      "sourceFingerprint": "4ba87a651af8130c528b8cf80462784f79972cc1f7ba65202ea023f9d66ecf63",
       "cwd": "/tmp/dx-warehouse257/e10/w",
-      "startedAt": "2026-12-27T14:03:55Z",
-      "endedAt": "2026-12-27T14:07:18Z",
+      "startedAt": "2026-12-27T14:27:05Z",
+      "endedAt": "2026-12-27T14:30:30Z",
       "exitCode": 0,
       "passed": 5,
       "failed": 0,
       "skipped": 16,
       "log": "/tmp/dx-warehouse257/e10/proof/edetail.json",
-      "logSha256": "aef3e478c37528978f3001756a1ea7282a05b5c7701c6f466d4969c24b1c3a5f",
+      "logSha256": "adea97f4c0665ebfa3c1af7f21f7e140bbfbf9a664fe1ce35806dfc28b328c03",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "aef3e478c37528978f3001756a1ea7282a05b5c7701c6f466d4969c24b1c3a5f"
+          "sha256": "adea97f4c0665ebfa3c1af7f21f7e140bbfbf9a664fe1ce35806dfc28b328c03"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。通过原跟单、总监、老板、Root 在真实浏览器与隔离 PostgreSQL 办理两厂分版回传、修改款号后重开、更新合同、保存回执丢失、明确拒绝后重选、上传中断再重选。实传带指定尾段的合成 JPG，下载逐字节一致。5 项通过。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-warehouse257/e10/proof/edetail.log SHA256 6f39e2820762af827bf251d6c7e1690f6fa3969b4d7ca06b87643e73eea4cbc4。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。通过原跟单、总监、老板、Root 在真实浏览器与隔离 PostgreSQL 办理两厂分版回传、修改款号后重开、更新合同、保存回执丢失、明确拒绝后重选、上传中断再重选。实传带指定尾段的合成 JPG，下载逐字节一致。5 项通过。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-warehouse257/e10/proof/edetail.log SHA256 e01f6520af478100ba230b76d43da43871ca9229c4aa3ef005996e2daa0b5321。"
     },
     {
       "id": "erevision",
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/sourcing-pr03-postgres.test.ts -t 10-E\\ serializes\\|retains\\ the\\ first\\ file\\|allows\\ the\\ responsible\\ and\\ second\\|refreshes\\ template-only\\|allocates\\ three\\ files\\|atomically\\ returns\\ three\\ PDFs\\|serializes\\ cumulative\\ return\\ slots\\|binds\\ both\\ authorized\\ merchandisers\\|keeps\\ historical\\ finance\\ and\\ signed --testTimeout=150000 --hookTimeout=220000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-warehouse257/e10/proof/erevision.json",
-      "testedHead": "a4e747ce9fdfe3779fa5d8f26ac521b8cbbe9d3c",
-      "sourceFingerprint": "8c75e1e952f590bc6944dead5a8f05a928a20abbd269d263b0521551490cb739",
+      "testedHead": "20733580d5e5d6961e47761e672c8232e59f9099",
+      "sourceFingerprint": "4ba87a651af8130c528b8cf80462784f79972cc1f7ba65202ea023f9d66ecf63",
       "cwd": "/tmp/dx-warehouse257/e10/w",
-      "startedAt": "2026-12-27T14:07:18Z",
-      "endedAt": "2026-12-27T14:08:16Z",
+      "startedAt": "2026-12-27T14:30:30Z",
+      "endedAt": "2026-12-27T14:31:19Z",
       "exitCode": 0,
       "passed": 9,
       "failed": 0,
       "skipped": 150,
       "log": "/tmp/dx-warehouse257/e10/proof/erevision.json",
-      "logSha256": "05c04ce856f1fffdac7b0fac51d512595dfe4f5eed15ac355fe17d9c6d7140bf",
+      "logSha256": "5cb95b4cd4acf7c82fdbcda3beca2a520afe448da4bbd4aa39cf384f5c4ac875",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "05c04ce856f1fffdac7b0fac51d512595dfe4f5eed15ac355fe17d9c6d7140bf"
+          "sha256": "5cb95b4cd4acf7c82fdbcda3beca2a520afe448da4bbd4aa39cf384f5c4ac875"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。真实 PostgreSQL 核实每版三份及总量 20 MB、追加及错误归属、两岗位竞争最后名额、合同身份变更和新版起算、原回传时间及归档。9 项通过。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-warehouse257/e10/proof/erevision.log SHA256 a945fd29bda3ff1b3bfc0d4ae461dd71d062edaa085b7db0b7121b0baa7f6dc6。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。真实 PostgreSQL 核实每版三份及总量 20 MB、追加及错误归属、两岗位竞争最后名额、合同身份变更和新版起算、原回传时间及归档。9 项通过。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-warehouse257/e10/proof/erevision.log SHA256 e12ef418338bc605e97670e2b96bbdfeb237f7ab9aca71bfded296afec7d09cd。"
     },
     {
       "id": "upload",
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.config.ts tests/unit/sourcing-contract-return-upload.test.ts tests/unit/attachment-service-failures.test.ts tests/unit/file-content-validation.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-warehouse257/e10/proof/upload.json",
-      "testedHead": "a4e747ce9fdfe3779fa5d8f26ac521b8cbbe9d3c",
-      "sourceFingerprint": "8c75e1e952f590bc6944dead5a8f05a928a20abbd269d263b0521551490cb739",
+      "testedHead": "20733580d5e5d6961e47761e672c8232e59f9099",
+      "sourceFingerprint": "4ba87a651af8130c528b8cf80462784f79972cc1f7ba65202ea023f9d66ecf63",
       "cwd": "/tmp/dx-warehouse257/e10/w",
-      "startedAt": "2026-12-27T14:08:16Z",
-      "endedAt": "2026-12-27T14:08:34Z",
+      "startedAt": "2026-12-27T14:31:19Z",
+      "endedAt": "2026-12-27T14:31:36Z",
       "exitCode": 0,
       "passed": 50,
       "failed": 0,
       "skipped": 0,
       "log": "/tmp/dx-warehouse257/e10/proof/upload.json",
-      "logSha256": "03c252f3fdaddcd120d2bede947e85ecd57c37ddcb05fe6cf96554982041d037",
+      "logSha256": "bc9e9bdbd546de0ce9e42cd9c49fa29789e63727fbb34c2b7fb7b998f28da69d",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "03c252f3fdaddcd120d2bede947e85ecd57c37ddcb05fe6cf96554982041d037"
+          "sha256": "bc9e9bdbd546de0ce9e42cd9c49fa29789e63727fbb34c2b7fb7b998f28da69d"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。核主线已有已知 JPG 尾段的严格识别、拒绝无效内容、附件核实、原回执和只对本次选择成批上传。50 项通过。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-warehouse257/e10/proof/upload.log SHA256 df597e90683006414df4e1506a78f35125e2326762c312545553c7909ab6b252。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。核主线已有已知 JPG 尾段的严格识别、拒绝无效内容、附件核实、原回执和只对本次选择成批上传。50 项通过。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-warehouse257/e10/proof/upload.log SHA256 3484ac121ff8ad08f1ce65512273b85d6db78f1ffd2442b9439f624084d9ba86。"
+    },
+    {
+      "id": "routes",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.config.ts tests/integration/sourcing-routes.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-warehouse257/e10/proof/routes.json",
+      "testedHead": "20733580d5e5d6961e47761e672c8232e59f9099",
+      "sourceFingerprint": "4ba87a651af8130c528b8cf80462784f79972cc1f7ba65202ea023f9d66ecf63",
+      "cwd": "/tmp/dx-warehouse257/e10/w",
+      "startedAt": "2026-12-27T14:26:42Z",
+      "endedAt": "2026-12-27T14:27:04Z",
+      "exitCode": 0,
+      "passed": 22,
+      "failed": 0,
+      "skipped": 0,
+      "log": "/tmp/dx-warehouse257/e10/proof/routes.json",
+      "logSha256": "e651f6e0eedef1d2d662bc9274487d23fd7d51bc241225aa4e0140c48cb5618e",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "e651f6e0eedef1d2d662bc9274487d23fd7d51bc241225aa4e0140c48cb5618e"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。保留外发订单角色和授权校验，核省略合同、单厂与分厂两种版本参数及非法版本，保存成功返回本次请求标识。22 项通过。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-warehouse257/e10/proof/routes.log SHA256 1cb8265f47a5e74b07fd53a0c60435638e0a5101bdfe87fff1e6f82a1a5c6055。"
     }
   ],
   "rules": [
@@ -115,6 +139,7 @@
         "tests/fixtures/jpeg-known-trailer.ts",
         "tests/integration/sourcing-detail-native-browser-postgres.test.ts",
         "tests/integration/sourcing-pr03-postgres.test.ts",
+        "tests/integration/sourcing-routes.test.ts",
         "tests/unit/attachment-service-failures.test.ts",
         "tests/unit/file-content-validation.test.ts",
         "tests/unit/sourcing-contract-return-upload.test.ts"
@@ -122,12 +147,14 @@
       "checks": [
         "edetail",
         "erevision",
-        "upload"
+        "upload",
+        "routes"
       ],
       "newTests": [
         "tests/fixtures/jpeg-known-trailer.ts",
         "tests/integration/sourcing-detail-native-browser-postgres.test.ts",
         "tests/integration/sourcing-pr03-postgres.test.ts",
+        "tests/integration/sourcing-routes.test.ts",
         "tests/unit/attachment-service-failures.test.ts",
         "tests/unit/file-content-validation.test.ts",
         "tests/unit/sourcing-contract-return-upload.test.ts"
