@@ -1,236 +1,199 @@
 {
   "version": 1,
-  "base": "a12bd4218fc62529551a3668cb07030221356503",
-  "sourceFingerprint": "76d70f94c14546b200fa938f3f98700325ba986f10d11242b71a1950f13eb7df",
+  "base": "d3b9c319864febd939778626ed8a88006a8c4164",
+  "sourceFingerprint": "a202b6a77d9f3b549fa85efea3a55c04ad9ce910b1eba5adbde032f9e330aaaf",
   "risk": "full",
   "checks": [
     {
-      "id": "exactguard",
+      "id": "verifytax",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/production-facts-consistency-postgres.test.ts -t 10-C\\ keeps --testTimeout=190000 --hookTimeout=210000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-warehouse257/c10/proof/exactguard.json",
-      "testedHead": "b29b9e12c324a498609e177d39560c219a7a38fa",
-      "sourceFingerprint": "76d70f94c14546b200fa938f3f98700325ba986f10d11242b71a1950f13eb7df",
-      "cwd": "/tmp/dx-warehouse257/c10/w",
-      "startedAt": "2026-12-27T12:07:31Z",
-      "endedAt": "2026-12-27T12:08:22Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/sourcing-pr03-postgres.test.ts -t 10-D\\ binds\\|10-D\\ fixes\\|10-A\\ retains\\ the\\ repriced\\ factory --testTimeout=200000 --hookTimeout=210000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-warehouse257/d10/proof/verifytax.json",
+      "testedHead": "86ce4ddec6c3d03e4a02be8c1d8101a67242a5cf",
+      "sourceFingerprint": "a202b6a77d9f3b549fa85efea3a55c04ad9ce910b1eba5adbde032f9e330aaaf",
+      "cwd": "/tmp/dx-warehouse257/d10/w",
+      "startedAt": "2026-12-27T13:10:31Z",
+      "endedAt": "2026-12-27T13:11:12Z",
       "exitCode": 0,
-      "passed": 1,
-      "failed": 0,
-      "skipped": 2,
-      "log": "/tmp/dx-warehouse257/c10/proof/exactguard.json",
-      "logSha256": "0ffb1cdc66e35e33503873848a45e5c3f6e4a22d8e2d1bddc651a38345e5ebbe",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "0ffb1cdc66e35e33503873848a45e5c3f6e4a22d8e2d1bddc651a38345e5ebbe"
-        }
-      ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。先改价与先转厂两个顺序的 PostgreSQL 交接。原厂历次寄料清晰，发厂前后沿用同笔核账合同。1 项通过。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-warehouse257/c10/proof/exactguard.log SHA256 cf9b552f1b80bb4fd650938ec9324c908da87cc7bafa1a8c7a3a16b665ab4a8b。"
-    },
-    {
-      "id": "forge",
-      "kind": "tests",
-      "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/sourcing-pr03-postgres.test.ts -t effective-quantity:\\ rejects\\ both --testTimeout=190000 --hookTimeout=220000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-warehouse257/c10/proof/forge.json",
-      "testedHead": "b29b9e12c324a498609e177d39560c219a7a38fa",
-      "sourceFingerprint": "76d70f94c14546b200fa938f3f98700325ba986f10d11242b71a1950f13eb7df",
-      "cwd": "/tmp/dx-warehouse257/c10/w",
-      "startedAt": "2026-12-27T12:07:18Z",
-      "endedAt": "2026-12-27T12:07:52Z",
-      "exitCode": 0,
-      "passed": 1,
+      "passed": 5,
       "failed": 0,
       "skipped": 153,
-      "log": "/tmp/dx-warehouse257/c10/proof/forge.json",
-      "logSha256": "a47680ef9eab463f8f78086eb2dca486e3bcb246b1759c3e022d50b943a33acd",
+      "log": "/tmp/dx-warehouse257/d10/proof/verifytax.json",
+      "logSha256": "47c4e4a520570d4f153e129178d417849eaf2c0331db7996cf2b05e0416047e6",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "a47680ef9eab463f8f78086eb2dca486e3bcb246b1759c3e022d50b943a33acd"
+          "sha256": "47c4e4a520570d4f153e129178d417849eaf2c0331db7996cf2b05e0416047e6"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。直接写入错误数量和审计不符的转厂请求，验证拒绝、数量保护及事务回滚。1 项通过。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-warehouse257/c10/proof/forge.log SHA256 6129ec862ac5a12885b48bc4fd52cca5b1cb458bcb34930627f543fa71c3e8e7。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。回执重试、两厂合同与未税历史、调价及 PDF 原价的真实读回，5 项。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-warehouse257/d10/proof/verifytax.log SHA256 81554d0613131b4303c293591e68e92a5e07f03bf3406fec76431c9728516751。"
     },
     {
-      "id": "exactpolicies",
+      "id": "finalqc",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.config.ts tests/unit/production-reporting-clock-contract.test.ts tests/unit/sourcing-factory-change-workflow-contract.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-warehouse257/c10/proof/exactpolicies.json",
-      "testedHead": "b29b9e12c324a498609e177d39560c219a7a38fa",
-      "sourceFingerprint": "76d70f94c14546b200fa938f3f98700325ba986f10d11242b71a1950f13eb7df",
-      "cwd": "/tmp/dx-warehouse257/c10/w",
-      "startedAt": "2026-12-27T12:07:31Z",
-      "endedAt": "2026-12-27T12:07:35Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/qc-progress-retirement-postgres.test.ts -t honors\\ real\\ readonly-member\\ policy --testTimeout=215000 --hookTimeout=210000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-warehouse257/d10/proof/finalqc.json",
+      "testedHead": "86ce4ddec6c3d03e4a02be8c1d8101a67242a5cf",
+      "sourceFingerprint": "a202b6a77d9f3b549fa85efea3a55c04ad9ce910b1eba5adbde032f9e330aaaf",
+      "cwd": "/tmp/dx-warehouse257/d10/w",
+      "startedAt": "2026-12-27T13:09:11Z",
+      "endedAt": "2026-12-27T13:10:31Z",
       "exitCode": 0,
-      "passed": 6,
+      "passed": 1,
       "failed": 0,
-      "skipped": 0,
-      "log": "/tmp/dx-warehouse257/c10/proof/exactpolicies.json",
-      "logSha256": "747053a05993a333720dcd75030d135ac5e7ad2be8377b1642a9675675952da5",
+      "skipped": 9,
+      "log": "/tmp/dx-warehouse257/d10/proof/finalqc.json",
+      "logSha256": "cca0c2f2be1d8c8f200e50801f5beac2d7a49a061eabce86ad14eba85b9e4bbe",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "747053a05993a333720dcd75030d135ac5e7ad2be8377b1642a9675675952da5"
+          "sha256": "cca0c2f2be1d8c8f200e50801f5beac2d7a49a061eabce86ad14eba85b9e4bbe"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。逐 PO 涨价和投产前后转厂日期的原保护。6 项通过。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-warehouse257/c10/proof/exactpolicies.log SHA256 514916e78a52a0e842ddb0e39ba754ddd046bdf9ab696aa8d6b8cc1ee9ef6c8f。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。旧 0255 财审前真实角色的只读、重放和提醒保留。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-warehouse257/d10/proof/finalqc.log SHA256 720ece4faf54a1b19c0b41ba9e8e33579822868adc567f9898a1016f5e0b01ca。"
+    },
+    {
+      "id": "finalhistory",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/production-readiness-postgres.test.ts -t WH-02\\ dispatches\\ a\\ PO-specific --testTimeout=218000 --hookTimeout=205000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-warehouse257/d10/proof/finalhistory.json",
+      "testedHead": "86ce4ddec6c3d03e4a02be8c1d8101a67242a5cf",
+      "sourceFingerprint": "a202b6a77d9f3b549fa85efea3a55c04ad9ce910b1eba5adbde032f9e330aaaf",
+      "cwd": "/tmp/dx-warehouse257/d10/w",
+      "startedAt": "2026-12-27T13:09:11Z",
+      "endedAt": "2026-12-27T13:10:26Z",
+      "exitCode": 0,
+      "passed": 1,
+      "failed": 0,
+      "skipped": 80,
+      "log": "/tmp/dx-warehouse257/d10/proof/finalhistory.json",
+      "logSha256": "72f2fef846c952b3086df9980466c818b78b73063692bd69885a27fcb4dacb03",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "72f2fef846c952b3086df9980466c818b78b73063692bd69885a27fcb4dacb03"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。旧 0252 交接保留 0253 实收口径，补载本次合同模板后原仓管确实发出指定 PO 的实物。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-warehouse257/d10/proof/finalhistory.log SHA256 98300f1472bb2650f4a27c98f0254e3d2ae51af0ce394cd960eac9e30dc92ecf。"
     }
   ],
   "rules": [
     {
-      "rule": "同厂和转厂按实际 PO 件数与行价计算。任一行上涨仍按原岗位送审，工序仅随工厂合同版本保存。仓库按原实收批次、实际分配和各厂净发量扣减。",
-      "source": "Eric 批准按 V6.4 推进至第11张合并后暂停。本次仅第10张 10-C，含逐PO改价、承包工序、转厂及各厂仓库分配保护。只入独立整合分支。",
+      "rule": "供应链总监在原选厂、转厂环节选择是否含税。含税合同用广州市传麒制衣有限公司，未选择时沿原不含税模板，工价按成交金额直接入合同。模板按税别分开维护，改期、转厂和核账按各自合同版本读回。",
+      "source": "Eric 批准 V6.4 10-C、10-D 连续施工合并后暂停。本次只办第 11 张 10-D 含税合同，不涉及 10-E 回签，只合入独立整合分支。",
       "reads": [
         "apps/api/src/sourcing/sourcing-service.ts",
         "apps/api/src/sourcing/sourcing-contract-service.ts",
-        "apps/api/src/sourcing/sourcing-case-mapping.ts",
-        "apps/api/src/sourcing/production-reporting-service.ts",
-        "apps/api/src/production-platform/factory-production-facts.ts",
-        "apps/api/src/production-platform/warehouse-material-issue.ts",
-        "apps/api/src/production-platform/bulk-preparation-service.ts",
-        "apps/api/src/production-platform/accessory-stock-issue.ts",
+        "apps/api/src/sourcing/sourcing-contract-content.ts",
+        "apps/api/src/sourcing/sourcing-contract-management-service.ts",
+        "apps/api/src/sourcing/sourcing-contract-schedule.ts",
+        "apps/api/src/sourcing/sourcing-contract-pdf.ts",
+        "apps/api/src/sourcing/sourcing-case-read.ts",
+        "apps/api/src/sourcing/factory-settlement-service.ts",
         "apps/web/src/sourcing-workspace-page.tsx",
-        "apps/web/src/bulk-materials-panel.tsx",
-        "packages/contracts/src/sourcing.ts",
-        "apps/api/src/production-platform/warehouse-factory-shares.ts"
+        "apps/web/src/contract-template-settings-page.tsx",
+        "packages/contracts/src/sourcing.ts"
       ],
       "oldTests": [
         "tests/integration/sourcing-detail-native-browser-postgres.test.ts",
         "tests/integration/sourcing-pr03-postgres.test.ts",
-        "tests/integration/accessory-stock-native-browser-postgres.test.ts",
         "tests/unit/acceptance-maintenance-generator.test.ts",
-        "tests/integration/production-facts-consistency-postgres.test.ts",
-        "tests/integration/migration-compatibility-postgres.test.ts",
-        "tests/integration/sourcing-owner-readiness-postgres.test.ts",
-        "tests/unit/production-reporting-clock-contract.test.ts",
-        "tests/unit/sourcing-factory-change-workflow-contract.test.ts"
+        "tests/unit/sourcing-contract-layout.test.ts",
+        "tests/integration/qc-progress-retirement-postgres.test.ts",
+        "tests/integration/production-readiness-postgres.test.ts"
       ],
-      "initialization": "使用隔离 PostgreSQL 16 和原角色建单、审核、按厂报量、转厂、核对原始合同与寄料流水，原岗位过期页面直接验证。",
-      "dateAndPermission": "不变更岗位、客户交期和设计工艺。查原订单、实际已完成件数和旧审批凭据，工厂与金额以相应合同为准。",
-      "expectation": "转蓝色40件时原厂黑40、蓝20共800元，新厂蓝40共440元，摘要和分厂账合计1240元。黑40件保持15元、蓝60件10改11元，单独核 60 元差额。转厂旧厂留10和20件共350元，新厂30和40件共860元。同一PO分厂发料共400粒，旧页面和并发不能重复扣。 首轮 Full 后只修改测试。隔离两个老板审批样本的前置绑定后七项通过，数据库升级各条历史单独对照核实。原仓管浏览器实办、合同、财务及安装器的原记录保留在 872b3af 及本 PR 先前提交，不作为本次新跑项目。",
+      "initialization": "使用隔离 PostgreSQL 16 和原角色从选厂、报价、审批和报量到分厂合同、核账和模板管理。",
+      "dateAndPermission": "不新增角色或授权，保留原审批和回签规则。按历史合同版本读取原税别和价格，改期沿用原合同，不输出客户交期。",
+      "expectation": "1170 件乘 4.50 元仍为 5265 元。原厂 40 件乘 15 加 20 件乘 10 为 800 元，转出 40 件乘 11 为 440 元。两笔合计 1240 元。原厂含税，接厂不含税，合同和核账使用对应主体，原文件不改写。 首轮 Full 后仅改测试，为 PDF 证据新建目录并补查旧厂税别和甲方，逐行金额仍做完整比对。浏览器证据见 7dbfe78d，后续业务代码未改动。 两套旧测试库按相同迁移加载最新选厂模板，不改历史审批节点、采购和仓库条件。",
       "writes": [
-        "apps/api/migrations/0259_sourcing_po_terms.sql",
+        "apps/api/migrations/0260_factory_tax_contract.sql",
         "apps/api/src/platform/migration-manifest.json",
-        "apps/api/src/production-platform/accessory-stock-issue.ts",
-        "apps/api/src/production-platform/bulk-preparation-service.ts",
-        "apps/api/src/production-platform/warehouse-factory-dispatch-evidence.ts",
-        "apps/api/src/production-platform/warehouse-factory-shares.ts",
-        "apps/api/src/production-platform/warehouse-material-issue.ts",
-        "apps/api/src/production-platform/warehouse-shipping.ts",
-        "apps/api/src/sourcing/factory-transfer-service.ts",
-        "apps/api/src/sourcing/sourcing-case-mapping.ts",
+        "apps/api/src/sourcing/factory-settlement-service.ts",
         "apps/api/src/sourcing/sourcing-case-read.ts",
-        "apps/api/src/sourcing/sourcing-production-service.ts",
+        "apps/api/src/sourcing/sourcing-contract-content.ts",
+        "apps/api/src/sourcing/sourcing-contract-management-service.ts",
+        "apps/api/src/sourcing/sourcing-contract-pdf.ts",
+        "apps/api/src/sourcing/sourcing-contract-profile.ts",
+        "apps/api/src/sourcing/sourcing-contract-schedule.ts",
+        "apps/api/src/sourcing/sourcing-contract-service.ts",
         "apps/api/src/sourcing/sourcing-service.ts",
-        "apps/web/src/bulk-materials-panel.tsx",
+        "apps/web/src/contract-template-settings-page.tsx",
+        "apps/web/src/factory-settlement-panel.tsx",
         "apps/web/src/sourcing-detail-prices.ts",
-        "apps/web/src/sourcing-po-changes.css",
-        "apps/web/src/sourcing-po-changes.tsx",
-        "apps/web/src/sourcing-price-reapplication.tsx",
-        "apps/web/src/sourcing-transfer-rows.tsx",
+        "apps/web/src/sourcing-node-history-page.tsx",
         "apps/web/src/sourcing-workspace-page.tsx",
-        "packages/contracts/src/bulk-preparation.ts",
+        "packages/contracts/src/contract-management.ts",
         "packages/contracts/src/sourcing.ts",
         "scripts/deploy/acceptance-migration-requirements.json",
         "scripts/deploy/main-maintenance-plans.json",
-        "scripts/deploy/update-recovery244.sh",
-        "tests/acceptance/contract-transfer-delivery-browser.mjs",
-        "tests/fixtures/contract-transfer-delivery.tsx",
+        "tests/helpers/business-anchor-fixture.ts",
         "tests/helpers/warehouse-original-issue-fixture.ts",
-        "tests/integration/accessory-stock-native-browser-postgres.test.ts",
-        "tests/integration/migration-compatibility-postgres.test.ts",
-        "tests/integration/production-facts-consistency-postgres.test.ts",
+        "tests/integration/qc-progress-retirement-postgres.test.ts",
         "tests/integration/sourcing-detail-native-browser-postgres.test.ts",
-        "tests/integration/sourcing-owner-readiness-postgres.test.ts",
         "tests/integration/sourcing-pr03-postgres.test.ts",
-        "tests/unit/production-reporting-clock-contract.test.ts",
-        "tests/unit/recovery244-update.test.ts",
-        "tests/unit/sourcing-factory-change-workflow-contract.test.ts",
-        "vitest.business-chain.config.ts",
-        "vitest.config.ts",
-        "apps/api/migrations/0259_sourcing_po_terms.sql#guard_sourcing_production_transition",
-        "apps/api/migrations/0259_sourcing_po_terms.sql#sourcing_changed_rates",
-        "apps/api/migrations/0259_sourcing_po_terms.sql#set_sourcing_factory_change_price_policy",
-        "apps/api/migrations/0259_sourcing_po_terms.sql#guard_sourcing_changed_rate_line",
-        "apps/api/src/platform/migration-manifest.json#0259_sourcing_po_terms",
+        "apps/api/migrations/0260_factory_tax_contract.sql#guard_sourcing_template_creation",
+        "apps/api/migrations/0260_factory_tax_contract.sql#guard_sourcing_contract_information_refresh",
+        "apps/api/src/platform/migration-manifest.json#0260_factory_tax_contract",
+        "apps/api/src/sourcing/factory-settlement-service.ts#factorySettlements",
+        "apps/api/src/sourcing/sourcing-service.ts#recordManagementDecision",
         "apps/api/src/sourcing/sourcing-service.ts#requestFactoryChange",
-        "apps/api/src/sourcing/sourcing-service.ts#requestPriceReapplication",
-        "apps/api/src/sourcing/sourcing-service.ts#writeFactoryLines",
-        "apps/api/src/production-platform/accessory-stock-issue.ts#shippingOptions",
-        "apps/api/src/production-platform/bulk-preparation-service.ts#dispatchMaterials"
+        "apps/api/src/sourcing/sourcing-service.ts#decideFactoryChange",
+        "apps/api/src/sourcing/sourcing-service.ts#readFactorySettlements"
       ],
       "checks": [
-        "exactguard",
-        "forge",
-        "exactpolicies"
+        "verifytax",
+        "finalqc",
+        "finalhistory"
       ],
       "newTests": [
-        "tests/acceptance/contract-transfer-delivery-browser.mjs",
-        "tests/fixtures/contract-transfer-delivery.tsx",
+        "tests/helpers/business-anchor-fixture.ts",
         "tests/helpers/warehouse-original-issue-fixture.ts",
-        "tests/integration/accessory-stock-native-browser-postgres.test.ts",
-        "tests/integration/migration-compatibility-postgres.test.ts",
-        "tests/integration/production-facts-consistency-postgres.test.ts",
+        "tests/integration/qc-progress-retirement-postgres.test.ts",
         "tests/integration/sourcing-detail-native-browser-postgres.test.ts",
-        "tests/integration/sourcing-owner-readiness-postgres.test.ts",
-        "tests/integration/sourcing-pr03-postgres.test.ts",
-        "tests/unit/production-reporting-clock-contract.test.ts",
-        "tests/unit/recovery244-update.test.ts",
-        "tests/unit/sourcing-factory-change-workflow-contract.test.ts"
+        "tests/integration/sourcing-pr03-postgres.test.ts"
       ]
     }
   ],
   "authorizationScope": [
     {
-      "path": "apps/api/migrations/0259_sourcing_po_terms.sql",
+      "path": "apps/api/migrations/0260_factory_tax_contract.sql",
       "kind": "migration",
       "action": "added",
       "symbols": [
-        "guard_sourcing_production_transition",
-        "sourcing_changed_rates",
-        "set_sourcing_factory_change_price_policy",
-        "guard_sourcing_changed_rate_line"
+        "guard_sourcing_template_creation",
+        "guard_sourcing_contract_information_refresh"
       ],
-      "behavior": "同厂和转厂按实际 PO 件数与行价计算。任一行上涨仍按原岗位送审，工序仅随工厂合同版本保存。仓库按原实收批次、实际分配和各厂净发量扣减。"
+      "behavior": "供应链总监在原选厂、转厂环节选择是否含税。含税合同用广州市传麒制衣有限公司，未选择时沿原不含税模板，工价按成交金额直接入合同。模板按税别分开维护，改期、转厂和核账按各自合同版本读回。"
     },
     {
       "path": "apps/api/src/platform/migration-manifest.json",
       "kind": "migration",
       "action": "modified",
       "symbols": [
-        "0259_sourcing_po_terms"
+        "0260_factory_tax_contract"
       ],
-      "behavior": "登记0259迁移的校验值，之前的迁移和账本不变。"
+      "behavior": "登记0260迁移校验值，历史迁移与账本不变。"
+    },
+    {
+      "path": "apps/api/src/sourcing/factory-settlement-service.ts",
+      "kind": "read-only",
+      "action": "modified",
+      "symbols": [
+        "factorySettlements"
+      ],
+      "behavior": "按本次核账采用的合同读取甲方与税别，保留各自的批准金额。"
     },
     {
       "path": "apps/api/src/sourcing/sourcing-service.ts",
       "kind": "core-write",
       "action": "modified",
       "symbols": [
+        "recordManagementDecision",
         "requestFactoryChange",
-        "requestPriceReapplication",
-        "writeFactoryLines"
+        "decideFactoryChange",
+        "readFactorySettlements"
       ],
-      "behavior": "同厂和转厂按实际 PO 件数与行价计算。任一行上涨仍按原岗位送审，工序仅随工厂合同版本保存。仓库按原实收批次、实际分配和各厂净发量扣减。"
-    },
-    {
-      "path": "apps/api/src/production-platform/accessory-stock-issue.ts",
-      "kind": "read-only",
-      "action": "modified",
-      "symbols": [
-        "shippingOptions"
-      ],
-      "behavior": "展示分厂原批次可发余量和寄出记录，原库存写入在原岗位与实际批次范围内办理。"
-    },
-    {
-      "path": "apps/api/src/production-platform/bulk-preparation-service.ts",
-      "kind": "core-write",
-      "action": "modified",
-      "symbols": [
-        "dispatchMaterials"
-      ],
-      "behavior": "以实际分厂余量和仓库实物为限，在原交易中按厂记录批次和数量。"
+      "behavior": "供应链总监在原选厂、转厂环节选择是否含税。含税合同用广州市传麒制衣有限公司，未选择时沿原不含税模板，工价按成交金额直接入合同。模板按税别分开维护，改期、转厂和核账按各自合同版本读回。"
     }
   ]
 }

@@ -21,7 +21,7 @@ import sharp from 'sharp';
 import {registerQcProductionProgressRoutes} from '../../apps/api/src/production-platform/qc-production-progress-routes.js';
 import {readFile} from 'node:fs/promises';
 import {beforeAll,afterAll,describe,it,expect} from 'vitest';
-import {businessAnchorFixture} from '../helpers/business-anchor-fixture.js';
+import {installContractForms,businessAnchorFixture} from '../helpers/business-anchor-fixture.js';
 import {physicalCuttingLabelsFixture} from '../helpers/production-readiness-fixture.js';
 import {FactoryFlowService} from '../../apps/api/src/production-platform/factory-flow-service.js';
 import {QcProductionProgressService} from '../../apps/api/src/production-platform/qc-production-progress-service.js';
@@ -332,6 +332,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
  it('honors real readonly-member policy for management writes, replay and reminder routing while retaining Root',async()=>{
   const f=await businessAnchorFixture(url!,{throughVersion:'0255_cost_handoff'});
   try{
+   await installContractForms(f.db);
    const flow=new FactoryFlowService(f.db),service=new QcProductionProgressService(f.db),tasks=new DigitalProductionTaskService(f.db);
    const qc=Object.values(f.people).find(person=>person.actorRoles.includes('quality_control'))!;
    const manager=f.people['production-management']!,owner=f.people.owner!;

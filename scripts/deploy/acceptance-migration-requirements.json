@@ -1183,5 +1183,23 @@
     "creates": [],
     "execute": [],
     "sequences": []
+  },
+  "0260_factory_tax_contract": {
+    "checksum": "97201b74cdce156260792aab5aeb15a06b5a22bc4a4e2661278bf429b2116273",
+    "tables": [
+      "sourcing_contract_template_versions"
+    ],
+    "functions": [
+      "guard_sourcing_template_creation",
+      "guard_sourcing_contract_information_refresh"
+    ],
+    "references": [],
+    "insert": [
+      "sourcing_contract_template_versions"
+    ],
+    "update": [],
+    "creates": [],
+    "execute": [],
+    "sequences": []
   }
 }

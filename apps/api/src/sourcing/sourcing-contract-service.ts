@@ -1,3 +1,4 @@
+import {decisionContractTemplate} from "./sourcing-contract-profile.js";
 import { recordContractBusinessReady } from "../production-platform/contract-business-ready.js";
 import { DigitalProductionTaskService } from "../production-platform/task-service.js";
 import { SourcingContractScheduleService } from "./sourcing-contract-schedule.js";
@@ -320,19 +321,22 @@ export class SourcingContractService {
       ON CONFLICT(sourcing_case_id) DO UPDATE
         SET contract_return_monitor_enabled=true
         WHERE NOT sourcing_contract_return_monitors.contract_return_monitor_enabled`,[approvalSnapshotId]);
+    const selected=(await client.query("SELECT sourcing_decision_id FROM sourcing_approval_snapshots WHERE sourcing_approval_snapshot_id=$1",[approvalSnapshotId])).rows[0];
+    const profile=selected&&await decisionContractTemplate(client,selected.sourcing_decision_id);
     const metadata = (await client.query<{identity_version:number;template_version:number}>(`SELECT
       (SELECT COALESCE(max(revision),0) FROM sourcing_style_revisions WHERE sourcing_case_id=snapshot.sourcing_case_id) AS identity_version,
       CASE WHEN (previous.sourcing_approval_snapshot_id IS DISTINCT FROM snapshot.sourcing_approval_snapshot_id OR previous.identity_version<(SELECT COALESCE(max(revision),0) FROM sourcing_style_revisions WHERE sourcing_case_id=snapshot.sourcing_case_id))
         AND EXISTS(SELECT 1 FROM sourcing_contract_content_overrides WHERE sourcing_contract_document_id=previous.sourcing_contract_document_id)
+        AND (SELECT tax_included FROM sourcing_contract_template_versions WHERE template_version=previous.template_version)=$3
         THEN previous.template_version
-        ELSE (SELECT max(template_version) FROM sourcing_contract_template_versions WHERE effective_from<=CURRENT_TIMESTAMP) END AS template_version
+        ELSE $2::integer END AS template_version
       FROM sourcing_approval_snapshots snapshot
       LEFT JOIN LATERAL (SELECT sourcing_contract_document_id,sourcing_approval_snapshot_id,identity_version,template_version FROM sourcing_contract_documents
         WHERE sourcing_approval_snapshot_id=snapshot.sourcing_approval_snapshot_id
           OR sourcing_decision_id=(SELECT supersedes_decision_id FROM sourcing_decisions
             WHERE sourcing_decision_id=snapshot.sourcing_decision_id AND source_type='factory_change')
         ORDER BY contract_version DESC LIMIT 1) previous ON true
-      WHERE snapshot.sourcing_approval_snapshot_id=$1`,[approvalSnapshotId])).rows[0];
+      WHERE snapshot.sourcing_approval_snapshot_id=$1`,[approvalSnapshotId,profile?.version,profile?.taxIncluded])).rows[0];
     if (!metadata) throw new ApplicationError("INVALID_STATE_TRANSITION","合同批准快照不存在或关联缺失；请订单跟单在本单合同页核对当前批准方案，由Root核查合同关联，不要重复点击批准",409);
     const documentId = randomUUID();
     const inserted = await client.query<{ sourcing_contract_document_id: string }>(
@@ -440,6 +444,7 @@ export class SourcingContractService {
       JOIN sourcing_contract_content_overrides old_content ON old_content.sourcing_contract_document_id=d.revision_of
       JOIN sourcing_approval_snapshots snapshot ON snapshot.sourcing_approval_snapshot_id=d.sourcing_approval_snapshot_id
       WHERE d.sourcing_contract_document_id=$1 AND d.sourcing_approval_snapshot_id<>previous.sourcing_approval_snapshot_id
+        AND d.template_version=previous.template_version
         AND d.status='generation_pending' AND NOT EXISTS(SELECT 1 FROM sourcing_contract_content_overrides WHERE sourcing_contract_document_id=d.sourcing_contract_document_id)`,[documentId]);
   }
 

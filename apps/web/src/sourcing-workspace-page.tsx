@@ -1328,6 +1328,7 @@ function OrderDetailPage({
   },[sourcingCaseId]);
   const [contractSupplement, setContractSupplement] = useState<ContractSupplementDraft>({});
   const [factoryChangeReviewReason, setFactoryChangeReviewReason] = useState("");
+  const [taxedRequest,setTaxedRequest]=useState<string|null>(null);
   const [transferFormOpen, setTransferFormOpen] = useState(false);
   const [factoryChangeFeedback, setFactoryChangeFeedback] = useState<Readonly<{
     sourcingCaseId: string; kind: "error" | "success"; message: string; requestId?: string;
@@ -1728,7 +1729,7 @@ function OrderDetailPage({
     const requestKey = actionKey.current ?? createClientRequestId();
     actionKey.current = requestKey;
     // Snapshot before awaiting craft resolution; recovery cannot pick up edited values.
-    const decisionSnapshot = JSON.stringify({ ...(item.ieQuote?.finishingUnitPrice?{includesFinishing}:{}), supplierId: decision.supplierId, linePrices: decision.linePrices,
+    const decisionSnapshot = JSON.stringify({ ...(decision.taxIncluded?{taxIncluded:true}:{}), ...(item.ieQuote?.finishingUnitPrice?{includesFinishing}:{}), supplierId: decision.supplierId, linePrices: decision.linePrices,
       ...(decision.cuttingProcess ? { cuttingProcess: decision.cuttingProcess } : {}),
       ...(decision.cuttingProcess === "other" ? { cuttingProcessOther: decision.cuttingProcessOther.trim() } : {}),
       ...(decision.decisionReason.trim() ? { decisionReason: decision.decisionReason.trim() } : {}) });
@@ -1874,16 +1875,20 @@ function OrderDetailPage({
                 <h2>转厂审批</h2><p>{item.erpOrderNo||item.styleNo}</p>
                 <p>{item.decision.supplierName} → <strong>{factoryChange.proposedSupplierName}</strong> · 转 {factoryChange.proposedQuantity} 件</p>
                 {factoryChange.terms?<TransferPreview item={item} terms={factoryChange.terms}/>:<p>单价 {formatBusinessCurrency(factoryChange.proposedUnitPrice)} · 合计 {fixedBusinessCurrency(factoryChange.proposedTotalAmount)}</p>}
+                {factoryChange.partyAName&&<p>新厂合同 · {factoryChange.taxIncluded?"含税":"不含税"} · 甲方 {factoryChange.partyAName}</p>}
                 <p>转厂原因&#x3000;{factoryChange.changeReason}</p>
                 {factoryChange.changesDeliveryDate ? <p>申请交货日期：{factoryChange.proposedDeliveryDate}，随转厂批准生效。</p> : null}
                 {canReviewManagementTransfer ? <div className="sourcing-factory-change__review">
+                  <FactoryTaxSelect value={taxedRequest===factoryChange.factoryChangeRequestId} disabled={writeBlocked}
+                    onChange={yes=>{setTaxedRequest(yes?factoryChange.factoryChangeRequestId:null);actionKey.current=null;}}/>
                   <label><span>审批说明</span><input disabled={writeBlocked} maxLength={500} value={factoryChangeReviewReason} onChange={(event) => { setFactoryChangeReviewReason(event.target.value); actionKey.current = null; }} /></label>
-                  <div><button className="dx-button dx-button--primary" type="button" disabled={writeBlocked || !factoryChangeReviewReason.trim()} onClick={() => void submit(`sourcing/cases/${item.sourcingCaseId}/factory-changes/${factoryChange.factoryChangeRequestId}/decision`, { decision: "approved", verificationReason: factoryChangeReviewReason.trim() }, factoryChange.requiresOwnerApproval ? "供应链总监已通过，转老板审批" : "转厂已生效", true)}>批准转厂</button><button className="dx-button dx-button--secondary" type="button" disabled={writeBlocked || !factoryChangeReviewReason.trim()} onClick={() => void submit(`sourcing/cases/${item.sourcingCaseId}/factory-changes/${factoryChange.factoryChangeRequestId}/decision`, { decision: "rejected", verificationReason: factoryChangeReviewReason.trim() }, "转厂申请已驳回", true)}>驳回</button></div>
+                  <div><button className="dx-button dx-button--primary" type="button" disabled={writeBlocked || !factoryChangeReviewReason.trim()} onClick={() => void submit(`sourcing/cases/${item.sourcingCaseId}/factory-changes/${factoryChange.factoryChangeRequestId}/decision`, { ...(taxedRequest===factoryChange.factoryChangeRequestId?{taxIncluded:true}:{}),decision: "approved", verificationReason: factoryChangeReviewReason.trim() }, factoryChange.requiresOwnerApproval ? "供应链总监已通过，转老板审批" : "转厂已生效", true)}>批准转厂</button><button className="dx-button dx-button--secondary" type="button" disabled={writeBlocked || !factoryChangeReviewReason.trim()} onClick={() => void submit(`sourcing/cases/${item.sourcingCaseId}/factory-changes/${factoryChange.factoryChangeRequestId}/decision`, { decision: "rejected", verificationReason: factoryChangeReviewReason.trim() }, "转厂申请已驳回", true)}>驳回</button></div>
                 </div> : null}
               </> : factoryChange?.status === "pending_owner" ? <>
                 <h2>转厂审批</h2><p>{item.erpOrderNo||item.styleNo}</p>
                 <p>{item.decision.supplierName} → <strong>{factoryChange.proposedSupplierName}</strong> · 转 {factoryChange.proposedQuantity} 件</p>
                 {factoryChange.terms?<TransferPreview item={item} terms={factoryChange.terms}/>:<p>单价 {formatBusinessCurrency(factoryChange.proposedUnitPrice)} · 合计 {fixedBusinessCurrency(factoryChange.proposedTotalAmount)}</p>}
+                {factoryChange.partyAName&&<p>新厂合同 · {factoryChange.taxIncluded?"含税":"不含税"} · 甲方 {factoryChange.partyAName}</p>}
                 <p>转厂原因&#x3000;{factoryChange.changeReason}</p>
                 {factoryChange.changesDeliveryDate ? <p>申请交货日期：{factoryChange.proposedDeliveryDate}，随转厂批准生效。</p> : null}
                 {canOwner ? <div className="sourcing-factory-change__review">
@@ -1905,6 +1910,8 @@ function OrderDetailPage({
                 <div className="sourcing-form-grid po-destination">
                   <strong className="sourcing-form-wide">新厂承接内容</strong>
                   <label><span>新加工厂</span><SearchableSelect disabled={writeBlocked} value={factoryChangeDraft.supplierId} onChange={(event) => { setFactoryChangeDraft({ ...factoryChangeDraft, supplierId: event.target.value }); actionKey.current = null; }}><option value="">请选择不同的加工厂</option>{factories.filter((factory) => factory.supplierId !== item.decision?.supplierId).map((factory) => <option value={factory.supplierId} key={factory.supplierId}>{factory.supplierName}</option>)}</SearchableSelect></label>
+                  {transferNodeRole==="production_management"&&<FactoryTaxSelect value={factoryChangeDraft.taxIncluded===true} disabled={writeBlocked}
+                    onChange={taxIncluded=>{setFactoryChangeDraft({...factoryChangeDraft,taxIncluded});actionKey.current=null;}}/>}
                   {!perPo&&<><label><span>新加工单价</span><input disabled={writeBlocked} inputMode="decimal" value={activeBusinessInput === "factory-change-unit-price" ? factoryChangeDraft.unitPrice : businessInputValue(factoryChangeDraft.unitPrice)} onFocus={() => setActiveBusinessInput("factory-change-unit-price")} onBlur={() => setActiveBusinessInput(null)} onChange={(event) => { setFactoryChangeDraft({ ...factoryChangeDraft, unitPrice: businessInputChange(event.target.value) }); actionKey.current = null; }} /></label>
                   <label><span>转入数量</span><input readOnly value={transferQuantity}/></label>
                   <label><span>新总额</span><input readOnly value={businessInputValue(transferTotal)} /></label>
@@ -1920,6 +1927,7 @@ function OrderDetailPage({
                     {perPo&&<>转厂后总额 <strong>{revisedTotal(item,changeRows)}</strong>&#x3000;</>}新厂承接 {transferQuantity} 件
                   </span>
                   <button className="dx-button dx-button--primary" aria-label="提交转厂" type="button" disabled={writeBlocked || factoryChangeDraft.processes?.length===0 || transferQuantity===0 || !factoryChangeDraft.supplierId || !!staleTransfer || !transferPrice || !transferTotal || (perPo?changeRows.some(row=>rateText(row.previousUnitPrice)!==rateText(row.unitPrice)&&!isNewSourcingPrice(row.unitPrice)):!isNewSourcingPrice(transferPrice)) || !factoryChangeDraft.changeReason.trim() || Boolean(transferDateError)} onClick={() => void submit(transferRequestPath, { supplierId: factoryChangeDraft.supplierId, unitPrice: transferPrice, expectedDecisionId:factoryChangeDraft.basis??item.decision!.sourcingDecisionId,
+                    ...(transferNodeRole==="production_management"&&factoryChangeDraft.taxIncluded?{taxIncluded:true}:{}),
                     ...(factoryChangeDraft.processes?{contractProcesses:factoryChangeDraft.processes}:{}),
                     ...(perPo&&changeRows.length<eligibleRows.length?{selectedPositions:changeRows.map(l=>l.position)}:{}),
                     ...(perPo?{linePrices:changeRows.map(({position,quantity,unitPrice})=>({position,quantity,unitPrice}))}:{}), changeReason: factoryChangeDraft.changeReason.trim(), ...(canChangeTransferDate && factoryChangeDraft.deliveryDate !== undefined ? {deliveryDate:factoryChangeDraft.deliveryDate} : {}) }, transferNodeRole === "owner_group" ? "老板发起的转厂已直接生效" : transferNodeRole === "production_management" && !transferIncrease ? "转厂已生效" : "转厂申请已提交", true)}>{transferNodeRole==="production_management"&&transferIncrease?"提交老板审批 →":"提交转厂"}</button></div>
@@ -2003,6 +2011,7 @@ function OrderDetailPage({
             {item.decision ? <DecisionSummary title={selectedNode === "owner" ? "审批摘要" : "选厂摘要"}>
               {item.factoryShares?.length?<FactorySentence item={item}/>:<p className="sourcing-owner-decision__lead">生产管理建议由 <strong>{item.decision.supplierName}</strong> 承接 <strong>{formatBusinessDecimal(item.decision.quantity)} 件</strong>，生产总额 <strong>{fixedBusinessCurrency(item.decision.totalAmount)}</strong>，相对 IE 总额变化{basis.split?'（按转入同份额）':''} <strong>{ownerTotalDelta ?? "—"}</strong>。</p>}
               <p>{ownerCraftSummary}</p>
+              {item.decision.partyAName&&<p>本厂合同 · {item.decision.taxIncluded?"含税":"不含税"} · 甲方 {item.decision.partyAName}</p>}
               {item.decision.sourceType === "factory_change" || item.decision.quantity !== item.orderQuantity ? <p>主订单共 {formatBusinessDecimal(item.orderQuantity)} 件；本次方案涉及 {formatBusinessDecimal(item.decision.quantity)} 件{item.decision.sourceType === "factory_change" ? "（转厂方案）" : ""}。</p> : null}
               {item.decision.decisionReason ? <p>生产管理说明：{item.decision.decisionReason}</p> : null}
               {selectedNode === "owner" && selectedState === "current" ? <p>请核对价格、加工厂及交期，确认后审批。</p> : null}
@@ -2043,6 +2052,7 @@ function OrderDetailPage({
                   <p>逐款确认 IE 价格并选择一个启用加工厂。</p>
                   {canManage ? <fieldset className="sourcing-submission-fields sourcing-form-grid" disabled={writeBlocked || feedback.uncertain}>
                     <label><span>加工厂</span><SearchableSelect disabled={writeBlocked} {...feedback.field("sourcing-decision-factory")} value={decision.supplierId} onChange={(event) => { setDecision({ ...decision, supplierId: event.target.value }); actionKey.current = null; }}><option value="">请选择加工厂</option>{factories.map((factory) => <option key={factory.supplierId} value={factory.supplierId}>{factory.supplierName}</option>)}</SearchableSelect></label>
+                    <FactoryTaxSelect disabled={writeBlocked} value={decision.taxIncluded===true} onChange={taxIncluded=>{setDecision({...decision,taxIncluded});actionKey.current=null;}}/>
                     {selectedFactory ? <div className="sourcing-factory-facts sourcing-form-wide"><strong>{selectedFactory.supplierName} · {selectedFactory.supplierCode}</strong><span>工艺：{selectedFactory.supportedCrafts.join("、") || "未维护"}</span><span>日产能：{selectedFactory.dailyCapacity ? `${formatBusinessDecimal(selectedFactory.dailyCapacity)} 件` : "未维护"}</span><span>{selectedFactory.notes || "暂无协同备注"}</span><em>{selectedFactory.contractDataMissing.length ? `合同缺项：${selectedFactory.contractDataMissing.map((field) => contractMissingLabels[field] ?? field).join("、")}` : "合同资料完整"}</em></div> : null}
                     {item.ieQuote?.finishingUnitPrice&&<label><span>承包范围</span>
                       <select aria-label="承包范围" value={includesFinishing?"both":"sewing"} onChange={e=>{actionKey.current=null;setFinishingCase(e.target.value==="both"?sourcingCaseId:null)}}>
@@ -2266,3 +2276,12 @@ function OrderDetailPage({
 }
 
 export {request as sourcingWorkspaceRequest};
+
+function FactoryTaxSelect({value,disabled,onChange}:{value:boolean;disabled:boolean;onChange:(value:boolean)=>void}){
+  return <label><span>是否含税</span>
+    <select aria-label="是否含税" disabled={disabled} value={value?"yes":"no"} onChange={e=>onChange(e.target.value==="yes")}>
+      <option value="no">否</option><option value="yes">是</option>
+    </select>
+    <small>{value?"甲方为广州市传麒制衣有限公司，填含税成交价":"按不含税合同出单"}</small>
+  </label>;
+}

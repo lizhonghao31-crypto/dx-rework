@@ -20,7 +20,7 @@ import {ProductionReadinessService} from '../../apps/api/src/production-platform
 import {TodoProjectionService} from '../../apps/api/src/todos/projection-service.js';
 import {TodoService} from '../../apps/api/src/todos/service.js';
 import {FinanceCostReviews} from '../../apps/api/src/production-platform/cost-review.js';
-import {upgradeAdvancePurchases,type businessAnchorFixture} from './business-anchor-fixture.js';
+import {installContractForms,upgradeAdvancePurchases,type businessAnchorFixture} from './business-anchor-fixture.js';
 import {prepareRewashSettings} from './order-time-rewash-fixture.js';
 import type {NativeTestFabricFixture} from './production-readiness-fixture.js';
 
@@ -77,7 +77,10 @@ export async function warehouseReceiptSetup(f:Awaited<ReturnType<typeof business
   await design.publishPreorder(designer,sourceId,draft.version,randomUUID());
   // The two historical PO cases need a genuine pre-0253 handover. All
   // later operations (including their purchases) run on the upgraded schema.
-  if(options?.legacyPoHandover)await upgradeAdvancePurchases(f.db);
+  if(options?.legacyPoHandover){
+   await upgradeAdvancePurchases(f.db);
+   await installContractForms(f.db);
+  }
   const patternOrder={categoryId:category.price_id,priceVersion:price.version};
   const style=(options?.accessoryPreorder?await design.read(designer,sourceId):await design.publish(designer,sourceId,draft.version,randomUUID(),patternOrder)).designStyleNo;
   const now=businessNow().toISOString();

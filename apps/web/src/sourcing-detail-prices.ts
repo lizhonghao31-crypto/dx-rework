@@ -5,13 +5,13 @@ import {applySourcingPriceCascade} from "./sourcing-price-cascade.js";
 
 export type LinePriceDraft=Readonly<{position:number;unitPrice:string}>;
 export type QuoteDraft=Readonly<{linePrices:readonly LinePriceDraft[];quoteReason:string}>;
-export type DecisionDraft=Readonly<{supplierId:string;linePrices:readonly LinePriceDraft[];decisionReason:string;cuttingProcess:""|"in_house"|"outsourced"|"other";cuttingProcessOther:string}>;
-export type FactoryChangeDraft=Readonly<{selected?:number[];processes?:string[];rates?:Record<number,string>;basis?:string;supplierId:string;unitPrice:string;changeReason:string;deliveryDate?:string|undefined}>;
+export type DecisionDraft=Readonly<{taxIncluded?:boolean;supplierId:string;linePrices:readonly LinePriceDraft[];decisionReason:string;cuttingProcess:""|"in_house"|"outsourced"|"other";cuttingProcessOther:string}>;
+export type FactoryChangeDraft=Readonly<{taxIncluded?:boolean;selected?:number[];processes?:string[];rates?:Record<number,string>;basis?:string;supplierId:string;unitPrice:string;changeReason:string;deliveryDate?:string|undefined}>;
 type Prices={quote:QuoteDraft;decision:DecisionDraft;processes:string[];transfer:FactoryChangeDraft};
 type Kind=keyof Prices;
 const defaults=(item?:SourcingCaseSummary|null):Prices=>({
   quote:{linePrices:item?.lineItems.map(line=>({position:line.position,unitPrice:""}))??[],quoteReason:""},
-  decision:{supplierId:item?.decision?.supplierId??"",linePrices:item?.lineItems.map(line=>({position:line.position,
+  decision:{...(item?.decision?.taxIncluded?{taxIncluded:true}:{}),supplierId:item?.decision?.supplierId??"",linePrices:item?.lineItems.map(line=>({position:line.position,
     unitPrice:item.decision?.linePrices.find(price=>price.position===line.position)?.unitPrice
       ||item.ieQuote?.linePrices.find(price=>price.position===line.position)?.unitPrice||""}))??[],
     decisionReason:"",cuttingProcess:item?.decision?.cuttingProcess??"",cuttingProcessOther:item?.decision?.cuttingProcessOther??""},

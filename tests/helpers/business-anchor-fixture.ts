@@ -56,6 +56,11 @@ import {completeInspectionReport} from '../inspection-report-fixture.js';
 /** Full current schema and original supported UAT seeder; no trigger or clock guards disabled. */
 // Recreate an actual pre-0253 handover, then run the original workflow after upgrade.
 export const beforeAdvancePurchases='0252_cost_sheet_reviews';
+// Isolated old workflows need their original purchase/approval cutovers,
+// while calling the current factory selection service. Load only its forms.
+export async function installContractForms(db:Awaited<ReturnType<typeof businessAnchorFixture>>['db']){
+ await db.query(await readFile(new URL('../../apps/api/migrations/0260_factory_tax_contract.sql',import.meta.url),'utf8'));
+}
 export async function upgradeAdvancePurchases(db:Awaited<ReturnType<typeof businessAnchorFixture>>['db']){
  const version='0253_advance_material_purchases';
  const sql=await readFile(new URL('../../apps/api/migrations/'+version+'.sql',import.meta.url),'utf8');

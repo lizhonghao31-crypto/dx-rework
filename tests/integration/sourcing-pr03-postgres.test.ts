@@ -69,7 +69,7 @@ import { readQuoteAnalysis } from "../../apps/api/src/sourcing/sourcing-analysis
 import { ProductionDashboardService } from "../../apps/api/src/sourcing/production-dashboard-service.js";
 import { ProductionReportingService } from "../../apps/api/src/sourcing/production-reporting-service.js";
 import { createHash, randomUUID } from "node:crypto";
-import { readFile,writeFile } from "node:fs/promises";
+import { mkdir,readFile,writeFile } from "node:fs/promises";
 import sharp from "sharp";
 
 import pg from "pg";
@@ -5473,7 +5473,91 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
   });
 
 
+  it("10-D binds tax to a management decision retry without breaking untaxed receipts",async()=>{
+    const {value:{sourcingCaseId:id}}=await service.createCase(merchandiserActor(),{gender:"女装",styleName:"TEST-税别重试",estimatedCutPieceSendDate:"2026-10-01",deliveryDate:"2026-10-20",
+      lineItems:[{styleNo:"TEST-TAX-RETRY",color:"红",quantity:10}],daxingUnitPrice:"8"},randomUUID());
+    await service.quoteIePrice(ieActor(),id,{unitPrice:"15.5"},randomUUID());
+    const key=randomUUID(), input={supplierId:factoryId,craftIds:[craftId("净色车缝")],unitPrice:"15.5"};
+    await service.recordManagementDecision(managerActor(),id,input,key);
+    expect((await service.recordManagementDecision(managerActor(),id,{...input,taxIncluded:false},key)).reused).toBe(true);
+    await expect(service.recordManagementDecision(managerActor(),id,{...input,taxIncluded:true},key)).rejects.toMatchObject({code:"IDEMPOTENCY_CONFLICT"});
+  });
+
+  it("10-D binds tax and selected terms to the transfer request receipt",async()=>{
+    const id=await reviewedContractCase("TX-REQ"),key=randomUUID();
+    const input={supplierId:replacementFactoryId,unitPrice:"9",expectedDecisionId:(await priceInput(id,"15")).expectedDecisionId,
+      changeReason:"TEST 含税转厂",taxIncluded:true,selectedPositions:[1],linePrices:[{position:1,unitPrice:"9",quantity:2020}],contractProcesses:["净色车缝"]};
+    await service.requestFactoryChange(managerActor(),id,input,key);
+    expect((await service.requestFactoryChange(managerActor(),id,input,key)).reused).toBe(true);
+    for(const diff of [{taxIncluded:false},{contractProcesses:["净色车缝","包装"]},{selectedPositions:[2]}]){
+      await expect(service.requestFactoryChange(managerActor(),id,{...input,...diff},key)).rejects.toMatchObject({code:"IDEMPOTENCY_CONFLICT"});
+    }
+  });
+
+  it("10-D binds tax to the transfer approval receipt",async()=>{
+    const id=await reviewedContractCase("TX-VERIFY"),key=randomUUID();
+    await service.requestFactoryChange(factoryChangeActor(),id,{supplierId:replacementFactoryId,unitPrice:"9",changeReason:"TEST 跟单申请"},randomUUID());
+    const request=(await service.getCurrentFactoryChange(readerActor(),id)).item!.factoryChangeRequestId;
+    const input={decision:"approved" as const,verificationReason:"TEST 供应链总监批准",taxIncluded:true};
+    await service.decideFactoryChange(factoryChangeVerifier(),id,request,input,key);
+    expect((await service.decideFactoryChange(factoryChangeVerifier(),id,request,input,key)).reused).toBe(true);
+    await expect(service.decideFactoryChange(factoryChangeVerifier(),id,request,{...input,taxIncluded:false},key)).rejects.toMatchObject({code:"IDEMPOTENCY_CONFLICT"});
+  });
+
+  it("10-D fixes the selected tax template and the final price across approval, edit and generation",async()=>{
+    const {value:{sourcingCaseId:id}}=await service.createCase(merchandiserActor(),{gender:"女装",styleName:"含税测试",estimatedCutPieceSendDate:"2026-10-01",deliveryDate:"2026-10-20",
+      lineItems:[{styleNo:"TEST-TAX",color:"红",quantity:1170}],daxingUnitPrice:"4.50"},randomUUID());
+    const linePrices=[{position:1,unitPrice:"4.5"}];
+    await service.quoteIePrice(ieActor(),id,{linePrices},randomUUID());
+    const management=contractService.management,profiles=await management.templates(rootActor()),tax=profiles.taxed!.item;
+    await service.recordManagementDecision(managerActor(),id,{taxIncluded:true,supplierId:factoryId,craftIds:[craftId("净色车缝")],linePrices},randomUUID());
+    const input={taxIncluded:true,templateName:tax.templateName,partyAName:tax.partyAName,partyAAddress:tax.partyAAddress,
+      signingPlace:tax.signingPlace,expectedVersion:tax.templateVersion,terms:{...tax.terms,logistics:"按本单承包约定办理（新版）"}};
+    const updated=await management.saveTemplate(rootActor(),input,randomUUID());
+    expect(updated.item).toEqual(profiles.item);
+    await expect(management.saveTemplate(rootActor(),input,randomUUID())).rejects.toMatchObject({code:"INVALID_STATE_TRANSITION"});
+    await decideSeenSourcingOwner(service,ownerActor(),id,{decision:"approved"},randomUUID());
+    const document=(await contractService.getCurrent(readerActor(),id)).item!;
+    expect(document).toMatchObject({status:"ready",templateVersion:tax.templateVersion});
+    const version=await contractService.content.get(rootActor(),id);
+    expect(version.content.partyAName).toBe("广州市传麒制衣有限公司");
+    expect(version.content.terms.logistics).toBe(tax.terms.logistics);
+    expect(version.content.terms.payment).toContain("收到对应发票");
+    expect(Number(version.content.totalAmount)).toBe(5265);
+    const originalPdf=(await database.query("SELECT object_key FROM attachments WHERE attachment_id=$1",[document.pdfAttachmentId])).rows[0]!;
+    const bytes=await contractStorage.readBytes(originalPdf.object_key,5_000_000);
+    const loading=getDocument({data:new Uint8Array(bytes)});
+    try{
+      const page=await (await loading.promise).getPage(1);
+      const text=(await page.getTextContent()).items.map(item=>"str" in item?item.str:"").join("").replace(/\s/g,"");
+      for(const field of ["5,265元","广州市传麒制衣有限公司","（含税）"])expect(text).toContain(field);
+    }finally{await loading.destroy();}
+    if(process.env.M01_SETTINGS_NATIVE_EVIDENCE){
+      await mkdir(process.env.M01_SETTINGS_NATIVE_EVIDENCE,{recursive:true});
+      await writeFile(process.env.M01_SETTINGS_NATIVE_EVIDENCE+"/tax-5265.pdf",bytes);
+    }
+    await expect(contractService.content.save(rootActor(),id,{...version,content:{...version.content,partyAName:"错误主体"}},randomUUID())).rejects.toMatchObject({code:"VALIDATION_ERROR"});
+    const refresh=await management.previewInformation(contractActor(),id);
+    expect(refresh.changes).toContainEqual(expect.objectContaining({field:"logistics",after:input.terms.logistics}));
+    const refreshed=await management.refreshInformation(contractActor(),id,refresh,randomUUID());
+    await contractService.generateIfReady(contractActor(),id,refreshed);
+    expect((await contractService.getCurrent(readerActor(),id)).item?.templateVersion).toBe(updated.taxed!.item.templateVersion);
+    // Reprice only after refreshing this factory's template. The tax treatment
+    // and applicable terms must not be picked from another profile.
+    await service.requestPriceReapplication(managerActor(),id,await priceInput(id,"4.40"),randomUUID());
+    const revised=(await contractService.getCurrent(rootActor(),id)).item!;
+    expect(revised.templateVersion).toBe(updated.taxed!.item.templateVersion);
+    expect(revised.status).toBe("ready");
+    const afterPrice=await contractService.content.get(rootActor(),id);
+    expect(afterPrice.content.partyAName).toBe(tax.partyAName);
+    expect(Number(afterPrice.content.totalAmount)).toBe(5148);
+    const changedText=(await pdf(revised.pdfAttachmentId!)).text.replace(/\s/g,"");
+    for(const field of ["5,148元","广州市传麒制衣有限公司","（含税）"])expect(changedText).toContain(field);
+    expect(await contractStorage.readBytes(originalPdf.object_key,5_000_000)).toEqual(bytes);
+  });
+
   it("refreshes template-only, supplier-only and combined information without changing approvals or return facts",async()=>{
+    await cycleTodoServices(); // The receipt rechecks the original management grant, even in isolation.
     const created=await service.createCase(merchandiserActor(),{gender:"女装",styleName:"合同信息更新测试",estimatedCutPieceSendDate:"2026-10-01",deliveryDate:"2026-10-20",
       lineItems:[{styleNo:"CONTRACT-INFO-REFRESH",color:"红",quantity:20}],daxingUnitPrice:"8"},randomUUID());
     const id=created.value.sourcingCaseId;
@@ -5495,7 +5579,7 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
       terms:{...template.terms,logistics:template.terms.logistics+"（模板更新测试）"}};
     const saveKey=randomUUID();
     const saved=await management.saveTemplate(rootActor(),templateInput,saveKey);
-    expect(saved.item.templateVersion).toBe(template.templateVersion+1);
+    expect(saved.item.templateVersion).toBe(Math.max(template.templateVersion,saved.taxed!.item.templateVersion)+1);
     await management.saveTemplate(rootActor(),templateInput,saveKey);
     expect((await management.templates(rootActor())).history.filter(row=>row.templateVersion===template.templateVersion)).toHaveLength(1);
     await expect(management.saveTemplate(rootActor(),templateInput,randomUUID())).rejects.toMatchObject({statusCode:409});
@@ -5774,8 +5858,10 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
     const original=(await contractService.getCurrent(rootActor(),id)).item!;
     const draft=await contractService.content.get(rootActor(),id);
     const template=(await contractService.management.templates(rootActor())).item;
-    await contractService.management.saveTemplate(rootActor(),{...template,expectedVersion:template.templateVersion,
+    const newProfile=await contractService.management.saveTemplate(rootActor(),{...template,expectedVersion:template.templateVersion,
       terms:{...template.terms,payment:"等待明确同步的新付款条款"}},randomUUID());
+    const nextVersion=newProfile.item.templateVersion;
+    expect(nextVersion).toBe(Math.max(template.templateVersion,newProfile.taxed!.item.templateVersion)+1);
     const input={...draft,content:{...draft.content,deliveryDate:"2026-12-03"}};
     const manual=await contractService.content.save(rootActor(),id,input,randomUUID());
     await contractService.generateIfReady(rootActor(),id,manual);
@@ -5798,7 +5884,7 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
         [forged,'TEST-'+forged,claimedVersion,actor.actorId,event,sourceId])).rejects.toMatchObject({code:"42501"});
     } finally {await client.query("ROLLBACK");client.release();}
     };
-    await rejectManualInsert(rootActor(),manual,template.templateVersion+1);
+    await rejectManualInsert(rootActor(),manual,nextVersion);
     await rejectManualInsert(managerActor(),manual,original.templateVersion);
     await rejectManualInsert(contractActor(),manual,original.templateVersion);
     const refresh=await contractService.management.previewInformation(contractActor(),id);
@@ -5806,10 +5892,10 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
       expect.objectContaining({field:"payment",after:"等待明确同步的新付款条款"})]));
     const refreshed=await contractService.management.refreshInformation(contractActor(),id,refresh,randomUUID());
     await contractService.generateIfReady(contractActor(),id,refreshed);
-    expect((await contractService.getCurrent(rootActor(),id)).item?.templateVersion).toBe(template.templateVersion+1);
+    expect((await contractService.getCurrent(rootActor(),id)).item?.templateVersion).toBe(nextVersion);
     expect((await contractService.content.get(rootActor(),id)).content).toMatchObject({deliveryDate:"2026-12-03",terms:{payment:"等待明确同步的新付款条款"}});
     await service.recordFinanceReconciliation(financeActor(),id,{result:"match"},randomUUID());
-    await rejectManualInsert(rootActor(),refreshed,template.templateVersion+1);
+    await rejectManualInsert(rootActor(),refreshed,nextVersion);
   });
 
   it("preserves the previous dashboard risk when only the contract delivery date changes",async()=>{
@@ -6956,7 +7042,7 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
     await service.recordFinanceReconciliation(financeActor(),caseId,{...binding,result:"match"},randomUUID());
     const history=await service.nodeHistory(readerActor(),caseId,"finance");
     expect(history.entry).toMatchObject({supplierName:retained.supplierName,quantity:30,totalAmount:"270.00"});
-    expect(history.settlement).toEqual({lines:retained.lines,contractVersion:retained.contractVersion,approvalVersion:retained.approvalVersion});
+    expect(history.settlement).toEqual({taxIncluded:false,partyAName:"广州市达兴服装制造有限公司",lines:retained.lines,contractVersion:retained.contractVersion,approvalVersion:retained.approvalVersion});
     await expect(service.recordFinanceReconciliation(financeActor(),caseId,{...binding,result:"difference",differenceFields:["quantity"],differenceReason:"TEST stale",expectedContractDocumentId:old.sourcingContractDocumentId},randomUUID())).rejects.toMatchObject({statusCode:409});
     expect((await service.nodeHistory(readerActor(),caseId,"finance")).versions).toHaveLength(1);
   });

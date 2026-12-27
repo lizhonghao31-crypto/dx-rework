@@ -26,6 +26,7 @@ export function FactorySettlementPanel({sourcingCaseId,currentDecisionId}:{sourc
    {error&&<p role="alert">{error}</p>}{message&&<p role="status">{message}</p>}
    {items.map(item=><section key={item.decisionId}>
      <h3>{item.supplierName} · {item.contractNumber} · V{item.contractVersion}</h3>
+     {item.partyAName&&<p>{item.taxIncluded?"含税":"不含税"} · 甲方 {item.partyAName}</p>}
      <SettlementLines lines={item.lines}/>
      <p>批准版本 V{item.approvalVersion} · {formatBusinessDecimal(item.quantity)} 件 · <strong>{fixedBusinessCurrency(item.totalAmount)}</strong>
        {item.result&&<span> · 最近核对{item.result==="match"?"一致":"有差异"}</span>}</p>

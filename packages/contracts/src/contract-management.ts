@@ -14,6 +14,7 @@ export const CONTRACT_TERM_LABELS = {
 } as const;
 const clause = z.string().trim().min(1).max(4000);
 export const ContractTemplateContentSchema = z.object({
+  taxIncluded: z.boolean().optional(),
   templateName: z.string().trim().min(1).max(100),
   partyAName: z.string().trim().min(1).max(200),
   partyAAddress: z.string().trim().min(1).max(500),
@@ -31,6 +32,8 @@ export const ContractTemplateSchema = ContractTemplateContentSchema.extend({
   createdAt: z.string().datetime(),
 });
 export const ContractTemplateStateSchema = z.object({
+  taxed: z.object({item:ContractTemplateSchema,history:z.array(ContractTemplateSchema)}).strict().optional(),
+  savedVersion:z.number().int().positive().optional(),
   item: ContractTemplateSchema,
   history: z.array(ContractTemplateSchema),
 }).strict();
