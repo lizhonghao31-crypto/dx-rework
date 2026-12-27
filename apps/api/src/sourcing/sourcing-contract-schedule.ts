@@ -217,10 +217,10 @@ export class SourcingContractScheduleService {
     if (!change || change.status!=="generating" || change.attempt_id!==attemptId) return;
     try {
       // A manually edited legacy document uses the full-content renderer, regardless of the stored template number.
-      const {templateVersion}=await loadContractContent(this.database,change.base_document_id);
+      const {templateVersion,taxIncluded}=await loadContractContent(this.database,change.base_document_id);
       // The header belongs to this generation attempt (including a retry). The original
       // contract date and both signatures remain part of the unmodified legal content.
-      const frozen:ContractPdfSnapshot={...change.content,templateVersion,generatedOn:change.generation_day};
+      const frozen:ContractPdfSnapshot={...change.content,templateVersion,...(taxIncluded?{taxIncluded}:{}),generatedOn:change.generation_day};
       const snapshot=await hydrateContractContentImages(this.attachments,caseId,frozen);
       const attachment=await this.attachments.storeGenerated(actor,{filename:`${change.reserved_number}.pdf`,mimeType:"application/pdf",
         content:await renderSourcingContractPdf(snapshot),entityType:STAGING_PDF,entityId:attemptId});

@@ -16,12 +16,13 @@ import "./contract-settings.css";
 
 const {apiUrl} = createWebUrls(import.meta.env.BASE_URL);
 const content = (value: ContractTemplateContent): ContractTemplateContent => ({
-  templateName:value.templateName,partyAName:value.partyAName,partyAAddress:value.partyAAddress,
+  ...(value.taxIncluded?{taxIncluded:true}:{}),templateName:value.templateName,partyAName:value.partyAName,partyAAddress:value.partyAAddress,
   signingPlace:value.signingPlace,terms:{...value.terms},
 });
 export function ContractTemplateSettingsPage() {
-  const [state,setState] = useState<ContractTemplateState|null>(null);
+  const [profiles,setState] = useState<ContractTemplateState|null>(null);
   const [draft,setDraft] = useState<ContractTemplateContent|null>(null);
+  const state=draft?.taxIncluded ? profiles?.taxed : profiles;
   const [busy,setBusy] = useState(false);
   const [message,setMessage] = useState("");
   useForegroundWait(state===null&&!message?"contract-template:initial":undefined);
@@ -44,7 +45,7 @@ export function ContractTemplateSettingsPage() {
     return ()=>{mounted=false;};
   },[]);
   useEffect(()=>()=>{if(preview)URL.revokeObjectURL(preview.url);},[preview]);
-  const inspect=async()=>{if(guard.current)return;guard.current=true;setBusy(true);try{const response=await feedbackFetch(apiUrl('sourcing/contract-template'),{credentials:'include',cache:'no-store'});setReadback(await feedbackJson(response,'GET',value=>ContractTemplateStateSchema.parse(value)));}catch(error){setMessage(error instanceof Error?error.message:'模板版本尚未读取');}finally{guard.current=false;setBusy(false);}};
+  const inspect=async()=>{if(guard.current)return;guard.current=true;setBusy(true);try{const response=await feedbackFetch(apiUrl('sourcing/contract-template'),{credentials:'include',cache:'no-store'});const versions=await feedbackJson(response,'GET',value=>ContractTemplateStateSchema.parse(value));setReadback((draft?.taxIncluded?versions.taxed:versions)??null);}catch(error){setMessage(error instanceof Error?error.message:'模板版本尚未读取');}finally{guard.current=false;setBusy(false);}};
   const edit = (value: ContractTemplateContent) => {if(uncertain||guard.current)return;attempt.current=new SubmissionAttempt();setDraft(value);key.current=null;setMessage("");};
   const submit = async (mode:"preview"|"save",recover=false) => {
     if(!draft||!state||guard.current||uncertain&&!recover)return;
@@ -64,8 +65,8 @@ export function ContractTemplateSettingsPage() {
         const file=await response.blob();if(!(await file.slice(0,5).text()).startsWith('%PDF-'))throw Error('预览返回文件格式异常，请重新预览；没有保存模板');
         setPreview({url:URL.createObjectURL(file),content:serialized});
        }else{
-        const loaded=await feedbackJson(response,'POST',value=>{const result=ContractTemplateStateSchema.parse(value);if(result.item.templateVersion!==expectedVersion+1||!sameReceiptContent(content(result.item),parsed.data))throw Error('wrong template receipt');return result;},(message,code,status)=>new SubmissionRequestError(message,code,status));
-        attempt.current.markConfirmed();setUncertain(false);setState(loaded);setDraft(content(loaded.item));setSelectedVersion(String(loaded.item.templateVersion));key.current=null;setMessage('模板已保存，后续生成的合同使用新版本。');
+        const loaded=await feedbackJson(response,'POST',value=>{const result=ContractTemplateStateSchema.parse(value);const item=parsed.data.taxIncluded?result.taxed?.item:result.item;if(!item||item.templateVersion<=expectedVersion||item.templateVersion!==(result.savedVersion??expectedVersion+1)||!sameReceiptContent(content(item),parsed.data))throw Error('wrong template receipt');return result;},(message,code,status)=>new SubmissionRequestError(message,code,status));
+        attempt.current.markConfirmed();setUncertain(false);setState(loaded);const active=parsed.data.taxIncluded?loaded.taxed!.item:loaded.item;setDraft(content(active));setSelectedVersion(String(active.templateVersion));key.current=null;setMessage('模板已保存，后续生成的合同使用新版本。');
        }
       };
       if(mode==='preview')await execute();
@@ -79,6 +80,10 @@ export function ContractTemplateSettingsPage() {
   return <main className="contract-template-settings"><Surface className="admin-card">
     <h1>合同模板设置</h1>
     {allowed&&draft&&state?<>
+      {profiles?.taxed&&<label><span>合同类型</span><select disabled={busy||uncertain} value={draft.taxIncluded?"yes":"no"} onChange={event=>{
+        const item=event.target.value==="yes"?profiles.taxed!.item:profiles.item;
+        setSelectedVersion(String(item.templateVersion));edit(content(item));
+      }}><option value="no">不含税</option><option value="yes">含税</option></select></label>}
       <label><span>模板版本</span><select disabled={busy||uncertain} value={selectedVersion} onChange={event=>{
         const item=[state.item,...state.history].find(row=>String(row.templateVersion)===event.target.value);
         if(item){setSelectedVersion(event.target.value);edit(content(item));}
@@ -88,7 +93,7 @@ export function ContractTemplateSettingsPage() {
       <form onSubmit={event=>{event.preventDefault();void submit("save");}}>
         <fieldset disabled={busy||uncertain} className="contract-template-fields">
           {([ ["templateName","模板名称"],["partyAName","甲方名称"],["partyAAddress","甲方地址"],["signingPlace","签订地点"] ] as const).map(([field,label])=>
-            <label key={field}><span>{label} *</span><input required value={draft[field]} maxLength={field==="partyAAddress"?500:field==="templateName"?100:200}
+            <label key={field}><span>{label} *</span><input readOnly={field==="partyAName"&&draft.taxIncluded===true} required value={draft[field]} maxLength={field==="partyAAddress"?500:field==="templateName"?100:200}
               onChange={event=>edit({...draft,[field]:event.target.value})}/></label>)}
           {(Object.keys(CONTRACT_TERM_LABELS) as (keyof typeof CONTRACT_TERM_LABELS)[]).map(field=>
             <label key={field}><span>{CONTRACT_TERM_LABELS[field]} *</span><textarea required value={draft.terms[field]} maxLength={4000}

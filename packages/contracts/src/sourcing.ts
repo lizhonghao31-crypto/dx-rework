@@ -227,6 +227,7 @@ export const CreateSourcingIeQuoteSchema = z.object({
 export const SourcingCuttingProcessSchema = z.enum(["in_house", "outsourced", "other"]);
 
 export const RecordSourcingManagementDecisionSchema = z.object({
+  taxIncluded:z.boolean().optional(),
   includesFinishing:z.boolean().optional(),
   craftIds: z.array(IdSchema).min(1).max(MAX_SOURCING_PROCESSES)
     .refine((ids) => new Set(ids).size === ids.length, "工艺及承包范围不能重复"),
@@ -252,6 +253,7 @@ export const RecordSourcingManagementDecisionSchema = z.object({
   }
 }).transform((input) => ({
   supplierId: input.supplierId,
+  ...(input.taxIncluded!==undefined?{taxIncluded:input.taxIncluded}:{}),
   includesFinishing:input.includesFinishing,
   cuttingProcess: input.cuttingProcess,
   cuttingProcessOther: input.cuttingProcessOther,
@@ -416,6 +418,7 @@ const FactoryTerms=z.object({
 export type SourcingFactoryTerms=z.infer<typeof FactoryTerms>;
 
 export const RequestSourcingFactoryChangeSchema = z.object({
+  taxIncluded:z.boolean().optional(),
   selectedPositions:z.array(z.number().int().min(1).max(MAX_SOURCING_LINE_ITEMS)).min(1).max(MAX_SOURCING_LINE_ITEMS)
     .refine(ps=>new Set(ps).size===ps.length,"PO 不能重复").optional(),
   contractProcesses:contractProcesses.optional(),
@@ -434,11 +437,13 @@ export const canChangeSourcingTransferDeliveryDate = (actor: {
   && actor.capabilities?.includes("sourcing:decision:record") === true);
 
 export const DecideSourcingFactoryChangeSchema = z.object({
+  taxIncluded:z.boolean().optional(),
   decision: z.enum(["approved", "rejected"]),
   verificationReason: z.string().trim().min(1, "核实说明不能为空").max(500),
 }).strict();
 
 export const SourcingFactoryChangeStateSchema = z.object({
+  taxIncluded:z.boolean().optional(),partyAName:z.string().optional(),
   terms:FactoryTerms.optional(),
   proposedDeliveryDate: BusinessDateSchema.nullable().optional(),
   changesDeliveryDate: z.boolean().optional(),
@@ -527,6 +532,7 @@ export const SourcingFactoryListResponseSchema = z.object({
 }).strict();
 
 export const SourcingDecisionSchema = z.object({
+  taxIncluded:z.boolean().optional(),partyAName:z.string().optional(),
   sourcingDecisionId: IdSchema,
   decisionVersion: z.number().int().positive(),
   sourceType: z.enum(["initial", "management_revision", "factory_change", "price_reapplication"]),
@@ -804,7 +810,7 @@ const FactorySettlementRowsSchema=z.array(z.object({
   quantity:z.number().int().positive(),unitPrice:z.string(),totalAmount:z.string(),
 }).strict()).min(1);
 export const SourcingNodeHistorySchema = z.object({
-  settlement:z.object({contractVersion:z.number().int(),approvalVersion:z.number().int(),
+  settlement:z.object({taxIncluded:z.boolean().optional(),partyAName:z.string().optional(),contractVersion:z.number().int(),approvalVersion:z.number().int(),
     lines:FactorySettlementRowsSchema.nullable()}).strict().optional(),
   item: SourcingCaseSummarySchema,
   node: SourcingHistoryNodeSchema,
@@ -838,7 +844,7 @@ export function cumulativeSourcingTiming(history: readonly {
 
 export const FactorySettlementsSchema = z.object({items:z.array(z.object({
   decisionId: IdSchema, approvedId: IdSchema, approvalVersion: z.number().int().positive(),
-  currentFactory:z.boolean(), supplierName:z.string(), quantity:z.number().int().positive(), totalAmount:z.string(),
+  currentFactory:z.boolean(), taxIncluded:z.boolean().optional(),partyAName:z.string().optional(),supplierName:z.string(), quantity:z.number().int().positive(), totalAmount:z.string(),
   contractNumber:z.string(), documentId:IdSchema, contractVersion:z.number().int().positive(),
   allocation:z.string(), pdfAttachmentId:IdSchema.nullable(), result:z.enum(["match","difference"]).nullable(),
   lines:FactorySettlementRowsSchema,

@@ -996,6 +996,7 @@
     {"version": "0256_cost_owner_review", "checksum": "f198a680ccb483939964772773c4e43126b91e019e4a36c6b72dac751e3892bd"},
     {"version": "0257_accessory_receipt_stock", "checksum": "82ee0c8abb0f0a9584a95eb3afe056b152409e992eb1b412c84091cb6fb79dfb"},
     {"version": "0258_retire_budget", "checksum": "ba724447334161764c483ff7b6d04e93c74fcfcd2d585dc69d5e77dd322c4454"},
-    {"version": "0259_sourcing_po_terms", "checksum": "074644421dc7e29f1401ac6312147fe4f6bd1a766b724b6823ba0180e773ee93"}
+    {"version": "0259_sourcing_po_terms", "checksum": "074644421dc7e29f1401ac6312147fe4f6bd1a766b724b6823ba0180e773ee93"},
+    {"version": "0260_factory_tax_contract", "checksum": "97201b74cdce156260792aab5aeb15a06b5a22bc4a4e2661278bf429b2116273"}
   ]
 }

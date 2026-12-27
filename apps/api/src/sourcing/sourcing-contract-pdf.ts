@@ -29,6 +29,7 @@ export type ContractPdfLine = Readonly<{
 }>;
 
 export type ContractPdfSnapshot = Readonly<{
+  taxIncluded?:boolean;
   templateVersion?: number;
   gender?: string;
   styleName?: string;
@@ -320,8 +321,8 @@ const renderStructuredContractPdf = async (
     y += height;
   };
   const tableHeader = (): void => row(withPictures
-    ? ["款号 / 代用款号","款式图片","颜色 / 性别款式","数量","单价\n（不含税）","金额","发裁片时间\n（工厂发出）","货期\n（到工厂）"]
-    : ["款号 / 代用款号", "颜色 / 性别款式", "发裁片时间\n（工厂发出）", "数量", "单价\n（不含税）", "金额", "货期\n（到工厂）"], true);
+    ? ["款号 / 代用款号","款式图片","颜色 / 性别款式","数量",snapshot.taxIncluded?"单价\n（含税）":"单价\n（不含税）","金额","发裁片时间\n（工厂发出）","货期\n（到工厂）"]
+    : ["款号 / 代用款号", "颜色 / 性别款式", "发裁片时间\n（工厂发出）", "数量", snapshot.taxIncluded?"单价\n（含税）":"单价\n（不含税）", "金额", "货期\n（到工厂）"], true);
   tableHeader();
   for (const line of snapshot.lines) {
     const identity=`${line.styleNo}${line.alternateStyleNo && line.alternateStyleNo !== line.styleNo ? ` / ${line.alternateStyleNo}` : ""}`;

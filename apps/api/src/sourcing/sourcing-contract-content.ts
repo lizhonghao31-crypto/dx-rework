@@ -16,14 +16,14 @@ const assertRoot = (actor:TrustedActorContext):void => {
   if (!actor.actorRoles.includes("root_superuser")) throw new ApplicationError("FORBIDDEN","仅Root可修改合同内容",403);
 };
 export async function loadContractContent(db:Queryable,documentId:string):Promise<ContractPdfSnapshot & {templateVersion:number}> {
-  const row = (await db.query(`SELECT d.*,t.party_a_name,t.party_a_address,t.signing_place,t.terms,o.content
+  const row = (await db.query(`SELECT d.*,t.tax_included,t.party_a_name,t.party_a_address,t.signing_place,t.terms,o.content
     FROM sourcing_contract_documents d JOIN sourcing_contract_template_versions t USING(template_version)
     LEFT JOIN sourcing_contract_content_overrides o USING(sourcing_contract_document_id)
     WHERE d.sourcing_contract_document_id=$1`,[documentId])).rows[0];
   if (!row) throw new ApplicationError("NOT_FOUND","合同不存在",404);
   // Overrides use the full-content PDF layout, including edits to legacy templates.
   // The document's stored template_version remains its actual template provenance.
-  if (row.content) return {...ContractContentSchema.parse(row.content),templateVersion:Math.max(4,Number(row.template_version))};
+  if (row.content) return {...ContractContentSchema.parse(row.content),taxIncluded:row.tax_included,templateVersion:Math.max(4,Number(row.template_version))};
   const supplements = (await db.query("SELECT field_name,field_value FROM sourcing_contract_supplements WHERE sourcing_contract_document_id=$1",[documentId])).rows;
   const approval = row.approval_snapshot as Record<string,unknown>;
   const values = {...approval,...Object.fromEntries(supplements.map(x=>[x.field_name,x.field_value]))};
@@ -31,7 +31,7 @@ export async function loadContractContent(db:Queryable,documentId:string):Promis
   const date = ["year","month","day"].map(key=>parts.find(p=>p.type===key)?.value ?? "").join("-");
   const lines = Array.isArray(approval.lines) ? approval.lines as Record<string,unknown>[] : [];
   return {
-    templateVersion:Number(row.template_version),contractNumber:row.contract_number,contractDate:date,
+    taxIncluded:row.tax_included,templateVersion:Number(row.template_version),contractNumber:row.contract_number,contractDate:date,
     partyAName:row.party_a_name,partyAAddress:row.party_a_address ?? "历史未维护",signingPlace:row.signing_place,
     partyBName:String(values.contractEntityName || approval.supplierName || ""),partyBAddress:String(values.address ?? ""),
     partyBRepresentative:String(values.partyBRepresentative ?? ""),payeeName:String(values.payeeName ?? ""),
@@ -77,6 +77,7 @@ export class SourcingContractContentService {
   async get(actor:TrustedActorContext,caseId:string):Promise<ContractContentState> {
     const row = await this.current(this.database,actor,caseId);
     const {templateVersion,...snapshot} = await loadContractContent(this.database,row.sourcing_contract_document_id);
+    delete snapshot.taxIncluded; // The document determines tax treatment, never manual content.
     // Older templates did not store this dynamic clause; expose its actual rendered text.
     const responsibility = templateVersion && templateVersion>=4 ? snapshot.terms.processingResponsibility : "乙方负责{{工艺}}，甲方提供样板及面/辅料。";
     const content = ContractContentSchema.parse({...snapshot,contractTitle:snapshot.contractTitle ?? "服装加工合同",partyARepresentative:snapshot.partyARepresentative ?? "",
@@ -127,6 +128,8 @@ export class SourcingContractContentService {
         const templateVersion=Number(row.template_version);
         const id=randomUUID();
         const normalized=await normalizeFactoryContract(client,caseId,input);
+      const taxIncluded=(await client.query("SELECT tax_included FROM sourcing_contract_template_versions WHERE template_version=$1",[row.template_version])).rows[0]?.tax_included===true;
+      if(taxIncluded&&normalized.content.partyAName!=="广州市传麒制衣有限公司") throw new ApplicationError("VALIDATION_ERROR","含税合同甲方须为广州市传麒制衣有限公司",422);
         const content=await this.images(client,actor,caseId,normalized.content);
         const supplements=(await client.query("SELECT field_name,field_value FROM sourcing_contract_supplements WHERE sourcing_contract_document_id=$1",[row.sourcing_contract_document_id])).rows;
         const approvalSnapshot={...row.approval_snapshot,...Object.fromEntries(supplements.map(x=>[x.field_name,x.field_value]))};
@@ -174,6 +177,8 @@ export class SourcingContractContentService {
       if (row.sourcing_contract_document_id!==input.sourcingContractDocumentId || row.snapshot_fingerprint!==input.informationFingerprint)
         throw new ApplicationError("INVALID_STATE_TRANSITION","合同已更新，请重新打开后修改",409);
       const normalized=await normalizeFactoryContract(client,caseId,input);
+      const taxIncluded=(await client.query("SELECT tax_included FROM sourcing_contract_template_versions WHERE template_version=$1",[row.template_version])).rows[0]?.tax_included===true;
+      if(taxIncluded&&normalized.content.partyAName!=="广州市传麒制衣有限公司") throw new ApplicationError("VALIDATION_ERROR","含税合同甲方须为广州市传麒制衣有限公司",422);
       const content=await this.images(client,actor,caseId,normalized.content);
       const lines=[];
       for (const line of content.lines) {
@@ -183,7 +188,7 @@ export class SourcingContractContentService {
           : await this.attachments.readContractContentImage(caseId,line.imageAttachmentId);
         lines.push({...line,imageBytes:await normalizeSourcingContractImage(image.bytes)});
       }
-      return await renderSourcingContractPdf({...content,templateVersion:4,lines});
+      return await renderSourcingContractPdf({...content,templateVersion:4,taxIncluded,lines});
     } finally {await client.query("ROLLBACK").catch(()=>undefined);client.release();}
   }
 }

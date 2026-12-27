@@ -42,12 +42,13 @@ export class SourcingContractManagementService {
     if (!root(actor)) throw new ApplicationError("FORBIDDEN", "仅Root可设置合同模板", 403);
   }
 
-  private async templateVersions(db:Queryable):Promise<ContractTemplate[]> {
+  private async templateVersions(db:Queryable,profile:boolean|number=false):Promise<ContractTemplate[]> {
     const result = await db.query(`SELECT template_version AS "templateVersion",
-      template_name AS "templateName",party_a_name AS "partyAName",party_a_address AS "partyAAddress",
+      tax_included AS "taxIncluded",template_name AS "templateName",party_a_name AS "partyAName",party_a_address AS "partyAAddress",
       signing_place AS "signingPlace",terms,created_at AS "createdAt"
       FROM sourcing_contract_template_versions WHERE template_version>=4 AND effective_from<=CURRENT_TIMESTAMP
-      ORDER BY template_version DESC`);
+      AND tax_included=COALESCE((SELECT tax_included FROM sourcing_contract_template_versions WHERE template_version=$1),$2)
+      ORDER BY template_version DESC`,[typeof profile==="number"?profile:null,profile===true]);
     const items = result.rows.map(row => ContractTemplateSchema.parse({...row,createdAt:new Date(row.createdAt).toISOString()}));
     if (!items[0]) throw new ApplicationError("INVALID_STATE_TRANSITION", "合同模板尚未完成初始化", 409);
     return items;
@@ -55,7 +56,8 @@ export class SourcingContractManagementService {
   async templates(actor: TrustedActorContext): Promise<ContractTemplateState> {
     this.assertRoot(actor);
     const items=await this.templateVersions(this.database);
-    return {item:items[0]!,history:items.slice(1)};
+    const tax=await this.templateVersions(this.database,true);
+    return {item:items[0]!,history:items.slice(1),taxed:{item:tax[0]!,history:tax.slice(1)}};
   }
 
   async saveTemplate(actor: TrustedActorContext, input: SaveContractTemplate, key: string): Promise<ContractTemplateState> {
@@ -63,32 +65,36 @@ export class SourcingContractManagementService {
     const client = await this.database.connect();
     try {
       await client.query("BEGIN");
-      await this.idempotency.execute(client, {scope:"sourcing.contract.template.save",actorKey:actor.actorId,key,
+      const receipt=await this.idempotency.execute(client, {scope:"sourcing.contract.template.save",actorKey:actor.actorId,key,
         requestHash:fingerprint(input),expiresAt:new Date(Date.now()+86400000)}, async () => {
         await client.query("LOCK TABLE sourcing_contract_template_versions IN EXCLUSIVE MODE");
-        const current = (await client.query<{template_version:number}>("SELECT max(template_version) AS template_version FROM sourcing_contract_template_versions")).rows[0]!;
+        const current = (await client.query<{template_version:number;next:number}>(
+          `SELECT max(template_version) FILTER (WHERE tax_included=$1 AND effective_from<=CURRENT_TIMESTAMP) AS template_version,
+            max(template_version)+1 AS next FROM sourcing_contract_template_versions`, [input.taxIncluded===true])).rows[0]!;
+        if(input.taxIncluded && input.partyAName!=="广州市传麒制衣有限公司")
+          throw new ApplicationError("INVALID_STATE_TRANSITION","含税合同甲方须为广州市传麒制衣有限公司",409);
         if (current.template_version !== input.expectedVersion) throw new ApplicationError("INVALID_STATE_TRANSITION", "模板已更新，请重新加载后修改", 409);
-        const version = current.template_version + 1;
+        const version = current.next;
         const content = {templateName:input.templateName,partyAName:input.partyAName,
           partyAAddress:input.partyAAddress,signingPlace:input.signingPlace,terms:input.terms};
         const eventId = await this.events.append(client,actor,{action:"sourcing.contract.template.save",
           entityType:"sourcing_contract_template",entityId:String(version),
-          before:{templateVersion:current.template_version},after:{templateVersion:version,...content},reason:"Root修改合同模板"});
+          before:{templateVersion:current.template_version},after:{templateVersion:version,taxIncluded:input.taxIncluded===true,...content},reason:"Root修改合同模板"});
         await client.query(`INSERT INTO sourcing_contract_template_versions(
-          template_version,template_name,party_a_name,party_a_address,signing_place,terms,effective_from,operation_event_id)
-          VALUES($1,$2,$3,$4,$5,$6,CURRENT_TIMESTAMP,$7)`,
-          [version,input.templateName,input.partyAName,input.partyAAddress,input.signingPlace,input.terms,eventId]);
+          template_version,template_name,party_a_name,party_a_address,signing_place,terms,effective_from,operation_event_id,tax_included)
+          VALUES($1,$2,$3,$4,$5,$6,CURRENT_TIMESTAMP,$7,$8)`,
+          [version,input.templateName,input.partyAName,input.partyAAddress,input.signingPlace,input.terms,eventId,input.taxIncluded===true]);
         return {statusCode:200,response:{templateVersion:version}};
       });
       await client.query("COMMIT");
-      return await this.templates(actor);
+      return {...await this.templates(actor),savedVersion:receipt.response.templateVersion};
     } catch(error) {await client.query("ROLLBACK").catch(()=>undefined);throw error;}
     finally {client.release();}
   }
 
   async previewTemplate(actor: TrustedActorContext, input: ContractTemplateContent): Promise<Buffer> {
     this.assertRoot(actor);
-    return renderSourcingContractPdf({templateVersion:4,contractNumber:"模板预览（示例）",contractDate:"2026-09-30",
+    return renderSourcingContractPdf({taxIncluded:input.taxIncluded===true,templateVersion:4,contractNumber:"模板预览（示例）",contractDate:"2026-09-30",
       partyAName:input.partyAName,partyAAddress:input.partyAAddress,signingPlace:input.signingPlace,
       partyBName:"示例供应商",partyBAddress:"示例供应商地址",partyBRepresentative:"示例代表",
       payeeName:"示例收款人",bankAccount:"示例银行账号",bankName:"示例开户行",
@@ -153,7 +159,7 @@ export class SourcingContractManagementService {
   async previewInformation(actor: TrustedActorContext, caseId: string): Promise<ContractRefreshPreview> {
     const row = await this.current(this.database,actor,caseId);
     const profile = await this.supplier(this.database,row);
-    const templates = await this.templateVersions(this.database);
+    const templates = await this.templateVersions(this.database,Number(row.template_version));
     const latest = templates[0]!;
     return {sourcingContractDocumentId:row.sourcing_contract_document_id,informationFingerprint:fingerprint({supplier:profile.hash,template:latest}),returned:row.returned,
       changes:[...await this.differences(this.database,row,profile.values),...await this.templateDifferences(this.database,row,latest)],
@@ -194,7 +200,7 @@ export class SourcingContractManagementService {
         await client.query("SELECT supplier_id FROM supplier_catalog_items WHERE supplier_id=$1 FOR SHARE",[row.approval_snapshot.supplierId]);
         await client.query("LOCK TABLE sourcing_contract_template_versions IN SHARE MODE");
         const profile = await this.supplier(client,row);
-        const latest = (await this.templateVersions(client))[0]!;
+        const latest = (await this.templateVersions(client,Number(row.template_version)))[0]!;
         if (row.sourcing_contract_document_id !== input.sourcingContractDocumentId || fingerprint({supplier:profile.hash,template:latest}) !== input.informationFingerprint) {
           throw new ApplicationError("INVALID_STATE_TRANSITION","合同或供应商资料已变化，请重新查看差异后更新",409);
         }

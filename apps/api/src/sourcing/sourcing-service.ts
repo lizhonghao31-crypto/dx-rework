@@ -1,3 +1,4 @@
+import {chooseContractTemplate,transferContractTemplate} from "./sourcing-contract-profile.js";
 import type {SourcingFactoryTerms} from "@dx-rework/contracts";
 import {readSourcingOwnerApprovalBasis,requireSourcingOwnerApproval,sourcingOwnerExpectation} from "./sourcing-owner-approval-basis.js";
 import type {RootAuthority} from "../access/root-authority.js";
@@ -636,10 +637,13 @@ export class SourcingService {
     const contract = node === "finance" ? await this.database.query<{ reference: string; settlement: SourcingNodeHistory["settlement"] }>(
       `SELECT sourcing_contract_display_number(document.sourcing_contract_document_id,document.contract_number) AS reference,
               jsonb_build_object('lines',reconciliation.approved_lines,'contractVersion',document.contract_version,
-                'approvalVersion',decision.decision_version) AS settlement
+                'approvalVersion',decision.decision_version,'taxIncluded',t.tax_included,
+                'partyAName',coalesce(o.content->>'partyAName',t.party_a_name)) AS settlement
        FROM sourcing_finance_reconciliations reconciliation
        JOIN sourcing_decisions decision ON decision.sourcing_decision_id=reconciliation.sourcing_decision_id
        JOIN sourcing_contract_documents document ON document.sourcing_contract_document_id=reconciliation.sourcing_contract_document_id
+       JOIN sourcing_contract_template_versions t ON t.template_version=document.template_version
+       LEFT JOIN sourcing_contract_content_overrides o ON o.sourcing_contract_document_id=document.sourcing_contract_document_id
        WHERE reconciliation.sourcing_reconciliation_id=$1 AND reconciliation.sourcing_case_id=$2`,
       [entry.entryId, sourcingCaseId]) : null;
     const notices: string[] = [];
@@ -989,6 +993,7 @@ export class SourcingService {
     return {
       ...(remainingLines?{remainingLines}:{}),
       item: {
+        ...await transferContractTemplate(client,row.factory_change_request_id),
         factoryChangeRequestId: row.factory_change_request_id,
         fromDecisionId: row.from_decision_id,
         initiatorRole: row.initiator_role,
@@ -2053,6 +2058,7 @@ export class SourcingService {
             supplierId: selected.supplier_id,
             supplierCode: selected.supplier_code,
             supplierName: selected.supplier_name,
+            ...await chooseContractTemplate(client,input.taxIncluded===true),
             crafts: selectedCrafts,
             cuttingProcess,cuttingProcessOther,includesFinishing:input.includesFinishing,
             linePrices: pricedLines,
@@ -3175,6 +3181,7 @@ export class SourcingService {
             supplierId: selected.supplier_id,
             supplierCode: selected.supplier_code,
             supplierName: selected.supplier_name,
+            ...(initiatorRole==="production_management"?await chooseContractTemplate(client,input.taxIncluded===true):{}),
             unitPrice, quantity, totalAmount, requiresOwnerApproval,terms,
             effective: immediate,
             ...(input.deliveryDate !== undefined || baseContractDocumentId !== null ? {baseContractDocumentId} : {}),
@@ -3447,6 +3454,7 @@ export class SourcingService {
             status: willEffect ? effectiveStatus : source.status,
             decision: input.decision,
             reviewerRole,
+            ...(reviewerRole==="production_management"&&input.decision==="approved"?await chooseContractTemplate(client,input.taxIncluded===true):{}),
             effective: willEffect,
             requiresOwnerApproval: source.requires_owner_approval,
             supplierId: source.proposed_supplier_id,
@@ -3544,7 +3552,7 @@ export class SourcingService {
     this.assertActor(actor,FINANCE_RECONCILE_CAPABILITY,FINANCE_RECONCILE_ROLE);
     if(!UUID_PATTERN.test(sourcingCaseId))fail("财务核对标识无效");
     return {items:(await factorySettlements(this.database,sourcingCaseId)).map(s=>({decisionId:s.decision_id,supplierName:s.supplier_name,
-      approvedId:s.approved_id,approvalVersion:s.decision_version,currentFactory:s.current_factory,
+      taxIncluded:s.tax_included,partyAName:s.party_a_name,approvedId:s.approved_id,approvalVersion:s.decision_version,currentFactory:s.current_factory,
       quantity:s.quantity,totalAmount:s.total_amount,contractNumber:s.contract_number,contractVersion:s.contract_version,
       allocation:s.allocation,documentId:s.document_id,lines:s.lines,pdfAttachmentId:s.pdf_attachment_id,result:s.result}))};
   }

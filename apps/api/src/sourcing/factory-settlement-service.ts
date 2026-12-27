@@ -9,13 +9,17 @@ type Settlement = {
   decision_id:string; approved_id:string; decision_version:number; current_factory:boolean;
   supplier_id:string; supplier_code:string; supplier_name:string; quantity:number;
   unit_price:string; total_amount:string; document_id:string; contract_version:number; contract_fingerprint:string;
-  contract_number:string; pdf_attachment_id:string|null; status:string; result:string|null;
+  tax_included:boolean; party_a_name:string; contract_number:string; pdf_attachment_id:string|null; status:string; result:string|null;
   lines:{position:number;styleNo:string;color:string|null;quantity:number;unitPrice:string;totalAmount:string}[];
 };
 type Query=Pick<PoolClient,"query">;
 export async function factorySettlements(client:Query,caseId:string){
- const result=await client.query<Settlement>(`SELECT f.*, f.execution_id AS decision_id, r.result
+ const result=await client.query<Settlement>(`SELECT f.*, f.execution_id AS decision_id, r.result, t.tax_included,
+     coalesce(o.content->>'partyAName',t.party_a_name) AS party_a_name
    FROM sourcing_execution_settlements($1) f
+   JOIN sourcing_contract_documents doc ON doc.sourcing_contract_document_id=f.document_id
+   JOIN sourcing_contract_template_versions t ON t.template_version=doc.template_version
+   LEFT JOIN sourcing_contract_content_overrides o ON o.sourcing_contract_document_id=f.document_id
    LEFT JOIN LATERAL (
      SELECT result FROM sourcing_finance_reconciliations
      WHERE sourcing_case_id=$1 AND sourcing_contract_document_id=f.document_id

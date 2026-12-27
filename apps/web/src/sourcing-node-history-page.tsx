@@ -156,6 +156,7 @@ export function SourcingNodeHistoryView({ history, currentHref, nodeHref, source
 
           {finance ? <>
             {history.settlement&&<p>批准版本 V{history.settlement.approvalVersion} · 合同 V{history.settlement.contractVersion}</p>}
+            {history.settlement?.partyAName&&<p>{history.settlement.taxIncluded?"含税":"不含税"} · 甲方 {history.settlement.partyAName}</p>}
             {history.settlement?.lines ? <SettlementLines lines={history.settlement.lines}/> : <p>本次历史核对未留存逐行明细。</p>}
           </> : <>
           {item.decision ? <DecisionSummary title={node === "owner" ? "审批摘要" : "选厂摘要"}><p>当时方案加工厂：<strong>{item.decision.supplierName}</strong>；本次方案数量：{formatBusinessDecimal(item.decision.quantity)} 件；生产总额：<strong>{formatBusinessCurrency(item.decision.totalAmount)}</strong>。</p><p>工艺及承包范围：{item.processes.join("、") || "历史未填写"}；裁床工序：{cutting || "历史未填写"}。</p>{item.decision.decisionReason ? <p>生产管理说明：{item.decision.decisionReason}</p> : null}</DecisionSummary> : null}

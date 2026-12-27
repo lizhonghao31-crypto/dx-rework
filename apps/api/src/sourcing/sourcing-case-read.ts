@@ -1,3 +1,4 @@
+import {decisionContractTemplate} from "./sourcing-contract-profile.js";
 import {cumulativeSourcingTiming,type SourcingCaseListResponse,type SourcingCaseSummary,type SourcingCaseStatus,type SourcingHistoryNode} from "@dx-rework/contracts";
 import type {Pool,PoolClient} from "pg";
 import type {TrustedActorContext} from "../tools/repositories.js";
@@ -219,6 +220,10 @@ export async function readSourcingCase(database:Pool,client:Pick<PoolClient,"que
       WHERE source.sourcing_case_id=$1`,[sourcingCaseId,row.effective_created_by])).rows[0]?.name??null};
     if(!history)await contractReturnClock(database,client,sourcingCaseId);
     const item = mapCase(history ? { ...row,contract_return_monitor_enabled:false } : row, actor);
+    if(item.decision){
+      const profile=await decisionContractTemplate(client,item.decision.sourcingDecisionId);
+      if(profile) Object.assign(item.decision,{taxIncluded:profile.taxIncluded,partyAName:profile.partyAName});
+    }
     if(!history&&item.decision&&item.approvalSnapshot&&item.decision.quantity<item.orderQuantity){
       const shares=await client.query(`SELECT f.supplier_name AS "supplierName",f.quantity,f.total_amount::text AS "totalAmount",
         f.contract_number AS "contractNumber",f.contract_version AS "contractVersion",a.processes,f.lines
