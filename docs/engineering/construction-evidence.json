@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "d3e4297a6af2ef5850c17306b00f171945c05b11",
-  "sourceFingerprint": "da5044dd5ac00247e1dd7acb66c7cc1b0fe8b49dc2e58e859e0dc2d4cbc1d976",
+  "sourceFingerprint": "baba28ac6ab0a0a2cdf5b71826a8754e3b287e917cbe0e20ec208733b1a95291",
   "risk": "full",
   "checks": [
     {
@@ -26,31 +26,28 @@
           "sha256": "e432f8a6871d67df4f87518ae821326af8d6be6ab54e3fb000a012ab4fd059ec"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。仓管首次实收无单被拦，上传原单后可收。第二批补送 5 米无单，实收累计 25 米、待收 5 米，第一批仍有原单。核同订单多种料共用 PDF 及单独收货。另核普通仓管辅料首批带单 95 个，补送无单 5 个，两笔合计 100 个。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-warehouse257/ship/proof/deliveryNote.log SHA256 0f7ce346a6816c7d0432742583619dcb45735348ef28aafa4efc9392ff77143e。"
-    },
-    {
-      "id": "purchasereceipt",
-      "kind": "tests",
-      "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts -t converts\\ the\\ original\\ preorder\\ in\\ the\\ wizard\\|lets\\ the\\ actual\\ merchandiser\\ enter\\ from\\ My\\ Tasks --hookTimeout=300000 --testTimeout=340000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-warehouse257/ship/proof/purchaseReceipt.json",
-      "testedHead": "13b6957602d278d030e83bf40b323d1f743edfb1",
-      "sourceFingerprint": "da5044dd5ac00247e1dd7acb66c7cc1b0fe8b49dc2e58e859e0dc2d4cbc1d976",
-      "cwd": "/tmp/dx-warehouse257/ship/w",
-      "startedAt": "2026-12-27T03:43:00Z",
-      "endedAt": "2026-12-27T03:44:45Z",
-      "exitCode": 0,
-      "passed": 2,
-      "failed": 0,
-      "skipped": 6,
-      "log": "/tmp/dx-warehouse257/ship/proof/purchaseReceipt.json",
-      "logSha256": "f8ea5d2ff8273044ec7b1f1b7f9942990b3d3bd981943aa25064f15e467dfa95",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "f8ea5d2ff8273044ec7b1f1b7f9942990b3d3bd981943aa25064f15e467dfa95"
-        }
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。仓管首次实收无单被拦，上传原单后可收。第二批补送 5 米无单，实收累计 25 米、待收 5 米，第一批仍有原单。核同订单多种料共用 PDF 及单独收货。另核普通仓管辅料首批带单 95 个，补送无单 5 个，两笔合计 100 个。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-warehouse257/ship/proof/deliveryNote.log SHA256 0f7ce346a6816c7d0432742583619dcb45735348ef28aafa4efc9392ff77143e。",
+      "inputPaths": [
+        "apps",
+        "packages",
+        "scripts",
+        "tests/helpers",
+        "tests/integration/preorder-material-investment-native-browser-postgres.test.ts",
+        "tests/integration/accessory-stock-native-browser-postgres.test.ts",
+        "tests/integration/production-readiness-postgres.test.ts",
+        "tests/unit",
+        "package.json",
+        "package-lock.json",
+        "vitest.business-chain.config.ts",
+        "tsconfig.base.json",
+        "tests/fixtures",
+        "tests/acceptance",
+        "infra",
+        "tests/inspection-report-fixture.ts",
+        "vitest.config.ts",
+        "vitest.postgres-immediate.config.ts"
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。按原入口核对预下单转正，跟单从本人待办投料，原交接、采购及附件保留。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-warehouse257/ship/proof/purchaseReceipt.log SHA256 c85f52033c9d54c43802a85277ad60ee2f47a779f702c6589c877cd6ea81b5cb。"
+      "inputFingerprint": "78b933ad5ec0c491fc5732c62aaad4b0704b744c56e80c6c7369b46e5139dc25"
     },
     {
       "id": "firstreceiptauth",
@@ -74,31 +71,28 @@
           "sha256": "dc9916b50da513ad3688fbcc488e9a90a96835a461b0004381888e5a062ef1b0"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。同单新物料首批无单拒绝，错附件、其他人附件拒绝，同单原有效凭证允许，原收货核对照常。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-warehouse257/ship/proof/firstReceiptAuth.log SHA256 b6c0b896cd21d81a735b88c4d508d65748ffea091b0976553507cacdd5064b00。"
-    },
-    {
-      "id": "shippingafterreceipt",
-      "kind": "tests",
-      "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/factory-supervision-instances-browser-postgres.test.ts tests/integration/accessory-stock-native-browser-postgres.test.ts -t ships\\ cut\\ pieces\\ inside\\|opens\\ the\\ assigned\\ warehouse\\ list\\ by\\ PO\\|原发料页发30\\|仓库首页共享预购转黑\\ PO --hookTimeout=300000 --testTimeout=340000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-warehouse257/ship/proof/shippingAfterReceipt.json",
-      "testedHead": "13b6957602d278d030e83bf40b323d1f743edfb1",
-      "sourceFingerprint": "da5044dd5ac00247e1dd7acb66c7cc1b0fe8b49dc2e58e859e0dc2d4cbc1d976",
-      "cwd": "/tmp/dx-warehouse257/ship/w",
-      "startedAt": "2026-12-27T03:45:24Z",
-      "endedAt": "2026-12-27T03:48:51Z",
-      "exitCode": 0,
-      "passed": 4,
-      "failed": 0,
-      "skipped": 24,
-      "log": "/tmp/dx-warehouse257/ship/proof/shippingAfterReceipt.json",
-      "logSha256": "9df1744257e935c8bead87fe6d87439425951a891e40c6fd7f28e0e5c8689b79",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "9df1744257e935c8bead87fe6d87439425951a891e40c6fd7f28e0e5c8689b79"
-        }
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。同单新物料首批无单拒绝，错附件、其他人附件拒绝，同单原有效凭证允许，原收货核对照常。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-warehouse257/ship/proof/firstReceiptAuth.log SHA256 b6c0b896cd21d81a735b88c4d508d65748ffea091b0976553507cacdd5064b00。",
+      "inputPaths": [
+        "apps",
+        "packages",
+        "scripts",
+        "tests/helpers",
+        "tests/integration/preorder-material-investment-native-browser-postgres.test.ts",
+        "tests/integration/accessory-stock-native-browser-postgres.test.ts",
+        "tests/integration/production-readiness-postgres.test.ts",
+        "tests/unit",
+        "package.json",
+        "package-lock.json",
+        "vitest.business-chain.config.ts",
+        "tsconfig.base.json",
+        "tests/fixtures",
+        "tests/acceptance",
+        "infra",
+        "tests/inspection-report-fixture.ts",
+        "vitest.config.ts",
+        "vitest.postgres-immediate.config.ts"
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。仓管按 PO 筛选发原批辅料，原批寄 30、取消释放 50、实际退回 10，原收货凭证无附件订正并转正，实裁寄片和旧页重复提交。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-warehouse257/ship/proof/shippingAfterReceipt.log SHA256 93aa8a3529794a376af8035a5648ac858d91ef25b292a35006705d67bd6ce55f。"
+      "inputFingerprint": "78b933ad5ec0c491fc5732c62aaad4b0704b744c56e80c6c7369b46e5139dc25"
     },
     {
       "id": "referenceboundary",
@@ -122,7 +116,76 @@
           "sha256": "5e6dfb1a2b5d201ad18e278418bd9194dea269c3c79672ce12bbd708d7715bfa"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。寄料参考数量、实收扣净领和可发额度的独立边界。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-warehouse257/ship/proof/referenceBoundary.log SHA256 c6f19a6cc2a2ff679b4b3f0c504d0ba84988a55d00fffe8212c8b02a8c3dd0af。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。寄料参考数量、实收扣净领和可发额度的独立边界。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-warehouse257/ship/proof/referenceBoundary.log SHA256 c6f19a6cc2a2ff679b4b3f0c504d0ba84988a55d00fffe8212c8b02a8c3dd0af。",
+      "inputPaths": [
+        "apps",
+        "packages",
+        "scripts",
+        "tests/helpers",
+        "tests/integration/preorder-material-investment-native-browser-postgres.test.ts",
+        "tests/integration/accessory-stock-native-browser-postgres.test.ts",
+        "tests/integration/production-readiness-postgres.test.ts",
+        "tests/unit",
+        "package.json",
+        "package-lock.json",
+        "vitest.business-chain.config.ts",
+        "tsconfig.base.json",
+        "tests/fixtures",
+        "tests/acceptance",
+        "infra",
+        "tests/inspection-report-fixture.ts",
+        "vitest.config.ts",
+        "vitest.postgres-immediate.config.ts"
+      ],
+      "inputFingerprint": "78b933ad5ec0c491fc5732c62aaad4b0704b744c56e80c6c7369b46e5139dc25"
+    },
+    {
+      "id": "shippingafterreceipt2",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/factory-supervision-instances-browser-postgres.test.ts tests/integration/accessory-stock-native-browser-postgres.test.ts -t S06\\ saves\\ one\\ fabric\\ report\\ with\\ more\\ than\\ 100\\|ships\\ cut\\ pieces\\ inside\\|opens\\ the\\ assigned\\ warehouse\\ list\\ by\\ PO\\|原发料页发30\\|仓库首页共享预购转黑\\ PO --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-warehouse257/ship/proof/shippingAfterReceipt2.json",
+      "testedHead": "25f01a2476173eb17a2cd42e19eca3bb1d1eff8c",
+      "sourceFingerprint": "baba28ac6ab0a0a2cdf5b71826a8754e3b287e917cbe0e20ec208733b1a95291",
+      "cwd": "/tmp/dx-warehouse257/ship/w",
+      "startedAt": "2026-12-27T05:08:24Z",
+      "endedAt": "2026-12-27T05:13:18Z",
+      "exitCode": 0,
+      "passed": 5,
+      "failed": 0,
+      "skipped": 23,
+      "log": "/tmp/dx-warehouse257/ship/proof/shippingAfterReceipt2.json",
+      "logSha256": "184e12b4626d89aed803c2b7b66187fe0b1a7928c3e97a98086d899df2e2c64b",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "184e12b4626d89aed803c2b7b66187fe0b1a7928c3e97a98086d899df2e2c64b"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。仓管按 PO 筛选发原批辅料，原批寄 30、取消释放 50、实际退回 10，原收货凭证无附件订正并转正，实裁寄片和旧页重复提交。另核连续 101 批有效实收后，仓管从原页更正验布，同料仍是一份报告，覆盖 101 批且合格可用。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-warehouse257/ship/proof/shippingAfterReceipt2.log SHA256 aacabcece36c1cfeaa8bf9d9294c375dd353e24e022128e9d3817e45f0098175。"
+    },
+    {
+      "id": "purchasereceipt2",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts -t converts\\ the\\ original\\ preorder\\ in\\ the\\ wizard\\|lets\\ the\\ actual\\ merchandiser\\ enter\\ from\\ My\\ Tasks --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-warehouse257/ship/proof/purchaseReceipt2.json",
+      "testedHead": "25f01a2476173eb17a2cd42e19eca3bb1d1eff8c",
+      "sourceFingerprint": "baba28ac6ab0a0a2cdf5b71826a8754e3b287e917cbe0e20ec208733b1a95291",
+      "cwd": "/tmp/dx-warehouse257/ship/w",
+      "startedAt": "2026-12-27T05:06:46Z",
+      "endedAt": "2026-12-27T05:08:24Z",
+      "exitCode": 0,
+      "passed": 2,
+      "failed": 0,
+      "skipped": 6,
+      "log": "/tmp/dx-warehouse257/ship/proof/purchaseReceipt2.json",
+      "logSha256": "bab7fcd63f2009899755865cb067adcc2f2dfc2160d73004ec3e939a4a996527",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "bab7fcd63f2009899755865cb067adcc2f2dfc2160d73004ec3e939a4a996527"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。按原入口核对预下单转正，跟单从本人待办投料，原交接、采购及附件保留。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-warehouse257/ship/proof/purchaseReceipt2.log SHA256 7483bd6a574b0b28ed851fab244e1404e789c2a9c7d98ffbec08c1e76f68d3f9。"
     }
   ],
   "rules": [
@@ -169,10 +232,10 @@
       ],
       "checks": [
         "deliverynote",
-        "purchasereceipt",
         "firstreceiptauth",
-        "shippingafterreceipt",
-        "referenceboundary"
+        "referenceboundary",
+        "shippingafterreceipt2",
+        "purchasereceipt2"
       ],
       "newTests": [
         "tests/integration/accessory-stock-native-browser-postgres.test.ts",
