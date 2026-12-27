@@ -5,7 +5,7 @@ import {Selector} from '@astryxdesign/core/Selector';
 import {TextArea} from '@astryxdesign/core/TextArea';
 import {TextInput} from '@astryxdesign/core/TextInput';
 import {useCallback,useEffect,useRef,useState} from 'react';
-import {WarehouseReceiptBatchSchema,type PreparationResource,type WarehouseReceiptWorkItem,type WarehouseReceiptOrderView,type WarehouseReceiptContinuation} from '@dx-rework/contracts/production-readiness';
+import {needsFirstDeliveryNote,WarehouseReceiptBatchSchema,type PreparationResource,type WarehouseReceiptWorkItem,type WarehouseReceiptOrderView,type WarehouseReceiptContinuation} from '@dx-rework/contracts/production-readiness';
 import {createWebUrls} from '../url-contract.js';
 import './warehouse-receipt-batch.css';
 import {acceptanceInputNow} from './acceptance-business-time.js';
@@ -52,6 +52,7 @@ export function WarehouseReceiptBatchPanel({resource,onClose}:{resource:Preparat
  const [reconciliationPending,setReconciliationPending]=useState(false),[pendingRevision,setPendingRevision]=useState(0);
  const active=useRef(true),inflight=useRef<AbortController|null>(null),operation=useRef(new SubmissionAttempt()),writing=useRef(false);
  const current=items?.find(item=>itemKey(item)===selected),prior=current?.activeBatches.find(batch=>String(batch.ref.version)===correction);
+ const noteRequired=!prior&&Boolean(legacy||!current||needsFirstDeliveryNote(items??[],current));
  const pending=operation.current.hasPending,dirty=Boolean(quantity||enteredTime!==null||note||file||evidence.length||legacy||documentNumber||documentLine);
  useDigitalDetailNavigationGuard(dirty,busy||pending||reconciliationPending,writing,'本次收料尚未保存或结果待核，确认离开？');
  useForegroundWait(reading?`warehouse-receipts:${resource.id}`:undefined);
@@ -76,7 +77,7 @@ export function WarehouseReceiptBatchPanel({resource,onClose}:{resource:Preparat
  const submit=async(retry=false)=>{
   if(writing.current||reconciliationPending||!current)return;
   if(!retry&&(readError||reading||pending||file||current.cutover?.mode==='safe_read'))return;
-  if(!retry&&!prior&&!evidence.length){setError('请上传收货单（图片或 PDF）');return;}
+  if(!retry&&noteRequired&&!evidence.length){setError('请上传收货单（图片或 PDF）');return;}
   const exactTime=prior?.occurredAt??legacy?.occurredAt;
   const when=exactTime&&occurredAt===asBeijingLocal(exactTime)?exactTime:asBusinessInstant(occurredAt);
   const attachmentId=proofAttachment||(evidence.length===1?evidence[0]:undefined);
@@ -98,7 +99,7 @@ export function WarehouseReceiptBatchPanel({resource,onClose}:{resource:Preparat
    });
    if(!active.current)return;
    if(result.kind==='success'){
-    if(!prior&&!legacy)setLastProof({item:selected,ids:evidence});
+    if(!prior&&!legacy)setLastProof(evidence.length?{item:selected,ids:evidence}:null);
     clearInput();setNotice('本次实收已保存，正在读取当前累计');await reload();}
    if(result.kind==='expired')setError('原请求已超过安全恢复窗口，请核对原收料记录后处理。');
    if(result.kind==='failure')setError(result.uncertain?'提交结果待核，请重试原提交，不要另建一笔。':result.failure.message);
@@ -168,7 +169,7 @@ export function WarehouseReceiptBatchPanel({resource,onClose}:{resource:Preparat
     <label>实际收料时间（北京时间）<input type="datetime-local" step={1} value={occurredAt} disabled={disabled}
      onChange={event=>setEnteredTime(event.currentTarget.value)}/></label>
    </div>
-   <FileInput id="warehouse-delivery-note" label={prior?'补充收货单（选填）':evidence.length?'补充收货单':'收货单（必填）'} placeholder="拍照或选图片、PDF"
+   <FileInput id="warehouse-delivery-note" label={prior?'补充收货单（选填）':evidence.length?'补充收货单':noteRequired?'收货单（必填）':'收货单（选填）'} placeholder="拍照或选图片、PDF"
     accept="image/jpeg,image/png,image/webp,application/pdf" isDisabled={disabled||evidence.length>=40}
     value={file} onChange={value=>void upload(Array.isArray(value)?value[0]??null:value)}/>
    {file&&(busy?<span role="status">正在上传收货单…</span>:<Button type="button" label="重试上传" isDisabled={disabled} onClick={()=>void upload(file)}/>)}
@@ -190,7 +191,7 @@ export function WarehouseReceiptBatchPanel({resource,onClose}:{resource:Preparat
    </details>}
    <div className="wh-receipt-actions">
     <Button type="button" label="清空未提交输入" variant="secondary" isDisabled={disabled||!dirty} onClick={clearInput}/>
-    <Button type="submit" label={prior?'保存本次订正':'保存实际收料'} variant="primary" isDisabled={disabled||!quantity||!occurredAt||(prior?!note.trim():!evidence.length)||Boolean(file)}/>
+    <Button type="submit" label={prior?'保存本次订正':'保存实际收料'} variant="primary" isDisabled={disabled||!quantity||!occurredAt||(prior?!note.trim():noteRequired&&!evidence.length)||Boolean(file)}/>
     {pending&&<Button type="button" label="核对并重试原提交" isDisabled={busy} onClick={()=>void submit(true)}/>}
    </div>
    {current.activeBatches.length>0&&<details>

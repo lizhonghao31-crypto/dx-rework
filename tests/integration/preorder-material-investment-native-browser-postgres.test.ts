@@ -931,6 +931,22 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
      expect(items.filter(i=>i.materialId===basis.materialId)).toMatchObject([{
       purchase:{invested:{quantity:'30'}},received:{quantity:'20'},balance:{procurementRemaining:'10'}}]);
      await wp.screenshot({path:join(original.evidence,'received.png'),fullPage:true});
+     // The same material may be delivered again without a new delivery note.
+     await wp.setViewportSize({width:390,height:844});
+     await work.getByRole('textbox',{name:'本次数量（米）',exact:true}).fill('5');
+     expect(await save.isEnabled()).toBe(true);
+     await work.getByText('收货单（选填）',{exact:true}).waitFor();
+     const [extra]=await Promise.all([wp.waitForResponse(x=>x.url().endsWith('/warehouse-receipts')&&x.request().method()==='POST'),save.click()]);
+     expect(extra.status(),await extra.text()).toBe(200);
+     expect(extra.request().postDataJSON().evidenceIds).toEqual([]);
+     await work.getByText(/已实收：25 米/).waitFor();
+     const later=await f.runtime.run(scene,warehouse,()=>readiness.warehouseReceiptWork(warehouse,resource,true));
+     const material=later.find(i=>i.materialId===basis.materialId)!;
+     expect(material).toMatchObject({purchase:{invested:{quantity:'30'}},received:{quantity:'25'},balance:{procurementRemaining:'5'}});
+     expect(material.activeBatches).toHaveLength(2);
+     expect(material.activeBatches.find(b=>b.quantity.quantity==='5')?.evidenceIds).toEqual([]);
+     expect(material.activeBatches.find(b=>b.quantity.quantity==='20')?.evidenceIds).toEqual(proof);
+     await wp.screenshot({path:join(original.evidence,'later-without-note.png'),fullPage:true});
     }catch(error){console.log('warehouse',wp.url(),(await wp.locator('body').innerText()).slice(-620),original.requests.slice(-3));throw error;}
     finally{await receive.close();}
    }catch(error){console.log('purchase',page.url(),(await page.locator('body').innerText()).slice(-640),original.errors);throw error;}
