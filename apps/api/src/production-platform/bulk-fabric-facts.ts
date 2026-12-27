@@ -46,7 +46,7 @@ export async function bulkFabricFacts(db:Pick<PoolClient,'query'>,orderId:string
    if(!coveredReceipts.length)continue;
    const approval=byId.get(row.event_id);
    const passed=data.result==='合格',usable=passed||data.result==='不合格'&&approval?.payload.allowUse===true;
-   materialReports.push({reportId:row.event_id,material:data.material,inspectedAt:data.inspectedAt,note:data.note,
+   materialReports.push({...(data.worksheet?{worksheet:data.worksheet,reportHeader:data.reportHeader}:{}),reportId:row.event_id,material:data.material,inspectedAt:data.inspectedAt,note:data.note,
     coveredReceipts,result:data.result,usable,decision:approval?{decisionId:approval.event_id,...approval.payload,operatorId:approval.actor_id}:null});
    if(!usable)continue;
    const at=passed?Date.parse(data.inspectedAt):Number(approval?.occurred_at);

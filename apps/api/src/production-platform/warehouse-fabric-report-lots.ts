@@ -51,6 +51,7 @@ export async function readWarehouseFabricInspection(db:PreparationDB,orderId:str
  const lots=scoped.flatMap(item=>item.activeBatches
   .map(batch=>({materialId:item.materialId,lineId:item.lineId,receipt:batch.ref,
    ...('quantityRowKey' in batch&&typeof batch.quantityRowKey==='string'?{quantityRowKey:batch.quantityRowKey}:{}),
+   supplier:candidates.find(row=>row.materialId===item.materialId&&row.lineId===item.lineId)?.supplier??'',
    name:item.name,quantity:batch.quantity,occurredAt:batch.occurredAt})));
  const first=lots.filter(lot=>scoped.some(item=>item.received&&item.materialId===lot.materialId&&item.lineId===lot.lineId))
   .sort((a,b)=>Date.parse(a.occurredAt)-Date.parse(b.occurredAt)||receiptId(a).localeCompare(receiptId(b)))[0];
