@@ -30,6 +30,8 @@ async function cancelItem(h:Awaited<ReturnType<typeof supplychainSettingsBrowser
    const detail=await h.open(f.people['sample-designer']!.actorId,1150,{},'/ui/digital-production?workspace=designer&section=workspace&development='+sourceId);
    try{
     detail.page.setDefaultTimeout(12000);
+    const notice=detail.page.getByRole("region",{name:"站内提醒"}).getByRole("button",{name:"我知道了"});
+    await detail.page.addLocatorHandler(notice,()=>notice.click());
     const panel=detail.page.getByRole('region',{name:'订单生产信息增减',exact:true});
     if(!await panel.evaluate(el=>el.hasAttribute('open')))await panel.locator('summary').first().click();
     await panel.locator('.production-amend-row').filter({hasText:name}).getByText('取消使用').click();
