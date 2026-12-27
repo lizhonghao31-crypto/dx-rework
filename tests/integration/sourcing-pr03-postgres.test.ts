@@ -3528,7 +3528,7 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
     const thirdFile=await readyCuttingSheet(additionalId);
     const third=await contractReturns.submit(additional,id,[thirdFile],randomUUID());
     expect(third).toMatchObject({canUpload:false,uploadedFileCount:3,contractReturnedAt:first.contractReturnedAt});
-    expect(third.attachments.map(file=>file.attachmentId)).toEqual([firstFile,secondFile,thirdFile]);
+    expect((await contractReturns.get({...rootActor(),authorizationCapability:"sourcing:view"},id)).attachments.map(file=>file.attachmentId)).toEqual([firstFile,secondFile,thirdFile]);
     await expect(contractReturns.submit(additional,id,[firstFile],randomUUID())).rejects.toMatchObject({statusCode:409});
     await expect(contractReturns.submit(unrelated,id,[secondFile],randomUUID())).rejects.toMatchObject({statusCode:403});
   });
