@@ -237,7 +237,7 @@ import {DigitalProductionTaskService} from '../../apps/api/src/production-platfo
 (url?it:it.skip)('B4 04-08/09 暂停和取消拦截旧决定，删除后待办、历史和输出均不再可见',()=>nativeCost(true,true,true),240000);
 async function nativeCost(b4:boolean,formal=false,stopped=false,verifyOutput?:VerifyOutput){
  const evidence=await mkdtemp(join(tmpdir(),'dx-b3-cost-'));
- const h=await supplychainSettingsBrowser(url!,evidence,{fullApp:true,orderTimeFlow:true,unifiedIeDirectory:true,accessCatalog:true});
+ const h=await supplychainSettingsBrowser(url!,evidence,{fullApp:true,orderTimeFlow:true,workbenchNumberedCreation:!b4,unifiedIeDirectory:true,accessCatalog:true});
  const {f,db}=h,designer=f.people['sample-designer']!,ie=f.people.ie!,paper=f.people['pattern-room-worker']!,merch=f.people.merchandiser!;
  const identity=new DigitalProductionIdentityService(db,true),forms=new DigitalDevelopmentService(db,true),quotes=new DigitalQuotationService(db,true);
  try{
@@ -358,13 +358,49 @@ async function nativeCost(b4:boolean,formal=false,stopped=false,verifyOutput?:Ve
    for(const width of [1260,390,1260]){
     await page.setViewportSize({width,height:900});
     expect(await panel.locator('.dcs-grid section').evaluateAll(cards=>cards.every(card=>card.scrollWidth<=card.clientWidth+1))).toBe(true);
+    const cards=panel.locator('.quotation-workbench-price-fields:has(.qp-profit)');
+    expect(await cards.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+    expect(await cards.evaluate(el=>new Set(Array.from(el.children,c=>Math.round(c.getBoundingClientRect().top))).size)).toBe(width===390?3:1);
+    await cards.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+    await cards.screenshot({path:join(evidence,'prices-'+width+'.png')});
+    expect(await panel.locator('.dcs-scroll').evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+    await panel.locator('.dcs-grid').evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+    const bar=panel.locator('.dcs-actions .qp-actions');
+    await bar.waitFor();
+    expect(await bar.evaluate(el=>{
+     const nav=document.querySelector('.mobile-primary-navigation')?.getBoundingClientRect();
+     return el.getBoundingClientRect().bottom<=(nav?.height?nav.top:innerHeight)+1;
+    })).toBe(true);
+    await page.screenshot({path:join(evidence,'quote-viewport-'+width+'.png')});
     await panel.locator('.dcs-grid').screenshot({path:join(evidence,'details-'+width+'.png')});
    }
    await page.screenshot({path:join(evidence,'design-cost.png'),fullPage:true});
+   await panel.getByRole('button',{name:'查看面料明细'}).click();
+   expect(await panel.locator('.dcs-scroll tbody tr:focus').count()).toBe(1);
    const confirmed=await perform('客户确认报价');
    expect(confirmed.confirmedPricing.cost).toBe('38.44');
    expect(confirmed.confirmation.netUnitPrice).toBe('56');
    expect(confirmed.confirmation.customerConfirmedTotal).toBe('63.28');
+   if(!b4){
+    const changes=page.getByRole('region',{name:'订单生产信息增减',exact:true});
+    await panel.locator(':scope > summary').click();
+    await changes.locator(':scope > summary').click();
+    const strip=changes.locator('.amend-summary');
+    await strip.getByText('¥3,844.00',{exact:true}).waitFor();
+    expect(await strip.innerText()).toContain('¥38.44');
+    const lineText=(name:string)=>changes.locator('.amend-item').filter({hasText:name}).innerText();
+    expect(await lineText('TEST 斜纹棉')).toContain('每件 0.84米');
+    expect(await lineText('TEST 里布')).toMatch(/每件 0[.]30?米/);
+    expect(await lineText('TEST 纽扣')).toContain('每件 2粒');
+    expect(await strip.innerText()).toContain('¥63.28');
+    for(const width of [390,1260]){
+     await page.setViewportSize({width,height:840});
+     expect(await strip.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+     await changes.screenshot({path:join(evidence,'changes-cost-'+width+'.png')});
+    }
+    await strip.getByRole('button',{name:'查看费用明细'}).click();
+    await panel.locator('fieldset.dcs').waitFor();
+   }
    if(b4){
     const finance=await h.dedicated('finance_director'),second=await h.dedicated('finance_director');
     const send=async()=>{
@@ -1028,9 +1064,48 @@ async function purchaseWorkflow(orderFirst:boolean,yards:boolean,sharedColor=fal
   const buyer=await h.open(merch.actorId,1240,{},'/ui/digital-production?workspace=merchandiser&kind=preparation&search='+style);
   const pp=buyer.page;pp.setDefaultTimeout(8000);
   try{
+   const visual=async(kind:'queue'|'orders'|'purchase')=>{
+    for(const width of [1363,390]){
+     await pp.setViewportSize({width,height:width===390?844:838});
+     const selector=kind==='purchase'?'.merch-buy .pp-flow':width===390?'.merch-cards article':'.merch-list tr';
+     await pp.locator(selector).first().waitFor();
+     if(kind!=='purchase'){
+      const search=pp.getByRole('textbox',{name:'搜索订单ID、PO、客户或工厂',exact:true});
+      await search.focus();
+      expect(await search.evaluate(el=>getComputedStyle(el).outlineStyle==='none'||getComputedStyle(el).outlineWidth==='0px')).toBe(true);
+      await search.blur();
+     }
+     await pp.evaluate(async()=>{await document.fonts.ready;window.scrollTo(0,0);});
+     await pp.screenshot({path:join(evidence,'merch-'+kind+'-'+width+'.png')});
+     const dimensions=await pp.locator('.merch-work').evaluate(el=>({
+      width:document.documentElement.clientWidth,body:document.documentElement.scrollWidth,
+      overflow:[...el.querySelectorAll<HTMLElement>('.merch-filters,.merch-nav,.merch-list,.merch-cards,.pp-flow')]
+       .filter(x=>x.scrollWidth>x.clientWidth+1).map(x=>x.className)
+     }));
+     expect(dimensions.body).toBeLessThanOrEqual(dimensions.width+1);
+     expect(dimensions.overflow).toEqual([]);
+    }
+   };
+   if(sharedColor){
+    await pp.getByRole('button',{name:'办理本单投面辅料',exact:true}).waitFor();
+    await visual('queue');
+    await pp.getByRole('button',{name:'查找原授权订单',exact:true}).click();
+    await pp.getByRole('link',{name:'打开原订单',exact:true}).first().waitFor();
+    await visual('orders');
+    await pp.getByRole('button',{name:'返回跟单事项',exact:true}).click();
+    expect(new URL(pp.url()).searchParams.get('search')).toBe(style);
+   }
    await pp.getByRole('button',{name:'办理本单投面辅料',exact:true}).click();
    const panel=pp.getByRole('region',{name:'采购清单'});
    await panel.waitFor();
+   if(sharedColor){
+    await pp.locator('.merch-file').getByText('选择凭证',{exact:true}).waitFor();
+    await visual('purchase');
+    await pp.setViewportSize({width:1363,height:838});
+    expect(await panel.locator('.pp-flow tbody tr').count()).toBe(2);
+    expect(await panel.locator('.pp-flow tbody tr').first().locator('.pp-stock').allTextContents()).toEqual(['—','—']);
+    console.log('跟单三页截图',evidence);
+   }
    await panel.screenshot({path:join(evidence,yards?'yard.png':'plan.png')});
    const invest=async()=>{
     const [response]=await Promise.all([pp.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/materials')),
@@ -1110,10 +1185,22 @@ async function purchaseWorkflow(orderFirst:boolean,yards:boolean,sharedColor=fal
    expect(await pp.getByLabel('TEST 里布 · 本次投量').inputValue()).toBe('8');
    if(sharedColor){
     await pp.getByLabel('TEST 里布 · 本次投量').fill('');
+    for(const width of [1363,390]){
+     await pp.setViewportSize({width,height:width===390?844:838});
+     const file=pp.locator('.merch-entry .merch-file');
+     await file.evaluate(el=>el.scrollIntoView({block:'center'}));
+     expect(await pp.getByRole('button',{name:'登记本次投料'}).isEnabled()).toBe(true);
+     expect(await pp.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1)).toBe(true);
+     await pp.screenshot({path:join(evidence,'merch-submit-'+width+'.png')});
+    }
+    await pp.setViewportSize({width:1363,height:838});
     const purchased=await invest();
     expect(purchased.purchasePlan).toMatchObject({remainingCost:'40',rows:[{invested:'84',remaining:'0',amount:'1050'},{invested:'0',remaining:'8'}]});
     expect(purchased.purchasePlan?.rows[0]?.lines.map(l=>l.quantity)).toEqual(['33.6','50.4']);
     expect(purchased.facts.find(x=>x.kind==='material_investment')?.state).toBe('partial');
+    await expect.poll(async()=>await panel.locator('.pp-flow tbody tr').first().locator('td[data-label="已采购"]').innerText()).toContain('84米');
+    await pp.evaluate(()=>window.scrollTo(0,0));
+    await pp.screenshot({path:join(evidence,'merch-saved-1363.png')});
     await pp.getByRole('button',{name:'填入全部余量'}).click();
     expect(await pp.getByLabel('TEST 里布 · 本次投量').inputValue()).toBe('8');
     const complete=await invest();

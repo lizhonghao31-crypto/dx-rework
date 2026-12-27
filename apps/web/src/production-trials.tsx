@@ -9,7 +9,7 @@ import {digitalRequest} from './digital-production-api.js';
 import {createClientRequestId} from './client-request-id.js';
 const urls=createWebUrls(import.meta.env.BASE_URL);
 type Command={action:'停止试做'|'采纳';taskId:string}|{action:'取消工艺';stepKey:string};
-export function ProductionTrials({sheet,changed,onEditing,readonly=false,onBlocked}:{readonly?:boolean;onBlocked?:(e:unknown)=>void;onEditing:(value:boolean)=>void;sheet:DevelopmentSheet;changed:(proof:ProductionReceipt)=>void}){
+export function ProductionTrials({sheet,changed,onEditing,readonly=false,onBlocked,showList=true}:{showList?:boolean;readonly?:boolean;onBlocked?:(e:unknown)=>void;onEditing:(value:boolean)=>void;sheet:DevelopmentSheet;changed:(proof:ProductionReceipt)=>void}){
  const {trials=[],lines,preview}=sheet.productionChange!,source=sheet.sourceId;
  const document=sheet.document!,steps=craftFieldSteps(document.craft,document.craftSteps);
  const [choose,setChoose]=useState<string|null>(null),[check,setCheck]=useState<Command|null>(null);
@@ -54,11 +54,12 @@ export function ProductionTrials({sheet,changed,onEditing,readonly=false,onBlock
  const choices:CraftStepChoice[]=[{craftKind:'printing',sequence:1},{craftKind:'embroidery',sequence:1},
   ...extra.map(specialCraft=>({craftKind:'special' as const,specialCraft,sequence:1}))];
  const options=choices.filter(item=>!steps.some(s=>craftStepIdentity(s)===craftStepIdentity(item)&&craftStepIdentity(s)!==choose));
- return <div className="production-amend">
-  <h3>工艺布片</h3>
+ return <div className="production-amend amend-crafts">
+  {readonly&&<h3>工艺布片</h3>}
   {saved&&<p role="status">{saved}</p>}
   {choose===null&&!check&&<>
-   {!readonly&&<Button type="button" disabled={busy} onClick={()=>{setChoose('');setError('');}}>发起试做</Button>}
+   {!readonly&&<Button type="button" disabled={busy} onClick={()=>{setChoose('');setError('');}}>新增工艺</Button>}
+   {showList&&<div className="amend-trials">
    {steps.map(step=><div className="production-amend-row" key={craftStepIdentity(step)}>
     <strong>{craftStepLabel(step)} · 生产使用中
      {sheet.productionChange?.craftRanges?.[craftStepIdentity(step)]?.lines.map(line=>
@@ -78,6 +79,7 @@ export function ProductionTrials({sheet,changed,onEditing,readonly=false,onBlock
       <Button type="button" disabled={busy||(!t.replace&&lineOptions(t.taskId).empty)} onClick={()=>void write({action:'采纳',taskId:t.taskId,...(t.replace?{}:lineOptions(t.taskId).selection)})}>采纳</Button></>:
       <Button type="button" onClick={()=>setCheck({action:'停止试做',taskId:t.taskId})}>停止试做</Button>)}
    </div>)}
+   </div>}
   </>}
   {choose!==null&&<form onSubmit={event=>{
     event.preventDefault();const data=new FormData(event.currentTarget);

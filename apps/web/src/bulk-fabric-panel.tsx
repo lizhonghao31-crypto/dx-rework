@@ -1,6 +1,8 @@
 import {useTodoContentRead} from "./todo-content-read.js";
 import {useState} from 'react';
 import {Button} from '@dx-rework/ui';
+import {Button as Choice} from '@astryxdesign/core/Button';
+import {warehouseFabricLines} from './warehouse-fabric-lines.js';
 import {CheckboxInput} from '@astryxdesign/core/CheckboxInput';
 import {inspectedFabricArrival,type BulkFabricBatchRef,type BulkPreparationSheet} from '@dx-rework/contracts/bulk-preparation';
 import {designerAstryxCss} from './designer-astryx.js';
@@ -61,6 +63,8 @@ export function BulkFabricPanel({sheet,busy,readonly,onSave,initiallyOpen=false}
   const po=sheet.readiness?.lines.find(line=>line.lineId===lot.lineId);
   return row?[row.name,po?.color,`第 ${row.receipt.version} 批`,`${row.quantity.quantity} ${row.quantity.unit}`,local(row.occurredAt).replace('T',' ')].filter(Boolean).join(' · '):'';
  };
+ const warehouse=initiallyOpen&&Boolean(qualification);
+ const displayLines=warehouse?warehouseFabricLines(sheet).filter(row=>chosenFabrics.some(item=>item.materialId===row.materialId)):[];
  const mixed=fabric.materialReports?.some(row=>row.usable)&&fabric.materialReports.some(row=>!row.usable);
  const status=mixed?'查看各面料结论':pending.length?'等待质量决定':fabric.usable?(fabric.decision?.allowUse?'已获准使用':'已合格'):
   failed.length?'待处理':qualification&&report&&!needsReport?'已验布':report?'待完成验布':qualification?.eligible?'已到仓，待验布':qualification?'暂不可验布':'未记录';
@@ -78,12 +82,20 @@ export function BulkFabricPanel({sheet,busy,readonly,onSave,initiallyOpen=false}
  {qualification?fabrics.length>1?<fieldset><legend>本次验布面料</legend>{fabrics.map(row=>
   <CheckboxInput key={row.materialId} label={row.name} value={chosen(row)} isDisabled={busy}
    onChange={checked=>{setEntry(undefined);setSelected(current=>{const next=new Set(current);if(checked)next.add(row.materialId);else next.delete(row.materialId);return next;});}}/>)}</fieldset>
-  :<p>本单面料 · {fabricName||'待收料'}</p>
+  :!warehouse||!fabrics.length?<p>本单面料 · {fabricName||'待收料'}</p>:null
   :<label>本单面料<input value={material} maxLength={200} onChange={e=>setMaterial(e.target.value)}/></label>}
- <label>到仓时间（北京时间）<input type="datetime-local" readOnly={Boolean(receipt||qualification)} value={qualification?local(selectedArrival):arrival} onChange={e=>setArrival(e.target.value)}/></label>
- <label>验布完成（北京时间）<input type="datetime-local" value={inspection} onChange={e=>setEntry({...fields,inspection:e.target.value})}/></label>
- <label>检验结论<select value={result} onChange={e=>setEntry({...fields,result:e.target.value})}><option value="">检验中</option><option>合格</option><option>不合格</option></select></label>
- </div><label>检验情况<textarea rows={2} maxLength={1000} value={note} onChange={e=>setEntry({...fields,note:e.target.value})}/></label>
+ {warehouse?<div className="wh-form-soft">
+  {displayLines.map(row=><div key={row.key} className="wh-fabric-total"><strong>{row.name} · {row.scope}</strong><b>{row.amount}</b></div>)}
+  <label className="wh-fabric-arrival">首次到仓<input aria-label="到仓时间（北京时间）" type="datetime-local" readOnly value={local(selectedArrival)}/></label>
+ </div>:<label>到仓时间（北京时间）<input type="datetime-local" readOnly={Boolean(receipt||qualification)} value={qualification?local(selectedArrival):arrival} onChange={e=>setArrival(e.target.value)}/></label>}
+ <label className="wh-form-field"><span>验布完成（北京时间）{warehouse&&<span className="wh-form-required" aria-hidden="true"> *</span>}</span>
+  <input type="datetime-local" value={inspection} onChange={e=>setEntry({...fields,inspection:e.target.value})}/></label>
+ {warehouse?<div><strong>检验结论 <span className="wh-form-required">*</span></strong>
+  <div className="wh-form-pick" role="group" aria-label="检验结论">{['合格','不合格'].map(value=>
+   <Choice key={value} type="button" variant="secondary" label={value} aria-pressed={result===value}
+    onClick={()=>setEntry({...fields,result:result===value?'':value})}/>)}</div></div>:
+  <label>检验结论<select value={result} onChange={e=>setEntry({...fields,result:e.target.value})}><option value="">检验中</option><option>合格</option><option>不合格</option></select></label>}
+ </div><label className="wh-form-field"><span>检验情况{warehouse&&<span className="wh-form-required" aria-hidden="true"> *</span>}</span><textarea rows={2} maxLength={1000} value={note} onChange={e=>setEntry({...fields,note:e.target.value})}/></label>
  {!qualification&&receipt&&lots.length>0&&<fieldset><legend>本报告对应的实际收料批次</legend>{lots.map(row=>{
   const key=lotId(row);
   return <CheckboxInput key={key} label={lotLabel(row)}

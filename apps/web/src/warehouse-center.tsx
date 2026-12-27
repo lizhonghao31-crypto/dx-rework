@@ -94,7 +94,7 @@ export function WarehouseCenter(){
   const tabs=[['open','进行中'],['completed','已完成'],['stock','库存']] as const;
   return <div className="dx-designer-astryx wh-center" lang="zh-CN">
    <style>{designerAstryxCss}</style>
-   <div className="wh-between"><h1>仓库中心</h1>
+   <div className="wh-between wh-head"><h1><span aria-hidden="true">DX</span>仓库中心</h1>
     <Button type="button" variant="secondary" label="工艺收发"
      onClick={()=>change({...route,focus:undefined,tab:'craft',page:1,search:'',status:'open'})}/></div>
    <div className="wh-controls">

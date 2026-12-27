@@ -1,4 +1,5 @@
 import './cost-reviews.css';
+import {createPortal} from 'react-dom';
 import {costDraft,costConflict,DesignCostTable,projectDesignCosts} from './design-cost-sheet.js';
 import type {DesignCosts} from '@dx-rework/contracts/digital-quotation';
 import {QuotationCostDetail} from './quotation-cost-detail.js';
@@ -7,9 +8,9 @@ import {DESIGNER_QUOTATION_STATUS_DISPLAY,DesignerQuotationStatusSchema,type Des
 import {StatusBadge} from '@dx-rework/ui/production';
 import {quotationAmountDisplay} from './quotation-amount-display.js';
 import {quotationHistoryFromSearch} from './quotation-history-route.js';
-import {useEffect,useRef,useState} from 'react';
+import {useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {Button,Surface} from '@dx-rework/ui';
-import {BudgetDocumentSchema,calculateBudget,type BudgetDocument} from '@dx-rework/contracts/digital-budget';
+import {budgetDisplayAmount,BudgetDocumentSchema,calculateBudget,type BudgetDocument} from '@dx-rework/contracts/digital-budget';
 import {calculateQuotationPricing,QuotationConfirmationSchema,type QuotationPricingInput,type QuotationResource,type QuotationSheet} from '@dx-rework/contracts/digital-quotation';
 import {DocumentField,DocumentSection,DocumentToolbar} from './document-editor.js';
 import {digitalRequest,DigitalRequestError} from './digital-production-api.js';
@@ -49,6 +50,7 @@ function QuotationVersionLabels({version,confirmedVersion,costOnly}:{costOnly:bo
  </div>;
 }
 
+export type MaterialCostRead={sourceId:string;round:number;documentVersion:number;rows:BudgetDocument['rows']};
 export type QuotationWorkbenchHeadline={resource:QuotationResource,state:DesignerQuotationStatusCode,quoteId:string|null,version:number|null,roundNumber:number|null};
 
 export function quotationCostRows(sheet:QuotationSheet){
@@ -62,7 +64,7 @@ export function quotationCostRows(sheet:QuotationSheet){
  return {complete,frozen};
 }
 
-export function DigitalQuotationPanel({resource,onChanged,originalSnapshot,designerWorkbench}:{resource:QuotationResource;onChanged?:()=>void;originalSnapshot?:QuotationSheet|undefined;designerWorkbench?:{openMaterials?:(()=>void)|undefined;readMaterials?:(proof:{sourceId:string;version:number})=>void;actorId:string|undefined;productionRevision?:number;roundNumber?:number;onHeadline?:(value:QuotationWorkbenchHeadline)=>void}}){
+export function DigitalQuotationPanel({resource,onChanged,originalSnapshot,designerWorkbench}:{resource:QuotationResource;onChanged?:()=>void;originalSnapshot?:QuotationSheet|undefined;designerWorkbench?:{costSlot?:HTMLDivElement|null;onMaterials?:(data:MaterialCostRead|null)=>void;documentVersion?:number;openQuotation?:()=>void;openMaterials?:(()=>void)|undefined;readMaterials?:(proof:{sourceId:string;version:number})=>void;actorId:string|undefined;productionRevision?:number;roundNumber?:number;onHeadline?:(value:QuotationWorkbenchHeadline)=>void}}){
  const [initialHistory]=useState<{version?:number;error?:string}>(()=>originalSnapshot?{version:originalSnapshot.version}:quotationHistoryFromSearch(window.location.search,resource));
  const [originalSheet,setSheet]=useState<QuotationSheet|null>(null),[document,setDocument]=useState<BudgetDocument>(empty);
  const [rowInputs,setRowInputs]=useState<Record<string,{pricingUnit?:string}>>({});
@@ -89,6 +91,7 @@ export function DigitalQuotationPanel({resource,onChanged,originalSnapshot,desig
   })),
  }:originalSheet;
  const [costEdit,setCostEdit]=useState<DesignCosts|null>(null);
+ const [actionBar,setActionBar]=useState<HTMLDivElement|null>(null);
  const native=sheet?.fullCost&&sheet.document&&sheet.costSheet;
  const draft=native&&sheet?costEdit??costDraft(sheet,native):null;
  const preview=native&&draft?projectDesignCosts(sheet!,native,draft):null;
@@ -248,6 +251,7 @@ export function DigitalQuotationPanel({resource,onChanged,originalSnapshot,desig
  const workbenchPricing=!costOnly&&!sheet?.pendingPatternRound&&(ownsQuote||sheet?.requiresWorkbenchPricing&&sheet.canConfirm)&&(!native||sheet?.canEditCosts||sheet?.requiresWorkbenchPricing&&sheet.canConfirm)&&!history&&sheet?.status==='draft'&&sheet.quoteId;
  const saveCosts=(edit:DesignCosts)=>void mutate(`${base}/design-costs`,'PUT',edit);
  const direct:DirectPricing|undefined=!sheet?.pendingPatternRound&&sheet?.requiresWorkbenchPricing&&!history&&(!workbench||priceAccess)?{
+  actionBar:native&&workbench?actionBar:null,
   draftCosts:costEdit&&preview?{valid:!preview.error,cost:preview.total?.cost??null,
    save:(input,record)=>saveCosts({...costEdit,...(input?{draft:{input,record}}:{})})}:undefined,
   onDirty:setConfirmationDirty,canConfirm:sheet.canConfirm||!!sheet.canRevisePrice,
@@ -270,6 +274,17 @@ export function DigitalQuotationPanel({resource,onChanged,originalSnapshot,desig
  useEffect(()=>onHeadline?.({resource:{kind:resource.kind,id:resource.id},state:statusCode,quoteId,version:quoteVersion,roundNumber:quoteRound}),
   [onHeadline,resource.kind,resource.id,statusCode,quoteId,quoteVersion,quoteRound]);
  const displayStatus=DESIGNER_QUOTATION_STATUS_DISPLAY[statusCode];
+ // Both parts of the same screen display the authorized, saved worksheet.
+ // Do not publish tentative edits or values from an older document or round.
+ const changeView=designerWorkbench?.costSlot&&native&&native.expectedDocumentVersion===designerWorkbench.documentVersion&&
+  native.roundNumber===designerWorkbench.roundNumber&&canEditDisplayed&&!basisBlocked&&!readFailure&&history===undefined&&
+  !pendingUpdate&&!sheet?.pendingPatternRound&&!confirmationDirty&&!costEdit&&!busy&&!uncertain?originalSheet:null;
+ const onMaterials=designerWorkbench?.onMaterials;
+ useLayoutEffect(()=>{
+  const costs=changeView?.costSheet;
+  onMaterials?.(costs&&changeView.sourceId&&changeView.document?{sourceId:changeView.sourceId,round:costs.roundNumber,
+   documentVersion:costs.expectedDocumentVersion,rows:changeView.document.rows}:null);
+ },[changeView,onMaterials]);
  const confirmedPricing=sheet?.costPrice?.state==='confirmed'?sheet.costPrice.pricing:sheet?.status==='confirmed'?sheet.confirmedPricing:null;
  const customerCost=(costOnly||costEdit)&&preview?preview.total?.cost??null:confirmedPricing?.cost;
  const ratio=confirmedPricing&&customerCost!==confirmedPricing.cost
@@ -347,6 +362,14 @@ export function DigitalQuotationPanel({resource,onChanged,originalSnapshot,desig
  </details>}
  {!sheet.customerCode&&<p>客户尚未明确，可先保存报价草稿，不能记录客户确认。</p>}{sheet.canConfirm&&!direct&&<DocumentSection id="quote-confirmation" title="记录客户报价确认"><p>请按客户实际确认的报价填写金额与口径，系统不会从旧Excel字段猜取金额。含税口径可记录，但须对齐后才能与当前不含税预算比较。</p><div className="budget-heading"><label>客户确认金额<DocumentField id="quotation-confirmed-amount" label="客户确认金额" value={confirmedTotal} displayValue={quotationAmountDisplay(confirmedTotal,'')} disabled={busy||uncertain} onValue={value=>{setConfirmedTotal(value);setConfirmationDirty(true);}} numeric/></label><label>金额口径<select value={scope} disabled={busy||uncertain} onChange={e=>{setScope(e.target.value as typeof scope);setConfirmationDirty(true);}}><option value="per_piece">每件</option><option value="order_total">整单总额</option></select></label>{scope==='order_total'&&<label>确认件数<input aria-label="确认件数" value={quantity} disabled={busy||uncertain} onChange={e=>{setQuantity(e.target.value);setConfirmationDirty(true);}}/></label>}<label>税费口径<select value={taxBasis} disabled={busy||uncertain} onChange={e=>{setTaxBasis(e.target.value as typeof taxBasis);setConfirmationDirty(true);}}><option value="excludes_tax">不含税</option><option value="includes_tax">含税</option></select></label><label>客户真实确认时间<input type="datetime-local" value={confirmedDate} disabled={busy||uncertain} onChange={e=>{setConfirmedDate(e.target.value);setConfirmationDirty(true);}}/></label><label>确认依据与原记录位置<textarea aria-label="客户确认依据" value={evidence} disabled={busy||uncertain} maxLength={2000} onChange={e=>{setEvidence(e.target.value);setConfirmationDirty(true);}}/></label></div>{sheet.craftApprovalState==='waiting'&&<p>待本单采用的全部工艺报价批准后可确认。</p>}<Button variant="primary" disabled={busy||uncertain||dirty||sheet.complete===false||Boolean(sheet.requiresWorkbenchPricing&&!sheet.workbenchReadiness?.canConfirm)||sheet.craftApprovalState==='waiting'||Boolean(sheet.requiresWorkbenchPricing&&!usingProposal)} onClick={confirm}>{sheet.requiresWorkbenchPricing?'确认报价':'记录客户报价确认并检查预算生成条件'}</Button></DocumentSection>}
 
+ {designerWorkbench?.costSlot&&changeView&&createPortal(<>
+    <span>全单预计成本 <strong>{preview?.total?.orderCost?'¥'+budgetDisplayAmount(preview.total.orderCost):'—'}</strong></span>
+    <span>平均成本 <strong>{preview?.total?'¥'+budgetDisplayAmount(preview.total.cost):'—'}</strong> / 件</span>
+    {confirmedPricing&&!needsPrice&&sheet.confirmation?.amountScope==='per_piece'&&<span>已确认 <strong>¥{budgetDisplayAmount(sheet.confirmation.customerConfirmedTotal)}</strong>
+     {sheet.confirmation.taxBasis==='includes_tax'?'（含税）':'（不含税）'}</span>}
+    <button type="button" onClick={designerWorkbench.openQuotation}>查看费用明细</button>
+   </>,designerWorkbench.costSlot)}
+ {native&&workbench&&<div ref={setActionBar} className="dcs-actions"/>}
  </fieldset></>}
  </section></Surface>;
 }

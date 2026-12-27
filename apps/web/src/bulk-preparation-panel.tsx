@@ -1,3 +1,5 @@
+import {WarehouseFormHeader} from './warehouse-form.js';
+import {WarehouseShrinkFabrics} from './warehouse-fabric-lines.js';
 import {WarehouseShipping} from './warehouse-shipping.js';
 import {canLeaveInternalPage} from './internal-navigation.js';
 import {ProductionReadinessPanel} from './production-readiness-panel.js';
@@ -18,8 +20,8 @@ import { createClientRequestId } from "./client-request-id.js";
 import { createWebUrls } from "../url-contract.js";
 import { bulkCuttingDetailHref, productionWorkspaceDomainHref } from "./digital-detail-route.js";
 import {TaskPlanTargets,BulkCuttingPlanTargets} from './task-plan-targets.js';
-export function BulkPreparationPanel({orderId,onClose,taskId,onChanged,readonly=false,warehouseMaterials=false,warehouseFabric=false}:{
- orderId:string;onClose:()=>void;taskId?:string;onChanged?:()=>void;readonly?:boolean;warehouseMaterials?:boolean;warehouseFabric?:boolean;
+export function BulkPreparationPanel({orderId,onClose,taskId,onChanged,readonly=false,warehouseMaterials=false,warehouseFabric=false,shrinkTarget}:{
+ orderId:string;onClose:()=>void;taskId?:string;onChanged?:()=>void;readonly?:boolean;warehouseMaterials?:boolean;warehouseFabric?:boolean;shrinkTarget?:(node:HTMLElement|null)=>void;
 }){
  const [sheet,setSheet]=useState<BulkPreparationSheet|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[people,setPeople]=useState<Array<{id:string;displayName:string;roles:string[]}>>([]);
  const [pattern,setPattern]=useState(''),[warehouse,setWarehouse]=useState(''),[cutting,setCutting]=useState('');
@@ -36,17 +38,17 @@ export function BulkPreparationPanel({orderId,onClose,taskId,onChanged,readonly=
  const saveWithReceipt=async(path:string,body:unknown,method='POST')=>{if(writing.current)return false;writing.current=true;setBusy(true);setError('');const payload=JSON.stringify([path,body]);if(pending.current?.payload!==payload)pending.current={payload,key:createClientRequestId()};try{apply(await digitalRequest<BulkPreparationSheet>(base+path,method,body,pending.current.key),true);pending.current=null;onChanged?.();return true;}catch(e){setError(e instanceof Error?e.message:'办理失败');return false;}finally{writing.current=false;setBusy(false);}};
  const save=async(path:string,body:unknown,method='POST')=>{await saveWithReceipt(path,body,method);};
  const select=(label:string,role:string,value:string,set:(v:string)=>void)=><label>{label}<SearchableSelect value={value} onChange={e=>set(e.target.value)}><option value="">待指派</option>{people.filter(p=>hasRequiredWarehouseRole(p.roles,role)).map(p=><option key={p.id} value={p.id}>{p.displayName}</option>)}</SearchableSelect></label>;
- if(warehouseFabric)return <Surface className="bulk-preparation-reference wh-fabric">
-  <Button disabled={busy} onClick={onClose}>返回仓库</Button>
-  <h2>验布报告</h2>{error&&<p role="alert">{error}</p>}
-  {sheet&&<><p>{sheet.reference?.designStyleNo}</p>
+ if(warehouseFabric)return <Surface className="wh-form-sheet wh-fabric dx-designer-astryx">
+  <WarehouseFormHeader title="面料验布" heading="验布报告" back="返回仓库" sheet={sheet} onClose={onClose} busy={busy}/>
+  {error&&<p role="alert">{error}</p>}
+  {sheet&&<>
    {sheet.fabric?<BulkFabricPanel key={`${sheet.fabric.report?.reportId}:${sheet.fabric.decision?.decisionId}`}
     initiallyOpen sheet={sheet} busy={busy} readonly={readonly} onSave={save}/>:<p>本单暂无验布资料。</p>}
   </>}
  </Surface>;
  if(warehouseMaterials)return <WarehouseShipping key={orderId} sheet={sheet?.orderId===orderId?sheet:null} busy={busy} error={error} readonly={readonly} onClose={onClose} save={saveWithReceipt}/>;
- return <Surface className="bulk-preparation-reference"><div className="pattern-actions">{!taskId&&<Button disabled={busy} onClick={onClose}>返回</Button>}<Button disabled={busy} onClick={()=>void (async()=>{if(await canLeaveInternalPage())await digitalRequest<BulkPreparationSheet>(base).then(apply).catch(e=>setError(e.message));})()}>刷新</Button></div><h2>{taskId?(readTask?.taskKind==='warehouse_preshrink'?'仓库预缩办理':'大货纸样与唛架办理'):'大货产前准备'}</h2>{error&&<p role="alert">{error}</p>}{sheet&&<>
- <div ref={readRef} className="bulk-preparation-reference-layout"><aside className="bulk-preparation-reference-source"><h3>{reference?.designStyleNo??"本轮订单资料"}</h3>{styleImageUrl?<a href={createWebUrls(import.meta.env.BASE_URL).pageUrl(styleImageUrl)} target="_blank" rel="noreferrer"><img src={createWebUrls(import.meta.env.BASE_URL).pageUrl(styleImageUrl)} alt={reference?.designStyleNo+"款图"}/></a>:<div className="bulk-preparation-picture-empty">暂无可见款图</div>}<dl><dt>客户</dt><dd>{reference?.customerCode??"未登记"}</dd><dt>采用开发轮次</dt><dd>{sheet.adoptedRound??"未登记"}</dd><dt>当前开发轮次</dt><dd>{sheet.sourceRound??"未登记"}</dd><dt>有效制单</dt><dd>{sheet.instructionValid?`版本 ${sheet.instructionVersion}`:sheet.instructionVersion?`版本 ${sheet.instructionVersion}（当前失效）`:"未发布"}</dd></dl></aside><section className="bulk-preparation-reference-conditions"><h3>产前前置事实</h3><div><span>客户样板：{sheet.customerConfirmed?"已确认":"未确认"}</span><span>原外发老板审批：{sheet.ownerApproved?"已批准":"未批准"}</span><span>有效制单：{sheet.instructionValid?`版本 ${sheet.instructionVersion}`:"待核对发布"}</span></div>
+ const preparation=<Surface className="bulk-preparation-reference"><div className="pattern-actions">{!taskId&&<Button disabled={busy} onClick={onClose}>返回</Button>}<Button disabled={busy} onClick={()=>void (async()=>{if(await canLeaveInternalPage())await digitalRequest<BulkPreparationSheet>(base).then(apply).catch(e=>setError(e.message));})()}>刷新</Button></div><h2>{taskId?(readTask?.taskKind==='warehouse_preshrink'?'仓库预缩办理':'大货纸样与唛架办理'):'大货产前准备'}</h2>{!shrinkTarget&&error&&<p role="alert">{error}</p>}{sheet&&<>
+ <div ref={shrinkTarget?undefined:readRef} className="bulk-preparation-reference-layout"><aside className="bulk-preparation-reference-source"><h3>{reference?.designStyleNo??"本轮订单资料"}</h3>{styleImageUrl?<a href={createWebUrls(import.meta.env.BASE_URL).pageUrl(styleImageUrl)} target="_blank" rel="noreferrer"><img src={createWebUrls(import.meta.env.BASE_URL).pageUrl(styleImageUrl)} alt={reference?.designStyleNo+"款图"}/></a>:<div className="bulk-preparation-picture-empty">暂无可见款图</div>}<dl><dt>客户</dt><dd>{reference?.customerCode??"未登记"}</dd><dt>采用开发轮次</dt><dd>{sheet.adoptedRound??"未登记"}</dd><dt>当前开发轮次</dt><dd>{sheet.sourceRound??"未登记"}</dd><dt>有效制单</dt><dd>{sheet.instructionValid?`版本 ${sheet.instructionVersion}`:sheet.instructionVersion?`版本 ${sheet.instructionVersion}（当前失效）`:"未发布"}</dd></dl></aside><section className="bulk-preparation-reference-conditions"><h3>产前前置事实</h3><div><span>客户样板：{sheet.customerConfirmed?"已确认":"未确认"}</span><span>原外发老板审批：{sheet.ownerApproved?"已批准":"未批准"}</span><span>有效制单：{sheet.instructionValid?`版本 ${sheet.instructionVersion}`:"待核对发布"}</span></div>
  {sheet.reasons.map(reason=><p key={reason}>{reason}</p>)}<p>预缩：{sheet.preshrink??'待明确'}。纸样、唛架与预缩全部满足后自动释放整款开裁。</p>
  <a href={productionWorkspaceDomainHref(`${createWebUrls(import.meta.env.BASE_URL).pageUrl('ui/digital-production')}?instruction=${orderId}${sheet.instructionVersion?`&instructionVersion=${sheet.instructionVersion}`:''}`,window.location.search)}>查看本轮制单</a></section><div className="bulk-preparation-reference-work">
  {!taskId&&<ProductionReadinessPanel resource={{kind:"order",id:orderId}} lines={sheet.cutting.lines} readonly={readonly} onChanged={()=>{void digitalRequest<BulkPreparationSheet>(base).then(apply).catch(e=>setError(e.message));onChanged?.();}}/>}
@@ -58,4 +60,13 @@ export function BulkPreparationPanel({orderId,onClose,taskId,onChanged,readonly=
  {!taskId&&<><h3>整款实裁 · {sheet.cutting.mode==='outsourced'?'外厂裁':sheet.cutting.mode==='in_house'?'本厂裁':'待明确'}</h3><p>{sheet.cutting.completed?'全部PO已登记实裁':'全部PO实裁完成才放行裁后'}。外裁由当前主跟单登记；各PO责任时效以本单适用规则及真实开裁就绪记录为准。原裁床单图片要求保留。</p>
  {sheet.cutting.lines.map(line=><section key={line.lineId} id={`bulk-po-line-${line.lineId}`} tabIndex={-1}><h4>{line.poNumber??'待补PO'} · {line.formalStyleNo??line.temporaryStyleNo??'代用号'} · {line.color}</h4><p>下单：{line.orderQuantity} · 实裁：{line.actualCutCount??'未登记'} · 士啤片：{line.pieceCount??'未登记'}{line.actualCutCount!==null&&` · 实裁差异：${line.actualCutCount-line.orderQuantity}`}{line.corrected?' · 已按原授权更正':''}</p><BulkCuttingPlanTargets tasks={sheet.tasks} lineId={line.lineId}/>{line.cuttingOrderId&&<a href={bulkCuttingDetailHref(createWebUrls(import.meta.env.BASE_URL).pageUrl(`ui/cutting/orders/${line.cuttingOrderId}`),orderId,line.lineId,window.location.search)}>查看／登记原实裁</a>}</section>)}<p>允许加裁5%为说明，不改下单数量。</p>
  </>}<details className="bulk-preparation-identifiers"><summary>订单标识与任务时间</summary><dl><dt>母单标识</dt><dd>{orderId}</dd></dl>{sheet.tasks.filter(task=>!taskId||task.taskId===taskId).map(task=><section key={task.taskId}><h4>{task.label}</h4><dl><dt>任务标识</dt><dd>{task.taskId}</dd><dt>进入办理</dt><dd>{task.enteredAt?new Date(task.enteredAt).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'}):'未记录'}</dd><dt>实际完成</dt><dd>{task.completedAt?new Date(task.completedAt).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'}):'未记录'}</dd></dl></section>)}</details><h3>本轮事实</h3>{sheet.facts.map(f=><p key={f.kind}>{f.kind} · {new Date(f.recordedAt).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'})}</p>)}</>}</Surface>;
+ if(!shrinkTarget)return preparation;
+ return <div ref={readRef}>
+  <WarehouseFormHeader title="预缩" heading="仓库预缩办理" sheet={sheet} onClose={onClose}/>
+  {error&&<p role="alert">{error}</p>}
+  {sheet&&<WarehouseShrinkFabrics sheet={sheet}/>}
+  {readTask&&readTask.state!=='ready'&&<p>{readTask.label} · {digitalTaskDisplayStatus(readTask,readonly)}</p>}
+  <div className="wh-form-submit" ref={shrinkTarget}/>
+  <details className="wh-shrink-extra"><summary>产前资料与任务时间</summary>{preparation}</details>
+ </div>;
 }

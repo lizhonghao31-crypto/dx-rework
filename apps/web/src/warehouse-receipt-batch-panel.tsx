@@ -8,6 +8,7 @@ import {useCallback,useEffect,useRef,useState} from 'react';
 import {needsFirstDeliveryNote,WarehouseReceiptBatchSchema,type PreparationResource,type WarehouseReceiptWorkItem,type WarehouseReceiptOrderView,type WarehouseReceiptContinuation} from '@dx-rework/contracts/production-readiness';
 import {createWebUrls} from '../url-contract.js';
 import './warehouse-receipt-batch.css';
+import {fromWarehouseOrders,WarehouseFormHeader} from './warehouse-form.js';
 import {acceptanceInputNow} from './acceptance-business-time.js';
 import {designerAstryxCss} from './designer-astryx.js';
 import {createClientRequestId} from './client-request-id.js';
@@ -29,7 +30,26 @@ const nowLocal=()=>asBeijingLocal(acceptanceInputNow().toISOString());
 const asBusinessInstant=(local:string)=>/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(local)?local+':00+08:00':
  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/.test(local)?local+'+08:00':local;
 
+function ReceiptUpload({disabled,optional,upload}:{disabled:boolean;optional:boolean;upload:(file:File)=>Promise<void>}){
+ const camera=useRef<HTMLInputElement>(null),picker=useRef<HTMLInputElement>(null);
+ const choose=(input:HTMLInputElement)=>{
+  const file=input.files?.[0];input.value='';
+  if(file)void upload(file);
+ };
+ return <div><strong>收货单{optional?'（选填）':<span className="wh-form-required">*</span>}</strong>
+  <div className="wh-form-upload">
+   <Button label="拍照" type="button" variant="secondary" isDisabled={disabled} onClick={()=>camera.current?.click()}
+    icon={<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.85" aria-hidden="true"><path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="4"/></svg>}/>
+   <Button label="选图片或 PDF" type="button" variant="secondary" isDisabled={disabled} onClick={()=>picker.current?.click()}
+    icon={<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.85" aria-hidden="true"><path d="M6 3h8l5 5v13H5V3zm8 0v6h5M9 13h6m-6 4h6"/></svg>}/>
+   <input type="file" hidden id="warehouse-delivery-note" ref={picker} accept="image/jpeg,image/png,image/webp,application/pdf" disabled={disabled} onChange={event=>choose(event.currentTarget)}/>
+   <input type="file" hidden capture="environment" ref={camera} accept="image/jpeg,image/png,image/webp" disabled={disabled} onChange={event=>choose(event.currentTarget)}/>
+  </div>
+ </div>;
+}
+
 export function WarehouseReceiptBatchPanel({resource,onClose}:{resource:PreparationResource;onClose:()=>void}){
+ const simple=fromWarehouseOrders();
  const base=`${resource.kind==='order'?'orders':'sources'}/${resource.id}/production-readiness`;
  const [wanted]=useState(()=>{
   const search=new URLSearchParams(window.location.search);
@@ -125,9 +145,12 @@ export function WarehouseReceiptBatchPanel({resource,onClose}:{resource:Preparat
   setQuantity(request.row?String(request.row.quantity):'');setEnteredTime(request.occurredAt?asBeijingLocal(request.occurredAt):'');
   setNote(request.note);setEvidence(request.evidenceIds);
  };
- return <section className="dx-production-panel dx-designer-astryx wh-actual-receipt" aria-label="仓库实际收料">
+ const noteField=<TextArea rows={prior?3:1} label={prior?'订正原因':'收料说明（选填）'} value={note} maxLength={1000} isDisabled={disabled} onChange={setNote}/>;
+ const timeField=<label>实际收料时间（北京时间）<input type="datetime-local" step={1} value={occurredAt} disabled={disabled}
+  onChange={event=>setEnteredTime(event.currentTarget.value)}/></label>;
+ return <section className={`dx-production-panel dx-designer-astryx wh-actual-receipt${simple?' wh-form-sheet':''}`} aria-label="仓库实际收料">
   <style>{designerAstryxCss}</style>
-  <header><Button type="button" label="返回来源" variant="secondary" onClick={onClose}/><h1>仓库实际收料</h1></header>
+  {simple?<WarehouseFormHeader title="收料" heading="仓库实际收料" onClose={onClose}/>:<header><Button type="button" label="返回来源" variant="secondary" onClick={onClose}/><h1>仓库实际收料</h1></header>}
   {readError&&<DigitalReadFailure error={readError} onRetry={()=>void reload()} retryLabel="重试读取收料范围"/>}
   {notice&&<p role="status">{reading?notice:'本次实收已保存。'}</p>}
   {error&&<p role="alert">{error}</p>}
@@ -145,6 +168,7 @@ export function WarehouseReceiptBatchPanel({resource,onClose}:{resource:Preparat
    isDisabled={disabled||dirty||Boolean(wanted)} onChange={value=>{setSelected(value);setError('');setNotice('');clearInput();}}/>}
   {current&&<form className="wh-receipt-form" onSubmit={event=>{event.preventDefault();void submit();}}>
    <div className="wh-receipt-summary">
+   {simple&&<strong>{current.name} · {lineText(current)}</strong>}
    <p>供应方：{current.supplier||'原资料未登记'} · 原投料 {current.purchase.invested.quantity} {current.basis.unit}</p>
    <p>已实收：{current.received?`${current.received.quantity} ${current.basis.unit}`:'实际数量待核'} · 采购待收：{current.balance.procurementRemaining??'待核'}</p>
    </div>
@@ -166,12 +190,11 @@ export function WarehouseReceiptBatchPanel({resource,onClose}:{resource:Preparat
     }}/>}
    <div className="wh-receipt-pair">
     <TextInput label={`本次数量（${current.basis.unit}）`} inputMode="decimal" value={quantity} onChange={setQuantity} isDisabled={disabled}/>
-    <label>实际收料时间（北京时间）<input type="datetime-local" step={1} value={occurredAt} disabled={disabled}
-     onChange={event=>setEnteredTime(event.currentTarget.value)}/></label>
+    {!simple&&timeField}
    </div>
-   <FileInput id="warehouse-delivery-note" label={prior?'补充收货单（选填）':evidence.length?'补充收货单':noteRequired?'收货单（必填）':'收货单（选填）'} placeholder="拍照或选图片、PDF"
+   {simple?<ReceiptUpload disabled={disabled||evidence.length>=40} optional={!noteRequired||Boolean(evidence.length)} upload={upload}/>:<FileInput id="warehouse-delivery-note" label={prior?'补充收货单（选填）':evidence.length?'补充收货单':noteRequired?'收货单（必填）':'收货单（选填）'} placeholder="拍照或选图片、PDF"
     accept="image/jpeg,image/png,image/webp,application/pdf" isDisabled={disabled||evidence.length>=40}
-    value={file} onChange={value=>void upload(Array.isArray(value)?value[0]??null:value)}/>
+    value={file} onChange={value=>void upload(Array.isArray(value)?value[0]??null:value)}/>}
    {file&&(busy?<span role="status">正在上传收货单…</span>:<Button type="button" label="重试上传" isDisabled={disabled} onClick={()=>void upload(file)}/>)}
    {!prior&&!legacy&&!file&&!evidence.length&&lastProof&&lastProof.item!==selected&&
     <Button type="button" variant="secondary" label="沿用上张收货单" isDisabled={disabled}
@@ -182,7 +205,8 @@ export function WarehouseReceiptBatchPanel({resource,onClose}:{resource:Preparat
      setEvidence(ids=>ids.filter(value=>value!==id));if(proofAttachment===id)setProofAttachment('');
     }}/>
    </div>)}
-   <TextArea rows={prior?3:1} label={prior?'订正原因':'收料说明（选填）'} value={note} maxLength={1000} isDisabled={disabled} onChange={setNote}/>
+   {simple&&timeField}
+   {simple&&!prior&&!legacy?<details><summary>补充说明（选填）</summary>{noteField}</details>:noteField}
    {current.cutover&&<details open={Boolean(legacy)}><summary>原收货凭证明细{legacy?'':'（选填）'}</summary>
     {evidence.length>1&&<Selector label="原凭证明细所用文件" value={proofAttachment} options={evidence.map((id,i)=>({value:id,label:`凭证 ${i+1}`}))}
      isDisabled={disabled} onChange={setProofAttachment}/>}
@@ -190,8 +214,8 @@ export function WarehouseReceiptBatchPanel({resource,onClose}:{resource:Preparat
     <TextInput label="原收货凭证明细行" value={documentLine} onChange={setDocumentLine} isDisabled={disabled}/>
    </details>}
    <div className="wh-receipt-actions">
-    <Button type="button" label="清空未提交输入" variant="secondary" isDisabled={disabled||!dirty} onClick={clearInput}/>
-    <Button type="submit" label={prior?'保存本次订正':'保存实际收料'} variant="primary" isDisabled={disabled||!quantity||!occurredAt||(prior?!note.trim():noteRequired&&!evidence.length)||Boolean(file)}/>
+    {(!simple||dirty)&&<Button type="button" label="清空未提交输入" variant="secondary" isDisabled={disabled||!dirty} onClick={clearInput}/>}
+    <Button type="submit" label={prior?'保存本次订正':'保存实际收料'} variant="primary" isDisabled={disabled||!quantity||!occurredAt||(prior?!note.trim():noteRequired&&!evidence.length)||Boolean(file)}>{simple&&!prior?'保存收料':undefined}</Button>
     {pending&&<Button type="button" label="核对并重试原提交" isDisabled={busy} onClick={()=>void submit(true)}/>}
    </div>
    {current.activeBatches.length>0&&<details>
