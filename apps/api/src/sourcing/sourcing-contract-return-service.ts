@@ -54,7 +54,7 @@ async function activeReturnContracts(db:Pick<PoolClient,"query">,id:string,lates
     scope AS (
       SELECT document_id,quantity,total_amount,lines FROM allocated
       UNION ALL SELECT d.sourcing_contract_document_id,a.quantity,a.total_amount,
-        (SELECT jsonb_agg(jsonb_build_object('color',l.color,'styleNo',l.style_no,'quantity',l.quantity) ORDER BY l.position)
+        (SELECT jsonb_agg(jsonb_build_object('position',l.position,'color',l.color,'styleNo',l.style_no,'quantity',l.quantity) ORDER BY l.position)
          FROM sourcing_approval_snapshot_lines l WHERE l.sourcing_approval_snapshot_id=a.sourcing_approval_snapshot_id)
       FROM sourcing_contract_documents d JOIN sourcing_approval_snapshots a USING(sourcing_approval_snapshot_id)
       WHERE d.sourcing_case_id=$1 AND d.sourcing_contract_document_id=$2
@@ -64,7 +64,9 @@ async function activeReturnContracts(db:Pick<PoolClient,"query">,id:string,lates
       sourcing_contract_display_number(d.sourcing_contract_document_id,d.contract_number) AS "contractNumber",
       a.supplier_name_snapshot AS "supplierName",s.quantity,s.total_amount::text AS "totalAmount",
       t.tax_included AS "taxIncluded",a.processes,d.pdf_attachment_id AS "pdfAttachmentId",
-      (SELECT jsonb_agg(jsonb_build_object('styleNo',coalesce(line->>'styleNo',''),'color',coalesce(line->>'color',''),'quantity',(line->>'quantity')::int) ORDER BY n)
+      (SELECT jsonb_agg(jsonb_build_object('styleNo',coalesce(
+         (SELECT frozen->>'styleNo' FROM jsonb_array_elements(d.approval_snapshot->'lines') frozen
+          WHERE frozen->>'position'=line->>'position' LIMIT 1),line->>'styleNo',''),'color',coalesce(line->>'color',''),'quantity',(line->>'quantity')::int) ORDER BY n)
        FROM jsonb_array_elements(s.lines) WITH ORDINALITY x(line,n) WHERE (line->>'quantity')::int>0) AS lines,
       files.count AS "uploadedFileCount",files.bytes AS "uploadedTotalBytes"
     FROM scope s JOIN sourcing_contract_documents d ON d.sourcing_contract_document_id=s.document_id AND d.sourcing_case_id=$1
@@ -174,7 +176,7 @@ export class SourcingContractReturnService {
     const writable=status.contractReturnMonitoring && await this.canUpload(actor,await effectiveSourcingMerchandiser(this.database,sourcingCaseId,row.created_by),sourcingCaseId);
     const activeContracts=canViewFile && status.contractReturnMonitoring && row.current_contract_document_id
       ? (await activeReturnContracts(this.database,sourcingCaseId,row.current_contract_document_id)).map(doc=>({
-        ...doc,canUpload:writable && doc.uploadedFileCount<2 && doc.uploadedTotalBytes<MAX_UPLOAD_BYTES,
+        ...doc,canUpload:writable && doc.uploadedFileCount<3 && doc.uploadedTotalBytes<MAX_UPLOAD_BYTES,
       })) : undefined;
     return { ...status,activeContracts,contractReturnCycleId:row.return_cycle_id,uploadedByName:status.contractReturnMonitoring ? row.uploader_name : null,
       currentContractReturned:row.current_contract_returned,
@@ -182,7 +184,7 @@ export class SourcingContractReturnService {
       signedContractDocumentId:current?.signedContractDocumentId ?? null,
       signedContractVersion:current?.signedContractVersion ?? null,signedContractNumber:current?.signedContractNumber ?? null,
       canUpload: status.contractReturnMonitoring && row.current_contract_accepts_upload
-        && totals.count < 2 && Number(totals.bytes) < MAX_UPLOAD_BYTES && writable,
+        && totals.count < 3 && Number(totals.bytes) < MAX_UPLOAD_BYTES && writable,
       uploadedFileCount:totals.count,uploadedTotalBytes:Number(totals.bytes),
       attachments:currentFiles,history,versions:[...versions.values()] };
   }
@@ -195,8 +197,8 @@ export class SourcingContractReturnService {
         || actor.authorizationCapability === "sourcing:owner:approve" && actor.actorRoles.includes(OWNER)
         || actor.authorizationCapability === "sourcing:decision:record" && actor.actorRoles.includes(MANAGEMENT)
       )) forbidden();
-    if (attachmentIds.length < 1 || attachmentIds.length > 2 || new Set(attachmentIds).size !== attachmentIds.length) {
-      throw new ApplicationError("VALIDATION_ERROR","请上传 1 至 2 个不重复的回签合同文件",400);
+    if (attachmentIds.length < 1 || attachmentIds.length > 3 || new Set(attachmentIds).size !== attachmentIds.length) {
+      throw new ApplicationError("VALIDATION_ERROR","请上传 1 至 3 个不重复的回签合同文件",400);
     }
     if (!/^[A-Za-z0-9._:-]{1,200}$/.test(key)) throw new ApplicationError("VALIDATION_ERROR","上传请求标识无效",400);
     const client=await this.database.connect();
@@ -274,8 +276,8 @@ export class SourcingContractReturnService {
         throw new ApplicationError("INVALID_STATE_TRANSITION","旧版回签附件不能用于当前合同，请重新上传新版签署文件",409);
       }
       const currentVersionFiles=existing.rows.filter(file=>file.sourcing_contract_document_id===documentId);
-      if (currentVersionFiles.length + attachmentIds.length > 2) {
-        throw new ApplicationError("INVALID_STATE_TRANSITION","当前合同版本回签文件累计最多 2 个，已保存文件和历史版本保留，不能再追加",409);
+      if (currentVersionFiles.length + attachmentIds.length > 3) {
+        throw new ApplicationError("INVALID_STATE_TRANSITION","当前合同版本回签文件累计最多 3 个，已保存文件和历史版本保留，不能再追加",409);
       }
       const existingBytes=currentVersionFiles.reduce((total,file)=>total+Number(file.size_bytes),0);
       const files=await client.query<FileRow & { uploaded_by: string }>(`SELECT attachment_id,original_filename,mime_type,size_bytes,uploaded_by
@@ -285,7 +287,7 @@ export class SourcingContractReturnService {
         || !MIME_TYPES.includes(file.mime_type as (typeof MIME_TYPES)[number])
         || Number(file.size_bytes)>MAX_UPLOAD_BYTES)
         || existingBytes+files.rows.reduce((total,file)=>total+Number(file.size_bytes),0)>MAX_UPLOAD_BYTES) {
-        throw new ApplicationError("VALIDATION_ERROR","当前合同版本回签须为 1 至 2 个 PDF/JPG/PNG 文件，累计不超过 20 MB，且文件必须属于当前上传人",400);
+        throw new ApplicationError("VALIDATION_ERROR","当前合同版本回签须为 1 至 3 个 PDF/JPG/PNG 文件，累计不超过 20 MB，且文件必须属于当前上传人",400);
       }
       const next=(await client.query<{revision:number}>(`SELECT COALESCE(max(revision),0)+1 AS revision
         FROM sourcing_contract_return_submissions WHERE sourcing_case_id=$1`,[sourcingCaseId])).rows[0]!.revision;

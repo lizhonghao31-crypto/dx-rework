@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
+import { appendKnownJpegTrailer, syntheticJpeg } from "../fixtures/jpeg-known-trailer.js";
 import { AttachmentService } from "../../apps/api/src/tools/attachments.js";
 import {
   DisabledObjectStorage,
@@ -252,6 +253,26 @@ describe("AttachmentService failure consistency", () => {
     expect(operations[1]).toContain("UPDATE attachments SET status='ready'");
     expect(operations[2]).toContain("INSERT INTO operation_events");
     expect(operations[3]).toBe("COMMIT");
+  });
+
+  it("uses whole-object length and SHA-256 for a JPEG with the known trailer", async () => {
+    const bytes = appendKnownJpegTrailer(syntheticJpeg);
+    const digest = createHash("sha256").update(bytes).digest("hex");
+    const imageDigest = createHash("sha256").update(syntheticJpeg).digest("hex");
+    const storage: ObjectStorage = {
+      ...emptyStorage(),
+      head: vi.fn(async () => ({ sizeBytes: bytes.length, mimeType: "image/jpeg", sha256: digest })),
+      readBytes: vi.fn(async () => bytes),
+    };
+    const ownedRow = { ...row, original_filename: "proof.jpg", mime_type: "image/jpeg", size_bytes: String(bytes.length), sha256: digest };
+    const { pool } = poolWithOwnedRow(ownedRow);
+    const service = new AttachmentService(pool as never, storage, { prefix: "private", ttlSeconds: 300, maxUploadBytes: 100 });
+    await expect(service.finalize(actor, row.attachment_id)).resolves.toMatchObject({ status: "ready", sizeBytes: bytes.length, sha256: digest });
+    vi.mocked(storage.head).mockResolvedValue({ sizeBytes: bytes.length, mimeType: "image/jpeg", sha256: imageDigest });
+    const rejected = poolWithOwnedRow({ ...ownedRow, sha256: imageDigest });
+    const rejection = new AttachmentService(rejected.pool as never, storage, { prefix: "private", ttlSeconds: 300, maxUploadBytes: 100 });
+    await expect(rejection.finalize(actor, row.attachment_id)).rejects.toMatchObject({ statusCode: 422 });
+    expect(rejected.client.query.mock.calls[1]?.[1]).toEqual([row.attachment_id, "content_sha256_mismatch"]);
   });
 
   it.each([

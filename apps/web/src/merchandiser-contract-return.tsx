@@ -5,12 +5,10 @@ import {Link} from '@astryxdesign/core/Link';
 import {SourcingContractReturnResponseSchema,SourcingContractStateResponseSchema} from '@dx-rework/contracts';
 import {createWebUrls} from '../url-contract.js';
 import {registerSessionInvalidator,verifySession} from './auth-session.js';
-import {toolsAttachmentApi,uploadAttachmentWithRecovery} from './attachment-upload-recovery.js';
-import {createClientRequestId} from './client-request-id.js';
 import {useForegroundWait} from './foreground-loading.js';
 import {request,SourcingRequestError} from './sourcing-api-client.js';
 import {sourcingContractReturnLabel} from './sourcing-contract-return-presentation.js';
-import {contractReturnFileError,finishContractReturnUpload,submitSourcingContractReturn,type ContractReturnUpload,type SourcingContractReturnSubmission} from './sourcing-contract-return-upload.js';
+import {contractReturnSelectionError,prepareContractReturn,submitSourcingContractReturn,type ContractReturnSubmission} from './sourcing-contract-return-upload.js';
 import {submissionFailure} from './submission-validation.js';
 import {useDigitalDetailNavigationGuard} from './use-digital-detail-navigation-guard.js';
 import {useForegroundRead} from './use-foreground-read.js';
@@ -21,14 +19,14 @@ const dateTime=(value:string|null|undefined)=>value?new Date(value).toLocaleStri
 
 export function MerchandiserContractReturn({caseId,requestedDocumentId,onClose,onSaved,embedded=false,expectedLatest,orderLabel=""}:{orderLabel?:string;embedded?:boolean;expectedLatest?:string;caseId:string;requestedDocumentId:string|null;onClose:()=>void;onSaved:()=>void}){
  const epoch=useRef(0),writing=useRef(false),fileInput=useRef<HTMLInputElement>(null);
- const pending=useRef<ContractReturnUpload|null>(null),submission=useRef<SourcingContractReturnSubmission|null>(null);
+ const submission=useRef<ContractReturnSubmission|null>(null);
  const [busy,setBusy]=useState(false),[unknown,setUnknown]=useState(false),[error,setError]=useState(''),[saved,setSaved]=useState(''),[canReadFiles,setCanReadFiles]=useState(false);
  useEffect(()=>{
   const verify=()=>{const identity=epoch.current;void verifySession().then(session=>{
    if(identity!==epoch.current||session==='denied'||session.status!=='authorized')return;
    setCanReadFiles(session.user.isRoot||session.user.capabilities.includes('supplier_contract_data:read'));
   }).catch(()=>undefined);};
-  const invalidate=()=>{epoch.current++;pending.current=null;submission.current=null;writing.current=false;setBusy(false);setUnknown(false);setError('');setSaved('');setCanReadFiles(false);verify();};
+  const invalidate=()=>{epoch.current++;submission.current=null;writing.current=false;setBusy(false);setUnknown(false);setError('');setSaved('');setCanReadFiles(false);verify();};
   const unregister=registerSessionInvalidator(invalidate);
   verify();
   return()=>{epoch.current++;unregister();};
@@ -48,30 +46,22 @@ export function MerchandiserContractReturn({caseId,requestedDocumentId,onClose,o
  const documentId=selected?.documentId??latest;
  const replaced=Boolean((expectedLatest&&latest!==expectedLatest)||(requestedDocumentId&&documentId!==requestedDocumentId));
  const allowed=Boolean(documentId&&!replaced&&version?.contractReturnMonitoring&&(selected?.canUpload??version.canUpload));
- const canEdit=allowed&&!read.waiting&&!read.error&&!busy&&!pending.current&&!submission.current;
+ const canEdit=allowed&&!read.waiting&&!read.error&&!busy&&!submission.current;
 
- const continueSave=async()=>{
-  if(writing.current||!(pending.current||submission.current))return;
+ const continueSave=async(files?:File[])=>{
+  if(writing.current||!(files||submission.current))return;
   const identity=epoch.current;
   const current=()=>identity===epoch.current;
   writing.current=true;setBusy(true);setError('');setSaved('');
   try{
-   if(pending.current){
-    const upload=pending.current;
-    const data=await finishContractReturnUpload(upload,async file=>{
-     if(!current())throw Error('请从当前账号重新进入合同。');
-     return (await uploadAttachmentWithRecovery(file,`contract-return:${caseId}:${upload.key}`,toolsAttachmentApi)).attachmentId;
-    });
+   if(files&&documentId&&latest){
+    const data=await prepareContractReturn(caseId,files,current,documentId,latest);
     if(!current())return;
-    pending.current=null;submission.current=data;
+    submission.current=data;
    }
-   const attempt=submission.current!;
-   const receipt=await submitSourcingContractReturn(caseId,attempt);
+   if(!submission.current)return;
+   await submitSourcingContractReturn(caseId,submission.current);
    if(!current())return;
-   const records=(receipt.versions??receipt.history).filter(row=>row.signedContractDocumentId===attempt.expectedContractDocumentId);
-   const confirmed=attempt.attachmentIds.every(id=>records.some(row=>row.attachments.some(file=>file.attachmentId===id))||
-    (receipt.currentContractDocumentId===attempt.expectedContractDocumentId&&receipt.attachments.some(file=>file.attachmentId===id)));
-   if(!confirmed)throw Error('此版本的回签结果尚未核实。');
    submission.current=null;setUnknown(false);setSaved('本版回签已保存。');read.refreshSilently();onSaved();
   }catch(reason){
    if(!current())return;
@@ -80,18 +70,17 @@ export function MerchandiserContractReturn({caseId,requestedDocumentId,onClose,o
    // an in-progress idempotency record must retain the exact request and key.
    const rejected=!submissionFailure(reason).uncertain;
    if(rejected&&(submission.current||reason instanceof SourcingRequestError&&[401,403,404,409].includes(reason.status))){
-    pending.current=null;submission.current=null;setUnknown(false);read.refreshSilently();
+    submission.current=null;setUnknown(false);read.refreshSilently();
    }else setUnknown(Boolean(submission.current));
-   setError(pending.current?`${message} 已上传 ${pending.current.attachmentIds.length}/${pending.current.files.length} 个文件，尚未保存。`:message);
+   setError(message);
   }finally{if(current()){writing.current=false;setBusy(false);}}
  };
  const choose=(chosen:FileList|null)=>{
   if(!canEdit||!latest||!documentId||!version||!chosen?.length)return;
-  const files=Array.from(chosen),problem=contractReturnFileError(files,selected?.uploadedFileCount??version.uploadedFileCount??version.attachments.length,
+  const files=Array.from(chosen),problem=contractReturnSelectionError(files,selected?.uploadedFileCount??version.uploadedFileCount??version.attachments.length,
    selected?.uploadedTotalBytes??version.uploadedTotalBytes??version.attachments.reduce((sum,file)=>sum+file.sizeBytes,0));
   if(problem){setError(problem);return;}
-  pending.current={files,key:createClientRequestId(),attachmentIds:[],expectedContractDocumentId:documentId,expectedLatestDocumentId:latest};
-  void continueSave();
+  void continueSave(files);
  };
  const card=selected&&version&&!replaced;
  return <section aria-label="本单合同回传" className={card?"sc-sign-page":undefined}>
@@ -116,6 +105,6 @@ export function MerchandiserContractReturn({caseId,requestedDocumentId,onClose,o
      第 {row.revision} 次 · {row.signedContractVersion?`V${row.signedContractVersion}`:'原版本未记录'} · {dateTime(row.submittedAt)} · {row.uploadedByName}
      <ul>{row.attachments.map(file=><li key={file.attachmentId}><Link href={attachment(file.attachmentId,'preview')} target="_blank" rel="noreferrer">{file.filename}</Link></li>)}</ul>
     </li>)}</ul></details>}
-  {(pending.current||submission.current)&&error&&<Button label={submission.current?'核对同一次回签':'继续本次附件上传'} isDisabled={busy} onClick={()=>void continueSave()}/>}
+  {submission.current&&error&&<Button label="核对同一次回签"  isDisabled={busy} onClick={()=>void continueSave()}/>}
  </section>;
 }

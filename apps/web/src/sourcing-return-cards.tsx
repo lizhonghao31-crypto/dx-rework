@@ -42,12 +42,12 @@ export function ReturnCard({doc,version,disabled,choose,close,embedded,canChoose
    <a className="sc-link" href={file(doc.pdfAttachmentId)} target="_blank" rel="noreferrer"><Icon name="doc" size={16}/>查看合同</a></div>
   </article>
   <article className="sc-stack">
-   <div className="sc-between"><strong>{first?"本版回签件":"上传回签件"}</strong><span className="sc-sub">{doc.uploadedFileCount} / 2 份</span></div>
+   <div className="sc-between"><strong>{first?"本版回签件":"上传回签件"}</strong><span className="sc-sub">{doc.uploadedFileCount} / 3 份</span></div>
    {signed.flatMap(row=>row.attachments.map(a=><a key={a.attachmentId} className="sc-file" href={file(a.attachmentId)} target="_blank" rel="noreferrer"><Icon name="doc" size={22}/><span><b>{a.filename}</b><span className="sc-sub">{local(row.submittedAt)} {(a.sizeBytes/1048576).toFixed(2)} MB</span></span>›</a>))}
    {doc.canUpload?<><input ref={ref} type="file" hidden multiple accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" disabled={!canChoose} onChange={e=>{choose(e.target.files);e.target.value="";}}/>
     <button type="button" className="sc-drop" aria-label={first?"补传本版回签":"上传本版回签"} disabled={!canChoose} onClick={()=>ref.current?.click()} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();if(canChoose)choose(e.dataTransfer.files);}}>
      {!first&&<Icon name="cloud" size={36}/>}<span className={"sc-button"+(first?"":" sc-primary")}><Icon name="upload"/>{first?"补传回签件":"选择回签文件"}</span>
-     <span className="sc-sub">PDF、JPG、PNG · 每版最多 2 份，合计 20 MB</span>
+     <span className="sc-sub">PDF、JPG、PNG · 每版最多 3 份，合计 20 MB</span>
     </button></>:doc.uploadedFileCount>=2||doc.uploadedTotalBytes>=20971520?<span className="sc-ok">本版已达上传上限，已保存文件可查看。</span>:null}
    <div className="sc-flex sc-sub"><Icon name="info" size={16}/>仅归入{doc.supplierName} {v}，其他合同不变。</div>
   </article>

@@ -356,7 +356,7 @@ export const ContractInformationRefreshResponseSchema=SourcingContractStateRespo
 export const SourcingContractReturnUploadSchema = z.object({
   expectedLatestDocumentId: IdSchema.optional(),
   expectedContractDocumentId: IdSchema.nullable().optional(),
-  attachmentIds: z.array(IdSchema).min(1).max(2).refine(ids=>new Set(ids).size===ids.length),
+  attachmentIds: z.array(IdSchema).min(1).max(3).refine(ids=>new Set(ids).size===ids.length),
 }).strict();
 export const SourcingContractReturnResponseSchema = z.object({
   activeContracts:z.array(z.object({

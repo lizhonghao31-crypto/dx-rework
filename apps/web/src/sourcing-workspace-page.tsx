@@ -17,7 +17,7 @@ import { changePoDate, inheritPoDate, removePoDateOverride } from "./po-date-inp
 import { type PoDeliveryDate } from "@dx-rework/contracts";
 import {SourcingScheduleForm} from "./sourcing-schedule-form.js";
 import {FactorySettlementPanel} from "./factory-settlement-panel.js";
-import { contractReturnFileError, finishContractReturnUpload, submitSourcingContractReturn, type ContractReturnUpload } from "./sourcing-contract-return-upload.js";
+import { contractReturnSelectionError, prepareContractReturn, submitSourcingContractReturn, type ContractReturnSubmission, isContractReturnSaveRejected, isContractReturnVersionConflict } from "./sourcing-contract-return-upload.js";
 import {readBudgetSourcingDraft,saveBudgetSourcingDraft,clearBudgetSourcingDraft,recoverBudgetSourcingManual,type BudgetSourcingDraft} from "./budget-sourcing-draft.js";
 import {registerInternalNavigationGuard,navigateInternalPage} from "./internal-navigation.js";
 import type {BudgetSheet} from "@dx-rework/contracts/digital-budget";
@@ -1320,10 +1320,8 @@ function OrderDetailPage({
   const contractUploadGuard=useRef(false);
   const contractFileInput=useRef<HTMLInputElement | null>(null);
   const [contractReturnError,setContractReturnError] = useState("");
-  const contractPendingUpload = useRef<ContractReturnUpload | null>(null);
-  const [contractPendingSubmission,setContractPendingSubmission] = useState<{attachmentIds:string[];key:string;expectedContractDocumentId?:string|null}|null>(null);
+  const [contractPendingSubmission,setContractPendingSubmission] = useState<ContractReturnSubmission|null>(null);
   useEffect(()=>{
-    contractPendingUpload.current=null;
     setContractPendingSubmission(null);
     setContractReturnError("");
   },[sourcingCaseId]);
@@ -1361,8 +1359,8 @@ function OrderDetailPage({
     ||financeReview.differenceFields.length>0||Boolean(financeReview.differenceReason.trim())
     ||Object.values(contractSupplement).some(value=>Boolean(value?.trim()))
     ||Boolean(factoryChangeReviewReason.trim()||exceptionReason.trim());
-  const leaveState=useRef({dirty:manualDirty,busy,unknown:feedback.uncertain,contractPending:contractPendingSubmission!==null||contractPendingUpload.current!==null});
-  leaveState.current={dirty:manualDirty,busy:busy||contractUploading,unknown:feedback.uncertain,contractPending:contractPendingSubmission!==null||contractPendingUpload.current!==null};
+  const leaveState=useRef({dirty:manualDirty,busy,unknown:feedback.uncertain,contractPending:contractPendingSubmission!==null});
+  leaveState.current={dirty:manualDirty,busy:busy||contractUploading,unknown:feedback.uncertain,contractPending:contractPendingSubmission!==null};
   useEffect(()=>{
     const sameEntity=(href:string|undefined)=>{
       if(!href)return false;
@@ -1445,46 +1443,36 @@ function OrderDetailPage({
 
   const canEditStyles = moduleWritable && !!item?.approvalSnapshot && ["pending_finance_reconciliation", "closed"].includes(item.status) && contract?.status === "ready" && !!contract.pdfAttachmentId
     && (user?.isRoot === true || canManage || (canAct(user,"order_merchandiser","sourcing:inquiry:create") && item?.createdBy === user?.id));
-  const saveContractReturn = async (submission: {attachmentIds:string[];key:string;expectedContractDocumentId?:string|null},identity:SourcingDetailIdentity):Promise<void> => {
+  const saveContractReturn = async (submission: ContractReturnSubmission,identity:SourcingDetailIdentity):Promise<void> => {
     if(!read.owns(identity))return;
-    const result=await submitSourcingContractReturn(sourcingCaseId,submission);
+    const result=await submitSourcingContractReturn(sourcingCaseId,submission).catch(error=>{
+      if(read.owns(identity)&&(isContractReturnSaveRejected(error)||isContractReturnVersionConflict(error))){
+        setContractPendingSubmission(null);
+        void read.reload();
+      }
+      throw error;
+    });
     if(!read.owns(identity))return;
     read.apply(identity,{contractReturn:result});
-    contractPendingUpload.current=null;
     setContractPendingSubmission(null);
     setContractReturnError("");
     await read.reload();
   };
-  const continueContractReturnUpload = async ():Promise<void> => {
-    const pending=contractPendingUpload.current;
-    if (!pending || contractUploadGuard.current) return;
+  const uploadContractReturn = async (files:FileList|null):Promise<void> => {
+    if (writeBlocked || contractPendingSubmission || !files?.length || contractUploadGuard.current || !contractReturn?.canUpload) return;
+    const chosen=Array.from(files);
+    const error=contractReturnSelectionError(chosen,contractReturn.uploadedFileCount ?? contractReturn.attachments.length,contractReturn.uploadedTotalBytes ?? contractReturn.attachments.reduce((total,file)=>total+file.sizeBytes,0));
+    if (error) {setContractReturnError(error);return;}
     const identity=read.capture();
     contractUploadGuard.current=true;setContractUploading(true);setContractReturnError("");
     try {
-      const submission=await finishContractReturnUpload(pending,async file=>{
-        const ready=await uploadAttachmentWithRecovery(file,`contract-return:${sourcingCaseId}:${pending.key}`,toolsAttachmentApi);
-        return ready.attachmentId;
-      });
+      const submission=await prepareContractReturn(sourcingCaseId,chosen,()=>read.owns(identity),contractReturn.currentContractDocumentId??null);
       if(!read.owns(identity))return;
-      contractPendingUpload.current=null;
       setContractPendingSubmission(submission);
       await saveContractReturn(submission,identity);
     } catch(error) {
-      if(!read.owns(identity))return;
-      const message=error instanceof Error?error.message:"回签合同上传失败";
-      setContractReturnError(contractPendingUpload.current
-        ? `${message}。已完成 ${pending.attachmentIds.length}/${pending.files.length} 个文件，尚未保存回签记录，请重试上传。`
-        : message);
+      if(read.owns(identity))setContractReturnError(error instanceof Error?error.message:"回签合同上传失败，请重新选择文件");
     } finally {if(read.owns(identity)){contractUploadGuard.current=false;setContractUploading(false);}}
-  };
-  const uploadContractReturn = async (files:FileList|null):Promise<void> => {
-    if (writeBlocked || contractPendingSubmission || contractPendingUpload.current || !files?.length || contractUploadGuard.current || !contractReturn?.canUpload) return;
-    const chosen=Array.from(files);
-    const error=contractReturnFileError(chosen,contractReturn.uploadedFileCount ?? contractReturn.attachments.length,contractReturn.uploadedTotalBytes ?? contractReturn.attachments.reduce((total,file)=>total+file.sizeBytes,0));
-    if (error) {setContractReturnError(error);return;}
-    setContractPendingSubmission(null);
-    contractPendingUpload.current={files:chosen,attachmentIds:[],key:createClientRequestId(),expectedContractDocumentId:contractReturn.currentContractDocumentId};
-    await continueContractReturnUpload();
   };
   const retryContractReturn=async():Promise<void>=>{
     if (!contractPendingSubmission || contractUploadGuard.current) return;
@@ -2120,14 +2108,14 @@ function OrderDetailPage({
                       <div ref={contractReturnSectionRef} tabIndex={-1} className="sourcing-contract-bar__actions sourcing-contract-return-actions">
                   {new URLSearchParams(window.location.search).get("contractDocumentId") && new URLSearchParams(window.location.search).get("contractDocumentId") !== contractReturn.currentContractDocumentId ? <p role="status">该待办对应的合同已换版。下方显示当前合同，请核对版本后下载及回传。</p> : null}
                         {contractReturn.canUpload ? <>
-                          <input disabled={writeBlocked} ref={contractFileInput} type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" multiple hidden
+                          <input disabled={writeBlocked||!!contractPendingSubmission||contractUploading} ref={contractFileInput} type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" multiple hidden
                             onChange={event=>{void uploadContractReturn(event.target.files);event.target.value="";}} />
-                          <button className="dx-button dx-button--secondary" type="button" disabled={writeBlocked}
+                          <button className="dx-button dx-button--secondary" type="button" disabled={writeBlocked||!!contractPendingSubmission||contractUploading}
                             onClick={()=>contractFileInput.current?.click()}>
                             {contractUploading?"正在上传…":(contractReturn.uploadedFileCount ?? contractReturn.attachments.length)>0?"补传回签合同":"上传回签合同"}
                           </button>
                         </> : null}
-                        {(contractReturn.uploadedFileCount ?? contractReturn.attachments.length)>=2 ? <span>已达累计文件上限，已保存附件及历史记录保留</span>
+                        {(contractReturn.uploadedFileCount ?? contractReturn.attachments.length)>=3 ? <span>已达累计文件上限，已保存附件及历史记录保留</span>
                           : (contractReturn.uploadedTotalBytes ?? contractReturn.attachments.reduce((total,file)=>total+file.sizeBytes,0))>=20*1024*1024
                             ? <span>已达累计 20 MB 上限，已保存附件及历史记录保留</span> : null}
                         {contractReturn.attachments.length ? <div className="sourcing-contract-return-links" aria-label="回签附件，可左右滑动查看更多">
@@ -2137,8 +2125,6 @@ function OrderDetailPage({
                               {index===0?(contractReturn.signedContractVersion ? `查看 V${contractReturn.signedContractVersion} 回签合同` : "查看历史回签（版本未记录）"):`查看第 ${index+1} 个文件`}
                             </a>)}
                         </div> : null}
-                        {contractPendingUpload.current && contractReturnError ? <button className="dx-button dx-button--secondary" type="button"
-                          disabled={contractUploading} onClick={()=>void continueContractReturnUpload()}>重试上传</button> : null}
                         {contractPendingSubmission && contractReturnError ? <button className="dx-button dx-button--secondary" type="button"
                           disabled={contractUploading} onClick={()=>void retryContractReturn()}>重试保存</button> : null}
                       </div>
