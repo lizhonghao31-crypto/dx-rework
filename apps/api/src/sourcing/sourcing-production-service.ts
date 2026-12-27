@@ -194,7 +194,7 @@ export class SourcingProductionService {
     } finally { client.release(); }
   }
 
-  private async dispatchWithClient(client:PoolClient,actor:TrustedActorContext,sourcingCaseId:string,source:Source,contractId:string,occurredAt?:string){
+  private async dispatchWithClient(client:PoolClient,actor:TrustedActorContext,sourcingCaseId:string,source:Source,contractId:string,occurredAt?:string,digitalOrderId?:string){
     const scope="sourcing.production.dispatch";
         // A changed contract cannot start a second execution of the same case.
         // Replays of the dispatched contract still return its immutable receipt.
@@ -240,6 +240,11 @@ export class SourcingProductionService {
           production_transition_id,production_order_id,sequence,status,business_date,actor_id,operation_event_id)
           VALUES($1,$2,1,'in_production',(coalesce($5::timestamptz,CURRENT_TIMESTAMP) AT TIME ZONE 'Asia/Shanghai')::date,$3,$4)`,
         [randomUUID(), productionOrderId, actor.actorId, eventId,occurredAt??null]);
+        // The production clock resolves through the parent order on the first transfer.
+        if(digitalOrderId){
+          const lines=(await client.query("SELECT child_line_key,line_id FROM digital_production_child_lines WHERE module='sourcing' AND child_id=$1 ORDER BY child_line_key",[sourcingCaseId])).rows;
+          await linkNewDigitalChild(client,{module:'production',childId:productionOrderId,productionOrderId:digitalOrderId,lines:lines.map(l=>({childLineKey:l.child_line_key,lineId:l.line_id}))});
+        }
         for(const move of transfers)await transferProductionFactory(client,sourcingCaseId,move.from_id,move.id,move.event);
         const created = await client.query<ProductionRow>(`${selectProduction} WHERE production.production_order_id=$1`, [productionOrderId]);
         return { statusCode: 201, response: toOrder(created.rows[0]!) };
@@ -259,9 +264,7 @@ export class SourcingProductionService {
     // execution's immutable contract, quantities and start, including after repricing.
     const existing=(await client.query<ProductionRow>(`${selectProduction} WHERE production.sourcing_case_id=$1`,[fact.sourcing_case_id])).rows[0];
     if(existing&&await resolveDigitalChild(client,'production',existing.production_order_id,'digital_production_v1')!==orderId)fail('生产执行与本单来源关联不一致');
-    const result=existing?{response:toOrder(existing)}:await this.dispatchWithClient(client,actor,fact.sourcing_case_id,source,source.sourcing_contract_document_id!,iso(fact.occurred_at)!);
-    const lines=(await client.query("SELECT child_line_key,line_id FROM digital_production_child_lines WHERE module='sourcing' AND child_id=$1 ORDER BY child_line_key",[fact.sourcing_case_id])).rows;
-    await linkNewDigitalChild(client,{module:'production',childId:result.response.productionOrderId,productionOrderId:orderId,lines:lines.map(l=>({childLineKey:l.child_line_key,lineId:l.line_id}))});
+    const result=existing?{response:toOrder(existing)}:await this.dispatchWithClient(client,actor,fact.sourcing_case_id,source,source.sourcing_contract_document_id!,iso(fact.occurred_at)!,orderId);
     return result.response;
   }
   async get(actor: TrustedActorContext, productionOrderId: string): Promise<SourcingProductionOrder> {
