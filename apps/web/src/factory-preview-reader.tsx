@@ -1,9 +1,10 @@
-import {useEffect,useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
 
 // Browsing a sheet only moves within the existing print document. The print
 // range (and whether the internal sheet is mounted) stays with FactoryPreview.
 export function FactoryReader({frame,initial,sheets,empty,official}:{frame:HTMLIFrameElement|null;initial:string;sheets:string[];empty?:string;official:boolean}){
  const [active,activate]=useState(initial);
+ const ready=useRef<Document|null>(null);
  const [size,resize]=useState(100);
  const [zoom,setZoom]=useState<number|'width'|'page'>('width');
  const pages=()=>Array.from(frame?.contentDocument?.querySelectorAll<HTMLElement>('section[data-name]')??[]);
@@ -28,7 +29,6 @@ export function FactoryReader({frame,initial,sheets,empty,official}:{frame:HTMLI
   if(!frame)return;
   const doc=frame.contentDocument;
   if(!doc)return;
-  let mounted=false;
   const fit=()=>{
    const paper=doc.querySelector<HTMLElement>('section[data-name]');
    if(!paper)return;
@@ -40,8 +40,11 @@ export function FactoryReader({frame,initial,sheets,empty,official}:{frame:HTMLI
    const percent=typeof zoom==='number'?zoom:Math.max(15,fitted);
    doc.documentElement.style.setProperty('--book-preview-scale',String(percent/100));
    resize(percent);
-   go(mounted?anchor?.dataset.name??initial:initial);
-   mounted=true;
+   if(ready.current===doc&&anchor&&frame.contentWindow){
+    const view=frame.contentWindow;
+    view.scrollTo(0,anchor.getBoundingClientRect().top+view.scrollY-14);
+   }else go(initial);
+   ready.current=doc;
   };
   fit();
   const observer=new ResizeObserver(fit);

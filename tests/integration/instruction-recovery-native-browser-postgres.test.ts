@@ -403,11 +403,15 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     expect(await frame.locator('body').evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
     await dialog.getByRole('button',{name:'下一表'}).click();
     await nav.locator('[aria-current]').filter({hasText:'辅料'}).waitFor();
+    await dialog.getByRole('button',{name:'整页',exact:true}).click();
+    const fit=dialog.getByRole('button',{name:'适合页宽'});
+    const zoom=await fit.innerText();
+    await dialog.getByRole('button',{name:'放大'}).click();
+    await expect.poll(async()=>await fit.innerText()).not.toBe(zoom);
+    expect(await nav.locator('[aria-current]').innerText()).toContain('辅料');
+    await fit.click();
     await dialog.getByRole('button',{name:'上一表'}).click();
     await nav.locator('[aria-current]').filter({hasText:'主单'}).waitFor();
-    await dialog.getByRole('button',{name:'整页',exact:true}).click();
-    await dialog.getByRole('button',{name:'放大'}).click();
-    await dialog.getByRole('button',{name:'适合页宽'}).click();
    }
    await page.setViewportSize({width:1363,height:960});
    await save('external');
