@@ -89,7 +89,7 @@ export function MaterialPacks({customerCode,prepare}:{customerCode?:string;prepa
   </fieldset>}
  </section>;
  if(!prepare)return <>{body}
-   {pick&&<AuxiliaryCatalogDialog presentation="page" embeddedPage selectionOnly onClose={()=>setPick(false)} onSelect={m=>{
+   {pick&&edit&&<AuxiliaryCatalogDialog presentation="page" embeddedPage selectionOnly onClose={()=>setPick(false)} onSelect={m=>{
     if(!m.profile){setIssue('请先补齐该辅料的计价单位和单价');return;}
     setExtra([...extra,m]);setEdit({...edit,lines:[...edit.lines,{id:m.id,version:m.version,part:'',usage:'1',usageUnit:m.profile.units.usage}]});
    }}/>}
