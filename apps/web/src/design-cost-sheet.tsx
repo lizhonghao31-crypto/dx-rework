@@ -132,16 +132,16 @@ export function DesignCostTable({sheet,source,draft,preview,dirty,disabled,edit,
       const quantity=count&&row.consumption?quotationAmount(quotationExact(row.consumption)*BigInt(count)):null;
       const amounts=sum([row]),basis=row.unitBasis;
       return <tr key={key} tabIndex={-1} className={returned(key)}><th>{row.name}<small>{[meta.composition,meta.color,row.specification].filter(Boolean).join(' / ')}</small></th>
-       <td>{meta.group}</td><td>{row.productionScope?row.productionScope.lines.map(p=><small key={p.lineId}>{p.poNumber} {p.color} · {p.quantity} 件</small>):'全部 PO'}</td>
-       <td>{!fabric&&canEdit?<input aria-label={row.name+'单件用量'} inputMode="decimal" value={draft.usages.find(r=>r.materialId===key)?.usage??row.consumption} onChange={e=>setUsage(row,e.target.value)}/>:
+       <td data-label="类型">{meta.group}</td><td data-label="适用 PO">{row.productionScope?row.productionScope.lines.map(p=><small key={p.lineId}>{p.poNumber} {p.color} · {p.quantity} 件</small>):'全部 PO'}</td>
+       <td data-label="单件用量">{!fabric&&canEdit?<input aria-label={row.name+'单件用量'} inputMode="decimal" value={draft.usages.find(r=>r.materialId===key)?.usage??row.consumption} onChange={e=>setUsage(row,e.target.value)}/>:
         <b className={fabric?'dcs-paper':''}>{row.consumption||'待补'}</b>} {unit}
         {quantity&&<small>共 {quantity} {unit}</small>}{fabric&&<small>第 {source.roundNumber} 轮纸样</small>}</td>
-       <td>{display(row.unitPrice)} / {row.unit||'待补'}</td>
-       <td>{basis?<>{basis.purchase!==basis.stock&&<small>1 {basis.purchase} = {basis.stockPerPurchase??fixedRatio(basis.purchase,basis.stock)} {basis.stock}</small>}
+       <td data-label="单价">{display(row.unitPrice)} / {row.unit||'待补'}</td>
+       <td data-label="单位换算">{basis?<>{basis.purchase!==basis.stock&&<small>1 {basis.purchase} = {basis.stockPerPurchase??fixedRatio(basis.purchase,basis.stock)} {basis.stock}</small>}
         {basis.stock!==basis.usage&&<small>1 {basis.stock} = {basis.usagePerStock??fixedRatio(basis.stock,basis.usage)} {basis.usage}</small>}
         {count&&row.consumption&&<small>共 {materialRequirement(basis,row.consumption,String(count),'0').purchase} {row.unit}</small>}</>:'同单位'}</td>
-       <td><b>{display(amounts?.cost)}</b>{count&&<small>合计 {display(amounts?.orderCost)}</small>}</td>
-       <td>{row.supplier||'待补'}{record&&<details><summary>查看依据</summary>{priceBasisLabel(record.priceBasis)}
+       <td data-label="金额 / 件"><b>{display(amounts?.cost)}</b>{count&&<small>合计 {display(amounts?.orderCost)}</small>}</td>
+       <td data-label="供应商">{row.supplier||'待补'}{record&&<details><summary>查看依据</summary>{priceBasisLabel(record.priceBasis)}
         {record.technicalConsumptionIssue&&<p>请核对本轮面料用量单位</p>}{correctUnit(record)}</details>}</td></tr>;
      })}</tbody>
     </table>

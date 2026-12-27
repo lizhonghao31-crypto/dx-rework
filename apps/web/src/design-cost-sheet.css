@@ -22,7 +22,17 @@
 .quotation-editor .dcs-bar{height:7px;border-radius:6px;overflow:hidden;background:#38af9d;margin:14px 0}
 .quotation-editor .dcs-bar i{display:block;background:#245cd7;height:100%}
 .quotation-editor .dcs-scroll{overflow:auto;max-height:65vh;isolation:isolate}
-.quotation-editor .dcs-scroll table{min-width:1020px}
+.quotation-editor .dcs .dcs-scroll table { min-width:0; table-layout:fixed; }
+.quotation-editor .dcs .dcs-scroll table :is(td,th) { min-width:0; padding:10px 8px; font-size:13px; }
+.quotation-editor .dcs .dcs-scroll thead th { white-space:normal; }
+.quotation-editor .dcs .dcs-scroll tr > :first-child { width:18%; }
+.quotation-editor .dcs .dcs-scroll tr > :nth-child(2) { width:10%; }
+.quotation-editor .dcs .dcs-scroll tr > :nth-child(3) { width:11%; }
+.quotation-editor .dcs .dcs-scroll tr > :nth-child(4) { width:15%; }
+.quotation-editor .dcs .dcs-scroll tr > :nth-child(5) { width:10%; }
+.quotation-editor .dcs .dcs-scroll tr > :nth-child(8) { width:14%; }
+.quotation-editor .dcs .dcs-scroll input { min-width:0; max-width:100%; }
+.quotation-editor .dcs-scroll tr:focus > * { background:#eef5ff; }
 .quotation-editor .dcs-scroll th{position:sticky;left:0;z-index:1;max-width:160px;box-shadow:1px 0 #e7ecf4}
 .quotation-editor .dcs-scroll thead th{top:0;left:auto;z-index:2;white-space:nowrap}
 .quotation-editor .dcs-scroll thead th:first-child{left:0;z-index:3}
@@ -42,11 +52,9 @@
 .quotation-editor .dcs .dcs-grid tr>:nth-child(4){width:36px;padding:0 5px}
 .quotation-editor .dcs .dcs-grid input{min-width:0;max-width:100%}
 .quotation-editor .dcs .dcs-grid button{min-width:0}
-@container (min-width:830px){.quotation-editor .qp-form .quotation-workbench-price-fields:has(.qp-profit){grid-template-columns:1.04fr .9fr .8fr 1.34fr 1.34fr 1.04fr;gap:10px}}
-@container (max-width:829px){.quotation-editor .qp-form .quotation-workbench-price-fields:has(.qp-profit){grid-template-columns:repeat(6,1fr);gap:10px}
- .quotation-editor .qp-form .quotation-workbench-price-fields:has(.qp-profit)>*{grid-column:span 2}
- .quotation-editor .qp-form .quotation-workbench-price-fields:has(.qp-profit)>.qp-card{grid-column:span 3}
- .quotation-editor .qp-form .quotation-workbench-price-fields .qp-profit{grid-column:1/-1;display:flex;align-items:center;gap:8px;flex-wrap:wrap}}
+@container (min-width:830px) {
+ .quotation-editor .qp-form .quotation-workbench-price-fields:has(.qp-profit) { grid-template-columns:1.04fr .9fr .8fr 1.34fr 1.34fr 1.04fr; gap:10px; }
+}
 @container (max-width:460px){.quotation-editor .dcs .dcs-grid tr>:nth-child(3){width:81px}.quotation-editor .dcs .dcs-grid tr>:nth-child(4){width:28px}}
 
 /* 设计师成本核价单 */
@@ -80,7 +88,7 @@
 .quotation-editor .qp-form .quotation-workbench-price-fields:has(.qp-profit) small { font-size:12px; }
 @container (max-width:829px) {
  .quotation-editor .qp-form .quotation-workbench-price-fields:has(.qp-profit) { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
- .quotation-editor .qp-form .quotation-workbench-price-fields:has(.qp-profit) > :is(div,label) { grid-column:span 1; padding:8px; }
+ .quotation-editor .qp-form .quotation-workbench-price-fields:has(.qp-profit) > :is(div,label,.qp-card) { grid-column:span 1; padding:8px; }
  .quotation-editor .qp-form .quotation-workbench-price-fields:has(.qp-profit) > .qp-profit { grid-column:span 1; }
 }
 @container (max-width:540px) {
@@ -95,3 +103,15 @@
  .app-shell:has(> .mobile-primary-navigation) .quotation-editor .dcs-actions:not(:empty) { bottom:calc(86px + env(safe-area-inset-bottom,0px)); }
 }
 .quotation-editor:has(.dcs-actions:not(:empty)) :is(input,button,textarea) { scroll-margin-block:105px 200px; }
+
+@container (max-width:799px) {
+ .quotation-editor .dcs .dcs-scroll { max-height:none; overflow:visible; }
+ .quotation-editor .dcs .dcs-scroll :is(table,tbody) { display:block; }
+ .quotation-editor .dcs .dcs-scroll thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+ .quotation-editor .dcs .dcs-scroll tbody tr { display:grid; grid-template-columns:1fr 1fr; gap:10px 14px; padding:14px; border-top:1px solid #dbe4f0; }
+ .quotation-editor .dcs .dcs-scroll tbody tr > :is(th,td):nth-child(n) { position:static; padding:0; border:0; box-shadow:none; width:auto; max-width:none; }
+ .quotation-editor .dcs .dcs-scroll tbody tr > :is(th,td:last-child) { grid-column:1/-1; }
+ .quotation-editor .dcs .dcs-scroll tbody tr:focus { background:#eef5ff; }
+ .quotation-editor .dcs .dcs-scroll td::before { content:attr(data-label); display:block; color:#556985; font-size:12px; margin-bottom:4px; }
+ .quotation-editor .dcs .dcs-scroll .dcs-paper { margin-right:4px; }
+}

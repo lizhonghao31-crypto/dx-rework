@@ -343,8 +343,10 @@ async function nativeCost(b4:boolean,formal=false,stopped=false,verifyOutput?:Ve
     const cards=panel.locator('.quotation-workbench-price-fields:has(.qp-profit)');
     expect(await cards.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
     expect(await cards.evaluate(el=>new Set(Array.from(el.children,c=>Math.round(c.getBoundingClientRect().top))).size)).toBe(width===390?3:1);
+    await cards.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
     await cards.screenshot({path:join(evidence,'prices-'+width+'.png')});
-    await panel.locator('.dcs-grid').evaluate(el=>el.scrollIntoView({block:'start',behavior:'instant'}));
+    expect(await panel.locator('.dcs-scroll').evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+    await panel.locator('.dcs-grid').evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
     const bar=panel.locator('.dcs-actions .qp-actions');
     await bar.waitFor();
     expect(await bar.evaluate(el=>{
