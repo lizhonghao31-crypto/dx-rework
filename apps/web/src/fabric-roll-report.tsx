@@ -35,7 +35,8 @@ export function FabricRollEditor({draft,change,supplier,styleNo,problem,note,chi
  draft:RollDraft;change:(d:RollDraft)=>void;supplier:string;styleNo:string;problem?:string|undefined;note:React.ReactNode;children:React.ReactNode;
 }){
  const [index,select]=useState<number|null>(null);
- const rows=draft.rows,at=index??Math.max(rows.length-1,0),row=rows[at];
+ const rows=draft.rows,at=index??Math.max(rows.length-1,0);
+ const row=rows[at];
  const update=(next:Partial<DraftRoll>)=>change({...draft,rows:rows.map((value,i)=>i===at?{...value,...next}:value)});
  const add=()=>{change({...draft,rows:[...rows,blank()]});select(rows.length);};
  const remove=()=>{change({...draft,rows:rows.filter((_,i)=>i!==at)});select(null);};
