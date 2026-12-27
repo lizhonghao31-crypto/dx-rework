@@ -1623,7 +1623,7 @@ function OrderDetailPage({
         if(path.endsWith("/finance-reconciliations")){setFinanceReview({differenceFields:[],differenceReason:""});setFinanceDifferenceOpen(false);}
         if(path.endsWith("/exception-decisions"))setExceptionReason("");
         if(resetFactoryChange){
-          prices.confirmed("transfer");setFactoryChangeReviewReason("");setTransferFormOpen(false);
+          prices.confirmed("transfer");setFactoryChangeReviewReason("");
           setFactoryChangeFeedback({sourcingCaseId,kind:"success",message:success});
         }
         await read.reload();
@@ -1891,7 +1891,7 @@ function OrderDetailPage({
                   <div><button className="dx-button dx-button--primary" type="button" disabled={writeBlocked || !factoryChangeReviewReason.trim()} onClick={() => void submit(`sourcing/cases/${item.sourcingCaseId}/factory-changes/${factoryChange.factoryChangeRequestId}/owner-decision`, { decision: "approved", verificationReason: factoryChangeReviewReason.trim() }, "老板已批准，转厂生效", true)}>批准转厂</button><button className="dx-button dx-button--secondary" type="button" disabled={writeBlocked || !factoryChangeReviewReason.trim()} onClick={() => void submit(`sourcing/cases/${item.sourcingCaseId}/factory-changes/${factoryChange.factoryChangeRequestId}/owner-decision`, { decision: "rejected", verificationReason: factoryChangeReviewReason.trim() }, "老板已驳回转厂", true)}>驳回</button></div>
                 </div> : null}
               </> : canInitiateTransfer ? <>
-                <button className="dx-button dx-button--primary" type="button" aria-expanded={transferFormOpen} aria-controls="sourcing-transfer-form" onClick={() => { setFactoryChangeFeedback(null);
+                <button className="dx-button dx-button--primary" type="button" aria-label="订单转厂" aria-expanded={transferFormOpen} aria-controls="sourcing-transfer-form" onClick={() => { setFactoryChangeFeedback(null);
                   if(!transferFormOpen&&!factoryChangeDraft.basis)setFactoryChangeDraft({...factoryChangeDraft,basis:item.decision!.sourcingDecisionId});
                   if(!transferFormOpen)requestAnimationFrame(()=>document.getElementById("sourcing-transfer-form")?.parentElement?.scrollIntoView({block:"start"}));
                   setTransferFormOpen(value => !value); }}>{transferFormOpen?"收起转厂":"订单转厂"}</button>
