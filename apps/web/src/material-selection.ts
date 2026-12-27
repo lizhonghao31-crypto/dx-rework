@@ -23,9 +23,10 @@ export async function supplierOffer(row:DevelopmentMaterial,choice:DevelopmentMa
  return latest.profile?.offers.find(o=>o.supplierId===choice.supplierId&&o.version===choice.version);
 }
 
-export function packAdditions(current:DevelopmentMaterial[],proposed:DevelopmentMaterial[]){
+type PackIdentity=Pick<DevelopmentMaterial,'auxiliaryCatalog'|'specification'|'part'|'color'|'supplierReference'|'garmentColor'>;
+export function packAdditions<T extends PackIdentity>(current:DevelopmentMaterial[],proposed:T[]){
  // Package rows have no PO limitation. Never overwrite a customised line.
- const overlap=(a:DevelopmentMaterial,b:DevelopmentMaterial)=>a.auxiliaryCatalog?.id===b.auxiliaryCatalog?.id&&
+ const overlap=(a:PackIdentity,b:PackIdentity)=>a.auxiliaryCatalog?.id===b.auxiliaryCatalog?.id&&
   a.specification===b.specification&&(a.part??'')===(b.part??'')&&a.color===b.color&&
   a.supplierReference?.supplierId===b.supplierReference?.supplierId&&(a.garmentColor??'')===(b.garmentColor??'');
  return proposed.filter((row,i)=>![...current,...proposed.slice(0,i)].some(old=>overlap(old,row)));

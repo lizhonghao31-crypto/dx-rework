@@ -18,6 +18,7 @@ async function createFromPage(page:Page,name:string,price?:{amount:string;unit:s
  await page.getByRole('button',{name:'新增辅料',exact:true}).click();
  const dialog=page.getByRole('dialog',{name:'新增辅料',exact:true});
  await dialog.getByRole('textbox',{name:'辅料品名',exact:true}).fill(name);
+ await dialog.getByText('更多资料（选填）',{exact:true}).click();
  await dialog.getByRole('textbox',{name:'规格',exact:true}).fill('TEST 原规格');
  expect(await dialog.getByRole('textbox',{name:/供应方|供应商/}).count()).toBe(0);
  await dialog.getByLabel('计价单位',{exact:true}).selectOption(price?.unit??'个');
@@ -217,7 +218,7 @@ async function createFromPage(page:Page,name:string,price?:{amount:string;unit:s
    const row=tab.page.getByRole('row').filter({hasText:old.name});
    await row.getByRole('cell',{name:'0 元 / 套',exact:true}).waitFor();
    const table=tab.page.getByRole('table',{name:'共享辅料目录',exact:true});
-   expect(await table.getByRole('columnheader').allTextContents()).toEqual(['名称','种类','规格','参考价 / 单位','版本','状态','操作']);
+   expect(await table.getByRole('columnheader').allTextContents()).toEqual(['名称','种类','规格','默认供应商','参考价 / 单位','版本','状态','操作']);
    for(const viewport of [{width:1165,height:747},{width:1440,height:900}]){
     await tab.page.setViewportSize(viewport);
     const positions=await Promise.all(['改名','修改参考价','停用','版本历史'].map(name=>row.getByRole('button',{name,exact:true}).boundingBox()));

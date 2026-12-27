@@ -1,4 +1,5 @@
 import {useEffect,useState,useRef} from 'react';
+import {Button} from '@astryxdesign/core/Button';
 import {z} from 'zod';
 import {AuxiliaryItemSchema,PackLineSchema,type AuxiliaryItem,type PackInput} from '@dx-rework/contracts/auxiliary-catalog';
 import {AuxiliaryCatalogDialog} from './auxiliary-catalog-dialog.js';
@@ -10,7 +11,7 @@ const list=z.object({customers:z.array(z.object({code:z.string(),name:z.string()
 type Loaded=z.infer<typeof list>;
 type Line=PackInput['lines'][number];
 type Picked={item:AuxiliaryItem;part:string;usage:string};
-export function MaterialPacks({customerCode,apply}:{customerCode?:string;apply?:(rows:Picked[])=>string}){
+export function MaterialPacks({customerCode,prepare}:{customerCode?:string;prepare?:(rows:Picked[])=>{count:number;apply:()=>string}}){
  const [customer,setCustomer]=useState(customerCode??''),[data,setData]=useState<Loaded>(),[edit,setEdit]=useState<PackInput>(),
   [extra,setExtra]=useState<AuxiliaryItem[]>([]),[pick,setPick]=useState(false),[busy,setBusy]=useState(false),
   [notice,setNotice]=useState(''),[issue,setIssue]=useState(''),[update,setUpdate]=useState(0);
@@ -36,26 +37,36 @@ export function MaterialPacks({customerCode,apply}:{customerCode?:string;apply?:
   try{await catalogRequest('/packs','POST',edit,last.current.key);setNotice(edit.name+' 已保存');setEdit(undefined);setUpdate(n=>n+1);}
   catch(e){setIssue((e as Error).message);}finally{setBusy(false);}
  }
- function usePack(pack:Loaded['packs'][number]){
+ function preview(pack:Loaded['packs'][number]){
   const rows:Picked[]=[];
   for(const l of pack.lines){
    const m=item(l);
-   if(!m?.profile||m.profile.units.usage!==l.usageUnit&&l.usageUnit){setIssue('包内辅料已停用或单位变化，请先核对辅料包');return;}
+   if(!m?.profile||m.profile.units.usage!==l.usageUnit&&l.usageUnit)return;
    rows.push({item:m,usage:l.usage,part:l.part});
   }
-  setIssue('');setNotice(apply!(rows));
+  return prepare?.(rows);
  }
- return <section className="material-packs" aria-label="客户辅料包">
-  {!apply&&<div className="material-bar"><label>客户<select disabled={!!edit||busy} value={customer} onChange={e=>{setCustomer(e.target.value);setData(undefined);setIssue('');setNotice('');}}>
+ return <section className="material-packs dx-designer-astryx" aria-label="客户辅料包">
+  {!prepare&&<div className="material-bar"><label>客户<select disabled={!!edit||busy} value={customer} onChange={e=>{setCustomer(e.target.value);setData(undefined);setIssue('');setNotice('');}}>
    <option value="">请选择客户</option>{data?.customers.map(c=><option key={c.code} value={c.code}>{c.code} · {c.name}</option>)}</select></label>
-   <button type="button" disabled={!customer||!!edit||!data} onClick={()=>begin()}>新建辅料包</button></div>}
+   <Button type="button" label="新建辅料包" variant="primary" isDisabled={!customer||!!edit||!data} onClick={()=>begin()}/></div>}
   {notice&&<p role="status">{notice}</p>}{issue&&<p role="alert">{issue}</p>}
-  {customer&&data&&!edit&&data.packs.map(pack=><section key={pack.id}>
-   <div className="material-bar"><strong>{pack.name}</strong><small>{pack.lines.length} 项 · v{pack.version}</small>
-   {apply?<button type="button" onClick={()=>usePack(pack)}>带入{pack.name}</button>:<>
-    <button type="button" onClick={()=>begin(pack)}>编辑</button><button type="button" onClick={()=>begin(pack,true)}>复制</button></>}</div>
-   <p>{pack.lines.map(l=>[item(l)?.name??'已停用',item(l)?.specification,l.part,l.usage+(l.usageUnit??'')].filter(Boolean).join(' ')).join('、')}</p>
-  </section>)}
+  {prepare&&<small>只带入本单缺少的辅料，已修改的用量、供应商和单价保持不变。</small>}
+  {customer&&data&&!edit&&data.packs.map(pack=>{
+   const addition=prepare&&preview(pack);
+   return <section key={pack.id} className={prepare?'material-pack-choice':undefined}>
+    <div><div className="material-bar"><strong>{pack.name}</strong><small>{pack.lines.length} 项 · v{pack.version}</small></div>
+     <p>{pack.lines.map(l=>[item(l)?.name??'已停用',item(l)?.specification,l.part,l.usage+(l.usageUnit??'')].filter(Boolean).join(' ')).join('、')}</p>
+     {prepare&&(addition?<small>已选 {pack.lines.length-addition.count} 项，新增 {addition.count} 项</small>:
+      <small role="alert">包内辅料已停用或单位变化，请先核对辅料包</small>)}
+    </div>
+    {prepare?<Button type="button" aria-label={'带入'+pack.name} isDisabled={!addition?.count}
+     label={!addition?'待核对':addition.count?'加入 '+addition.count+' 项':'已全部选用'} variant="secondary"
+     onClick={()=>{if(addition){setIssue('');setNotice(addition.apply());}}}/>:<div className="material-bar">
+     <Button type="button" label="编辑" variant="secondary" onClick={()=>begin(pack)}/>
+     <Button type="button" label="复制" variant="secondary" onClick={()=>begin(pack,true)}/></div>}
+   </section>;
+  })}
   {customer&&data&&!edit&&!data.packs.length&&<p>该客户尚未建立辅料包</p>}
   {edit&&<fieldset disabled={busy} className="material-editor">
    <label>包名 *<input value={edit.name} maxLength={100} onChange={e=>setEdit({...edit,name:e.target.value})}/></label>
