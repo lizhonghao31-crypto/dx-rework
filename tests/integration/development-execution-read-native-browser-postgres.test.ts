@@ -520,6 +520,11 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     for(const width of [390,1165]){
      await page.setViewportSize({width,height:840});
      expect(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+     expect(await panel.innerText()).not.toContain('undefined');
+     if(key==='add-trim')expect(await panel.getByLabel('辅料每件用量').evaluate(input=>{
+      const box=input.getBoundingClientRect(),label=input.closest('label')!.getBoundingClientRect();
+      return box.width>80&&box.left>=label.left-1&&box.right<=label.right+1;
+     })).toBe(true);
      await panel.screenshot({path:join(evidence,key+'-'+width+'.png')});
     }
    };

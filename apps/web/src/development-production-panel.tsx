@@ -92,10 +92,10 @@ export function ProductionChangePanel({sheet,changed}:{sheet:DevelopmentSheet;ch
        <small>{[m.category,m.specification,m.category==='辅料'?m.samplePurpose??'车缝':'',m.supplier].filter(Boolean).join(' · ')}</small></div>
       <div>{!resolved?'范围待核':!lines.length?'整款':applicable.length===lines.length?'全部 PO':applicable.map(l=>l.color+' · '+l.poNumber).join('、')||'待核对'}
        {resolved&&!!lines.length&&!!applicable.length&&<small>{applicable.reduce((n,l)=>n+l.quantity,0)} 件</small>}</div>
-      <div>{m.designerUsage?'每件 '+m.designerUsage+(m.unitBasis?.usage??m.quantityUnit):'—'} × {m.unitPrice?'¥ '+m.unitPrice:'—'}
+      <div>{m.designerUsage?'每件 '+m.designerUsage+(m.unitBasis?.usage||m.quantityUnit||''):'—'} × {m.unitPrice?'¥ '+m.unitPrice:'—'}
        {m.pricingUnit&&<small>计价单位 · {m.pricingUnit}</small>}</div>
       <div>{receipts.length?receipts.map(r=><small key={r.recordId+'/'+r.lineId}>实收 {r.received??'待核'} {r.unit} · 已投 {r.invested} {r.unit}</small>):
-       <small>{m.quantity?'原填 '+m.quantity+' '+m.quantityUnit:'暂无采购记录'}</small>}</div>
+       <small>{m.quantity?'原填 '+[m.quantity,m.quantityUnit].filter(Boolean).join(' '):'暂无采购记录'}</small>}</div>
       <div className="amend-controls">
        {m.category==='辅料'&&<Button type="button" onClick={()=>start('补每件用量',m)}>补每件用量</Button>}
        <Button type="button" onClick={()=>start('更换',m)}>更换</Button>
