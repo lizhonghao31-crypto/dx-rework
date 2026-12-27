@@ -1,116 +1,128 @@
 {
   "version": 1,
   "base": "a12bd4218fc62529551a3668cb07030221356503",
-  "sourceFingerprint": "f8484468f623eb4301fd66597b2f1611ab723530455e259faa5aa899536daba1",
+  "sourceFingerprint": "d01880801a4f81cf8e3000511e389ef516594e6eeb671983035b4774f87de08a",
   "risk": "full",
   "checks": [
+    {
+      "id": "trip3",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/production-facts-consistency-postgres.test.ts -t 10-C\\|retains\\ each\\ PO\\ dispatch --testTimeout=240000 --hookTimeout=220000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-warehouse257/c10/proof/trip3.json",
+      "testedHead": "5722b3f3241c2a6877c037f9a04cbc02a662291d",
+      "sourceFingerprint": "d01880801a4f81cf8e3000511e389ef516594e6eeb671983035b4774f87de08a",
+      "cwd": "/tmp/dx-warehouse257/c10/w",
+      "startedAt": "2026-12-27T11:16:06Z",
+      "endedAt": "2026-12-27T11:17:02Z",
+      "exitCode": 0,
+      "passed": 2,
+      "failed": 0,
+      "skipped": 1,
+      "log": "/tmp/dx-warehouse257/c10/proof/trip3.json",
+      "logSha256": "b5c11f4616a4aa3ff6992112fc9fd596cdf0f712da382d114264fe6d42a8f472",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "b5c11f4616a4aa3ff6992112fc9fd596cdf0f712da382d114264fe6d42a8f472"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。先转厂后仓库发厂，按两个 PO 核对实际工厂与承接记录。2 项通过。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-warehouse257/c10/proof/trip3.log SHA256 b166c0c28ec86793f61502e1c66857ff4a8d5f4d3eb52b6c0371d97c5416aa93。"
+    },
     {
       "id": "supply",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/sourcing-detail-native-browser-postgres.test.ts -t 10-C\\ changes\\|10-A\\ mixed\\|10-A\\ uniform --testTimeout=240000 --hookTimeout=240000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-warehouse257/c10/proof/supply.json",
-      "testedHead": "d0c3f5717be0a3e6639a83fba9024071e93fd281",
-      "sourceFingerprint": "d411298a181a4d913fea175654844885c62a03978646e6952a007815e2364922",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/sourcing-detail-native-browser-postgres.test.ts -t 10-C\\ changes\\|10-A\\ mixed\\|10-A\\ uniform\\|10-A\\ selected\\|10-A\\ before --testTimeout=240000 --hookTimeout=240000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-warehouse257/c10/proof/supply.json",
+      "testedHead": "5722b3f3241c2a6877c037f9a04cbc02a662291d",
+      "sourceFingerprint": "d01880801a4f81cf8e3000511e389ef516594e6eeb671983035b4774f87de08a",
       "cwd": "/tmp/dx-warehouse257/c10/w",
-      "startedAt": "2026-12-27T10:36:51Z",
-      "endedAt": "2026-12-27T10:39:10Z",
+      "startedAt": "2026-12-27T11:17:38Z",
+      "endedAt": "2026-12-27T11:21:07Z",
       "exitCode": 0,
-      "passed": 3,
+      "passed": 5,
       "failed": 0,
       "skipped": 13,
       "log": "/tmp/dx-warehouse257/c10/proof/supply.json",
-      "logSha256": "511768d1d96602637d65be007ab6651c67bab3424a366348026fba5627e41242",
+      "logSha256": "7aed280a1e2f688543bfe6a22d9940fc2c7b87ef4e01cf13cfa3f2144e65bd3a",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "511768d1d96602637d65be007ab6651c67bab3424a366348026fba5627e41242"
+          "sha256": "7aed280a1e2f688543bfe6a22d9940fc2c7b87ef4e01cf13cfa3f2144e65bd3a"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原供应链总监、老板手机审批、原跟单、财务核账。3 项通过。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-warehouse257/c10/proof/supply.log SHA256 f5e178f5be8baec6c24f8d8d039d3c625c95b832377596bb961cd7ea00aa6861。",
-      "inputPaths": [
-        "apps",
-        "packages",
-        "tests/helpers",
-        "tests/fixtures",
-        "tests/integration/sourcing-detail-native-browser-postgres.test.ts",
-        "scripts",
-        "vitest.business-chain.config.ts",
-        "package.json",
-        "package-lock.json"
-      ],
-      "inputFingerprint": "755062bfd1884d527e61cc35448cb35eedcbec9a5162d1c898e7d90c5cbd6326"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原供应链总监、老板手机审批、原跟单、财务核账。5 项通过。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-warehouse257/c10/proof/supply.log SHA256 09a33b3af8a40dbdfa04ac136090699807f9f36292b28de46a202bb0965cfe70。"
     },
     {
       "id": "whfinal",
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/accessory-stock-native-browser-postgres.test.ts -t 10-C\\|原发料页发30 --testTimeout=240000 --hookTimeout=220000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-warehouse257/c10/proof/whfinal.json",
-      "testedHead": "c181675f0f733acb69be0f9c2f07033fd66e0f2f",
-      "sourceFingerprint": "f8484468f623eb4301fd66597b2f1611ab723530455e259faa5aa899536daba1",
+      "testedHead": "5722b3f3241c2a6877c037f9a04cbc02a662291d",
+      "sourceFingerprint": "d01880801a4f81cf8e3000511e389ef516594e6eeb671983035b4774f87de08a",
       "cwd": "/tmp/dx-warehouse257/c10/w",
-      "startedAt": "2026-12-27T10:39:53Z",
-      "endedAt": "2026-12-27T10:42:24Z",
+      "startedAt": "2026-12-27T11:17:38Z",
+      "endedAt": "2026-12-27T11:20:48Z",
       "exitCode": 0,
       "passed": 2,
       "failed": 0,
       "skipped": 5,
       "log": "/tmp/dx-warehouse257/c10/proof/whfinal.json",
-      "logSha256": "b58150697e9b2e20bde71c7157357cfc3511f68eb49393b56ee5adb374160b65",
+      "logSha256": "a28e5805d46f1e81bbe32f2ac808aa28143810a4727e297b81c4dbbdb8d777e6",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "b58150697e9b2e20bde71c7157357cfc3511f68eb49393b56ee5adb374160b65"
+          "sha256": "a28e5805d46f1e81bbe32f2ac808aa28143810a4727e297b81c4dbbdb8d777e6"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。普通仓管从仓库中心在同一实收批次按新旧厂寄料。2 项通过。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-warehouse257/c10/proof/whfinal.log SHA256 6ed2aad915e8379296690d4c0304b2b63343d55b601cd84d4f5007bc2229764a。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。普通仓管从仓库中心在同一实收批次按新旧厂寄料。2 项通过。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-warehouse257/c10/proof/whfinal.log SHA256 b70e243449e1e0721ecd4a36f141a7a2422060c8b918eacef43ebcec92149953。"
     },
     {
       "id": "ledger",
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/sourcing-pr03-postgres.test.ts -t 10-C\\|enforces\\ every\\ factory-change\\|retains\\ style-color\\ reported\\|omits\\ fully\\ reported\\|anchors\\ a\\ pre-dispatch\\|applies\\ production-management\\|keeps\\ pending\\,\\ returned\\|preserves\\ the\\ Root-edited\\|keeps\\ one\\ visible\\ pending\\|serializes\\ concurrent\\ approval\\|recovers\\ price\\ PDF\\|routes\\ any\\ PO\\|out-of-range\\ price\\|effective-quantity:\\ rolls\\ back\\ a\\ late\\ transfer\\|effective-quantity:\\ holds\\ a\\ corrected\\ price\\|inherits\\ the\\ latest\\ manual\\ contract\\|freezes\\ increased-price --testTimeout=180000 --hookTimeout=170000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-warehouse257/c10/proof/ledger.json",
-      "testedHead": "c181675f0f733acb69be0f9c2f07033fd66e0f2f",
-      "sourceFingerprint": "f8484468f623eb4301fd66597b2f1611ab723530455e259faa5aa899536daba1",
+      "testedHead": "5722b3f3241c2a6877c037f9a04cbc02a662291d",
+      "sourceFingerprint": "d01880801a4f81cf8e3000511e389ef516594e6eeb671983035b4774f87de08a",
       "cwd": "/tmp/dx-warehouse257/c10/w",
-      "startedAt": "2026-12-27T10:40:07Z",
-      "endedAt": "2026-12-27T10:41:12Z",
+      "startedAt": "2026-12-27T11:21:07Z",
+      "endedAt": "2026-12-27T11:22:16Z",
       "exitCode": 0,
       "passed": 17,
       "failed": 0,
       "skipped": 137,
       "log": "/tmp/dx-warehouse257/c10/proof/ledger.json",
-      "logSha256": "ebff4652c8225db8d1dcf3ceefb2fe14dfd0368631f20af3583094723c27cce1",
+      "logSha256": "a30d7549e0aeb7be86f24886e83877011bc3255ada19fa95e9c3e642f3fe8b76",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "ebff4652c8225db8d1dcf3ceefb2fe14dfd0368631f20af3583094723c27cce1"
+          "sha256": "a30d7549e0aeb7be86f24886e83877011bc3255ada19fa95e9c3e642f3fe8b76"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。独立外发、原授权及价格保护，审批并发、合同生成失败与恢复。17 项通过。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-warehouse257/c10/proof/ledger.log SHA256 432dada4fff84775636005b6008519e7b9422d2415e8c86db19142e6ba10fd36。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。独立外发、原授权及价格保护，审批并发、合同生成失败与恢复。17 项通过。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-warehouse257/c10/proof/ledger.log SHA256 5bb32676c60c9f43b6cc4bf599d1a16480ab06c09d5b9fa43ef6af68760c6920。"
     },
     {
       "id": "newinventory",
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.config.ts tests/unit/acceptance-maintenance-generator.test.ts tests/unit/recovery244-update.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-warehouse257/c10/proof/newinventory.json",
-      "testedHead": "c181675f0f733acb69be0f9c2f07033fd66e0f2f",
-      "sourceFingerprint": "f8484468f623eb4301fd66597b2f1611ab723530455e259faa5aa899536daba1",
+      "testedHead": "5722b3f3241c2a6877c037f9a04cbc02a662291d",
+      "sourceFingerprint": "d01880801a4f81cf8e3000511e389ef516594e6eeb671983035b4774f87de08a",
       "cwd": "/tmp/dx-warehouse257/c10/w",
-      "startedAt": "2026-12-27T10:39:53Z",
-      "endedAt": "2026-12-27T10:40:07Z",
+      "startedAt": "2026-12-27T11:17:38Z",
+      "endedAt": "2026-12-27T11:17:47Z",
       "exitCode": 0,
       "passed": 33,
       "failed": 0,
       "skipped": 0,
       "log": "/tmp/dx-warehouse257/c10/proof/newinventory.json",
-      "logSha256": "0259dc6544bc579d932bbcf3e0600b8eaa395f37a2d0b8fa82db650960d80f9f",
+      "logSha256": "3448449263e6f29c7c8531ae4c6464636ed7c161d7b573710cfc91f976f592f6",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "0259dc6544bc579d932bbcf3e0600b8eaa395f37a2d0b8fa82db650960d80f9f"
+          "sha256": "3448449263e6f29c7c8531ae4c6464636ed7c161d7b573710cfc91f976f592f6"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。更新工具及迁移清单。33 项通过。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-warehouse257/c10/proof/newinventory.log SHA256 90941dbb684194723b382e4e3849d50b8081d872defe8c9d7991e9cc7193abf6。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。更新工具及迁移清单。33 项通过。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-warehouse257/c10/proof/newinventory.log SHA256 b0d7199e69c7611021146562c7810e8c1fe08b7ad7f047268f8926427fe255e4。"
     }
   ],
   "rules": [
@@ -138,21 +150,27 @@
       ],
       "initialization": "使用隔离 PostgreSQL 16 和原角色建单、审核、按厂报量、转厂、核对原始合同与寄料流水，原岗位过期页面直接验证。",
       "dateAndPermission": "不变更岗位、客户交期和设计工艺。查原订单、实际已完成件数和旧审批凭据，工厂与金额以相应合同为准。",
-      "expectation": "黑40件保持15元、蓝60件10改11元，单独核 60 元差额。转厂旧厂留10和20件共350元，新厂30和40件共860元。同一PO分厂发料共400粒，旧页面和并发不能重复扣。",
+      "expectation": "转蓝色40件时原厂黑40、蓝20共800元，新厂蓝40共440元，摘要和分厂账合计1240元。黑40件保持15元、蓝60件10改11元，单独核 60 元差额。转厂旧厂留10和20件共350元，新厂30和40件共860元。同一PO分厂发料共400粒，旧页面和并发不能重复扣。",
       "writes": [
         "apps/api/migrations/0259_sourcing_po_terms.sql",
         "apps/api/src/platform/migration-manifest.json",
         "apps/api/src/production-platform/accessory-stock-issue.ts",
         "apps/api/src/production-platform/bulk-preparation-service.ts",
+        "apps/api/src/production-platform/warehouse-factory-dispatch-evidence.ts",
         "apps/api/src/production-platform/warehouse-factory-shares.ts",
         "apps/api/src/production-platform/warehouse-material-issue.ts",
+        "apps/api/src/production-platform/warehouse-shipping.ts",
+        "apps/api/src/sourcing/factory-transfer-service.ts",
         "apps/api/src/sourcing/sourcing-case-mapping.ts",
+        "apps/api/src/sourcing/sourcing-case-read.ts",
+        "apps/api/src/sourcing/sourcing-production-service.ts",
         "apps/api/src/sourcing/sourcing-service.ts",
         "apps/web/src/bulk-materials-panel.tsx",
         "apps/web/src/sourcing-detail-prices.ts",
         "apps/web/src/sourcing-po-changes.css",
         "apps/web/src/sourcing-po-changes.tsx",
         "apps/web/src/sourcing-price-reapplication.tsx",
+        "apps/web/src/sourcing-transfer-rows.tsx",
         "apps/web/src/sourcing-workspace-page.tsx",
         "packages/contracts/src/bulk-preparation.ts",
         "packages/contracts/src/sourcing.ts",
@@ -162,8 +180,10 @@
         "tests/fixtures/contract-transfer-delivery.tsx",
         "tests/helpers/warehouse-original-issue-fixture.ts",
         "tests/integration/accessory-stock-native-browser-postgres.test.ts",
+        "tests/integration/production-facts-consistency-postgres.test.ts",
         "tests/integration/sourcing-detail-native-browser-postgres.test.ts",
         "tests/integration/sourcing-pr03-postgres.test.ts",
+        "apps/api/migrations/0259_sourcing_po_terms.sql#guard_sourcing_production_transition",
         "apps/api/migrations/0259_sourcing_po_terms.sql#sourcing_changed_rates",
         "apps/api/migrations/0259_sourcing_po_terms.sql#set_sourcing_factory_change_price_policy",
         "apps/api/migrations/0259_sourcing_po_terms.sql#guard_sourcing_changed_rate_line",
@@ -175,6 +195,7 @@
         "apps/api/src/production-platform/bulk-preparation-service.ts#dispatchMaterials"
       ],
       "checks": [
+        "trip3",
         "supply",
         "whfinal",
         "ledger",
@@ -185,6 +206,7 @@
         "tests/fixtures/contract-transfer-delivery.tsx",
         "tests/helpers/warehouse-original-issue-fixture.ts",
         "tests/integration/accessory-stock-native-browser-postgres.test.ts",
+        "tests/integration/production-facts-consistency-postgres.test.ts",
         "tests/integration/sourcing-detail-native-browser-postgres.test.ts",
         "tests/integration/sourcing-pr03-postgres.test.ts"
       ]
@@ -196,6 +218,7 @@
       "kind": "migration",
       "action": "added",
       "symbols": [
+        "guard_sourcing_production_transition",
         "sourcing_changed_rates",
         "set_sourcing_factory_change_price_policy",
         "guard_sourcing_changed_rate_line"
