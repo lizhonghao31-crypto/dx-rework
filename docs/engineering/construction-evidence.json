@@ -1,32 +1,80 @@
 {
   "version": 1,
   "base": "d3b9c319864febd939778626ed8a88006a8c4164",
-  "sourceFingerprint": "6c04c1792d5e86b79df7a1c03f77f662186fa95c20b838ec0def4ce14bebb18c",
+  "sourceFingerprint": "a202b6a77d9f3b549fa85efea3a55c04ad9ce910b1eba5adbde032f9e330aaaf",
   "risk": "full",
   "checks": [
     {
-      "id": "finaltax",
+      "id": "verifytax",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/sourcing-pr03-postgres.test.ts -t 10-D\\ binds\\|10-D\\ fixes\\|10-A\\ retains\\ the\\ repriced\\ factory --testTimeout=200000 --hookTimeout=210000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-warehouse257/d10/proof/finaltax.json",
-      "testedHead": "2286c7c6ac9a50dfbe7f4239832520a473fce30a",
-      "sourceFingerprint": "6c04c1792d5e86b79df7a1c03f77f662186fa95c20b838ec0def4ce14bebb18c",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/sourcing-pr03-postgres.test.ts -t 10-D\\ binds\\|10-D\\ fixes\\|10-A\\ retains\\ the\\ repriced\\ factory --testTimeout=200000 --hookTimeout=210000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-warehouse257/d10/proof/verifytax.json",
+      "testedHead": "86ce4ddec6c3d03e4a02be8c1d8101a67242a5cf",
+      "sourceFingerprint": "a202b6a77d9f3b549fa85efea3a55c04ad9ce910b1eba5adbde032f9e330aaaf",
       "cwd": "/tmp/dx-warehouse257/d10/w",
-      "startedAt": "2026-12-27T13:03:14Z",
-      "endedAt": "2026-12-27T13:03:44Z",
+      "startedAt": "2026-12-27T13:10:31Z",
+      "endedAt": "2026-12-27T13:11:12Z",
       "exitCode": 0,
       "passed": 5,
       "failed": 0,
       "skipped": 153,
-      "log": "/tmp/dx-warehouse257/d10/proof/finaltax.json",
-      "logSha256": "7b2fa39a0412d07f614d6c36c18aec44207f97c3679d08e69cd3735ed07d67af",
+      "log": "/tmp/dx-warehouse257/d10/proof/verifytax.json",
+      "logSha256": "47c4e4a520570d4f153e129178d417849eaf2c0331db7996cf2b05e0416047e6",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "7b2fa39a0412d07f614d6c36c18aec44207f97c3679d08e69cd3735ed07d67af"
+          "sha256": "47c4e4a520570d4f153e129178d417849eaf2c0331db7996cf2b05e0416047e6"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。选厂、转厂、批准重试，含税模板定价和改价 PDF、旧厂未税主体与历史账，5 项实测通过。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-warehouse257/d10/proof/finaltax.log SHA256 85a04300ed097b3ed4cefe0cc0e10a1676a74f723786c3f042d5cb8971a65a77。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。回执重试、两厂合同与未税历史、调价及 PDF 原价的真实读回，5 项。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-warehouse257/d10/proof/verifytax.log SHA256 81554d0613131b4303c293591e68e92a5e07f03bf3406fec76431c9728516751。"
+    },
+    {
+      "id": "finalqc",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/qc-progress-retirement-postgres.test.ts -t honors\\ real\\ readonly-member\\ policy --testTimeout=215000 --hookTimeout=210000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-warehouse257/d10/proof/finalqc.json",
+      "testedHead": "86ce4ddec6c3d03e4a02be8c1d8101a67242a5cf",
+      "sourceFingerprint": "a202b6a77d9f3b549fa85efea3a55c04ad9ce910b1eba5adbde032f9e330aaaf",
+      "cwd": "/tmp/dx-warehouse257/d10/w",
+      "startedAt": "2026-12-27T13:09:11Z",
+      "endedAt": "2026-12-27T13:10:31Z",
+      "exitCode": 0,
+      "passed": 1,
+      "failed": 0,
+      "skipped": 9,
+      "log": "/tmp/dx-warehouse257/d10/proof/finalqc.json",
+      "logSha256": "cca0c2f2be1d8c8f200e50801f5beac2d7a49a061eabce86ad14eba85b9e4bbe",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "cca0c2f2be1d8c8f200e50801f5beac2d7a49a061eabce86ad14eba85b9e4bbe"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。旧 0255 财审前真实角色的只读、重放和提醒保留。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-warehouse257/d10/proof/finalqc.log SHA256 720ece4faf54a1b19c0b41ba9e8e33579822868adc567f9898a1016f5e0b01ca。"
+    },
+    {
+      "id": "finalhistory",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/production-readiness-postgres.test.ts -t WH-02\\ dispatches\\ a\\ PO-specific --testTimeout=218000 --hookTimeout=205000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-warehouse257/d10/proof/finalhistory.json",
+      "testedHead": "86ce4ddec6c3d03e4a02be8c1d8101a67242a5cf",
+      "sourceFingerprint": "a202b6a77d9f3b549fa85efea3a55c04ad9ce910b1eba5adbde032f9e330aaaf",
+      "cwd": "/tmp/dx-warehouse257/d10/w",
+      "startedAt": "2026-12-27T13:09:11Z",
+      "endedAt": "2026-12-27T13:10:26Z",
+      "exitCode": 0,
+      "passed": 1,
+      "failed": 0,
+      "skipped": 80,
+      "log": "/tmp/dx-warehouse257/d10/proof/finalhistory.json",
+      "logSha256": "72f2fef846c952b3086df9980466c818b78b73063692bd69885a27fcb4dacb03",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "72f2fef846c952b3086df9980466c818b78b73063692bd69885a27fcb4dacb03"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。旧 0252 交接保留 0253 实收口径，补载本次合同模板后原仓管确实发出指定 PO 的实物。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-warehouse257/d10/proof/finalhistory.log SHA256 98300f1472bb2650f4a27c98f0254e3d2ae51af0ce394cd960eac9e30dc92ecf。"
     }
   ],
   "rules": [
@@ -50,11 +98,13 @@
         "tests/integration/sourcing-detail-native-browser-postgres.test.ts",
         "tests/integration/sourcing-pr03-postgres.test.ts",
         "tests/unit/acceptance-maintenance-generator.test.ts",
-        "tests/unit/sourcing-contract-layout.test.ts"
+        "tests/unit/sourcing-contract-layout.test.ts",
+        "tests/integration/qc-progress-retirement-postgres.test.ts",
+        "tests/integration/production-readiness-postgres.test.ts"
       ],
       "initialization": "使用隔离 PostgreSQL 16 和原角色从选厂、报价、审批和报量到分厂合同、核账和模板管理。",
       "dateAndPermission": "不新增角色或授权，保留原审批和回签规则。按历史合同版本读取原税别和价格，改期沿用原合同，不输出客户交期。",
-      "expectation": "1170 件乘 4.50 元仍为 5265 元。原厂 40 件乘 15 加 20 件乘 10 为 800 元，转出 40 件乘 11 为 440 元。两笔合计 1240 元。原厂含税，接厂不含税，合同和核账使用对应主体，原文件不改写。 首轮 Full 后仅改测试，为 PDF 证据新建目录并补查旧厂税别和甲方，逐行金额仍做完整比对。浏览器证据见 7dbfe78d，后续业务代码未改动。",
+      "expectation": "1170 件乘 4.50 元仍为 5265 元。原厂 40 件乘 15 加 20 件乘 10 为 800 元，转出 40 件乘 11 为 440 元。两笔合计 1240 元。原厂含税，接厂不含税，合同和核账使用对应主体，原文件不改写。 首轮 Full 后仅改测试，为 PDF 证据新建目录并补查旧厂税别和甲方，逐行金额仍做完整比对。浏览器证据见 7dbfe78d，后续业务代码未改动。 两套旧测试库按相同迁移加载最新选厂模板，不改历史审批节点、采购和仓库条件。",
       "writes": [
         "apps/api/migrations/0260_factory_tax_contract.sql",
         "apps/api/src/platform/migration-manifest.json",
@@ -76,6 +126,9 @@
         "packages/contracts/src/sourcing.ts",
         "scripts/deploy/acceptance-migration-requirements.json",
         "scripts/deploy/main-maintenance-plans.json",
+        "tests/helpers/business-anchor-fixture.ts",
+        "tests/helpers/warehouse-original-issue-fixture.ts",
+        "tests/integration/qc-progress-retirement-postgres.test.ts",
         "tests/integration/sourcing-detail-native-browser-postgres.test.ts",
         "tests/integration/sourcing-pr03-postgres.test.ts",
         "apps/api/migrations/0260_factory_tax_contract.sql#guard_sourcing_template_creation",
@@ -88,9 +141,14 @@
         "apps/api/src/sourcing/sourcing-service.ts#readFactorySettlements"
       ],
       "checks": [
-        "finaltax"
+        "verifytax",
+        "finalqc",
+        "finalhistory"
       ],
       "newTests": [
+        "tests/helpers/business-anchor-fixture.ts",
+        "tests/helpers/warehouse-original-issue-fixture.ts",
+        "tests/integration/qc-progress-retirement-postgres.test.ts",
         "tests/integration/sourcing-detail-native-browser-postgres.test.ts",
         "tests/integration/sourcing-pr03-postgres.test.ts"
       ]
