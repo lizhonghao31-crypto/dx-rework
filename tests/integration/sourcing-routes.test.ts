@@ -196,7 +196,7 @@ describe("sourcing contract return routes", () => {
       headers:{cookie:"dx_rework_session=trusted","idempotency-key":"return-b"},
       payload:{attachmentIds:[attachmentId]}})).statusCode).toBe(200);
     expect(owner.contractReturns.submit).toHaveBeenCalledWith(
-      expect.objectContaining({authorizationCapability:"sourcing:owner:approve"}),id,[attachmentId],"return-b",undefined,
+      expect.objectContaining({authorizationCapability:"sourcing:owner:approve"}),id,[attachmentId],"return-b",undefined,undefined,
     );
     const manager=create(["sourcing:view","sourcing:decision:record"],["production_management"]);
     const expectedContractDocumentId="00000000-0000-4000-8000-000000000302";
@@ -204,12 +204,26 @@ describe("sourcing contract return routes", () => {
       headers:{cookie:"dx_rework_session=trusted","idempotency-key":"return-c"},
       payload:{attachmentIds:[attachmentId],expectedContractDocumentId}})).statusCode).toBe(200);
     expect(manager.contractReturns.submit).toHaveBeenCalledWith(
-      expect.objectContaining({authorizationCapability:"sourcing:decision:record"}),id,[attachmentId],"return-c",expectedContractDocumentId,
+      expect.objectContaining({authorizationCapability:"sourcing:decision:record"}),id,[attachmentId],"return-c",expectedContractDocumentId,undefined,
     );
     expect((await manager.app.inject({method:"POST",url:`/sourcing/cases/${id}/contract-return`,
       headers:{cookie:"dx_rework_session=trusted","idempotency-key":"return-invalid-version"},
       payload:{attachmentIds:[attachmentId],expectedContractDocumentId:"invalid"}})).statusCode).toBe(400);
     expect(manager.contractReturns.submit).toHaveBeenCalledTimes(1);
+    const expectedLatestDocumentId="00000000-0000-4000-8000-000000000303";
+    const split=await manager.app.inject({method:"POST",url:`/sourcing/cases/${id}/contract-return`,
+      headers:{cookie:"dx_rework_session=trusted","idempotency-key":"return-factory"},
+      payload:{attachmentIds:[attachmentId],expectedContractDocumentId,expectedLatestDocumentId}});
+    expect(split.statusCode).toBe(200);
+    expect(split.json().savedRequestId).toBe("return-factory");
+    expect(manager.contractReturns.submit).toHaveBeenLastCalledWith(
+      expect.objectContaining({authorizationCapability:"sourcing:decision:record"}),id,[attachmentId],"return-factory",
+      expectedContractDocumentId,expectedLatestDocumentId,
+    );
+    expect((await manager.app.inject({method:"POST",url:`/sourcing/cases/${id}/contract-return`,
+      headers:{cookie:"dx_rework_session=trusted","idempotency-key":"return-invalid-latest"},
+      payload:{attachmentIds:[attachmentId],expectedContractDocumentId,expectedLatestDocumentId:"invalid"}})).statusCode).toBe(400);
+    expect(manager.contractReturns.submit).toHaveBeenCalledTimes(2);
   });
 });
 

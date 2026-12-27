@@ -354,10 +354,18 @@ export const ContractInformationRefreshResponseSchema=SourcingContractStateRespo
 }).strict()}).strict();
 
 export const SourcingContractReturnUploadSchema = z.object({
+  expectedLatestDocumentId: IdSchema.optional(),
   expectedContractDocumentId: IdSchema.nullable().optional(),
-  attachmentIds: z.array(IdSchema).min(1).max(2).refine(ids=>new Set(ids).size===ids.length),
+  attachmentIds: z.array(IdSchema).min(1).max(3).refine(ids=>new Set(ids).size===ids.length),
 }).strict();
 export const SourcingContractReturnResponseSchema = z.object({
+  savedRequestId:z.string().min(1).max(200).optional(),
+  activeContracts:z.array(z.object({
+    documentId:IdSchema,contractVersion:z.number().int().positive(),contractNumber:z.string(),supplierName:z.string(),
+    quantity:z.number().int().positive(),totalAmount:z.string(),taxIncluded:z.boolean(),processes:z.array(z.string()),
+    lines:z.array(z.object({styleNo:z.string(),color:z.string(),quantity:z.number().int().positive()})),pdfAttachmentId:IdSchema,
+    canUpload:z.boolean(),uploadedFileCount:z.number().int().nonnegative(),uploadedTotalBytes:z.number().nonnegative(),
+  }).strict()).optional(),
   contractReturnCycleId: IdSchema.nullable().optional(),
   contractReturnTimeQuality: z.enum(["business_projection","legacy_audit","unknown","not_applicable"]).optional(),
   contractReturnTimeReason: z.string().nullable().optional(),

@@ -1,18 +1,11 @@
+import sharp from "sharp";
+import { appendKnownJpegTrailer, syntheticJpeg as jpeg } from "../fixtures/jpeg-known-trailer.js";
 import { describe, expect, it } from "vitest";
 
 import {
   InvalidStoredFileError,
   validateStoredFileContent,
 } from "../../apps/api/src/tools/file-content-validation.js";
-
-const jpeg = Buffer.from([
-  0xff, 0xd8,
-  0xff, 0xc0, 0x00, 0x11, 0x08, 0x00, 0x01, 0x00, 0x01, 0x03,
-  0x01, 0x11, 0x00, 0x02, 0x11, 0x00, 0x03, 0x11, 0x00,
-  0xff, 0xda, 0x00, 0x0c, 0x03, 0x01, 0x00, 0x02, 0x11, 0x03, 0x11, 0x00, 0x3f, 0x00,
-  0x00,
-  0xff, 0xd9,
-]);
 
 const png = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
@@ -76,4 +69,42 @@ it("rejects oversized VP8, VP8L and VP8X dimensions before decoding", async () =
   await expect(validateStoredFileContent(riff([chunk("VP8L", lossless)]), "image/webp")).rejects.toBeInstanceOf(InvalidStoredFileError);
   const extended = Buffer.alloc(10); extended.writeUIntLE(65535, 4, 3); extended.writeUIntLE(65535, 7, 3);
   await expect(validateStoredFileContent(riff([chunk("VP8X", extended), webp.subarray(12)]), "image/webp")).rejects.toBeInstanceOf(InvalidStoredFileError);
+});
+
+describe("identified JPEG trailer", () => {
+  it("accepts actual progressive and sequential JPEGs with another image's matching trailer", async () => {
+    for (const progressive of [false, true]) {
+      const photo = await sharp({ create: { width: 13, height: 11, channels: 3, background: "#c0ffee" } })
+        .jpeg({ progressive }).toBuffer();
+      await expect(validateStoredFileContent(appendKnownJpegTrailer(photo), "image/jpeg")).resolves.toBeUndefined();
+    }
+  });
+
+  it("identifies segments by length and interprets stuffed bytes and restart markers in scan data", async () => {
+    const app = Buffer.from([0xff, 0xe1, 0, 7, 0xe1, 0xff, 0xd9, 0xff, 0]);
+    const entropy = Buffer.from([0xff, 0, 0xd9, 0xff, 0xd0, 0x19]);
+    const image = Buffer.concat([jpeg.subarray(0, 2), app, jpeg.subarray(2, -2), entropy, jpeg.subarray(-2)]);
+    await expect(validateStoredFileContent(appendKnownJpegTrailer(image), "image/jpeg")).resolves.toBeUndefined();
+  });
+
+  it("rejects incorrect header, size, digest and MIME", async () => {
+    const withTrailer = appendKnownJpegTrailer(jpeg);
+    const header = Buffer.from(withTrailer); header[jpeg.length] ^= 0xff;
+    const md5 = Buffer.from(withTrailer); md5[md5.length - 1] ^= 0xff;
+    for (const candidate of [header, md5, withTrailer.subarray(0, -1), Buffer.concat([withTrailer, Buffer.from([0])])]) {
+      await expect(validateStoredFileContent(candidate, "image/jpeg")).rejects.toBeInstanceOf(InvalidStoredFileError);
+    }
+    await expect(validateStoredFileContent(withTrailer, "image/png")).rejects.toBeInstanceOf(InvalidStoredFileError);
+  });
+
+  it("rejects structural damage even if the footer has the correct digest", async () => {
+    const fakeEoi = Buffer.concat([jpeg, Buffer.from([0, 0xff, 0xd9])]);
+    const truncated = jpeg.subarray(0, -1);
+    const oversized = Buffer.from(jpeg); oversized.writeUInt16BE(16384, 7); oversized.writeUInt16BE(16384, 9);
+    const malformedSegment = Buffer.concat([jpeg.subarray(0, -2), Buffer.from([0xff, 0xe0, 0, 9, 0xff, 0xd9])]);
+    const missingScanData = Buffer.concat([jpeg.subarray(0, -3), jpeg.subarray(-2)]);
+    for (const bad of [fakeEoi, truncated, oversized, malformedSegment, missingScanData]) {
+      await expect(validateStoredFileContent(appendKnownJpegTrailer(bad), "image/jpeg")).rejects.toBeInstanceOf(InvalidStoredFileError);
+    }
+  });
 });
