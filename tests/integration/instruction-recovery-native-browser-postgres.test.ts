@@ -188,6 +188,22 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    const annex=page.getByRole('region',{name:'工艺路线与工厂附表'});
    await annex.waitFor();
    await annex.screenshot({path:join(tmpdir(),'g2-annex.png')});
+   const book=page.locator('.factory-book');
+   for(const width of [1363,390]){
+    await page.setViewportSize({width,height:960});
+    if(width===390){
+     await book.evaluate(el=>el.scrollIntoView({block:'start'}));
+     await page.screenshot({path:join(h.evidence,'g2-annex-390.png')});
+     await annex.locator('table').last().evaluate(el=>el.scrollIntoView({block:'center'}));
+     await page.screenshot({path:join(h.evidence,'g2-annex-390-contacts.png')});
+     expect(await annex.locator('td').evaluateAll(nodes=>nodes.every(node=>
+      node.scrollHeight<=node.clientHeight+1&&node.clientWidth>=node.closest('table')!.clientWidth-2
+     ))).toBe(true);
+    }else await book.screenshot({path:join(h.evidence,'g2-annex-'+width+'.png')});
+    expect(await book.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.getBoundingClientRect().width<=innerWidth)).toBe(true);
+    expect(await annex.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+   }
+
    const content=await annex.innerText();
    const approved=(await h.db.query('SELECT supplier_name_snapshot FROM sourcing_approval_snapshots WHERE sourcing_case_id=$1',[fixture.ready.caseId])).rows[0];
    expect(content).toContain(approved.supplier_name_snapshot);
@@ -382,6 +398,34 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     }finally{await copy.close();}
    };
    expect(await frame.locator('body').innerText()).not.toMatch(/通讯录|内部用表/);
+   await decodePublishedPreview(page);
+   const nav=dialog.getByRole('navigation',{name:'预览目录'});
+   expect(await nav.getByRole('button',{name:/印花/}).isDisabled()).toBe(true);
+   expect(await nav.getByRole('button',{name:/工艺路线/}).count()).toBe(0);
+   for(const width of [1363,390]){
+    await page.setViewportSize({width,height:960});
+    await nav.getByRole('button',{name:/主单/}).click();
+    await page.waitForFunction(()=>document.querySelector('.factory-directory [aria-current]')?.textContent?.includes('主单'));
+    await page.screenshot({path:join(h.evidence,'g3-reader-'+width+'.png')});
+    if(width===1363){
+     const offsets=await nav.locator('button>small:first-child').evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().left));
+     expect(new Set(offsets).size).toBe(1);
+    }
+    expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+    expect(await frame.locator('body').evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+    await dialog.getByRole('button',{name:'下一表'}).click();
+    await nav.locator('[aria-current]').filter({hasText:'辅料'}).waitFor();
+    await dialog.getByRole('button',{name:'整页',exact:true}).click();
+    const fit=dialog.getByRole('button',{name:'适合页宽'});
+    const zoom=await fit.innerText();
+    await dialog.getByRole('button',{name:'放大'}).click();
+    await expect.poll(async()=>await fit.innerText()).not.toBe(zoom);
+    expect(await nav.locator('[aria-current]').innerText()).toContain('辅料');
+    await fit.click();
+    await dialog.getByRole('button',{name:'上一表'}).click();
+    await nav.locator('[aria-current]').filter({hasText:'主单'}).waitFor();
+   }
+   await page.setViewportSize({width:1363,height:960});
    await save('external');
    const choose=dialog.getByRole('combobox',{name:'打印范围'});
    await choose.selectOption('尺寸');

@@ -1,63 +1,63 @@
 {
   "version": 1,
-  "base": "aad34a02808a6cb32c3a634bfb55b5961e73f07d",
-  "sourceFingerprint": "6eb9f4ccf98e206acee4b99356d6fc700f4c8719641f23f540543e43bae96f6c",
+  "base": "0add27b75f67678fe2025d7aec64b26507a66623",
+  "sourceFingerprint": "20acf3b6b59ad710c26471e02a750f44da5dcd7b9338f9191e07d7f196899edf",
   "risk": "full",
   "checks": [
     {
-      "id": "bound",
+      "id": "joint",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/cost-fee-native-browser-postgres.test.ts tests/integration/automatic-quotation-native-browser-postgres.test.ts -t B2\\ 核价默认费用\\|B4\\ 财务核价单\\|B4\\ 正式单\\ 04-03/08\\|filters\\ three\\ real\\ IE\\ candidate\\ sets --hookTimeout=365000 --testTimeout=425000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-warehouse257/financeui/proof/bound.json",
-      "testedHead": "9af97b79f318233cbc89aa6d5df984b038b6e25b",
-      "sourceFingerprint": "6eb9f4ccf98e206acee4b99356d6fc700f4c8719641f23f540543e43bae96f6c",
-      "cwd": "/tmp/dx-warehouse257/financeui/w",
-      "startedAt": "2026-12-27T07:11:18Z",
-      "endedAt": "2026-12-27T07:18:48Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/instruction-recovery-native-browser-postgres.test.ts -t 09-G2\\ reads\\|09-G3\\ prints\\ the\\ saved --hookTimeout=365000 --testTimeout=425000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-warehouse257/factoryui/proof/joint.json",
+      "testedHead": "775a15b736f6bfc3d2b41caeab5033d5cb167d5c",
+      "sourceFingerprint": "20acf3b6b59ad710c26471e02a750f44da5dcd7b9338f9191e07d7f196899edf",
+      "cwd": "/tmp/dx-warehouse257/factoryui/w",
+      "startedAt": "2026-12-27T07:07:47Z",
+      "endedAt": "2026-12-27T07:10:10Z",
       "exitCode": 0,
-      "passed": 4,
+      "passed": 2,
       "failed": 0,
-      "skipped": 41,
-      "log": "/tmp/dx-warehouse257/financeui/proof/bound.json",
-      "logSha256": "253f7ef0bfde623519ee5ec77a22c6d32231a3abfd90be18c985f3e511ede226",
+      "skipped": 16,
+      "log": "/tmp/dx-warehouse257/factoryui/proof/joint.json",
+      "logSha256": "6a6dbf5aedc9243ddfa08337130f86dbda4cd5a1d685fbfde7a096c642854999",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "253f7ef0bfde623519ee5ec77a22c6d32231a3abfd90be18c985f3e511ede226"
+          "sha256": "6a6dbf5aedc9243ddfa08337130f86dbda4cd5a1d685fbfde7a096c642854999"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原岗位定向验证通过 4 项。filters three real IE candidate sets before global pagination and retains the original department scopes；B2 核价默认费用、IE 同时报两项、压胶退回重报与设计成本交接；B4 财务核价单 04-01/02/04/05/08 送审退回、同版决定和复版款图导出；B4 正式单 04-03/08 改价未确认和旧页审核。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-warehouse257/financeui/proof/bound.log SHA256 875de7882d8ea18304a4276488b9fa53dc39fc75189a55b165cd9b00cb602647。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原岗位定向验证通过 2 项。09-G2 reads the approved PO split in the tenth sheet and keeps the original release independent；09-G3 prints the saved workbook, a single form and an internal annex separately from the same authenticated page。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-warehouse257/factoryui/proof/joint.log SHA256 206609b54002e91f04027fc4d63fb5bed4b1be4392d7d4cb67715ea47b1d9b3b。"
     }
   ],
   "rules": [
     {
-      "rule": "财务按原核价版本查看单件金额和明细，IE 同页呈现车缝与尾部输入。两端均保留审批依据及历史。",
-      "source": "用户要求仓库主线三张交付后，继续按确认效果图逐个还原桌面和手机，保留业务和权限，按原流程审查并合入独立整合分支。本次只处理核价审核与 IE 报价按原稿突出金额、用量和报价操作。",
+      "rule": "在原制单预览中定位各表和查看内部工厂附表，保留对外文件与内部资料的原有范围。",
+      "source": "用户要求仓库主线三张交付后，继续按确认效果图逐个还原桌面和手机，保留业务和权限，按原流程审查并合入独立整合分支。本次只处理制单预览与内部工厂附表还原目录和纸张布局。",
       "reads": [
-        "apps/web/src/cost-reviews.tsx",
-        "apps/web/src/ie-processing-center.tsx"
+        "apps/web/src/factory-instruction-editor.tsx",
+        "apps/web/src/factory-annex.tsx"
       ],
       "oldTests": [
-        "tests/integration/cost-fee-native-browser-postgres.test.ts",
-        "tests/integration/automatic-quotation-native-browser-postgres.test.ts"
+        "tests/integration/instruction-recovery-native-browser-postgres.test.ts"
       ],
       "initialization": "本地独立 PostgreSQL 和真实浏览器，在已授权岗位的原入口办理，用同一单据核对当前操作和下游读取。",
       "dateAndPermission": "保留原岗位可见范围和操作校验。业务日期、系统时钟、审批和财务规则不变，不修改正式人员权限。",
-      "expectation": "核价和导出取冻结内容，初审、终审、退回与锁价沿用原规则，IE 两项单价各保存一次且不串写。",
+      "expectation": "打印保持原纸向，内部工厂资料与客户交期不混入厂用件。历史版本沿原路径读取。",
       "writes": [
-        "apps/web/src/cost-reviews.css",
-        "apps/web/src/cost-reviews.tsx",
-        "apps/web/src/ie-processing-center.tsx",
-        "apps/web/src/ie-quotation-detail.css",
-        "tests/integration/automatic-quotation-native-browser-postgres.test.ts",
-        "tests/integration/cost-fee-native-browser-postgres.test.ts"
+        "apps/web/src/factory-annex.tsx",
+        "apps/web/src/factory-instruction-editor.css",
+        "apps/web/src/factory-instruction-editor.tsx",
+        "apps/web/src/factory-instruction-preview.css",
+        "apps/web/src/factory-instruction-preview.tsx",
+        "apps/web/src/factory-preview-reader.tsx",
+        "apps/web/src/factory-reader.css",
+        "tests/integration/instruction-recovery-native-browser-postgres.test.ts"
       ],
       "checks": [
-        "bound"
+        "joint"
       ],
       "newTests": [
-        "tests/integration/automatic-quotation-native-browser-postgres.test.ts",
-        "tests/integration/cost-fee-native-browser-postgres.test.ts"
+        "tests/integration/instruction-recovery-native-browser-postgres.test.ts"
       ]
     }
   ]
