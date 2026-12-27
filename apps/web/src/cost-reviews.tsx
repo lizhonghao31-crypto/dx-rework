@@ -7,7 +7,7 @@ import './purchase-plan.css';
 import {TodoReadBoundary,useTodoContentRead} from './todo-content-read.js';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
-import {costLayout,type CostReview,type CostReviewHeader} from '@dx-rework/contracts/digital-quotation';
+import {costLayout,quotationExact,type CostReview,type CostReviewHeader} from '@dx-rework/contracts/digital-quotation';
 import {fixedRatio} from '@dx-rework/contracts/auxiliary-catalog';
 import {budgetDisplayAmount as money,calculateBudget,type BudgetRow} from '@dx-rework/contracts/digital-budget';
 import {createWebUrls} from '../url-contract.js';
@@ -49,22 +49,23 @@ function reviewBreakdown(s:CostReview['snapshot']){
 function ReviewBody({data,select,selected}:{data:CostReview;select:((id:string)=>void)|undefined;selected:string}){
  const s=data.snapshot,{raw,other,lines}=useMemo(()=>reviewBreakdown(s),[s]);
  const tax=s.taxBasis==='includes_tax';
+ const withinPrice=quotationExact(s.orderCost??s.cost)<=quotationExact(s.net)*BigInt(s.pieces??1);
  return <>
   <section aria-label="送审金额" className="cr-overview">
    <header><strong>核价 v{data.revision} · {stage(data)}</strong>
     <span>客户确认 · {tax?'含税':'不含税'} ¥{tax?s.gross?money(s.gross):'—':money(s.net)} / 件 · 税率 {s.rate?s.rate+'%':'—'}</span></header>
    <dl><div><dt>不含税售价</dt><dd>¥{money(s.net)}</dd><small>含税价 {s.gross?'¥'+money(s.gross):'—'}</small></div>
-    <div><dt>单件成本</dt><dd>¥{money(s.cost)}</dd><small>报价倍率 {s.multiplier?money(s.multiplier)+'%':'—'}</small></div>
+    <div><dt>单件成本</dt><dd>¥{money(s.cost)}</dd><small>{s.sheet.loss?'含另加损耗 ¥'+money(s.sheet.loss):'未另加损耗'}</small></div>
     <div><dt>单件利润</dt><dd>¥{money(s.profit)}</dd><small>成本利润率 {s.profitRate?money(s.profitRate)+'%':'—'}</small></div>
     <div><dt>整单成本</dt><dd>{s.orderCost?'¥'+money(s.orderCost):'—'}</dd>
      <small>{s.pieces?s.pieces+' 件 · '+s.lines.map(l=>l.color+' '+l.quantity).join(' / '):'未下单 · 按单件核价'}</small></div>
    </dl>
-   <div className="cr-basis"><span>原料 ¥{money(raw)} · 其他费用 ¥{money(other)}</span>
+   <div className="cr-basis"><span>{withinPrice&&<b>未超过客户未税价</b>}原料 ¥{money(raw)} · 其他费用 ¥{money(other)}</span>
     <details><summary>客户确认报价 v{data.confirmationVersion} 依据</summary>
-     <p>{new Date(s.confirmedAt).toLocaleString()} · {s.evidence}</p></details>
+     <p>报价倍率 {s.multiplier?money(s.multiplier)+'%':'—'} · {new Date(s.confirmedAt).toLocaleString('zh-CN')} · {s.evidence}</p></details>
    </div>
   </section>
-  {data.financeApprovedAt&&<p>财务初审通过 · {new Date(data.financeApprovedAt).toLocaleString()} · {data.status==='pending'?'等待伍云峰终审':data.status==='returned'?'终审退回':'终审通过'}</p>}
+  {data.financeApprovedAt&&<p>财务初审通过 · {new Date(data.financeApprovedAt).toLocaleString('zh-CN')} · {data.status==='pending'?'等待伍云峰终审':data.status==='returned'?'终审退回':'终审通过'}</p>}
   {data.previous&&<p>上版 v{data.previous.revision} · {state[data.previous.status]}
    {data.previous.reason&&' · '+data.previous.rowName+' · '+data.previous.reason}
    {'　'}成本 {money(data.previous.cost)} → {money(data.cost)} 元/件 · 未税价 {money(data.previous.net)} → {money(data.net)} 元/件</p>}

@@ -3,6 +3,7 @@ import {purchaseDraft} from '../../apps/web/src/purchase-plan.js';
 import {AuxiliaryCatalogService} from '../../apps/api/src/access/auxiliary-catalog-service.js';
 import {RootAuthority} from '../../apps/api/src/access/root-authority.js';
 import sharp from 'sharp';
+import {renderAuthorizedQuotationImages} from '../helpers/render-authorized-quotation-images.js';
 import {CreateSupplierSchema} from '@dx-rework/contracts';
 import {historicalBoardPublicationFixture} from '../helpers/historical-board-publication-fixture.js';
 import {DevelopmentTechnicalService} from '../../apps/api/src/production-platform/development-technical-service.js';
@@ -26,6 +27,7 @@ import {confirmedIeBudgetBasis} from '../../apps/api/src/production-platform/quo
 import {workbenchCost} from '../../apps/api/src/production-platform/quotation-workbench.js';
 
 const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATABASE_URL;
+const costStyleImage=()=>sharp(Buffer.from('<svg width="240" height="144"><path d="M60 10H180L200 130H126L120 60L114 130H40Z" fill="#517097"/><path d="M56 28H184M66 29L51 117M174 29L189 117" stroke="#fff" stroke-width="2"/></svg>')).png().toBuffer();
 (url?it:it.skip)('B2 核价默认费用、IE 同时报两项、压胶退回重报与设计成本交接',async()=>{
  const evidence=await mkdtemp(join(tmpdir(),'dx-b2-cost-'));
  const h=await supplychainSettingsBrowser(url!,evidence,{fullApp:true,orderTimeFlow:true,unifiedIeDirectory:true,accessCatalog:true});
@@ -37,7 +39,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    {developmentType:'头版',designStyleNo:number,temporaryStyleNo:null,customerCode:'PD'},randomUUID());
   const document=DevelopmentDocumentSchema.parse({...initialDevelopmentDocument(),...(bondingPrice?{bondingPrice:true}:{}),
    quotationMode:'automatic_v1',template:'上衣',quantity:1,sizes:['M'],sampleSize:'M',sizeQuantities:[1],
-   measurements:[{name:'胸围',values:['50']}],files:[{attachmentId:await h.f.image(designer),kind:'款图'}],
+   measurements:[{name:'胸围',values:['50']}],files:[{attachmentId:await h.f.image(designer,await costStyleImage()),kind:'款图'}],
    workbenchSheet:{version:1,styleName:'TEST 核价',brand:'TEST 品牌',referenceNote:'TEST 核价说明',gender:'男装',boardType:'头版',processingSelected:true,sewingRows:[]}});
   const draft=await forms.save(designer,sourceId,{expectedVersion:0,document},randomUUID());
   await forms.publish(designer,sourceId,draft.version,randomUUID());
@@ -48,6 +50,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
  };
  const open=async(id:string,path:string,width=1165)=>{
   const tab=await h.open(id,width,{},path);
+  if(id===ie.actorId)await renderAuthorizedQuotationImages(tab.context,h.f.storage);
   tab.page.setDefaultTimeout(12_000);
   const reminder=tab.page.getByRole('button',{name:'我知道了',exact:true});
   await tab.page.addLocatorHandler(reminder,async()=>{await reminder.click();});
@@ -97,6 +100,8 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await p.getByRole('link',{name:x.number,exact:true}).click();
    await p.getByRole('textbox',{name:'加工单价',exact:true}).fill('15.50');
    await p.getByRole('textbox',{name:'尾部单价',exact:true}).fill('1.00');
+   const image=p.getByRole('img',{name:'本版款图'});
+   await expect.poll(()=>image.evaluate(el=>(el as HTMLImageElement).naturalWidth)).toBe(240);
    for(const width of [390,1260]){
     await p.setViewportSize({width,height:844});
     expect(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
@@ -242,7 +247,7 @@ async function nativeCost(b4:boolean,formal=false,stopped=false,verifyOutput?:Ve
   const profile={kind:'辅料',expense:'车缝辅料',units:{purchase:'粒',stock:'粒',usage:'粒'},offers:[]};
   const original=b4&&!formal?await catalog.create(f.root,{name:'TEST 纽扣',specification:'TEST40支',auxiliaryKind:'普通辅料',profile,
    referencePricing:{amount:'0.90',unit:'粒'}},randomUUID()):null;
-  const png=b4?await sharp(Buffer.from('<svg width="240" height="144"><path d="M60 10H180L200 130H126L120 60L114 130H40Z" fill="#517097"/><path d="M56 28H184M66 29L51 117M174 29L189 117" stroke="#fff" stroke-width="2"/></svg>')).png().toBuffer():undefined;
+  const png=b4?await costStyleImage():undefined;
   const button={...(original?{auxiliaryCatalog:{id:original.id,version:1},unitBasis:profile.units}:{}),...material('TEST 纽扣','辅料','0.90','粒','200'),designerUsage:'1',expense:'车缝辅料'};
   const tag={...material('TEST 挂牌','辅料','0.66','个','100'),designerUsage:'1',expense:'尾部辅料',samplePurpose:'吊牌'};
   const doc=DevelopmentDocumentSchema.parse({...initialDevelopmentDocument(),template:'上衣',quotationMode:'automatic_v1',
@@ -414,6 +419,11 @@ async function nativeCost(b4:boolean,formal=false,stopped=false,verifyOutput?:Ve
       await task.waitFor();expect(await task.count()).toBe(1);
       await task.getByText('终审成本核价单 · '+style,{exact:false}).first().click();
       await wp.getByText('终审通过',{exact:true}).waitFor();
+      const finalButton=wp.getByRole('button',{name:'终审通过',exact:true});
+      expect(await finalButton.evaluate(el=>{
+       const nav=document.querySelector('.mobile-primary-navigation');
+       return el.getBoundingClientRect().bottom<=(nav&&nav.clientHeight?nav.getBoundingClientRect().top:innerHeight);
+      })).toBe(true);
       expect(wp.url()).toContain(id);
       expect((await wp.request.get(api+'/excel')).status()).toBe(403);
       expect((await wp.request.post(api+'/decision',{data:{action:'approve'}})).status()).toBe(403);
@@ -493,6 +503,8 @@ async function nativeCost(b4:boolean,formal=false,stopped=false,verifyOutput?:Ve
        const cards=fp.getByRole('region',{name:'送审金额'});
        expect(await cards.locator('dd').allTextContents()).toEqual(['¥56.00','¥38.44','¥17.56','¥3,844.00']);
        expect(await cards.locator('dd').evaluateAll(nodes=>new Set(nodes.map(el=>el.getBoundingClientRect().left)).size)).toBe(width===390?2:4);
+       expect(await cards.innerText()).toContain('未超过客户未税价');
+       expect(await cards.innerText()).toContain('含另加损耗 ¥0.70');
        const lines=fp.getByRole('table',{name:'送审版成本核价单'});
        expect(await lines.locator('thead th').allTextContents()).toEqual(['项目','依据','适用范围','单件用量','本轮单价','计入单件成本','整单金额']);
        expect(await lines.locator('tbody tr').count()).toBe(saved.rows.length);
@@ -502,7 +514,9 @@ async function nativeCost(b4:boolean,formal=false,stopped=false,verifyOutput?:Ve
        await fp.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}));
        expect(await approve.evaluate(node=>{
         const r=node.getBoundingClientRect();
-        return r.top>=0&&r.bottom<=innerHeight&&r.right<=innerWidth&&node.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+        const nav=document.querySelector('.mobile-primary-navigation');
+        const edge=nav&&nav.clientHeight?nav.getBoundingClientRect().top:innerHeight;
+        return r.top>=0&&r.bottom<=edge&&r.right<=innerWidth&&node.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
        })).toBe(true);
        expect(await fp.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
        await fp.screenshot({path:join(evidence,'finance-'+width+'.png'),animations:'disabled'});
