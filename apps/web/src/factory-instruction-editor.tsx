@@ -48,11 +48,27 @@ export function FactoryEditor({sheet,doc,change,readonly,disabled,url,upload}:Pr
  const unmapped=doc.fabrics.filter(row=>order.lines.some(line=>!row.colors[line.lineId])).length;
  const technical=sheet.technicalSizeTable;
  const dimensions=technical&&technical.unit===doc.unit;
+ const internal=tab==='工艺路线与工厂';
+ const total=order.lines.flatMap(line=>line.sizes).reduce((sum,size)=>sum+size.quantity,0);
  return <div className="factory-book">
-  <nav aria-label="工厂制单目录">{tabs.map(name=><button type="button" key={name} aria-pressed={name===tab} onClick={()=>show(name)}>{name}{name==='辅料'&&pending>0?' · '+pending:name==='面料'&&unmapped>0?' · '+unmapped:''}</button>)}
-   <Button type="button" variant="secondary" onClick={()=>setPreview(true)}>{sheet.factoryWorkbook?'打印本表 / 保存 PDF':'A4 核对稿'}</Button>
-  </nav>
-  <p>灰底取自系统 黄色待核对 {readonly?'只读':'可粘贴表格 · Ctrl+D 向下填充 · 图片可拖入或粘贴'} 新图随对应表打印，旧核对图除外。正式款图从原制单上传</p>
+  <div className="factory-heading"><strong>大货制单</strong><span>{sheet.isPublishedSnapshot?'已发布':'草稿'} V{sheet.version}</span>
+   <small>{order.designStyleNo} / {doc.styleName||'—'}</small>
+  </div>
+  <nav aria-label="工厂制单目录">{tabs.map(name=><button type="button" key={name} aria-pressed={name===tab} onClick={()=>show(name)}>
+   {name==='工艺路线与工厂'&&<small aria-hidden="true">附表</small>}{name}{name==='辅料'&&pending>0?' · '+pending:name==='面料'&&unmapped>0?' · '+unmapped:''}
+  </button>)}</nav>
+  <section className="factory-page" aria-label={'大货工艺单 '+tab}>
+  <div className="factory-page-title"><h3>{internal?tab:'大货工艺单 · '+tab}</h3>
+   <Button type="button" variant="primary" onClick={()=>setPreview(true)}>
+    <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="M6 9V3h12v6M6 17H3V9h18v8h-3M6 14h12v7H6zM17 11h1"/></svg>
+    {sheet.factoryWorkbook?'打印本表 / 保存 PDF':'A4 核对稿'}
+   </Button>
+  </div>
+  <div className="factory-band"><span>款号 <b>{order.designStyleNo}</b></span><span>客户 <b>{order.customerCode}</b></span>
+   <span>款名 <b>{doc.styleName||'—'}</b></span><span>跟单 <b>{(internal?sheet.factoryAnnex?.merchandiser:sheet.merchandiserName)||'—'}</b></span>
+   <span>订单合计 <b>{order.lines.length} PO · {total} 件</b></span>
+  </div>
+  {!internal&&<p className="factory-grid-help">灰底取自系统 · 黄色待核对 · {readonly?'只读':'可粘贴表格 · Ctrl+D 向下填充 · 图片可拖入或粘贴'}。新图随对应表打印，旧核对图除外。正式款图从原制单上传。</p>}
   {undo&&!readonly&&<div role="status">已删除 {undo.row.name||'明细'} <Button disabled={disabled||doc[undo.key].length>=(undo.key==='accessories'?400:200)} type="button" onClick={()=>edit(draft=>{
    const rows:Array<Doc[Rows][number]>=draft[undo.key];
    if(!rows.some(row=>row.id===undo.row.id))rows.splice(undo.index,0,undo.row);
@@ -64,10 +80,8 @@ export function FactoryEditor({sheet,doc,change,readonly,disabled,url,upload}:Pr
    }
    setUndo(undefined);
   })}>撤销删除</Button></div>}
-  <h3>大货工艺单 {tab}</h3>
-  {locked&&!readonly&&<p>工艺、用料和技术尺寸取自原单。可调整行序、补说明和图片。</p>}
-  <div className="factory-band"><span>款号 {order.designStyleNo}</span><span>客户 {order.customerCode}</span><span>跟单 {(tab==='工艺路线与工厂'?sheet.factoryAnnex?.merchandiser:sheet.merchandiserName)||'—'}</span><span>第 {sheet.version} 版</span></div>
-  {tab==='工艺路线与工厂'&&<FactoryAnnexTable sheet={{...sheet,document:doc}}/>}
+  {locked&&!readonly&&!internal&&<p>工艺、用料和技术尺寸取自原单。可调整行序、补说明和图片。</p>}
+  {internal&&<FactoryAnnexTable sheet={{...sheet,document:doc}} editor/>}
   {tab==='客人面单'&&<>{note('craftNote')}{note('sizeNote')}{note('accessoryNote')}</>}
   {tab==='主单'&&<>
    <div className="factory-fields">
@@ -126,6 +140,7 @@ export function FactoryEditor({sheet,doc,change,readonly,disabled,url,upload}:Pr
   {tab==='印花'&&note('print')}
   {tab==='烫唛'&&note('heat','主唛')}
   {tab==='洗水唛吊牌'&&<>{note('wash','洗水唛')}{note('tag','吊牌')}{note('packing','包装辅料')}</>}
+  </section>
   {preview&&<FactoryPreview sheet={{...sheet,document:doc}} url={url} close={()=>setPreview(false)} initial={tab} official={!!sheet.factoryWorkbook} current/>}
  </div>;
 }

@@ -2,6 +2,8 @@ import {useEffect,useRef,useState,type ReactNode} from 'react';
 import {createPortal} from 'react-dom';
 import {Button} from '@dx-rework/ui';
 import type {InstructionSheet} from '@dx-rework/contracts/production-instruction';
+import {FactoryReader} from './factory-preview-reader.js';
+import './factory-reader.css';
 import {FactoryAnnexTable} from './factory-annex.js';
 import {positionImages} from './factory-instruction-grid.js';
 import paper from './factory-instruction-preview.css?inline';
@@ -115,18 +117,24 @@ export function FactoryPreview({sheet,url,close,initial,official=false,current}:
   if(Array.from(doc.querySelectorAll('section[data-name]')).some(el=>el.scrollWidth>el.clientWidth+1)){warn('内容超出页宽，暂不能打印。');return;}
   warn('');frame?.contentWindow?.print();
  };
+ const first=selected!==entire?selected:initial!==annex&&choices.includes(initial)?initial:namesOfSheets[0]!;
  const title=official?'已发布制单':'核对稿';
  return createPortal(<dialog className="factory-dialog" ref={dialog} aria-label={'A4 '+title} onClose={close}>
-  <header><strong>{official?'已发布 V'+sheet.version:'内部核对稿 · 不用于生产'}</strong>
+  <header><div className="factory-reader-title"><b>达兴</b><strong>大货制单预览</strong>
+    <span>{sheet.order.designStyleNo} / {sheet.document.styleName||'—'}</span>
+   </div>
    <label>打印范围 <select value={selected} onChange={e=>{warn('');select(e.target.value);}}>
     <option value={entire}>整套（不含内部附表）</option>
     {choices.map(name=><option key={name} value={name}>{name===annex?'仅内部 · '+name:name}</option>)}</select></label>
-   <Button type="button" disabled={!frame} onClick={print}>{official?'打印 / 保存 PDF':'打印核对稿'}</Button>
+   <Button variant="primary" type="button" disabled={!frame} onClick={print}>{official?'打印 / 保存 PDF':'打印核对稿'}</Button>
    <Button type="button" onClick={()=>dialog.current?.close()}>关闭</Button>
-   <small>{selected===annex?'仅限内部，请勿发给工厂。':'单页请在打印窗口选择页码，导出请选择另存为 PDF。'}</small>
+   <small><b>{official?'已发布 V'+sheet.version:'内部核对稿 · 不用于生产'}</b> {selected===annex?'仅限内部，请勿发给工厂。':'单页请在打印窗口选择页码，导出请选择另存为 PDF。'}</small>
   </header>
   {warning&&<p role="alert">{warning}</p>}
+  <div className="factory-view">
+  <FactoryReader key={selected} frame={frame} initial={first} sheets={selected===entire?namesOfSheets:[selected]} empty={selected===entire&&!printContent?'印花':undefined} official={official}/>
   <iframe title={official?'工厂制单正式稿':'工厂制单核对稿'} srcDoc={"<!doctype html><html lang='zh-CN'><head><title>"+title+"</title></head><body></body></html>"} onLoad={e=>setFrame(e.currentTarget)}/>
+  </div>
   {frame?.contentDocument?.body&&createPortal(<><style>{paper}</style><main className={official?'official':'proof'}><FactorySheets sheet={sheet} url={url} official={official} selection={selected}/></main></>,frame.contentDocument.body)}
  </dialog>,document.body);
 }

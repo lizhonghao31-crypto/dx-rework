@@ -32,3 +32,20 @@ td img{height:20mm}
 .factory-annex li span,.factory-annex small{display:block}
 .annex-summary{display:flex;gap:3mm;align-items:center;padding:3mm 0;color:#794400}
 @page{@bottom-right{content:counter(page) " / " counter(pages);font-size:8pt}}
+@media screen{
+ body {background:#e8edf3;color:#141922}
+ main {zoom:var(--book-preview-scale,1)}
+ section[data-name] {box-shadow:0 2px 8px #27405f2b;margin:14px auto}
+ section[data-name="主单"] header {justify-content:center;position:relative;padding-bottom:2mm}
+ section[data-name="主单"] header small {position:absolute;right:0;top:0;max-width:32%;font-size:8pt;text-align:right}
+ section[data-name="主单"] .main {margin-top:-1px}
+ section[data-name="主单"] .main>div>p {border:1px solid #444}
+ section[data-name="主单"] :is(table,.note) {margin-top:-1px}
+ section[data-name="主单"] .main td {height:20mm;color:#101721}
+ section[data-name="主单"] .main th {background:white}
+ section[data-name="主单"] .main .note {min-height:11mm;padding:2mm}
+ section[data-name="主单"] .main .note :is(h3,p) {display:inline;padding:0 1mm 0 0;background:none;font-size:10pt}
+ section[data-name="主单"] .main .note:first-of-type {background:#fffb00;font-weight:600}
+ section[data-name="主单"]>p {padding:2mm;border:1px solid #444;margin-top:-1px;background:#dce6f2}
+ section[data-name="主单"]>div.note h3 {padding:1mm 2mm;background:#dce6f2;font-size:10pt}
+}
