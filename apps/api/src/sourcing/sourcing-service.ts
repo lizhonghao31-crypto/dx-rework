@@ -11,7 +11,7 @@ import {sourcingOwnerReady} from '../production-platform/sourcing-owner-readines
 import {SourcingContractReturnService} from "./sourcing-contract-return-service.js";
 import { factoryPoLines, syncFactoryPoNumbers, validateFactoryInputs, approveFactoryPoDates, prepareTransferPoDates, approveTransferPoDates } from "../production-platform/po-factory-date-adapter.js";
 import {factorySettlements,reconcileFactory} from "./factory-settlement-service.js";
-import {factoryTransferLines,transferProductionFactory} from "./factory-transfer-service.js";
+import {factoryTransferLines,initialFactoryPlan,transferProductionFactory} from "./factory-transfer-service.js";
 import { syncBulkSourcing } from "../production-platform/bulk-preparation-service.js";
 import { memberCanWriteModule } from "../access/member-module-policy.js";
 import { assertAdoptedBudgetCurrent,validateBudgetSourcing, bindBudgetSourcing,readBudgetSourcing } from "../production-platform/budget-sourcing-adapter.js";
@@ -2932,7 +2932,11 @@ export class SourcingService {
          WHERE line.sourcing_decision_id=$3 ORDER BY line.position`,
         [snapshotId,source.sourcing_case_id,decisionId],
       );
-      if(!(await client.query('SELECT 1 FROM sourcing_production_orders WHERE sourcing_case_id=$1',[source.sourcing_case_id])).rowCount)await ensureCuttingOrdersForApproval(client,source.sourcing_case_id,snapshotId);
+      if(!(await client.query('SELECT 1 FROM sourcing_production_orders WHERE sourcing_case_id=$1',[source.sourcing_case_id])).rowCount){
+        // A transfer changes the factory, never the order-wide set of cutting lines.
+        const [base]=await initialFactoryPlan(client,source.sourcing_case_id,snapshotId);
+        await ensureCuttingOrdersForApproval(client,source.sourcing_case_id,base?.snapshot??snapshotId);
+      }
       await approveTransferPoDates(client,actor,source.sourcing_case_id,source.factory_change_request_id,eventId,reason);
       documentId = await this.contractService?.prepareForApproval(client, snapshotId, actor, true) ?? null;
       await transferProductionFactory(client,source.sourcing_case_id,source.sourcing_decision_id,decisionId,eventId);
