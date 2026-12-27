@@ -84,7 +84,9 @@ export function PurchaseSheet({plan,rows,lines,apply,change,dirty,stock}:{stock:
   <header className="pp-actions">
    <strong>{advance?'预投料':'采购清单'} · {items.length} 项</strong>
    <span>还缺 {remainingItems} 项</span>
-   <Button type="button" variant="ghost" label={group?'按原顺序':'按供应商排列'} aria-pressed={group} onClick={()=>set(!group)}/>
+   <Button type="button" variant="ghost" label={group?'按原顺序':'按供应商排列'} aria-pressed={group} onClick={()=>set(!group)}>
+    <span className="pp-sort-full">{group?'按原顺序':'按供应商排列'}</span><span className="pp-sort-compact">{group?'复原':'排序'}</span>
+   </Button>
    {hasStock&&<Button type="button" variant="ghost" label="用库存" onClick={focusStock}/>}
    <Button type="button" variant="secondary" label="填入全部余量" isDisabled={!fill.length} onClick={()=>change(Object.fromEntries(fill.map(x=>[x.row.id,purchaseDraft(x.value,x.remaining)])))}/></header>
   <div className="pp-flow"><table><thead><tr><th>物料 / 供应商</th>

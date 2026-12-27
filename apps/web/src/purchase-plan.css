@@ -56,12 +56,15 @@
 .merch-entry .pp-summary>div:last-child b {color:#1159c6}
 .merch-entry .pp-actions {border-radius:14px 14px 0 0;padding:21px 22px;border-bottom:0;gap:12px}
 .merch-entry .pp-actions strong {font-size:17px}
-.merch-entry .pp-actions span {font-size:13px;color:var(--mw-muted)}
+.merch-entry .pp-actions>span {font-size:13px;color:var(--mw-muted)}
+.pp .pp-sort-compact {display:none}
 .merch-entry .pp-actions button:first-of-type {margin-left:auto}
 .merch-entry .pp-actions button {background:none;color:var(--mw-blue);padding:0 3px;min-height:37px;font-size:14px;box-shadow:none}
 .merch-entry .pp-actions button:last-child {border:1px solid #ccd8e7;color:var(--mw-ink);border-radius:8px;padding:0 15px}
 .merch-entry .pp-actions button:hover {background:#f1f6ff}
-.merch-entry .pp-flow {border-top:0;border-radius:0 0 14px 14px}
+.merch-entry .pp-flow {border-top:0}
+.merch-entry .pp-flow:has(+.pp-picker) {border-radius:0 0 14px 14px}
+.merch-entry .pp-picker {border-radius:12px 12px 0 0;margin-top:12px;scroll-margin-block:85px}
 .merch-entry .pp-flow :is(td,th) {
  text-align:right;padding:12px 8px;font-size:14px;line-height:1.5;
  border-bottom:1px solid var(--mw-line);min-width:74px;
@@ -75,20 +78,31 @@
 .merch-entry .pp-flow .pp-stock {background:#f3f7ff;color:#1256c7}
 .merch-entry .pp-flow .pp-amount input {max-width:100px;width:100%;height:34px;min-height:34px;margin:0 0 0 auto;text-align:right;border:1px solid #ccd8e7;border-radius:8px}
 .merch-entry .pp-amount :is(select,span) {margin:0 0 4px auto;max-width:112px;font-size:12px;color:var(--mw-muted)}
-.merch-entry .pp-picker {border-radius:12px;margin-top:12px;scroll-margin-block:85px}
 .merch-entry .pp-picker .material-stock {margin:0;border:0;border-radius:inherit}
 .merch-entry>label,.merch-entry>button,.merch-entry .preparation-readiness-files,.merch-entry .preparation-readiness-fields>a {grid-column:1/-1;justify-self:start;max-width:100%}
-.merch-buy .merch-entry label.merch-time {grid-row:2;grid-column:1}
+.merch-buy .merch-entry::before {
+ content:"";grid-row:2;grid-column:1/-1;align-self:stretch;background:white;
+ border:1px solid var(--mw-line);border-top:0;border-radius:0 0 14px 14px;
+}
+.merch-buy .merch-entry label.merch-time {grid-row:2;grid-column:1;padding-left:22px}
 .merch-buy .merch-entry label.merch-note {grid-row:2;grid-column:2;justify-self:stretch}
-.merch-buy .merch-entry label:is(.merch-note,.merch-time) {margin:16px 0 12px;gap:6px}
+.merch-buy .merch-entry label:is(.merch-note,.merch-time) {margin:16px 0;gap:6px}
 .merch-buy .merch-entry label.merch-note textarea {min-height:40px;height:40px;resize:vertical}
 .merch-buy .merch-entry .merch-time input {min-height:40px}
 .merch-buy .merch-entry>button:last-child {
- grid-column:3;grid-row:2;margin-bottom:12px;min-height:40px;
+ grid-column:3;grid-row:2;margin:0 22px 16px 0;min-height:40px;
  border-radius:8px;padding:0 15px;background:var(--mw-blue);color:white;font-weight:500;
 }
 .merch-buy .merch-entry>button:disabled {opacity:.55}
-.merch-buy .merch-entry .merch-file {display:flex;align-items:center;gap:8px;flex-direction:row;flex-wrap:wrap}
+.merch-buy .merch-entry>label:has(select) {grid-column:1;grid-row:3;margin:16px 0 0;align-self:start;justify-self:stretch;font-size:13px;gap:6px}
+.merch-entry select {font:inherit;min-height:38px;padding:6px 10px;color:var(--mw-ink);border:1px solid #ccd8e7;border-radius:8px;background:white}
+.merch-entry select:disabled {opacity:.67}
+.merch-entry .pp-flow .pp-amount select {min-height:31px;padding:4px}
+.merch-entry>label small {font-size:12px;color:var(--mw-muted)}
+.merch-buy .merch-entry .merch-file {grid-column:2;grid-row:3;align-self:start;min-width:0;max-width:100%;margin-top:16px;font-size:13px}
+.merch-buy .merch-entry .merch-file label {margin:0;font-size:13px}
+.merch-buy .merch-entry .preparation-readiness-fields>a {grid-row:3;grid-column:3;align-self:start;margin:41px 0 0;justify-self:end;min-height:38px;font-size:14px;color:var(--mw-blue);border-color:#ccd8e7}
+.merch-buy .merch-entry .preparation-readiness-files:not(:empty),.merch-buy .merch-entry>button:not(:last-child) {margin-top:12px}
 @media(max-width:760px) {
  .merch-buy .merch-entry {grid-template-columns:minmax(0,1fr);gap:0}
  .merch-buy .merch-caption {font-size:12px}
@@ -104,8 +118,9 @@
  .merch-entry .pp-actions strong {font-size:15px}
  .merch-entry .pp-actions button {font-size:13px;min-height:32px}
  .merch-entry .pp-actions button:last-child {padding-inline:9px}
- .merch-entry .pp-actions button:first-of-type {margin-left:0;margin-right:auto}
- .merch-entry .pp-actions span {margin-right:auto}
+ .merch-entry .pp-actions button:first-of-type {margin-left:auto}
+ .merch-entry .pp-actions>span,.merch-entry .pp-sort-full {display:none}
+ .merch-entry .pp-sort-compact {display:inline;color:var(--mw-blue)}
  .merch-entry .pp-flow :is(table,tbody) {display:block}
  .merch-entry .pp-flow thead {display:none}
  .merch-entry .pp-flow tr {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px 8px;align-items:center;padding:12px 13px;border:0;border-radius:0;border-bottom:1px solid var(--mw-line);margin:0}
@@ -121,7 +136,11 @@
  .merch-entry .pp-flow .pp-scope:has(+.pp-stock) {grid-column:1/-1}
  .merch-entry .pp-flow td[data-label]:before {content:attr(data-label);display:block;font-size:12px;color:var(--mw-muted)}
  .merch-entry .pp-flow .pp-scope[data-label]:before {display:inline;margin-right:8px}
- .merch-buy .merch-entry label.merch-note {grid-row:3;grid-column:1;margin-top:0}
- .merch-buy .merch-entry>button:last-child {grid-row:4;grid-column:1;width:100%}
+ .merch-buy .merch-entry::before {grid-row:2/5}
+ .merch-buy .merch-entry label.merch-time {padding-inline:13px}
+ .merch-buy .merch-entry label.merch-note {padding-inline:13px;grid-row:3;grid-column:1;margin-top:0}
+ .merch-buy .merch-entry>button:last-child {grid-row:4;grid-column:1;margin:0 13px 13px}
+ .merch-buy .merch-entry>label:has(select),.merch-buy .merch-entry .merch-file,
+ .merch-buy .merch-entry .preparation-readiness-fields>a {grid-column:1;grid-row:auto;justify-self:stretch;margin-top:14px}
  .merch-entry .stock-entry>div {min-width:0}
 }
