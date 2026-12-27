@@ -3524,6 +3524,11 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
     expect(second).toMatchObject({canUpload:true,uploadedFileCount:2,contractReturnedAt:first.contractReturnedAt});
     expect((await database.query("SELECT * FROM sourcing_contract_return_monitors WHERE sourcing_case_id=$1",[id])).rows[0])
       .toEqual({...before,contract_return_latest_uploaded_by:additionalId});
+    await expect(contractReturns.submit(additional,id,[firstFile],randomUUID())).rejects.toMatchObject({statusCode:400,code:"VALIDATION_ERROR"});
+    const thirdFile=await readyCuttingSheet(additionalId);
+    const third=await contractReturns.submit(additional,id,[thirdFile],randomUUID());
+    expect(third).toMatchObject({canUpload:false,uploadedFileCount:3,contractReturnedAt:first.contractReturnedAt});
+    expect(third.attachments.map(file=>file.attachmentId)).toEqual([firstFile,secondFile,thirdFile]);
     await expect(contractReturns.submit(additional,id,[firstFile],randomUUID())).rejects.toMatchObject({statusCode:409});
     await expect(contractReturns.submit(unrelated,id,[secondFile],randomUUID())).rejects.toMatchObject({statusCode:403});
   });
@@ -5660,7 +5665,10 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
     const rootDocument=await management.refreshInformation(rootActor(),id,rootPreview,randomUUID());
     await contractService.generateIfReady(rootActor(),id,rootDocument);
     expect((await contractService.getCurrent(rootActor(),id)).item?.canRefreshInformation).toBe(true);
-    expect(await contractReturns.get({...rootActor(),authorizationCapability:"sourcing:view"},id)).toEqual({...returned,currentContractReturned:false,currentContractDocumentId:rootDocument,uploadedFileCount:0,uploadedTotalBytes:0});
+    const updatedDocument=(await database.query("SELECT contract_number,contract_version,pdf_attachment_id FROM sourcing_contract_documents WHERE sourcing_contract_document_id=$1",[rootDocument])).rows[0];
+    expect(await contractReturns.get({...rootActor(),authorizationCapability:"sourcing:view"},id)).toEqual({...returned,currentContractReturned:false,currentContractDocumentId:rootDocument,uploadedFileCount:0,uploadedTotalBytes:0,
+      activeContracts:[{...returned.activeContracts[0],documentId:rootDocument,contractVersion:updatedDocument.contract_version,
+        contractNumber:updatedDocument.contract_number,pdfAttachmentId:updatedDocument.pdf_attachment_id,uploadedFileCount:0,uploadedTotalBytes:0}]});
     expect((await database.query("SELECT * FROM sourcing_contract_return_submissions WHERE sourcing_case_id=$1",[id])).rows).toEqual(returnRows);
     await expect(database.query("UPDATE sourcing_contract_return_submissions SET sourcing_contract_document_id=$2 WHERE submission_id=$1",[returnRows[0].submission_id,rootDocument]))
       .rejects.toMatchObject({code:"55000"});
