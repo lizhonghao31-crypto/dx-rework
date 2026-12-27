@@ -64,37 +64,42 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    release.resolve();await Promise.allSettled(competing?[original,competing]:[original]);barrier.mockRestore();
   }
  };
- it('does not charge missing-staff waiting, starts after the original assignment and never restarts on later reassignment',async()=>{
-  const scene=await f.scene('2026-11-09T08:00:00Z'),run=<T>(work:()=>Promise<T>)=>f.runtime.run(scene,f.root,work);
-  const native=new SourcingService(f.db,undefined,undefined,new TodoProjectionService(new TodoService(f.db)),f.contracts,undefined,new RootAuthority(f.db,'anchor-test','uat-root'));
+ it('does not charge missing-staff waiting, starts after the original assignment and never restarts on later reassignment',async({onTestFinished})=>{
+  // Preparing a digital order binds the designated approvers for its cost review.
+  // Keep that binding in its own schema: the concurrent-owner case exercises
+  // ordinary owner_group accounts in the absence of named bindings.
+  const handling=await businessAnchorFixture(url!);
+  onTestFinished(()=>handling.dispose());
+  const scene=await handling.scene('2026-11-09T08:00:00Z'),run=<T>(work:()=>Promise<T>)=>handling.runtime.run(scene,handling.root,work);
+  const native=new SourcingService(handling.db,undefined,undefined,new TodoProjectionService(new TodoService(handling.db)),handling.contracts,undefined,new RootAuthority(handling.db,'anchor-test','uat-root'));
   let orderId='',caseId='';const stop=new Error('TEST stop fixture at the real pending-owner stage');
   const management=native.recordManagementDecision.bind(native);
   const managementSpy=vi.spyOn(native,'recordManagementDecision').mockImplementation(async(...args)=>{
-   caseId=args[1];orderId=(await f.db.query("SELECT production_order_id FROM digital_production_child_links WHERE module='sourcing' AND child_id=$1",[caseId])).rows[0].production_order_id;
+   caseId=args[1];orderId=(await handling.db.query("SELECT production_order_id FROM digital_production_child_links WHERE module='sourcing' AND child_id=$1",[caseId])).rows[0].production_order_id;
    // Explicit isolated missing-staff precondition, not a claimed public
    // unassignment command. All approval and personnel actions below are native.
-   await f.db.query('UPDATE digital_production_orders SET primary_merchandiser_id=NULL WHERE production_order_id=$1',[orderId]);
+   await handling.db.query('UPDATE digital_production_orders SET primary_merchandiser_id=NULL WHERE production_order_id=$1',[orderId]);
    return management(...args);
   });
   const ownerSpy=vi.spyOn(native,'decideOwner').mockRejectedValueOnce(stop);
-  try{await expect(run(()=>f.bulkReady('无',undefined,1,native))).rejects.toBe(stop);}
+  try{await expect(run(()=>handling.bulkReady('无',undefined,1,native))).rejects.toBe(stop);}
   finally{managementSpy.mockRestore();ownerSpy.mockRestore();}
-  const todos=async()=>(await f.db.query("SELECT todo_id,due_at FROM rework_todos WHERE entity_type='sourcing_case' AND entity_id=$1 AND category='sourcing_owner_approval' ORDER BY todo_id",[caseId])).rows;
+  const todos=async()=>(await handling.db.query("SELECT todo_id,due_at FROM rework_todos WHERE entity_type='sourcing_case' AND entity_id=$1 AND category='sourcing_owner_approval' ORDER BY todo_id",[caseId])).rows;
   expect(await todos()).toEqual([]);
-  expect((await sourcingSlaEvidence(f.db,orderId)).sourcing_approval).toBeUndefined();
-  await expect(run(async()=>native.decideOwner(f.people.owner!,caseId,await seenSourcingOwnerDecision(native,f.people.owner!,caseId,{decision:'approved'}),randomUUID()))).rejects.toThrow('请先在本单指派有效主跟单');
-  await f.advance(scene,'2026-11-11T12:00:00Z');
-  const access=new DigitalProductionAccessService(f.db),version=async()=>(await f.db.query('SELECT version FROM digital_production_orders WHERE production_order_id=$1',[orderId])).rows[0].version;
-  await run(async()=>access.assignMerchandiser(f.root,orderId,f.people.merchandiser!.actorId,await version()));
+  expect((await sourcingSlaEvidence(handling.db,orderId)).sourcing_approval).toBeUndefined();
+  await expect(run(async()=>native.decideOwner(handling.people.owner!,caseId,await seenSourcingOwnerDecision(native,handling.people.owner!,caseId,{decision:'approved'}),randomUUID()))).rejects.toThrow('请先在本单指派有效主跟单');
+  await handling.advance(scene,'2026-11-11T12:00:00Z');
+  const access=new DigitalProductionAccessService(handling.db),version=async()=>(await handling.db.query('SELECT version FROM digital_production_orders WHERE production_order_id=$1',[orderId])).rows[0].version;
+  await run(async()=>access.assignMerchandiser(handling.root,orderId,handling.people.merchandiser!.actorId,await version()));
   const opened=await todos();expect(opened.length).toBeGreaterThan(0);
-  const parameter=(await f.db.query('SELECT parameters_json FROM digital_sla_order_snapshots WHERE production_order_id=$1 ORDER BY revision DESC LIMIT 1',[orderId])).rows[0].parameters_json.sourcing_approval.value;
+  const parameter=(await handling.db.query('SELECT parameters_json FROM digital_sla_order_snapshots WHERE production_order_id=$1 ORDER BY revision DESC LIMIT 1',[orderId])).rows[0].parameters_json.sourcing_approval.value;
   expect(parameter.kind).toBe('duration');
   for(const todo of opened)expect(todo.due_at.toISOString()).toBe(new Date(Date.parse('2026-11-11T12:00:00Z')+parameter.minutes*60000).toISOString());
-  expect((await sourcingSlaEvidence(f.db,orderId)).sourcing_approval?.startedAt).toBe('2026-11-11T12:00:00.000Z');
-  await f.advance(scene,'2026-11-12T12:00:00Z');
-  await run(async()=>access.assignMerchandiser(f.root,orderId,f.people.merchandiser!.actorId,await version()));
+  expect((await sourcingSlaEvidence(handling.db,orderId)).sourcing_approval?.startedAt).toBe('2026-11-11T12:00:00.000Z');
+  await handling.advance(scene,'2026-11-12T12:00:00Z');
+  await run(async()=>access.assignMerchandiser(handling.root,orderId,handling.people.merchandiser!.actorId,await version()));
   expect(await todos()).toEqual(opened);
-  const approved=await run(async()=>native.decideOwner(f.people.owner!,caseId,await seenSourcingOwnerDecision(native,f.people.owner!,caseId,{decision:'approved'}),randomUUID()));
+  const approved=await run(async()=>native.decideOwner(handling.people.owner!,caseId,await seenSourcingOwnerDecision(native,handling.people.owner!,caseId,{decision:'approved'}),randomUUID()));
   expect(approved.value.status).toBe('pending_finance_reconciliation');
  });
  it('refuses old budgets and ABA corrections, restores the original approval receipt and generates only its exact document',async()=>{
@@ -268,6 +273,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
  });
  it('serializes two independently signed ordinary owners, rejects their outdated decisions and checks revoked authority before replay',async()=>{
   const {root,auth,sign}=signedIdentities();
+  expect((await f.db.query('SELECT 1 FROM business_module_owner_bindings')).rowCount).toBe(0);
   const alternateAlias='second-sourcing-owner',alternateId=randomUUID();
   await f.db.query("INSERT INTO app_users(id,display_name,enabled,manual_access_disabled) VALUES($1,'TEST second owner',true,false)",[alternateId]);
   await f.db.query(`INSERT INTO identity_mappings(id,user_id,provider,corp_id,provider_user_id,union_id,active,employed,last_verified_at)
