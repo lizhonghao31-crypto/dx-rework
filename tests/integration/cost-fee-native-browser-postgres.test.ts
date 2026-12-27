@@ -370,6 +370,10 @@ async function nativeCost(b4:boolean,formal=false,stopped=false,verifyOutput?:Ve
     const strip=changes.locator('.amend-summary');
     await strip.getByText('¥3,844.00',{exact:true}).waitFor();
     expect(await strip.innerText()).toContain('¥38.44');
+    const lineText=(name:string)=>changes.locator('.amend-item').filter({hasText:name}).innerText();
+    expect(await lineText('TEST 斜纹棉')).toContain('每件 0.84米');
+    expect(await lineText('TEST 里布')).toMatch(/每件 0[.]30?米/);
+    expect(await lineText('TEST 纽扣')).toContain('每件 2粒');
     expect(await strip.innerText()).toContain('¥63.28');
     for(const width of [390,1260]){
      await page.setViewportSize({width,height:840});

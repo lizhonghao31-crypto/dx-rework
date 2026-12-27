@@ -2,6 +2,7 @@ import {materialRequirement,type UnitBasis} from '@dx-rework/contracts/auxiliary
 import type {ProductionReceipt} from './production-readback.js';
 import {craftFieldSteps} from './independent-craft-field.js';
 import {ProductionTrials} from "./production-trials.js";
+import type {BudgetRow} from '@dx-rework/contracts/digital-budget';
 import {useRef,useState} from 'react';
 import {Button} from '@dx-rework/ui';
 import {ChangeProductionMaterialSchema,missingMaterialConversion,isDevelopmentMaterialPlaceholder,type DevelopmentMaterial,type DevelopmentSheet} from '@dx-rework/contracts/digital-development';
@@ -17,7 +18,7 @@ function projectedCost(unitPrice:string|undefined,usage:string|undefined,count:n
  return (amount/1000000000000n).toString()+'.'+(amount%1000000000000n).toString().padStart(12,'0').replace(/0+$/,'').padEnd(2,'0');
 }
 const display=(row:DevelopmentMaterial)=>[row.name,row.specification,row.category==='辅料'?row.samplePurpose??'车缝':'',row.supplier].filter(Boolean).join(' · ');
-export function ProductionChangePanel({sheet,changed}:{sheet:DevelopmentSheet;changed:(proof:ProductionReceipt)=>void}){
+export function ProductionChangePanel({sheet,changed,savedRows}:{sheet:DevelopmentSheet;savedRows:BudgetRow[];changed:(proof:ProductionReceipt)=>void}){
  const document=sheet.document!,{lines,scopes,preview,purchases,inventory,hasCut,hasApproval}=sheet.productionChange!;
  const [rejected,setRejected]=useState<'paused'|'cancelled'>();
  const blocked=sheet.productionChange!.blocked??rejected;
@@ -82,6 +83,10 @@ export function ProductionChangePanel({sheet,changed}:{sheet:DevelopmentSheet;ch
    <div className="amend-list">
     <div className="amend-columns" aria-hidden="true"><span>项目 / 规格</span><span>适用范围</span><span>单件用量 × 单价</span><span>当前记录</span><span>操作</span></div>
     {materials.filter(m=>tab==='全部'||kind(m)===tab).map(m=>{
+     const saved=savedRows.find(row=>row.rowId===m.materialId);
+     const usage=saved?.consumption||(m.category==='辅料'?m.designerUsage:undefined);
+     const unit=saved?.unitBasis?.usage||saved?.unit||m.unitBasis?.usage||m.quantityUnit||'';
+     const price=saved?.unitPrice||m.unitPrice;
      const scope=scopes[m.materialId]??[];
      const matches=m.garmentColor?lines.filter(l=>l.color===m.garmentColor):[];
      const applicable=scope.length?lines.filter(l=>scope.includes(l.lineId)):matches.length===1?matches:lines;
@@ -92,7 +97,7 @@ export function ProductionChangePanel({sheet,changed}:{sheet:DevelopmentSheet;ch
        <small>{[m.category,m.specification,m.category==='辅料'?m.samplePurpose??'车缝':'',m.supplier].filter(Boolean).join(' · ')}</small></div>
       <div>{!resolved?'范围待核':!lines.length?'整款':applicable.length===lines.length?'全部 PO':applicable.map(l=>l.color+' · '+l.poNumber).join('、')||'待核对'}
        {resolved&&!!lines.length&&!!applicable.length&&<small>{applicable.reduce((n,l)=>n+l.quantity,0)} 件</small>}</div>
-      <div>{m.designerUsage?'每件 '+m.designerUsage+(m.unitBasis?.usage||m.quantityUnit||''):'—'} × {m.unitPrice?'¥ '+m.unitPrice:'—'}
+      <div>{usage?'每件 '+usage+unit:'—'} × {price?'¥ '+price:'—'}
        {m.pricingUnit&&<small>计价单位 · {m.pricingUnit}</small>}</div>
       <div>{receipts.length?receipts.map(r=><small key={r.recordId+'/'+r.lineId}>实收 {r.received??'待核'} {r.unit} · 已投 {r.invested} {r.unit}</small>):
        <small>{m.quantity?'原填 '+[m.quantity,m.quantityUnit].filter(Boolean).join(' '):'暂无采购记录'}</small>}</div>
