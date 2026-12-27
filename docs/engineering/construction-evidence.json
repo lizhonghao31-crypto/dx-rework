@@ -1,69 +1,63 @@
 {
   "version": 1,
-  "base": "bb3add00a81559cb77fd932f549d28d6eb96cde4",
-  "sourceFingerprint": "cb3bf0f080c76c232f92aa939c599d98897becf3db10e06f1a5b2cc521bc7daa",
+  "base": "aad34a02808a6cb32c3a634bfb55b5961e73f07d",
+  "sourceFingerprint": "6eb9f4ccf98e206acee4b99356d6fc700f4c8719641f23f540543e43bae96f6c",
   "risk": "full",
   "checks": [
     {
-      "id": "joint",
+      "id": "bound",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/cost-fee-native-browser-postgres.test.ts tests/integration/development-execution-read-native-browser-postgres.test.ts -t B3\\ 纸样面料\\|S08\\ adds\\ scoped\\ auxiliary --hookTimeout=365000 --testTimeout=425000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-warehouse257/designui/proof/joint.json",
-      "testedHead": "4958f79719fdec7cfe783d4c84b54e7a58096283",
-      "sourceFingerprint": "cb3bf0f080c76c232f92aa939c599d98897becf3db10e06f1a5b2cc521bc7daa",
-      "cwd": "/tmp/dx-warehouse257/designui/w",
-      "startedAt": "2026-12-27T07:04:03Z",
-      "endedAt": "2026-12-27T07:07:46Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/cost-fee-native-browser-postgres.test.ts tests/integration/automatic-quotation-native-browser-postgres.test.ts -t B2\\ 核价默认费用\\|B4\\ 财务核价单\\|B4\\ 正式单\\ 04-03/08\\|filters\\ three\\ real\\ IE\\ candidate\\ sets --hookTimeout=365000 --testTimeout=425000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-warehouse257/financeui/proof/bound.json",
+      "testedHead": "9af97b79f318233cbc89aa6d5df984b038b6e25b",
+      "sourceFingerprint": "6eb9f4ccf98e206acee4b99356d6fc700f4c8719641f23f540543e43bae96f6c",
+      "cwd": "/tmp/dx-warehouse257/financeui/w",
+      "startedAt": "2026-12-27T07:11:18Z",
+      "endedAt": "2026-12-27T07:18:48Z",
       "exitCode": 0,
-      "passed": 2,
+      "passed": 4,
       "failed": 0,
-      "skipped": 73,
-      "log": "/tmp/dx-warehouse257/designui/proof/joint.json",
-      "logSha256": "6a762b19d2cc9cbe1d4f6cbfe30331c3a9a84371cb7bafd95a59b46d3dc80809",
+      "skipped": 41,
+      "log": "/tmp/dx-warehouse257/financeui/proof/bound.json",
+      "logSha256": "253f7ef0bfde623519ee5ec77a22c6d32231a3abfd90be18c985f3e511ede226",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "6a762b19d2cc9cbe1d4f6cbfe30331c3a9a84371cb7bafd95a59b46d3dc80809"
+          "sha256": "253f7ef0bfde623519ee5ec77a22c6d32231a3abfd90be18c985f3e511ede226"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原岗位定向验证通过 2 项。B3 纸样面料、设计师辅料、单件费用、确认报价与冻结版本；S08 adds scoped auxiliary with actual supplier from the original designer panel without adding another clerk verification。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-warehouse257/designui/proof/joint.log SHA256 dff5a3a224e435c89b7523a6aff0c0a09ec4743eacfa88025354262d022329f2。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原岗位定向验证通过 4 项。filters three real IE candidate sets before global pagination and retains the original department scopes；B2 核价默认费用、IE 同时报两项、压胶退回重报与设计成本交接；B4 财务核价单 04-01/02/04/05/08 送审退回、同版决定和复版款图导出；B4 正式单 04-03/08 改价未确认和旧页审核。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-warehouse257/financeui/proof/bound.log SHA256 875de7882d8ea18304a4276488b9fa53dc39fc75189a55b165cd9b00cb602647。"
     }
   ],
   "rules": [
     {
-      "rule": "核价区整理单件金额、利润和成本明细，保存与客户确认跟随当前报价。增减区按面料、辅料、工艺查看，原动作和版本检查保留。",
-      "source": "用户要求仓库主线三张交付后，继续按确认效果图逐个还原桌面和手机，保留业务和权限，按原流程审查并合入独立整合分支。本次只处理设计师核价与生产增减按桌面和移动端原稿排列。",
+      "rule": "财务按原核价版本查看单件金额和明细，IE 同页呈现车缝与尾部输入。两端均保留审批依据及历史。",
+      "source": "用户要求仓库主线三张交付后，继续按确认效果图逐个还原桌面和手机，保留业务和权限，按原流程审查并合入独立整合分支。本次只处理核价审核与 IE 报价按原稿突出金额、用量和报价操作。",
       "reads": [
-        "apps/web/src/design-cost-sheet.tsx",
-        "apps/web/src/digital-quotation-panel.tsx",
-        "apps/web/src/development-production-panel.tsx",
-        "apps/web/src/production-trials.tsx"
+        "apps/web/src/cost-reviews.tsx",
+        "apps/web/src/ie-processing-center.tsx"
       ],
       "oldTests": [
         "tests/integration/cost-fee-native-browser-postgres.test.ts",
-        "tests/integration/development-execution-read-native-browser-postgres.test.ts"
+        "tests/integration/automatic-quotation-native-browser-postgres.test.ts"
       ],
       "initialization": "本地独立 PostgreSQL 和真实浏览器，在已授权岗位的原入口办理，用同一单据核对当前操作和下游读取。",
       "dateAndPermission": "保留原岗位可见范围和操作校验。业务日期、系统时钟、审批和财务规则不变，不修改正式人员权限。",
-      "expectation": "沿用原款、PO 范围、技术用量和税价计算。增减后读回同版，暂停取消只读。客户确认、成本修改与审批锁价沿用原规则。",
+      "expectation": "核价和导出取冻结内容，初审、终审、退回与锁价沿用原规则，IE 两项单价各保存一次且不串写。",
       "writes": [
-        "apps/web/src/design-cost-sheet.css",
-        "apps/web/src/design-cost-sheet.tsx",
-        "apps/web/src/designer-order-workbench.tsx",
-        "apps/web/src/development-production-panel.css",
-        "apps/web/src/development-production-panel.tsx",
-        "apps/web/src/digital-quotation-panel.tsx",
-        "apps/web/src/production-trials.tsx",
-        "apps/web/src/quotation-price-form.tsx",
-        "tests/integration/cost-fee-native-browser-postgres.test.ts",
-        "tests/integration/development-execution-read-native-browser-postgres.test.ts"
+        "apps/web/src/cost-reviews.css",
+        "apps/web/src/cost-reviews.tsx",
+        "apps/web/src/ie-processing-center.tsx",
+        "apps/web/src/ie-quotation-detail.css",
+        "tests/integration/automatic-quotation-native-browser-postgres.test.ts",
+        "tests/integration/cost-fee-native-browser-postgres.test.ts"
       ],
       "checks": [
-        "joint"
+        "bound"
       ],
       "newTests": [
-        "tests/integration/cost-fee-native-browser-postgres.test.ts",
-        "tests/integration/development-execution-read-native-browser-postgres.test.ts"
+        "tests/integration/automatic-quotation-native-browser-postgres.test.ts",
+        "tests/integration/cost-fee-native-browser-postgres.test.ts"
       ]
     }
   ]
