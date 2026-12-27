@@ -1935,9 +1935,12 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
    }
    await page.screenshot({path:join(h.evidence,'shipping-cut-phone.png'),fullPage:true});
    for(const [index,view] of [page,stale].entries()){
-    const reply=view.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/factory-flow/dispatch'));
-    await view.getByRole('button',{name:'保存裁片寄出',exact:true}).click();
-    const saved=await reply;
+    const submit=view.getByRole('button',{name:'保存裁片寄出',exact:true});
+    await submit.scrollIntoViewIfNeeded();
+    const [saved]=await Promise.all([
+     view.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/factory-flow/dispatch'),{timeout:30000}),
+     submit.click()
+    ]);
     expect(saved.status(),await saved.text()).toBe(index===0?200:409);
    }
    await page.getByText('本单还需寄 6 件',{exact:true}).waitFor();
