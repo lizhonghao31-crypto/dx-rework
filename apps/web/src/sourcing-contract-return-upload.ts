@@ -170,11 +170,17 @@ export async function prepareContractReturn(caseId:string, files:File[], current
 export function submitSourcingContractReturn(caseId:string,submission:ContractReturnSubmission){
   const path='sourcing/cases/'+caseId+'/contract-return';
   const {key, ...body}=submission;
-  const check=(value:SourcingContractReturnResponse)=>confirmedContractReturnVersionFiles(
-    value,submission.attachmentIds,submission.expectedContractDocumentId)!==null;
+  const check=(value:SourcingContractReturnResponse)=>matchesContractReturnReceipt(value,submission);
   return confirmContractReturnSubmission(submission.attachmentIds,
     ()=>requestSubmission(path,SourcingContractReturnResponseSchema,{
       method:'POST',headers:{'idempotency-key':key},body:JSON.stringify(body),
     }),
     ()=>requestSubmission(path,SourcingContractReturnResponseSchema,{method:'GET'}),check);
+}
+
+// A write-only uploader receives the exact request receipt but no signed files.
+// A GET after a lost POST can confirm only by matching the files and contract.
+export function matchesContractReturnReceipt(value:SourcingContractReturnResponse,submission:ContractReturnSubmission){
+  return value.savedRequestId===submission.key ||
+    confirmedContractReturnVersionFiles(value,submission.attachmentIds,submission.expectedContractDocumentId)!==null;
 }
