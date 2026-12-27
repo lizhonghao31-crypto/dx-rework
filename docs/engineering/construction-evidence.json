@@ -1,111 +1,67 @@
 {
   "version": 1,
-  "base": "28f0b0b52794bf4e71846eadc8c144da31329434",
-  "sourceFingerprint": "92181251376d2a9146e2a083b763801bb325e1ffff48608066876c1c6146576e",
+  "base": "001972ef671eb564ae12da2ce8c1db24615ea8a0",
+  "sourceFingerprint": "005d95e9c7f632011e333cca7e307602d3ccb6cca08d66a81442e2ee507012c4",
   "risk": "full",
   "checks": [
     {
-      "id": "whgreen",
+      "id": "combined",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts tests/integration/accessory-stock-native-browser-postgres.test.ts -t S05\\ counts\\ 26.9\\|仓库首页原桌面\\|仓库首页共享预购 --hookTimeout=350000 --testTimeout=390000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-warehouse257/whui/proof/whgreen.json",
-      "testedHead": "9a189dcf61937ab9796e7b1290e777828c6ddb3c",
-      "sourceFingerprint": "92181251376d2a9146e2a083b763801bb325e1ffff48608066876c1c6146576e",
-      "cwd": "/tmp/dx-warehouse257/whui/w",
-      "startedAt": "2026-12-27T06:25:17Z",
-      "endedAt": "2026-12-27T06:28:31Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/cost-handoff-native-browser-postgres.test.ts tests/integration/cost-fee-native-browser-postgres.test.ts tests/integration/accessory-stock-native-browser-postgres.test.ts -t 财务核价直接接外发\\|B5-A\\ 033\\ 原开发色\\|原发料页发30 --hookTimeout=380000 --testTimeout=415000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-warehouse257/merch/proof/combined.json",
+      "testedHead": "acabe74b20c5fdb866d3aecd364a9da6f179235e",
+      "sourceFingerprint": "005d95e9c7f632011e333cca7e307602d3ccb6cca08d66a81442e2ee507012c4",
+      "cwd": "/tmp/dx-warehouse257/merch/w",
+      "startedAt": "2026-12-27T06:45:33Z",
+      "endedAt": "2026-12-27T06:52:13Z",
       "exitCode": 0,
       "passed": 3,
       "failed": 0,
-      "skipped": 69,
-      "log": "/tmp/dx-warehouse257/whui/proof/whgreen.json",
-      "logSha256": "dc5024e270da3bec95aaf9051dc3b94a05cfbdd9c45c0a7b73a995bffba9eaaf",
+      "skipped": 14,
+      "log": "/tmp/dx-warehouse257/merch/proof/combined.json",
+      "logSha256": "e11a1190e3fb8c929d9811562dd822186e6a9539cef36076224e83d344e24578",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "dc5024e270da3bec95aaf9051dc3b94a05cfbdd9c45c0a7b73a995bffba9eaaf"
+          "sha256": "e11a1190e3fb8c929d9811562dd822186e6a9539cef36076224e83d344e24578"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原岗位定向验证通过 3 项。仓库首页原桌面导航直达，不按采购或已留量标收齐，收料保持原批次；仓库首页共享预购转黑 PO 后仍可查原两批实收，不套入新范围；S05 counts 26.9 and 0.1 only after approval and separates replacement colour from archived receipts。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-warehouse257/whui/proof/whgreen.log SHA256 7304e65acfb1a173c1be7684768c90ffeb47477be162b968900bb4805492bd00。"
-    },
-    {
-      "id": "whoriginal",
-      "kind": "tests",
-      "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts -t resumes\\ an\\ unnumbered\\ draft\\,\\ recovers\\ preorder\\ publication --hookTimeout=330000 --testTimeout=400000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-warehouse257/whui/proof/whoriginal.json",
-      "testedHead": "9a189dcf61937ab9796e7b1290e777828c6ddb3c",
-      "sourceFingerprint": "92181251376d2a9146e2a083b763801bb325e1ffff48608066876c1c6146576e",
-      "cwd": "/tmp/dx-warehouse257/whui/w",
-      "startedAt": "2026-12-27T06:29:56Z",
-      "endedAt": "2026-12-27T06:32:11Z",
-      "exitCode": 0,
-      "passed": 1,
-      "failed": 0,
-      "skipped": 65,
-      "log": "/tmp/dx-warehouse257/whui/proof/whoriginal.json",
-      "logSha256": "f267fd74835e687dad66d4cb0c37c45d8f279685a961c64db4ce66a229c8fe4b",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "f267fd74835e687dad66d4cb0c37c45d8f279685a961c64db4ce66a229c8fe4b"
-        }
-      ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原岗位定向验证通过 1 项。resumes an unnumbered draft, recovers preorder publication and formally confirms the same numbered source。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-warehouse257/whui/proof/whoriginal.log SHA256 6959f51bbea7b7de2a979b3118f2dfb0c6236df86cf8b73a832a659c388f14d5。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原岗位定向验证通过 3 项。原发料页发30、原设计取消只释放50、原记录实收可用退回10；B5-A 033 原开发色不命中正式 PO，沿用财审整单和已购30米；财务核价直接接外发，库存不生成假采购，承包范围按本次选择。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-warehouse257/merch/proof/combined.log SHA256 429a099f49dc1b92765732cb6d1dbf1a69088c391d617f9e2063cbc0f733f261。"
     }
   ],
   "rules": [
     {
-      "rule": "仓库本人的订单、库存与收寄验缩在电脑和手机使用相同四个入口。订单摘要只展示原授权范围的款色数量和实际收货记录。",
-      "source": "用户要求仓库主线三张交付后，继续按确认效果图逐个还原桌面和手机，保留业务和权限，按原流程审查并合入独立整合分支。本次只处理仓库中心按收寄验缩四项原稿排列订单、记录和操作。",
+      "rule": "沿用跟单工作区的本人事项、授权订单及订单单据。投面辅料在相同界面展示适用 PO、采购余量、库存和本单已留，仍用原登记和留料操作。",
+      "source": "用户要求仓库主线三张交付后，继续按确认效果图逐个还原桌面和手机，保留业务和权限，按原流程审查并合入独立整合分支。本次只处理跟单事项、订单和投面辅料按确认稿适配电脑与手机。",
       "reads": [
-        "apps/web/src/warehouse-center.tsx",
-        "apps/web/src/warehouse-orders.tsx",
-        "apps/web/src/warehouse-shipping.tsx",
-        "apps/web/src/warehouse-receipt-batch-panel.tsx",
-        "apps/web/src/bulk-fabric-panel.tsx",
-        "apps/api/src/production-platform/warehouse-receipt-projection.ts",
-        "apps/api/src/production-platform/warehouse-receipt-page.ts",
-        "apps/api/src/production-platform/warehouse-receipt-reconciliation-projection.ts"
+        "apps/web/src/merchandiser-workbench.tsx",
+        "apps/web/src/purchase-plan.tsx",
+        "apps/web/src/production-readiness-panel.tsx"
       ],
       "oldTests": [
-        "tests/integration/accessory-stock-native-browser-postgres.test.ts",
-        "tests/integration/factory-supervision-instances-browser-postgres.test.ts",
-        "tests/integration/development-creation-draft-native-browser-postgres.test.ts"
+        "tests/integration/cost-fee-native-browser-postgres.test.ts",
+        "tests/integration/accessory-stock-native-browser-postgres.test.ts"
       ],
       "initialization": "本地独立 PostgreSQL 和真实浏览器，在已授权岗位的原入口办理，用同一单据核对当前操作和下游读取。",
       "dateAndPermission": "保留原岗位可见范围和操作校验。业务日期、系统时钟、审批和财务规则不变，不修改正式人员权限。",
-      "expectation": "沿用实收到仓与库存、首批凭证、裁后寄料、实物退回和原验布预缩办理规则。工艺入口和岗位授权保持原状。",
+      "expectation": "列表返回保留检索条件。核价需求与实投、占用口径分开显示，库存确认和采购回到同一单据，仓管按原采购收料。",
       "writes": [
-        "apps/api/src/production-platform/warehouse-order-page.ts",
-        "apps/web/src/accessory-stock.tsx",
-        "apps/web/src/bulk-fabric-panel.tsx",
-        "apps/web/src/bulk-materials-panel.tsx",
-        "apps/web/src/bulk-preparation-panel.tsx",
-        "apps/web/src/bulk-task-workbench.tsx",
-        "apps/web/src/factory-batch-panel.tsx",
-        "apps/web/src/warehouse-center.tsx",
-        "apps/web/src/warehouse-fabric-lines.tsx",
-        "apps/web/src/warehouse-form.css",
-        "apps/web/src/warehouse-form.tsx",
-        "apps/web/src/warehouse-orders.css",
-        "apps/web/src/warehouse-orders.tsx",
-        "apps/web/src/warehouse-receipt-batch-panel.tsx",
-        "apps/web/src/warehouse-shipping.css",
-        "apps/web/src/warehouse-shipping.tsx",
-        "apps/web/src/warehouse-stock.css",
-        "packages/contracts/src/production-readiness.ts",
+        "apps/web/src/merchandiser-workbench.css",
+        "apps/web/src/merchandiser-workbench.tsx",
+        "apps/web/src/production-readiness-panel.tsx",
+        "apps/web/src/purchase-plan.css",
+        "apps/web/src/purchase-plan.tsx",
         "tests/integration/accessory-stock-native-browser-postgres.test.ts",
-        "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
-        "tests/integration/factory-supervision-instances-browser-postgres.test.ts"
+        "tests/integration/cost-fee-native-browser-postgres.test.ts",
+        "tests/integration/cost-handoff-native-browser-postgres.test.ts"
       ],
       "checks": [
-        "whgreen",
-        "whoriginal"
+        "combined"
       ],
       "newTests": [
         "tests/integration/accessory-stock-native-browser-postgres.test.ts",
-        "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
-        "tests/integration/factory-supervision-instances-browser-postgres.test.ts"
+        "tests/integration/cost-fee-native-browser-postgres.test.ts",
+        "tests/integration/cost-handoff-native-browser-postgres.test.ts"
       ]
     }
   ]
