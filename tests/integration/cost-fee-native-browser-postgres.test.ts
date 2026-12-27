@@ -979,9 +979,47 @@ async function purchaseWorkflow(orderFirst:boolean,yards:boolean,sharedColor=fal
   const buyer=await h.open(merch.actorId,1240,{},'/ui/digital-production?workspace=merchandiser&kind=preparation&search='+style);
   const pp=buyer.page;pp.setDefaultTimeout(8000);
   try{
+   const visual=async(kind:'queue'|'orders'|'purchase')=>{
+    for(const width of [1363,390]){
+     await pp.setViewportSize({width,height:width===390?844:838});
+     const selector=kind==='purchase'?'.merch-buy .pp-flow':width===390?'.merch-cards article':'.merch-list tr';
+     await pp.locator(selector).first().waitFor();
+     if(kind!=='purchase'){
+      const search=pp.getByRole('textbox',{name:'搜索订单ID、PO、客户或工厂',exact:true});
+      await search.focus();
+      expect(await search.evaluate(el=>getComputedStyle(el).outlineStyle==='none'||getComputedStyle(el).outlineWidth==='0px')).toBe(true);
+      await search.blur();
+     }
+     await pp.evaluate(async()=>{await document.fonts.ready;window.scrollTo(0,0);});
+     await pp.screenshot({path:join(evidence,'merch-'+kind+'-'+width+'.png')});
+     const dimensions=await pp.locator('.merch-work').evaluate(el=>({
+      width:document.documentElement.clientWidth,body:document.documentElement.scrollWidth,
+      overflow:[...el.querySelectorAll<HTMLElement>('.merch-filters,.merch-nav,.merch-list,.merch-cards,.pp-flow')]
+       .filter(x=>x.scrollWidth>x.clientWidth+1).map(x=>x.className)
+     }));
+     expect(dimensions.body).toBeLessThanOrEqual(dimensions.width+1);
+     expect(dimensions.overflow).toEqual([]);
+    }
+   };
+   if(sharedColor){
+    await pp.getByRole('button',{name:'办理本单投面辅料',exact:true}).waitFor();
+    await visual('queue');
+    await pp.getByRole('button',{name:'查找原授权订单',exact:true}).click();
+    await pp.getByRole('link',{name:'打开原订单',exact:true}).first().waitFor();
+    await visual('orders');
+    await pp.getByRole('button',{name:'返回跟单事项',exact:true}).click();
+    expect(new URL(pp.url()).searchParams.get('search')).toBe(style);
+   }
    await pp.getByRole('button',{name:'办理本单投面辅料',exact:true}).click();
    const panel=pp.getByRole('region',{name:'采购清单'});
    await panel.waitFor();
+   if(sharedColor){
+    await visual('purchase');
+    await pp.setViewportSize({width:1363,height:838});
+    expect(await panel.locator('.pp-flow tbody tr').count()).toBe(2);
+    expect(await panel.locator('.pp-flow tbody tr').first().locator('.pp-stock').allTextContents()).toEqual(['—','—']);
+    console.log('跟单三页截图',evidence);
+   }
    await panel.screenshot({path:join(evidence,yards?'yard.png':'plan.png')});
    const invest=async()=>{
     const [response]=await Promise.all([pp.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/materials')),

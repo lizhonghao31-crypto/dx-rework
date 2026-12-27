@@ -130,6 +130,10 @@ describe.skipIf(!url)('B5-B 库存跨单原入口',()=>{
    for(const {page} of tabs){
     page.setDefaultTimeout(12000);
     await page.getByRole('button',{name:'办理本单投面辅料',exact:true}).click();
+    const stock=page.getByRole('region',{name:'采购清单'}).locator('tbody tr').filter({hasText:'TEST 滑扣'}).locator('.pp-stock');
+    await stock.last().waitFor();
+    expect(await stock.allTextContents()).toEqual(['100 个','0 个']);
+    await page.getByRole('button',{name:'用库存',exact:true}).click();
     await page.getByRole('button',{name:'用 80 个',exact:true}).click();
     expect(await page.getByRole('region',{name:'辅料库存'}).innerText()).toContain('可用 100 个');
    }

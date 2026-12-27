@@ -1,23 +1,3 @@
-.merch-work {max-width:1440px;margin:auto;min-width:0;padding-inline:clamp(8px,2vw,28px)}
-.merch-work .merch-nav {display:flex;flex-wrap:wrap;gap:6px;border-bottom:1px solid #dbe3ee;margin-block:8px 18px}
-.merch-work .merch-nav button {padding:10px 13px;border:0;border-radius:6px 6px 0 0;background:transparent;color:#405570;font:inherit;font-weight:500;cursor:pointer}
-.merch-work .merch-nav button:hover {background:#f4f7fb}
-.merch-work .merch-nav button[aria-pressed=true] {background:#eaf2ff;color:#154ebd;box-shadow:inset 0 -3px #2662cb;font-weight:650}
-.merch-work .merch-filters {display:grid;grid-template-columns:minmax(0,2fr) minmax(160px,1fr);align-items:end;gap:16px;margin-bottom:18px}
-.merch-work .merch-list td {vertical-align:middle;overflow-wrap:anywhere;line-height:1.5}
-.merch-work .merch-list small {display:block;color:#546784;margin-top:3px}
-.merch-work .merch-list time {font-variant-numeric:tabular-nums;white-space:nowrap}
-.merch-work .merch-head {display:flex;flex-wrap:wrap;align-items:center;gap:6px 18px;background:#f5f8fc;padding:12px 16px;border-radius:8px;margin-bottom:16px;overflow-wrap:anywhere}
-.merch-work .merch-head h2,.merch-work .merch-head p {margin:0}
-.merch-work .merch-head h2 {font-size:15px}
-@media(max-width:760px){
- .merch-work .merch-nav button {padding:10px 8px;font-size:14px}
- .merch-work .merch-filters {grid-template-columns:1fr;gap:10px}
-}
-.merch-work .merch-sr {position:absolute;clip-path:inset(100%);width:1px;height:1px;overflow:hidden}
-.merch-work .merch-cards article {display:grid;gap:8px;background:#fff;padding:16px;border:1px solid #dbe3ee;border-radius:10px;margin-bottom:12px;overflow-wrap:anywhere}
-.merch-work .merch-cards span {color:#526883}
-.merch-work .merch-cards b {border-top:1px solid #e8eef6;padding-top:10px}
 .merch-work .purchase-grid {grid-column:1/-1;min-width:0;width:100%}
 .merch-work .purchase-grid>div:first-child {display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .merch-work .purchase-line {display:grid;align-items:center;grid-template-columns:minmax(180px,2fr) minmax(112px,1fr) minmax(96px,1fr) minmax(46px,.5fr);gap:12px;padding:12px 0;border-top:1px solid #dbe3ee}
@@ -25,3 +5,101 @@
 .merch-work .purchase-line :is(input,select,label) {min-width:0;width:100%}
 .merch-work .purchase-line [role=status] {color:#945400}
 @media(max-width:760px){.merch-work .purchase-line{grid-template-columns:1fr 1fr}.merch-work .purchase-line>div:first-child{grid-column:1/-1}}
+.merch-work {
+ --mw-ink:#142943; --mw-blue:#075ce2; --mw-line:#dfe8f3; --mw-muted:#586f8c;
+ max-width:1550px; min-width:0; margin-inline:auto; padding:13px 10px 24px;
+ color:var(--mw-ink); font:14px/1.5 Inter,Arial,"Noto Sans CJK SC","Microsoft YaHei",sans-serif;
+ font-variant-numeric:tabular-nums; overflow-wrap:anywhere;
+}
+.merch-work .merch-sr,.merch-work .merch-entry>legend {
+ position:absolute; clip-path:inset(100%); width:1px; height:1px; overflow:hidden;
+}
+.merch-work .merch-title {display:flex;align-items:center;gap:12px;min-height:40px;margin-bottom:24px}
+.merch-work .merch-title h1 {font-size:25px;letter-spacing:.3px;font-weight:700;line-height:1.3;color:var(--mw-ink);margin:0;flex:none}
+.merch-work .merch-title button,.merch-order-actions a {
+ display:inline-flex;justify-content:center;align-items:center;gap:7px;flex:none;
+ margin-left:auto;min-height:40px;padding:0 15px;border:1px solid #cfdded;border-radius:8px;
+ background:white;color:#124da5;font-size:14px;font-weight:500;box-shadow:none;white-space:nowrap;
+}
+.merch-work .merch-title button svg {width:18px;height:18px}
+.merch-work .merch-box,.merch-work .merch-head {
+ border:1px solid var(--mw-line);background:white;border-radius:14px;box-shadow:0 3px 9px #21385e04;
+}
+.merch-work .merch-box>p {margin:0 22px 20px}
+.merch-work .merch-box>nav:last-child {padding:16px}
+.merch-work .merch-nav {display:flex;align-items:center;padding:0 23px;gap:28px;border-bottom:1px solid var(--mw-line)}
+.merch-work .merch-nav button {
+ cursor:pointer;position:relative;height:58px;padding:0;font:inherit;font-size:15px;
+ border:0;background:none;white-space:nowrap;color:var(--mw-muted);
+}
+.merch-work .merch-nav button[aria-pressed=true] {font-weight:bold;color:var(--mw-blue)}
+.merch-work .merch-nav button[aria-pressed=true]:after {content:"";position:absolute;inset:auto 0 -1px;height:3px;border-radius:4px;background:var(--mw-blue)}
+.merch-work .merch-nav button:hover {color:var(--mw-blue)}
+.merch-work .merch-filters {display:flex;gap:12px;align-items:center;padding:18px 23px}
+.merch-work .merch-filters small {margin-inline-start:auto;font-size:13px;color:var(--mw-muted)}
+.merch-search {min-width:0;position:relative;flex:1;max-width:420px}
+.merch-search>span {position:absolute;left:13px;color:#738baa;display:flex;top:50%;transform:translateY(-50%);pointer-events:none}
+.merch-work .merch-search input {padding-inline-start:29px;font-size:14px}
+.merch-work .merch-kind {width:160px;min-width:0}
+.merch-work .merch-kind button,.merch-work .merch-search .astryx-text-input {
+ min-height:40px;border-radius:8px;background:white;min-width:0;color:var(--mw-ink);
+}
+.merch-work .merch-list {overflow:auto;border-radius:0 0 13px 13px}
+.merch-work .merch-list table {table-layout:fixed;min-width:710px;width:100%;border-spacing:0;border-collapse:collapse}
+.merch-work .merch-list :is(th,td) {
+ border-width:0 0 1px;border-color:#e8eef5;border-style:solid;vertical-align:middle;
+ color:var(--mw-ink);font-size:14px;padding:17px 12px;height:89px;overflow-wrap:anywhere;white-space:normal;line-height:1.5;
+}
+.merch-work .merch-list th {background:#f5f8fc;color:#536780;font-size:13px;font-weight:500;height:45px;padding-block:10px}
+.merch-work .merch-list tr>:first-child {padding-left:23px}
+.merch-work .merch-list tr>:last-child {padding-right:23px;width:130px;text-align:right}
+.merch-work .merch-list th:last-child {padding-right:55px}
+.merch-work .merch-list tr>:nth-last-child(2) {width:17%}
+.merch-work .merch-directory .merch-list tr>:last-child {width:220px}
+.merch-work .merch-list tr:hover td {background:#f8fbff}
+.merch-work .merch-list td small,.merch-work .merch-cards small {display:block;margin-top:4px;color:var(--mw-muted);font-size:13px;font-weight:400}
+.merch-work .merch-list time {white-space:nowrap}
+.merch-work .merch-box strong {font-size:15px;font-weight:700}
+.merch-work .merch-order-actions {display:flex;align-items:center;justify-content:end;gap:18px}
+.merch-work .merch-order-actions button {color:var(--mw-blue);background:transparent;height:37px;padding:0 2px;font-size:14px}
+.merch-work .merch-order-actions a {min-height:37px;color:var(--mw-ink);text-decoration:none}
+.merch-work .merch-do :is(a,button) {
+ display:inline-flex;align-items:center;justify-content:center;border-radius:8px;min-height:37px;
+ min-width:92px;color:white;background:var(--mw-blue);padding:0 12px;
+ box-shadow:none;font-size:14px;font-weight:500;white-space:nowrap;text-decoration:none;
+}
+.merch-work .merch-title button:hover,.merch-work .merch-order-actions a:hover {background:#f3f7ff;border-color:#a7c0e3}
+.merch-work .merch-do :is(a,button):hover {background:#064cba}
+.merch-work .merch-head {display:flex;flex-wrap:wrap;align-items:center;gap:6px 18px;padding:12px 16px;margin:16px 0}
+.merch-work .merch-head h2,.merch-work .merch-head p {margin:0}
+.merch-work .merch-head h2 {font-size:16px}
+@media(min-width:761px) and (max-width:1170px){
+ .merch-work {padding-inline:0}
+ .merch-work .merch-list :is(th,td) {font-size:13px;padding-inline:8px}
+ .merch-work .merch-list strong {font-size:14px}
+}
+@media(max-width:760px){
+ .merch-work {padding:9px 2px 36px}
+ .merch-work .merch-title {margin:0 1px 16px;min-height:37px}
+ .merch-work .merch-title h1 {font-size:22px}
+ .merch-work .merch-title button {min-height:37px;font-size:13px;padding-inline:12px}
+ .merch-work .merch-box {border:none;box-shadow:none;background:none}
+ .merch-work .merch-nav {justify-content:space-between;gap:0;padding:0 2px}
+ .merch-work .merch-nav button {font-size:14px;height:44px}
+ .merch-work .merch-filters {padding:14px 0;gap:8px}
+ .merch-work .merch-filters small {display:none}
+ .merch-work .merch-search>span {left:10px}
+ .merch-work .merch-search input {font-size:13px;padding-inline-start:22px}
+ .merch-work .merch-kind {width:102px}
+ .merch-work .merch-kind button {font-size:13px}
+ .merch-work .merch-cards {display:grid;gap:11px}
+ .merch-work .merch-cards article {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:3px 10px;padding:15px;border:1px solid #dfe7f1;border-radius:12px;background:white}
+ .merch-work .merch-id,.merch-work .merch-po {display:flex;gap:10px;flex-wrap:wrap;align-items:center;grid-column:1/-1}
+ .merch-work .merch-po {margin:2px 0 9px;color:#546980;font-size:13px}
+ .merch-work .merch-cards small {margin:0}
+ .merch-work .merch-cards time {display:block;font-size:12px;color:var(--mw-muted);margin-top:3px}
+ .merch-work .merch-do :is(button,a) {min-height:38px;min-width:82px}
+ .merch-work .merch-directory article>div {grid-column:1/-1}
+ .merch-work .merch-order-actions {justify-content:start;margin-top:6px}
+ .merch-work .merch-box>p {margin:0 0 12px}
+}
