@@ -448,8 +448,10 @@ LANGUAGE sql STABLE AS $$
    AND EXISTS(SELECT 1 FROM sourcing_cases c WHERE c.sourcing_case_id=case_id AND c.deleted_at IS NULL)
 
  UNION ALL
- SELECT CASE WHEN a.quantity=base.order_quantity THEN a.sourcing_decision_id
-             ELSE sourcing_factory_execution_basis(case_id,a.sourcing_decision_id) END,
+ -- The same price lineage can have several approval IDs. Map it to the
+ -- actual starting snapshot selected by initialFactoryPlan, then retain one
+ -- execution per transfer. Keep the commercial approval separate.
+ SELECT coalesce(anchor.sourcing_decision_id,assignment.basis),
    a.sourcing_decision_id,a.decision_version,a.supplier_id,a.supplier_code_snapshot,
    a.supplier_name_snapshot,sum(line.quantity)::int,price.unit_price,sum(line.total_amount),
    d.sourcing_contract_document_id,d.contract_version,d.snapshot_fingerprint,
@@ -461,6 +463,13 @@ LANGUAGE sql STABLE AS $$
  JOIN LATERAL (SELECT * FROM sourcing_approval_snapshots WHERE sourcing_case_id=case_id ORDER BY decision_version DESC LIMIT 1) last_approval
    ON last_approval.quantity<base.order_quantity
  JOIN sourcing_approval_snapshots a ON a.sourcing_case_id=case_id
+ CROSS JOIN LATERAL (SELECT sourcing_factory_execution_basis(case_id,a.sourcing_decision_id) AS basis) assignment
+ LEFT JOIN LATERAL (
+   SELECT full_order.sourcing_decision_id
+   FROM sourcing_approval_snapshots full_order
+   WHERE full_order.sourcing_case_id=case_id AND full_order.quantity=base.order_quantity
+   ORDER BY full_order.decision_version DESC LIMIT 1
+ ) anchor ON sourcing_factory_execution_basis(case_id,anchor.sourcing_decision_id)=assignment.basis
  JOIN sourcing_approval_snapshot_lines line ON line.sourcing_approval_snapshot_id=a.sourcing_approval_snapshot_id
  JOIN sourcing_decisions price ON price.sourcing_decision_id=a.sourcing_decision_id
  LEFT JOIN LATERAL (SELECT * FROM sourcing_contract_documents WHERE sourcing_approval_snapshot_id=a.sourcing_approval_snapshot_id
@@ -469,7 +478,7 @@ LANGUAGE sql STABLE AS $$
    AND NOT EXISTS (SELECT 1 FROM sourcing_approval_snapshots later JOIN sourcing_approval_snapshot_lines other USING(sourcing_approval_snapshot_id)
                    WHERE later.sourcing_case_id=case_id AND later.decision_version>a.decision_version AND other.position=line.position)
    AND EXISTS(SELECT 1 FROM sourcing_cases c WHERE c.sourcing_case_id=case_id AND c.deleted_at IS NULL)
- GROUP BY a.sourcing_approval_snapshot_id,base.order_quantity,price.unit_price,d.sourcing_contract_document_id,
+ GROUP BY a.sourcing_approval_snapshot_id,anchor.sourcing_decision_id,assignment.basis,price.unit_price,d.sourcing_contract_document_id,
           d.contract_version,d.snapshot_fingerprint,d.contract_number,d.pdf_attachment_id,d.status,last_approval.sourcing_decision_id
  ORDER BY 3
 $$;

@@ -903,7 +903,7 @@
   },
   {
     "version": "0259_sourcing_po_terms",
-    "checksum": "d5e284c39006f2581241fd7d5c4b23b2b47c3650a32fcdd88496a6203b7db021",
+    "checksum": "074644421dc7e29f1401ac6312147fe4f6bd1a766b724b6823ba0180e773ee93",
     "strategy": "quiesce-backup-transactional-ddl",
     "schema": "public",
     "tables": [

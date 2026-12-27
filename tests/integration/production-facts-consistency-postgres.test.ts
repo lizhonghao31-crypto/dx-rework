@@ -1,7 +1,9 @@
 import {readMaterialIssueDestination} from '../../apps/api/src/production-platform/warehouse-material-issue.js';
 import {limitFactoryIssues} from '../../apps/api/src/production-platform/warehouse-factory-shares.js';
 import {CreateSupplierSchema} from '@dx-rework/contracts';
-import {randomUUID} from 'node:crypto';
+import termsMigration from '../../apps/api/migrations/0259_sourcing_po_terms.sql';
+import {readFile} from 'node:fs/promises';
+import {createHash,randomUUID} from 'node:crypto';
 import {afterAll,beforeAll,describe,expect,it,vi} from 'vitest';
 import {testExecutionConfig} from '../../scripts/test-execution-config.mjs';
 import {businessAnchorFixture} from '../helpers/business-anchor-fixture.js';
@@ -63,7 +65,15 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect(latest.sourcing_decision_id).not.toBe(old);
    const flow=new FactoryFlowService(f.db),state=await flow.read(f.root,r.id);
    const lines=state.lines.map(l=>({lineId:l.lineId,quantity:10}));
+   const migration=await readFile(process.cwd()+termsMigration);
+   const ledger=await f.db.query("SELECT checksum FROM schema_migrations WHERE version=$1",["0259_sourcing_po_terms"]);
+   expect(ledger.rows[0].checksum).toBe(createHash("sha256").update(migration).digest("hex"));
    const verifyIssued=async()=>{
+    const settlements=await f.db.query('SELECT execution_id,approved_id,document_id,quantity,total_amount FROM sourcing_execution_settlements($1) ORDER BY decision_version',[r.caseId]);
+    expect(settlements.rows.map(r=>[r.execution_id,r.approved_id,r.quantity,Number(r.total_amount)])).toEqual([
+     [revised.sourcing_decision_id,revised.sourcing_decision_id,10,88],
+     [old,latest.sourcing_decision_id,10,89],
+    ]);
     const allocation=(await readMaterialIssueDestination(f.db,r.id,latest,lines.map(l=>l.lineId))).allocation!;
     const verify=(lineId:string,perPiece:string,ids:string[],remaining:string)=>{
      const stock=new Map([['b',[{option:{lineId,remaining:'100',scopeRef:'stock:b',unit:'粒'}}]]]) as unknown as Parameters<typeof limitFactoryIssues>[5];
@@ -74,10 +84,11 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     };
     verify(lines[1]!.lineId,'6',[old],'30');
     verify(lines[0]!.lineId,'4',[base.sourcing_decision_id,revised.sourcing_decision_id],'10');
+    return settlements.rows;
    };
-   await verifyIssued();
+   const beforeDispatch=await verifyIssued();
    await flow.dispatch(f.people.warehouse!,r.id,{expectedRevision:state.revision,lines,occurredAt:'2026-11-20T19:38:00.000Z',supplierId:incoming.supplierId,note:'TEST 两个 PO 两家工厂'},randomUUID());
-   await verifyIssued();
+   expect(await verifyIssued()).toEqual(beforeDispatch);
    const read=await readWarehouseFactoryDispatchScopes(f.db,r.id);
    expect(read.map(l=>[l.lineId,l.factoryDecisionId,l.quantity])).toEqual([[lines[0]!.lineId,null,10],[lines[1]!.lineId,changed.decision!.sourcingDecisionId,10]]);
   });
