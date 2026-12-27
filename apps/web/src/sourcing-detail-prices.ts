@@ -6,7 +6,7 @@ import {applySourcingPriceCascade} from "./sourcing-price-cascade.js";
 export type LinePriceDraft=Readonly<{position:number;unitPrice:string}>;
 export type QuoteDraft=Readonly<{linePrices:readonly LinePriceDraft[];quoteReason:string}>;
 export type DecisionDraft=Readonly<{supplierId:string;linePrices:readonly LinePriceDraft[];decisionReason:string;cuttingProcess:""|"in_house"|"outsourced"|"other";cuttingProcessOther:string}>;
-export type FactoryChangeDraft=Readonly<{rates?:Record<number,string>;basis?:string;supplierId:string;unitPrice:string;changeReason:string;deliveryDate?:string|undefined}>;
+export type FactoryChangeDraft=Readonly<{selected?:number[];processes?:string[];rates?:Record<number,string>;basis?:string;supplierId:string;unitPrice:string;changeReason:string;deliveryDate?:string|undefined}>;
 type Prices={quote:QuoteDraft;decision:DecisionDraft;processes:string[];transfer:FactoryChangeDraft};
 type Kind=keyof Prices;
 const defaults=(item?:SourcingCaseSummary|null):Prices=>({

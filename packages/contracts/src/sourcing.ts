@@ -416,13 +416,17 @@ const FactoryTerms=z.object({
 export type SourcingFactoryTerms=z.infer<typeof FactoryTerms>;
 
 export const RequestSourcingFactoryChangeSchema = z.object({
+  selectedPositions:z.array(z.number().int().min(1).max(MAX_SOURCING_LINE_ITEMS)).min(1).max(MAX_SOURCING_LINE_ITEMS)
+    .refine(ps=>new Set(ps).size===ps.length,"PO 不能重复").optional(),
+  contractProcesses:contractProcesses.optional(),
   expectedDecisionId:IdSchema.optional(),
   linePrices:revisedPrices.optional(),
   deliveryDate: BusinessDateSchema.optional(),
   supplierId: IdSchema,
   unitPrice: MoneyInputSchema,
   changeReason: z.string().trim().min(1, "换厂原因不能为空").max(500),
-}).strict().refine(i=>!i.linePrices||i.expectedDecisionId,"请刷新后核对当前工厂版本");
+}).strict().refine(i=>!(i.linePrices||i.contractProcesses||i.selectedPositions)||i.expectedDecisionId,"请刷新后核对当前工厂版本")
+ .refine(i=>!i.selectedPositions||i.linePrices?.length===i.selectedPositions.length,"请核对转出 PO 数量和价格");
 
 export const canChangeSourcingTransferDeliveryDate = (actor: {
   isRoot?: boolean; businessRoles?: readonly string[]; capabilities?: readonly string[];
@@ -639,6 +643,11 @@ export const SourcingCaseSummarySchema = z.object({
   updatedAt: z.string().datetime(),
   ieQuote: SourcingIeQuoteSchema.nullable(),
   decision: SourcingDecisionSchema.nullable(),
+  factoryShares:z.array(z.object({
+    supplierName:z.string(),quantity:z.number().int().positive(),totalAmount:z.string(),
+    contractNumber:z.string().nullable(),contractVersion:z.number().nullable(),processes:z.array(z.string()),
+    lines:z.array(z.object({position:z.number().int(),quantity:z.number().int(),unitPrice:z.string(),totalAmount:z.string()}))
+  })).optional(),
   ownerDecision: SourcingOwnerDecisionSchema.nullable(),
   approvalSnapshot: SourcingApprovalSnapshotSchema.nullable().default(null),
   contractReturnTimeQuality: z.enum(["business_projection","legacy_audit","unknown","not_applicable"]).optional(),

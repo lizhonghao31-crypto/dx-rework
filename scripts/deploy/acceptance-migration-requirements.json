@@ -1156,11 +1156,19 @@
     "sequences": []
   },
   "0259_sourcing_po_terms": {
-    "checksum": "66e90781539c78ff5515be966282bdc0939e08a3f65248960e773bd40fad9e67",
+    "checksum": "b2d8cf6c2e8de6ba8da2b01d9839814eb23ed59c3ab9b85e23fa60be1a4a2320",
     "tables": [
-      "sourcing_decision_lines"
+      "sourcing_decision_lines",
+      "sourcing_production_factory_transfer_lines",
+      "sourcing_production_factory_orders"
     ],
     "functions": [
+      "guard_sourcing_production_receipt_link",
+      "guard_sourcing_current_contract",
+      "guard_sourcing_production_creation",
+      "sourcing_execution_settlements",
+      "guard_sourcing_factory_transfer_line",
+      "sourcing_factory_remaining_lines",
       "set_sourcing_factory_change_price_policy",
       "guard_sourcing_price_request",
       "sourcing_validate_price_effect",

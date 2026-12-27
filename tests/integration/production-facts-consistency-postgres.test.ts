@@ -1,3 +1,4 @@
+import {CreateSupplierSchema} from '@dx-rework/contracts';
 import {randomUUID} from 'node:crypto';
 import {afterAll,beforeAll,describe,expect,it,vi} from 'vitest';
 import {testExecutionConfig} from '../../scripts/test-execution-config.mjs';
@@ -34,6 +35,21 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   });
   await f.advance(scene,'2026-11-20T19:41:46.479Z');return {...ready,scene};
  };
+ it('10-C keeps the original PO factory on a single warehouse trip after moving only its neighbour',async()=>{
+  const r=await prepare(2);
+  await f.runtime.run(r.scene,f.root,async()=>{
+   const incoming=await f.access.createSupplier(f.root,CreateSupplierSchema.parse({supplierCode:'TEST-B-'+randomUUID().slice(0,8).toUpperCase(),supplierType:'factory',supplierName:'TEST 接厂',address:'TEST',contractEntityName:'TEST 新厂',partyBRepresentative:'TEST',payeeName:'TEST',bankAccount:'TEST01',bankName:'TEST',changeReason:'TEST 本单分厂'}));
+   const owner={...f.people.owner!,authorizationCapability:'sourcing:owner:approve'};
+   const base=(await f.db.query('SELECT sourcing_decision_id FROM sourcing_decisions WHERE sourcing_case_id=$1 ORDER BY decision_version DESC LIMIT 1',[r.caseId])).rows[0];
+   const changed=(await f.sourcing.requestFactoryChange(owner,r.caseId,{supplierId:incoming.supplierId,unitPrice:'9',selectedPositions:[2],
+    linePrices:[{position:2,quantity:10,unitPrice:'9'}],expectedDecisionId:base.sourcing_decision_id,changeReason:'TEST 仅第二个 PO 转厂'},randomUUID())).value;
+   const flow=new FactoryFlowService(f.db),state=await flow.read(f.root,r.id);
+   const lines=state.lines.map(l=>({lineId:l.lineId,quantity:10}));
+   await flow.dispatch(f.people.warehouse!,r.id,{expectedRevision:state.revision,lines,occurredAt:'2026-11-20T19:38:00.000Z',supplierId:incoming.supplierId,note:'TEST 两个 PO 两家工厂'},randomUUID());
+   const read=await readWarehouseFactoryDispatchScopes(f.db,r.id);
+   expect(read.map(l=>[l.lineId,l.factoryDecisionId,l.quantity])).toEqual([[lines[0]!.lineId,null,10],[lines[1]!.lineId,changed.decision!.sourcingDecisionId,10]]);
+  });
+ });
  it('retains each PO dispatch, closes the whole task at the real last occurrence and preserves explicit original corrections',async()=>{
   const r=await prepare(2);await f.runtime.run(r.scene,f.root,async()=>{
    const flow=new FactoryFlowService(f.db),tasks=new DigitalProductionTaskService(f.db),state=await flow.read(f.root,r.id),lineIds=state.lines.map(line=>line.lineId);

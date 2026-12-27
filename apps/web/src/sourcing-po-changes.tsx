@@ -11,7 +11,7 @@ export const rateText=(n:string)=>n.includes(".")?n.replace(/0+$/,"").replace(/\
 export function changedTotal(lines:Line[]){
  try{return calculateSourcingLinesTotalExact(lines);}catch{return "";}
 }
-function increase(lines:Line[]){
+export function increase(lines:Line[]){
  const total=changedTotal(lines);
  if(!total)return "请核对加工单价";
  const before=calculateSourcingLinesTotalExact(lines.map(x=>({...x,unitPrice:x.previousUnitPrice})));

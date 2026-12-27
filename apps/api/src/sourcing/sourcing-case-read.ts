@@ -219,6 +219,14 @@ export async function readSourcingCase(database:Pool,client:Pick<PoolClient,"que
       WHERE source.sourcing_case_id=$1`,[sourcingCaseId,row.effective_created_by])).rows[0]?.name??null};
     if(!history)await contractReturnClock(database,client,sourcingCaseId);
     const item = mapCase(history ? { ...row,contract_return_monitor_enabled:false } : row, actor);
+    if(!history&&item.decision&&item.approvalSnapshot&&item.decision.quantity<item.orderQuantity){
+      const shares=await client.query(`SELECT f.supplier_name AS "supplierName",f.quantity,f.total_amount::text AS "totalAmount",
+        f.contract_number AS "contractNumber",f.contract_version AS "contractVersion",a.processes,f.lines
+        FROM sourcing_execution_settlements($1) f JOIN sourcing_approval_snapshots a ON a.sourcing_decision_id=f.approved_id
+        ORDER BY f.decision_version`,[sourcingCaseId]);
+      if(shares.rows.length&&shares.rows.every(r=>r.lines)&&shares.rows.reduce((n,r)=>n+r.quantity,0)===item.orderQuantity)
+        item.factoryShares=shares.rows;
+    }
     if (row.workflow_generation === "digital_production_v1") {
       const lines = (await factoryPoLines(client,sourcingCaseId,history?.at ?? null))!;
       const proposals = await factoryProposals(client,sourcingCaseId,history?.at ?? null);

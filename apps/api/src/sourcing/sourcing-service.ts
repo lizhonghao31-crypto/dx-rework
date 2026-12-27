@@ -218,7 +218,7 @@ async function transferTerms(client:PoolClient,requestId:string,decisionId:strin
  const remaining=await factoryTransferLines(client,caseId,decisionId);
  // A report may reduce the outstanding work during an approval. Never
  // substitute the header price for a different PO. Legacy proposals were uniform.
- return remaining.filter(r=>r.quantity>0).map(row=>{
+ return remaining.filter(r=>r.quantity>0&&(!proposed||proposed.lines.some(l=>l.position===r.position))).map(row=>{
   const price=proposed?.lines.find(p=>p.position===row.position);
   if(proposed&&(!price||price.quantity<row.quantity))return fail("转厂范围已变化，请刷新后核对",409,"CONFLICT");
   return {position:row.position,quantity:Number(row.quantity),unitPrice:price?.unitPrice??uniform,previousUnitPrice:price?.previousUnitPrice??uniform};
@@ -2223,8 +2223,11 @@ export class SourcingService {
                   sourcing_effective_send_date(source_case.sourcing_case_id,source_case.estimated_cut_piece_send_date)::text AS estimated_cut_piece_send_date,
                   $3::text AS delivery_date,
                   source_case.gender,source_case.style_name_snapshot,
-                  CASE WHEN decision_row.crafts IS NULL THEN source_case.process_items
-                    ELSE ARRAY(SELECT craft->>'craftName' FROM jsonb_array_elements(decision_row.crafts) craft) END AS process_items
+                  COALESCE((SELECT ARRAY(SELECT jsonb_array_elements_text(e.after_state->'terms'->'processes'))
+                     FROM sourcing_factory_change_requests r JOIN operation_events e ON e.event_id=r.operation_event_id
+                     WHERE r.factory_change_request_id=decision_row.source_change_request_id AND e.after_state->'terms' ? 'processes'),
+                    CASE WHEN decision_row.crafts IS NULL THEN source_case.process_items
+                    ELSE ARRAY(SELECT craft->>'craftName' FROM jsonb_array_elements(decision_row.crafts) craft) END) AS process_items
            FROM sourcing_cases source_lock
            CROSS JOIN LATERAL sourcing_case_facts_at(source_lock.sourcing_case_id) source_case
            JOIN LATERAL (
@@ -2899,7 +2902,10 @@ export class SourcingService {
                   JOIN operation_events proposal ON proposal.event_id=request_row.operation_event_id
                   WHERE request_row.factory_change_request_id=$12),
                   sourcing_effective_delivery_date(source_case.sourcing_case_id,source_case.delivery_date)),
-                COALESCE((SELECT processes FROM sourcing_approval_snapshots WHERE sourcing_decision_id=decision.supersedes_decision_id),
+                COALESCE((SELECT ARRAY(SELECT jsonb_array_elements_text(e.after_state->'terms'->'processes'))
+                   FROM sourcing_factory_change_requests r JOIN operation_events e ON e.event_id=r.operation_event_id
+                   WHERE r.factory_change_request_id=$12 AND e.after_state->'terms' ? 'processes'),
+                  (SELECT processes FROM sourcing_approval_snapshots WHERE sourcing_decision_id=decision.supersedes_decision_id),
                   CASE WHEN decision.crafts IS NULL THEN COALESCE(source_case.process_items,'{}'::text[])
                   ELSE ARRAY(SELECT craft->>'craftName' FROM jsonb_array_elements(decision.crafts) craft) END),
                 $9,$10,$11,source_case.gender,source_case.style_name_snapshot
@@ -3128,7 +3134,13 @@ export class SourcingService {
           [input.supplierId],
         );
         const selected = factory.rows[0] ?? fail("请选择当前有效的加工厂");
-        const remainingLines=await factoryTransferLines(client,sourcingCaseId,source.sourcing_decision_id!);
+        const eligible=await factoryTransferLines(client,sourcingCaseId,source.sourcing_decision_id!);
+        const positions=input.selectedPositions;
+        const remainingLines=positions?eligible.filter(r=>r.quantity>0&&positions.includes(r.position)):eligible;
+        if(positions&&positions.length!==remainingLines.length)fail("所选 PO 可转余量已变化，请刷新后核对",409,"CONFLICT");
+        if(positions&&remainingLines.length<eligible.filter(r=>r.quantity>0).length
+           &&!(await client.query("SELECT 1 FROM sourcing_approval_snapshots WHERE sourcing_decision_id=$1",[source.sourcing_decision_id])).rowCount)
+          fail("原厂尚未获批，不能把未选 PO 留给未批准的工厂",409,"CONFLICT");
         const baseContractDocumentId = (await client.query<{id:string}>(
           "SELECT sourcing_contract_document_id AS id FROM sourcing_contract_documents WHERE sourcing_case_id=$1 ORDER BY contract_version DESC LIMIT 1",[sourcingCaseId])).rows[0]?.id ?? null;
         const transferPoDates = input.deliveryDate !== undefined ? await prepareTransferPoDates(client,sourcingCaseId,input.deliveryDate,remainingLines.filter(row=>row.quantity>0).map(row=>row.position)) : undefined;
@@ -3406,6 +3418,7 @@ export class SourcingService {
           && (reviewerRole === "owner_group" || !source.requires_owner_approval);
         if(willEffect){
           const actualLines=await transferTerms(client,factoryChangeRequestId,source.from_decision_id,sourcingCaseId,source.proposed_unit_price);
+          if(!actualLines.length)fail("已选 PO 已无可转数量，请刷新后核对",409,"CONFLICT");
           source.proposed_quantity=actualLines.reduce((sum,line)=>sum+line.quantity,0);
           source.proposed_total_amount=factoryTotal(actualLines);
         }

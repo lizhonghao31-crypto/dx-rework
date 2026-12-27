@@ -17,6 +17,9 @@ BEGIN
     WHERE l.sourcing_decision_id=base_id ORDER BY l.position
   LOOP
     IF row_data.quantity IS NULL OR row_data.quantity<=0 THEN CONTINUE; END IF;
+    IF transferring AND lines IS NOT NULL AND NOT EXISTS(
+      SELECT FROM jsonb_array_elements(lines) l WHERE (l->>'position')::integer=row_data.position
+    ) THEN CONTINUE; END IF;
     pos:=row_data.position; pieces:=row_data.quantity; previous_rate:=row_data.unit_price;
     rate:=uniform_rate;
     IF lines IS NOT NULL THEN
@@ -133,7 +136,7 @@ BEGIN
   IF current_decision.sourcing_decision_id IS NULL
     OR NEW.from_decision_id<>current_decision.sourcing_decision_id
     OR NEW.proposed_supplier_id=current_decision.supplier_id
-    OR NEW.proposed_quantity IS DISTINCT FROM (SELECT sum(quantity) FROM sourcing_factory_remaining_lines(NEW.sourcing_case_id,NEW.from_decision_id))
+    OR NEW.proposed_quantity IS DISTINCT FROM (SELECT sum(pieces) FROM sourcing_changed_rates(NEW.from_decision_id,NEW.operation_event_id,NEW.proposed_unit_price,true))
     OR NEW.proposed_total_amount IS DISTINCT FROM (SELECT sum(round(rate*pieces,2)) FROM sourcing_changed_rates(NEW.from_decision_id,NEW.operation_event_id,NEW.proposed_unit_price,true))
     OR NEW.requires_owner_approval IS DISTINCT FROM
        (SELECT bool_or(rate>previous_rate) FROM sourcing_changed_rates(NEW.from_decision_id,NEW.operation_event_id,NEW.proposed_unit_price,true))
@@ -184,7 +187,8 @@ BEGIN
   END IF;
   PERFORM 1 FROM sourcing_cases WHERE sourcing_case_id=NEW.sourcing_case_id FOR UPDATE;
   SELECT * INTO source_case FROM sourcing_case_facts_at(NEW.sourcing_case_id);
-  IF source_case.sourcing_case_id IS NULL OR NEW.quantity IS DISTINCT FROM (CASE WHEN NEW.source_type='factory_change' THEN (SELECT sum(quantity) FROM sourcing_factory_remaining_lines(NEW.sourcing_case_id,NEW.supersedes_decision_id)) ELSE source_case.order_quantity END) THEN
+  IF source_case.sourcing_case_id IS NULL OR NEW.quantity IS DISTINCT FROM (CASE WHEN NEW.source_type='factory_change' THEN (SELECT sum(pieces) FROM sourcing_changed_rates(NEW.supersedes_decision_id,
+            (SELECT operation_event_id FROM sourcing_factory_change_requests WHERE factory_change_request_id=NEW.source_change_request_id),NEW.unit_price,true)) ELSE source_case.order_quantity END) THEN
     RAISE EXCEPTION 'sourcing decision quantity must match the immutable order quantity'
       USING ERRCODE='23514';
   END IF;
@@ -273,7 +277,8 @@ BEGIN
         IS DISTINCT FROM
          (source_change.proposed_supplier_id,source_change.proposed_supplier_code_snapshot,
           source_change.proposed_supplier_name_snapshot,source_change.proposed_unit_price,
-          (SELECT sum(quantity) FROM sourcing_factory_remaining_lines(NEW.sourcing_case_id,NEW.supersedes_decision_id)),
+          (SELECT sum(pieces) FROM sourcing_changed_rates(NEW.supersedes_decision_id,
+            (SELECT operation_event_id FROM sourcing_factory_change_requests WHERE factory_change_request_id=NEW.source_change_request_id),NEW.unit_price,true)),
           (SELECT sum(round(rate*pieces,2)) FROM sourcing_changed_rates(NEW.supersedes_decision_id,source_change.operation_event_id,NEW.unit_price,true))) THEN
       RAISE EXCEPTION 'effective factory change must match its approved immutable request'
         USING ERRCODE='55000';
@@ -327,3 +332,325 @@ BEGIN
     FROM sourcing_changed_rates(NEW.from_decision_id,NEW.operation_event_id,NEW.proposed_unit_price,true);
   RETURN NEW;
 END $$;
+
+CREATE OR REPLACE FUNCTION guard_sourcing_factory_transfer_line() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE transfer sourcing_production_factory_transfers%ROWTYPE; expected record;
+BEGIN
+ SELECT * INTO transfer FROM sourcing_production_factory_transfers WHERE factory_decision_id=NEW.factory_decision_id;
+ PERFORM 1 FROM sourcing_production_orders WHERE production_order_id=transfer.production_order_id FOR UPDATE;
+ SELECT line.* INTO expected FROM sourcing_production_orders production
+ CROSS JOIN LATERAL sourcing_factory_remaining_lines(production.sourcing_case_id,transfer.from_decision_id) line
+ WHERE production.production_order_id=transfer.production_order_id AND line.position=NEW.position;
+ IF expected.position IS NULL OR NEW.retained_quantity<expected.completed_quantity
+ OR NEW.transferred_quantity IS DISTINCT FROM coalesce((SELECT quantity FROM sourcing_decision_lines
+   WHERE sourcing_decision_id=NEW.factory_decision_id AND position=NEW.position),0)
+ OR NEW.transferred_quantity NOT IN (0,expected.quantity)
+ OR NEW.retained_quantity+NEW.transferred_quantity IS DISTINCT FROM expected.planned_quantity
+ OR NOT (NEW.transferred_quantity=0 OR EXISTS(SELECT 1 FROM sourcing_decision_lines line
+   WHERE sourcing_decision_id=NEW.factory_decision_id AND position=NEW.position AND quantity=NEW.transferred_quantity))
+ THEN RAISE EXCEPTION 'factory allocation must preserve completed quantities by stable source position' USING ERRCODE='23514'; END IF;
+ RETURN NEW;
+END $$;
+
+CREATE OR REPLACE FUNCTION sourcing_factory_remaining_lines(case_id uuid,decision_id uuid)
+RETURNS TABLE("position" integer,planned_quantity integer,completed_quantity integer,quantity integer) LANGUAGE sql STABLE AS $$
+ SELECT line.position,line.quantity,retained.units,GREATEST(line.quantity-retained.units,0)::integer
+ FROM sourcing_production_orders production
+ CROSS JOIN LATERAL (SELECT sourcing_factory_execution_basis(case_id,decision_id) AS id) basis
+ CROSS JOIN LATERAL sourcing_factory_execution_lines(production.production_order_id,basis.id) line
+ CROSS JOIN LATERAL (
+   SELECT GREATEST(line.completed_quantity,
+     LEAST(line.quantity,COALESCE(sum(COALESCE(correction.actual_quantity,receipt.actual_quantity)),0)))::integer AS units
+   FROM sourcing_production_receipt_links original
+   JOIN receiving_receipts receipt USING(receipt_id)
+   JOIN receiving_batches batch ON batch.receiving_batch_id=receipt.receiving_batch_id AND batch.deleted_at IS NULL
+   JOIN cutting_orders cut ON cut.cutting_order_id=receipt.cutting_order_id
+     AND cut.sourcing_case_id=case_id AND cut.sourcing_line_position=line.position
+   LEFT JOIN LATERAL (
+     SELECT actual_quantity FROM receiving_receipt_corrections
+     WHERE receipt_id=receipt.receipt_id ORDER BY created_at DESC,correction_id DESC LIMIT 1
+   ) correction ON true
+   WHERE original.production_order_id=production.production_order_id
+     AND COALESCE(original.factory_decision_id,production.sourcing_decision_id)=basis.id
+     AND EXISTS (
+       SELECT 1 FROM digital_production_child_lines actual
+       JOIN digital_production_child_lines cutting USING(production_order_id,line_id)
+       JOIN digital_production_child_links execution USING(production_order_id)
+       WHERE actual.module='receiving' AND actual.child_id=receipt.receipt_id
+         AND cutting.module='cutting' AND cutting.child_id=cut.cutting_order_id
+         AND execution.module='production' AND execution.child_id=production.production_order_id
+     )
+ ) retained
+ WHERE production.sourcing_case_id=case_id
+ UNION ALL
+ SELECT line.position,line.quantity,0,line.quantity FROM sourcing_decision_lines line
+ WHERE line.sourcing_case_id=case_id AND line.sourcing_decision_id=decision_id AND NOT EXISTS(SELECT 1 FROM sourcing_production_orders WHERE sourcing_case_id=case_id);
+$$;
+
+CREATE OR REPLACE VIEW sourcing_production_factory_orders AS
+ SELECT projected.*,execution.factory_decision_id
+ FROM sourcing_production_orders original
+ CROSS JOIN LATERAL (
+   SELECT NULL::uuid AS factory_decision_id,original.sourcing_decision_id AS decision_id
+   UNION ALL SELECT transfer.factory_decision_id,transfer.factory_decision_id
+    FROM sourcing_production_factory_transfers transfer WHERE transfer.production_order_id=original.production_order_id
+ ) execution
+ JOIN sourcing_decisions decision ON decision.sourcing_decision_id=execution.decision_id
+ JOIN sourcing_approval_snapshots approval ON approval.sourcing_decision_id=decision.sourcing_decision_id
+ JOIN LATERAL (SELECT document.* FROM sourcing_contract_documents document WHERE document.sourcing_decision_id=decision.sourcing_decision_id
+  ORDER BY document.contract_version DESC LIMIT 1) document ON true
+ CROSS JOIN LATERAL jsonb_populate_record(NULL::sourcing_production_orders,to_jsonb(original)||jsonb_build_object(
+  'sourcing_decision_id',decision.sourcing_decision_id,'sourcing_approval_snapshot_id',approval.sourcing_approval_snapshot_id,
+  'decision_version',decision.decision_version,'supplier_id',approval.supplier_id,'supplier_name_snapshot',approval.supplier_name_snapshot,
+  'sourcing_contract_document_id',document.sourcing_contract_document_id,'contract_number',document.contract_number,'contract_version',document.contract_version,
+  'quantity',(SELECT COALESCE(sum(quantity),0) FROM sourcing_factory_execution_lines(original.production_order_id,decision.sourcing_decision_id)),
+  'processes',approval.processes,'delivery_date',sourcing_factory_delivery_date(decision.sourcing_decision_id,approval.delivery_date)
+ )) projected;
+
+CREATE OR REPLACE FUNCTION sourcing_execution_settlements(case_id uuid)
+RETURNS TABLE(execution_id uuid, approved_id uuid, decision_version integer, supplier_id uuid,
+ supplier_code text, supplier_name text, quantity integer, unit_price numeric, total_amount numeric,
+ document_id uuid, contract_version integer, contract_fingerprint text, contract_number text,
+ pdf_attachment_id uuid, status text, lines jsonb, current_factory boolean)
+LANGUAGE sql STABLE AS $$
+ SELECT p.sourcing_decision_id, price.sourcing_decision_id, price.decision_version,
+   a.supplier_id, a.supplier_code_snapshot, a.supplier_name_snapshot, p.quantity, price.unit_price, amounts.total,
+   d.sourcing_contract_document_id, d.contract_version, d.snapshot_fingerprint,
+   sourcing_contract_display_number(d.sourcing_contract_document_id,d.contract_number), d.pdf_attachment_id, d.status,
+   CASE WHEN amounts.valid AND amounts.units=p.quantity THEN amounts.rows END,
+   NOT EXISTS(SELECT 1 FROM sourcing_production_factory_transfers next
+     WHERE next.production_order_id=p.production_order_id AND next.from_decision_id=p.sourcing_decision_id)
+ FROM sourcing_production_factory_orders p
+ JOIN LATERAL (
+   SELECT decision.* FROM sourcing_decisions decision
+   WHERE decision.sourcing_case_id=case_id AND decision.supplier_id=p.supplier_id
+     AND decision.decision_version>=p.decision_version
+     AND sourcing_factory_execution_basis(case_id,decision.sourcing_decision_id)=p.sourcing_decision_id
+   ORDER BY decision.decision_version DESC LIMIT 1
+ ) price ON true
+ JOIN sourcing_approval_snapshots a ON a.sourcing_decision_id=price.sourcing_decision_id
+ LEFT JOIN LATERAL (
+   SELECT doc.* FROM sourcing_contract_documents doc WHERE doc.sourcing_approval_snapshot_id=a.sourcing_approval_snapshot_id
+   ORDER BY doc.contract_version DESC LIMIT 1
+ ) d ON true
+ CROSS JOIN LATERAL (
+   SELECT bool_and(l.position IS NOT NULL AND x.quantity<=l.quantity) AS valid,
+     sum(x.quantity) units, sum(round(l.unit_price*x.quantity,2)) total,
+     jsonb_agg(jsonb_build_object('position',l.position,'styleNo',l.style_no,'color',l.color,
+       'quantity',x.quantity,'unitPrice',l.unit_price::text,'totalAmount',round(l.unit_price*x.quantity,2)::text)
+       ORDER BY x.position) AS rows
+   FROM sourcing_factory_execution_lines(p.production_order_id,p.sourcing_decision_id) x
+   LEFT JOIN sourcing_approval_snapshot_lines l ON l.sourcing_approval_snapshot_id=a.sourcing_approval_snapshot_id AND l.position=x.position
+   WHERE x.quantity>0
+ ) amounts
+ WHERE p.sourcing_case_id=case_id AND p.quantity>0
+   AND EXISTS(SELECT 1 FROM sourcing_production_factory_transfers t WHERE t.production_order_id=p.production_order_id)
+   AND EXISTS(SELECT 1 FROM sourcing_cases c WHERE c.sourcing_case_id=case_id AND c.deleted_at IS NULL)
+
+ UNION ALL
+ SELECT CASE WHEN a.quantity=base.order_quantity THEN a.sourcing_decision_id
+             ELSE sourcing_factory_execution_basis(case_id,a.sourcing_decision_id) END,
+   a.sourcing_decision_id,a.decision_version,a.supplier_id,a.supplier_code_snapshot,
+   a.supplier_name_snapshot,sum(line.quantity)::int,price.unit_price,sum(line.total_amount),
+   d.sourcing_contract_document_id,d.contract_version,d.snapshot_fingerprint,
+   sourcing_contract_display_number(d.sourcing_contract_document_id,d.contract_number),d.pdf_attachment_id,d.status,
+   jsonb_agg(jsonb_build_object('position',line.position,'styleNo',line.style_no,'color',line.color,
+       'quantity',line.quantity,'unitPrice',line.unit_price::text,'totalAmount',line.total_amount::text) ORDER BY line.position),
+   a.sourcing_decision_id=last_approval.sourcing_decision_id
+ FROM sourcing_case_facts_at(case_id) base
+ JOIN LATERAL (SELECT * FROM sourcing_approval_snapshots WHERE sourcing_case_id=case_id ORDER BY decision_version DESC LIMIT 1) last_approval
+   ON last_approval.quantity<base.order_quantity
+ JOIN sourcing_approval_snapshots a ON a.sourcing_case_id=case_id
+ JOIN sourcing_approval_snapshot_lines line ON line.sourcing_approval_snapshot_id=a.sourcing_approval_snapshot_id
+ JOIN sourcing_decisions price ON price.sourcing_decision_id=a.sourcing_decision_id
+ LEFT JOIN LATERAL (SELECT * FROM sourcing_contract_documents WHERE sourcing_approval_snapshot_id=a.sourcing_approval_snapshot_id
+                    ORDER BY contract_version DESC LIMIT 1) d ON true
+ WHERE NOT EXISTS (SELECT 1 FROM sourcing_production_orders WHERE sourcing_case_id=case_id)
+   AND NOT EXISTS (SELECT 1 FROM sourcing_approval_snapshots later JOIN sourcing_approval_snapshot_lines other USING(sourcing_approval_snapshot_id)
+                   WHERE later.sourcing_case_id=case_id AND later.decision_version>a.decision_version AND other.position=line.position)
+   AND EXISTS(SELECT 1 FROM sourcing_cases c WHERE c.sourcing_case_id=case_id AND c.deleted_at IS NULL)
+ GROUP BY a.sourcing_approval_snapshot_id,base.order_quantity,price.unit_price,d.sourcing_contract_document_id,
+          d.contract_version,d.snapshot_fingerprint,d.contract_number,d.pdf_attachment_id,d.status,last_approval.sourcing_decision_id
+ ORDER BY 3
+$$;
+
+CREATE OR REPLACE FUNCTION guard_sourcing_production_creation() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE source_case sourcing_cases%ROWTYPE;
+BEGIN
+  SELECT * INTO source_case FROM sourcing_cases WHERE sourcing_case_id=NEW.sourcing_case_id FOR UPDATE;
+  IF source_case.deleted_at IS NOT NULL OR NOT EXISTS (
+    SELECT 1 FROM sourcing_approval_snapshots snapshot
+    JOIN sourcing_contract_documents document USING(sourcing_approval_snapshot_id)
+    JOIN operation_events event ON event.event_id=NEW.operation_event_id
+    WHERE snapshot.sourcing_approval_snapshot_id=NEW.sourcing_approval_snapshot_id
+      AND snapshot.sourcing_case_id=NEW.sourcing_case_id
+      AND snapshot.sourcing_decision_id=NEW.sourcing_decision_id
+      AND snapshot.decision_version=NEW.decision_version
+      AND snapshot.sourcing_decision_id=(SELECT a.sourcing_decision_id FROM sourcing_approval_snapshots a
+        WHERE a.sourcing_case_id=NEW.sourcing_case_id AND a.quantity=(SELECT order_quantity FROM sourcing_case_facts_at(NEW.sourcing_case_id))
+        ORDER BY a.decision_version DESC LIMIT 1)
+      AND document.contract_version=(SELECT max(contract_version) FROM sourcing_contract_documents
+        WHERE sourcing_approval_snapshot_id=NEW.sourcing_approval_snapshot_id)
+      AND EXISTS(SELECT 1 FROM sourcing_contract_documents live JOIN sourcing_decisions final ON final.sourcing_decision_id=live.sourcing_decision_id
+        WHERE final.sourcing_case_id=NEW.sourcing_case_id AND live.status='ready' AND live.pdf_attachment_id IS NOT NULL
+          AND final.decision_version=(SELECT max(decision_version) FROM sourcing_decisions WHERE sourcing_case_id=NEW.sourcing_case_id)
+          AND live.contract_version=(SELECT max(contract_version) FROM sourcing_contract_documents WHERE sourcing_case_id=NEW.sourcing_case_id)
+          AND live.sourcing_contract_document_id::text=event.after_state->>'contractDocumentId'
+          AND (live.sourcing_decision_id=NEW.sourcing_decision_id OR EXISTS(SELECT 1 FROM sourcing_execution_settlements(NEW.sourcing_case_id)
+               WHERE execution_id=NEW.sourcing_decision_id AND NOT current_factory)))
+      AND document.sourcing_contract_document_id=NEW.sourcing_contract_document_id
+      AND document.status='ready' AND document.pdf_attachment_id IS NOT NULL
+      AND document.contract_number=NEW.contract_number AND document.contract_version=NEW.contract_version
+      AND snapshot.supplier_id=NEW.supplier_id AND snapshot.supplier_name_snapshot=NEW.supplier_name_snapshot
+      AND snapshot.quantity=NEW.quantity AND snapshot.processes=NEW.processes
+      AND snapshot.delivery_date IS NOT DISTINCT FROM NEW.delivery_date
+      AND snapshot.gender IS NOT DISTINCT FROM NEW.gender
+      AND snapshot.style_name_snapshot IS NOT DISTINCT FROM NEW.style_name_snapshot
+      AND NEW.first_style_no=(SELECT style_no FROM sourcing_approval_snapshot_lines
+        WHERE sourcing_approval_snapshot_id=NEW.sourcing_approval_snapshot_id ORDER BY position LIMIT 1)
+      AND event.action='sourcing.production.dispatch' AND event.entity_type='sourcing_production_order'
+      AND event.entity_id=NEW.production_order_id::text AND event.actor_id=NEW.dispatched_by
+      AND event.authorization_capability='sourcing:contract:record'
+      AND (CASE WHEN source_case.workflow_generation='digital_production_v1' THEN
+        (event.actor_roles && ARRAY['root_superuser','warehouse_receiver','warehouse_supervisor']::text[] AND EXISTS(
+          SELECT 1 FROM digital_production_child_links l JOIN digital_factory_routes r USING(production_order_id)
+          JOIN digital_factory_facts f USING(preparation_id)
+          WHERE l.module='sourcing' AND l.child_id=NEW.sourcing_case_id AND f.kind='仓库实际发厂'
+            AND f.actor_id=event.actor_id AND f.occurred_at=NEW.dispatched_at
+            AND (f.payload->>'supplierId'=NEW.supplier_id::text OR EXISTS(
+              SELECT 1 FROM sourcing_execution_settlements(NEW.sourcing_case_id) assigned
+              WHERE assigned.supplier_id::text=f.payload->>'supplierId' AND assigned.document_id::text=f.payload#>>'{dispatchEvidence,contractDocumentId}'
+            ))
+        )) ELSE (event.actor_roles @> ARRAY['root_superuser']::text[] OR
+        (event.actor_roles @> ARRAY['order_merchandiser']::text[] AND event.actor_id=source_case.created_by)) END)
+      AND coalesce(event.after_state->>'baseContractId',event.after_state->>'contractDocumentId')=NEW.sourcing_contract_document_id::text
+  ) THEN RAISE EXCEPTION 'dispatch requires current approved ready contract and authorized audit' USING ERRCODE='55000'; END IF;
+  RETURN NEW;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION guard_sourcing_current_contract() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  PERFORM 1 FROM sourcing_cases WHERE sourcing_case_id=NEW.sourcing_case_id FOR UPDATE;
+  -- The retained factory still has an effective contract of its own.
+  -- The dispatch audit must name both this exact allocation and the newest approved contract.
+  IF TG_TABLE_NAME='sourcing_production_orders' THEN
+    IF EXISTS(SELECT 1 FROM sourcing_execution_settlements(NEW.sourcing_case_id) old_factory
+      JOIN operation_events evt ON evt.event_id=NEW.operation_event_id
+      WHERE NOT old_factory.current_factory AND old_factory.document_id=NEW.sourcing_contract_document_id
+        AND old_factory.execution_id=NEW.sourcing_decision_id AND old_factory.status='ready'
+        AND evt.after_state->>'baseContractId'=old_factory.document_id::text
+        AND evt.after_state->>'contractDocumentId'=(SELECT sourcing_contract_document_id::text
+          FROM sourcing_contract_documents WHERE sourcing_case_id=NEW.sourcing_case_id ORDER BY contract_version DESC LIMIT 1))
+    THEN RETURN NEW; END IF;
+  END IF;
+  IF TG_TABLE_NAME='sourcing_finance_reconciliations' AND to_jsonb(NEW)->>'factory_decision_id' IS NOT NULL THEN
+    IF NEW.sourcing_contract_document_id IS DISTINCT FROM (SELECT document_id
+      FROM sourcing_execution_settlements(NEW.sourcing_case_id)
+      WHERE execution_id=(to_jsonb(NEW)->>'factory_decision_id')::uuid AND NOT current_factory)
+    THEN RAISE EXCEPTION 'factory reconciliation requires its latest contract revision' USING ERRCODE='55000'; END IF;
+    RETURN NEW;
+  END IF;
+  IF NEW.sourcing_contract_document_id IS DISTINCT FROM (
+    SELECT sourcing_contract_document_id FROM sourcing_contract_documents
+    WHERE sourcing_case_id=NEW.sourcing_case_id ORDER BY contract_version DESC LIMIT 1
+  ) THEN RAISE EXCEPTION 'operation requires latest contract revision' USING ERRCODE='55000'; END IF;
+  RETURN NEW;
+END; $$;
+
+CREATE OR REPLACE FUNCTION guard_sourcing_production_receipt_link()
+RETURNS trigger LANGUAGE plpgsql AS $production_receipt$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1
+    FROM receiving_receipts receipt
+    JOIN sourcing_production_factory_orders production
+      ON production.production_order_id=NEW.production_order_id AND production.factory_decision_id IS NOT DISTINCT FROM NEW.factory_decision_id
+    JOIN operation_events event
+      ON event.event_id=NEW.operation_event_id
+    WHERE receipt.receipt_id=NEW.receipt_id
+      AND receipt.operation_event_id=NEW.operation_event_id
+      AND (
+        -- Keep the historical shipment path for orders without a digital dispatch.
+        EXISTS (
+          SELECT 1 FROM sourcing_production_shipments shipment
+          WHERE shipment.production_order_id=NEW.production_order_id
+            AND shipment.factory_decision_id IS NOT DISTINCT FROM NEW.factory_decision_id
+            AND (receipt.received_at AT TIME ZONE 'Asia/Shanghai')::date>=shipment.shipped_on
+        )
+        OR (
+          receipt.cutting_order_id IS NOT NULL
+          AND event.after_state->>'productionOrderId'=NEW.production_order_id::text
+          AND EXISTS (
+            SELECT 1 FROM digital_production_child_links link
+            JOIN digital_factory_routes route USING(production_order_id)
+            JOIN digital_factory_facts f USING(preparation_id)
+            CROSS JOIN LATERAL jsonb_array_elements(f.payload#>'{dispatchEvidence,cuts}') lot
+            JOIN sourcing_approval_snapshots approved
+              ON approved.sourcing_approval_snapshot_id::text=coalesce(lot#>>'{factory,approvalId}',f.payload#>>'{dispatchEvidence,approvalSnapshotId}')
+             AND approved.sourcing_case_id::text=f.payload#>>'{dispatchEvidence,sourcingCaseId}'
+             AND approved.sourcing_decision_id::text=coalesce(lot#>>'{factory,decisionId}',f.payload#>>'{dispatchEvidence,sourcingDecisionId}')
+             AND approved.supplier_id::text=coalesce(lot#>>'{factory,supplierId}',f.payload->>'supplierId')
+            JOIN cutting_orders cut ON cut.cutting_order_id::text=lot->>'cuttingOrderId'
+            JOIN digital_production_child_lines allocation
+              ON allocation.module='production' AND allocation.child_id=NEW.production_order_id
+             AND allocation.production_order_id=link.production_order_id
+             AND allocation.line_id::text=lot->>'lineId' AND allocation.child_line_key=cut.sourcing_line_position::text
+            WHERE link.module='production' AND link.child_id=NEW.production_order_id
+              AND approved.sourcing_case_id=production.sourcing_case_id AND approved.supplier_id=production.supplier_id
+              AND production.sourcing_decision_id=sourcing_factory_execution_basis(approved.sourcing_case_id,approved.sourcing_decision_id)
+              AND (NOT (lot ? 'factory') OR EXISTS(
+                SELECT 1 FROM sourcing_approval_snapshot_lines line JOIN sourcing_contract_documents doc USING(sourcing_approval_snapshot_id)
+                WHERE line.sourcing_approval_snapshot_id=approved.sourcing_approval_snapshot_id AND line.position=cut.sourcing_line_position
+                  AND doc.sourcing_contract_document_id::text=lot#>>'{factory,contractId}' AND doc.status='ready'))
+              AND cut.cutting_order_id=receipt.cutting_order_id AND (lot->>'quantity')::int>0
+              AND f.kind='仓库实际发厂' AND f.occurred_at<=receipt.received_at
+          )
+        )
+      )
+      AND event.action='receiving.receipt.create'
+      AND event.entity_type='receiving_receipt'
+      AND event.entity_id=NEW.receipt_id::text
+      AND event.after_state->>'factoryDecisionId' IS NOT DISTINCT FROM NEW.factory_decision_id::text
+      AND (
+        (
+          receipt.cutting_order_id IS NULL
+          AND EXISTS(SELECT 1 FROM sourcing_factory_execution_lines(production.production_order_id,production.sourcing_decision_id) allocation WHERE allocation.position=1 AND allocation.quantity>0)
+          AND EXISTS (
+            SELECT 1
+            FROM sourcing_style_aliases alias
+            WHERE alias.sourcing_case_id=production.sourcing_case_id
+              AND alias.position=1
+              AND upper(btrim(alias.style_no))=upper(btrim(receipt.style_no))
+          )
+          AND event.after_state->>'productionOrderId'=NEW.production_order_id::text
+        )
+        OR
+        (
+          receipt.cutting_order_id IS NOT NULL
+          AND event.after_state->>'cuttingOrderId'=receipt.cutting_order_id::text
+          AND EXISTS (
+            SELECT 1
+            FROM cutting_orders cutting
+            JOIN sourcing_style_aliases alias
+              ON alias.sourcing_case_id=cutting.sourcing_case_id
+             AND alias.position=cutting.sourcing_line_position
+            WHERE cutting.cutting_order_id=receipt.cutting_order_id
+              AND cutting.sourcing_case_id=production.sourcing_case_id
+              AND EXISTS(SELECT 1 FROM sourcing_factory_execution_lines(production.production_order_id,production.sourcing_decision_id) allocation WHERE allocation.position=cutting.sourcing_line_position AND allocation.quantity>0)
+              AND upper(btrim(alias.style_no))=upper(btrim(receipt.style_no))
+          )
+          AND NOT EXISTS (
+            SELECT 1
+            FROM sourcing_production_exclusions exclusion
+            WHERE exclusion.production_order_id=production.production_order_id
+          )
+        )
+      )
+  ) THEN
+    RAISE EXCEPTION 'receipt link must match dispatched production source and actual receipt audit'
+      USING ERRCODE='55000';
+  END IF;
+  RETURN NEW;
+END;
+$production_receipt$;

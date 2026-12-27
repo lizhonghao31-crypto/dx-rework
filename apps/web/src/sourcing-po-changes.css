@@ -13,3 +13,47 @@
  .sourcing-workspace .po-review .sourcing-owner-actions>div,.sourcing-workspace .po-review .sourcing-factory-change__review>div {display:flex;flex-wrap:wrap;gap:6px}
  .sourcing-workspace .po-review button {min-height:40px;padding-inline:8px}
 }
+.sourcing-workspace .po-select,.sourcing-workspace .po-destination {border:1px solid #dce5f3;border-radius:14px;background:white;padding:18px;margin:12px 0;min-width:0}
+.sourcing-workspace .po-select {container-type:inline-size}
+.sourcing-workspace .po-title,.sourcing-workspace .po-submit {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
+.sourcing-workspace .po-title {margin-bottom:12px}
+.sourcing-workspace .po-select label,.sourcing-workspace .po-chips>div {display:flex;align-items:center;gap:8px;min-width:0}
+.sourcing-workspace .po-select input[type=checkbox] {width:18px;height:18px;min-height:18px;flex:none;accent-color:#275df3}
+.sourcing-workspace .po-grid {display:grid;grid-template-columns:1.8fr .85fr .85fr .95fr 1fr 1fr 1.2fr;align-items:center;gap:10px;padding:12px;border-bottom:1px solid #edf1f7;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.sourcing-workspace .po-grid>:last-child {text-align:right;color:#657895}
+.sourcing-workspace .po-header {background:#f5f8fc;color:#566a8c;padding-block:9px;font-size:13px}
+.sourcing-workspace .po-grid[data-chosen=true] {background:#eef4ff}
+.sourcing-workspace .po-grid[data-chosen=true] strong {color:#a1430f}
+.sourcing-workspace .po-money input {width:100%;min-width:0}
+.sourcing-workspace .po-select p {margin:12px 0 0;color:#566a8c}
+.sourcing-workspace .po-chips>div {flex-wrap:wrap;margin-top:6px}
+.sourcing-workspace .po-chips button {padding:7px 10px;border-radius:7px;border:1px solid #dae6ff;color:#224fc1;background:#eff4ff;cursor:pointer}
+.sourcing-workspace .po-chips button:last-child {border-style:dashed;background:white}
+.sourcing-workspace .po-chips input {width:160px}
+.sourcing-workspace .po-submit {padding-top:14px;border-top:1px solid #e3ebf6}
+.sourcing-workspace .po-submit strong,.sourcing-workspace .po-approval .po-title strong {display:block;font-size:21px;color:#192f51}
+.sourcing-workspace .po-approval .po-title span:first-child strong {color:#a1430f}
+.sourcing-workspace .po-sentence b,.sourcing-workspace .po-grid b {color:#2457d8}
+.sourcing-workspace .po-sentence {overflow-wrap:anywhere;line-height:1.9}
+.sourcing-workspace .po-approval .po-rate {background:#f5f8fc;border-radius:9px;padding:12px}
+@container (max-width:770px){
+ .sourcing-workspace .po-grid {grid-template-columns:repeat(3,minmax(0,1fr));font-size:13px}
+ .sourcing-workspace .po-grid .po-money:before,.sourcing-workspace .po-grid [data-label]:before {display:block;color:#536582;font-weight:400;font-size:12px;content:attr(data-label)}
+ .sourcing-workspace .po-grid .po-money {display:block}
+ .sourcing-workspace .po-grid .po-money:before {content:"新单价"}
+ .sourcing-workspace .po-grid label:first-child {grid-column:1/-1;font-weight:600}
+ .sourcing-workspace .po-header {display:none}
+}
+.sourcing-workspace .sourcing-factory-change:has(.po-select) {scroll-margin-top:14px;background:#f2f6fc;border-radius:14px}
+.sourcing-workspace .sourcing-factory-change:has(.po-select)>.dx-button {float:right}
+.sourcing-workspace .sourcing-transfer-form:has(.po-select) {border:0;background:transparent;margin:0;padding:14px 8px}
+.sourcing-workspace .sourcing-transfer-form h2 {font-size:22px;margin:0}
+.sourcing-workspace .po-submit strong {display:inline-block;padding-right:14px}
+.sourcing-workspace .po-review .sourcing-factory-change__review>div {display:flex;gap:10px}
+.sourcing-workspace .po-review .sourcing-factory-change__review button {flex:1}
+.sourcing-workspace .po-review .sourcing-factory-change__review .dx-button--primary {order:1;flex:2}
+@media(min-width:950px){
+ .sourcing-workspace .po-destination.sourcing-form-grid {grid-template-columns:repeat(6,minmax(0,1fr));align-items:end}
+ .sourcing-workspace .po-destination>label {grid-column:span 2}
+ .sourcing-workspace .po-destination .po-chips,.sourcing-workspace .po-destination .po-reason {grid-column:span 3}
+}

@@ -81,7 +81,20 @@ type IssueApproval={sourcing_case_id:string;sourcing_decision_id:string;sourcing
 export async function readMaterialIssueDestination(db:PreparationDB,orderId:string,approval:IssueApproval,poIds:readonly string[]):Promise<((lineId:string|null)=>boolean)&{allocation?:FactoryAllocation}>{
  const production=(await db.query(`SELECT child_id FROM digital_production_child_links WHERE module='production' AND production_order_id=$1`,[orderId])).rows;
  const selects=(lineId:string|null)=>lineId===null?poIds:poIds.filter(id=>id===lineId);
- if(!production.length)return (lineId:string|null)=>selects(lineId).length>0;
+ if(!production.length){
+  const waiting=await db.query(`SELECT s.execution_id,s.approved_id,a.sourcing_approval_snapshot_id,s.supplier_id,s.supplier_name,
+    link.line_id,po.po_number,(l->>'quantity')::int pieces
+    FROM sourcing_execution_settlements($1) s JOIN sourcing_approval_snapshots a ON a.sourcing_decision_id=s.approved_id
+    CROSS JOIN LATERAL jsonb_array_elements(s.lines) l
+    LEFT JOIN digital_production_child_lines link ON link.module='sourcing' AND link.child_id=$1 AND link.production_order_id=$2 AND link.child_line_key=l->>'position'
+    LEFT JOIN digital_production_po_lines po ON po.line_id=link.line_id AND po.production_order_id=$2`,[approval.sourcing_case_id,orderId]);
+  if(!waiting.rows.length)return (lineId:string|null)=>selects(lineId).length>0;
+  if(waiting.rows.some(r=>!poIds.includes(r.line_id)))return ()=>false;
+  const shares:FactoryShare[]=waiting.rows.map(r=>({executionId:r.execution_id,lineId:r.line_id,pieces:r.pieces,po:r.po_number,name:r.supplier_name,
+    destination:{sourcingCaseId:approval.sourcing_case_id,sourcingDecisionId:r.approved_id,approvalSnapshotId:r.sourcing_approval_snapshot_id,supplierId:r.supplier_id}}));
+  const executionByDecision=new Map<string,string>(waiting.rows.map(r=>[r.approved_id,r.execution_id]));
+  return Object.assign((lineId:string|null)=>selects(lineId).length>0&&selects(lineId).every(id=>shares.some(s=>s.lineId===id)),{allocation:{shares,executionByDecision}});
+ }
  const scopes=await factoryProductionScopes(db,orderId);
  const approved=(await db.query<{decision_id:string|null}>(`SELECT sourcing_factory_execution_basis($1,$2) AS decision_id`,[approval.sourcing_case_id,approval.sourcing_decision_id])).rows[0]?.decision_id;
  if(!approved)return ()=>false;

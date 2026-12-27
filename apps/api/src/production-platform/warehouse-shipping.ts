@@ -15,7 +15,12 @@ export async function warehouseFactories(db:DB,id:string,approval:{supplier_id:s
  if(approval){
   const hasExecution=(await db.query(`SELECT 1 FROM digital_production_child_links
    WHERE module='production' AND production_order_id=$1`,[id])).rowCount;
-  if(!hasExecution)add('加工厂',approval.supplier_id,approval.supplier_name_snapshot);
+  if(!hasExecution){
+   const planned=await db.query(`SELECT assigned.supplier_id,assigned.supplier_name FROM digital_production_child_links l
+     CROSS JOIN LATERAL sourcing_execution_settlements(l.child_id) assigned WHERE l.module='sourcing' AND l.production_order_id=$1`,[id]);
+   if(!planned.rows.length)add('加工厂',approval.supplier_id,approval.supplier_name_snapshot);
+   for(const row of planned.rows)add('加工厂',row.supplier_id,row.supplier_name);
+  }
   else for(const row of await factoryProductionScopes(db,id))
    add('加工厂',row.supplier_id,row.supplier_name_snapshot);
  }

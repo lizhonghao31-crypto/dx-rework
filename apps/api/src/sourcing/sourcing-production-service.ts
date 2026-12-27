@@ -1,3 +1,4 @@
+import {initialFactoryPlan,transferProductionFactory} from "./factory-transfer-service.js";
 import { hasWarehouseReceivingRole } from "@dx-rework/contracts";
 import {assertFixedFactoryDispatch} from '../production-platform/fixed-factory-dispatch.js';
 import { linkNewDigitalChild, resolveDigitalChild } from "../production-platform/child-link-repository.js";
@@ -201,7 +202,9 @@ export class SourcingProductionService {
           WHERE production.sourcing_case_id=$1`, [sourcingCaseId]);
         const dispatched = existing.rows[0];
         if (dispatched) {
-          if (dispatched.sourcing_contract_document_id !== contractId) {
+          if (dispatched.sourcing_contract_document_id !== contractId && !(await client.query(
+            "SELECT 1 FROM sourcing_production_orders p JOIN operation_events e ON e.event_id=p.operation_event_id WHERE p.production_order_id=$1 AND e.after_state->>'contractDocumentId'=$2",
+            [dispatched.production_order_id,contractId])).rowCount) {
             fail("本订单已正式派单，不能按新合同重复派单；余量转厂沿既有转厂流程执行");
           }
           return { statusCode: 200, response: toOrder(dispatched) };
@@ -210,10 +213,12 @@ export class SourcingProductionService {
           || source.sourcing_contract_document_id !== contractId) {
           fail("请确认老板已批准、当前合同已生成，并刷新后重新确认派单");
         }
+        const [base,...transfers]=await initialFactoryPlan(client,sourcingCaseId,source.sourcing_approval_snapshot_id!);
+        const initialId=base?.snapshot??source.sourcing_approval_snapshot_id;
         const productionOrderId = randomUUID();
         const eventId = await this.events.append(client, { ...actor, authorizationCapability: WRITE }, {
           action: scope, entityType: "sourcing_production_order", entityId: productionOrderId,
-          after: { sourcingCaseId, contractDocumentId: contractId, status: "in_production" },
+          after: { sourcingCaseId, contractDocumentId: contractId,...(base?{baseContractId:base.document}:{}), status: "in_production" },
           reason: "跟单确认供应商、数量、交期和合同后正式派单",
         });
         await client.query(`INSERT INTO sourcing_production_orders(
@@ -227,14 +232,15 @@ export class SourcingProductionService {
             (SELECT style_no FROM sourcing_approval_snapshot_lines WHERE sourcing_approval_snapshot_id=snapshot.sourcing_approval_snapshot_id ORDER BY position LIMIT 1),$2,$3,coalesce($6::timestamptz,CURRENT_TIMESTAMP)
           FROM sourcing_approval_snapshots snapshot JOIN sourcing_contract_documents document USING(sourcing_approval_snapshot_id)
           WHERE snapshot.sourcing_approval_snapshot_id=$4 AND document.sourcing_contract_document_id=$5`,
-        [productionOrderId, actor.actorId, eventId, source.sourcing_approval_snapshot_id, contractId,occurredAt??null]);
+        [productionOrderId, actor.actorId, eventId, initialId, base?.document??contractId,occurredAt??null]);
         await client.query(`INSERT INTO sourcing_production_lines(production_order_id,position,style_no,alternate_style_no,color,quantity)
           SELECT $1,position,style_no,alternate_style_no,color,quantity FROM sourcing_approval_snapshot_lines
-          WHERE sourcing_approval_snapshot_id=$2 ORDER BY position`, [productionOrderId, source.sourcing_approval_snapshot_id]);
+          WHERE sourcing_approval_snapshot_id=$2 ORDER BY position`, [productionOrderId, initialId]);
         await client.query(`INSERT INTO sourcing_production_transitions(
           production_transition_id,production_order_id,sequence,status,business_date,actor_id,operation_event_id)
           VALUES($1,$2,1,'in_production',(coalesce($5::timestamptz,CURRENT_TIMESTAMP) AT TIME ZONE 'Asia/Shanghai')::date,$3,$4)`,
         [randomUUID(), productionOrderId, actor.actorId, eventId,occurredAt??null]);
+        for(const move of transfers)await transferProductionFactory(client,sourcingCaseId,move.from_id,move.id,move.event);
         const created = await client.query<ProductionRow>(`${selectProduction} WHERE production.production_order_id=$1`, [productionOrderId]);
         return { statusCode: 201, response: toOrder(created.rows[0]!) };
   }

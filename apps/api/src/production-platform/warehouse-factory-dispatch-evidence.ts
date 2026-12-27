@@ -1,7 +1,7 @@
 import type {PoolClient} from 'pg';
 import type {FactoryScope} from './factory-batch-ledger.js';
 
-type CutScope=FactoryScope&{cuttingOrderId:string};
+type CutScope=FactoryScope&{cuttingOrderId:string;factory?:{decisionId:string;approvalId:string;supplierId:string;contractId:string}};
 type CutRow={lineId:string;cuttingOrderId:string|null;actual:number|null};
 export type WarehouseFactoryDispatchEvidence={
  sourcingCaseId:string;sourcingDecisionId:string;approvalSnapshotId:string;contractDocumentId:string;cuts:CutScope[];
@@ -27,6 +27,24 @@ export async function warehouseFactoryDispatchEvidence(db:Pick<PoolClient,'query
   cuts.push({...item,cuttingOrderId:linked[0].cuttingOrderId});
  }
  if(new Set(cuts.map(row=>row.cuttingOrderId)).size!==cuts.length)return null;
+ // A single trip can include untouched POs retained by the original factory.
+ // Persist the approval on each cut instead of reassigning earlier trips later.
+ const allocations=await db.query(`SELECT cut.cutting_order_id,share.current_factory,share.approved_id,a.sourcing_approval_snapshot_id,
+    share.document_id,share.supplier_id,share.status
+   FROM sourcing_execution_settlements($1) share
+   JOIN sourcing_approval_snapshots a ON a.sourcing_decision_id=share.approved_id
+   CROSS JOIN LATERAL jsonb_array_elements(share.lines) line
+   JOIN cutting_orders cut ON cut.sourcing_case_id=$1 AND cut.sourcing_line_position=(line->>'position')::int
+   WHERE cut.cutting_order_id=ANY($2::uuid[])`,[approval.sourcingCaseId,cuts.map(l=>l.cuttingOrderId)]);
+ for(const cut of cuts){
+  const matches=allocations.rows.filter(r=>r.cutting_order_id===cut.cuttingOrderId);
+  // A partially completed PO transfers its uncompleted remainder only.
+  const actual=matches.find(r=>r.current_factory)??matches[0];
+  if(matches.length===1&&actual&&!actual.current_factory){
+   cut.factory={decisionId:actual.approved_id,approvalId:actual.sourcing_approval_snapshot_id,
+    supplierId:actual.supplier_id,contractId:actual.document_id};
+  }
+ }
  return {...approval,cuts};
 }
 
@@ -41,14 +59,14 @@ export async function readWarehouseFactoryDispatchScopesForOrders(db:Pick<PoolCl
   cut.cutting_order_id AS "cuttingOrderId",po.line_id AS "lineId",(lot->>'quantity')::int AS quantity
   FROM digital_factory_routes route JOIN digital_factory_facts f USING(preparation_id)
   JOIN digital_production_child_links link ON link.production_order_id=route.production_order_id AND link.module='production'
-  JOIN sourcing_approval_snapshots sent_approval ON sent_approval.sourcing_approval_snapshot_id::text=f.payload#>>'{dispatchEvidence,approvalSnapshotId}'
+  CROSS JOIN LATERAL jsonb_array_elements(f.payload#>'{dispatchEvidence,cuts}') lot
+  JOIN sourcing_approval_snapshots sent_approval ON sent_approval.sourcing_approval_snapshot_id::text=coalesce(lot#>>'{factory,approvalId}',f.payload#>>'{dispatchEvidence,approvalSnapshotId}')
    AND sent_approval.sourcing_case_id::text=f.payload#>>'{dispatchEvidence,sourcingCaseId}'
-   AND sent_approval.sourcing_decision_id::text=f.payload#>>'{dispatchEvidence,sourcingDecisionId}'
-   AND sent_approval.supplier_id::text=f.payload->>'supplierId'
+   AND sent_approval.sourcing_decision_id::text=coalesce(lot#>>'{factory,decisionId}',f.payload#>>'{dispatchEvidence,sourcingDecisionId}')
+   AND sent_approval.supplier_id::text=coalesce(lot#>>'{factory,supplierId}',f.payload->>'supplierId')
   JOIN sourcing_production_factory_orders execution ON execution.production_order_id=link.child_id
    AND execution.sourcing_case_id=sent_approval.sourcing_case_id AND execution.supplier_id=sent_approval.supplier_id
    AND execution.sourcing_decision_id=sourcing_factory_execution_basis(sent_approval.sourcing_case_id,sent_approval.sourcing_decision_id)
-  CROSS JOIN LATERAL jsonb_array_elements(f.payload#>'{dispatchEvidence,cuts}') lot
   JOIN digital_production_po_lines po ON po.production_order_id=route.production_order_id AND po.line_id::text=lot->>'lineId'
   JOIN cutting_orders cut ON cut.sourcing_case_id=execution.sourcing_case_id AND cut.cutting_order_id::text=lot->>'cuttingOrderId'
   JOIN digital_production_child_lines allocation ON allocation.module='production' AND allocation.child_id=execution.production_order_id
