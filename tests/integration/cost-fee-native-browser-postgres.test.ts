@@ -219,7 +219,7 @@ import {DigitalProductionTaskService} from '../../apps/api/src/production-platfo
 (url?it:it.skip)('B4 04-08/09 暂停和取消拦截旧决定，删除后待办、历史和输出均不再可见',()=>nativeCost(true,true,true),240000);
 async function nativeCost(b4:boolean,formal=false,stopped=false,verifyOutput?:VerifyOutput){
  const evidence=await mkdtemp(join(tmpdir(),'dx-b3-cost-'));
- const h=await supplychainSettingsBrowser(url!,evidence,{fullApp:true,orderTimeFlow:true,unifiedIeDirectory:true,accessCatalog:true});
+ const h=await supplychainSettingsBrowser(url!,evidence,{fullApp:true,orderTimeFlow:true,workbenchNumberedCreation:!b4,unifiedIeDirectory:true,accessCatalog:true});
  const {f,db}=h,designer=f.people['sample-designer']!,ie=f.people.ie!,paper=f.people['pattern-room-worker']!,merch=f.people.merchandiser!;
  const identity=new DigitalProductionIdentityService(db,true),forms=new DigitalDevelopmentService(db,true),quotes=new DigitalQuotationService(db,true);
  try{

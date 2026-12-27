@@ -281,7 +281,7 @@ export function DesignerOrderWorkbench({sourceId,round,actorId,item,sheet,image,
       <Button label="重新读取最新资料" onClick={production.retry}/>
      </div>:<>{production.state==='ready'&&<p role="status">已保存，已读取最新资料</p>}
       <ProductionChangePanel key={sourceId+":"+sheet.version} sheet={sheet} changed={production.read}/>
-      <div className="amend-summary" ref={setCostSlot}/></>}</>,{label:"面辅料与工艺"})}
+      {!sheet.productionChange.blocked&&<div className="amend-summary" ref={setCostSlot}/>}</>}</>,{label:"面辅料与工艺"})}
   {!procurementOnly&&region('history',readResult(journey=><CockpitOperationLog order={journey} embedded/>))}
  </div></RevisionCommentIntentContext.Provider></BoardFeedbackSyncContext.Provider>;
 }
