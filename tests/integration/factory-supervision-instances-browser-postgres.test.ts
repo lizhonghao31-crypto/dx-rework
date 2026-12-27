@@ -1758,6 +1758,7 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
   const series=await readSeriesPlanFacts(f.db,sample.id,null,'PD');
   expect(series.facts.find(row=>row.key==='fabric_receipt'&&row.scopeRef==='whole')?.occurredAt).toBe(first);
  });
+ // This case includes 101 sequential receipt writes before the browser correction.
  it('S06 saves one fabric report with more than 100 current receipts from the warehouse page',async()=>{
   const f=h.f,p=await warehouseOriginalIssueFixture(f,{fabricPurchase:true,firstFabricReceipt:'1'});
   await f.runtime.run(p.scene,p.warehouse,async()=>{
@@ -1785,7 +1786,7 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
    expect(after.report!.reportId).not.toBe(prior.report!.reportId);
    expect(after.usable).toBe(true);
   }finally{await tab.close();}
- });
+ },240_000);
  it('lets the assigned warehouse record a failed report for a named actual fabric lot without authorizing its release',async()=>{
   const f=h.f,p=await warehouseOriginalIssueFixture(f,{fabricPurchase:true});
   // The fixture already received this lot and inspected it to publish the
