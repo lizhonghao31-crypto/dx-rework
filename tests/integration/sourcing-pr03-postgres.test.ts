@@ -5508,6 +5508,17 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
     const refreshed=await management.refreshInformation(contractActor(),id,refresh,randomUUID());
     await contractService.generateIfReady(contractActor(),id,refreshed);
     expect((await contractService.getCurrent(readerActor(),id)).item?.templateVersion).toBe(updated.taxed!.item.templateVersion);
+    // Reprice only after refreshing this factory's template. The tax treatment
+    // and applicable terms must not be picked from another profile.
+    await service.requestPriceReapplication(managerActor(),id,await priceInput(id,"4.40"),randomUUID());
+    const revised=(await contractService.getCurrent(rootActor(),id)).item!;
+    expect(revised.templateVersion).toBe(updated.taxed!.item.templateVersion);
+    expect(revised.status).toBe("ready");
+    const afterPrice=await contractService.content.get(rootActor(),id);
+    expect(afterPrice.content.partyAName).toBe(tax.partyAName);
+    expect(Number(afterPrice.content.totalAmount)).toBe(5148);
+    const changedText=(await pdf(revised.pdfAttachmentId!)).text.replace(/\s/g,"");
+    for(const field of ["5,148元","广州市传麒制衣有限公司","（含税）"])expect(changedText).toContain(field);
     expect(await contractStorage.readBytes(originalPdf.object_key,5_000_000)).toEqual(bytes);
   });
 
