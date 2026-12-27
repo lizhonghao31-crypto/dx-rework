@@ -3354,18 +3354,22 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
       const replaced=await contractReturns.submit({...ownerActor(),authorizationCapabilities:["sourcing:view","sourcing:owner:approve"]},id,[imageId],randomUUID());
       expect(replaced.contractReturnedAt).toBe(first.contractReturnedAt);
       expect(replaced.uploadedByName).toBe("老板");
-      await expect(contractReturns.submit(managerActor(),id,[managerFileId],randomUUID())).rejects.toMatchObject({statusCode:409});
+      const third=await contractReturns.submit(managerActor(),id,[managerFileId],randomUUID());
+      expect(third.contractReturnedAt).toBe(first.contractReturnedAt);
+      expect(third.contractReturnStatus).toBe(first.contractReturnStatus);
+      expect(third.contractReturnOverdueHours).toBe(first.contractReturnOverdueHours);
+      await expect(contractReturns.submit(rootActor(),id,[wrongOwnerId],randomUUID())).rejects.toMatchObject({statusCode:409});
       const rootView=await contractReturns.get({...rootActor(),authorizationCapability:"sourcing:view"},id);
-      expect(rootView.attachments.map(file=>file.attachmentId)).toEqual([pdfId,imageId]);
-      expect(rootView.history.map(version=>version.revision)).toEqual([1]);
-      expect(rootView.history[0]?.attachments[0]?.attachmentId).toBe(pdfId);
+      expect(rootView.attachments.map(file=>file.attachmentId)).toEqual([pdfId,imageId,managerFileId]);
+      expect(rootView.history.map(version=>version.revision)).toEqual([2,1]);
+      expect(rootView.history[1]?.attachments[0]?.attachmentId).toBe(pdfId);
       expect(rootView.canUpload).toBe(false);
-      expect(rootView.uploadedFileCount).toBe(2);
+      expect(rootView.uploadedFileCount).toBe(3);
       expect((await contractReturns.get(readerActor(),id)).attachments).toEqual([]);
       expect((await contractReturns.get(readerActor(),id)).history).toEqual([]);
       expect((await contractReturns.get({...readerActor(),authorizationCapabilities:["sourcing:view","supplier_contract_data:read"]},id)).attachments
-        .map(file=>file.attachmentId)).toEqual([pdfId,imageId]);
-      expect((await database.query("SELECT count(*)::int AS count FROM sourcing_contract_return_submissions WHERE sourcing_case_id=$1",[id])).rows[0].count).toBe(2);
+        .map(file=>file.attachmentId)).toEqual([pdfId,imageId,managerFileId]);
+      expect((await database.query("SELECT count(*)::int AS count FROM sourcing_contract_return_submissions WHERE sourcing_case_id=$1",[id])).rows[0].count).toBe(3);
       expect(service.canDownloadBoundAttachment(readerActor(),{entityType:"sourcing_contract_return",entityId:id,mimeType:"application/pdf"})).toBe(false);
       expect(service.canDownloadBoundAttachment({...rootActor(),authorizationCapability:"sourcing:view"},{entityType:"sourcing_contract_return",entityId:id,mimeType:"application/pdf"})).toBe(true);
     } finally {
@@ -3517,7 +3521,7 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
     expect(rootView.attachments.map(file=>file.attachmentId)).toEqual([firstFile,secondFile]);
     expect(rootView.history[0]?.attachments.map(file=>file.attachmentId)).toEqual([firstFile]);
     expect(rootView.uploadedByName).toBe('回签第二跟单');
-    expect(second).toMatchObject({canUpload:false,uploadedFileCount:2,contractReturnedAt:first.contractReturnedAt});
+    expect(second).toMatchObject({canUpload:true,uploadedFileCount:2,contractReturnedAt:first.contractReturnedAt});
     expect((await database.query("SELECT * FROM sourcing_contract_return_monitors WHERE sourcing_case_id=$1",[id])).rows[0])
       .toEqual({...before,contract_return_latest_uploaded_by:additionalId});
     await expect(contractReturns.submit(additional,id,[firstFile],randomUUID())).rejects.toMatchObject({statusCode:409});
@@ -5681,12 +5685,16 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
     await database.query(`INSERT INTO attachments(attachment_id,object_key,original_filename,mime_type,size_bytes,sha256,uploaded_by,status,ready_at)
       VALUES($1,$2,'新版回签补充.pdf','application/pdf',128,$3,$4,'ready',CURRENT_TIMESTAMP)`,[secondNewFile,`contract-info-new-return/${secondNewFile}`,"a".repeat(64),rootActor().actorId]);
     const fullCurrentReturn=await contractReturns.submit(rootActor(),id,[secondNewFile],randomUUID(),rootDocument);
-    expect(fullCurrentReturn).toMatchObject({uploadedFileCount:2,uploadedTotalBytes:256,canUpload:false,
+    expect(fullCurrentReturn).toMatchObject({uploadedFileCount:2,uploadedTotalBytes:256,canUpload:true,
       contractReturnedAt:resign.contractReturnedAt});
     expect(fullCurrentReturn.attachments.map(file=>file.attachmentId)).toEqual([newFile,secondNewFile]);
     const thirdFile=await readyCuttingSheet(rootActor().actorId);
-    await expect(contractReturns.submit(rootActor(),id,[thirdFile],randomUUID(),rootDocument)).rejects.toMatchObject({statusCode:409});
-    expect((await database.query("SELECT entity_type FROM attachments WHERE attachment_id=$1",[thirdFile])).rows[0].entity_type).toBeNull();
+    const appended=await contractReturns.submit(rootActor(),id,[thirdFile],randomUUID(),rootDocument);
+    expect(appended).toMatchObject({uploadedFileCount:3,canUpload:false,contractReturnedAt:resign.contractReturnedAt});
+    expect(appended.attachments.map(file=>file.attachmentId)).toEqual([newFile,secondNewFile,thirdFile]);
+    const fourthFile=await readyCuttingSheet(rootActor().actorId);
+    await expect(contractReturns.submit(rootActor(),id,[fourthFile],randomUUID(),rootDocument)).rejects.toMatchObject({statusCode:409});
+    expect((await database.query("SELECT entity_type FROM attachments WHERE attachment_id=$1",[fourthFile])).rows[0].entity_type).toBeNull();
     expect((await database.query("SELECT * FROM sourcing_contract_return_submissions WHERE submission_id=$1",[returnRows[0].submission_id])).rows[0]).toEqual(returnRows[0]);
   });
 
