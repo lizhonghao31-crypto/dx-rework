@@ -1,80 +1,69 @@
 {
   "version": 1,
-  "base": "28f0b0b52794bf4e71846eadc8c144da31329434",
-  "sourceFingerprint": "c7567dca752f8cd77e2a39dcb0a7ec91b04d3f49391d9be9cc0c9d1b282ba734",
+  "base": "bb3add00a81559cb77fd932f549d28d6eb96cde4",
+  "sourceFingerprint": "cb3bf0f080c76c232f92aa939c599d98897becf3db10e06f1a5b2cc521bc7daa",
   "risk": "full",
   "checks": [
     {
-      "id": "whfinal",
+      "id": "joint",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/accessory-stock-native-browser-postgres.test.ts tests/integration/factory-supervision-instances-browser-postgres.test.ts -t 仓库首页原桌面\\|R07\\ selects\\ actual\\ cloth\\|原发料页发30\\|ships\\ cut\\ pieces --hookTimeout=300000 --testTimeout=340000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-warehouse257/whui/proof/whfinal.json",
-      "testedHead": "e9bcfb53c86cb93c1df33742cbcb82431eca5f1c",
-      "sourceFingerprint": "c7567dca752f8cd77e2a39dcb0a7ec91b04d3f49391d9be9cc0c9d1b282ba734",
-      "cwd": "/tmp/dx-warehouse257/whui/w",
-      "startedAt": "2026-12-27T06:02:46Z",
-      "endedAt": "2026-12-27T06:07:08Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/cost-fee-native-browser-postgres.test.ts tests/integration/development-execution-read-native-browser-postgres.test.ts -t B3\\ 纸样面料\\|S08\\ adds\\ scoped\\ auxiliary --hookTimeout=365000 --testTimeout=425000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-warehouse257/designui/proof/joint.json",
+      "testedHead": "4958f79719fdec7cfe783d4c84b54e7a58096283",
+      "sourceFingerprint": "cb3bf0f080c76c232f92aa939c599d98897becf3db10e06f1a5b2cc521bc7daa",
+      "cwd": "/tmp/dx-warehouse257/designui/w",
+      "startedAt": "2026-12-27T07:04:03Z",
+      "endedAt": "2026-12-27T07:07:46Z",
       "exitCode": 0,
-      "passed": 4,
+      "passed": 2,
       "failed": 0,
-      "skipped": 24,
-      "log": "/tmp/dx-warehouse257/whui/proof/whfinal.json",
-      "logSha256": "8078e41a82998e891e4096cf0735b7b59c2f4fd2fc91f8227a4e16dd65e0670d",
+      "skipped": 73,
+      "log": "/tmp/dx-warehouse257/designui/proof/joint.json",
+      "logSha256": "6a762b19d2cc9cbe1d4f6cbfe30331c3a9a84371cb7bafd95a59b46d3dc80809",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "8078e41a82998e891e4096cf0735b7b59c2f4fd2fc91f8227a4e16dd65e0670d"
+          "sha256": "6a762b19d2cc9cbe1d4f6cbfe30331c3a9a84371cb7bafd95a59b46d3dc80809"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原岗位定向验证通过 4 项。原发料页发30、原设计取消只释放50、原记录实收可用退回10；仓库首页原桌面导航直达，不按采购或已留量标收齐，收料保持原批次；R07 selects actual cloth evidence without carrying a main fabric result into the new lining；ships cut pieces inside the warehouse order and rejects a second submission from the old page。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-warehouse257/whui/proof/whfinal.log SHA256 b67a9fd88df2a25ac53730515c3747c65110535c16185588ae2520edd67eaa77。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原岗位定向验证通过 2 项。B3 纸样面料、设计师辅料、单件费用、确认报价与冻结版本；S08 adds scoped auxiliary with actual supplier from the original designer panel without adding another clerk verification。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-warehouse257/designui/proof/joint.log SHA256 dff5a3a224e435c89b7523a6aff0c0a09ec4743eacfa88025354262d022329f2。"
     }
   ],
   "rules": [
     {
-      "rule": "仓库本人的订单、库存与收寄验缩在电脑和手机使用相同四个入口。订单摘要只展示原授权范围的款色数量和实际收货记录。",
-      "source": "用户要求仓库主线三张交付后，继续按确认效果图逐个还原桌面和手机，保留业务和权限，按原流程审查并合入独立整合分支。本次只处理仓库中心按收寄验缩四项原稿排列订单、记录和操作。",
+      "rule": "核价区整理单件金额、利润和成本明细，保存与客户确认跟随当前报价。增减区按面料、辅料、工艺查看，原动作和版本检查保留。",
+      "source": "用户要求仓库主线三张交付后，继续按确认效果图逐个还原桌面和手机，保留业务和权限，按原流程审查并合入独立整合分支。本次只处理设计师核价与生产增减按桌面和移动端原稿排列。",
       "reads": [
-        "apps/web/src/warehouse-center.tsx",
-        "apps/web/src/warehouse-orders.tsx",
-        "apps/web/src/warehouse-shipping.tsx",
-        "apps/web/src/warehouse-receipt-batch-panel.tsx",
-        "apps/web/src/bulk-fabric-panel.tsx"
+        "apps/web/src/design-cost-sheet.tsx",
+        "apps/web/src/digital-quotation-panel.tsx",
+        "apps/web/src/development-production-panel.tsx",
+        "apps/web/src/production-trials.tsx"
       ],
       "oldTests": [
-        "tests/integration/accessory-stock-native-browser-postgres.test.ts",
-        "tests/integration/factory-supervision-instances-browser-postgres.test.ts"
+        "tests/integration/cost-fee-native-browser-postgres.test.ts",
+        "tests/integration/development-execution-read-native-browser-postgres.test.ts"
       ],
       "initialization": "本地独立 PostgreSQL 和真实浏览器，在已授权岗位的原入口办理，用同一单据核对当前操作和下游读取。",
       "dateAndPermission": "保留原岗位可见范围和操作校验。业务日期、系统时钟、审批和财务规则不变，不修改正式人员权限。",
-      "expectation": "沿用实收到仓与库存、首批凭证、裁后寄料、实物退回和原验布预缩办理规则。工艺入口和岗位授权保持原状。",
+      "expectation": "沿用原款、PO 范围、技术用量和税价计算。增减后读回同版，暂停取消只读。客户确认、成本修改与审批锁价沿用原规则。",
       "writes": [
-        "apps/api/src/production-platform/warehouse-order-page.ts",
-        "apps/web/src/accessory-stock.tsx",
-        "apps/web/src/bulk-fabric-panel.tsx",
-        "apps/web/src/bulk-materials-panel.tsx",
-        "apps/web/src/bulk-preparation-panel.tsx",
-        "apps/web/src/bulk-task-workbench.tsx",
-        "apps/web/src/factory-batch-panel.tsx",
-        "apps/web/src/warehouse-center.tsx",
-        "apps/web/src/warehouse-fabric-lines.tsx",
-        "apps/web/src/warehouse-form.css",
-        "apps/web/src/warehouse-form.tsx",
-        "apps/web/src/warehouse-orders.css",
-        "apps/web/src/warehouse-orders.tsx",
-        "apps/web/src/warehouse-receipt-batch-panel.tsx",
-        "apps/web/src/warehouse-shipping.css",
-        "apps/web/src/warehouse-shipping.tsx",
-        "apps/web/src/warehouse-stock.css",
-        "packages/contracts/src/production-readiness.ts",
-        "tests/integration/accessory-stock-native-browser-postgres.test.ts",
-        "tests/integration/factory-supervision-instances-browser-postgres.test.ts"
+        "apps/web/src/design-cost-sheet.css",
+        "apps/web/src/design-cost-sheet.tsx",
+        "apps/web/src/designer-order-workbench.tsx",
+        "apps/web/src/development-production-panel.css",
+        "apps/web/src/development-production-panel.tsx",
+        "apps/web/src/digital-quotation-panel.tsx",
+        "apps/web/src/production-trials.tsx",
+        "apps/web/src/quotation-price-form.tsx",
+        "tests/integration/cost-fee-native-browser-postgres.test.ts",
+        "tests/integration/development-execution-read-native-browser-postgres.test.ts"
       ],
       "checks": [
-        "whfinal"
+        "joint"
       ],
       "newTests": [
-        "tests/integration/accessory-stock-native-browser-postgres.test.ts",
-        "tests/integration/factory-supervision-instances-browser-postgres.test.ts"
+        "tests/integration/cost-fee-native-browser-postgres.test.ts",
+        "tests/integration/development-execution-read-native-browser-postgres.test.ts"
       ]
     }
   ]
