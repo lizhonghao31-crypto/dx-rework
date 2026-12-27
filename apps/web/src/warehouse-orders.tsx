@@ -4,7 +4,7 @@ import {Button} from '@astryxdesign/core/Button';
 import {Link} from '@astryxdesign/core/Link';
 import {TextInput} from '@astryxdesign/core/TextInput';
 import type {WarehouseOrderPage,WarehouseOrderItem} from '@dx-rework/contracts/production-readiness';
-import {useEffect,useState} from 'react';
+import {useEffect,useState,type SVGProps} from 'react';
 import {createWebUrls} from '../url-contract.js';
 import {digitalChildDetailHref} from './digital-detail-route.js';
 import {digitalRequest} from './digital-production-api.js';
@@ -16,10 +16,30 @@ import type {WarehouseWorkbenchRoute} from './warehouse-workbench-route.js';
 import './warehouse-orders.css';
 
 const urls=createWebUrls(import.meta.env.BASE_URL);
-const symbols={收料:'arrowDown',寄料:'arrowUp',验布:'search',预缩:'arrowsUpDown'} as const;
+// The approved warehouse pictograms, passed through AstrYX's SVG component API.
+function warehouseIcon(path:string){
+ return function WarehouseIcon(props:SVGProps<SVGSVGElement>){
+  return <svg {...props} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.85" strokeLinecap="round" strokeLinejoin="round">
+   <path d={path}/>
+  </svg>;
+ };
+}
+const symbols={
+ 收料:warehouseIcon('M12 2v12m-5-5 5 5 5-5M3 14v5a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-5'),
+ 寄料:warehouseIcon('M12 14V2m-5 5 5-5 5 5M3 14v5a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-5'),
+ 验布:warehouseIcon('M17.5 10a7.5 7.5 0 1 0-15 0 7.5 7.5 0 0 0 15 0M16 16l5 5M6.7 10l2.25 2.2 4.15-4.6'),
+ 预缩:warehouseIcon('M3 3l6 6M9 4v5H4M21 3l-6 6M15 4v5h5M3 21l6-6M4 15h5v5M21 21l-6-6M15 20v-5h5')
+};
 function WarehouseAction({name,href,hint}:{name:keyof typeof symbols;href:string|null;hint:string}){
  const body=<span className="wh-label"><Icon aria-hidden="true" icon={symbols[name]} size="lg"/><strong>{name}</strong><small>{hint}</small></span>;
  return href?<Link type="inherit" label={name} href={href}>{body}</Link>:<div aria-disabled="true">{body}</div>;
+}
+
+function OrderLines({item}:{item:WarehouseOrderItem}){
+ if(!item.po.length)return null;
+ const po=item.po.join('、');
+ return <small className="wh-po" title={po}>{item.colors?.length?
+  item.colors.map(row=>[row.color,row.quantity+' 件'].filter(Boolean).join(' ')).join(' · '):po}</small>;
 }
 
 function Actions({row,back}:{row:WarehouseOrderItem;back:string}){
@@ -53,11 +73,17 @@ export function WarehouseOrders({route,change,back}:{route:WarehouseWorkbenchRou
    .catch(e=>{if(!controller.signal.aborted)setResult({key,error:e instanceof Error?e.message:'仓库订单读取失败'});});
   return ()=>controller.abort();
  },[key,path]);
+ useEffect(()=>{
+  const search=query.trim();
+  if(search===route.search||search.length>100)return;
+  const timer=window.setTimeout(()=>change({...route,focus:undefined,search,page:1}),350);
+  return ()=>window.clearTimeout(timer);
+ },[change,query,route]);
  const selected=items.find(item=>item.resource.id===route.focus)??items[0];
  return <>
   <form className="wh-search" onSubmit={e=>{e.preventDefault();change({...route,focus:undefined,search:query.trim(),page:1});reload(v=>v+1);}}>
-   <TextInput type="search" label="搜索订单、PO 或物料" isLabelHidden placeholder="订单号、款号、PO 或物料" value={query} onChange={setQuery}/>
-   <Button type="submit" label="搜索" isDisabled={query.trim().length>100}/>
+   <TextInput type="search" enterKeyHint="search" label="搜索订单、PO 或物料" isLabelHidden placeholder="搜索订单号、款号、PO 或物料" value={query} onChange={setQuery}/>
+   <Button type="submit" label="搜索" variant="ghost" isIconOnly icon={<Icon icon="search" size="lg"/>} isDisabled={query.trim().length>100}/>
   </form>
   {exact?.error&&<p role="alert">{exact.error} <Button variant="secondary" label="重新读取" type="button" onClick={()=>reload(v=>v+1)}/></p>}
   {data&&<div className="wh-orders">
@@ -70,18 +96,23 @@ export function WarehouseOrders({route,change,back}:{route:WarehouseWorkbenchRou
       <ClickableCard label={'打开订单 '+item.number} className="wh-order"
        onClick={()=>change({...route,focus:expanded&&window.matchMedia('(max-width:760px)').matches?undefined:item.resource.id})}>
        <div className="wh-between"><strong>{item.number} <OrderRushBadge value={item.orderRush}/></strong>
-        <Icon aria-hidden="true" icon={expanded?'chevronDown':'chevronRight'}/></div>
-       {item.po.length>0&&<small>{item.po.join('、')}</small>}
-       <div className="wh-receipt">
-        <small>{item.held.length?'已留 '+item.held.join('、'):item.receipts?item.receipts+' 项物料':null}</small></div>
+        <Icon aria-hidden="true" icon="chevronRight" className="wh-chevron"/></div>
+       <OrderLines item={item}/>
+       {(item.held.length>0||item.receipts>0)&&<small className="wh-receipt">
+        {item.held.length?'已留 '+item.held.join('、'):item.receipts+' 项物料'}</small>}
       </ClickableCard>
       {expanded&&<div className="wh-inline"><Actions row={item} back={back}/></div>}
      </article>;
     })}
    </section>
-   {selected&&<section className="wh-side"><h2>{selected.number}</h2><p>{selected.po.join('、')}</p>
+   {selected&&<section className="wh-side">
+    <div className="wh-context"><h2>{selected.number}</h2><OrderLines item={selected}/></div>
     <Actions row={selected} back={back}/>
-    {selected.held.length>0&&<p>已留 {selected.held.join('、')}</p>}
+    <section className="wh-history" aria-label="最近记录">
+     <h3>最近记录</h3>
+     {selected.recentReceipts?.length?selected.recentReceipts.map((batch,index)=>
+      <p key={index}>{batch.name}入库 {batch.quantity.quantity} {batch.quantity.unit}</p>):<small>暂无实收记录</small>}
+    </section>
    </section>}
   </div>}
   {(data?.total??0)>15||route.page>1?<ListPagination page={route.page} total={data?.total??null}

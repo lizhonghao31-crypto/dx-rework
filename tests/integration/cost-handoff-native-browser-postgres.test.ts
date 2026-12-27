@@ -170,7 +170,9 @@ describe.skipIf(!url)('B6 核价、采购与外发',()=>{
    try{
      const {page}=existing;page.setDefaultTimeout(15000);
      await page.getByRole('button',{name:'查找原授权订单'}).click();
-     await page.getByText('打开原订单',{exact:true}).click();
+     const originalOrder=page.getByRole('link',{name:'打开原订单',exact:true});
+     expect(await originalOrder.innerText()).toBe('打开订单');
+     await originalOrder.click();
      await page.getByRole('link',{name:'核价与外发',exact:true}).first().click();
      await page.getByRole('link',{name:'发起外发申请',exact:true}).waitFor();
      await page.screenshot({path:join(evidence,'07-08.png'),fullPage:true});

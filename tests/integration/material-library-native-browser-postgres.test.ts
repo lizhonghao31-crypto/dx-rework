@@ -23,6 +23,21 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    const {page}=tab;
    const button=(name:string)=>page.getByRole('button',{name,exact:true});
    const shot=(file:string)=>page.screenshot({path:join(dir,file+'.png')});
+   async function views(name:string,area:ReturnType<typeof page.locator>){
+    for(const width of [390,1165]){
+     await page.setViewportSize({width,height:844});
+     await area.evaluate(el=>el.scrollIntoView({block:'center'}));
+     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+     await shot(name+'-'+width);
+     if(name==='picker'){
+      const inactive=area.getByRole('checkbox',{name:'显示停用及已合并记录'});
+      expect((await inactive.boundingBox())!.width).toBeLessThanOrEqual(24);
+      expect((await area.locator('.auxiliary-include-inactive').boundingBox())!.height).toBeLessThanOrEqual(48);
+      expect(await area.getByRole('textbox',{name:'搜索品名或规格'}).evaluate(el=>el===document.activeElement)).toBe(true);
+     }
+     expect(await area.evaluate(el=>el.scrollWidth-el.clientWidth),name+' '+width).toBeLessThanOrEqual(1);
+    }
+   }
    try{
     const supplier=page.getByRole('dialog',{name:'选择面辅料供应商'});
     async function select(code:string,fabric:boolean){
@@ -50,7 +65,9 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
      }else expect(await weave.count()).toBe(0);
      expect(await field.inputValue()).toBe('TEST-B1 '+name);
      expect(await editor.getByLabel('未税单价',{exact:true}).evaluate(e=>e===document.activeElement)).toBe(true);
+     await editor.getByText('请填写未税单价',{exact:true}).waitFor();
      await shot('required-'+name);
+     if(name!=='纽扣')await views('required-'+name,editor);
      if(name==='纽扣'){
       const amount=editor.getByLabel('未税单价',{exact:true});
       await amount.fill('1.001');await save.click();
@@ -75,6 +92,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
        await offer.getByLabel('库存单位',{exact:true}).selectOption('粒');
        await offer.getByLabel(/每包含多少粒/).fill(count);
        await offer.getByLabel('未税单价',{exact:true}).fill('35');
+       if(code==='ACC')await views('pack-units',offer);
       }
      }else{
       await editor.getByLabel('计价单位',{exact:true}).selectOption('粒');
@@ -87,7 +105,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     await page.setViewportSize({width:390,height:844});await page.reload();
     await page.getByText('TEST-B1 滑扣',{exact:true}).first().waitFor();await shot('mobile');
     await page.getByAltText('物料图片').first().waitFor();
-    await page.setViewportSize({width:1165,height:900});
+    await views('directory',page.locator('.auxiliary-catalog-page').first());
     await button('客户辅料包').click();
     const customer=page.getByRole('combobox',{name:'客户',exact:true});
     await customer.selectOption('TESTB1A');
@@ -96,6 +114,12 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
      await page.getByLabel('包名 *').fill(pack);
      await button('选择辅料').click();
      const picker=page.getByRole('dialog',{name:'辅料选择'});
+     if(pack==='A'){
+      const search=picker.getByRole('textbox',{name:'搜索品名或规格'});
+      await search.fill('TEST-B1');
+      await picker.getByText('TEST-B1 滑扣',{exact:true}).first().waitFor();
+      await views('picker',picker);
+     }
      await picker.getByRole('row').filter({hasText:pack==='A'?'滑扣':'纽扣'}).getByRole('button',{name:'选择此辅料'}).click();
      await page.getByLabel('单件用量',{exact:true}).last().fill('2');
      const saved=page.waitForResponse(r=>r.url().endsWith('/packs')&&r.request().method()==='POST');
@@ -112,7 +136,13 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     await page.getByText('带入客户辅料包',{exact:true}).click();
     await button('带入A').click();
     const usages=page.getByLabel('辅料每件用量');
-    await usages.first().fill('4');await button('带入A').click();await button('带入B').click();
+    await usages.first().fill('4');
+    await button('带入客户辅料包').click();
+    await button('带入A').waitFor();
+    expect(await button('带入A').isDisabled()).toBe(true);
+    expect(await button('带入B').innerText()).toContain('加入 1 项');
+    await views('pack',page.getByRole('dialog',{name:/选择辅料包/}));
+    await button('带入B').click();
     expect(await usages.count()).toBe(2);expect(await usages.first().inputValue()).toBe('4');
     expect(await usages.last().inputValue()).toBe('2');
     const buckle=page.locator('.development-material-inline-row').filter({has:page.getByLabel('辅料每件用量')}).first();
@@ -126,10 +156,13 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     expect(await row.getByRole('combobox',{name:/面料类型/}).inputValue()).toBe('针织');
     const price=row.getByRole('textbox',{name:/单价/});
     expect(await price.inputValue()).toBe('12.50');
+    await views('select',row);
     const choose=async(code:string)=>{await row.getByRole('button',{name:/供应商/}).click();await select(code,true);};
     await price.fill('13');await choose('FAB');expect(await price.inputValue()).toBe('13');
     await choose('BOTH');expect(await price.inputValue()).toBe('12.80');
     await choose('OLD');expect(await price.inputValue()).toBe('');
+    await row.getByText('请填写此供应商的单价').waitFor();
+    await views('no-price',row);
     const saved=page.waitForResponse(r=>r.request().method()==='PUT'&&r.url().endsWith('/development'));
     await button('保存开发资料草稿').click();const response=await saved;expect(response.status(),await response.text()).toBe(200);
     await page.getByText(/^开发资料与订购草稿已保存/).waitFor();
