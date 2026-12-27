@@ -363,6 +363,22 @@ async function nativeCost(b4:boolean,formal=false,stopped=false,verifyOutput?:Ve
    expect(confirmed.confirmedPricing.cost).toBe('38.44');
    expect(confirmed.confirmation.netUnitPrice).toBe('56');
    expect(confirmed.confirmation.customerConfirmedTotal).toBe('63.28');
+   if(!b4){
+    const changes=page.getByRole('region',{name:'订单生产信息增减',exact:true});
+    await panel.locator(':scope > summary').click();
+    await changes.locator(':scope > summary').click();
+    const strip=changes.locator('.amend-summary');
+    await strip.getByText('¥3,844.00',{exact:true}).waitFor();
+    expect(await strip.innerText()).toContain('¥38.44');
+    expect(await strip.innerText()).toContain('¥63.28');
+    for(const width of [390,1260]){
+     await page.setViewportSize({width,height:840});
+     expect(await strip.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+     await changes.screenshot({path:join(evidence,'changes-cost-'+width+'.png')});
+    }
+    await strip.getByRole('button',{name:'查看费用明细'}).click();
+    await panel.locator('fieldset.dcs').waitFor();
+   }
    if(b4){
     const finance=await h.dedicated('finance_director'),second=await h.dedicated('finance_director');
     const send=async()=>{

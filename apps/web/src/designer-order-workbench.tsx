@@ -100,6 +100,7 @@ export function DesignerHandlingItems({handling,hrefFor,limit=Infinity,showRetur
 }
 
 export function DesignerOrderWorkbench({sourceId,round,actorId,item,sheet,image,document,confirmationAction,conversionAction,formalOrder,confirmation,confirming,onClose,onChanged}:{sourceId:string;round?:number|undefined;actorId?:string|undefined;item?:DevelopmentWorkspaceItem|undefined;sheet?:DevelopmentSheet|undefined;image?:ReactNode;document:ReactNode;confirmationAction?:ReactNode;conversionAction?:ReactNode;formalOrder?:DigitalOrder|undefined;confirmation:ReactNode;confirming?:boolean;onClose:()=>void;onChanged:()=>void}){
+ const [costSlot,setCostSlot]=useState<HTMLDivElement|null>(null);
  const [focus,setFocus]=useState<VisibleArea|null>(()=>{
   const area=new URLSearchParams(window.location.search).get('area');
   const prior=DESIGNER_ORDER_AREAS.find(key=>key===area);
@@ -248,6 +249,7 @@ export function DesignerOrderWorkbench({sourceId,round,actorId,item,sheet,image,
    </div>:null}
   </header>
   {procurementOnly?<>{region('document',document)}{confirming&&region('customer',confirmation)}</>:current?<CurrentDevelopmentAreas key={`${actorId??''}:${sourceId}:${sheet.roundNumber??1}`} sourceId={sourceId} actorId={actorId} revision={sheet.materialEvents.length+production.revision} productionRevision={production.revision} changed={changed}
+    costSlot={costSlot} openQuotation={()=>{setAreaOpen('quotation',true);setFocus('quotation');}}
     openMaterials={sheet.productionChange&&!procurementOnly?()=>{setAreaOpen('changes',true);setFocus('changes');}:undefined} readMaterials={production.read}
     region={region} sheet={sheet} confirmation={confirmation} documentPanel={region('document',<ProductionReadback.Provider value={production.install}>{document}</ProductionReadback.Provider>)} leading={(state,finalApproved,read)=><>
      <DesignerCurrentHandling sheet={sheet} state={state} finalApproved={finalApproved} read={read} changed={()=>{void read.load();changed();}}
@@ -278,7 +280,8 @@ export function DesignerOrderWorkbench({sourceId,round,actorId,item,sheet,image,
       {production.state==='dirty'?'已保存。开发单有未完成的编辑，原输入已保留。请处理后重新读取。':'已保存，最新资料暂未读取成功，无需再次提交。'}
       <Button label="重新读取最新资料" onClick={production.retry}/>
      </div>:<>{production.state==='ready'&&<p role="status">已保存，已读取最新资料</p>}
-      <ProductionChangePanel key={sourceId+":"+sheet.version} sheet={sheet} changed={production.read}/></>}</>,{label:"面辅料与工艺"})}
+      <ProductionChangePanel key={sourceId+":"+sheet.version} sheet={sheet} changed={production.read}/>
+      <div className="amend-summary" ref={setCostSlot}/></>}</>,{label:"面辅料与工艺"})}
   {!procurementOnly&&region('history',readResult(journey=><CockpitOperationLog order={journey} embedded/>))}
  </div></RevisionCommentIntentContext.Provider></BoardFeedbackSyncContext.Provider>;
 }
@@ -344,7 +347,8 @@ function DesignerCurrentHandling({sheet,state,finalApproved,existing,changed,rea
  </section>;
 }
 
-function CurrentDevelopmentAreas({sourceId,actorId,revision,productionRevision,openMaterials,readMaterials,changed,region,sheet,confirmation,leading,documentPanel,handoverPanel}:{
+function CurrentDevelopmentAreas({costSlot,openQuotation,sourceId,actorId,revision,productionRevision,openMaterials,readMaterials,changed,region,sheet,confirmation,leading,documentPanel,handoverPanel}:{
+ costSlot:HTMLDivElement|null;openQuotation:()=>void;
  sourceId:string;actorId:string|undefined;revision:number;productionRevision:number;openMaterials:(()=>void)|undefined;readMaterials:(proof:{sourceId:string;version:number})=>void;changed:()=>void;region:(area:VisibleArea,content:ReactNode,status?:{label:string;tone?:string})=>ReactNode;
  sheet:DevelopmentSheet;confirmation:ReactNode;leading:(state:Execution|null,finalApproved:boolean,read:HandlingRead)=>ReactNode;documentPanel:ReactNode;handoverPanel:ReactNode;
 }){
@@ -374,7 +378,7 @@ function CurrentDevelopmentAreas({sourceId,actorId,revision,productionRevision,o
     :!controller.readError?<p role="status">正在核对办理资格…</p>:null}
    {controller.writeError&&<p role="alert">{controller.writeError}</p>}</>,customerStatus);
  return <>{leading(currentExecution,finalComment?.decision==='approved',controller)}{documentPanel}{handoverPanel}{customerPanel}
-  {region('quotation',<DigitalQuotationPanel resource={{kind:'source',id:sourceId}} designerWorkbench={{actorId,openMaterials,readMaterials,productionRevision,roundNumber:round,onHeadline:setQuoteHeadline}} onChanged={changed}/>,DESIGNER_QUOTATION_STATUS_DISPLAY[selectedQuoteHeadline])}
+  {region('quotation',<DigitalQuotationPanel resource={{kind:'source',id:sourceId}} designerWorkbench={{costSlot,openQuotation,documentVersion:sheet.version,actorId,openMaterials,readMaterials,productionRevision,roundNumber:round,onHeadline:setQuoteHeadline}} onChanged={changed}/>,DESIGNER_QUOTATION_STATUS_DISPLAY[selectedQuoteHeadline])}
   {region('shipping',controller.readError?
     <DigitalReadFailure error={controller.readError} onRetry={()=>void controller.recheck()} retryLabel="重试读取寄样任务"/>:
     <>{!currentExecution?<p role="status">正在读取本轮寄样任务…</p>:<><p>第 {round} 轮{shipping?.assigneeName&&<> · 负责人：{shipping.assigneeName}</>}</p>

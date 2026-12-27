@@ -77,3 +77,8 @@
 @container amend (max-width:325px) {
  .amend-shell .amend-edit .development-material-inline-grid { grid-template-columns:minmax(0,1fr); }
 }
+
+.amend-summary:not(:empty){display:flex;align-items:center;gap:8px 20px;flex-wrap:wrap;padding:14px 2px 0;color:#425675;font-size:13px}
+.amend-summary strong{color:#132e53;font-weight:700}
+.amend-summary button{background:none;border:0;color:#1256d9;font:inherit;font-weight:600;margin-left:auto;padding:6px 0;cursor:pointer}
+@media(max-width:640px){.amend-summary:not(:empty){gap:6px 12px;font-size:12px}.amend-summary button{min-height:38px}}
