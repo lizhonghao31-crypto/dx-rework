@@ -97,6 +97,11 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await p.getByRole('link',{name:x.number,exact:true}).click();
    await p.getByRole('textbox',{name:'加工单价',exact:true}).fill('15.50');
    await p.getByRole('textbox',{name:'尾部单价',exact:true}).fill('1.00');
+   for(const width of [390,1260]){
+    await p.setViewportSize({width,height:844});
+    expect(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+    await p.screenshot({path:join(evidence,'ie-'+width+'.png'),animations:'disabled'});
+   }
    const [saved]=await Promise.all([p.waitForResponse(r=>r.url().endsWith('/ie-price/'+ieRow.rowId)&&r.request().method()==='POST'),p.getByRole('button',{name:'保存加工单价'}).click()]);
    expect(saved.status(),await saved.text()).toBe(200);
    await p.goto(h.base+pagePath);
@@ -482,6 +487,26 @@ async function nativeCost(b4:boolean,formal=false,stopped=false,verifyOutput?:Ve
      const reviewer=await open(finance.id,'/ui/finance/cost-reviews?review='+first.id);
      try{
       await reviewer.page.getByText('初审通过',{exact:true}).waitFor();
+      const fp=reviewer.page;
+      for(const width of [390,1260]){
+       await fp.setViewportSize({width,height:844});
+       const cards=fp.getByRole('region',{name:'送审金额'});
+       expect(await cards.locator('dd').allTextContents()).toEqual(['¥56.00','¥38.44','¥17.56','¥3,844.00']);
+       expect(await cards.locator('dd').evaluateAll(nodes=>new Set(nodes.map(el=>el.getBoundingClientRect().left)).size)).toBe(width===390?2:4);
+       const lines=fp.getByRole('table',{name:'送审版成本核价单'});
+       expect(await lines.locator('thead th').allTextContents()).toEqual(['项目','依据','适用范围','单件用量','本轮单价','计入单件成本','整单金额']);
+       expect(await lines.locator('tbody tr').count()).toBe(saved.rows.length);
+       const mainLine=lines.locator('tbody tr').filter({hasText:main.name}).first();
+       expect(await mainLine.innerText()).toContain('0.84');
+       const approve=fp.getByRole('button',{name:'初审通过',exact:true});
+       await fp.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}));
+       expect(await approve.evaluate(node=>{
+        const r=node.getBoundingClientRect();
+        return r.top>=0&&r.bottom<=innerHeight&&r.right<=innerWidth&&node.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+       })).toBe(true);
+       expect(await fp.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+       await fp.screenshot({path:join(evidence,'finance-'+width+'.png'),animations:'disabled'});
+      }
       const direct=h.base+'/api/digital-production/cost-reviews/'+first.id;
       for(const ext of ['image','excel'])expect((await reviewer.page.request.get(direct+'/'+ext)).status()).toBe(200);
       await panel.getByRole('button',{name:'修改报价',exact:true}).click();
@@ -585,6 +610,8 @@ async function nativeCost(b4:boolean,formal=false,stopped=false,verifyOutput?:Ve
      expect(fp.url()).toContain(first.id);
      const item=h.base+'/api/digital-production/cost-reviews/'+first.id;
      const snapshot=(await (await fp.request.get(item)).json()).snapshot;
+     expect(await fp.getByRole('region',{name:'送审金额'}).locator('dd').allTextContents()).toEqual(['¥56.00','¥38.44','¥17.56','—']);
+     expect(await fp.getByRole('region',{name:'送审金额'}).innerText()).toContain('未下单');
      const parent=(await db.query('SELECT original_source_id FROM digital_development_inherited_files WHERE source_id=$1 AND attachment_id=$2',[sourceId,snapshot.image])).rows[0].original_source_id;
      expect(parent).not.toBe(sourceId);
      expect(await quotes.financeCosts.matchesImage(snapshot,{attachmentId:randomUUID(),entityId:sourceId})).toBe(false);
