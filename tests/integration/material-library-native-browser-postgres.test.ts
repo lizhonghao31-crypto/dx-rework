@@ -131,9 +131,11 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     await button('带入A').click();
     const usages=page.getByLabel('辅料每件用量');
     await usages.first().fill('4');
+    await button('带入客户辅料包').click();
+    await button('带入A').waitFor();
     expect(await button('带入A').isDisabled()).toBe(true);
     expect(await button('带入B').innerText()).toContain('加入 1 项');
-    await views('pack',page.locator('.material-pack-panel[open]'));
+    await views('pack',page.getByRole('dialog',{name:/选择辅料包/}));
     await button('带入B').click();
     expect(await usages.count()).toBe(2);expect(await usages.first().inputValue()).toBe('4');
     expect(await usages.last().inputValue()).toBe('2');
@@ -153,6 +155,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     await price.fill('13');await choose('FAB');expect(await price.inputValue()).toBe('13');
     await choose('BOTH');expect(await price.inputValue()).toBe('12.80');
     await choose('OLD');expect(await price.inputValue()).toBe('');
+    await row.getByText('请填写此供应商的单价').waitFor();
     await views('no-price',row);
     const saved=page.waitForResponse(r=>r.request().method()==='PUT'&&r.url().endsWith('/development'));
     await button('保存开发资料草稿').click();const response=await saved;expect(response.status(),await response.text()).toBe(200);

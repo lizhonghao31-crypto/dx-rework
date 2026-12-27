@@ -1,5 +1,7 @@
 import {useEffect,useState,useRef} from 'react';
 import {Button} from '@astryxdesign/core/Button';
+import {Dialog,DialogHeader} from '@astryxdesign/core/Dialog';
+import {designerAstryxCss} from './designer-astryx.js';
 import {z} from 'zod';
 import {AuxiliaryItemSchema,PackLineSchema,type AuxiliaryItem,type PackInput} from '@dx-rework/contracts/auxiliary-catalog';
 import {AuxiliaryCatalogDialog} from './auxiliary-catalog-dialog.js';
@@ -12,6 +14,7 @@ type Loaded=z.infer<typeof list>;
 type Line=PackInput['lines'][number];
 type Picked={item:AuxiliaryItem;part:string;usage:string};
 export function MaterialPacks({customerCode,prepare}:{customerCode?:string;prepare?:(rows:Picked[])=>{count:number;apply:()=>string}}){
+ const [open,setOpen]=useState(false);
  const [customer,setCustomer]=useState(customerCode??''),[data,setData]=useState<Loaded>(),[edit,setEdit]=useState<PackInput>(),
   [extra,setExtra]=useState<AuxiliaryItem[]>([]),[pick,setPick]=useState(false),[busy,setBusy]=useState(false),
   [notice,setNotice]=useState(''),[issue,setIssue]=useState(''),[update,setUpdate]=useState(0);
@@ -46,11 +49,13 @@ export function MaterialPacks({customerCode,prepare}:{customerCode?:string;prepa
   }
   return prepare?.(rows);
  }
- return <section className="material-packs dx-designer-astryx" aria-label="客户辅料包">
+ const body=<section className="material-packs dx-designer-astryx" aria-label="客户辅料包">
+  <style data-designer-style="astryx-v0.7.16">{designerAstryxCss}</style>
   {!prepare&&<div className="material-bar"><label>客户<select disabled={!!edit||busy} value={customer} onChange={e=>{setCustomer(e.target.value);setData(undefined);setIssue('');setNotice('');}}>
    <option value="">请选择客户</option>{data?.customers.map(c=><option key={c.code} value={c.code}>{c.code} · {c.name}</option>)}</select></label>
    <Button type="button" label="新建辅料包" variant="primary" isDisabled={!customer||!!edit||!data} onClick={()=>begin()}/></div>}
-  {notice&&<p role="status">{notice}</p>}{issue&&<p role="alert">{issue}</p>}
+  {!prepare&&notice&&<p role="status">{notice}</p>}{issue&&<p role="alert">{issue}</p>}
+  {prepare&&!data&&!issue&&<small role="status">正在读取辅料包…</small>}
   {prepare&&<small>只带入本单缺少的辅料，已修改的用量、供应商和单价保持不变。</small>}
   {customer&&data&&!edit&&data.packs.map(pack=>{
    const addition=prepare&&preview(pack);
@@ -62,7 +67,7 @@ export function MaterialPacks({customerCode,prepare}:{customerCode?:string;prepa
     </div>
     {prepare?<Button type="button" aria-label={'带入'+pack.name} isDisabled={!addition?.count}
      label={!addition?'待核对':addition.count?'加入 '+addition.count+' 项':'已全部选用'} variant="secondary"
-     onClick={()=>{if(addition){setIssue('');setNotice(addition.apply());}}}/>:<div className="material-bar">
+     onClick={()=>{if(addition){setIssue('');setNotice(addition.apply());setOpen(false);}}}/>:<div className="material-bar">
      <Button type="button" label="编辑" variant="secondary" onClick={()=>begin(pack)}/>
      <Button type="button" label="复制" variant="secondary" onClick={()=>begin(pack,true)}/></div>}
    </section>;
@@ -87,4 +92,13 @@ export function MaterialPacks({customerCode,prepare}:{customerCode?:string;prepa
    }}/>}
   </fieldset>}
  </section>;
+ if(!prepare)return body;
+ return <div className="material-pack-panel">
+   <Button type="button" label="带入客户辅料包" variant="primary" onClick={()=>{setNotice('');setOpen(true);}}/>
+   {notice&&<small role="status">{notice}</small>}
+   {open&&<Dialog isOpen className="dx-designer-astryx material-pack-dialog" width="min(94vw, 740px)" onOpenChange={setOpen}>
+    <DialogHeader title={customer+' · 选择辅料包'} onOpenChange={setOpen}/>
+    {body}
+   </Dialog>}
+ </div>;
 }

@@ -319,9 +319,7 @@ export function DevelopmentDocumentFields({customerCode,styleProvided=false,sing
         onClick={()=>{const next=material(category,category);edit({materials:[...document.materials,next]});
         requestAnimationFrame(()=>window.document.getElementById(`development-${next.materialId}-name`)?.focus());}}>{`＋ 添加${category}`}</DevelopmentEntryAction>)}
     </div>}
-    {!singleMaterial&&!onlyFabric&&!readonly&&customerCode&&!investmentOnly&&<details className="material-pack-panel">
-     <summary>带入客户辅料包</summary>
-     <MaterialPacks key={customerCode} customerCode={customerCode} prepare={rows=>{
+    {!singleMaterial&&!onlyFabric&&!readonly&&customerCode&&!investmentOnly&&<MaterialPacks key={customerCode} customerCode={customerCode} prepare={rows=>{
       const added=packAdditions(document.materials,rows.map(({item,usage,part})=>({specification:'',color:'',
        ...selectedMaterial(item),designerUsage:usage,part})));
       return {count:added.length,apply:()=>{
@@ -329,8 +327,7 @@ export function DevelopmentDocumentFields({customerCode,styleProvided=false,sing
        if(added.length)edit({materials:[...document.materials,...added.map(row=>({...material('辅料','辅料'),...row}))]});
        return `新增 ${added.length} 项，保留已有 ${rows.length-added.length} 项`;
       }};
-     }}/>
-    </details>}
+    }}/>}
     </div>
     {materialRows(onlyAuxiliary).filter(({item})=>!onlyFabric||item.category!=='辅料').map(({item,index})=>{
       const auxiliary=item.category==='辅料',label=item.label||item.category;
@@ -376,6 +373,8 @@ export function DevelopmentDocumentFields({customerCode,styleProvided=false,sing
             }}/> :<Selector id={id('quantityUnit')} label={label+' 计量单位'} value={unit} options={[...fabricUnits]} size="sm" isDisabled={busy||readonly||Boolean(retained)} onChange={value=>changeMaterial(index,{quantityUnit:value,pricingUnit:value})}/>}
             {issue(id('quantityUnit'))&&<small role="alert">{issue(id('quantityUnit'))}</small>}</div>
           <div className="material-order-price">{input('unitPrice',`单价（元${unit?'/'+unit:''}）`,creationView?' *':'（选填）')}
+            {creationView&&!singleMaterial&&!investmentOnly&&item.supplierReference&&!item.unitPrice&&!issue(id('unitPrice'))&&
+             <small className="material-price-prompt" role="status">请填写此供应商的单价</small>}
             {missingMaterialConversion(item)&&<small role="alert">{missingMaterialConversion(item)}</small>}
             {priceIdentityIssue&&<small role="status">{priceIdentityIssue}</small>}
             {(item.pricingUnit&&unit&&item.pricingUnit!==unit)&&<small role="status">原单位与当前物理单位不同，请核对后明确采用。

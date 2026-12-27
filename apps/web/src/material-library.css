@@ -47,10 +47,9 @@
 .material-packs>section.material-pack-choice{border:1px solid var(--color-border);border-radius:var(--radius-element);padding:var(--spacing-3)}
 .material-entry-actions{display:flex;gap:var(--spacing-2);flex-wrap:wrap;align-items:center}
 .material-entry-actions:empty{display:none}
-.material-pack-panel{min-width:0}
-.material-pack-panel[open]{flex-basis:100%}
-.material-pack-panel summary{cursor:pointer;font-weight:600;color:var(--color-accent)}
-.material-pack-panel .material-packs{margin-block:var(--spacing-2)}
+.material-pack-panel{min-width:0;display:flex;align-items:center;gap:var(--spacing-2);flex-wrap:wrap}
+.material-pack-dialog .material-packs{margin-block:var(--spacing-2);overflow-wrap:anywhere}
+.material-price-prompt{display:block;color:var(--color-text-error);margin-top:var(--spacing-1)}
 @media(max-width:560px){
  .material-pricing .material-title,.material-pricing .material-price,.material-pricing .material-source{grid-column:1/-1}
  .material-profile .material-grid{gap:var(--spacing-2)}
