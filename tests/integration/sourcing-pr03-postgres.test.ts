@@ -69,7 +69,7 @@ import { readQuoteAnalysis } from "../../apps/api/src/sourcing/sourcing-analysis
 import { ProductionDashboardService } from "../../apps/api/src/sourcing/production-dashboard-service.js";
 import { ProductionReportingService } from "../../apps/api/src/sourcing/production-reporting-service.js";
 import { createHash, randomUUID } from "node:crypto";
-import { readFile,writeFile } from "node:fs/promises";
+import { mkdir,readFile,writeFile } from "node:fs/promises";
 import sharp from "sharp";
 
 import pg from "pg";
@@ -5532,7 +5532,10 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
       const text=(await page.getTextContent()).items.map(item=>"str" in item?item.str:"").join("").replace(/\s/g,"");
       for(const field of ["5,265元","广州市传麒制衣有限公司","（含税）"])expect(text).toContain(field);
     }finally{await loading.destroy();}
-    if(process.env.M01_SETTINGS_NATIVE_EVIDENCE)await writeFile(process.env.M01_SETTINGS_NATIVE_EVIDENCE+"/tax-5265.pdf",bytes);
+    if(process.env.M01_SETTINGS_NATIVE_EVIDENCE){
+      await mkdir(process.env.M01_SETTINGS_NATIVE_EVIDENCE,{recursive:true});
+      await writeFile(process.env.M01_SETTINGS_NATIVE_EVIDENCE+"/tax-5265.pdf",bytes);
+    }
     await expect(contractService.content.save(rootActor(),id,{...version,content:{...version.content,partyAName:"错误主体"}},randomUUID())).rejects.toMatchObject({code:"VALIDATION_ERROR"});
     const refresh=await management.previewInformation(contractActor(),id);
     expect(refresh.changes).toContainEqual(expect.objectContaining({field:"logistics",after:input.terms.logistics}));
@@ -7039,7 +7042,7 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
     await service.recordFinanceReconciliation(financeActor(),caseId,{...binding,result:"match"},randomUUID());
     const history=await service.nodeHistory(readerActor(),caseId,"finance");
     expect(history.entry).toMatchObject({supplierName:retained.supplierName,quantity:30,totalAmount:"270.00"});
-    expect(history.settlement).toEqual({lines:retained.lines,contractVersion:retained.contractVersion,approvalVersion:retained.approvalVersion});
+    expect(history.settlement).toEqual({taxIncluded:false,partyAName:"广州市达兴服装制造有限公司",lines:retained.lines,contractVersion:retained.contractVersion,approvalVersion:retained.approvalVersion});
     await expect(service.recordFinanceReconciliation(financeActor(),caseId,{...binding,result:"difference",differenceFields:["quantity"],differenceReason:"TEST stale",expectedContractDocumentId:old.sourcingContractDocumentId},randomUUID())).rejects.toMatchObject({statusCode:409});
     expect((await service.nodeHistory(readerActor(),caseId,"finance")).versions).toHaveLength(1);
   });
