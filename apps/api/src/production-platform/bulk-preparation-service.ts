@@ -1,6 +1,6 @@
 import {warehouseFactories} from './warehouse-shipping.js';
 import type {StockReturn} from '@dx-rework/contracts/production-readiness';
-import {separateOriginalReceipts,issueStock,returnStock,returnable,stockOptions} from './accessory-stock-issue.js';
+import {separateOriginalReceipts,issueStock,returnStock,returnable,stockOptions,shippingOptions} from './accessory-stock-issue.js';
 import {stockLots} from './accessory-stock.js';
 import {hasAdoptedCraftSteps} from './production-craft-scope.js';
 import {failedFabricReports,usableFabricReceipts,fabricIssueEvidence} from './bulk-fabric-facts.js';
@@ -45,6 +45,9 @@ import type {BusinessTime} from '@dx-rework/domain/business-clock';
 type DB=Pick<Pool|PoolClient,"query">;
 const fail=(message:string):never=>{throw new ApplicationError("BULK_PREPARATION_CONFLICT",message,409);};
 const lock=(db:DB)=>db.query("SELECT pg_advisory_xact_lock(hashtextextended('digital-production-task-lifecycle-v1',0))");
+const readCuttingRows=async(db:DB,id:string)=>(await db.query(`SELECT po.line_id AS "lineId",po.po_number AS "poNumber",po.formal_style_no AS "formalStyleNo",po.temporary_style_no AS "temporaryStyleNo",po.color,l.child_id AS "cuttingOrderId",(SELECT sum(quantity)::int FROM digital_production_po_sizes WHERE line_id=po.line_id) AS "orderQuantity",r.actual_cut_count AS "actualCutCount",r.piece_count AS "pieceCount",coalesce(r.corrected,false) AS corrected FROM digital_production_po_lines po LEFT JOIN digital_production_child_lines l ON l.module='cutting' AND l.line_id=po.line_id LEFT JOIN current_cutting_records r ON r.cutting_order_id=l.child_id WHERE po.production_order_id=$1 ORDER BY po.position`,[id])).rows;
+const allCut=(rows:{actualCutCount:unknown}[])=>rows.length>0&&rows.every(row=>row.actualCutCount!==null);
+
 export class BulkPreparationService {
  constructor(private readonly database:Pool){}
  scopedPreshrinkCorrection(root:RootAuthority){return new BulkPreshrinkCorrectionService(this.database,root);}
@@ -188,7 +191,7 @@ export class BulkPreparationService {
    ||actor.actorRoles.includes('order_merchandiser')&&g.order.primary_merchandiser_id===actor.actorId&&await policy.activeRole(actor.actorId,'order_merchandiser');
   const dispatchPerson=(person:string|null|undefined)=>person&&(canReadDispatch||tasks.some(task=>task.assigneeId===person))?person:null;
   const row=(await db.query("SELECT * FROM digital_bulk_dispatch WHERE production_order_id=$1",[id])).rows[0];
-  const cuttingRows=(await db.query(`SELECT po.line_id AS "lineId",po.po_number AS "poNumber",po.formal_style_no AS "formalStyleNo",po.temporary_style_no AS "temporaryStyleNo",po.color,l.child_id AS "cuttingOrderId",(SELECT sum(quantity)::int FROM digital_production_po_sizes WHERE line_id=po.line_id) AS "orderQuantity",r.actual_cut_count AS "actualCutCount",r.piece_count AS "pieceCount",coalesce(r.corrected,false) AS corrected FROM digital_production_po_lines po LEFT JOIN digital_production_child_lines l ON l.module='cutting' AND l.line_id=po.line_id LEFT JOIN current_cutting_records r ON r.cutting_order_id=l.child_id WHERE po.production_order_id=$1 ORDER BY po.position`,[id])).rows;
+  const cuttingRows=await readCuttingRows(db,id),cutComplete=allCut(cuttingRows);
   // The current published instruction already belongs to this authorized order. Do not
   // use source-wide/history access or expose a whole order snapshot for the reference.
   const referenceInstruction=g.instruction&&g.source&&g.instruction.source_round===g.source.round_number?g.instruction:null;
@@ -202,7 +205,7 @@ export class BulkPreparationService {
   const readiness=adoption?await new ProductionReadinessService(this.database).read(actor,{kind:'order',id},db):null;
   const currentAccessories=(g.instruction?.document.accessories??[]) as InstructionDocument['accessories'];
   const scopedFabric=g.fabric?.warehouseInspection?.lots??g.fabric?.report?.receiptBatches as BulkFabricReport['receiptBatches'];
-  const currentFabric=(scopedFabric?g.instruction?.document.fabrics??[]:[]) as InstructionDocument['fabrics'];
+  const currentFabric=(!cutComplete&&scopedFabric?g.instruction?.document.fabrics??[]:[]) as InstructionDocument['fabrics'];
   const availableFabric=usableFabricReceipts(g.fabric);
   const active=readiness&&materialCanDispatch&&(currentAccessories.length||currentFabric.length)?(await readWarehouseInstructionDemands(db,[id])).get(id):undefined;
   const options=active&&readiness&&g.ownerApproved?materialIssueOptions(readiness,active,materialHistory,businessNow().toISOString(),
@@ -227,14 +230,15 @@ export class BulkPreparationService {
    new Map(cuttingRows.map(row=>[row.lineId,row.poNumber??row.formalStyleNo??row.color]))):undefined;
   if(active&&stock&&options)separateOriginalReceipts(active,options,stock);
   const returns=returnable(lots,stockSource).map(({eventId,issueId,name,unit,batch,returned,remaining})=>({eventId,issueId,name,unit,batch,returned,remaining}));
+  const displayOptions=(materialId:string)=>shippingOptions(active,materialId,options?.get(materialId)??[],stock?.get(materialId)??[]);
   const fabricItems=currentFabric.filter(row=>active?.demand.rows.some(binding=>binding.instructionMaterialId===row.id&&scopedFabric?.some(lot=>lot.materialId===binding.sourceMaterialId)))
    .map(row=>({id:row.id,name:row.name,specification:row.remarks,materialColor:[...new Set(Object.values(row.colors))].join('、'),group:row.part,kind:'fabric' as const,
-    issueOptions:options?.get(row.id)?.map(value=>value.option)??[]}));
+    issueOptions:displayOptions(row.id)}));
   const materials={...(returns.length?{returns}:{}),canDispatch:materialCanDispatch,supplierId:g.approval?.supplier_id??null,supplierName:g.approval?.supplier_name_snapshot??null,instructionVersion:g.instruction?.version??null,items:[...fabricItems,...currentAccessories.map(m=>({id:m.id,name:m.name,specification:m.specification,materialColor:m.materialColor,group:m.group,
-   ...(readiness?{issueOptions:[...(options?.get(m.id)??[]),...(stock?.get(m.id)??[])].map(value=>value.option)}:{}),
+   ...(readiness?{issueOptions:displayOptions(m.id)}:{}),
   }))],history:materialHistory.map(e=>({eventId:e.event_id,occurredAt:new Date(e.occurred_at).toISOString(),operatorName:e.display_name,...materialIssueSummary(e.payload)}))};
   const uncutLines=cuttingRows.filter(r=>r.actualCutCount===null).map(r=>r.lineId as string);const physicalCuttingReasons=uncutLines.length?[...(g.fabric?.warehouseInspection?.writePaused?[g.fabric.warehouseInspection.writePaused]:[]),...(await styleLabelCuttingReason(db,id,uncutLines)?[await styleLabelCuttingReason(db,id,uncutLines) as string]:[])]:[];
-  return {...(shipping?{shipping}:{}),publishedBasis,physicalCuttingReasons,...(readiness?{readiness}:{}),materials,...(g.fabric?{fabric:g.fabric}:{}),canReportFabric,canDecideFabric,reference,cutting:{mode:g.approval?.cutting_process??null,completed:cuttingRows.length>0&&cuttingRows.every(r=>r.actualCutCount!==null),lines:cuttingRows.map(r=>({...r,actualCutCount:r.actualCutCount===null?null:Number(r.actualCutCount),pieceCount:r.pieceCount===null?null:Number(r.pieceCount)})) as BulkPreparationSheet['cutting']['lines']},orderId:id,instructionVersion:g.instruction?.version??null,sourceRound:g.source?.round_number??null,adoptedRound:g.instruction?.source_round??null,customerConfirmed:g.customerConfirmed,ownerApproved:g.ownerApproved,instructionValid:g.instructionValid,reasons:g.reasons,preparationId:prep?.preparation_id??null,preshrink:(await readBulkPreshrinkRequirement(db,prep,g.instruction?.document)).requirement,
+  return {...(shipping?{shipping}:{}),publishedBasis,physicalCuttingReasons,...(readiness?{readiness}:{}),materials,...(g.fabric?{fabric:g.fabric}:{}),canReportFabric,canDecideFabric,reference,cutting:{mode:g.approval?.cutting_process??null,completed:cutComplete,lines:cuttingRows.map(r=>({...r,actualCutCount:r.actualCutCount===null?null:Number(r.actualCutCount),pieceCount:r.pieceCount===null?null:Number(r.pieceCount)})) as BulkPreparationSheet['cutting']['lines']},orderId:id,instructionVersion:g.instruction?.version??null,sourceRound:g.source?.round_number??null,adoptedRound:g.instruction?.source_round??null,customerConfirmed:g.customerConfirmed,ownerApproved:g.ownerApproved,instructionValid:g.instructionValid,reasons:g.reasons,preparationId:prep?.preparation_id??null,preshrink:(await readBulkPreshrinkRequirement(db,prep,g.instruction?.document)).requirement,
    dispatch:{version:row?.version??0,patternWorkerId:dispatchPerson(row?.pattern_worker_id),warehouseWorkerId:dispatchPerson(row?.warehouse_worker_id),cuttingWorkerId:dispatchPerson(row?.cutting_worker_id)},canDispatchPattern,canDispatchWarehouse,
    facts:prep?(await db.query('SELECT kind,recorded_at AS "recordedAt" FROM digital_bulk_preparation_facts WHERE preparation_id=$1 ORDER BY recorded_at',[prep.preparation_id])).rows:[],tasks};
  }
@@ -387,9 +391,12 @@ export class BulkPreparationService {
    const active=adopted?(await readWarehouseInstructionDemands(db,[id])).get(id):undefined;
    const hasScopedItems=input.items.some(item=>active?.demand.tracked.includes(item.materialId));
    if(hasScopedItems&&!g.ownerApproved)fail('当前加工厂审批已失效，请核对');
-   if(g.fabric?.warehouseInspection?.writePaused&&input.items.some(item=>
-    g.instruction.document.fabrics.some((fabric:InstructionDocument['fabrics'][number])=>fabric.id===item.materialId)))
-    fail(g.fabric.warehouseInspection.writePaused);
+   if(input.items.some(item=>g.instruction.document.fabrics.some((fabric:InstructionDocument['fabrics'][number])=>fabric.id===item.materialId))){
+    // Cutting and issuing share the lifecycle lock. A stale page cannot issue
+    // fabric again after the last PO was cut, even before the next refresh.
+    if(allCut(await readCuttingRows(db,id)))fail('本单已裁完，请刷新后按裁片寄出');
+    if(g.fabric?.warehouseInspection?.writePaused)fail(g.fabric.warehouseInspection.writePaused);
+   }
    const scopedState=hasScopedItems&&active?await new ProductionReadinessService(this.database).read(actor,{kind:'order',id},db):null;
    const availableFabric=usableFabricReceipts(g.fabric);
    const scoped=active&&scopedState?materialIssueOptions(scopedState,active,await originalMaterialIssueHistory(db,id),businessNow().toISOString(),

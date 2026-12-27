@@ -21,6 +21,7 @@ type Movement={id:string;lotId:string;sku:string;kind:'receipt'|'hold'|'release'
 type Allocation=Position&{held:bigint;issued:bigint};
 export type StockLot={id:string;product:Receipt;owner:Position;received:bigint;issued:bigint;held:bigint;returned:bigint;
  allocations:Allocation[];valid:boolean;events:Movement[]};
+export const stockOnHand=(lot:StockLot)=>text(lot.received-lot.issued);
 export const free=(lot:StockLot)=>lot.valid?positive(lot.received-lot.issued-lot.held):0n;
 export const positionKey=(p:Position)=>[p.sourceId,p.materialId,p.lineId].join('/');
 export const belongs=(p:Position,source:string,material:string)=>p.sourceId===source&&p.materialId===material;
@@ -126,7 +127,7 @@ export function stockBalances(lots:StockLot[]):StockBalance[]{
   const p=l.product;
   return {id:l.id,sku:p.sku,name:p.name,color:p.color,specification:p.specification,unit:p.unit,
    supplier:p.supplier,batch:p.recordId.slice(0,8)+' / '+p.version,receivedAt:p.at,
-   onHand:text(l.received-l.issued),free:text(free(l)),held:text(l.held),issued:text(l.issued),returned:text(l.returned)};
+   onHand:stockOnHand(l),free:text(free(l)),held:text(l.held),issued:text(l.issued),returned:text(l.returned)};
  });
 }
 

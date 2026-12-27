@@ -161,7 +161,7 @@ describe.skipIf(!url)('B5-B 库存跨单原入口',()=>{
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
     await page.screenshot({path:join(evidence,'warehouse-held-only.png')});
     await ship.click();
-    await page.getByRole('heading',{name:'仓库实际发料',exact:true}).waitFor();
+    await page.getByRole('heading',{name:'寄料',exact:true}).waitFor();
    }finally{await center.close();}
    await expect(service.warehouseOrders(designer,{page:1,status:'open',search:successful.style})).rejects.toThrow();
    expect((await balance()).free).toBe('20');
@@ -303,8 +303,10 @@ import {configureTimelineAdoption} from '../../apps/api/src/production-platform/
    await page.getByRole('heading',{name:'仓库中心'}).waitFor();
    expect(new URL(page.url()).searchParams.get('search')).toBe(po);
    await page.getByRole('link',{name:'寄料',exact:true}).click();
-   await page.getByRole('heading',{name:'仓库实际发料',exact:true}).waitFor();
-   await page.getByRole('textbox',{name:'第 1 批实际发出（个，本批可用 80）',exact:true}).waitFor();
+   await page.getByRole('heading',{name:'寄料',exact:true}).waitFor();
+   await page.getByText('库存 100 个',{exact:true}).waitFor();
+   await page.getByText('本单还需寄 80 个',{exact:true}).waitFor();
+   await page.getByText('已寄出 0 个',{exact:true}).waitFor();
   }finally{await center.close();}
   const tab=await h.open(warehouse.actorId,1165,{},'/ui/digital-production?workspace=warehouse&tab=receive&status=completed&search='+encodeURIComponent(po));
   try{
@@ -317,14 +319,17 @@ import {configureTimelineAdoption} from '../../apps/api/src/production-platform/
    const designer=f.people['sample-designer']!,forms=new DigitalDevelopmentService(f.db,true);
    const opened=await forms.readDocument(designer,sourceId,undefined,true);
    await page.getByRole('row').filter({hasText:scope.name}).getByRole('link',{name:'本单发料',exact:true}).click();
-   await page.getByRole('heading',{name:'仓库实际发料',exact:true}).waitFor();
-   await page.getByRole('textbox',{name:'第 1 批实际发出（个，本批可用 80）',exact:true}).fill('30');
+   await page.getByRole('heading',{name:'寄料',exact:true}).waitFor();
+   await page.getByRole('textbox',{name:/本次寄出（个）/}).fill('30');
    await page.getByLabel('实际时间（北京时间）',{exact:true}).fill(new Date(Date.parse(now)+8*3600000).toISOString().slice(0,16));
    const committed=page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/materials-dispatch'));
-   await page.getByRole('button',{name:'保存面辅料发出',exact:true}).click();
+   await page.getByRole('button',{name:'保存本次寄料',exact:true}).click();
    const sent=await committed;
    expect(sent.status(),await sent.text()).toBe(200);
    await check('50','20','30');
+   await page.getByText('库存 70 个',{exact:true}).waitFor();
+   await page.getByText('本单还需寄 50 个',{exact:true}).waitFor();
+   await page.getByText('已寄出 30 个',{exact:true}).waitFor();
    await page.screenshot({path:join(evidence,'sent.png')});
    await expect(forms.changeProductionMaterial(designer,sourceId,{action:'取消',materialId:prepared.accessory.materialId,
     expectedDocumentVersion:opened.version,roundNumber:1,lines:opened.productionChange!.lines,preview:opened.productionChange!.preview},randomUUID())).rejects.toThrow('已发 30');

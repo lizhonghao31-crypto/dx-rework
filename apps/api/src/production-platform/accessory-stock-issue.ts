@@ -7,7 +7,7 @@ import type {ActiveWarehouseInstructionDemand} from './warehouse-instruction-dem
 import {fixedRatio} from '@dx-rework/contracts/auxiliary-catalog';
 import type {materialIssueOptions} from './warehouse-material-issue.js';
 import {restrictWarehouseIssueLots,warehouseIssueFits} from './warehouse-issue-allocation.js';
-import {asPurchase,belongs,minimum,stockUnits,move,positive,stockConflict,stockHash,stockLots,type StockLot} from './accessory-stock.js';
+import {asPurchase,belongs,minimum,stockUnits,move,positive,stockConflict,stockHash,stockLots,stockOnHand,type StockLot} from './accessory-stock.js';
 
 type Option=NonNullable<BulkMaterialsView['items'][number]['issueOptions']>[number];
 type Choice={option:Option;materialId:string;sourceId:string;lots:StockLot[];dispatched:string};
@@ -97,6 +97,38 @@ export function separateOriginalReceipts(active:ActiveWarehouseInstructionDemand
    return [{...entry,ledger,option}];
   }));
  }
+}
+
+// Project only after separating original receipts. Never put physical stock
+// or display totals in the reservation hash or the write-side limits.
+type PriorIssue={option:Option;ledger:{dispatched:{unit:string;quantity:string}}};
+export function shippingOptions(active:ActiveWarehouseInstructionDemand|undefined,id:string,original:PriorIssue[],choices:Choice[]):Option[]{
+ const reference=(lineId:string|null,unit:string,required:bigint,sent:bigint)=>({
+  lineId,unit,sent:text(sent),outstanding:text(positive(required-sent))
+ });
+ const references=new Map<string|null,NonNullable<Option['reference']>>();
+ const prior=original.map(({option,ledger})=>{
+  const matched=covers(choices,option.lineId);
+  let totals=reference(option.lineId,option.unit,q(option.required),q(ledger.dispatched.quantity));
+  // A pre-ledger shared issue cannot be attributed to an arbitrary PO.
+  // Add it once to the applicable stock lines, using the adopted pack size.
+  const factor=matched.length&&active?ratio(active,id):undefined;
+  if(factor){
+   const required=matched.reduce((sum,c)=>sum+q(c.option.required),0n);
+   const sent=matched.reduce((sum,c)=>sum+q(c.dispatched),stockUnits(ledger.dispatched.quantity,{factor}));
+   totals=reference(option.lineId,matched[0]!.option.unit,required,sent);
+   if(q(ledger.dispatched.quantity)>0n)for(const c of matched)references.set(c.option.lineId,totals);
+  }
+  return {...option,reference:totals,lots:option.lots.map(lot=>({...lot,onHand:lot.remaining.quantity}))};
+ });
+ const stock=choices.map(({option,dispatched,lots})=>({
+  ...option,reference:references.get(option.lineId)??reference(option.lineId,option.unit,q(option.required),q(dispatched)),
+  lots:option.lots.map(batch=>{
+   const current=lots.find(l=>l.product.recordId===batch.receipt.recordId&&l.product.version===batch.receipt.version);
+   return current?{...batch,onHand:stockOnHand(current)}:batch;
+  })
+ }));
+ return [...prior,...stock];
 }
 
 export async function issueStock(db:PreparationDB,actor:string,choices:Choice[],item:Issue,at:string,eventId:string){

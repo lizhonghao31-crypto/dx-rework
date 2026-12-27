@@ -49,7 +49,6 @@
   align-items: start;
 }
 .shipping-item > div { min-width: 0; display: grid; gap: var(--spacing-2); }
-.shipping-item > div:only-of-type { grid-column: 2; }
 .shipping-item > div + div { grid-column: 2; }
 .shipping-form .shipping-time {
   display: grid;
@@ -76,4 +75,35 @@
   .shipping-form .shipping-item { display: grid; grid-template-columns: minmax(0,1fr); }
   .shipping-form .shipping-item > div { grid-column: 1; }
   .shipping-form fieldset > button { justify-self: stretch; }
+}
+.warehouse-shipping .shipping-quantity {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-1) var(--spacing-3);
+  padding-block-start: var(--spacing-1);
+}
+.shipping-quantity strong { color: var(--color-text-primary); }
+.shipping-quantity span:first-child strong { color: var(--color-text-accent); }
+.shipping-quantity span { white-space: nowrap; }
+.shipping-form .shipping-batches { grid-column: 2; }
+.shipping-batch,.shipping-pieces > div {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) minmax(9rem,14rem);
+  align-items: center;
+  gap: var(--spacing-2) var(--spacing-4);
+}
+.shipping-batch > div { min-width: 0; }
+.shipping-pieces > div { padding-block: var(--spacing-2); }
+.warehouse-shipping .shipping-item > div:only-of-type { grid-column: 1; }
+.warehouse-shipping .factory-flow { padding: 0; border: 0; box-shadow: none; }
+.warehouse-shipping .factory-flow fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+.warehouse-shipping .factory-flow .pattern-actions { justify-content: flex-end; }
+@media(max-width:760px){
+  .shipping-form .shipping-item,.shipping-batch,.shipping-pieces > div { grid-template-columns: minmax(0,1fr); }
+  .shipping-form .shipping-item > div { grid-column: 1; }
+  .warehouse-shipping .factory-flow button[type=submit] { width: 100%; }
 }
