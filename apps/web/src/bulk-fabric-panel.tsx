@@ -100,7 +100,7 @@ export function BulkFabricPanel({sheet,busy,readonly,onSave,initiallyOpen=false}
  </div>:<label>到仓时间（北京时间）<input type="datetime-local" readOnly={Boolean(receipt||qualification)} value={qualification?local(selectedArrival):arrival} onChange={e=>setArrival(e.target.value)}/></label>}
  </div>
  <FabricRollEditor key={entryKey} draft={rollDraft} supplier={supplier} styleNo={styles} problem={problem}
-  note={<label className="wh-form-field"><span>检验情况（总备注）{warehouse&&<span className="wh-form-required" aria-hidden="true"> *</span>}</span><textarea rows={2} maxLength={1000} value={note} onChange={e=>setEntry({...fields,note:e.target.value})}/></label>}
+  note={<label className="wh-form-field"><span>检验情况{warehouse&&<span className="wh-form-required" aria-hidden="true"> *</span>}</span><textarea rows={2} maxLength={1000} value={note} onChange={e=>setEntry({...fields,note:e.target.value})}/></label>}
   change={rollDraft=>setEntry({...fields,rollDraft})}>
  <div className="bulk-fabric-fields">
  <label className="wh-form-field"><span>验布完成（北京时间）{warehouse&&<span className="wh-form-required" aria-hidden="true"> *</span>}</span>
