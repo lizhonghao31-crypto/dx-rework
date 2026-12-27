@@ -2112,7 +2112,7 @@ function OrderDetailPage({
                 setStyleEditRevision(item.identityRevision ?? 0);styleEditKey.current=null;setEditingStyles(true);
               }}>修改款号</button> : null}</div> : null}
                     {contractReturn?.contractReturnMonitoring ? <>
-                      {canReadContractData&&(contractReturn.activeContracts?.length??0)>1?<div ref={contractReturnSectionRef} tabIndex={-1} className="sc-return-list">
+                      {canReadContractData&&contractReturn.activeContracts&&contractReturn.activeContracts.length>1?<div ref={contractReturnSectionRef} tabIndex={-1} className="sc-return-list">
                         {new URLSearchParams(window.location.search).get("contractDocumentId")&&!contractReturn.activeContracts.some(doc=>doc.documentId===new URLSearchParams(window.location.search).get("contractDocumentId"))&&<p role="status">原待办对应的合同已换版，请在原合同及回签记录核对。</p>}
                         <FactoryReturns orderLabel={item.erpOrderNo||item.styleNo} version={contractReturn} caseId={sourcingCaseId} reload={()=>void read.reload()} blocked={writeBlocked}/>
                       </div>:<>
