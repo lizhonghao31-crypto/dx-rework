@@ -1,80 +1,80 @@
 {
   "version": 1,
   "base": "a12bd4218fc62529551a3668cb07030221356503",
-  "sourceFingerprint": "08b9174739a3de1f5910a56ca1fc34143ffbd610626c5a46531e3fc2494cad51",
+  "sourceFingerprint": "76d70f94c14546b200fa938f3f98700325ba986f10d11242b71a1950f13eb7df",
   "risk": "full",
   "checks": [
     {
-      "id": "lasttrip",
+      "id": "exactguard",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/production-facts-consistency-postgres.test.ts -t 10-C\\ keeps\\|retains\\ each\\ PO\\ dispatch --testTimeout=190000 --hookTimeout=210000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-warehouse257/c10/proof/lasttrip.json",
-      "testedHead": "17904c1f58ed173ac01d8c79cbe0297bb1a83df4",
-      "sourceFingerprint": "08b9174739a3de1f5910a56ca1fc34143ffbd610626c5a46531e3fc2494cad51",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/production-facts-consistency-postgres.test.ts -t 10-C\\ keeps --testTimeout=190000 --hookTimeout=210000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-warehouse257/c10/proof/exactguard.json",
+      "testedHead": "b29b9e12c324a498609e177d39560c219a7a38fa",
+      "sourceFingerprint": "76d70f94c14546b200fa938f3f98700325ba986f10d11242b71a1950f13eb7df",
       "cwd": "/tmp/dx-warehouse257/c10/w",
-      "startedAt": "2026-12-27T11:43:00Z",
-      "endedAt": "2026-12-27T11:44:59Z",
-      "exitCode": 0,
-      "passed": 2,
-      "failed": 0,
-      "skipped": 1,
-      "log": "/tmp/dx-warehouse257/c10/proof/lasttrip.json",
-      "logSha256": "20fe7894af97199ae6b07e023e9c4e93e93bfa6868a26248ac363e537229ed78",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "20fe7894af97199ae6b07e023e9c4e93e93bfa6868a26248ac363e537229ed78"
-        }
-      ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。首次发厂前转 PO、原厂继续生产、整单先改价后转厂及转厂后同厂改价都保留原批准对应的发料记录。原交易和两笔履约映射使用 PostgreSQL，已寄 30 的对照为历史发料重放。2 项通过。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-warehouse257/c10/proof/lasttrip.log SHA256 3351d7d53f954b86194e77fba0b154920ee75cac9914c036436c7e56505fcc59。"
-    },
-    {
-      "id": "lastship",
-      "kind": "tests",
-      "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/accessory-stock-native-browser-postgres.test.ts -t 10-C\\ 同一 --testTimeout=220000 --hookTimeout=220000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-warehouse257/c10/proof/lastship.json",
-      "testedHead": "17904c1f58ed173ac01d8c79cbe0297bb1a83df4",
-      "sourceFingerprint": "08b9174739a3de1f5910a56ca1fc34143ffbd610626c5a46531e3fc2494cad51",
-      "cwd": "/tmp/dx-warehouse257/c10/w",
-      "startedAt": "2026-12-27T11:43:00Z",
-      "endedAt": "2026-12-27T11:45:21Z",
+      "startedAt": "2026-12-27T12:07:31Z",
+      "endedAt": "2026-12-27T12:08:22Z",
       "exitCode": 0,
       "passed": 1,
       "failed": 0,
-      "skipped": 6,
-      "log": "/tmp/dx-warehouse257/c10/proof/lastship.json",
-      "logSha256": "e8b1f573b3231e986d256372d3bf5f89079a6cee5c69e7eb7c6c4c881de88842",
+      "skipped": 2,
+      "log": "/tmp/dx-warehouse257/c10/proof/exactguard.json",
+      "logSha256": "0ffb1cdc66e35e33503873848a45e5c3f6e4a22d8e2d1bddc651a38345e5ebbe",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "e8b1f573b3231e986d256372d3bf5f89079a6cee5c69e7eb7c6c4c881de88842"
+          "sha256": "0ffb1cdc66e35e33503873848a45e5c3f6e4a22d8e2d1bddc651a38345e5ebbe"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。普通仓管从仓库页面按同一批次向两个工厂寄料，旧提交与并发受控。1 项通过。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-warehouse257/c10/proof/lastship.log SHA256 dddd3fe0b2bcac362ebb06071a9dc4e4686a053ef461bc9d6e255b6c02fcc71b。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。先改价与先转厂两个顺序的 PostgreSQL 交接。原厂历次寄料清晰，发厂前后沿用同笔核账合同。1 项通过。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-warehouse257/c10/proof/exactguard.log SHA256 cf9b552f1b80bb4fd650938ec9324c908da87cc7bafa1a8c7a3a16b665ab4a8b。"
     },
     {
-      "id": "toolpair",
+      "id": "forge",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.config.ts tests/unit/acceptance-maintenance-generator.test.ts tests/unit/recovery244-update.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-warehouse257/c10/proof/toolpair.json",
-      "testedHead": "17904c1f58ed173ac01d8c79cbe0297bb1a83df4",
-      "sourceFingerprint": "08b9174739a3de1f5910a56ca1fc34143ffbd610626c5a46531e3fc2494cad51",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/sourcing-pr03-postgres.test.ts -t effective-quantity:\\ rejects\\ both --testTimeout=190000 --hookTimeout=220000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-warehouse257/c10/proof/forge.json",
+      "testedHead": "b29b9e12c324a498609e177d39560c219a7a38fa",
+      "sourceFingerprint": "76d70f94c14546b200fa938f3f98700325ba986f10d11242b71a1950f13eb7df",
       "cwd": "/tmp/dx-warehouse257/c10/w",
-      "startedAt": "2026-12-27T11:42:34Z",
-      "endedAt": "2026-12-27T11:42:44Z",
+      "startedAt": "2026-12-27T12:07:18Z",
+      "endedAt": "2026-12-27T12:07:52Z",
       "exitCode": 0,
-      "passed": 33,
+      "passed": 1,
       "failed": 0,
-      "skipped": 0,
-      "log": "/tmp/dx-warehouse257/c10/proof/toolpair.json",
-      "logSha256": "9714bd3381dd8edf438549539c946d7f97c8090dd3fe115844242ae1ac2f429a",
+      "skipped": 153,
+      "log": "/tmp/dx-warehouse257/c10/proof/forge.json",
+      "logSha256": "a47680ef9eab463f8f78086eb2dca486e3bcb246b1759c3e022d50b943a33acd",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "9714bd3381dd8edf438549539c946d7f97c8090dd3fe115844242ae1ac2f429a"
+          "sha256": "a47680ef9eab463f8f78086eb2dca486e3bcb246b1759c3e022d50b943a33acd"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。测试站迁移校验、测试资源配对及拒绝混配。33 项通过。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-warehouse257/c10/proof/toolpair.log SHA256 a11cf6b6cef4a1bd0b776da85793c5b575ed7b185d746e1efb266326413f7128。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。直接写入错误数量和审计不符的转厂请求，验证拒绝、数量保护及事务回滚。1 项通过。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-warehouse257/c10/proof/forge.log SHA256 6129ec862ac5a12885b48bc4fd52cca5b1cb458bcb34930627f543fa71c3e8e7。"
+    },
+    {
+      "id": "exactpolicies",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.config.ts tests/unit/production-reporting-clock-contract.test.ts tests/unit/sourcing-factory-change-workflow-contract.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-warehouse257/c10/proof/exactpolicies.json",
+      "testedHead": "b29b9e12c324a498609e177d39560c219a7a38fa",
+      "sourceFingerprint": "76d70f94c14546b200fa938f3f98700325ba986f10d11242b71a1950f13eb7df",
+      "cwd": "/tmp/dx-warehouse257/c10/w",
+      "startedAt": "2026-12-27T12:07:31Z",
+      "endedAt": "2026-12-27T12:07:35Z",
+      "exitCode": 0,
+      "passed": 6,
+      "failed": 0,
+      "skipped": 0,
+      "log": "/tmp/dx-warehouse257/c10/proof/exactpolicies.json",
+      "logSha256": "747053a05993a333720dcd75030d135ac5e7ad2be8377b1642a9675675952da5",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "747053a05993a333720dcd75030d135ac5e7ad2be8377b1642a9675675952da5"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。逐 PO 涨价和投产前后转厂日期的原保护。6 项通过。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-warehouse257/c10/proof/exactpolicies.log SHA256 514916e78a52a0e842ddb0e39ba754ddd046bdf9ab696aa8d6b8cc1ee9ef6c8f。"
     }
   ],
   "rules": [
@@ -100,11 +100,15 @@
         "tests/integration/sourcing-pr03-postgres.test.ts",
         "tests/integration/accessory-stock-native-browser-postgres.test.ts",
         "tests/unit/acceptance-maintenance-generator.test.ts",
-        "tests/integration/production-facts-consistency-postgres.test.ts"
+        "tests/integration/production-facts-consistency-postgres.test.ts",
+        "tests/integration/migration-compatibility-postgres.test.ts",
+        "tests/integration/sourcing-owner-readiness-postgres.test.ts",
+        "tests/unit/production-reporting-clock-contract.test.ts",
+        "tests/unit/sourcing-factory-change-workflow-contract.test.ts"
       ],
       "initialization": "使用隔离 PostgreSQL 16 和原角色建单、审核、按厂报量、转厂、核对原始合同与寄料流水，原岗位过期页面直接验证。",
       "dateAndPermission": "不变更岗位、客户交期和设计工艺。查原订单、实际已完成件数和旧审批凭据，工厂与金额以相应合同为准。",
-      "expectation": "转蓝色40件时原厂黑40、蓝20共800元，新厂蓝40共440元，摘要和分厂账合计1240元。黑40件保持15元、蓝60件10改11元，单独核 60 元差额。转厂旧厂留10和20件共350元，新厂30和40件共860元。同一PO分厂发料共400粒，旧页面和并发不能重复扣。",
+      "expectation": "转蓝色40件时原厂黑40、蓝20共800元，新厂蓝40共440元，摘要和分厂账合计1240元。黑40件保持15元、蓝60件10改11元，单独核 60 元差额。转厂旧厂留10和20件共350元，新厂30和40件共860元。同一PO分厂发料共400粒，旧页面和并发不能重复扣。 首轮 Full 后只修改测试。隔离两个老板审批样本的前置绑定后七项通过，数据库升级各条历史单独对照核实。原仓管浏览器实办、合同、财务及安装器的原记录保留在 872b3af 及本 PR 先前提交，不作为本次新跑项目。",
       "writes": [
         "apps/api/migrations/0259_sourcing_po_terms.sql",
         "apps/api/src/platform/migration-manifest.json",
@@ -135,10 +139,14 @@
         "tests/fixtures/contract-transfer-delivery.tsx",
         "tests/helpers/warehouse-original-issue-fixture.ts",
         "tests/integration/accessory-stock-native-browser-postgres.test.ts",
+        "tests/integration/migration-compatibility-postgres.test.ts",
         "tests/integration/production-facts-consistency-postgres.test.ts",
         "tests/integration/sourcing-detail-native-browser-postgres.test.ts",
+        "tests/integration/sourcing-owner-readiness-postgres.test.ts",
         "tests/integration/sourcing-pr03-postgres.test.ts",
+        "tests/unit/production-reporting-clock-contract.test.ts",
         "tests/unit/recovery244-update.test.ts",
+        "tests/unit/sourcing-factory-change-workflow-contract.test.ts",
         "vitest.business-chain.config.ts",
         "vitest.config.ts",
         "apps/api/migrations/0259_sourcing_po_terms.sql#guard_sourcing_production_transition",
@@ -153,19 +161,23 @@
         "apps/api/src/production-platform/bulk-preparation-service.ts#dispatchMaterials"
       ],
       "checks": [
-        "lasttrip",
-        "lastship",
-        "toolpair"
+        "exactguard",
+        "forge",
+        "exactpolicies"
       ],
       "newTests": [
         "tests/acceptance/contract-transfer-delivery-browser.mjs",
         "tests/fixtures/contract-transfer-delivery.tsx",
         "tests/helpers/warehouse-original-issue-fixture.ts",
         "tests/integration/accessory-stock-native-browser-postgres.test.ts",
+        "tests/integration/migration-compatibility-postgres.test.ts",
         "tests/integration/production-facts-consistency-postgres.test.ts",
         "tests/integration/sourcing-detail-native-browser-postgres.test.ts",
+        "tests/integration/sourcing-owner-readiness-postgres.test.ts",
         "tests/integration/sourcing-pr03-postgres.test.ts",
-        "tests/unit/recovery244-update.test.ts"
+        "tests/unit/production-reporting-clock-contract.test.ts",
+        "tests/unit/recovery244-update.test.ts",
+        "tests/unit/sourcing-factory-change-workflow-contract.test.ts"
       ]
     }
   ],
