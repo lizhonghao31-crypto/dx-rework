@@ -104,7 +104,7 @@ export function BulkMaterialsPanel({sheet,busy,readonly,save,initiallyOpen:shipp
  {!available&&<p role="status">暂无可发明细，请核对收料、验布和剩余可发数量。</p>}
  {shipping?<div className="shipping-footer">
   <ShippingTime key={m.history.length}/>
-  <TextInput label="说明（选填）" value={note} onChange={setNote} htmlName="note" maxLength={1000} size="lg" placeholder="填写寄料说明" isDisabled={busy}/>
+  <TextInput label="说明（选填）" value={note} onChange={setNote} htmlName="note" ref={input=>{if(input)input.maxLength=1000;}} size="lg" placeholder="填写寄料说明" isDisabled={busy}/>
   <Button size="lg" variant="primary" type="submit" label={sheet.cutting.completed?'保存辅料寄出':'保存本次寄料'} isDisabled={!available||!entered||busy}/>
  </div>:<>
   <label>实际时间（北京时间）<input name="at" type="datetime-local" required key={m.history.length} step="0.001"/></label>
