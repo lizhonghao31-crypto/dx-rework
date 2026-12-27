@@ -1,4 +1,5 @@
 import {priorWarehouseReceipts} from '../../apps/api/src/production-platform/warehouse-receipt-projection.js';
+import type {Page} from 'playwright-core';
 import {approvedFixtureCost} from '../helpers/cost-approval-fixture.js';
 import {AuxiliaryCatalogService} from '../../apps/api/src/access/auxiliary-catalog-service.js';
 import {RootAuthority} from '../../apps/api/src/access/root-authority.js';
@@ -288,7 +289,7 @@ import {configureTimelineAdoption} from '../../apps/api/src/production-platform/
   };
   await check('80','20','0');
   const po=(await bulk.read(warehouse,id)).cutting.lines[0]!.poNumber!;
-  const center=await h.open(warehouse.actorId,1165,{},'/ui/digital-production?workspace=warehouse&search='+encodeURIComponent(po));
+  const center=await h.open(warehouse.actorId,1363,{},'/ui/digital-production?workspace=warehouse&search='+encodeURIComponent(po));
   try{
    const page=center.page;
    page.setDefaultTimeout(12000);
@@ -331,7 +332,16 @@ import {configureTimelineAdoption} from '../../apps/api/src/production-platform/
    await page.getByText('库存 70 个',{exact:true}).waitFor();
    await page.getByText('本单还需寄 50 个',{exact:true}).waitFor();
    await page.getByText('已寄出 30 个',{exact:true}).waitFor();
-   await page.screenshot({path:join(evidence,'sent.png')});
+   for(const width of [1363,390]){
+    await page.setViewportSize({width,height:915});
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+    await page.screenshot({path:join(evidence,width===390?'sent-phone.png':'sent.png')});
+    if(width===390){
+     await page.getByRole('button',{name:'保存本次寄料',exact:true}).evaluate(button=>button.scrollIntoView({block:'center'}));
+     await page.screenshot({path:join(evidence,'sent-phone-footer.png')});
+    }
+   }
+   await page.setViewportSize({width:1165,height:960});
    await expect(forms.changeProductionMaterial(designer,sourceId,{action:'取消',materialId:prepared.accessory.materialId,
     expectedDocumentVersion:opened.version,roundNumber:1,lines:opened.productionChange!.lines,preview:opened.productionChange!.preview},randomUUID())).rejects.toThrow('已发 30');
    await cancelItem(h,sourceId,scope.name);
@@ -469,6 +479,19 @@ import {configureTimelineAdoption} from '../../apps/api/src/production-platform/
  }finally{await h.writeEvidence();await h.dispose();}
 },300000);
 
+async function warehouseLayout(page:Page,columns:2|4){
+ const actions=page.locator('.wh-actions:visible > *');
+ const positions=await actions.evaluateAll(cards=>cards.map(card=>{
+  const {x,y}=card.getBoundingClientRect();
+  return [Math.round(x),Math.round(y)];
+ }));
+ expect(positions).toHaveLength(4);
+ expect(new Set(positions.map(([x])=>x)).size).toBe(columns);
+ expect(new Set(positions.map(([,y])=>y)).size).toBe(4/columns);
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+ console.log('仓库四项操作',page.viewportSize(),positions);
+}
+
 (url?it:it.skip)('仓库首页原桌面导航直达，不按采购或已留量标收齐，收料保持原批次',async()=>{
  const evidence=await mkdtemp(join(tmpdir(),'dx-stock-gap-'));
  const h=await supplychainSettingsBrowser(url!,evidence,{fullApp:true,orderTimeFlow:true,cutting:true,workbenchNumberedCreation:true,merchandiserWorkbench:true});
@@ -499,6 +522,10 @@ import {configureTimelineAdoption} from '../../apps/api/src/production-platform/
    const label=await page.locator('article').filter({has:order}).innerText();
    console.log('原单仓管',label);
    expect(label).not.toMatch(/待收齐|已收齐/);
+   await warehouseLayout(page,4);
+   const recent=page.getByRole('region',{name:'最近记录',exact:true});
+   expect(await recent.innerText()).toContain('TEST 滑扣入库 60 个');
+   expect(await page.locator('.wh-side .wh-po').innerText()).toContain('黑 80 件');
    await page.screenshot({path:join(evidence,'desktop-center.png')});
    // Controlled cross-order stock. Reuse the batch identity but supply 20
    // through a different material origin. Own holds must not count twice.
@@ -518,7 +545,28 @@ import {configureTimelineAdoption} from '../../apps/api/src/production-platform/
    }
    await order.press('Enter');
    await page.getByRole('link',{name:'收料',exact:true}).click();
-   await page.getByRole('region',{name:'仓库实际收料'}).waitFor({timeout:15000});
+   const work=page.getByRole('region',{name:'仓库实际收料',exact:true});
+   await work.getByRole('textbox',{name:/本次数量/}).waitFor();
+   for(const width of [1363,390]){
+    await page.setViewportSize({width,height:915});
+    await page.screenshot({path:join(evidence,'receipt-'+width+'.png')});
+    if(width===390){
+     await work.locator('button[type=submit]').evaluate(button=>button.scrollIntoView({block:'center'}));
+     await page.screenshot({path:join(evidence,'receipt-footer-390.png')});
+    }
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+   }
+   expect(await work.innerText()).not.toMatch(/待收齐|已收齐/);
+   const choose=async(name:string)=>{
+    const [picker]=await Promise.all([page.waitForEvent('filechooser'),work.getByRole('button',{name,exact:true}).click()]);
+    await picker.setFiles([]);
+    return picker.element();
+   };
+   expect(await (await choose('拍照')).getAttribute('capture')).toBe('environment');
+   expect(await (await choose('选图片或 PDF')).getAttribute('id')).toBe('warehouse-delivery-note');
+   await selectReceiptImage(page,h);
+   await work.getByRole('button',{name:'移除',exact:true}).click();
+   expect(await work.getByText('TEST-warehouse-receipt.png · 已就绪',{exact:true}).count()).toBe(0);
   }finally{await center.close();}
  }finally{await h.writeEvidence();await h.dispose();}
 },260000);
@@ -591,7 +639,11 @@ it('仓库首页共享预购转黑 PO 后仍可查原两批实收，不套入新
    const page=tab.page;
    page.setDefaultTimeout(15000);
    await page.locator('article .wh-order strong').filter({hasText:style}).click();
-   console.log('收料入口',await page.locator('article').first().innerText());
+   await page.getByRole('link',{name:'收料',exact:true}).waitFor();
+   await warehouseLayout(page,2);
+   const opening=await page.locator('article').first().innerText();
+   console.log('收料入口',opening);
+   expect(opening).not.toMatch(/待收齐|已收齐|面辅料、裁片/);
    await page.screenshot({path:join(evidence,'mobile.png')});
    await page.getByRole('link',{name:'收料',exact:true}).click();
    const panel=page.getByRole('region',{name:'仓库实际收料',exact:true});
