@@ -48,3 +48,45 @@
  .quotation-editor .qp-form .quotation-workbench-price-fields:has(.qp-profit)>.qp-card{grid-column:span 3}
  .quotation-editor .qp-form .quotation-workbench-price-fields .qp-profit{grid-column:1/-1;display:flex;align-items:center;gap:8px;flex-wrap:wrap}}
 @container (max-width:460px){.quotation-editor .dcs .dcs-grid tr>:nth-child(3){width:81px}.quotation-editor .dcs .dcs-grid tr>:nth-child(4){width:28px}}
+
+/* 设计师成本核价单 */
+.quotation-editor .dcs-grid .dcs-local { display:inline-block; background:#f0f4fa; color:#36516e; border-radius:4px; padding:2px 6px; }
+.quotation-editor .dcs-scroll tbody tr:focus { outline:2px solid #427ce3; outline-offset:-2px; }
+.quotation-editor .dcs-share header + .dcs-bar + header { color:#1955bc; font-size:13px; }
+.quotation-editor .dcs-share header + .dcs-bar + header span + span { color:#147161; }
+.quotation-editor .dcs-grid input { border:1px solid #d0dcee; border-radius:6px; font-variant-numeric:tabular-nums; }
+.quotation-editor .dcs-grid input:focus { outline:2px solid #3474df; outline-offset:-1px; }
+.quotation-editor .dcs .dcs-jump { font-size:13px; white-space:nowrap; padding:6px 0; }
+.quotation-editor .dcs-actions:not(:empty) { position:sticky; bottom:0; z-index:2; background:white; box-shadow:0 -3px 14px #143c7612; border-top:1px solid #dfe7f1; container-type:inline-size; }
+.quotation-editor .dcs-actions fieldset { padding:10px 12px; margin:0; border:0; min-width:0; }
+.quotation-editor .dcs-actions .qp-actions { display:flex; flex-wrap:wrap; gap:8px; align-items:center; color:#254263; font-size:14px; }
+.quotation-editor .dcs-actions span { margin-right:auto; }
+.quotation-editor .dcs-actions b { font-size:17px; color:#173661; }
+.quotation-editor .dcs-actions button { padding:9px 14px; font:inherit; font-weight:600; color:#183358; background:white; border-radius:7px; border:1px solid #cbd8ea; cursor:pointer; }
+.quotation-editor .dcs-actions .qp-main { background:#0c59d5; border-color:#0c59d5; color:white; }
+.quotation-editor .dcs-actions button:disabled { opacity:.55; cursor:default; }
+.quotation-editor .quotation-workbench-price-fields:has(.qp-profit) { align-items:stretch; }
+.quotation-editor .qp-form .quotation-workbench-price-fields:has(.qp-profit) > * {
+ display:flex; flex-direction:column; align-items:stretch; justify-content:space-between; flex-wrap:nowrap;
+ background:#f5f8fc; border:1px solid transparent; border-radius:8px; font-size:13px; gap:4px; padding:10px; }
+.quotation-editor .qp-form .quotation-workbench-price-fields:has(.qp-profit) > [data-selected=true] { border-color:#356fe2; background:#eef4ff; }
+.quotation-editor .qp-form .quotation-workbench-price-fields:has(.qp-profit) > .qp-profit { color:#11695e; background:#ebf8f5; }
+.quotation-editor .qp-form .quotation-workbench-price-fields > .qp-profit[data-negative=true] { color:#a33223; background:#fff2ed; }
+.quotation-editor .qp-form .quotation-workbench-price-fields:has(.qp-profit) strong { font-size:clamp(17px,1.9cqi,24px); margin:0; }
+.quotation-editor .qp-form .quotation-workbench-price-fields:has(.qp-profit) label > span { margin:0; background:white; padding:6px; }
+.quotation-editor .qp-form .quotation-workbench-price-fields:has(.qp-profit) input:not([type=radio]) { font-size:clamp(16px,1.65cqi,21px); text-align:right; min-width:0; }
+.quotation-editor .qp-form .quotation-workbench-price-fields:has(.qp-profit) .qp-card > div { gap:3px; flex-wrap:wrap; }
+.quotation-editor .qp-form .quotation-workbench-price-fields:has(.qp-profit) .qp-card > div + div { flex-wrap:nowrap; font-size:16px; margin-top:0; }
+.quotation-editor .qp-form .quotation-workbench-price-fields:has(.qp-profit) small { font-size:12px; }
+@container (max-width:829px) {
+ .quotation-editor .qp-form .quotation-workbench-price-fields:has(.qp-profit) { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+ .quotation-editor .qp-form .quotation-workbench-price-fields:has(.qp-profit) > :is(div,label) { grid-column:span 1; padding:8px; }
+ .quotation-editor .qp-form .quotation-workbench-price-fields:has(.qp-profit) > .qp-profit { grid-column:span 1; }
+}
+@container (max-width:540px) {
+ .quotation-editor .dcs-actions fieldset { padding:6px; }
+ .quotation-editor .dcs-actions .qp-actions { justify-content:flex-end; font-size:13px; gap:5px; }
+ .quotation-editor .dcs-actions button { padding:8px; min-height:40px; }
+ .quotation-editor .dcs-actions span { width:100%; }
+ .quotation-editor .dcs-grid .dcs-local,.quotation-editor .dcs-grid .dcs-badge { padding:1px 3px; }
+}

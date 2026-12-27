@@ -1,5 +1,6 @@
 import {materialRequirement,type UnitBasis} from '@dx-rework/contracts/auxiliary-catalog';
 import type {ProductionReceipt} from './production-readback.js';
+import {craftFieldSteps} from './independent-craft-field.js';
 import {ProductionTrials} from "./production-trials.js";
 import {useRef,useState} from 'react';
 import {Button} from '@dx-rework/ui';
@@ -26,6 +27,12 @@ export function ProductionChangePanel({sheet,changed}:{sheet:DevelopmentSheet;ch
   if(error.code==='PRODUCTION_CHANGE_CANCELLED')setRejected('cancelled');
  }
  const [target,setTarget]=useState<DevelopmentMaterial>(),[next,setNext]=useState<DevelopmentMaterial>();
+ const [tab,setTab]=useState('全部');
+ const materials=document.materials.filter(m=>!isDevelopmentMaterialPlaceholder(m));
+ const kind=(m:DevelopmentMaterial)=>m.category==='辅料'?'辅料':'面料';
+ const crafts=craftFieldSteps(document.craft,document.craftSteps).length+(sheet.productionChange!.trials?.length??0);
+ const tabs=[['全部',materials.length+crafts],['面料',materials.filter(m=>kind(m)==='面料').length],
+  ['辅料',materials.filter(m=>kind(m)==='辅料').length],['工艺',crafts]] as const;
  const [trialEditing,setTrialEditing]=useState(false);
  const [action,setAction]=useState(''),[selected,setSelected]=useState<string[]>([]),[usage,setUsage]=useState('');
  const [error,setError]=useState(''),[busy,setBusy]=useState(false),[done,setDone]=useState(false);
@@ -62,18 +69,45 @@ export function ProductionChangePanel({sheet,changed}:{sheet:DevelopmentSheet;ch
   {document.materials.filter(m=>!isDevelopmentMaterialPlaceholder(m)).map(m=><p key={m.materialId}>{display(m)} · {m.quantity} {m.quantityUnit}</p>)}
   <ProductionTrials sheet={sheet} changed={changed} onEditing={setTrialEditing} readonly key="readonly"/>
  </div>;
- return <><fieldset className="production-amend"  disabled={trialEditing} style={{border:0,margin:0,minWidth:0}}>
-  <h3>面辅料</h3>
-  {done?<p role="status">已保存，请核对最新报价与预算。</p>:!action?<><div className="development-actions">
-   {(['主布','配布','辅料'] as const).map(category=><Button key={category} type="button" onClick={()=>start('增加',undefined,category)}>增加{category}</Button>)}
-  </div>
-  {document.materials.filter(m=>!isDevelopmentMaterialPlaceholder(m)).map(m=><div key={m.materialId} className="production-amend-row">
-   <div><strong>{display(m)}</strong><small>{m.quantity} {m.quantityUnit} {m.designerUsage&&' · 每件 '+m.designerUsage+(m.unitBasis?.usage??m.quantityUnit)}</small></div>
-   {m.category==='辅料'&&<Button type="button" onClick={()=>start('补每件用量',m)}>补每件用量</Button>}
-   <Button type="button" onClick={()=>start('更换',m)}>更换</Button>
-   <Button type="button" onClick={()=>start('取消',m)}>取消使用</Button>
-  </div>)}</>:<fieldset disabled={busy}>
-   <legend>{action}{target?' · '+display(target):next?.category}</legend>
+ return <div className="amend-shell">
+ <fieldset className="production-amend amend-materials" disabled={trialEditing}>
+  {done?<p role="status">已保存，请核对最新报价与成本。</p>:!action?<>{!trialEditing&&<>
+   <div className="amend-nav" role="group" aria-label="按类型查看">
+    {tabs.map(([label,count])=><button key={label} type="button" aria-pressed={tab===label} onClick={()=>setTab(label)}>{label}<small>{count}</small></button>)}
+   </div>
+   <div className="amend-add">
+    <Button type="button" onClick={()=>start('增加',undefined,'配布')}>新增面料</Button>
+    <Button type="button" onClick={()=>start('增加',undefined,'辅料')}>新增辅料</Button>
+   </div>
+   <div className="amend-list">
+    <div className="amend-columns" aria-hidden="true"><span>项目 / 规格</span><span>适用范围</span><span>单件用量 × 单价</span><span>当前记录</span><span>操作</span></div>
+    {materials.filter(m=>tab==='全部'||kind(m)===tab).map(m=>{
+     const scope=scopes[m.materialId]??[];
+     const applicable=scope.length?lines.filter(l=>scope.includes(l.lineId)):lines;
+     const receipts=purchases?.filter(p=>p.materialId===m.materialId)??[];
+     return <div key={m.materialId} className="production-amend-row amend-item">
+      <div className="amend-name" data-kind={kind(m)}><strong>{m.name}</strong>
+       <small>{[m.category,m.specification,m.category==='辅料'?m.samplePurpose??'车缝':'',m.supplier].filter(Boolean).join(' · ')}</small></div>
+      <div>{!lines.length?'整款':applicable.length===lines.length?'全部 PO':applicable.map(l=>l.color+' · '+l.poNumber).join('、')||'待核对'}
+       {!!lines.length&&!!applicable.length&&<small>{applicable.reduce((n,l)=>n+l.quantity,0)} 件</small>}</div>
+      <div>{m.designerUsage?m.designerUsage+' '+(m.unitBasis?.usage??m.quantityUnit):'—'} × {m.unitPrice?'¥ '+m.unitPrice:'—'}
+       {m.pricingUnit&&<small>计价单位 · {m.pricingUnit}</small>}</div>
+      <div>{receipts.length?receipts.map(r=><small key={r.recordId+'/'+r.lineId}>实收 {r.received??'待核'} {r.unit} · 已投 {r.invested} {r.unit}</small>):
+       <small>{m.quantity?'原填 '+m.quantity+' '+m.quantityUnit:'暂无采购记录'}</small>}</div>
+      <div className="amend-controls">
+       {m.category==='辅料'&&<Button type="button" onClick={()=>start('补每件用量',m)}>补每件用量</Button>}
+       <Button type="button" onClick={()=>start('更换',m)}>更换</Button>
+       <Button type="button" onClick={()=>start('取消',m)}>取消使用</Button>
+      </div>
+     </div>;
+    })}
+    {!tabs.find(([name])=>name===tab)?.[1]&&<p>暂无{tab==='全部'?'项目':tab}</p>}
+   </div>
+  </>}</>:<fieldset disabled={busy} className="amend-edit">
+   <legend>{target?action+' · '+display(target):'新增'+next?.category}</legend>
+   {action==='增加'&&next&&next.category!=='辅料'&&<div className="amend-kind">
+    {(['主布','配布'] as const).map(category=><button key={category} type="button" aria-pressed={next.category===category}
+     onClick={()=>setNext({...next,category,label:category})}>{category}</button>)}</div>}
    {!!lines.length&&<div className="production-amend-row"><strong>适用 PO</strong>{lines.map(l=>
     <label key={l.lineId}><input type="checkbox" disabled={action!=='增加'} checked={selected.includes(l.lineId)}
       onChange={e=>setSelected(e.target.checked?[...selected,l.lineId]:selected.filter(id=>id!==l.lineId))}/> {l.poNumber} · {l.color} {l.quantity} 件</label>)}<b>共 {pieces} 件</b></div>}
@@ -88,10 +122,10 @@ export function ProductionChangePanel({sheet,changed}:{sheet:DevelopmentSheet;ch
    {target&&purchases?.filter(p=>p.materialId===target.materialId).map(p=>
     <p key={[p.recordId,p.materialId,p.lineId].join("/")}>{lines.find(l=>l.lineId===p.lineId)?.poNumber||"共用"} · {p.unit} · 待收 {p.pending??"待核"} {!inventory?.some(r=>r.materialId===target.materialId)&&<>· 已收未发 {p.unissued??"待核"} · 已发 {p.issued??"待核"}</>}</p>)}
    {(hasCut||hasApproval)&&<p>已有{hasCut?"实裁记录":"审批依据"}，本次调整不撤销原合同或已执行数量。</p>}
-   <p>保存后更新当前用料和报价。请核对待采购数量与预算，已确认的客户价和原收发记录保留。</p>
+   <p>保存后更新当前用料和报价。请核对待采购数量和成本，已确认的客户价和原收发记录保留。</p>
    {error&&<p role="alert">{error}</p>}
    <div className="development-actions"><Button type="button" onClick={()=>void save()}>{busy?'保存中…':'确认'+action}</Button>
     <Button type="button" onClick={()=>start('')}>返回</Button></div>
   </fieldset>}
- </fieldset>{!action&&<ProductionTrials sheet={sheet} changed={changed} onEditing={setTrialEditing} onBlocked={checkBlocked}/>}</>;
+ </fieldset>{!action&&<ProductionTrials showList={trialEditing||tab==='全部'||tab==='工艺'} sheet={sheet} changed={changed} onEditing={setTrialEditing} onBlocked={checkBlocked}/>}</div>;
 }

@@ -340,9 +340,15 @@ async function nativeCost(b4:boolean,formal=false,stopped=false,verifyOutput?:Ve
    for(const width of [1260,390,1260]){
     await page.setViewportSize({width,height:900});
     expect(await panel.locator('.dcs-grid section').evaluateAll(cards=>cards.every(card=>card.scrollWidth<=card.clientWidth+1))).toBe(true);
+    const cards=panel.locator('.quotation-workbench-price-fields:has(.qp-profit)');
+    expect(await cards.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+    expect(await cards.evaluate(el=>new Set(Array.from(el.children,c=>Math.round(c.getBoundingClientRect().top))).size)).toBe(width===390?3:1);
+    await cards.screenshot({path:join(evidence,'prices-'+width+'.png')});
     await panel.locator('.dcs-grid').screenshot({path:join(evidence,'details-'+width+'.png')});
    }
    await page.screenshot({path:join(evidence,'design-cost.png'),fullPage:true});
+   await panel.getByRole('button',{name:'查看面料明细'}).click();
+   expect(await panel.locator('.dcs-scroll tbody tr:focus').count()).toBe(1);
    const confirmed=await perform('客户确认报价');
    expect(confirmed.confirmedPricing.cost).toBe('38.44');
    expect(confirmed.confirmation.netUnitPrice).toBe('56');

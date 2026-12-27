@@ -440,7 +440,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     await panel.locator('summary').first().click();
    };
    await open();
-   await panel.getByRole('button',{name:'发起试做'}).click();
+   await panel.getByRole('button',{name:'新增工艺'}).click();
    await panel.locator('select[name=worker]').selectOption(worker.actorId);
    await panel.locator('input[name=instructions]').fill('TEST 右袖印花');
    const issued=page.waitForResponse(r=>r.url().endsWith('/development/production-craft'));
@@ -516,7 +516,18 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await page.goto(base+'/ui/digital-production?workspace=designer&section=workspace&development='+id);
    const panel=page.getByRole('region',{name:'订单生产信息增减',exact:true});
    await panel.locator('summary').first().click();
-   await panel.getByText('增加辅料',{exact:true}).click();
+   const take=async(key:string)=>{
+    for(const width of [390,1165]){
+     await page.setViewportSize({width,height:840});
+     expect(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+     await panel.screenshot({path:join(evidence,key+'-'+width+'.png')});
+    }
+   };
+   await panel.getByRole('button',{name:/^工艺\s*\d/}).click();
+   expect(await panel.locator('.amend-item').count()).toBe(0);
+   await panel.getByRole('button',{name:/^全部\s*\d/}).click();
+   await take('materials');
+   await panel.getByText('新增辅料',{exact:true}).click();
    await panel.locator('input[id$="-name"]').fill('TEST 黑纽扣');
    await panel.locator('input[id$="-specification"]').fill('12 mm');
    await panel.locator('input[id$="-color"]').fill('黑');
@@ -529,6 +540,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await page.getByRole('button',{name:'TEST-S8-UI · TEST-S8-UI'}).click();
    await panel.locator('input[id$="-unitPrice"]').fill('0.35');
    await panel.getByLabel('辅料每件用量').fill('4');
+   await take('add-trim');
    await panel.getByRole('combobox',{name:/已有实物/}).evaluate(el=>el.scrollIntoView({block:'center'}));
    await panel.getByRole('combobox',{name:/已有实物/}).click();
    await page.getByRole('option',{name:'是',exact:true}).click();
@@ -2515,7 +2527,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await page.goto(base+'/ui/digital-production?workspace=designer&section=workspace&development='+commentSourceId);
    const panel=page.getByRole('region',{name:'订单生产信息增减',exact:true});
    await panel.locator('summary').first().click();
-   await panel.getByText('增加配布',{exact:true}).click();
+   await panel.getByText('新增面料',{exact:true}).click();
    expect.soft(await panel.innerText()).toContain('采购总量不作为单件用量');
    await page.goto(base+`/ui/digital-production?task=${commentShippingId}&taskView=handle`);
    await page.getByText('登记实际客户样板确认',{exact:true}).click();
@@ -2861,7 +2873,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await page.goto(base+'/ui/digital-production?workspace=designer&section=workspace&development='+id);
    const panel=page.getByRole('region',{name:'订单生产信息增减',exact:true});
    await panel.locator('summary').first().click();
-   await panel.getByText('增加配布',{exact:true}).click();
+   await panel.getByText('新增面料',{exact:true}).click();
    await panel.getByRole('combobox',{name:/面料类型/}).selectOption('针织');
    await panel.locator('input[id$="-name"]').fill('TEST 黑配布');
    await panel.locator('input[id$="-specification"]').fill('40支');

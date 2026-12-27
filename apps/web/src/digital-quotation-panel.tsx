@@ -89,6 +89,7 @@ export function DigitalQuotationPanel({resource,onChanged,originalSnapshot,desig
   })),
  }:originalSheet;
  const [costEdit,setCostEdit]=useState<DesignCosts|null>(null);
+ const [actionBar,setActionBar]=useState<HTMLDivElement|null>(null);
  const native=sheet?.fullCost&&sheet.document&&sheet.costSheet;
  const draft=native&&sheet?costEdit??costDraft(sheet,native):null;
  const preview=native&&draft?projectDesignCosts(sheet!,native,draft):null;
@@ -248,6 +249,7 @@ export function DigitalQuotationPanel({resource,onChanged,originalSnapshot,desig
  const workbenchPricing=!costOnly&&!sheet?.pendingPatternRound&&(ownsQuote||sheet?.requiresWorkbenchPricing&&sheet.canConfirm)&&(!native||sheet?.canEditCosts||sheet?.requiresWorkbenchPricing&&sheet.canConfirm)&&!history&&sheet?.status==='draft'&&sheet.quoteId;
  const saveCosts=(edit:DesignCosts)=>void mutate(`${base}/design-costs`,'PUT',edit);
  const direct:DirectPricing|undefined=!sheet?.pendingPatternRound&&sheet?.requiresWorkbenchPricing&&!history&&(!workbench||priceAccess)?{
+  actionBar:native&&workbench?actionBar:null,
   draftCosts:costEdit&&preview?{valid:!preview.error,cost:preview.total?.cost??null,
    save:(input,record)=>saveCosts({...costEdit,...(input?{draft:{input,record}}:{})})}:undefined,
   onDirty:setConfirmationDirty,canConfirm:sheet.canConfirm||!!sheet.canRevisePrice,
@@ -347,6 +349,7 @@ export function DigitalQuotationPanel({resource,onChanged,originalSnapshot,desig
  </details>}
  {!sheet.customerCode&&<p>客户尚未明确，可先保存报价草稿，不能记录客户确认。</p>}{sheet.canConfirm&&!direct&&<DocumentSection id="quote-confirmation" title="记录客户报价确认"><p>请按客户实际确认的报价填写金额与口径，系统不会从旧Excel字段猜取金额。含税口径可记录，但须对齐后才能与当前不含税预算比较。</p><div className="budget-heading"><label>客户确认金额<DocumentField id="quotation-confirmed-amount" label="客户确认金额" value={confirmedTotal} displayValue={quotationAmountDisplay(confirmedTotal,'')} disabled={busy||uncertain} onValue={value=>{setConfirmedTotal(value);setConfirmationDirty(true);}} numeric/></label><label>金额口径<select value={scope} disabled={busy||uncertain} onChange={e=>{setScope(e.target.value as typeof scope);setConfirmationDirty(true);}}><option value="per_piece">每件</option><option value="order_total">整单总额</option></select></label>{scope==='order_total'&&<label>确认件数<input aria-label="确认件数" value={quantity} disabled={busy||uncertain} onChange={e=>{setQuantity(e.target.value);setConfirmationDirty(true);}}/></label>}<label>税费口径<select value={taxBasis} disabled={busy||uncertain} onChange={e=>{setTaxBasis(e.target.value as typeof taxBasis);setConfirmationDirty(true);}}><option value="excludes_tax">不含税</option><option value="includes_tax">含税</option></select></label><label>客户真实确认时间<input type="datetime-local" value={confirmedDate} disabled={busy||uncertain} onChange={e=>{setConfirmedDate(e.target.value);setConfirmationDirty(true);}}/></label><label>确认依据与原记录位置<textarea aria-label="客户确认依据" value={evidence} disabled={busy||uncertain} maxLength={2000} onChange={e=>{setEvidence(e.target.value);setConfirmationDirty(true);}}/></label></div>{sheet.craftApprovalState==='waiting'&&<p>待本单采用的全部工艺报价批准后可确认。</p>}<Button variant="primary" disabled={busy||uncertain||dirty||sheet.complete===false||Boolean(sheet.requiresWorkbenchPricing&&!sheet.workbenchReadiness?.canConfirm)||sheet.craftApprovalState==='waiting'||Boolean(sheet.requiresWorkbenchPricing&&!usingProposal)} onClick={confirm}>{sheet.requiresWorkbenchPricing?'确认报价':'记录客户报价确认并检查预算生成条件'}</Button></DocumentSection>}
 
+ {native&&workbench&&<div ref={setActionBar} className="dcs-actions"/>}
  </fieldset></>}
  </section></Surface>;
 }
