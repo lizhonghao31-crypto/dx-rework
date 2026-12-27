@@ -610,7 +610,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const draft=await forms.read(designer,sourceId);
   expect(draft.document!.materials[1]).toMatchObject({samplePurpose:'包装',expense:'车缝辅料'});
   await forms.publish(designer,sourceId,draft.version,randomUUID());
-  const order=await identity.createOrder(designer,DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',designStyleNo:style,orderDate:beijingCalendarDate(new Date()),primaryMerchandiserId:merch.actorId,
+  const order=await identity.createOrder(designer,DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',requiresColorMatching:false,designStyleNo:style,orderDate:beijingCalendarDate(new Date()),primaryMerchandiserId:merch.actorId,
    lines:[{formalPoNo:style+'-1',color:'黑',customerDeliveryDate:'2027-12-31',sizes:[{size:'M',quantity:10}]}]}),randomUUID(),sourceId);
   const id=order.productionOrderId;
   // Only production prerequisites are prepared by the existing technical and fabric fixture.
