@@ -485,7 +485,7 @@ import {configureTimelineAdoption} from '../../apps/api/src/production-platform/
      await page.getByRole('region',{name:'待收料',exact:true}).getByRole('row').filter({hasText:'TEST 滑扣'}).getByRole('link',{name:'实际收料',exact:true}).click();
      const work=page.getByRole('region',{name:'仓库实际收料',exact:true});
      for(const n of [1,2]){
-      await work.getByRole('textbox',{name:'本次数量（个）',exact:true}).fill('30');
+      await work.getByRole('textbox',{name:'本次数量（个）',exact:true}).fill(n===1?'29':'30');
       await work.getByLabel('实际收料时间（北京时间）',{exact:true}).fill('2026-11-19T12:00');
       await selectReceiptImage(page,h);
       const [saved]=await Promise.all([page.waitForResponse(x=>x.url().endsWith('/warehouse-receipts')&&x.request().method()==='POST'),
@@ -493,6 +493,15 @@ import {configureTimelineAdoption} from '../../apps/api/src/production-platform/
       expect(saved.status(),await saved.text()).toBe(200);
       await work.getByText('实收记录（'+n+'）',{exact:true}).waitFor();
      }
+     await work.getByRole('combobox',{name:/选择新增或订正原批次/}).click();
+     await page.getByRole('option',{name:/订正第 .*29 个/}).click();
+     await work.getByRole('textbox',{name:'本次数量（个）',exact:true}).fill('30');
+     await work.getByRole('textbox',{name:'订正原因'}).fill('TEST 实收订正，沿用原收货单');
+     const [corrected]=await Promise.all([page.waitForResponse(x=>x.url().endsWith('/warehouse-receipts')&&x.request().method()==='POST'),
+      work.getByRole('button',{name:'保存本次订正',exact:true}).click()]);
+     expect(corrected.status(),await corrected.text()).toBe(200);
+     expect(corrected.request().postDataJSON().evidenceIds??[]).toEqual([]);
+     await work.getByText('实收记录（2）',{exact:true}).waitFor();
      await page.screenshot({path:join(evidence,'original.png')});
     }finally{await tab.close();}
    }});
