@@ -4,6 +4,7 @@ import {publishedTechnicalArtifact} from '../../apps/api/src/production-platform
 import {publishedTechnicalFixture,legacyPatternRows} from './development-technical-fixture.js';
 import {numberedDevelopmentSheetFixture} from './numbered-development-document-fixture.js';
 import {randomUUID} from 'node:crypto';
+import {readFile} from 'node:fs/promises';
 import {CreateSupplierSchema} from '@dx-rework/contracts';
 import {DevelopmentDocumentSchema} from '@dx-rework/contracts/digital-development';
 import {beijingCalendarDate,DigitalOrderCreateSchema,InitialCustomerOrderDraftSchema} from '@dx-rework/contracts/digital-production';
@@ -77,7 +78,12 @@ export async function warehouseReceiptSetup(f:Awaited<ReturnType<typeof business
   await design.publishPreorder(designer,sourceId,draft.version,randomUUID());
   // The two historical PO cases need a genuine pre-0253 handover. All
   // later operations (including their purchases) run on the upgraded schema.
-  if(options?.legacyPoHandover)await upgradeAdvancePurchases(f.db);
+  if(options?.legacyPoHandover){
+   await upgradeAdvancePurchases(f.db);
+   // This frozen warehouse fixture must keep its 0253 receipt path. Its
+   // downstream factory selection uses the live, separately versioned forms.
+   await f.db.query(await readFile(new URL('../../apps/api/migrations/0260_factory_tax_contract.sql',import.meta.url),'utf8'));
+  }
   const patternOrder={categoryId:category.price_id,priceVersion:price.version};
   const style=(options?.accessoryPreorder?await design.read(designer,sourceId):await design.publish(designer,sourceId,draft.version,randomUUID(),patternOrder)).designStyleNo;
   const now=businessNow().toISOString();
