@@ -2,7 +2,7 @@ import {useEffect,useRef,useState} from 'react';
 
 // Browsing a sheet only moves within the existing print document. The print
 // range (and whether the internal sheet is mounted) stays with FactoryPreview.
-export function FactoryReader({frame,initial,sheets,empty,official}:{frame:HTMLIFrameElement|null;initial:string;sheets:string[];empty?:string;official:boolean}){
+export function FactoryReader({frame,initial,sheets,empty,official}:{frame:HTMLIFrameElement|null;initial:string;sheets:string[];empty:string|undefined;official:boolean}){
  const [active,activate]=useState(initial);
  const ready=useRef<Document|null>(null);
  const [size,resize]=useState(100);
