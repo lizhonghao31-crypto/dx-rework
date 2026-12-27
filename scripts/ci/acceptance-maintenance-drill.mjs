@@ -155,6 +155,16 @@ try {
  const alteredTool=join(scratch,'altered-tool');mkdirSync(join(alteredTool,'scripts/deploy'),{recursive:true});
  for(const file of ['scripts/migration-history-policy.mjs','scripts/migration-branches.json','scripts/migration-main-extensions.json','scripts/deploy/acceptance-update-policy.mjs','scripts/deploy/migration-execution-compatibility.json'])writeFileSync(join(alteredTool,file),readFileSync(join(repo,file)));
  writeFileSync(join(alteredTool,'scripts/deploy/acceptance-migration-requirements.json'),JSON.stringify(altered));
+ // This missing 0241 creation is now also an unmet 0258 owner requirement.
+ const blocked=execute(await generate('apply',alteredTool),'missing-retirement-owner',false);
+ assert.match(blocked.stderr,/Acceptance permissions blocked/);
+ assert.ok(blocked.stdout.split('\n').filter(line=>line.startsWith('[{')).some(line=>
+  JSON.parse(line).some(x=>x.object==='digital_budget_image_copies'&&x.required==='OWNER'&&x.ok===false)));
+ assert.deepEqual((await db.query('SELECT version,checksum,applied_at::text AS applied_at FROM schema_migrations ORDER BY version')).rows,before);
+ // Independently reach the transaction's creation check with a 0241 object
+ // that no subsequent migration requests in the permission preflight.
+ altered['0241_release_recovery_structure'].creates=requirements['0241_release_recovery_structure'].creates.filter(x=>x!=='digital_development_attachment_bindings');
+ writeFileSync(join(alteredTool,'scripts/deploy/acceptance-migration-requirements.json'),JSON.stringify(altered));
  const missing=execute(await generate('apply',alteredTool),'inventory-omission',false);
  assert.match(missing.stderr,/Created relations differ/);
  assert.equal((await db.query("SELECT to_regclass('digital_budget_documents') AS relation")).rows[0].relation,null);
@@ -233,7 +243,15 @@ try {
  report('actual uniqueness definitions reject duplicate NULL/actual factory sequences and concurrent duplicates; different factories/orders allowed');
  report('catalog omission rolled back; partial commit before 0240 then retry through 0241; 0241 rollback restored original uniqueness; repeat preserved all timestamps; no default ACL');
  appDb=new pg.Pool({connectionString:url(app,database)});
- const tables=[...new Set(catalog.filter(x=>!historical.some(r=>r.version===x.version)).flatMap(x=>requirements[x.version].creates))];
+ const created=[...new Set(catalog.filter(x=>!historical.some(r=>r.version===x.version)).flatMap(x=>requirements[x.version].creates))];
+ // 0241 must still create and grant every table before 0258 can retire it.
+ const retired=['documents','versions','quote_conversions','preparations','attachment_bindings','image_copies'].map(name=>'digital_budget_'+name);
+ for(const table of retired){
+  assert.ok(requirements['0241_release_recovery_structure'].creates.includes(table));
+  assert.ok(requirements['0258_retire_budget'].tables.includes(table));
+  assert.equal((await db.query('SELECT to_regclass($1) AS relation',['public.'+table])).rows[0].relation,null);
+ }
+ const tables=created.filter(table=>!retired.includes(table));
  for(const table of tables)await appDb.query(`SELECT * FROM ${table} LIMIT 0`);
  const privileges=(await appDb.query("SELECT has_sequence_privilege(current_user,'digital_factory_qc_sequence_seq','SELECT') AS read,has_sequence_privilege(current_user,'digital_factory_qc_sequence_seq','USAGE') AS use")).rows[0];
  assert.deepEqual(privileges,{read:true,use:false});

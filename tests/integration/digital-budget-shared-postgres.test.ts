@@ -25,7 +25,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   expect(await budget.read(fixture.root,f.id)).toMatchObject({version:1,reviewId:sheet.reviewId,canEdit:false,canPublish:false});
   await expect(budget.read(fixture.people.warehouse!,f.id)).rejects.toMatchObject({statusCode:404});
   await expect(budget.prepareSourcing(fixture.people['sample-designer']!,f.id,1,f.attachments)).rejects.toMatchObject({statusCode:403});
-  expect((await database.query('SELECT * FROM digital_budget_documents WHERE production_order_id=$1',[f.id])).rows).toHaveLength(0);
+  expect((await database.query('SELECT * FROM digital_cost_history WHERE production_order_id=$1',[f.id])).rows).toHaveLength(0);
   expect('publish' in budget||'save' in budget).toBe(false);
  });
 

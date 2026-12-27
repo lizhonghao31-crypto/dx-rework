@@ -87,7 +87,7 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
   return new DigitalBudgetService(db,true).read(merch,id);
  }
  async function noDuplicate(id:string){
-  for(const table of ['digital_budget_documents','digital_budget_versions','digital_budget_quote_conversions'])
+  for(const table of ['digital_cost_history','digital_cost_history_sources'])
    expect((await h.db.query('SELECT 1 FROM '+table+' WHERE production_order_id=$1',[id])).rows).toEqual([]);
  }
  async function createBasisSample(){
@@ -1485,7 +1485,7 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
    expectedVersion:corrected.version,reason:'TEST 回原报价中心核对真实加工范围'},randomUUID())).value;
   const latest=await quotes.read(designer,resource);
   const repriced=await quotes.saveIePrice(ie,resource,ieRow.rowId,{expectedVersion:latest.version,unitPrice:'16.2'},randomUUID());
-  const frozenBefore=(await db.query('SELECT status,version,quote_id,quote_version FROM digital_budget_documents WHERE production_order_id=$1',[id])).rows[0];
+  const frozenBefore=(await db.query('SELECT * FROM digital_cost_history WHERE production_order_id=$1 ORDER BY version',[id])).rows;
   const office=await h.open(designer.actorId,1165,{},'/ui/digital-production?workspace=designer&section=workspace&area=customer&development='+source.sourceId);
   try{
    const summary=office.page.getByRole('region',{name:'对客户报价表',exact:true});
@@ -1503,7 +1503,7 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
    await expect.poll(()=>summary.innerText()).toContain('32.4');
    expect(await summary.innerText()).toContain('不含税');
   }finally{await office.close();}
-  expect((await db.query('SELECT status,version,quote_id,quote_version FROM digital_budget_documents WHERE production_order_id=$1',[id])).rows[0]).toEqual(frozenBefore);
+  expect((await db.query('SELECT * FROM digital_cost_history WHERE production_order_id=$1 ORDER BY version',[id])).rows).toEqual(frozenBefore);
   expect((await quotes.readSnapshot(ie,resource)).confirmation).toBeNull();
   const confirmation={...Object.fromEntries(Object.entries(confirmed.confirmation!).filter(([key])=>key!=='netUnitPrice')),expectedVersion:repriced.version};
   const newQuote=await quotes.confirm(designer,resource,confirmation,randomUUID());
@@ -1577,8 +1577,8 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
   const read=async()=>{const response=await tab.page.request.get(base+'/quotation/workbench-pricing');expect(response.status()).toBe(200);return response.json();};
   const businessState=async()=>(await db.query(`SELECT
     (SELECT count(*)::int FROM digital_quotation_versions WHERE quote_id=$1) AS confirmations,
-    (SELECT count(*)::int FROM digital_budget_documents WHERE production_order_id=$2) AS budgets,
-    (SELECT count(*)::int FROM digital_budget_quote_conversions WHERE production_order_id=$2) AS adoptions`,[quoteId,id])).rows[0];
+    (SELECT count(*)::int FROM digital_cost_history WHERE production_order_id=$2) AS budgets,
+    (SELECT count(*)::int FROM digital_cost_history_sources WHERE production_order_id=$2) AS adoptions`,[quoteId,id])).rows[0];
   try{
    expect(await read()).toMatchObject({resource,quoteId,version:first.version,unitCost:'30',confirmation:'joint_release_ready',saved:null});
    expect((await follow.page.request.get(base+'/quotation/workbench-pricing')).status()).toBe(404);
@@ -2291,7 +2291,7 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
    expect(attempts[1]).toEqual(attempts[0]);
    expect((await h.db.query('SELECT version FROM digital_quotation_versions WHERE quote_id=$1',[quote.quoteId])).rows)
     .toEqual([{version:quote.version}]);
-   expect((await h.db.query('SELECT production_order_id,created_budget_version FROM digital_budget_quote_conversions WHERE production_order_id=ANY($1::uuid[])',[[id,other]])).rows)
+   expect((await h.db.query('SELECT production_order_id,original FROM digital_cost_history_sources WHERE production_order_id=ANY($1::uuid[])',[[id,other]])).rows)
     .toEqual([]);
    await operator.page.reload();
    await assertLocked(operator.page,id);
@@ -2307,7 +2307,7 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
 
    await operator.page.goto(h.base+`/ui/digital-production?budget=${other}`);
    await assertLocked(operator.page,other);
-   expect((await h.db.query('SELECT production_order_id,version FROM digital_budget_documents WHERE production_order_id=ANY($1::uuid[])',[[id,other]])).rows)
+   expect((await h.db.query('SELECT production_order_id,version FROM digital_cost_history WHERE production_order_id=ANY($1::uuid[])',[[id,other]])).rows)
     .toEqual([]);
   }finally{
    releaseFirst();
@@ -2597,7 +2597,7 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
      expect(await response.json()).toMatchObject({productionOrderId:orderId,canEdit:false,version:0,document:null});
      expect((await quotes.read(designer,resource,undefined,frozen)).confirmation?.customerConfirmedTotal).toBe('42');
 
-     expect((await h.db.query('SELECT quote_id,quote_version FROM digital_budget_quote_conversions WHERE production_order_id=$1',[orderId])).rows)
+     expect((await h.db.query('SELECT original FROM digital_cost_history_sources WHERE production_order_id=$1',[orderId])).rows)
       .toEqual([]);
     }finally{await follow.close();}
     // Same normal authority and original confirmation entry. A true zero

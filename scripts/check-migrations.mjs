@@ -1,12 +1,12 @@
 import {assertMigrationSequence} from './migration-history-policy.mjs';
 import { discoverValidatedMigrations } from "./migration-lib.mjs";
 
-// Only the reviewed, exact PR09-C rewrite (including its conflict guard) may
-// retire this column. A new version or even one changed byte needs new review.
-const reviewedRetirement = {
-  version: '0246_po_customer_delivery_date',
-  checksum: '92432acaf6295c477f5a09096da99fb34056c5afab716b4b9e547a5dda4d0013',
-};
+// A retirement is approved only for its exact reviewed SQL, including
+// the data reconciliation and fail-closed guards. Never trust a prefix.
+const reviewedRetirements = new Map([
+  ['0246_po_customer_delivery_date', '92432acaf6295c477f5a09096da99fb34056c5afab716b4b9e547a5dda4d0013'],
+  ['0258_retire_budget', 'ba724447334161764c483ff7b6d04e93c74fcfcd2d585dc69d5e77dd322c4454'],
+]);
 const migrations = await discoverValidatedMigrations();
 if (migrations.length === 0) throw new Error("At least one versioned migration is required");
 
@@ -15,7 +15,7 @@ assertMigrationSequence(migrations);
 for (const migration of migrations) {
   if (!migration.sql.trim()) throw new Error(`Migration is empty: ${migration.name}`);
   if (destructivePattern.test(migration.sql) &&
-      (migration.version !== reviewedRetirement.version || migration.checksum !== reviewedRetirement.checksum)) {
+      reviewedRetirements.get(migration.version) !== migration.checksum) {
     throw new Error(`Destructive SQL requires an explicit reviewed migration plan: ${migration.name}`);
   }
 }
