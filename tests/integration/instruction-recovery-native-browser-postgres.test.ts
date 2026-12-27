@@ -1,3 +1,9 @@
+import {beijingCalendarDate,DigitalOrderCreateSchema} from '@dx-rework/contracts/digital-production';
+import {DevelopmentDocumentSchema} from '@dx-rework/contracts/digital-development';
+import {initialDevelopmentDocument} from '../../apps/web/src/digital-development-editing.js';
+import {DigitalProductionIdentityService} from '../../apps/api/src/production-platform/identity-service.js';
+import {DigitalDevelopmentService} from '../../apps/api/src/production-platform/development-service.js';
+import {productionReadinessFixture} from '../helpers/production-readiness-fixture.js';
 import {SpecialCraftLibraryService} from '../../apps/api/src/production-platform/special-craft-library.js';
 import {FactorySheets} from '../../apps/web/src/factory-instruction-preview.js';
 import {createElement} from 'react';
@@ -578,5 +584,90 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await f.access.revokeRole(h.admin,technical.assignmentId,'TEST revoke original object read, retain login');expect((await page.request.get(h.base+'/api/auth/me')).status()).toBe(200);
    const denied=await page.request.get(h.base+path+'-receipt?key='+key+'&approved=false');expect([403,404]).toContain(denied.status());expect(await denied.text()).not.toContain(receipt.payloadHash);expect(await snapshot()).toEqual(before);
   }catch(error){await writeFile(join(h.evidence,'same-session-decision-receipt-permissions-failure.txt'),await tab.page.locator('body').innerText());throw error;}finally{await tab.context.close();}
+ });
+ it('uses order accessory purposes for the merchandiser workbook and both factory sheets',async()=>{
+  const {db,f,evidence}=h,designer=f.people['sample-designer']!,merch=f.people.merchandiser!,warehouse=f.people.warehouse!;
+  const identity=new DigitalProductionIdentityService(db,true),forms=new DigitalDevelopmentService(db,true),instructions=new ProductionInstructionService(db,true);
+  h.setCollectionScene(undefined);
+  const style='TEST-041-'+randomUUID().slice(0,8);
+  const {sourceId}=await identity.createSource(designer,{developmentType:'头版',designStyleNo:style,temporaryStyleNo:null,customerCode:'PD'},randomUUID());
+  const main={materialId:randomUUID(),category:'主布',fabricType:'梭织',label:'主布',supplier:'TEST',name:'TEST 棉布',width:'150',weight:'200',composition:'棉',consumption:'1',color:'黑',specification:'测试',quantity:'10',requiredThisRound:true,available:true,expectedDate:null,quantityUnit:'米',pricingUnit:'米',unitPrice:'12.5'};
+  const trim=(name:string,expense?:string,samplePurpose?:string)=>({...main,materialId:randomUUID(),category:'辅料',fabricType:undefined,name,label:name,quantityUnit:'个',pricingUnit:'个',unitPrice:'0.35',designerUsage:'1',expense,samplePurpose});
+  const document=DevelopmentDocumentSchema.parse({...initialDevelopmentDocument(),template:'上衣',quantity:1,sizes:['M'],sampleSize:'M',sizeQuantities:[1],
+    measurements:[{name:'胸围',values:['50']}],files:[{attachmentId:await f.image(designer),kind:'款图'}],
+    materials:[main,trim('TEST 滑扣','车缝辅料'),trim('TEST 纽扣','尾部辅料','车缝'),trim('TEST 吊牌','车缝辅料','吊牌'),trim('TEST 旧袋','尾部辅料'),trim('TEST 旧扣','车缝辅料'),trim('TEST 旧料')]});
+  await forms.save(designer,sourceId,{expectedVersion:0,document},randomUUID());
+  const design=await h.open(designer.actorId,1363,{},'/ui/digital-production?workspace=designer&section=workspace&development='+sourceId);
+  try{
+   const {page}=design;
+   await page.getByRole('navigation',{name:'单据章节'}).getByRole('button',{name:'面辅料',exact:true}).click();
+   const usage=page.getByRole('combobox',{name:/滑扣.*用途/}).first();
+   await usage.click();await page.getByRole('option',{name:'包装',exact:true}).click();
+   const saved=page.waitForResponse(r=>r.request().method()==='PUT'&&r.url().endsWith('/sources/'+sourceId+'/development'));
+   await page.getByRole('button',{name:'保存开发资料草稿',exact:true}).click();
+   const response=await saved;expect(response.status(),response.url()).toBe(200);
+  }finally{await design.close();}
+  const draft=await forms.read(designer,sourceId);
+  expect(draft.document!.materials[1]).toMatchObject({samplePurpose:'包装',expense:'车缝辅料'});
+  await forms.publish(designer,sourceId,draft.version,randomUUID());
+  const order=await identity.createOrder(designer,DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',designStyleNo:style,orderDate:beijingCalendarDate(new Date()),primaryMerchandiserId:merch.actorId,
+   lines:[{formalPoNo:style+'-1',color:'黑',customerDeliveryDate:'2027-12-31',sizes:[{size:'M',quantity:10}]}]}),randomUUID(),sourceId);
+  const id=order.productionOrderId;
+  // Only production prerequisites are prepared by the existing technical and fabric fixture.
+  await productionReadinessFixture(db,f.root,id,f.people['pattern-room-worker']!.actorId,warehouse,{leaveAccessoriesForReceipt:true});
+  const tab=await h.open(merch.actorId,1363,{},'/ui/digital-production?instruction='+id);
+  const {page}=tab;
+  try{
+   await serveImages(tab.context);
+   const book=page.locator('.factory-book'),pick=(name:string)=>book.getByRole('button',{name,exact:true}).click();
+   const open=async()=>{
+    const button=page.getByRole('button',{name:'工厂十表',exact:true});
+    await button.waitFor();await notices(page);await button.click();
+    await book.getByRole('button',{name:/^辅料/}).first().click();
+   };
+   await open();
+   const choices=book.locator('select[aria-label^="分类 "]');
+   const groups=()=>choices.evaluateAll(nodes=>nodes.map(node=>(node as HTMLSelectElement).value));
+   const expected=['包装','车缝','包装','包装','车缝','待分类'];
+   await book.screenshot({path:join(evidence,'accessory-groups.png')});
+   expect(await groups()).toEqual(expected);
+   await pick('订购辅料');expect(await groups()).toEqual(expected);
+   // One manual override and one previously unclassified row must survive saving and publishing.
+   await choices.nth(4).selectOption('包装');
+   await choices.nth(5).selectOption('车缝');
+   await pick('主单');
+   await book.getByLabel('款名',{exact:true}).fill('TEST 041');
+   await book.getByLabel('类型',{exact:true}).fill('上衣');
+   const saved=page.waitForResponse(r=>r.request().method()==='PUT'&&r.url().endsWith('/instruction')&&!!r.request().postDataJSON().document.date);
+   await book.getByLabel('制单日期').fill(beijingCalendarDate(new Date()));
+   const response=await saved;expect(response.status(),response.url()).toBe(200);
+   await page.reload();await open();
+   const after=['包装','车缝','包装','包装','包装','车缝'];
+   expect(await groups()).toEqual(after);
+   const submitted=page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/instruction/publish'));
+   await page.getByRole('button',{name:'发布有效制单',exact:true}).click();
+   const receipt=await submitted;
+   expect(receipt.status(),receipt.url()).toBe(200);
+   const frozen=await instructions.read(merch,id,db,(await receipt.json()).publishedVersion);
+   expect(frozen.isPublishedSnapshot).toBe(true);
+   expect(frozen.document.accessories.map(r=>r.group)).toEqual(after);
+   await page.getByRole('button',{name:'返回原制单',exact:true}).click();
+   await page.locator('#instruction-version').selectOption(String(frozen.version));
+   await page.getByText('已发布制单版本 '+frozen.version,{exact:true}).first().waitFor();
+   await page.getByRole('button',{name:'打印 / 保存 PDF',exact:true}).click();
+   await decodePublishedPreview(page);
+   const frame=page.frameLocator('iframe[title="工厂制单正式稿"]');
+   for(const name of ['辅料','订购辅料']){
+    const section=frame.locator('section[data-name="'+name+'"]');
+    const contents=async(part:string)=>section.locator('table').filter({hasText:part+'辅料区'}).innerText();
+    const sewing=await contents('车缝'),packing=await contents('包装');
+    expect(sewing).toContain('TEST 纽扣');expect(sewing).not.toContain('TEST 滑扣');
+    expect(packing).toContain('TEST 滑扣');expect(packing).not.toContain('TEST 纽扣');
+    expect(packing).toContain('TEST 吊牌');
+    await section.screenshot({path:join(evidence,name+'.png')});
+   }
+
+   await writeFile(join(evidence,'accessory-groups.json'),JSON.stringify({sourceId,id,expected,after,version:frozen.version,rows:frozen.document.accessories}));
+  }catch(error){await writeFile(join(evidence,'accessory-failure.txt'),await page.locator('body').innerText());throw error;}finally{await tab.close();}
  });
 });
