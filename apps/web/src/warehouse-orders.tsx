@@ -1,5 +1,4 @@
 import {ClickableCard} from '@astryxdesign/core/ClickableCard';
-import {Badge} from '@astryxdesign/core/Badge';
 import {Icon} from '@astryxdesign/core/Icon';
 import {Button} from '@astryxdesign/core/Button';
 import {Link} from '@astryxdesign/core/Link';
@@ -27,12 +26,12 @@ function Actions({row,back}:{row:WarehouseOrderItem;back:string}){
  const {resource,hasMaterials,preshrink,dispatch}=row;
  const formal=resource.kind==='order';
  const detail=(query:Record<string,string>)=>digitalChildDetailHref('/ui/digital-production?'+new URLSearchParams(query),back,urls.base);
- const receipt=hasMaterials&&row.receipts?detail({[formal?'materialOrder':'materialSource']:resource.id,warehouseReceipt:'1'}):null;
+ const receipt=hasMaterials&&(row.receipts||row.hasReceiptHistory)?detail({[formal?'materialOrder':'materialSource']:resource.id,warehouseReceipt:'1'}):null;
  const issue=formal?detail({bulk:resource.id,warehouseMaterials:'1',...(dispatch?{warehouseDispatchTask:dispatch.taskId}:{})}):null;
  const shrink=preshrink?detail({task:preshrink.taskId,taskView:preshrink.done?'read':'handle'}):null;
  return <section aria-label={row.number+' 仓库办理'} className="wh-actions">
-  <WarehouseAction name="收料" href={receipt} hint={!receipt?'暂无采购':row.receiptComplete?'查看记录':'登记数量'}/>
-  <WarehouseAction name="寄料" href={issue} hint={!formal?'待确认订单':dispatch?.done?'查看记录':'面辅料、裁片'}/>
+  <WarehouseAction name="收料" href={receipt} hint={!receipt?'暂无采购':row.receipts?'登记或查看':'查看记录'}/>
+  <WarehouseAction name="寄料" href={issue} hint={!formal?'待确认订单':dispatch?.done?'查看记录':'登记或查看'}/>
   <WarehouseAction name="验布" href={formal&&hasMaterials?detail({bulk:resource.id,warehouseFabric:'1'}):null}
    hint={formal&&hasMaterials?'验布报告':!formal?'待确认订单':'暂无面料'}/>
   <WarehouseAction name="预缩" href={shrink} hint={!preshrink?'暂无任务':preshrink.done?'查看记录':'查看办理'}/>
@@ -73,8 +72,7 @@ export function WarehouseOrders({route,change,back}:{route:WarehouseWorkbenchRou
        <div className="wh-between"><strong>{item.number} <OrderRushBadge value={item.orderRush}/></strong>
         <Icon aria-hidden="true" icon={expanded?'chevronDown':'chevronRight'}/></div>
        {item.po.length>0&&<small>{item.po.join('、')}</small>}
-       <div className="wh-receipt">{item.receiptComplete!==null&&
-        <Badge variant={item.receiptComplete?'success':'warning'} label={item.receiptComplete?'已收齐':'待收齐'}/>}
+       <div className="wh-receipt">
         <small>{item.held.length?'已留 '+item.held.join('、'):item.receipts?item.receipts+' 项物料':null}</small></div>
       </ClickableCard>
       {expanded&&<div className="wh-inline"><Actions row={item} back={back}/></div>}

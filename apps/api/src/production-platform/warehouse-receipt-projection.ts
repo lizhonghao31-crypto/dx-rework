@@ -1,4 +1,4 @@
-import type {PreparationMaterialFact,ProductionReadinessState,WarehouseReceiptWorkItem} from '@dx-rework/contracts/production-readiness';
+import type {PreparationMaterialFact,ProductionReadinessState,WarehouseReceiptOrderView,WarehouseReceiptWorkItem} from '@dx-rework/contracts/production-readiness';
 import {materialBasisChanged,sourceHandoverChanged} from './preparation-material-repository.js';
 import {businessNow} from '../acceptance-clock/business-time.js';
 import {demandForWarehouseReceipt} from './warehouse-instruction-demand.js';
@@ -8,6 +8,24 @@ import {projectWarehouseReceiptReconciliation,warehouseLegacyQuantityIdentity,ty
 export const warehouseReceiptScopePrefix='warehouse-receipt/';
 export const warehouseReceiptScope=(materialId:string,lineId:string|null)=>warehouseReceiptScopePrefix+materialId+'/'+(lineId??'shared');
 const receiptKey=(ref:WarehouseReceiptMovement['original'])=>JSON.stringify([ref.recordId,ref.version]);
+
+// A revised material/PO can stop a purchase being actionable. Keep its physical
+// receipts readable, never counted against the new scope or offered for edits.
+export function priorWarehouseReceipts(history:readonly PreparationMaterialFact[],items:readonly WarehouseReceiptWorkItem[],
+ lines:readonly {lineId:string;poNumber?:string|null;color:string}[]):WarehouseReceiptOrderView['history']{
+ const excluded=new Set(items.flatMap(item=>item.activeBatches.map(batch=>receiptKey(batch.ref))));
+ for(const row of history)if(row.warehouseReceipt?.replaces)excluded.add(receiptKey(row.warehouseReceipt.replaces));
+ return history.flatMap(row=>{
+  const receipt=row.warehouseReceipt;
+  if(!receipt||!row.occurredAt||excluded.has(receiptKey(row)))return [];
+  const quantity=row.quantities.find(q=>q.materialId===receipt.materialId&&q.lineId===receipt.lineId);
+  if(!quantity)return [];
+  const line=receipt.lineId?lines.find(line=>line.lineId===receipt.lineId):null;
+  const scope=receipt.lineId?[line?.poNumber,line?.color].filter(Boolean).join(' · ')||'原 PO':'共享物料';
+  return [{ref:{recordId:row.recordId,version:row.version},name:quantity.name,scope,occurredAt:row.occurredAt,
+   quantity:{quantity:receipt.quantity,unit:receipt.unit},evidenceIds:row.evidenceIds}];
+ });
+}
 
 export function warehouseReceiptMovements(history:readonly PreparationMaterialFact[],basis:WarehouseReceiptBasis):WarehouseReceiptMovement[]{
  const scope=warehouseReceiptScope(basis.materialId,basis.lineId);
