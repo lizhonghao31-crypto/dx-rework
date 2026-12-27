@@ -668,3 +668,84 @@ it('仓库首页共享预购转黑 PO 后仍可查原两批实收，不套入新
  }finally{await h.writeEvidence();await h.dispose();}
 },260000);
 });
+
+import {completeBulkRangeFixture,physicalCuttingLabelsFixture} from '../helpers/production-readiness-fixture.js';
+import {FactoryFlowService} from '../../apps/api/src/production-platform/factory-flow-service.js';
+import {ProductionReportingService} from '../../apps/api/src/sourcing/production-reporting-service.js';
+
+(url?it:it.skip)('10-C 同一 PO 分厂按实做份额发同一库存批次，旧页面和最后两页不能超发',async()=>{
+ const evidence=process.env.M01_SETTINGS_NATIVE_EVIDENCE??await mkdtemp(join(tmpdir(),'dx-stock-split-'));
+ const h=await supplychainSettingsBrowser(url!,evidence,{fullApp:true,orderTimeFlow:true,cutting:true,workbenchNumberedCreation:true,originalCraftRework:true,merchandiserWorkbench:true});
+ const f=h.f;
+ configureTimelineAdoption(f.db,'fixed_v2');
+ try{
+  const prepared=await warehouseOriginalIssueFixture(f,{sharedStock:true,singlePo:true,splitFactory:true,accessoryQuantity:400});
+  const {ready,id,warehouse,resource,batch,preparation,scope,bulk,now}=prepared;
+  await f.runtime.run(prepared.scene,f.root,async()=>{
+   await preparation.recordWarehouseReceiptBatch(warehouse,resource,{...batch,quantity:'400'},randomUUID());
+   for(const kind of ['纸样完成','唛架完成'] as const)await completeBulkRangeFixture(f.db,f.people['pattern-room-worker']!,id,ready.preparationId,kind);
+   if((await bulk.read(warehouse,id)).preshrink!=="无需预缩")await completeBulkRangeFixture(f.db,warehouse,id,ready.preparationId,"预缩完成");
+   const cut=(await f.db.query('SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1',[ready.caseId])).rows[0];
+   const cutter={...f.people['cutting-worker']!,authorizationCapability:'cutting:records:create',authorizationCapabilities:['cutting:records:create']};
+   await physicalCuttingLabelsFixture(f.db,f.root,cut.cutting_order_id,100);
+   await ready.cutting.record(cutter,cut.cutting_order_id,{pieceCount:1,actualCutCount:100,attachmentIds:[await f.image(cutter)]},randomUUID());
+   const flow=new FactoryFlowService(f.db),state=await flow.read(warehouse,id);
+   const sent=await flow.dispatch(warehouse,id,{expectedRevision:state.revision,occurredAt:now,supplierId:f.supplierId,note:'TEST 仓库实际发厂'},randomUUID());
+   await new ProductionReportingService(f.db).report(f.root,sent.currentProduction!.productionId,{position:1,quantity:40,businessDate:beijingCalendarDate(new Date(now))},randomUUID());
+  });
+  const po=(await bulk.read(warehouse,id)).cutting.lines[0]!.poNumber!;
+  const open=async()=>{
+   const tab=await h.open(warehouse.actorId,1363,{},'/ui/digital-production?workspace=warehouse&search='+encodeURIComponent(po));
+   const page=tab.page;
+   page.setDefaultTimeout(5500);
+   await page.getByRole('button',{name:/打开订单/}).press('Enter');
+   await page.getByRole('link',{name:'寄料',exact:true}).click();
+   await page.getByRole('heading',{name:'寄料',exact:true}).waitFor();
+   return tab;
+  };
+  const send=async(tab:Awaited<ReturnType<typeof open>>,count:number,plant?:RegExp)=>{
+   const page=tab.page;
+   if(plant){
+    await page.getByLabel(/发料范围/).first().click();
+    await page.getByRole('option',{name:plant}).click();
+   }
+   await page.getByRole('textbox',{name:/本次寄出（粒）/}).fill(String(count));
+   await page.getByLabel('实际时间（北京时间）',{exact:true}).fill(new Date(Date.parse(now)+8*3600000).toISOString().slice(0,16));
+   const posted=page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/materials-dispatch'));void posted.catch(()=>{});
+   await page.getByRole('button',{name:'保存辅料寄出',exact:true}).click();
+   return posted;
+  };
+  const initial=await open();
+  const res=await send(initial,120);expect(res.ok(),await res.text()).toBe(true);
+  await initial.close();
+  const stale=await open();
+  await stale.page.getByRole("textbox",{name:/本次寄出（粒）/}).waitFor();
+  const incoming=await f.access.createSupplier(f.root,CreateSupplierSchema.parse({supplierCode:'TEST-B-'+randomUUID().slice(0,8).toUpperCase(),supplierType:'factory',supplierName:'TEST 接厂',address:'TEST',contractEntityName:'TEST 新厂',partyBRepresentative:'TEST',payeeName:'TEST',bankAccount:'TEST01',bankName:'TEST',changeReason:'TEST 本单分厂'}));
+  await f.runtime.run(prepared.scene,f.root,async()=>{
+   const owner={...f.people.owner!,authorizationCapability:'sourcing:owner:approve'};
+   await f.sourcing.requestFactoryChange(owner,ready.caseId,{supplierId:incoming.supplierId,unitPrice:'9',changeReason:'TEST 余60件转厂'},randomUUID());
+  });
+  const options=async()=>(await bulk.read(warehouse,id)).materials!.items.find(i=>i.id===scope.id)!.issueOptions!;
+  const balances=async()=>(await options()).map(o=>[o.required,o.reference?.sent,o.remaining]).sort();
+  expect(await balances()).toEqual([['160','120','40'],['240','0','240']]);
+  expect((await send(stale,60)).ok()).toBe(false);
+  await stale.close();
+  const tab=await open();
+  await tab.page.getByText(/应寄 160 · 已寄 120 · 可寄 40/).waitFor();
+  await tab.page.getByText(/应寄 240 · 已寄 0 · 可寄 240/).waitFor();
+  await tab.page.screenshot({path:join(evidence,'10-C-factory-shares.png')});
+  const first=await send(tab,80,/接厂/);expect(first.ok(),await first.text()).toBe(true);
+  await tab.close();
+  expect(await balances()).toEqual([['160','120','40'],['240','80','160']]);
+  const old=await open();
+  const second=await send(old,40,/TEST anchor factory/);expect(second.ok(),await second.text()).toBe(true);
+  await old.close();
+  expect(await balances()).toEqual([['160','160','0'],['240','80','160']]);
+  const tabs=await Promise.all([open(),open()]);
+  const result=await Promise.all(tabs.map(t=>send(t,160,/接厂/)));
+  expect(result.filter(r=>r.ok())).toHaveLength(1);
+  await Promise.all(tabs.map(t=>t.close()));
+  expect(await balances()).toEqual([['160','160','0'],['240','240','0']]);
+  expect((await preparation.stockList(warehouse))[0]).toMatchObject({onHand:'0',issued:'400',held:'0'});
+ }finally{await h.writeEvidence();await h.dispose();}
+},200000);

@@ -1,0 +1,15 @@
+.sourcing-workspace .po-terms {display:grid;gap:8px;min-width:0;overflow-wrap:anywhere}
+.sourcing-workspace .po-terms strong {color:var(--dx-v2-color-primary);font-variant-numeric:tabular-nums}
+.sourcing-workspace .po-terms .po-rate {display:flex;flex-flow:row wrap;gap:6px 12px;justify-content:space-between;align-items:center;border-bottom:1px solid var(--dx-governed-border,#e2e8f0);padding:8px 0}
+.sourcing-workspace .po-rate small {display:block;font-size:13px;color:#566580}
+.sourcing-workspace .po-rate b[data-rise=true] {color:#a1430f}
+.sourcing-workspace .po-rate input {width:110px;min-width:0;text-align:right;min-height:40px}
+.sourcing-workspace .po-terms .process-edit {display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.sourcing-workspace .process-edit input {min-width:100px;flex:1}
+.sourcing-workspace .process-edit button {background:transparent;border:0;color:var(--dx-v2-color-primary);padding:8px}
+.sourcing-workspace .po-review {border:1px solid var(--dx-governed-border,#e2e8f0);border-radius:12px;background:white;padding:12px;margin:8px 0;overflow-wrap:anywhere}
+@media(max-width:640px){
+ .sourcing-workspace .po-review .sourcing-owner-actions,.sourcing-workspace .po-review .sourcing-factory-change__review {display:grid;gap:6px;position:sticky;bottom:0;background:white;padding:6px 0;z-index:2}
+ .sourcing-workspace .po-review .sourcing-owner-actions>div,.sourcing-workspace .po-review .sourcing-factory-change__review>div {display:flex;flex-wrap:wrap;gap:6px}
+ .sourcing-workspace .po-review button {min-height:40px;padding-inline:8px}
+}

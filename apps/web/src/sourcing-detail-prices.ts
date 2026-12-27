@@ -6,7 +6,7 @@ import {applySourcingPriceCascade} from "./sourcing-price-cascade.js";
 export type LinePriceDraft=Readonly<{position:number;unitPrice:string}>;
 export type QuoteDraft=Readonly<{linePrices:readonly LinePriceDraft[];quoteReason:string}>;
 export type DecisionDraft=Readonly<{supplierId:string;linePrices:readonly LinePriceDraft[];decisionReason:string;cuttingProcess:""|"in_house"|"outsourced"|"other";cuttingProcessOther:string}>;
-export type FactoryChangeDraft=Readonly<{supplierId:string;unitPrice:string;changeReason:string;deliveryDate?:string|undefined}>;
+export type FactoryChangeDraft=Readonly<{rates?:Record<number,string>;basis?:string;supplierId:string;unitPrice:string;changeReason:string;deliveryDate?:string|undefined}>;
 type Prices={quote:QuoteDraft;decision:DecisionDraft;processes:string[];transfer:FactoryChangeDraft};
 type Kind=keyof Prices;
 const defaults=(item?:SourcingCaseSummary|null):Prices=>({
@@ -68,7 +68,11 @@ export function useSourcingDetailPrices(caseId:string,item:SourcingCaseSummary|n
     }
     control.sync(value);return control;
   };
-  const confirmed=(...kinds:Kind[])=>{for(const kind of kinds)touched.current.delete(kind);notify(value=>value+1);};
+  const confirmed=(...kinds:Kind[])=>{
+    for(const kind of kinds)touched.current.delete(kind);
+    if(kinds.includes("transfer"))setDraft(current=>({...current,transfer:baseline.current.transfer}));
+    notify(value=>value+1);
+  };
   const dirty=[...touched.current].some(kind=>JSON.stringify(draft[kind])!==JSON.stringify(baseline.current[kind]));
   return {...draft,ready:hydrated===caseId,editQuote,editDecision,editProcesses,editTransfer,priceInput,confirmed,dirty,
     priceComposing:(kind:"quote"|"decision")=>[...controls.current].some(([key,control])=>key.startsWith(kind+"-")&&control.composing)};

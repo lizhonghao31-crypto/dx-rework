@@ -1154,5 +1154,25 @@
       "guard_production_order_root_immutable"
     ],
     "sequences": []
+  },
+  "0259_sourcing_po_terms": {
+    "checksum": "66e90781539c78ff5515be966282bdc0939e08a3f65248960e773bd40fad9e67",
+    "tables": [
+      "sourcing_decision_lines"
+    ],
+    "functions": [
+      "set_sourcing_factory_change_price_policy",
+      "guard_sourcing_price_request",
+      "sourcing_validate_price_effect",
+      "guard_sourcing_price_snapshot",
+      "guard_sourcing_factory_change_request_insert",
+      "guard_sourcing_decision_insert"
+    ],
+    "references": [],
+    "insert": [],
+    "update": [],
+    "creates": [],
+    "execute": [],
+    "sequences": []
   }
 }

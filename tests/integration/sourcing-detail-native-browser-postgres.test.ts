@@ -1,4 +1,3 @@
-import {seedTwoPriceTransfer} from "../helpers/sourcing-split-price-fixture.js";
 import {CreateSupplierSchema} from "@dx-rework/contracts";
 import {ProductionReportingService} from "../../apps/api/src/sourcing/production-reporting-service.js";
 import {afterAll,beforeAll,describe,expect,it,vi} from "vitest";
@@ -60,7 +59,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const todos=new TodoService(f.db);
   approvalService=new SourcingService(f.db,undefined,undefined,new TodoProjectionService(todos),f.contracts,undefined,root);
   app=buildApp({config,auth,checkDatabase:async()=>undefined,getAppliedSchemaHistory:async()=>null,access:{authenticate,root,service:f.access},
-   sourcing:{authenticate,root,service:f.sourcing,contracts:f.contracts,production:new SourcingProductionService(f.db),contractReturns:new SourcingContractReturnService(f.db)},
+   sourcing:{authenticate,root,service:approvalService,contracts:f.contracts,production:new SourcingProductionService(f.db),contractReturns:new SourcingContractReturnService(f.db)},
    todos:{authenticate,root,service:todos,merchandiserWorkbench:true},
    reporting:{authenticate,root,service:reporting,exportService:new ReportExportService(reporting,f.db,"TEST-ie-center")},
    processConfiguration:{authenticate,root,service:new ProcessConfigurationService(f.db),workerPlan:new ProcessWorkerPlanService(f.db)},
@@ -139,6 +138,72 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    }finally{await queue.context().close();}
  });
 
+ it("10-C changes one colour and factory scope, returns and approves on mobile",async()=>{
+   const manager=f.people["production-management"]!, merch=f.people.merchandiser!, owner=f.people.owner!;
+   const stamp=randomUUID().slice(0,8);
+   const viewer={...manager,authorizationCapability:"sourcing:view"};
+   const craft=(await f.access.ensureCrafts(manager,{craftNames:["TEST车缝"]}))[0]!;
+   const day=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Shanghai",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+   const date=(days:number)=>new Date(Date.parse(day)+days*86400000).toISOString().slice(0,10);
+   const prices=[{position:1,unitPrice:"15"},{position:2,unitPrice:"10"}];
+   const order=await approvalService.createCase(merch,{gender:"男装",styleName:"TEST 交期与分厂",deliveryDate:date(10),
+    estimatedCutPieceSendDate:day,daxingUnitPrice:"15",lineItems:[{styleNo:"TEST-BK-"+stamp,color:"黑",quantity:40},{styleNo:"TEST-BL-"+stamp,color:"蓝",quantity:60}]},randomUUID());
+   const id=order.value.sourcingCaseId,path="/api/sourcing/cases/"+id;
+   await approvalService.quoteIePrice(f.people.ie!,id,{linePrices:prices},randomUUID());
+   await approvalService.recordManagementDecision(manager,id,{linePrices:prices,craftIds:[craft.craftId],supplierId:f.supplierId,cuttingProcess:"in_house"},randomUUID());
+   await decideSeenSourcingOwner(approvalService,owner,id,{decision:"approved"},randomUUID());
+   const old=(await f.contracts.getCurrent(f.root,id)).item!;
+   const goto=async(value:string,width:number)=>{
+     const ctx=await browser.newContext({viewport:{width,height:900}});
+     await ctx.addCookies([{name:"dx_rework_session",value,url:base}]);
+     const page=await ctx.newPage();
+     page.setDefaultTimeout(25000);
+     await page.goto(base+"/ui/sourcing/orders/"+id);
+     await page.locator(".sourcing-workflow-rail").waitFor({state:"attached"});
+     return page;
+   };
+   const editor=await goto(managerToken,1363);
+   const form=editor.getByRole("region",{name:"价格重新申请"});
+   try{
+     await form.getByRole("button",{name:"调价与工序"}).click();
+     await form.getByLabel(/本次单价 .*蓝/).fill("11");
+     await form.getByRole("button",{name:"＋ 新增承包工序"}).click();
+     await form.getByLabel("承包工序 2").fill("包装");
+     await form.getByLabel("重新申请原因").fill("TEST 仅蓝增加包装费用");
+     await editor.screenshot({path:join(evidence,"10-C-price.png"),fullPage:true});
+     for(const approve of [false,true]){
+       if(approve){
+         await editor.reload();
+         await form.getByRole("button",{name:"调价与工序"}).click();
+         expect(await form.getByLabel(/本次单价 .*蓝/).inputValue()).toBe("11");
+         expect(await form.getByLabel("承包工序 2").inputValue()).toBe("包装");
+       }
+       const post=editor.waitForResponse(r=>r.url().endsWith("/price-reapplications")&&r.request().method()==="POST");
+       await form.getByRole("button",{name:"提交价格申请"}).click();
+       const res=await post;expect(res.ok(),await res.text()).toBe(true);
+       const page=await goto(ownerToken,approve?320:390);
+       try{
+         const panel=page.getByRole("region",{name:"价格重新申请"});
+         await panel.getByText(/增加 60.00 元 · 合计/).waitFor();
+         const above=await panel.getByText(/仅蓝增加包装费用/).boundingBox();
+         expect(above!.y).toBeLessThan(600);
+         expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+         await panel.getByLabel("处理说明").fill("TEST "+(approve?"批准":"请核实工序"));
+         await page.screenshot({path:join(evidence,"10-C-price-owner-"+(approve?320:390)+".png")});
+         const response=page.waitForResponse(r=>r.url().endsWith("/decision")&&r.request().method()==="POST");
+         await panel.getByRole("button",{name:approve?"批准调价":"退回申请"}).click();
+         const reply=await response;expect(reply.ok(),await reply.text()).toBe(true);
+       }finally{await page.context().close();}
+       const current=await f.sourcing.getCase(viewer,id);
+       expect(current.decision!.totalAmount).toBe(approve?"1260.00":"1200.00");
+       expect(current.decision!.linePrices.map(l=>Number(l.unitPrice))).toEqual([15,approve?11:10]);
+       expect(current.approvalSnapshot!.processes).toEqual(approve?["TEST车缝","包装"]:["TEST车缝"]);
+       expect(current.ieQuote!.linePrices.map(l=>Number(l.unitPrice))).toEqual([15,10]);
+     }
+     const latest=(await f.contracts.getCurrent(f.root,id)).item!;
+     expect(latest).toMatchObject({status:"ready",contractVersion:old.contractVersion+1});
+   }finally{await editor.context().close();}
+ });
  it.each(["mixed","uniform"])("10-A %s reschedules from the manager detail and checks both shares from the finance detail",async(mode)=>{
    const manager=f.people["production-management"]!, merch=f.people.merchandiser!, owner=f.people.owner!;
    const stamp=randomUUID().slice(0,8);
@@ -218,7 +283,31 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
      await stale.reload();
      await stale.getByRole("button",match).waitFor();
      if(mode==="mixed"){
-       const approved=await seedTwoPriceTransfer(f,id,incoming.supplierId);
+       // No bypass fixture: use the real form and the owner approval page.
+       await managerPage.reload();
+       const form=managerPage.getByRole("region",{name:"订单转厂"});
+       await form.getByRole("button",{name:"订单转厂"}).click();
+       await form.getByRole("combobox").fill("TEST incoming "+stamp);
+       await form.getByRole("option",{name:/TEST incoming/}).first().click();
+       await form.getByLabel(/新加工单价 .*黑/).fill("14");
+       await form.getByLabel(/新加工单价 .*蓝/).fill("11");
+       await form.getByLabel("转厂原因").fill("TEST 蓝涨黑降，余量按厂核对");
+       await checkLayout(managerPage,"mixed-transfer");
+       const post=managerPage.waitForResponse(r=>r.url().endsWith(path+"/factory-changes/management"));
+       await form.getByRole("button",{name:"提交转厂"}).click();
+       const requested=await post;
+       expect(requested.ok(),await requested.text()).toBe(true);
+       const mobile=await goto(ownerToken,360);
+       try{
+         const approval=mobile.getByRole("region",{name:"订单转厂"});
+         await approval.getByText(/10 → 11/).waitFor();
+         await approval.getByLabel("审批说明").fill("TEST 确认两行余量及金额");
+         await checkLayout(mobile,"owner-transfer");
+         const approve=mobile.waitForResponse(r=>r.url().endsWith("/owner-decision"));
+         await approval.getByRole("button",{name:"批准转厂"}).click();
+         const res=await approve;expect(res.ok(),await res.text()).toBe(true);
+       }finally{await mobile.context().close();}
+       const approved=(await f.contracts.getCurrent(f.root,id)).item!;
        expect(approved?.status).toBe("ready");
        expect(approved?.contractVersion).toBe(next.contractVersion+1);
      }else{

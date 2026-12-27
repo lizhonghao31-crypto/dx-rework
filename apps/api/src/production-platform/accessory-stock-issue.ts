@@ -109,6 +109,7 @@ export function shippingOptions(active:ActiveWarehouseInstructionDemand|undefine
  const references=new Map<string|null,NonNullable<Option['reference']>>();
  const prior=original.map(({option,ledger})=>{
   const matched=covers(choices,option.lineId);
+  if(option.factoryName)return {...option,lots:option.lots.map(lot=>({...lot,onHand:lot.remaining.quantity}))};
   let totals=reference(option.lineId,option.unit,q(option.required),q(ledger.dispatched.quantity));
   // A pre-ledger shared issue cannot be attributed to an arbitrary PO.
   // Add it once to the applicable stock lines, using the adopted pack size.
@@ -122,7 +123,7 @@ export function shippingOptions(active:ActiveWarehouseInstructionDemand|undefine
   return {...option,reference:totals,lots:option.lots.map(lot=>({...lot,onHand:lot.remaining.quantity}))};
  });
  const stock=choices.map(({option,dispatched,lots})=>({
-  ...option,reference:references.get(option.lineId)??reference(option.lineId,option.unit,q(option.required),q(dispatched)),
+  ...option,reference:option.reference??references.get(option.lineId)??reference(option.lineId,option.unit,q(option.required),q(dispatched)),
   lots:option.lots.map(batch=>{
    const current=lots.find(l=>l.product.recordId===batch.receipt.recordId&&l.product.version===batch.receipt.version);
    return current?{...batch,onHand:stockOnHand(current)}:batch;

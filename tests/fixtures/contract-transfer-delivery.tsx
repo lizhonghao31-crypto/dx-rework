@@ -59,7 +59,8 @@ window.fetch=async(input,init)=>{
   if(path.endsWith('auth/me'))return Response.json({status:'authorized',user:{id:id(1),displayName:'TEST-'+role,isRoot:role==='root',businessRoles:roles,capabilities,readOnlyModules:params.get('readonly')==='1'?['sourcing']:[]}});
   if(path.endsWith('/contract/content'))return Response.json({sourcingContractDocumentId:id(55),informationFingerprint:'a'.repeat(64),content});
   if(path.endsWith('/contract/refresh'))return Response.json({sourcingContractDocumentId:id(55),informationFingerprint:'a'.repeat(64),returned:true,changes:[],missingFields:[]});
-  if(path.endsWith('/timeline')&&transferCommitted&&params.get('transferRefreshFailure')==='1')return Response.json({error:{message:'TEST-订单页面刷新失败'}},{status:500});
+  if((path.endsWith('/timeline')||path.includes('/detail-sections'))&&transferCommitted&&params.get('transferRefreshFailure')==='1')return Response.json({error:{message:'TEST-订单页面刷新失败'}},{status:500});
+  if(path.includes('/detail-sections'))return Response.json({sourcingCaseId:renderedCaseId,version:item.version,attachments:{items:[]},timeline:{items:[]},factoryChange:{item:null},ownerReview:null});
   if(path.endsWith('/attachments')||path.endsWith('/timeline'))return Response.json({items:[]});
   if(path.endsWith('/factories'))return Response.json({items:[{supplierId:id(4),supplierCode:'TEST-OLD',supplierName:'TEST原工厂'},{supplierId:id(5),supplierCode:'TEST-NEW',supplierName:'TEST新工厂'}]});
   if(path.endsWith('/price-reapplications/current'))return Response.json({item:priceRequest});

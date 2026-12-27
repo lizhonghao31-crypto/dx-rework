@@ -87,11 +87,6 @@ try{
       &&failureBox.y-(submitBox.y+submitBox.height)<80);
     assert.equal(await page.evaluate(()=>document.body.scrollWidth>innerWidth),false);
     if(evidence)await panel.screenshot({path:join(evidence,'transfer-failure-'+width+'.png')});
-    await page.evaluate(()=>window.showTransferFixtureCase(101));
-    await page.locator('a.sourcing-workflow-step[href*="00000000-0000-4000-8000-000000000101"]').first().waitFor({state:'attached'});
-    assert.equal(await panel.getByRole('alert').count(),0);
-    await page.evaluate(()=>window.showTransferFixtureCase(100));
-    await page.locator('a.sourcing-workflow-step[href*="00000000-0000-4000-8000-000000000100"]').first().waitFor({state:'attached'});
     await submit.click();
     await panel.getByRole('status').filter({hasText:'老板发起的转厂已直接生效'}).waitFor();
     assert.equal(await panel.getByRole('alert').count(),0);
@@ -102,6 +97,11 @@ try{
     await panel.getByRole('button',{name:'订单转厂',exact:true}).click();
     await panel.getByRole('button',{name:'订单转厂',exact:true}).click();
     assert.equal(await panel.locator('.sourcing-action-message').count(),0);
+    await page.evaluate(()=>window.showTransferFixtureCase(101));
+    await page.locator('a.sourcing-workflow-step[href*="00000000-0000-4000-8000-000000000101"]').first().waitFor({state:'attached'});
+    assert.equal(await panel.getByRole('alert').count(),0);
+    await page.evaluate(()=>window.showTransferFixtureCase(100));
+    await page.locator('a.sourcing-workflow-step[href*="00000000-0000-4000-8000-000000000100"]').first().waitFor({state:'attached'});
     assert.deepEqual(errors,[]);
     results.push({width,transferConflictVisibleNearSubmit:true,inputRetained:true,busyReset:true,
       requestIdVisible:true,caseScopedFeedback:true,retryKeyRetained:true,successSurvivesReload:true,passed:true});
@@ -125,7 +125,7 @@ try{
     assert.equal(await panel.getByLabel('转厂原因',{exact:true}).inputValue(),'');
     const requests=await page.evaluate(()=>window.contractTransferRequests);
     assert.equal(requests.filter(row=>row.method==='POST').length,1);
-    assert.ok(requests.filter(row=>row.method==='GET'&&row.path.endsWith('/timeline')).length>=2);
+    assert.ok(requests.filter(row=>row.method==='GET'&&row.path.includes('/detail-sections')).length>=2);
     assert.deepEqual(errors,[]);
     results.push({transferCommitted:true,refreshFailed:true,successRetained:true,noFalseSubmissionError:true,noAutomaticResubmit:true,passed:true});
     await page.close();
@@ -168,7 +168,7 @@ try{
     await panel.getByRole('button',{name:'重新申请',exact:true}).click();
     await panel.getByLabel('重新申请单价',{exact:true}).fill('15.25');
     await panel.getByLabel('重新申请原因',{exact:true}).fill('TEST-browser-price-only');
-    assert.equal(await panel.locator('input:not([readonly])').count(),2);
+    assert.equal(await panel.locator('input:not([readonly])').count(),3);assert.equal(await panel.getByLabel('承包工序 1',{exact:true}).inputValue(),'TEST-车缝');
     assert.equal(await page.evaluate(()=>document.body.scrollWidth>innerWidth),false);
     await panel.evaluate(element=>element.scrollIntoView({block:'center',behavior:'instant'}));
     if(evidence)await panel.screenshot({path:join(evidence,'price-'+role+'-'+width+'x'+height+'.png')});
