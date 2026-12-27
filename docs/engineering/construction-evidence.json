@@ -1,80 +1,69 @@
 {
   "version": 1,
-  "base": "28f0b0b52794bf4e71846eadc8c144da31329434",
-  "sourceFingerprint": "c7567dca752f8cd77e2a39dcb0a7ec91b04d3f49391d9be9cc0c9d1b282ba734",
+  "base": "4555ef44d1edcec7c5f0d323f870982d421366fb",
+  "sourceFingerprint": "d5dff8a69e30e415d60ff61c55ef88a9e6e0117a89d7f45e5edb513ab610824d",
   "risk": "full",
   "checks": [
     {
-      "id": "whfinal",
+      "id": "bound",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/accessory-stock-native-browser-postgres.test.ts tests/integration/factory-supervision-instances-browser-postgres.test.ts -t 仓库首页原桌面\\|R07\\ selects\\ actual\\ cloth\\|原发料页发30\\|ships\\ cut\\ pieces --hookTimeout=300000 --testTimeout=340000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-warehouse257/whui/proof/whfinal.json",
-      "testedHead": "e9bcfb53c86cb93c1df33742cbcb82431eca5f1c",
-      "sourceFingerprint": "c7567dca752f8cd77e2a39dcb0a7ec91b04d3f49391d9be9cc0c9d1b282ba734",
-      "cwd": "/tmp/dx-warehouse257/whui/w",
-      "startedAt": "2026-12-27T06:02:46Z",
-      "endedAt": "2026-12-27T06:07:08Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/fixed-timeline-native-browser-postgres.test.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts tests/integration/material-library-native-browser-postgres.test.ts tests/integration/auxiliary-catalog-native-browser-postgres.test.ts -t saves\\ the\\ actual\\ chosen\\ craft\\ order\\ as\\ a\\ native\\ draft\\ and\\ restores\\ it\\ at1165px\\|resumes\\ an\\ unnumbered\\ draft\\,\\ recovers\\ preorder\\ publication\\ and\\ formally\\ confirms\\ the\\ same\\ numbered\\ source\\|converts\\ the\\ original\\ preorder\\ in\\ the\\ wizard\\ and\\ keeps\\ its\\ handover\\,\\ procurement\\,\\ attachments\\ and\\ time\\|lets\\ the\\ actual\\ merchandiser\\ enter\\ from\\ My\\ Tasks\\,\\ save\\ real\\ procurement\\ and\\ keep\\ the\\ draft\\ unpublished\\ and\\ untimed\\|建档、按供货范围选商\\|saves\\ the\\ numbered\\ C2\\|uses\\ an\\ old\\ name\\|keeps\\ the\\ old\\ rows --hookTimeout=365000 --testTimeout=425000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-warehouse257/material/proof/bound.json",
+      "testedHead": "74e49ea9e62b5ac1668e515382f6315b48ca0bf9",
+      "sourceFingerprint": "d5dff8a69e30e415d60ff61c55ef88a9e6e0117a89d7f45e5edb513ab610824d",
+      "cwd": "/tmp/dx-warehouse257/material/w",
+      "startedAt": "2026-12-27T07:00:31Z",
+      "endedAt": "2026-12-27T07:11:18Z",
       "exitCode": 0,
-      "passed": 4,
+      "passed": 8,
       "failed": 0,
-      "skipped": 24,
-      "log": "/tmp/dx-warehouse257/whui/proof/whfinal.json",
-      "logSha256": "8078e41a82998e891e4096cf0735b7b59c2f4fd2fc91f8227a4e16dd65e0670d",
+      "skipped": 75,
+      "log": "/tmp/dx-warehouse257/material/proof/bound.json",
+      "logSha256": "3d8104018494edd1789873e52e8126f6b72b396c923f1ef83cb700e010b21cd2",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "8078e41a82998e891e4096cf0735b7b59c2f4fd2fc91f8227a4e16dd65e0670d"
+          "sha256": "3d8104018494edd1789873e52e8126f6b72b396c923f1ef83cb700e010b21cd2"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原岗位定向验证通过 4 项。原发料页发30、原设计取消只释放50、原记录实收可用退回10；仓库首页原桌面导航直达，不按采购或已留量标收齐，收料保持原批次；R07 selects actual cloth evidence without carrying a main fabric result into the new lining；ships cut pieces inside the warehouse order and rejects a second submission from the old page。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-warehouse257/whui/proof/whfinal.log SHA256 b67a9fd88df2a25ac53730515c3747c65110535c16185588ae2520edd67eaa77。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原岗位定向验证通过 8 项。saves the numbered C2 draft with an exact C3 reference and a separately chosen order supplier；uses an old name to find the same effective item and version from the directory and new sheet while preserving the old sheet snapshot；keeps the old rows while a new filter is pending and prevents a jump using the old total, including Enter；resumes an unnumbered draft, recovers preorder publication and formally confirms the same numbered source；saves the actual chosen craft order as a native draft and restores it at1165px；建档、按供货范围选商、建包与复制、带入不覆盖、保存重开换价；lets the actual merchandiser enter from My Tasks, save real procurement and keep the draft unpublished and untimed；converts the original preorder in the wizard and keeps its handover, procurement, attachments and time。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-warehouse257/material/proof/bound.log SHA256 34a36505a05c6ecdd666fc07b8463777ea44c27871d5759e2fd5055ef9b34ebc。"
     }
   ],
   "rules": [
     {
-      "rule": "仓库本人的订单、库存与收寄验缩在电脑和手机使用相同四个入口。订单摘要只展示原授权范围的款色数量和实际收货记录。",
-      "source": "用户要求仓库主线三张交付后，继续按确认效果图逐个还原桌面和手机，保留业务和权限，按原流程审查并合入独立整合分支。本次只处理仓库中心按收寄验缩四项原稿排列订单、记录和操作。",
+      "rule": "还原物料资料库及订单选料的分类、搜索、资料卡和选择操作，分开处理建档与弹窗焦点及窄屏布局。",
+      "source": "用户要求仓库主线三张交付后，继续按确认效果图逐个还原桌面和手机，保留业务和权限，按原流程审查并合入独立整合分支。本次只处理物料资料库、建单选料和客户辅料包适配电脑与手机。",
       "reads": [
-        "apps/web/src/warehouse-center.tsx",
-        "apps/web/src/warehouse-orders.tsx",
-        "apps/web/src/warehouse-shipping.tsx",
-        "apps/web/src/warehouse-receipt-batch-panel.tsx",
-        "apps/web/src/bulk-fabric-panel.tsx"
+        "apps/web/src/auxiliary-catalog-dialog.tsx",
+        "apps/web/src/material-packs.tsx",
+        "apps/web/src/development-document-fields.tsx"
       ],
       "oldTests": [
-        "tests/integration/accessory-stock-native-browser-postgres.test.ts",
-        "tests/integration/factory-supervision-instances-browser-postgres.test.ts"
+        "tests/integration/material-library-native-browser-postgres.test.ts",
+        "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
+        "tests/integration/preorder-material-investment-native-browser-postgres.test.ts"
       ],
       "initialization": "本地独立 PostgreSQL 和真实浏览器，在已授权岗位的原入口办理，用同一单据核对当前操作和下游读取。",
       "dateAndPermission": "保留原岗位可见范围和操作校验。业务日期、系统时钟、审批和财务规则不变，不修改正式人员权限。",
-      "expectation": "沿用实收到仓与库存、首批凭证、裁后寄料、实物退回和原验布预缩办理规则。工艺入口和岗位授权保持原状。",
+      "expectation": "保留原供应商类别、启停、单价与单位校验，品牌包和建单读取同一物料版本，不改发布和转正。",
       "writes": [
-        "apps/api/src/production-platform/warehouse-order-page.ts",
-        "apps/web/src/accessory-stock.tsx",
-        "apps/web/src/bulk-fabric-panel.tsx",
-        "apps/web/src/bulk-materials-panel.tsx",
-        "apps/web/src/bulk-preparation-panel.tsx",
-        "apps/web/src/bulk-task-workbench.tsx",
-        "apps/web/src/factory-batch-panel.tsx",
-        "apps/web/src/warehouse-center.tsx",
-        "apps/web/src/warehouse-fabric-lines.tsx",
-        "apps/web/src/warehouse-form.css",
-        "apps/web/src/warehouse-form.tsx",
-        "apps/web/src/warehouse-orders.css",
-        "apps/web/src/warehouse-orders.tsx",
-        "apps/web/src/warehouse-receipt-batch-panel.tsx",
-        "apps/web/src/warehouse-shipping.css",
-        "apps/web/src/warehouse-shipping.tsx",
-        "apps/web/src/warehouse-stock.css",
-        "packages/contracts/src/production-readiness.ts",
-        "tests/integration/accessory-stock-native-browser-postgres.test.ts",
-        "tests/integration/factory-supervision-instances-browser-postgres.test.ts"
+        "apps/web/src/auxiliary-catalog-dialog.css",
+        "apps/web/src/auxiliary-catalog-dialog.tsx",
+        "apps/web/src/auxiliary-catalog-page.tsx",
+        "apps/web/src/development-document-fields.tsx",
+        "apps/web/src/material-library.css",
+        "apps/web/src/material-packs.tsx",
+        "apps/web/src/material-profile-editor.tsx",
+        "apps/web/src/material-selection.ts",
+        "tests/integration/auxiliary-catalog-native-browser-postgres.test.ts",
+        "tests/integration/material-library-native-browser-postgres.test.ts"
       ],
       "checks": [
-        "whfinal"
+        "bound"
       ],
       "newTests": [
-        "tests/integration/accessory-stock-native-browser-postgres.test.ts",
-        "tests/integration/factory-supervision-instances-browser-postgres.test.ts"
+        "tests/integration/auxiliary-catalog-native-browser-postgres.test.ts",
+        "tests/integration/material-library-native-browser-postgres.test.ts"
       ]
     }
   ]
