@@ -7849,7 +7849,10 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
   it("effective-quantity: rejects both the old quantity and a forged quantity without weakening audit guards", async () => {
     const id = await quantityTransferCase("FORGED");
     const guard = (await database.query("SELECT pg_get_functiondef('guard_sourcing_factory_change_request_insert()'::regprocedure) AS definition")).rows[0].definition;
-    expect(guard).toContain("sourcing_factory_remaining_lines");
+    expect(guard).toContain("NEW.proposed_quantity IS DISTINCT FROM (SELECT sum(pieces) FROM sourcing_changed_rates(NEW.from_decision_id,NEW.operation_event_id,NEW.proposed_unit_price,true))");
+    const rates=(await database.query("SELECT pg_get_functiondef('sourcing_changed_rates(uuid,uuid,numeric,boolean)'::regprocedure) AS definition")).rows[0].definition;
+    expect(rates).toContain("sourcing_factory_remaining_lines(base_case,base_id)");
+    expect(rates).toContain("row_data.quantity<=0");
     expect(guard).toContain("sourcing_require_operation_event");
     const before = await cycleSnapshot(id);
     for (const quantity of [200, 999, 1000]) {
