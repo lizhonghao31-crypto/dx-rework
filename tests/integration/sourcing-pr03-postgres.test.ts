@@ -5473,6 +5473,37 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
   });
 
 
+  it("10-D binds tax to a management decision retry without breaking untaxed receipts",async()=>{
+    const {value:{sourcingCaseId:id}}=await service.createCase(merchandiserActor(),{gender:"女装",styleName:"TEST-税别重试",estimatedCutPieceSendDate:"2026-10-01",deliveryDate:"2026-10-20",
+      lineItems:[{styleNo:"TEST-TAX-RETRY",color:"红",quantity:10}],daxingUnitPrice:"8"},randomUUID());
+    await service.quoteIePrice(ieActor(),id,{unitPrice:"15.5"},randomUUID());
+    const key=randomUUID(), input={supplierId:factoryId,craftIds:[craftId("净色车缝")],unitPrice:"15.5"};
+    await service.recordManagementDecision(managerActor(),id,input,key);
+    expect((await service.recordManagementDecision(managerActor(),id,{...input,taxIncluded:false},key)).reused).toBe(true);
+    await expect(service.recordManagementDecision(managerActor(),id,{...input,taxIncluded:true},key)).rejects.toMatchObject({code:"IDEMPOTENCY_CONFLICT"});
+  });
+
+  it("10-D binds tax and selected terms to the transfer request receipt",async()=>{
+    const id=await reviewedContractCase("TX-REQ"),key=randomUUID();
+    const input={supplierId:replacementFactoryId,unitPrice:"9",expectedDecisionId:(await priceInput(id,"15")).expectedDecisionId,
+      changeReason:"TEST 含税转厂",taxIncluded:true,selectedPositions:[1],linePrices:[{position:1,unitPrice:"9",quantity:2020}],contractProcesses:["净色车缝"]};
+    await service.requestFactoryChange(managerActor(),id,input,key);
+    expect((await service.requestFactoryChange(managerActor(),id,input,key)).reused).toBe(true);
+    for(const diff of [{taxIncluded:false},{contractProcesses:["净色车缝","包装"]},{selectedPositions:[2]}]){
+      await expect(service.requestFactoryChange(managerActor(),id,{...input,...diff},key)).rejects.toMatchObject({code:"IDEMPOTENCY_CONFLICT"});
+    }
+  });
+
+  it("10-D binds tax to the transfer approval receipt",async()=>{
+    const id=await reviewedContractCase("TX-VERIFY"),key=randomUUID();
+    await service.requestFactoryChange(factoryChangeActor(),id,{supplierId:replacementFactoryId,unitPrice:"9",changeReason:"TEST 跟单申请"},randomUUID());
+    const request=(await service.getCurrentFactoryChange(readerActor(),id)).item!.factoryChangeRequestId;
+    const input={decision:"approved" as const,verificationReason:"TEST 供应链总监批准",taxIncluded:true};
+    await service.decideFactoryChange(factoryChangeVerifier(),id,request,input,key);
+    expect((await service.decideFactoryChange(factoryChangeVerifier(),id,request,input,key)).reused).toBe(true);
+    await expect(service.decideFactoryChange(factoryChangeVerifier(),id,request,{...input,taxIncluded:false},key)).rejects.toMatchObject({code:"IDEMPOTENCY_CONFLICT"});
+  });
+
   it("10-D fixes the selected tax template and the final price across approval, edit and generation",async()=>{
     const {value:{sourcingCaseId:id}}=await service.createCase(merchandiserActor(),{gender:"女装",styleName:"含税测试",estimatedCutPieceSendDate:"2026-10-01",deliveryDate:"2026-10-20",
       lineItems:[{styleNo:"TEST-TAX",color:"红",quantity:1170}],daxingUnitPrice:"4.50"},randomUUID());

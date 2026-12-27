@@ -1887,6 +1887,8 @@ export class SourcingService {
           linePrices: requestedLinePrices,
           decisionReason: suppliedReason,
           cuttingProcess,cuttingProcessOther,includesFinishing:input.includesFinishing,
+          // Before tax selection existed an omitted field meant untaxed. Keep those receipts replayable.
+          taxIncluded:input.taxIncluded===true ? true : undefined,
         }),
         expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
       }, async () => {
@@ -3054,6 +3056,8 @@ export class SourcingService {
         key: idempotencyKey,
         requestHash: requestHash(scope, {
           sourcingCaseId, supplierId: input.supplierId, unitPrice, changeReason, linePrices:input.linePrices,expectedDecisionId:input.expectedDecisionId, ...(input.deliveryDate !== undefined ? {deliveryDate:input.deliveryDate} : {}),
+          selectedPositions:input.selectedPositions,contractProcesses:input.contractProcesses,
+          taxIncluded:input.taxIncluded===true ? true : undefined,
         }),
         expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
         retainReceipt: true,
@@ -3331,6 +3335,7 @@ export class SourcingService {
         key: idempotencyKey,
         requestHash: requestHash(scope, {
           sourcingCaseId,factoryChangeRequestId,decision: input.decision,verificationReason,
+          taxIncluded:input.taxIncluded===true ? true : undefined,
         }),
         expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
         retainReceipt: true,
