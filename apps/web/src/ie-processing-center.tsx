@@ -195,6 +195,29 @@ function ProcessingPriceDetail({selection,back}:{selection:z.infer<typeof entryI
      variant={review?'error':read.value!.state==='priced'?'success':'neutral'}/>
    </header>
    <div className="ie-quotation-sides">
+   <section aria-label="填写加工单价" className="ie-quotation-card ie-quotation-price">
+   <header><h3>每件费用</h3><small>车缝与尾部报价 · 元 / 件</small></header>
+   {review&&<div aria-label="本行退回重核">
+    <p>{review.status==='resubmitted'||resent?'已重报，待复核':'退回重核'} · {review.reason}</p>
+    {review.status==='returned'&&!resent&&(review.canResubmit?<Button label="重报本行核价" isDisabled={busy||changed||feedback.uncertain||read.waiting} onClick={resubmit}/>
+     :<p>请先保存本行的新单价，再重报。</p>)}
+   </div>}
+   <form onSubmit={event=>{event.preventDefault();save();}}>
+    <div className="ie-quotation-fields">
+     <TextInput label="加工单价" inputMode="decimal" placeholder="请输入加工单价" value={price}
+      isDisabled={read.waiting||busy||feedback.uncertain||!canEdit||receipt!==null}
+      onChange={value=>{setDraft(value);setFieldError('');}}
+      {...(fieldError?{status:{type:'error',message:fieldError}}:{})}/>
+     <TextInput label="尾部单价" inputMode="decimal" placeholder="无此项可留空"
+      value={tailPrice} isDisabled={read.waiting||busy||feedback.uncertain||!canEdit||receipt!==null}
+      onChange={value=>{setTail(value);setFieldError('');}}/>
+    </div>
+    <footer>
+     <span className="ie-quotation-unit">加工单价仅填车缝，尾部另计。</span>
+     {canEdit&&receipt===null&&<div><Button type="submit" label="保存加工单价" variant="primary" isDisabled={!changed||busy||feedback.uncertain||read.waiting}/></div>}
+    </footer>
+   </form>
+   </section>
    <section aria-label="本行核价依据" className="quotation-basis ie-quotation-card">
     <h3>本行核价依据</h3>
     <p>{[row.name,row.specification,row.unit].filter(Boolean).join(' · ')}</p>
@@ -208,27 +231,6 @@ function ProcessingPriceDetail({selection,back}:{selection:z.infer<typeof entryI
     </div>
     {basis.measurements.length>0&&<div className="development-table-scroll"><Table columns={sizeColumns} data={basis.measurements} idKey={measure=>measure.name} aria-label="核价尺寸依据" density="compact"/></div>}
     </>:<p>本行没有关联可核的开发资料。</p>}
-   </section>
-   <section aria-label="填写加工单价" className="ie-quotation-card ie-quotation-price">
-   <h3>车缝与尾部报价</h3>
-   {review&&<div aria-label="本行退回重核">
-    <p>{review.status==='resubmitted'||resent?'已重报，待复核':'退回重核'} · {review.reason}</p>
-    {review.status==='returned'&&!resent&&(review.canResubmit?<Button label="重报本行核价" isDisabled={busy||changed||feedback.uncertain||read.waiting} onClick={resubmit}/>
-     :<p>请先保存本行的新单价，再重报。</p>)}
-   </div>}
-   <form onSubmit={event=>{event.preventDefault();save();}}>
-    <Stack gap={2} maxWidth={480}>
-     <TextInput label="加工单价" inputMode="decimal" placeholder="请输入加工单价" value={price}
-      isDisabled={read.waiting||busy||feedback.uncertain||!canEdit||receipt!==null}
-      onChange={value=>{setDraft(value);setFieldError('');}}
-      {...(fieldError?{status:{type:'error',message:fieldError}}:{})}/>
-     <TextInput label="尾部单价" inputMode="decimal" placeholder="无此项可留空"
-      value={tailPrice} isDisabled={read.waiting||busy||feedback.uncertain||!canEdit||receipt!==null}
-      onChange={value=>{setTail(value);setFieldError('');}}/>
-     <span className="ie-quotation-unit">元 / 件 · 加工单价仅填车缝，尾部另计。</span>
-     {canEdit&&receipt===null&&<div><Button type="submit" label="保存加工单价" variant="primary" isDisabled={!changed||busy||feedback.uncertain||read.waiting}/></div>}
-    </Stack>
-   </form>
    </section>
    </div>
   </>}
