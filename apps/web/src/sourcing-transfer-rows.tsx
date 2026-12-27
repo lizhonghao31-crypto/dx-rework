@@ -50,7 +50,7 @@ export function TransferRows({item,rows,chosen,onSelect,onPrice,busy}:{item:Case
     <strong>{checked?increase([l]).replace("增加 ","+¥").replace("减少 ","−¥").replace(" 元",""):"原厂继续做"}</strong>
    </div>;
   })}
-  {keep&&<p>原厂保留　{keep}</p>}
+  {keep&&<p>原厂保留&#x3000;{keep}</p>}
  </div>;
 }
 export function ProcessChips({values,onChange,busy}:{values:string[];onChange:(v:string[])=>void;busy:boolean}){
@@ -58,7 +58,7 @@ export function ProcessChips({values,onChange,busy}:{values:string[];onChange:(v
  const [text,set]=useState("");
  const save=()=>{const v=text.trim();if(v&&!values.includes(v))onChange([...values,v]);set("");add(false);};
  return <div className="po-chips"><span>新厂承包工序</span><div>
-  {values.map((v,i)=><button type="button" key={i} aria-label={"移除"+v} disabled={busy} onClick={()=>onChange(values.filter((_,n)=>i!==n))}>{v}　×</button>)}
+  {values.map((v,i)=><button type="button" key={i} aria-label={"移除"+v} disabled={busy} onClick={()=>onChange(values.filter((_,n)=>i!==n))}>{v}&#x3000;×</button>)}
   {adding?<input autoFocus maxLength={100} disabled={busy} aria-label="工序名称" placeholder="填工序后按回车" value={text} onChange={e=>set(e.target.value)}
     onBlur={save} onKeyDown={e=>{if(e.key==="Enter"&&!e.nativeEvent.isComposing){e.preventDefault();save();}}}/>:<button type="button" disabled={busy||values.length>=20} onClick={()=>add(true)}>＋ 添加工序</button>}
  </div>{!values.length&&<small>请填写新厂承包工序</small>}</div>;
@@ -67,9 +67,9 @@ export function TransferPreview({item,terms}:{item:Case;terms:Terms}){
  const keep=retained(item,terms.lines);
  return <div className="po-terms po-approval">
   <div className="po-title"><span>本次加工费变化<strong>{increase(terms.lines)}</strong></span><span>转厂后总额<strong>{revisedTotal(item,terms.lines)}</strong></span></div>
-  {terms.lines.map(l=><div key={l.position} className="po-rate"><b>{poName(item,l.position)}　{l.quantity} 件</b>
+  {terms.lines.map(l=><div key={l.position} className="po-rate"><b>{poName(item,l.position)}&#x3000;{l.quantity} 件</b>
    <span>{rateText(l.previousUnitPrice)} → {rateText(l.unitPrice)} 元 / 件</span><strong>{money(changedTotal([l]))}</strong></div>)}
-  {keep&&<div>原厂保留　{keep}</div>}<div>新厂工序　{(terms.processes??item.processes).join("、")}</div>
-  <div>新厂金额　{money(changedTotal(terms.lines))}</div>
+  {keep&&<div>原厂保留&#x3000;{keep}</div>}<div>新厂工序&#x3000;{(terms.processes??item.processes).join("、")}</div>
+  <div>新厂金额&#x3000;{money(changedTotal(terms.lines))}</div>
  </div>;
 }

@@ -56,7 +56,7 @@ export function SourcingPriceReapplicationPanel({catalog=[],search,item,contract
     {pending?<>
       <h2>{item.styleNo} · {item.decision?.supplierName} · 调价审批</h2>
       {pending.terms?<FactoryChanges item={item} terms={pending.terms}/>:<p>申请单价 {formatBusinessCurrency(pending.unitPrice)}/件</p>}
-      <p>申请原因　{pending.reason}</p>
+      <p>申请原因&#x3000;{pending.reason}</p>
       {pending.basisChanged?<p role="status">有效价格或合同已变化，请驳回或撤销后重新申请。</p>:null}
       {(canReview||canStart&&(isRoot||pending.requestedBy===userId))?<div className="sourcing-owner-actions">
         <label><span>处理说明</span><input disabled={busy} maxLength={500} value={reviewReason} onChange={event=>{setReviewReason(event.target.value);requestKey.current=null;}}/></label>
@@ -67,7 +67,7 @@ export function SourcingPriceReapplicationPanel({catalog=[],search,item,contract
         </>:null}{canStart&&(isRoot||pending.requestedBy===userId)?<button className="dx-button dx-button--secondary" type="button" disabled={busy||!reviewReason.trim()} onClick={()=>void run(`sourcing/cases/${item.sourcingCaseId}/price-reapplications/${pending.priceRequestId}/decision`,{decision:"cancelled",verificationReason:reviewReason.trim()})}>撤销申请</button>:null}</div>
       </div>:null}
     </>:canStart&&item.approvalSnapshot&&item.decision&&contract?<>
-      {returned&&<p>已退回　{returned.reviewReason}</p>}
+      {returned&&<p>已退回&#x3000;{returned.reviewReason}</p>}
       {!open?<button className="dx-button dx-button--secondary" type="button" disabled={busy||!loaded} onClick={()=>{
         setDraft({...emptySourcingPriceReapplicationDraft(),open:true,
           basis:{decisionId:item.decision!.sourcingDecisionId,documentId:contract.sourcingContractDocumentId},

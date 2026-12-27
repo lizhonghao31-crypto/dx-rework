@@ -1874,7 +1874,7 @@ function OrderDetailPage({
                 <h2>转厂审批</h2><p>{item.erpOrderNo||item.styleNo}</p>
                 <p>{item.decision.supplierName} → <strong>{factoryChange.proposedSupplierName}</strong> · 转 {factoryChange.proposedQuantity} 件</p>
                 {factoryChange.terms?<TransferPreview item={item} terms={factoryChange.terms}/>:<p>单价 {formatBusinessCurrency(factoryChange.proposedUnitPrice)} · 合计 {fixedBusinessCurrency(factoryChange.proposedTotalAmount)}</p>}
-                <p>转厂原因　{factoryChange.changeReason}</p>
+                <p>转厂原因&#x3000;{factoryChange.changeReason}</p>
                 {factoryChange.changesDeliveryDate ? <p>申请交货日期：{factoryChange.proposedDeliveryDate}，随转厂批准生效。</p> : null}
                 {canReviewManagementTransfer ? <div className="sourcing-factory-change__review">
                   <label><span>审批说明</span><input disabled={writeBlocked} maxLength={500} value={factoryChangeReviewReason} onChange={(event) => { setFactoryChangeReviewReason(event.target.value); actionKey.current = null; }} /></label>
@@ -1884,7 +1884,7 @@ function OrderDetailPage({
                 <h2>转厂审批</h2><p>{item.erpOrderNo||item.styleNo}</p>
                 <p>{item.decision.supplierName} → <strong>{factoryChange.proposedSupplierName}</strong> · 转 {factoryChange.proposedQuantity} 件</p>
                 {factoryChange.terms?<TransferPreview item={item} terms={factoryChange.terms}/>:<p>单价 {formatBusinessCurrency(factoryChange.proposedUnitPrice)} · 合计 {fixedBusinessCurrency(factoryChange.proposedTotalAmount)}</p>}
-                <p>转厂原因　{factoryChange.changeReason}</p>
+                <p>转厂原因&#x3000;{factoryChange.changeReason}</p>
                 {factoryChange.changesDeliveryDate ? <p>申请交货日期：{factoryChange.proposedDeliveryDate}，随转厂批准生效。</p> : null}
                 {canOwner ? <div className="sourcing-factory-change__review">
                   <label><span>审批说明</span><input disabled={writeBlocked} maxLength={500} value={factoryChangeReviewReason} onChange={(event) => { setFactoryChangeReviewReason(event.target.value); actionKey.current = null; }} /></label>
@@ -1897,7 +1897,7 @@ function OrderDetailPage({
                   setTransferFormOpen(value => !value); }}>{transferFormOpen?"收起转厂":"订单转厂"}</button>
                 {transferFormOpen ? <div id="sourcing-transfer-form" className="sourcing-transfer-form">
                 <h2>订单转厂</h2>
-                <p>原厂　{item.decision.supplierName} · {item.decision.quantity} 件 · {fixedBusinessCurrency(item.decision.totalAmount)}</p>
+                <p>原厂&#x3000;{item.decision.supplierName} · {item.decision.quantity} 件 · {fixedBusinessCurrency(item.decision.totalAmount)}</p>
                 {staleTransfer&&<p role="alert">原厂或成交价已变化，请刷新订单。</p>}
                   {perPo&&<TransferRows rows={eligibleRows} chosen={changeRows} onSelect={selected=>{setFactoryChangeDraft({...factoryChangeDraft,selected});actionKey.current=null;}} item={item} busy={writeBlocked} onPrice={(position,value)=>{
                     setFactoryChangeDraft({...factoryChangeDraft,rates:{...factoryChangeDraft.rates,[position]:value}});actionKey.current=null;
@@ -1917,7 +1917,7 @@ function OrderDetailPage({
                   <ProcessChips busy={writeBlocked} values={factoryChangeDraft.processes??item.processes} onChange={processes=>{setFactoryChangeDraft({...factoryChangeDraft,processes});actionKey.current=null;}}/>
                   <label className="po-reason"><span>转厂原因</span><input disabled={writeBlocked} maxLength={500} value={factoryChangeDraft.changeReason} onChange={(event) => { setFactoryChangeDraft({ ...factoryChangeDraft, changeReason: event.target.value }); actionKey.current = null; }} /></label>
                   <div className="po-submit sourcing-form-wide"><span>
-                    {perPo&&<>转厂后总额 <strong>{revisedTotal(item,changeRows)}</strong>　</>}新厂承接 {transferQuantity} 件
+                    {perPo&&<>转厂后总额 <strong>{revisedTotal(item,changeRows)}</strong>&#x3000;</>}新厂承接 {transferQuantity} 件
                   </span>
                   <button className="dx-button dx-button--primary" aria-label="提交转厂" type="button" disabled={writeBlocked || factoryChangeDraft.processes?.length===0 || transferQuantity===0 || !factoryChangeDraft.supplierId || !!staleTransfer || !transferPrice || !transferTotal || (perPo?changeRows.some(row=>rateText(row.previousUnitPrice)!==rateText(row.unitPrice)&&!isNewSourcingPrice(row.unitPrice)):!isNewSourcingPrice(transferPrice)) || !factoryChangeDraft.changeReason.trim() || Boolean(transferDateError)} onClick={() => void submit(transferRequestPath, { supplierId: factoryChangeDraft.supplierId, unitPrice: transferPrice, expectedDecisionId:factoryChangeDraft.basis??item.decision!.sourcingDecisionId,
                     ...(factoryChangeDraft.processes?{contractProcesses:factoryChangeDraft.processes}:{}),

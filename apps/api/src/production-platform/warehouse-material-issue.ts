@@ -81,6 +81,12 @@ type IssueApproval={sourcing_case_id:string;sourcing_decision_id:string;sourcing
 export async function readMaterialIssueDestination(db:PreparationDB,orderId:string,approval:IssueApproval,poIds:readonly string[]):Promise<((lineId:string|null)=>boolean)&{allocation?:FactoryAllocation}>{
  const production=(await db.query(`SELECT child_id FROM digital_production_child_links WHERE module='production' AND production_order_id=$1`,[orderId])).rows;
  const selects=(lineId:string|null)=>lineId===null?poIds:poIds.filter(id=>id===lineId);
+ // Identify an execution, not a supplier name. Returning to a previous factory
+ // must not transfer charges or issued stock between its different assignments.
+ const approvedHistory=()=>db.query<{id:string;execution:string;approval_id:string}>(`SELECT d.sourcing_decision_id AS id,
+    sourcing_factory_execution_basis(d.sourcing_case_id,d.sourcing_decision_id) AS execution,a.sourcing_approval_snapshot_id AS approval_id
+  FROM sourcing_decisions d JOIN sourcing_approval_snapshots a USING(sourcing_decision_id)
+  WHERE d.sourcing_case_id=$1 ORDER BY d.decision_version DESC`,[approval.sourcing_case_id]);
  if(!production.length){
   const waiting=await db.query(`SELECT s.execution_id,s.approved_id,a.sourcing_approval_snapshot_id,s.supplier_id,s.supplier_name,
     link.line_id,po.po_number,(l->>'quantity')::int pieces
@@ -92,7 +98,10 @@ export async function readMaterialIssueDestination(db:PreparationDB,orderId:stri
   if(waiting.rows.some(r=>!poIds.includes(r.line_id)))return ()=>false;
   const shares:FactoryShare[]=waiting.rows.map(r=>({executionId:r.execution_id,lineId:r.line_id,pieces:r.pieces,po:r.po_number,name:r.supplier_name,
     destination:{sourcingCaseId:approval.sourcing_case_id,sourcingDecisionId:r.approved_id,approvalSnapshotId:r.sourcing_approval_snapshot_id,supplierId:r.supplier_id}}));
-  const executionByDecision=new Map<string,string>(waiting.rows.map(r=>[r.approved_id,r.execution_id]));
+  // Price changes replace the approval, not the execution against which earlier
+  // material was issued. Include superseded approvals before the first dispatch too.
+  const prior=await approvedHistory();
+  const executionByDecision=new Map(prior.rows.map(r=>[r.id,r.execution]));
   return Object.assign((lineId:string|null)=>selects(lineId).length>0&&selects(lineId).every(id=>shares.some(s=>s.lineId===id)),{allocation:{shares,executionByDecision}});
  }
  const scopes=await factoryProductionScopes(db,orderId);
@@ -104,12 +113,7 @@ export async function readMaterialIssueDestination(db:PreparationDB,orderId:stri
    return matches.length===1&&matches[0].supplier_id===approval.supplier_id&&matches[0].sourcing_decision_id===approved;
   });
  }
- // Identify an execution, not a supplier name. Returning to a previous factory
- // must not transfer charges or issued stock between its different assignments.
- const rows=await db.query<{id:string;execution:string;approval_id:string}>(`SELECT d.sourcing_decision_id AS id,
-    sourcing_factory_execution_basis(d.sourcing_case_id,d.sourcing_decision_id) AS execution,a.sourcing_approval_snapshot_id AS approval_id
-  FROM sourcing_decisions d JOIN sourcing_approval_snapshots a USING(sourcing_decision_id)
-  WHERE d.sourcing_case_id=$1 ORDER BY d.decision_version DESC`,[approval.sourcing_case_id]);
+ const rows=await approvedHistory();
  const shares:FactoryShare[]=[];
  for(const s of scopes){
   const current=rows.rows.find(r=>r.execution===s.sourcing_decision_id);

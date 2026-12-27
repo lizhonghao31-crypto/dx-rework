@@ -148,7 +148,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    const prices=[{position:1,unitPrice:"15"},{position:2,unitPrice:"10"}];
    const order=await approvalService.createCase(merch,{gender:"男装",styleName:"TEST 交期与分厂",deliveryDate:date(10),
     estimatedCutPieceSendDate:day,daxingUnitPrice:"15",lineItems:[{styleNo:"TEST-BK-"+stamp,color:"黑",quantity:40},{styleNo:"TEST-BL-"+stamp,color:"蓝",quantity:60}]},randomUUID());
-   const id=order.value.sourcingCaseId,path="/api/sourcing/cases/"+id;
+   const id=order.value.sourcingCaseId;
    await approvalService.quoteIePrice(f.people.ie!,id,{linePrices:prices},randomUUID());
    await approvalService.recordManagementDecision(manager,id,{linePrices:prices,craftIds:[craft.craftId],supplierId:f.supplierId,cuttingProcess:"in_house"},randomUUID());
    await decideSeenSourcingOwner(approvalService,owner,id,{decision:"approved"},randomUUID());

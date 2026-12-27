@@ -26,7 +26,7 @@ export function FactoryChanges({item,terms}:{item:SourcingCaseSummary;terms:Sour
    {changed.sort((a,b)=>Number(Number(b.unitPrice)>Number(b.previousUnitPrice))-Number(Number(a.unitPrice)>Number(a.previousUnitPrice))).map(l=>
     <div className="po-rate" key={l.position}><span>{poName(item,l.position)} · {l.quantity} 件</span>
      <b data-rise={Number(l.unitPrice)>Number(l.previousUnitPrice)}>{rateText(l.previousUnitPrice)} → {rateText(l.unitPrice)} 元 · {increase([l])}</b></div>)}
-   {terms.processes&&<p>承包工序　{item.processes.join("、")||"无"} → {terms.processes.join("、")}</p>}
+   {terms.processes&&<p>承包工序&#x3000;{item.processes.join("、")||"无"} → {terms.processes.join("、")}</p>}
  </div>;
 }
 export function PoPrices({item,lines,onPrice,busy,prefix}:{item:SourcingCaseSummary;lines:Line[];onPrice:(position:number,price:string)=>void;busy:boolean;prefix:string}){
