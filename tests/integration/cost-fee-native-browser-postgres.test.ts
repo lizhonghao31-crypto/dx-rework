@@ -1014,6 +1014,7 @@ async function purchaseWorkflow(orderFirst:boolean,yards:boolean,sharedColor=fal
    const panel=pp.getByRole('region',{name:'采购清单'});
    await panel.waitFor();
    if(sharedColor){
+    await pp.locator('.merch-file').getByText('选择凭证',{exact:true}).waitFor();
     await visual('purchase');
     await pp.setViewportSize({width:1363,height:838});
     expect(await panel.locator('.pp-flow tbody tr').count()).toBe(2);
