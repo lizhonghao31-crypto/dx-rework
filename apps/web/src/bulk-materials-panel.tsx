@@ -1,6 +1,6 @@
 import './accessory-stock.css';
 import {Button} from '@astryxdesign/core/Button';
-import {TextArea} from '@astryxdesign/core/TextArea';
+import {Icon} from '@astryxdesign/core/Icon';
 import {acceptanceInputNow} from './acceptance-business-time.js';
 import {Fragment,useState} from 'react';
 import type {BulkMaterialsDispatch,BulkPreparationSheet} from '@dx-rework/contracts/bulk-preparation';
@@ -8,6 +8,19 @@ import {Selector} from '@astryxdesign/core/Selector';
 import {TextInput} from '@astryxdesign/core/TextInput';
 import {ShippingQuantity} from './shipping-quantity.js';
 import {designerAstryxCss} from './designer-astryx.js';
+const shipmentDate=(at:string)=>{
+ const t=new Date(at);
+ return t.toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+};
+function ShippingTime(){
+ const [value,setValue]=useState(()=>new Date(acceptanceInputNow().getTime()+8*3600000).toISOString().slice(0,19));
+ return <label className="shipping-time">实际时间（北京时间）
+  <span><span>{value.slice(0,16).replace('T','　').replaceAll('-',' / ')}</span><Icon icon="calendar" size="md"/>
+   <input name="at" type="datetime-local" required step="0.001" value={value} onChange={e=>setValue(e.target.value)}
+    aria-label="实际时间（北京时间）" onClick={e=>{try{e.currentTarget.showPicker();}catch{/* Native control remains keyboard accessible. */}}}/>
+  </span>
+ </label>;
+}
 export function BulkMaterialsPanel({sheet,busy,readonly,save,initiallyOpen:shipping=false}:{
  sheet:BulkPreparationSheet;busy:boolean;readonly:boolean;save:(path:string,input:unknown)=>Promise<boolean>;initiallyOpen?:boolean;
 }){
@@ -48,39 +61,56 @@ export function BulkMaterialsPanel({sheet,busy,readonly,save,initiallyOpen:shipp
   void save('/materials-dispatch',{instructionVersion:m.instructionVersion,supplierId:m.supplierId,occurredAt:new Date(`${String(f.get('at'))}+08:00`).toISOString(),note:String(f.get('note')??''),items})
    .then(saved=>{if(saved){setInputs({});setNote('');}});
  }}><fieldset disabled={busy}>{!shipping&&<legend>本次实际发出</legend>}{rows.map(i=>{
-  const group=shipping&&(i===fabric[0]||i===accessories[0])?<h3>{i.kind==='fabric'?'面料':'辅料'}</h3>:null;
+  const group=shipping&&(i===fabric[0]||i===accessories[0])?<div className="shipping-head">
+   <h3>{i.kind==='fabric'?'面料':'辅料'}</h3><span>适用范围</span><span>批次</span><span>本次寄出</span>
+  </div>:null;
   if(!i.issueOptions)return <Fragment key={i.id}>{group}<div className={itemClass}><label>{i.name} · {i.materialColor} · {i.specification}<input type="number" name={i.id} min="0" step="any" value={inputs[i.id]??'0'} onChange={event=>setInputs({...inputs,[i.id]:event.target.value})}/></label><label>单位<input name={`unit:${i.id}`} maxLength={20}/></label></div></Fragment>;
   const option=selectedScope(i),ref=option?.reference;
   return <Fragment key={i.id}>{group}<div className={itemClass}>
-   <div><strong>{i.name}</strong> {[i.materialColor,i.specification].filter(Boolean).join(' · ')}
+   <div className={shipping?'shipping-name':undefined}>
+    <div><strong>{i.name}</strong> <span>{[i.materialColor,i.specification].filter(Boolean).join(' · ')}</span></div>
     {shipping&&ref&&<ShippingQuantity {...ref} whole={ref.lineId===null&&option?.lineId!==null}/>}
    </div>
-   {!i.issueOptions.length&&<small>有效收料批次或采用数量待核，暂不能发出。</small>}
-   {i.issueOptions.length>1&&<Selector label={i.name+' 发料范围'} value={option?optionKey(option):''} options={i.issueOptions.map(row=>({value:optionKey(row),label:row.poLabel}))}
-    onChange={value=>setSelected(current=>({...current,[i.id]:value}))} isDisabled={busy}/>}
-   {option&&<div key={optionKey(option)} className="shipping-batches">
-    {shipping?(i.issueOptions.length===1&&<small>{option.poLabel}</small>):<small>{option.poLabel} · 采用需用 {option.required} {option.unit} · 本范围可发 {option.remaining} {option.unit}</small>}
+   {!i.issueOptions.length&&<small className="shipping-none">有效收料批次或采用数量待核，暂不能发出。</small>}
+   {i.issueOptions.length>1?<div className={shipping?'shipping-scope':undefined}>
+    <Selector label={i.name+' 发料范围'} value={option?optionKey(option):''} options={i.issueOptions.map(row=>({value:optionKey(row),label:row.poLabel}))}
+     onChange={value=>setSelected(current=>({...current,[i.id]:value}))} isDisabled={busy}/>
+   </div>:shipping&&option&&<span className="shipping-scope">{option.poLabel}</span>}
+   {option&&<div key={optionKey(option)} className={shipping?'shipping-batches':undefined}>
+    {!shipping&&<small>{option.poLabel} · 采用需用 {option.required} {option.unit} · 本范围可发 {option.remaining} {option.unit}</small>}
+    {shipping&&!option.lots.some(lot=>Number(lot.remaining.quantity)>0)&&<small>暂无可寄批次</small>}
     {option.lots.filter(lot=>Number(lot.remaining.quantity)>0).map((lot,index)=>{
      const key=lotKey(i.id,optionKey(option),lot.receipt),value=inputs[key]??'';
      const batch=lot.receipt.quantityRowKey?'原收布明细 '+(index+1):'第 '+lot.receipt.version+' 批';
-     return <div key={key} className={shipping?'shipping-batch':undefined}>
-      {shipping&&<small>{option.scopeRef.startsWith('stock:')?'库存批次':'收料批次'} {lot.receipt.recordId.slice(0,8)} / {lot.receipt.version} · {new Date(lot.occurredAt).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'})}</small>}
-      <div><TextInput
+     const input=<TextInput
        label={shipping?i.name+' '+batch+' 本次寄出（'+option.unit+'）':batch+'实际发出（'+option.unit+'，本批可用 '+lot.remaining.quantity+'）'}
+       {...(shipping?{size:'lg' as const,isLabelHidden:true,placeholder:'填写数量'}:{})}
        inputMode="decimal" value={value} hasClear={false}
-       isDisabled={busy||option.remaining==='0'} onChange={v=>setInputs(current=>({...current,[key]:v}))}/>
-       {shipping&&lot.onHand!==undefined&&<small>库存 {lot.onHand} {option.unit}</small>}
+       isDisabled={busy||option.remaining==='0'} onChange={v=>setInputs(current=>({...current,[key]:v}))}/>;
+     if(!shipping)return <div key={key}>{input}</div>;
+     return <div key={key} className="shipping-batch">
+      <div className="shipping-lot"><span className="shipping-mobile">{option.scopeRef.startsWith('stock:')?'库存批次':'收料批次'}</span>
+       <span>{lot.receipt.recordId.slice(0,8)} / {lot.receipt.version}{lot.receipt.quantityRowKey?' · '+(index+1):''}</span>
+       <small>{shipmentDate(lot.occurredAt)}</small>
+      </div>
+      <div className="shipping-enter">
+       <div className="shipping-field"><span className="shipping-mobile">本次寄出</span>{input}<span>{option.unit}</span></div>
+       {lot.onHand!==undefined&&<small>库存 {lot.onHand} {option.unit}</small>}
       </div>
      </div>;})}
    </div>}
   </div></Fragment>;
  })}
- <label className={shipping?'shipping-time':undefined}>实际时间（北京时间）<input name="at" type="datetime-local" required
-  key={m.history.length} step="0.001" defaultValue={shipping?new Date(acceptanceInputNow().getTime()+8*3600000).toISOString().slice(0,19):undefined}/></label>
- {shipping?<TextArea label="说明（选填）" value={note} onChange={setNote} htmlName="note" maxLength={1000} rows={2} isDisabled={busy}/>
-  :<label>说明<textarea name="note" maxLength={1000} rows={2}/></label>}
  {!available&&<p role="status">暂无可发明细，请核对收料、验布和剩余可发数量。</p>}
- <Button type="submit" label={shipping?(sheet.cutting.completed?'保存辅料寄出':'保存本次寄料'):`保存${materialLabel}发出`} isDisabled={!available||!entered||busy}/>
+ {shipping?<div className="shipping-footer">
+  <ShippingTime key={m.history.length}/>
+  <TextInput label="说明（选填）" value={note} onChange={setNote} htmlName="note" ref={input=>{if(input)input.maxLength=1000;}} size="lg" placeholder="填写寄料说明" isDisabled={busy}/>
+  <Button size="lg" variant="primary" type="submit" label={sheet.cutting.completed?'保存辅料寄出':'保存本次寄料'} isDisabled={!available||!entered||busy}/>
+ </div>:<>
+  <label>实际时间（北京时间）<input name="at" type="datetime-local" required key={m.history.length} step="0.001"/></label>
+  <label>说明<textarea name="note" maxLength={1000} rows={2}/></label>
+  <Button type="submit" label={`保存${materialLabel}发出`} isDisabled={!available||!entered||busy}/>
+ </>}
  </fieldset></form>;
  const history=m.history.map(h=><div key={h.eventId}><p>{new Date(h.occurredAt).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'})} · {h.operatorName} · {h.items.map(i=>`${i.name} ${i.quantity}${i.unit}`).join('；')} {h.note}</p>
   {m.returns?.filter(row=>row.eventId===h.eventId).map(row=><div className={shipping?'shipping-returns':'stock-return'} key={row.issueId}>
