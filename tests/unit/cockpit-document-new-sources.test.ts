@@ -101,7 +101,7 @@ it('retains confirmed quotation amounts as the original version without revealin
  const make=(fullCost:boolean)=>({resource:{kind:'order',id:oid},quoteId:'quote',version:3,versions:[2],rows:[{rowId:'row',name:'主布',unit:'米',unitPrice:null,consumption:'1'}],fullCost,document:fullCost?{imageAttachmentIds:[]}:null,confirmation:fullCost?{customerConfirmedTotal:'20',amountScope:'per_piece',taxBasis:'excludes_tax',evidenceNote:'TEST客户确认'}:null});
  const first=await category(order,'quotation',async()=>make(true),signal);expect(first.entries.map(e=>e.label)).toEqual(['当前报价 v3','客户确认版 v2']);expect(first.entries[1]!.url).toBeUndefined();expect(first.entries[1]!.load?.path).toContain('?version=2');
  const past=await entry(first.entries[1]!,async()=>({...make(true),version:2}),signal);expect(past.note).toContain('客户确认每件金额 20');await expect(entry(first.entries[1]!,async()=>make(true),signal)).rejects.toThrow();
- const partial=await category(order,'quotation',async()=>make(false),signal);expect(partial.entries).toHaveLength(1);const read=await entry(partial.entries[0]!,async()=>make(false),signal);expect(JSON.stringify(read)).not.toContain('20');expect(read.note).toContain('金额汇总不在当前权限内');
+ const partial=await category(order,'quotation',async()=>make(false),signal);expect(partial.entries).toHaveLength(1);const read=await entry(partial.entries[0]!,async()=>make(false),signal);expect(JSON.stringify(read)).not.toContain('20');expect(read.note).toContain('不能查看汇总金额');
 });
 it('shows exact technical files, structural use and frozen size rows only after expansion',async()=>{
  const artifact={artifactSetId:'a',version:2,sourceId:sid,roundNumber:1,scopeRef:'整款',taskId:'paper',documentVersion:1,status:'published',createdAt:'2026-11-01T00:00:00Z'},calls:string[]=[];

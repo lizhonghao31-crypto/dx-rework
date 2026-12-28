@@ -107,7 +107,7 @@ export function WorkforceMasterDataPage() {
       await load(true);
       setMessage(success);
     } catch (error: unknown) {
-      const unknown=!saved&&unknownWriteResult(error);setUncertain(unknown);setMessage((saved?"修改已保存，但最新目录尚未读取，请仅重读，不重复操作。":unknown?"原操作结果尚未确认，请仅重读并核对原人员历史；未提供原命令回执，不能重复建立档案或别名。":"")+(error instanceof Error ? error.message : "原操作结果尚未确认"));
+      const unknown=!saved&&unknownWriteResult(error);setUncertain(unknown);setMessage((saved?"修改已保存，但最新目录尚未读取，请仅重读，不重复操作。":unknown?"上次操作结果待核对。请查看原人员记录，勿重复建档或添加别名。":"")+(error instanceof Error ? error.message : "原操作结果尚未确认"));
     } finally {
       working.current=false;setBusy(false);
     }
@@ -198,7 +198,7 @@ export function WorkforceMasterDataPage() {
 
         <Surface className="workforce-create">
           <h2>新增临时工</h2>
-          <p>只登记实际作业身份；临时工不上系统，由尾部主管或授权人员代录上数。系统会生成固定临时工编号，避免同名人员的工资记录混淆。</p>
+          <p>临时工由尾部主管或授权人员代报数，无需登录。系统为每人生成固定编号。同名时请核对编号，避免混淆工资记录。</p>
           <div className="workforce-create-grid">
             <label>姓名<input value={name} maxLength={100} onChange={(event) => setName(event.target.value)} /></label>
             <label>区分备注（可选）<input value={temporaryRemark} maxLength={100} placeholder="如：夜班、老张介绍" onChange={(event) => setTemporaryRemark(event.target.value)} /></label>
@@ -211,7 +211,7 @@ export function WorkforceMasterDataPage() {
           <div className="section-title">
             <div>
               <h2>查找人员</h2>
-              <p>按姓名、现场别名、人员类型或状态搜索；业务页面不展示系统内部 ID。</p>
+              <p>搜索姓名、别名、人员类型或状态</p>
             </div>
             <StatusBadge tone="info">{loaded?`${formatBusinessDecimal(directory?.matchedCount??0)} / ${formatBusinessDecimal(directory?.totalCount??0)} 人`:"目录尚未读取"}</StatusBadge>
           </div>

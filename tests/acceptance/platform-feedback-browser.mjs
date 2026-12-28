@@ -28,7 +28,7 @@ try{
    if(mode==='fail'){await page.getByText(/员工目录尚未读取/).waitFor();assert.equal(await page.getByText('没有匹配的员工。',{exact:true}).count(),0);await page.getByRole('button',{name:'仅重新读取员工目录',exact:true}).click();await page.getByText('TEST员工',{exact:true}).waitFor();}
    else if(mode==='empty')await page.getByText('没有匹配的员工。',{exact:true}).waitFor();
    else{await page.getByPlaceholder('例如：岗位调整；留空点击操作时会提示填写').fill('TEST只核对原权限反馈');await page.getByRole('button',{name:'停用访问',exact:true}).click();await page.getByRole('button',{name:'确认',exact:true}).click();
-    if(mode==='saved-read-fail')await page.getByText(/修改已保存，最新员工权限资料尚未读取/).waitFor();else await page.getByText(/原权限操作结果尚未确认/).waitFor();
+    if(mode==='saved-read-fail')await page.getByText(/修改已保存，最新员工权限资料尚未读取/).waitFor();else await page.getByText(/权限修改结果待核对。请刷新人员目录并查看员工历史，勿重复操作或同步/).waitFor();
     const before=(await writes()).length;await page.getByRole('button',{name:'仅重新读取员工目录',exact:true}).click();await page.getByRole('button',{name:'恢复访问',exact:true}).waitFor();assert.equal((await writes()).length,before);assert.equal(await page.getByRole('button',{name:'恢复访问',exact:true}).isDisabled(),mode==='lost');
    }
   }else if(view==='workforce'){

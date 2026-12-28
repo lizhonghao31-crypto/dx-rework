@@ -404,7 +404,7 @@ export class EmployeeAccessService {
         );
         const after = afterResult.rows[0];
         if (!after) {
-          throw new ApplicationError("INVALID_STATE_TRANSITION", "钉钉目录同步后的员工身份状态未能读取；请Root先重新读取员工目录核对结果，不要直接重复同步，持续异常时联系系统管理员", 409);
+          throw new ApplicationError("INVALID_STATE_TRANSITION", "暂时查不到同步结果。请 Root 刷新员工目录核对，别重复同步。仍有问题请联系系统管理员。", 409);
         }
         if (!before || !sameDirectoryState(before, after)) {
           changed += 1;
@@ -492,7 +492,7 @@ export class EmployeeAccessService {
         );
         const after = afterResult.rows[0];
         if (!after) {
-          throw new ApplicationError("INVALID_STATE_TRANSITION", "离职同步后的员工身份状态未能读取；请Root先重新读取员工目录核对停用结果，不要直接重复同步，持续异常时联系系统管理员", 409);
+          throw new ApplicationError("INVALID_STATE_TRANSITION", "离职同步结果待核对。请 Root 刷新员工目录查看是否已停用，别重复同步。仍有问题请联系系统管理员。", 409);
         }
         if (!sameDirectoryState(before, after)) {
           changed += 1;

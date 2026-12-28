@@ -72,7 +72,7 @@ export function nodeStatus(node: JourneyNode, asOf?: string): string {
     if (node.completionResult === "late") return lateDuration(node.overdueSeconds);
     return node.actualQuality === "unverified" ? "已完成 · 时间未核实" : "已完成 · 完成时效未知";
   }
-  if (node.state === "unavailable") return node.unavailableReason === "permission" ? "无权限查看" : "尚无原事实";
+  if (node.state === "unavailable") return node.unavailableReason === "permission" ? "无权限查看" : "暂无记录";
   if (node.state === "inherited") return "沿用第 " + node.inheritedFrom?.round + " 轮";
   return node.risks.includes("overdue") ? journeyStateLabels[node.state] + " · " + nodeOverdue(node, asOf) : journeyStateLabels[node.state];
 }

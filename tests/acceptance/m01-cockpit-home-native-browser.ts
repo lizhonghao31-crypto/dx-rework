@@ -159,7 +159,7 @@ export async function cockpitHomeBrowser({databaseUrl,evidence,executablePath,ca
    // A completed, genuinely empty native home is valid here. Do not weaken
    // homeReady(), fabricate rows, or accept a loading/error state as ready.
    await page.locator('.digital-journey-cockpit[data-view="overview"][aria-busy="false"]').waitFor();
-   await page.getByText('当前授权和筛选范围没有订单。',{exact:true}).waitFor();
+   await page.getByText('没有符合条件的订单。',{exact:true}).waitFor();
    const result=await read(page,extra);assert.equal(result.total,0);assert.equal(result.items.length,0);assert.equal(result.freshness,undefined);
    assert.equal(await page.locator('.journey-orders tbody tr').count(),0);
   }else await homeReady(page);return {context,page};};

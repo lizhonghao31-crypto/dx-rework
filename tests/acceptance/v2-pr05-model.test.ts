@@ -21,7 +21,7 @@ describe('V2 production workspace factual boundaries',()=>{
  it('never turns partial or permission-hidden gates into completion',()=>{
   expect(workspaceGroupStatus([node('completed'),node('pending')])).toBe('待前置');
   expect(workspaceGroupStatus([node('completed'),node('unavailable')])).toBe('部分事实不可见');
-  expect(workspaceGroupStatus([])).toBe('尚无原事实');
+  expect(workspaceGroupStatus([])).toBe('暂无记录');
   expect(workspaceGroupStatus([node('completed'),node('not_applicable')])).toBe('已完成');
  });
 });

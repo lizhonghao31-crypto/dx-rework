@@ -22,7 +22,7 @@ export function workspaceGroupNodes(order: OrderJourney, keys: readonly string[]
  return order.stages.flatMap(stage=>stage.nodes).filter(node=>node.current&&keys.includes(node.key));
 }
 export function workspaceGroupStatus(nodes: JourneyNode[], asOf?: string): string {
- if (!nodes.length) return '尚无原事实';
+ if (!nodes.length) return '暂无记录';
  if (nodes.length===1) return nodeStatus(nodes[0]!,asOf);
  if (nodes.some(node=>node.state==='unavailable')) return '部分事实不可见';
  const applicable=nodes.filter(node=>!['not_applicable','cancelled'].includes(node.state));

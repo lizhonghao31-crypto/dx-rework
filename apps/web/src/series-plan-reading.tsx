@@ -20,7 +20,7 @@ export function SeriesPlanReading({state,stale=false,historicalOnly=false}:{stat
    {stale&&<p role="status">以下保留上次读取的第{selected.revision}版；最新采用状态尚待读取，不将旧数字标为新版本。</p>}
    <p>本版保存{selected.milestones.length}项目标，其中{dated.length}项有目标日期；截至业务日期{state.serverToday}，{due.length}项目标日期已过当天结束{missing?`；另${missing}项目标日期未保存`:''}。</p>
    {dated.length>0&&missing===0&&<div className="cockpit-business-meter is-plan" role="progressbar" aria-label={`第${selected.revision}版已过目标日期的计划项`} aria-valuemin={0} aria-valuemax={dated.length} aria-valuenow={due.length}><i style={{width:`${due.length/dated.length*100}%`}}/></div>}
-   <p>{historical?'本版未保存采用当时的完整实际完成快照，不能据今天的实绩重算历史完成比例。':'上方实际与计划进度按本次读取的适用业务要求计算。此处逐项查看本版保存的节点目标。'}</p>
+   <p>{historical?'这版没有保存当时的完成情况，无法还原历史完成比例。':'上方实际与计划进度按本次读取的适用业务要求计算。此处逐项查看本版保存的节点目标。'}</p>
    <div className="series-plan-scroll" tabIndex={0} role="region" aria-label={`第${selected.revision}版节点目标日期`}><table><thead><tr><th>节点 / 适用范围</th><th>本版目标日期</th><th>保留依据</th></tr></thead><tbody>{selected.milestones.map(row=><tr key={row.id}><th>{row.label}<small>{row.role} · {row.scopeRef==='whole'?'全单':row.scopeRef}</small></th><td>{row.targetDate??'本版未保存目标'}</td><td>{row.retainedFromRevision!==null?`保留第${row.retainedFromRevision}版目标`:'本版采用'}{row.frozenReason&&<small>{row.frozenReason}</small>}</td></tr>)}</tbody></table></div>
   </div>}
  </section>;

@@ -174,7 +174,7 @@ if(process.env.DX_JOURNEY_SCALE&&!['1000','5000'].includes(process.env.DX_JOURNE
    await page.getByRole('alert').filter({hasText:'1 单信息更新失败'}).waitFor();
    expect(await page.locator('.journey-orders tbody tr').count()).toBe(15);
    expect(await page.locator('.journey-kpis').innerText()).toContain('—');expect(await page.getByRole('navigation',{name:'分页',exact:true}).count()).toBe(0);
-   expect(await page.getByText('当前授权和筛选范围没有订单。',{exact:true}).count()).toBe(0);
+   expect(await page.getByText('没有符合条件的订单。',{exact:true}).count()).toBe(0);
    await page.goto(h.base+h.path({search:'TEST-R3-HOME-01'}));await page.getByRole('alert').filter({hasText:'1 单信息更新失败'}).waitFor();
    const overlapping=await h.read(page,{search:'TEST-R3-HOME-01'});expect(overlapping.items.length).toBeGreaterThan(0);expect(overlapping.items.every(item=>item.orderId!==target)).toBe(true);
    await expect.poll(()=>page.locator('.journey-orders tbody tr').evaluateAll(rows=>rows.map(row=>(row as HTMLElement).dataset.orderId))).toEqual(overlapping.items.map(item=>item.id));
@@ -182,7 +182,7 @@ if(process.env.DX_JOURNEY_SCALE&&!['1000','5000'].includes(process.env.DX_JOURNE
    // mother must remain visible. Only this actual PO uniquely selects the
    // failed object and can independently prove the empty-but-uncertain state.
    await page.goto(h.base+h.path({search}));await page.getByRole('alert').filter({hasText:'1 单信息更新失败'}).waitFor();
-   expect(await page.locator('.journey-orders tbody tr').count()).toBe(0);expect(await page.getByText('当前授权和筛选范围没有订单。',{exact:true}).count()).toBe(0);
+   expect(await page.locator('.journey-orders tbody tr').count()).toBe(0);expect(await page.getByText('没有符合条件的订单。',{exact:true}).count()).toBe(0);
    await page.getByRole('button',{name:'重试更新失败订单',exact:true}).click();
    await expect.poll(async()=>(await h.read(page,{search})).total,{timeout:12000}).toBe(1);
    await page.getByRole('button',{name:'刷新数据',exact:true}).click();await homeReady(page);expect((await h.read(page,{search})).total).toBe(1);
