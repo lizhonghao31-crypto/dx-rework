@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "e46ff54aebb2356c8acc4503c3424c5ac8d7dfae",
-  "sourceFingerprint": "af3fbf3390b2354d3bf10b32b1e6fc093f94eb2dcbaa71e8caa19612d588042f",
+  "sourceFingerprint": "78bbbce514239750996f503f372f19550abca1431066360c329405b308f2ff11",
   "risk": "full",
   "checks": [
     {
@@ -27,7 +27,7 @@
         }
       ],
       "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原故障同用例，仓管未指定、未制单时实收 160 个，记录为实际经手人，库存可用 160，跟单读取原分类。普通仓管无指定，仓库中心原订单核对验布与预缩状态，寄 30、释放 50、实际退 10，库存实领 20、成本 7 元。原仓管未指定，预缩完成、下游实裁及发厂，分厂寄料与旧页超发保护。3 项通过。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/continue/whrole/proof/warehouseflow.log SHA256 80da94d48b92d1a325c46fb4c3af6122f319a50b374ab198efe8ffb5e70899b8。该项在并行分支实测，合入前序后按原提交和文件范围复核。",
-      "inputFingerprint": "bc4f1e9ba5f485b902e103ac4c012dd8f81abc1c0c949c6d6ef17c24939231a2",
+      "inputFingerprint": "cc7fa9249dd542a8b26bfdfb8105bb891eef165831abafda9f5f191b6ca22166",
       "inputPaths": [
         "apps/api/src/production-platform/access-policy.ts",
         "apps/api/src/production-platform/accessory-stock-plan.ts",
@@ -56,7 +56,6 @@
         "apps/web/src/bulk-task-workbench.tsx",
         "apps/web/src/digital-production-tasks-panel.tsx",
         "apps/web/src/factory-flow-panel.tsx",
-        "apps/web/src/production-readiness-panel.tsx",
         "apps/web/src/warehouse-native-task-table.tsx",
         "apps/web/src/warehouse-orders.tsx",
         "apps/web/src/warehouse-receipt-batch-panel.tsx",
@@ -104,7 +103,7 @@
         }
       ],
       "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。已投历史单无需单人指定，原仓管仍能按照真实采购行处理原主布及指定黑色配布。1 项通过。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/continue/whrole/proof/handover.log SHA256 cc39f05f954db6b848b2a792531cd2931f994ba803da66ae65d249281edd6741。该项在并行分支实测，合入前序后按原提交和文件范围复核。",
-      "inputFingerprint": "bc4f1e9ba5f485b902e103ac4c012dd8f81abc1c0c949c6d6ef17c24939231a2",
+      "inputFingerprint": "cc7fa9249dd542a8b26bfdfb8105bb891eef165831abafda9f5f191b6ca22166",
       "inputPaths": [
         "apps/api/src/production-platform/access-policy.ts",
         "apps/api/src/production-platform/accessory-stock-plan.ts",
@@ -133,7 +132,6 @@
         "apps/web/src/bulk-task-workbench.tsx",
         "apps/web/src/digital-production-tasks-panel.tsx",
         "apps/web/src/factory-flow-panel.tsx",
-        "apps/web/src/production-readiness-panel.tsx",
         "apps/web/src/warehouse-native-task-table.tsx",
         "apps/web/src/warehouse-orders.tsx",
         "apps/web/src/warehouse-receipt-batch-panel.tsx",
@@ -181,7 +179,7 @@
         }
       ],
       "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。主管未经逐单指定从原任务发厂，撤权和并发保护、验布不合格不得自行放行、裁片旧页重复提交。3 项通过。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/continue/whrole/proof/dispatchcomb.log SHA256 f863b3ae86d0a85b264e1f3d7764d2f0864d3d822945216d7dd8607d35845c3b。该项在并行分支实测，合入前序后按原提交和文件范围复核。",
-      "inputFingerprint": "bc4f1e9ba5f485b902e103ac4c012dd8f81abc1c0c949c6d6ef17c24939231a2",
+      "inputFingerprint": "cc7fa9249dd542a8b26bfdfb8105bb891eef165831abafda9f5f191b6ca22166",
       "inputPaths": [
         "apps/api/src/production-platform/access-policy.ts",
         "apps/api/src/production-platform/accessory-stock-plan.ts",
@@ -210,7 +208,6 @@
         "apps/web/src/bulk-task-workbench.tsx",
         "apps/web/src/digital-production-tasks-panel.tsx",
         "apps/web/src/factory-flow-panel.tsx",
-        "apps/web/src/production-readiness-panel.tsx",
         "apps/web/src/warehouse-native-task-table.tsx",
         "apps/web/src/warehouse-orders.tsx",
         "apps/web/src/warehouse-receipt-batch-panel.tsx",
@@ -258,7 +255,7 @@
         }
       ],
       "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。岗位边界、任务数据、仓库订单和领料数量、原工艺收发隔离。38 项通过。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/continue/whrole/proof/boundaries.log SHA256 0e72637c310c5a642a27362dfdc6b931ef91b9dbe8fde9b850d451c5deefe2b8。该项在并行分支实测，合入前序后按原提交和文件范围复核。",
-      "inputFingerprint": "1e5f2ab8db8ec58740ad6d732a3b10c96506f1fd2d679f877bef8547c592fadd",
+      "inputFingerprint": "5ea75483f2e52e3aa11e1b33549e8b1436c6e89641627a6665a5aee3c5948c3b",
       "inputPaths": [
         "apps/api/src/production-platform/access-policy.ts",
         "apps/api/src/production-platform/cockpit-actionable.ts",
@@ -277,7 +274,6 @@
         "apps/web/src/bulk-task-workbench.tsx",
         "apps/web/src/digital-production-tasks-panel.tsx",
         "apps/web/src/factory-flow-panel.tsx",
-        "apps/web/src/production-readiness-panel.tsx",
         "apps/web/src/warehouse-native-task-table.tsx",
         "apps/web/src/warehouse-orders.tsx",
         "apps/web/src/warehouse-receipt-batch-panel.tsx",
@@ -300,107 +296,52 @@
       ]
     },
     {
-      "id": "colorcheck",
+      "id": "formbrowser",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.postgres-immediate.config.ts tests/integration/production-readiness-postgres.test.ts -t saves\\ color\\ confirmation\\ after\\|X3\\ \\|S05\\ masks\\|enforces\\ original\\ HTTP\\|invalidates\\ warehouse\\ readiness\\|G4\\ reads\\|reads\\ one\\ and\\ four\\ original\\ partial --reporter=verbose --reporter=json --outputFile.json=/tmp/continue/whrole/proof/colorcheck.json",
-      "testedHead": "c3ff750801d5995bddc4ddb3ea8cef1989b0e11a",
-      "sourceFingerprint": "50aef53fd05c4576e2d7efe4c2c3ea5ed1f308cb73df521690959dabd292a1db",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts -t saves\\ the\\ color\\ assignment\\ on\\ an\\ old\\|converts\\ the\\ original\\ preorder\\ in\\ the\\ wizard\\|lets\\ the\\ actual\\ merchandiser\\ enter --reporter=verbose --reporter=json --outputFile.json=/tmp/continue/whrole/proof/formbrowser.json",
+      "testedHead": "dca1e831d9dc06c33e6fd2a3647083b57e49217c",
+      "sourceFingerprint": "78bbbce514239750996f503f372f19550abca1431066360c329405b308f2ff11",
       "cwd": "/tmp/continue/whrole/w",
-      "startedAt": "2026-12-28T14:21:02Z",
-      "endedAt": "2026-12-28T14:23:18Z",
-      "exitCode": 0,
-      "passed": 12,
-      "failed": 0,
-      "skipped": 70,
-      "log": "/tmp/continue/whrole/proof/colorcheck.json",
-      "logSha256": "29205a4604a5be4d8024cb755acad167979c8d38069c15d5b04e642f6051fbea",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "29205a4604a5be4d8024cb755acad167979c8d38069c15d5b04e642f6051fbea"
-        }
-      ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原收货、同岗竞态、旧证据、技术权限、批次验布与材料订正定向回归。再核跨仓管查收货凭证、主管接手原预缩任务，原待办同步消失，补料看板查询不重复。原仓管失效不再影响对色安排，主动选失效人员仍拦截。12 项通过。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/continue/whrole/proof/colorcheck.log SHA256 e111d5e9bde0d405fb01ca9524357710102daca9190fd566b5fc6dfda36bae8f。该项在并行分支实测，合入前序后按原提交和文件范围复核。",
-      "inputFingerprint": "006dc46c557c1784474865a58a224d7ec845affb4dd596abde36b448b3e9e75f",
-      "inputPaths": [
-        "apps/api/src/production-platform/access-policy.ts",
-        "apps/api/src/production-platform/accessory-stock-plan.ts",
-        "apps/api/src/production-platform/bulk-preparation-service.ts",
-        "apps/api/src/production-platform/cockpit-actionable.ts",
-        "apps/api/src/production-platform/development-task-blockers.ts",
-        "apps/api/src/production-platform/factory-flow-service.ts",
-        "apps/api/src/production-platform/journey-selection-access.ts",
-        "apps/api/src/production-platform/journey-task-summary.ts",
-        "apps/api/src/production-platform/notification-service.ts",
-        "apps/api/src/production-platform/preparation-material-repository.ts",
-        "apps/api/src/production-platform/preparation-todos.ts",
-        "apps/api/src/production-platform/production-readiness-repository.ts",
-        "apps/api/src/production-platform/production-readiness-service.ts",
-        "apps/api/src/production-platform/purchase-plan.ts",
-        "apps/api/src/production-platform/task-service.ts",
-        "apps/api/src/production-platform/warehouse-assigned-resources.ts",
-        "apps/api/src/production-platform/warehouse-cost-demand.ts",
-        "apps/api/src/production-platform/warehouse-fabric-report-lots.ts",
-        "apps/api/src/production-platform/warehouse-instruction-demand.ts",
-        "apps/api/src/production-platform/warehouse-order-page.ts",
-        "apps/api/src/production-platform/warehouse-receipt-page.ts",
-        "apps/api/src/production-platform/warehouse-receipt-projection.ts",
-        "apps/api/src/production-platform/warehouse-receipt-work.ts",
-        "apps/api/src/production-platform/warehouse-role.ts",
-        "apps/web/src/bulk-preparation-panel.tsx",
-        "apps/web/src/bulk-task-workbench.tsx",
-        "apps/web/src/digital-production-tasks-panel.tsx",
-        "apps/web/src/factory-flow-panel.tsx",
-        "apps/web/src/production-readiness-panel.tsx",
-        "apps/web/src/warehouse-native-task-table.tsx",
-        "apps/web/src/warehouse-orders.tsx",
-        "apps/web/src/warehouse-receipt-batch-panel.tsx",
-        "package-lock.json",
-        "package.json",
-        "packages/contracts/src/digital-production-journey.ts",
-        "packages/contracts/src/warehouse-access.ts",
-        "scripts/test-database-safety.mjs",
-        "tests/acceptance/production-readiness-browser.mjs",
-        "tests/helpers/business-anchor-fixture.ts",
-        "tests/helpers/production-readiness-fixture.ts",
-        "tests/helpers/warehouse-original-issue-fixture.ts",
-        "tests/integration/accessory-stock-native-browser-postgres.test.ts",
-        "tests/integration/cost-handoff-native-browser-postgres.test.ts",
-        "tests/integration/factory-supervision-instances-browser-postgres.test.ts",
-        "tests/integration/production-readiness-postgres.test.ts",
-        "tests/integration/warehouse-fabric-handover-postgres.test.ts",
-        "tests/unit/digital-task-read-boundary.test.ts",
-        "tests/unit/warehouse-cost-demand.test.ts",
-        "tests/unit/warehouse-craft-movement.test.ts",
-        "tests/unit/warehouse-issue-allocation.test.ts",
-        "tests/unit/warehouse-order-page.test.ts",
-        "tests/unit/warehouse-supervisor-access.test.ts"
-      ]
-    },
-    {
-      "id": "colorbrowser",
-      "kind": "tests",
-      "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts -t saves\\ the\\ color\\ assignment\\ on\\ an\\ old\\|converts\\ the\\ original\\ preorder\\ in\\ the\\ wizard\\|lets\\ the\\ actual\\ merchandiser\\ enter --reporter=verbose --reporter=json --outputFile.json=/tmp/continue/whrole/proof/colorbrowser.json",
-      "testedHead": "e8f26f0e9eec53282e2eac92882e611587540dda",
-      "sourceFingerprint": "af3fbf3390b2354d3bf10b32b1e6fc093f94eb2dcbaa71e8caa19612d588042f",
-      "cwd": "/tmp/continue/whrole/w",
-      "startedAt": "2026-12-28T14:24:26Z",
-      "endedAt": "2026-12-28T14:25:27Z",
+      "startedAt": "2026-12-28T14:32:55Z",
+      "endedAt": "2026-12-28T14:34:12Z",
       "exitCode": 0,
       "passed": 3,
       "failed": 0,
       "skipped": 6,
-      "log": "/tmp/continue/whrole/proof/colorbrowser.json",
-      "logSha256": "d24c590707f8ffd1560f0555c0aff49820b60bec851b90343a2d21274c9260a9",
+      "log": "/tmp/continue/whrole/proof/formbrowser.json",
+      "logSha256": "835be4edfff1c0c95877e366392642d5c846de03ec2284d2e027970ad412f8ca",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "d24c590707f8ffd1560f0555c0aff49820b60bec851b90343a2d21274c9260a9"
+          "sha256": "835be4edfff1c0c95877e366392642d5c846de03ec2284d2e027970ad412f8ca"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。整合后按仓库原入口范围，用真实页面逐项核验建单、预投料与确认订单衔接。原供应链主管在原单页面实际保存对色安排，下游岗位能办理。3 项通过。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/continue/whrole/proof/colorbrowser.log SHA256 60d77e08c81e7167fb2307305eb3a8e1051995973559507ebe0a2cabd1818a40。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。整合后按仓库原入口范围，用真实页面逐项核验建单、预投料与确认订单衔接。原供应链主管在原单页面实际保存对色安排，下游岗位能办理。同时核对实际 HTTP 请求未携带仓管编号。3 项通过。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/continue/whrole/proof/formbrowser.log SHA256 eda32e5af3f345f2574d7fb6e5a5f2c4c8b50fbfc2a4ceda2627f015253c24b7。"
+    },
+    {
+      "id": "formpg",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.postgres-immediate.config.ts tests/integration/production-readiness-postgres.test.ts -t saves\\ color\\ confirmation\\ after\\|X3\\ \\|S05\\ masks\\|enforces\\ original\\ HTTP\\|invalidates\\ warehouse\\ readiness\\|G4\\ reads\\|reads\\ one\\ and\\ four\\ original\\ partial --reporter=verbose --reporter=json --outputFile.json=/tmp/continue/whrole/proof/formpg.json",
+      "testedHead": "dca1e831d9dc06c33e6fd2a3647083b57e49217c",
+      "sourceFingerprint": "78bbbce514239750996f503f372f19550abca1431066360c329405b308f2ff11",
+      "cwd": "/tmp/continue/whrole/w",
+      "startedAt": "2026-12-28T14:34:12Z",
+      "endedAt": "2026-12-28T14:36:38Z",
+      "exitCode": 0,
+      "passed": 12,
+      "failed": 0,
+      "skipped": 70,
+      "log": "/tmp/continue/whrole/proof/formpg.json",
+      "logSha256": "b82d6f9924b6157d31dddea7701ab3f679c589d125fb4c2aa177d3789fc7a579",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "b82d6f9924b6157d31dddea7701ab3f679c589d125fb4c2aa177d3789fc7a579"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原收货、同岗竞态、旧证据、技术权限、批次验布与材料订正定向回归。再核跨仓管查收货凭证、主管接手原预缩任务，原待办同步消失，补料看板查询不重复。原仓管失效不再影响对色安排，主动选失效人员仍拦截。对色操作保留仍在职的原安排。12 项通过。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/continue/whrole/proof/formpg.log SHA256 7b1f5214f4846c6593a00e658db9116a042b0c4615be26ce3576965b1783b5f0。"
     }
   ],
   "rules": [
@@ -427,7 +368,8 @@
         "apps/web/src/warehouse-orders.tsx",
         "apps/web/src/warehouse-receipt-batch-panel.tsx",
         "apps/web/src/bulk-preparation-panel.tsx",
-        "apps/web/src/production-readiness-panel.tsx"
+        "apps/web/src/production-readiness-panel.tsx",
+        "packages/contracts/src/production-readiness.ts"
       ],
       "oldTests": [
         "tests/integration/production-readiness-postgres.test.ts",
@@ -467,6 +409,7 @@
         "apps/web/src/warehouse-native-task-table.tsx",
         "apps/web/src/warehouse-receipt-batch-panel.tsx",
         "packages/contracts/src/digital-production-journey.ts",
+        "packages/contracts/src/production-readiness.ts",
         "tests/acceptance/production-readiness-browser.mjs",
         "tests/helpers/business-anchor-fixture.ts",
         "tests/helpers/production-readiness-fixture.ts",
@@ -489,8 +432,8 @@
         "handover",
         "dispatchcomb",
         "boundaries",
-        "colorcheck",
-        "colorbrowser"
+        "formbrowser",
+        "formpg"
       ],
       "newTests": [
         "tests/acceptance/production-readiness-browser.mjs",
