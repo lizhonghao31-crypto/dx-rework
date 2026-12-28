@@ -447,7 +447,7 @@ describe.skipIf(!url)('B6 核价、采购与外发',()=>{
     const [ack]=await Promise.all([page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/corrections')),
      page.getByRole('button',{name:'提交并进入审批',exact:true}).click()]);
     expect(ack.status()).toBe(200);
-    expect(await f.sourcing.getCase({...merch,authorizationCapability:'sourcing:view'},caseId)).toMatchObject({sourcingCaseId:caseId,status:'pending_management_decision',ieQuote:{adoptedFromBudget:{budgetVersion:2,reviewId:again.costReviews![0]!.id}}});
+    expect(await f.sourcing.getCase({...merch,authorizationCapability:'sourcing:view'},caseId)).toMatchObject({sourcingCaseId:caseId,status:'pending_management_decision',ieQuote:{adoptedFromBudget:{budgetVersion:2,reviewId:review}}});
     expect(await ieProvenance()).toEqual(ieBefore);
     console.log('corrected',caseId,'50 → 51, IE unchanged');
    }catch(e){console.log((await retry.page.locator('body').innerText()).slice(-900));throw e}finally{await retry.close();}
