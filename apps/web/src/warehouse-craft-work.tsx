@@ -34,7 +34,7 @@ export function WarehouseCraftWork({orderId,onClose}:{orderId:string;onClose:()=
    const raw=String(fields.get('occurredAt')??''),time=raw?new Date(`${raw}+08:00`):null;
    const lines=choice.lines.flatMap(row=>{const value=Number(quantities[row.lineId]??'');return value!==0?[{lineId:row.lineId,quantity:value,max:row.remaining}]:[];});
    if(!time||!Number.isFinite(time.getTime())||!lines.length||lines.some(row=>!Number.isSafeInteger(row.quantity)||row.quantity<1||row.quantity>row.max)){
-    setError('请填写本次实际时间和各 PO 实际数量，不得超过本批余量。');return;
+    setError('填写实际时间和各 PO 数量，合计不能超过本批余量。');return;
    }
    const payload={expectedRevision:model.revision,stepRef:choice.stepRef,kind:choice.kind==='send'?'工艺发出':'工艺回仓',
     ...(choice.kind==='send'&&choice.sourceFactId?{fromReturnId:choice.sourceFactId}:{}),...(choice.kind==='return'?{sendFactId:choice.sourceFactId}:{}),

@@ -19,6 +19,7 @@ import {PostgresAuthStore} from "../../apps/api/src/auth/postgres-store.js";
 import {AcceptanceDingTalkProvider,mintAcceptanceLoginCode} from "../../apps/api/src/auth/acceptance-provider.js";
 import {RootAuthority} from "../../apps/api/src/access/root-authority.js";
 import {ExportJobService} from "../../apps/api/src/tools/exports.js";
+import {AcceptanceObjectStorage,registerAcceptanceStorageRoutes} from "../../apps/api/src/tools/acceptance-storage.js";
 import {AttachmentService} from "../../apps/api/src/tools/attachments.js";
 import {SourcingProductionService} from "../../apps/api/src/sourcing/sourcing-production-service.js";
 import {SourcingService} from "../../apps/api/src/sourcing/sourcing-service.js";
@@ -34,7 +35,7 @@ import {testExecutionConfig} from "../../scripts/test-execution-config.mjs";
 vi.setConfig({testTimeout:testExecutionConfig.correctnessTimeoutMs,hookTimeout:testExecutionConfig.correctnessTimeoutMs});
 const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATABASE_URL;
 (url?describe.sequential:describe.skip)("architecture C sourcing through production App and native signed TEST identity",()=>{
- let receiptOnly=false;
+ let receiptOnly=false,objects:string;
  let financeToken:string, managerToken:string, retiredMerch:()=>Promise<string>;
  let f:Awaited<ReturnType<typeof businessAnchorFixture>>,app:ReturnType<typeof buildApp>,browser:Browser,server:Server,output:string,base:string,token:string,ieToken:string,ownerToken:string,merchToken:string,approvalService:SourcingService;
  const ids:string[]=[],styles:string[]=[],evidence=join(process.env.M01_SETTINGS_NATIVE_EVIDENCE??tmpdir(),"sourcing-detail");
@@ -62,6 +63,14 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    photoGrants.set(id,{key,expiresAt:original.expiresAt});
    return {...original,downloadUrl:base+"/api/__sourcing-photo-test-storage/"+id};
   };
+  // Same signed multipart POST, local private store and download route as Acceptance.
+  // Only pre-existing fixture photos and generated PDFs still use the fixture store.
+  server=createServer();
+  await new Promise<void>(done=>server.listen(0,"127.0.0.1",done));const address=server.address();if(!address||typeof address==="string")throw Error("Native test loopback required");base="http://127.0.0.1:"+address.port;
+  objects=await mkdtemp(join(tmpdir(),"dx-return-storage-"));
+  const storage=new AcceptanceObjectStorage(objects,base,secret);
+  const download=storage.createDownloadGrant.bind(storage);
+  storage.createDownloadGrant=(key,options)=>f.storage.objects.has(key)?f.storage.createDownloadGrant(key,options):download(key,options);
   const reporting=new ManagementReportingService(f.db);
   const todos=new TodoService(f.db);
   approvalService=new SourcingService(f.db,undefined,undefined,new TodoProjectionService(todos),f.contracts,undefined,root);
@@ -70,13 +79,14 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    todos:{authenticate,root,service:todos,merchandiserWorkbench:true},
    reporting:{authenticate,root,service:reporting,exportService:new ReportExportService(reporting,f.db,"TEST-ie-center")},
    processConfiguration:{authenticate,root,service:new ProcessConfigurationService(f.db),workerPlan:new ProcessWorkerPlanService(f.db)},
-   tools:{authenticate,isRootUser:id=>root.isRootUser(id),attachments:new AttachmentService(f.db,f.storage,{prefix:'TEST-anchor',ttlSeconds:60,maxUploadBytes:20*1024*1024}),exports:new ExportJobService(f.db),
+   tools:{authenticate,isRootUser:id=>root.isRootUser(id),attachments:new AttachmentService(f.db,storage,{prefix:'TEST-anchor',ttlSeconds:60,maxUploadBytes:20*1024*1024}),exports:new ExportJobService(f.db),
     canDownloadBoundAttachment:(actor,binding)=>Promise.resolve(f.sourcing.canDownloadBoundAttachment({
      actorId:actor.actorId,actorRoles:actor.actorRoles,authorizationCapability:"sourcing:view",
      authorizationCapabilities:actor.capabilities,requestId:"TEST-sourcing-attachment-download",
     },binding)),
    },
   });
+  registerAcceptanceStorageRoutes(app,storage);
   await app.ready();token=(await auth.loginMobile(mintAcceptanceLoginCode("root",secret))).token;
   const ieIdentity=(await f.db.query("SELECT provider_user_id FROM identity_mappings WHERE user_id=$1 AND corp_id='anchor-test' AND active AND employed",[f.people.ie!.actorId])).rows[0]?.provider_user_id;
   expect(ieIdentity).toMatch(/^uat-/);
@@ -102,7 +112,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   output=await mkdtemp(join(tmpdir(),"dx-sourcing-detail-native-"));const previous=process.env.NODE_ENV;
   try{process.env.NODE_ENV="production";await build({root:resolve("apps/web"),configFile:resolve("apps/web/vite.config.ts"),mode:"production",base:"/",build:{outDir:output,emptyOutDir:true}});}finally{if(previous===undefined)delete process.env.NODE_ENV;else process.env.NODE_ENV=previous;}
   const html=await readFile(join(output,"index.html"));
-  server=createServer(async(request,response)=>{try{
+  server.on("request",async(request,response)=>{try{
    const path=request.url??"/";
    const photoPath="/api/__sourcing-photo-test-storage/";
    if(path.startsWith(photoPath)){
@@ -112,18 +122,17 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     response.writeHead(200,{"content-type":metadata.mimeType,"cache-control":"no-store"});
     response.end(Buffer.from(bytes));return;
    }
-   if(path.startsWith("/api/")){
+   if(path.startsWith("/api/")||path.startsWith("/acceptance-files/")){
     const chunks:Buffer[]=[];for await(const chunk of request)chunks.push(Buffer.from(chunk));const payload=Buffer.concat(chunks);
     const headers={...request.headers,host:"architecture.invalid",origin:"https://architecture.invalid"};delete headers["content-length"];
-    const reply=await app.inject({method:request.method as "GET"|"POST"|"PUT"|"DELETE",url:path.slice(4),headers,...(payload.length?{payload}: {})});response.writeHead(reply.statusCode,reply.headers);response.end(reply.rawPayload);return;
+    const reply=await app.inject({method:request.method as "GET"|"POST"|"PUT"|"DELETE",url:path.startsWith("/api/")?path.slice(4):path,headers,...(payload.length?{payload}: {})});response.writeHead(reply.statusCode,reply.headers);response.end(reply.rawPayload);return;
    }
    if(path.startsWith("/assets/")){const asset=new URL(path,"http://TEST.invalid").pathname;if(!/^\/assets\/[A-Za-z0-9_.-]+$/.test(asset)){response.writeHead(400);response.end();return;}response.writeHead(200,{"content-type":extname(asset)===".css"?"text/css":"text/javascript"});response.end(await readFile(join(output,asset.slice(1))));return;}
    response.writeHead(200,{"content-type":"text/html;charset=utf-8"});response.end(html);
   }catch{response.writeHead(500);response.end();}});
-  await new Promise<void>(done=>server.listen(0,"127.0.0.1",done));const address=server.address();if(!address||typeof address==="string")throw Error("Native test loopback required");base="http://127.0.0.1:"+address.port;
   const {chromium}:{chromium:typeof Chromium}=await import(process.env.PLAYWRIGHT_IMPORT??"playwright-core");browser=await chromium.launch({headless:true,...(process.env.M01_SETTINGS_BROWSER_EXECUTABLE?{executablePath:process.env.M01_SETTINGS_BROWSER_EXECUTABLE}:{}),args:["--no-sandbox"]});await mkdir(evidence,{recursive:true});
  });
- afterAll(async()=>{await browser?.close();if(server){server.closeAllConnections();await new Promise<void>(done=>server.close(()=>done()));}await app?.close();await f?.dispose();if(output)await rm(output,{recursive:true,force:true});});
+ afterAll(async()=>{await browser?.close();if(server){server.closeAllConnections();await new Promise<void>(done=>server.close(()=>done()));}await app?.close();await f?.dispose();if(output)await rm(output,{recursive:true,force:true});if(objects)await rm(objects,{recursive:true,force:true});});
  it("10-A retains the price-change return label in the original merchandiser queue",async()=>{
    const manager=f.people["production-management"]!,stamp=randomUUID().slice(0,8);
    const craft=(await f.access.ensureCrafts(manager,{craftNames:["TEST车缝"]}))[0]!;
@@ -149,6 +158,69 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    }finally{await queue.context().close();}
  });
 
+ it("02 changes only the active split PO before reconciliation and preserves both tax templates",async()=>{
+   const manager=f.people["production-management"]!, owner=f.people.owner!,stamp=randomUUID().slice(0,8);
+   const {caseId:id}=await f.bulkReady("无",undefined,2,approvalService,{poQuantities:[40,60],poColors:["黑","蓝"],stopBeforeCompletion:true});
+   const original=(await f.contracts.getCurrent(manager,id)).item!;
+   const incoming=await f.access.createSupplier(f.root,CreateSupplierSchema.parse({supplierCode:"TEST-02-"+stamp.toUpperCase(),supplierType:"factory",supplierName:"TEST tax "+stamp,address:"TEST",contractEntityName:"TEST tax",partyBRepresentative:"TEST",payeeName:"TEST",bankAccount:"TEST01",bankName:"TEST",changeReason:"TEST 蓝款转厂"}));
+   const decision=(await f.sourcing.getCase({...manager,authorizationCapability:"sourcing:view"},id)).decision!;
+   await approvalService.requestFactoryChange(manager,id,{supplierId:incoming.supplierId,taxIncluded:true,unitPrice:"6",
+     selectedPositions:[2],linePrices:[{position:2,quantity:60,unitPrice:"6"}],expectedDecisionId:decision.sourcingDecisionId,changeReason:"TEST 蓝款转厂"},randomUUID());
+   const proposal=(await approvalService.getCurrentFactoryChange({...manager,authorizationCapability:"sourcing:view"},id)).item!;
+   await approvalService.decideFactoryChange(owner,id,proposal.factoryChangeRequestId,{decision:"approved",verificationReason:"TEST 仅蓝色转厂"},randomUUID());
+   const before=await f.contracts.getCurrent(manager,id);
+   expect(before.schedule).toMatchObject({canRequest:true,poDates:[{position:2,date:"2026-12-10"}]});
+   const go=async(value:string)=>{
+     const page=await browser.newPage({viewport:{width:1363,height:936}});page.setDefaultTimeout(12000);
+     await page.context().addCookies([{name:"dx_rework_session",value,url:base}]);
+     await page.goto(base+"/ui/sourcing/orders/"+id);
+     await page.locator(".sc-list .sc-row").nth(1).waitFor();
+     return page;
+   };
+   const manage=await go(managerToken),ledger=await go(financeToken);
+   try{
+     const former=ledger.getByRole("heading",{name:"旧厂生产份额核对"}).locator("..");
+     await former.getByRole("button",{name:"确认本厂一致"}).click();
+     await former.getByText("本厂核对已记录").waitFor();
+     await manage.reload();
+     await manage.getByRole("button",{name:"修改交期",exact:true}).click();
+     expect(await manage.getByLabel(/工厂交货日/).count()).toBe(1);
+     await manage.getByLabel(/蓝.*工厂交货日/).fill("2026-12-12");
+     await manage.getByLabel("改期原因").fill("TEST 蓝色工厂交期");
+     const changing=manage.waitForResponse(r=>r.url().endsWith(id+"/contract/schedule-dates")&&r.request().method()==="POST");
+     await manage.getByRole("button",{name:"保存并生成新合同"}).click();
+     const changed=await changing;expect(changed.status(),await changed.text()).toBe(200);
+     const after=await f.contracts.getCurrent(manager,id);
+     expect(after.item).toMatchObject({contractVersion:before.item!.contractVersion+1,status:"ready"});
+     const pdfs=[];
+     for(const [index,doc] of [original,before.item!,after.item!].entries()){
+       const key=(await f.db.query("SELECT object_key FROM attachments WHERE attachment_id=$1",[doc.pdfAttachmentId])).rows[0].object_key;
+       const pdf=await f.storage.readBytes(key,5_000_000);
+       const {getDocument}=await import("pdfjs-dist/legacy/build/pdf.mjs");
+       const loading=getDocument({data:new Uint8Array(pdf)});
+       try{
+         const text=(await (await (await loading.promise).getPage(1)).getTextContent()).items.map(item=>"str" in item?item.str:"").join("").replace(/\s/g,"");
+         expect(text).toContain(index?"（含税）":"（不含税）");
+         expect(text).toContain(index?"广州市传麒制衣有限公司":"广州市达兴服装制造有限公司");
+         expect(text).toContain(index?"360元":"500元");
+         expect(text).toContain(index===2?"2026-12-12":"2026-12-10");
+         expect(text).toContain("甲乙双方各负责一程运费");
+         pdfs.push({version:doc.contractVersion,sha256:createHash("sha256").update(pdf).digest("hex")});
+         await writeFile(join(evidence,"02-V"+doc.contractVersion+".pdf"),pdf);
+       }finally{await loading.destroy();}
+     }
+     const state=(await f.sourcing.getCase({...manager,authorizationCapability:"sourcing:view"},id));
+     expect(state.lineItems.map(line=>line.factoryDeliveryDate)).toEqual(["2026-12-10","2026-12-12"]);
+     await ledger.reload();
+     await ledger.getByRole("button",{name:"确认与合同一致",exact:true}).click();
+     await ledger.getByText("与合同一致，订单已归档").first().waitFor();
+     await manage.reload();await manage.locator(".sc-row").nth(1).waitFor();
+     expect(await manage.getByRole("button",{name:"修改交期",exact:true}).count()).toBe(0);
+     const receipts=(await f.db.query("SELECT contract_version,actual_quantity,actual_total_amount FROM sourcing_finance_reconciliations WHERE sourcing_case_id=$1 ORDER BY reconciliation_version",[id])).rows;
+     expect(receipts.map(r=>[r.contract_version,r.actual_quantity,r.actual_total_amount])).toEqual([[1,40,"200.00"],[3,60,"360.00"]]);
+     await writeFile(join(evidence,"02-split.json"),JSON.stringify({id,pdfs,receipts}));
+   }finally{await manage.context().close();await ledger.context().close();}
+ },180000);
  it("10-E keeps original style and contract editing controls beside returns",async()=>{
    const previous=process.env.CONTRACT_RETURN_MONITOR_ENABLED_AT;
    process.env.CONTRACT_RETURN_MONITOR_ENABLED_AT="2020-01-01T00:00:00Z";
@@ -187,15 +259,41 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    const style="TEST-NEW-"+stamp;
    try{
      await action(merchPage,"修改款号").click();
-     await merchPage.locator(".sourcing-style-editor input").first().fill(style);
+     await merchPage.locator(".sourcing-style-editor input").first().fill(style+"-first");
      await save(merchPage,"保存款号","/styles");
      await merchPage.locator(".sourcing-style-editor").waitFor({state:"detached"});
-     await merchPage.reload();await action(merchPage,"修改款号").click();
-     expect(await merchPage.locator(".sourcing-style-editor input").first().inputValue()).toBe(style);
+     await merchPage.reload();
+     await action(merchPage,"修改款号").click();
+     expect(await merchPage.locator(".sourcing-style-editor input").first().inputValue()).toBe(style+"-first");
      await merchPage.locator(".sourcing-style-editor").getByText("取消",{exact:true}).click();
      await action(merchPage,"更新合同信息").click();
      await action(merchPage,"更新供应商以及合同信息").waitFor();
      expect(await action(merchPage,"修改合同内容").count()).toBe(0);
+     await merchPage.reload();
+     const proof=await sharp({create:{width:6,height:6,channels:3,background:"#204060"}}).png().toBuffer();
+     const pick=merchPage.locator('input[multiple][accept*=".jpg"][accept*=".pdf"]').first();
+     const saved=merchPage.waitForResponse(r=>r.url().endsWith(id+"/contract-return")&&r.request().method()==="POST");
+     await pick.setInputFiles({name:"TEST original signature.png",mimeType:"image/png",buffer:proof});
+     const receipt=await (await saved).json();
+     expect(receipt).toMatchObject({currentContractReturned:true,signedContractVersion:2});
+     await action(merchPage,"修改款号").click();
+     await merchPage.locator(".sourcing-style-editor input").first().fill(style);
+     await save(merchPage,"保存款号","/styles");
+     await merchPage.locator(".sourcing-style-editor").waitFor({state:"detached"});
+     await merchPage.reload();
+     const updated=await new SourcingContractReturnService(f.db).get({...f.root,authorizationCapability:"sourcing:view"},id);
+     expect(updated).toMatchObject({currentContractReturned:false,contractReturnedAt:receipt.contractReturnedAt,
+       contractReturnDueAt:receipt.contractReturnDueAt,signedContractVersion:2});
+     await merchPage.getByText("本版本 V3 无回签记录",{exact:true}).waitFor();
+     expect.soft(await merchPage.locator(".sourcing-contract-return-facts summary").innerText()).toContain("本轮首次回签 · V2");
+     const list=await merchPage.context().newPage();
+     await list.goto(base+"/ui/sourcing/pending?q="+style);
+     const row=list.locator(".sourcing-order-card__merchant").first();
+     expect.soft(await row.innerText()).toContain("V3 未回签");
+     expect.soft(await row.innerText()).toContain("本轮");
+     await list.screenshot({path:join(evidence,"02-list.png")});
+     await list.close();
+     await merchPage.screenshot({path:join(evidence,"02-version.png"),fullPage:true});
    }finally{await merchPage.context().close();}
    const admin=await goto(token,390);
    try{
@@ -220,7 +318,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
      await writeFile(join(evidence,"original-controls.json"),JSON.stringify({id,style,before:old.contractVersion,after:next.contractVersion,message}));
    }finally{await admin.context().close();}
    }finally{if(previous===undefined)delete process.env.CONTRACT_RETURN_MONITOR_ENABLED_AT;else process.env.CONTRACT_RETURN_MONITOR_ENABLED_AT=previous;}
- });
+ },180000);
 
  it("10-C changes one colour and factory scope, returns and approves on mobile",async()=>{
    const manager=f.people["production-management"]!, merch=f.people.merchandiser!, owner=f.people.owner!;
@@ -612,15 +710,11 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
        // merchandiser view and signed object-store transport for both files.
        const signedPage=await goto(merchToken,1180);
        try{
-         await signedPage.route("https://private.example.test/",async route=>{
-           const form=await new Response(new Uint8Array(route.request().postDataBuffer()!),{headers:{"content-type":route.request().headers()["content-type"]!}}).formData();
-           const image=form.get("file"),key=form.get("key");
-           if(!(image instanceof Blob)||typeof key!=="string")throw Error("Missing signed transfer");
-           const bytes=new Uint8Array(await image.arrayBuffer()),sha256=createHash("sha256").update(bytes).digest("hex");
-           expect(sha256).toBe(form.get("x-oss-meta-sha256"));
-           await f.storage.writeImmutable(key,bytes,{mimeType:image.type,sha256});
-           await route.fulfill({status:204,headers:{"access-control-allow-origin":"*"}});
+         const sent:Array<{path:string,status:number,time:string,requestId:string|undefined}>=[];
+         signedPage.on("response",r=>{
+           if(r.request().method()==="POST")sent.push({path:new URL(r.url()).pathname,status:r.status(),time:new Date().toISOString(),requestId:r.headers()["x-request-id"]});
          });
+         const originals:Buffer[]=[];
          const grid=signedPage.locator(".sc-list");
          await grid.waitFor({timeout:12000});
          expect(await grid.locator(".sc-row").count()).toBe(2);
@@ -638,6 +732,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
            await signedPage.screenshot({path:join(evidence,"return-"+width+".png")});
            const name="TEST-signed-factory-"+i+".png";
            const buffer=await sharp({create:{width:12,height:12,channels:3,background:i?"#248674":"#253645"}}).png().toBuffer();
+           originals.push(buffer);
            const receipt=signedPage.waitForResponse(res=>res.url().endsWith(path+"/contract-return")&&res.request().method()==="POST");
            await panel.locator("input[type=file]").setInputFiles({name,mimeType:"image/png",buffer});
            const response=await receipt;expect(response.status(),await response.text()).toBeLessThan(300);
@@ -652,7 +747,14 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
          await signedPage.reload();
          await grid.locator(".sc-status.signed").nth(1).waitFor();
          await grid.getByText("原合同及回签记录",{exact:true}).click();
-         for(const i of [0,1])await grid.getByText("TEST-signed-factory-"+i+".png",{exact:true}).waitFor();
+         for(const i of [0,1]){
+           const link=grid.getByText("TEST-signed-factory-"+i+".png",{exact:true});await link.waitFor();
+           const download=await signedPage.request.get(new URL((await link.getAttribute("href"))!,base).href);
+           expect(download.status()).toBe(200);
+           expect(await download.body()).toEqual(originals[i]);
+         }
+         expect(sent.filter(r=>r.path==="/acceptance-files/upload").map(r=>r.status)).toEqual([204,204]);
+         await writeFile(join(evidence,"02-transfers.json"),JSON.stringify({id,sent}));
          const dbRows=(await f.db.query(`SELECT s.sourcing_contract_document_id AS id,a.original_filename AS name
            FROM sourcing_contract_return_submissions s JOIN sourcing_contract_return_attachments l USING(submission_id)
            JOIN attachments a USING(attachment_id) WHERE s.sourcing_case_id=$1 ORDER BY s.revision`,[id])).rows;
@@ -670,6 +772,32 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
          expect(reads[0]).toBeGreaterThanOrEqual(200);expect(reads[0]).toBeLessThan(400);
          expect(reads.slice(1)).toEqual([403,401]);
          await writeFile(join(evidence,"return-versions.json"),JSON.stringify({id,dbRows,reads}));
+         // The finance viewer can read the linked copies but must not see a full
+         // quota warning because editing is unavailable to this role.
+         const view=await goto(financeToken,1180);
+         try{
+           const open=async(page:Page)=>{
+             await page.getByRole("button",{name:"查看 V2 回签",exact:true}).click();
+             const panel=page.getByRole("dialog",{name:"合同回传"});
+             await panel.locator(".sc-signed").waitFor();return panel;
+           };
+           const add=async(n:number)=>{
+             const panel=await open(signedPage),name="TEST-"+n+"-signed.jpg";
+             const buffer=appendKnownJpegTrailer(await sharp({create:{width:12,height:12,channels:3,background:n===2?"#214130":"#235611"}}).jpeg().toBuffer());
+             await panel.locator("input[type=file]").setInputFiles({name,mimeType:"image/jpeg",buffer});
+             const link=panel.getByRole("link",{name:new RegExp(name)});await link.waitFor();
+             expect(await (await signedPage.request.get(new URL((await link.getAttribute("href"))!,base).href)).body()).toEqual(buffer);
+             await panel.getByRole("button",{name:"返回订单",exact:true}).click();
+             await view.reload();const readOnly=await open(view);
+             await readOnly.getByText(n+" / 3 份",{exact:true}).waitFor();
+             expect(await readOnly.locator("input[type=file]").count()).toBe(0);
+             expect.soft((await readOnly.innerText()).includes("本版已达上传上限")).toBe(n===3);
+             await view.screenshot({path:join(evidence,"02-readonly-"+n+".png")});
+           };
+           await add(2);await add(3);
+           const result=await (await view.request.get(base+path+"/contract-return")).json();
+           expect(result.activeContracts.map((d:{uploadedFileCount:number})=>d.uploadedFileCount)).toEqual([3,1]);
+         }finally{await view.context().close();}
        }finally{await signedPage.context().close();}
      }
      if(mode==="uniform"){
@@ -709,7 +837,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
      for(const page of [managerPage,stale])console.info("10-A visible", (await page.locator("body").innerText()).slice(-550));
      throw error;
    }finally{await stale.context().close();await managerPage.context().close();}
- });
+ },300000);
  it("uses the original versioned contract receipt from the signed merchandiser workbench and retries the same write",async()=>{
   const previous=process.env.CONTRACT_RETURN_MONITOR_ENABLED_AT;
   process.env.CONTRACT_RETURN_MONITOR_ENABLED_AT='2020-01-01T00:00:00Z';
@@ -730,17 +858,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    const before=await state.json();expect(before).toMatchObject({canUpload:true,currentContractReturned:false,currentContractDocumentId:expect.any(String)});
    const documentId=before.currentContractDocumentId;
    let transfers=0,failAt=0;
-   await page.route('https://private.example.test/',async route=>{
-    const body=route.request().postDataBuffer()!,type=route.request().headers()['content-type']!;
-    const form=await new Response(new Uint8Array(body),{headers:{'content-type':type}}).formData(),file=form.get('file'),key=form.get('key');
-    if(!(file instanceof Blob)||typeof key!=='string')throw Error('Expected the real signed attachment form');
-    const bytes=new Uint8Array(await file.arrayBuffer()),sha256=createHash('sha256').update(bytes).digest('hex');
-    expect(sha256).toBe(form.get('x-oss-meta-sha256'));
-    transfers++;
-    if(transfers===failAt)return route.fulfill({status:503,headers:{'access-control-allow-origin':'*'}});
-    await f.storage.writeImmutable(key,bytes,{mimeType:file.type,sha256});
-    await route.fulfill({status:204,headers:{'access-control-allow-origin':'*'}});
-   });
+   await page.route(base+'/acceptance-files/upload',route=>++transfers===failAt?route.fulfill({status:503}):route.continue());
    const attempts:Array<{body:unknown;key:string|undefined}>=[];
    let readLost=false;
    await page.route('**'+path,async route=>{
@@ -772,7 +890,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect(stored).toMatchObject({currentContractDocumentId:documentId,currentContractReturned:true,uploadedFileCount:1,
     versions:[{revision:1,signedContractDocumentId:documentId,attachments:[{filename:'TEST original X6 signing.png'}]}]});
    await panel.getByRole('button',{name:'返回跟单列表',exact:true}).click();
-   await list.getByText('没有符合当前授权及筛选的原跟单事项。',{exact:true}).waitFor();
+   await list.getByText('没有符合条件的事项。',{exact:true}).waitFor();
    await expect.poll(()=>page.evaluate(()=>document.activeElement?.textContent)).toBe('待我办理');
    expect(new URL(page.url()).searchParams.get('search')).toBe(style);
    await page.goto(base+`/ui/sourcing/orders/${id}?section=contract-return`);
@@ -827,16 +945,6 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    const before=await (await context.request.get(base+path)).json();
    expect(before).toMatchObject({canUpload:true,uploadedFileCount:0,currentContractDocumentId:expect.any(String)});
 
-   await context.route('https://private.example.test/',async route=>{
-    const form=await new Response(new Uint8Array(route.request().postDataBuffer()!),{headers:{'content-type':route.request().headers()['content-type']!}}).formData();
-    const file=form.get('file'),key=form.get('key');
-    if(!(file instanceof Blob)||typeof key!=='string')throw Error('Expected the original signed attachment form');
-    const bytes=new Uint8Array(await file.arrayBuffer()),sha256=createHash('sha256').update(bytes).digest('hex');
-    expect(sha256).toBe(form.get('x-oss-meta-sha256'));
-    await f.storage.writeImmutable(key,bytes,{mimeType:file.type,sha256});
-    await route.fulfill({status:204,headers:{'access-control-allow-origin':'*'}});
-   });
-
    const page=await context.newPage();page.setDefaultTimeout(12000);
    await page.goto(base+`/ui/sourcing/orders/${id}?section=contract-return`);
    const pick=page.locator('input[multiple][accept*=".jpg"][accept*=".pdf"]').first();
@@ -884,15 +992,6 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    const before=await (await context.request.get(base+path)).json();
    expect(before).toMatchObject({canUpload:true,uploadedFileCount:0,currentContractDocumentId:expect.any(String)});
    const documentId=before.currentContractDocumentId;
-   await context.route('https://private.example.test/',async route=>{
-    const form=await new Response(new Uint8Array(route.request().postDataBuffer()!),{headers:{'content-type':route.request().headers()['content-type']!}}).formData();
-    const file=form.get('file'),key=form.get('key');
-    if(!(file instanceof Blob)||typeof key!=='string')throw Error('Expected the original signed attachment form');
-    const bytes=new Uint8Array(await file.arrayBuffer()),sha256=createHash('sha256').update(bytes).digest('hex');
-    expect(sha256).toBe(form.get('x-oss-meta-sha256'));
-    await f.storage.writeImmutable(key,bytes,{mimeType:file.type,sha256});
-    await route.fulfill({status:204,headers:{'access-control-allow-origin':'*'}});
-   });
    const openPanel=async()=>{
     const page=await context.newPage();page.setDefaultTimeout(15000);
     await page.goto(`${base}/ui/digital-production?workspace=merchandiser&kind=sourcing&search=${encodeURIComponent(style)}`);
@@ -902,10 +1001,24 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     return {page,panel};
    };
    const first=await openPanel(),second=await openPanel();
+   // Each stale tab now transfers more than 10 MiB via the real multipart
+   // handler before it can attempt the quota-checked contract write.
+   const requests:Array<{path:string,status:number,at:string}>=[];
+   context.on("response",r=>{
+    const route=new URL(r.url()).pathname;
+    if(r.request().method()==="POST" && (route===path||route==="/acceptance-files/upload"||route.startsWith("/api/tools/attachments/")))
+      requests.push({path:route,status:r.status(),at:new Date().toISOString()});
+   });
    const choose=async(tab:typeof first,name:string,buffer:Buffer)=>{
-    const response=tab.page.waitForResponse(reply=>reply.request().method()==='POST'&&new URL(reply.url()).pathname===path);
-    await tab.panel.locator('input[type=file]').setInputFiles({name,mimeType:'image/png',buffer});
-    return response;
+    try{
+     const [response]=await Promise.all([
+      tab.page.waitForResponse(reply=>reply.request().method()==='POST'&&new URL(reply.url()).pathname===path,{timeout:60000}),
+      tab.panel.locator('input[type=file]').setInputFiles({name,mimeType:'image/png',buffer},{timeout:60000}),
+     ]);
+     return response;
+    }finally{
+     await writeFile(join(evidence,'02-quota.json'),JSON.stringify({id,requests}));
+    }
    };
    const large=await sharp({create:{width:2048,height:2048,channels:3,background:'#165f79'}}).png({compressionLevel:0}).toBuffer();
    const another=await sharp({create:{width:2048,height:2048,channels:3,background:'#8b4211'}}).png({compressionLevel:0}).toBuffer();
@@ -930,7 +1043,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect(filenames.sort()).toEqual(['TEST first signed copy.png','TEST smaller corrected copy.png']);
    expect(denied.request().headers()['idempotency-key']).not.toBe(saved.request().headers()['idempotency-key']);
   }finally{await context.close();if(previous===undefined)delete process.env.CONTRACT_RETURN_MONITOR_ENABLED_AT;else process.env.CONTRACT_RETURN_MONITOR_ENABLED_AT=previous;}
- });
+ },240000);
  it("shows authorized sourcing facts while records are pending or failed, then recovers without writes",async()=>{
   const context=await browser.newContext({viewport:{width:1165,height:1003}});
   await context.addCookies([{name:"dx_rework_session",value:token,url:base}]);
@@ -1050,6 +1163,9 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await context.addCookies([{name:"dx_rework_session",value:ieToken,url:base}]);
    const page=await context.newPage();page.setDefaultTimeout(12000);
    await page.goto(base+"/ui/sourcing/pending");
+   // Wait for the authenticated order page before expanding the sidebar. The
+   // initial navigation shell is replaced when the signed route finishes loading.
+   await page.locator('.sourcing-search').getByLabel('关键词搜索',{exact:true}).waitFor();
    const desktop=page.getByLabel('桌面端主导航',{exact:true});
    const group=desktop.locator('details').filter({has:page.getByText('产品开发打板',{exact:true})});
    if(await group.getAttribute('open')===null)await group.locator('summary').click();

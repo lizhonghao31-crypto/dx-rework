@@ -12,7 +12,9 @@ import { Button, Surface } from "@dx-rework/ui";
 import { PageHeader } from "@dx-rework/ui/production";
 import type { DigitalOrder, DigitalSource } from "@dx-rework/contracts/digital-production";
 import { createWebUrls } from "../url-contract.js";
-import { verifySession } from "./auth.js";
+import { WAREHOUSE_RECEIVING_ROLES } from "@dx-rework/contracts";
+import { canOpenAuthorizedPage, verifySession } from "./auth.js";
+import {cachedVerifiedSession} from './auth-session.js';
 import { canAccessDigitalProduction } from "./platform-modules.js";
 import { navigateInternalPage } from "./internal-navigation.js";
 import { DigitalTasksPanel } from "./digital-production-tasks-panel.js";
@@ -23,7 +25,7 @@ import { createClientRequestId } from "./client-request-id.js";
 import {ProductionReadinessPanel} from "./production-readiness-panel.js";
 import { canAttachHistoricalSource, digitalDetailClosePath, digitalDetailRoute, digitalLandingPath } from "./digital-detail-route.js";
 import {readTechnicalOriginalSearch} from './technical-original-route.js';
-import {warehouseWorkbenchReturnTab} from './warehouse-workbench-route.js';
+import {readWarehouseWorkbenchRoute,warehouseWorkbenchReturnTab} from './warehouse-workbench-route.js';
 import "./pattern-room.css";
 import "./digital-production.css";
 import "./digital-detail.css";
@@ -36,6 +38,7 @@ const BulkTaskWorkbench=lazyBusinessPage(()=>import('./bulk-task-workbench.js').
 const OrderDocumentContainer=lazyBusinessPage(()=>import('./order-document-container.js').then(module=>({default:module.OrderDocumentContainer})),{shellOnError:false});
 const DevelopmentOriginalReader=lazyBusinessPage(()=>import('./development-original-reader.js').then(module=>({default:module.DevelopmentOriginalReader})),{shellOnError:false});
 const DevelopmentTechnicalOriginal=lazyBusinessPage(()=>import('./development-technical-original.js').then(module=>({default:module.DevelopmentTechnicalOriginal})),{shellOnError:false});
+const WarehouseCenter=lazyBusinessPage(()=>import('./warehouse-center.js').then(module=>({default:module.WarehouseCenter})),{shellOnError:false});
 const WarehouseReceiptBatchPanel=lazyBusinessPage(()=>import('./warehouse-receipt-batch-panel.js').then(module=>({default:module.WarehouseReceiptBatchPanel})),{shellOnError:false});
 const WarehouseCraftWork=lazyBusinessPage(()=>import('./warehouse-craft-work.js').then(module=>({default:module.WarehouseCraftWork})),{shellOnError:false});
 const PreparationMaterialOriginal=lazyBusinessPage(()=>import('./preparation-material-original.js').then(module=>({default:module.PreparationMaterialOriginal})),{shellOnError:false});
@@ -151,6 +154,19 @@ function HistoricalSourceAttach({ order, onAttached }: { order: DigitalOrder; on
     </fieldset></form></Surface>;
 }
 
+// Only warehouse-order links get the adjacent list. A return address never
+// grants list access or selects a different order for the actual form.
+function warehouseOrderDetail(id:string,form:React.ReactElement){
+  const back=digitalDetailClosePath(window.location.search,urls.base);
+  if(!back||warehouseWorkbenchReturnTab(back,urls.base)!=='orders')return form;
+  const route=readWarehouseWorkbenchRoute(new URL(back,window.location.origin).searchParams);
+  const session=cachedVerifiedSession();
+  if(!route||!session||session==='denied'||!canOpenAuthorizedPage(session.user,{
+    requiredAnyOf:WAREHOUSE_RECEIVING_ROLES.map(requiredRole=>({requiredRole}))
+  }))return form;
+  return <WarehouseCenter orders={{...route,focus:id}}>{form}</WarehouseCenter>;
+}
+
 function TaskDetail({ id }: { id: string }) {
   const [task,setTask]=useState<DigitalTask|null>(null);
   const [access, setAccess] = useState<DigitalAccessOptions | null>(null), [error, setError] = useState("");
@@ -172,7 +188,10 @@ function TaskDetail({ id }: { id: string }) {
   const taskView=digitalTaskView(window.location.search);
   const warehouseTab=task?.taskKind==='warehouse_preshrink'||task?.taskKind==='warehouse_dispatch'
     ?warehouseWorkbenchReturnTab(digitalDetailClosePath(window.location.search,urls.base),urls.base):null;
-  if(task?.orderId&&(task.taskKind==='bulk_pattern'||task.taskKind==='warehouse_preshrink'&&(warehouseTab==='preshrink'||warehouseTab==='orders'))&&taskView!=='correct')return <BulkTaskWorkbench key={id} task={task} onClose={()=>void closeDetail()}/>;
+  if(task?.orderId&&(task.taskKind==='bulk_pattern'||task.taskKind==='warehouse_preshrink'&&(warehouseTab==='preshrink'||warehouseTab==='orders'))&&taskView!=='correct'){
+    const form=<BulkTaskWorkbench key={id} task={task} onClose={()=>void closeDetail()}/>;
+    return warehouseTab==='orders'?warehouseOrderDetail(task.orderId,form):form;
+  }
   if(task?.orderId&&task.taskKind==='warehouse_dispatch'&&(warehouseTab==='dispatch'||warehouseTab==='orders')&&taskView==='handle'&&task.canExecute&&!task.paused)
     return <FactoryFlowPanel key={id} orderId={task.orderId} warehouseDispatchTask={id} onClose={()=>void closeDetail()}/>;
   if(task?.sourceId&&task.taskKind.startsWith('development_')&&digitalTaskView(window.location.search)!=='correct')return <TaskWorkbenchSample key={id} task={task} onClose={()=>void closeDetail()}/>;
@@ -202,18 +221,21 @@ function DigitalProductionPageContent() {
       detail = query.has('originalMaterial')||query.has('originalMaterialVersion')?
        <PreparationMaterialOriginal resource={{kind:route.kind==='materialSource'?'source':'order',id:route.id}} onClose={()=>void closeDetail()}/>:
        query.getAll('warehouseReceipt').length===1&&query.get('warehouseReceipt')==='1'?
-        <WarehouseReceiptBatchPanel key={`${route.kind}:${route.id}`} resource={{kind:route.kind==='materialSource'?'source':'order',id:route.id}}
-         onClose={()=>void closeDetail()}/>:
+        warehouseOrderDetail(route.id,<WarehouseReceiptBatchPanel key={`${route.kind}:${route.id}`} resource={{kind:route.kind==='materialSource'?'source':'order',id:route.id}}
+         onClose={()=>void closeDetail()}/>):
        <section aria-label="投面辅料办理"><Button variant="secondary" onClick={()=>void closeDetail()}>返回来源</Button>
         <ProductionReadinessPanel key={`${route.kind}:${route.id}`}
           resource={{kind:route.kind==='materialSource'?'source':'order',id:route.id}} focusKind="material_investment"/></section>;
       break;
     }
-    case "bulk": detail = new URLSearchParams(location.search).has('originalEvent')?
-      <OrderHistoryOriginal orderId={route.id} domain="bulk-preparation" onClose={()=>void closeDetail()}/>:
-      <BulkPreparationPanel orderId={route.id} warehouseMaterials={new URLSearchParams(location.search).get('warehouseMaterials')==='1'}
-       warehouseFabric={new URLSearchParams(location.search).get('warehouseFabric')==='1'}
-       onClose={() => void closeDetail()} />; break;
+    case "bulk": {
+      const query=new URLSearchParams(location.search);
+      const materials=query.get('warehouseMaterials')==='1',fabric=query.get('warehouseFabric')==='1';
+      const form=<BulkPreparationPanel orderId={route.id} warehouseMaterials={materials} warehouseFabric={fabric} onClose={() => void closeDetail()}/>;
+      detail=query.has('originalEvent')?<OrderHistoryOriginal orderId={route.id} domain="bulk-preparation" onClose={()=>void closeDetail()}/>:
+       materials||fabric?warehouseOrderDetail(route.id,form):form;
+      break;
+    }
     case "instruction":
     case "budget": detail = route.original?<ProductionOriginalReader key={`${route.kind}:${route.id}`} reference={{kind:route.kind,orderId:route.id,version:route.version!}} onClose={()=>void closeDetail()}/>:<OrderDocumentContainer key={`${route.kind}:${route.id}:${route.version}`} initial={{kind:route.kind,id:route.id,version:route.version}} onClose={() => void closeDetail()} />; break;
     case 'quotationSource':

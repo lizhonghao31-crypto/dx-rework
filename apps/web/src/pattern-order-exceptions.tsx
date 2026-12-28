@@ -29,7 +29,7 @@ export function PatternOrderExceptions({ order, active, onActive, busy, onBusy, 
   const [uncertainTransfer,setUncertainTransfer]=useState(false),writing=useRef(false);
   const pendingUploads=useRef<File[]>([]),uploadingGuard=useRef(false),uploadContext=useRef(0);
   const disabled = busy || uploading||uncertainTransfer;
-  useDigitalDetailNavigationGuard(uncertainTransfer||pendingUploads.current.length>0,busy||uploading,writing,uncertainTransfer?'原换人提交结果尚未确认，离开不会撤销已发出的操作，且会丢失本页重试记录。仍要离开？':'还有附件未就绪，离开会丢失本页剩余文件；原上传请求不会撤销。仍要离开？');
+  useDigitalDetailNavigationGuard(uncertainTransfer||pendingUploads.current.length>0,busy||uploading,writing,uncertainTransfer?'换人结果还没确认。离开会丢失重试记录，已发出的操作不会撤销。仍要离开？':'还有附件未就绪，离开会丢失本页剩余文件；原上传请求不会撤销。仍要离开？');
   const [developmentNodes,setDevelopmentNodes]=useState<DevelopmentRevision["affectedNodes"]>([]),[developmentProblems,setDevelopmentProblems]=useState<DevelopmentRevision["categories"]>([]);
   const [retained, setRetained] = useState<PatternMaterial[]>([]);
   const attempt = useRef<{ body: string; action: string; key: string } | null>(null), search = useDebouncedValue(searchText.trim(), 250);
@@ -82,7 +82,7 @@ export function PatternOrderExceptions({ order, active, onActive, busy, onBusy, 
     const body=JSON.stringify(parsed.data);if(attempt.current?.body!==body||attempt.current.action!=='transfer')attempt.current={body,action:'transfer',key:createClientRequestId()};
     writing.current=true;onBusy(true);setError('');
     try{const result=PatternOrderDetailSchema.parse(await digitalRequest(`sources/${developmentContext.sourceId}/execution/transfer-execution`,'POST',parsed.data,attempt.current.key));onSaved(result);onActive(null);}
-    catch(reason){const unknown=!(reason instanceof DigitalRequestError)||reason.resultUnknown;setUncertainTransfer(unknown);setError(unknown?`${reason instanceof Error?reason.message+'；':''}尚未确认换人是否成功。本页已保留原请求和操作标识，请先核对回执；不会把未知结果当成未换人。`:reason.message);}
+    catch(reason){const unknown=!(reason instanceof DigitalRequestError)||reason.resultUnknown;setUncertainTransfer(unknown);setError(unknown?`${reason instanceof Error?reason.message+'；':''}换人结果待核对，请勿重复换人。`:reason.message);}
     finally{writing.current=false;onBusy(false);}
   };
   const submit = async (event: FormEvent) => {
@@ -129,7 +129,7 @@ export function PatternOrderExceptions({ order, active, onActive, busy, onBusy, 
     {active === "cancel" ? <p>{pending ? "取消未派工请求，保留历史轮次。" : "确认工作已经停止。打板有费用时，仍由原设计师确认取消费用。"}</p> : null}
     {active === "cancel-fees" ? <><p>请核对以下取消费用，确认后计入工资，订单仍为已取消。</p>{order.rounds.filter(item => item.cancelledAmount != null && /[1-9]/.test(item.cancelledAmount) && item.feeConfirmedAt === null).map(item => <p key={item.roundId}>{item.index === 0 ? "首次打板" : `第${item.index}次返工`}：{formatBusinessDecimal(item.cancelledAmount!, 2)} 元</p>)}</>
       : <label>{active === "rework" ? "返工内容 / 原因（必填）" : "操作说明（必填）"}<textarea className="rework-v2-control" required maxLength={active === "rework" ? 2000 : 500} disabled={disabled} value={reason} onChange={e => setReason(e.target.value)} /></label>}
-    {error ? <p role="alert">{error}</p> : null}{uncertainTransfer&&<section><p>请保留原请求：{attempt.current?.key}</p><Button type="button" disabled={busy||uploading} onClick={()=>void recoverTransfer()}>核对原换人回执</Button><Button type="button" disabled={busy||uploading} onClick={()=>void recoverTransfer(true)}>沿原标识重试换人</Button></section>}{uploading ? <p role="status">正在上传原始资料…</p> : null}
+    {error ? <p role="alert">{error}</p> : null}{uncertainTransfer&&<section><p>请保留原请求：{attempt.current?.key}</p><Button type="button" disabled={busy||uploading} onClick={()=>void recoverTransfer()}>查换人结果</Button><Button type="button" disabled={busy||uploading} onClick={()=>void recoverTransfer(true)}>重试换人</Button></section>}{uploading ? <p role="status">正在上传原始资料…</p> : null}
     <div className="rework-v2-action-area"><div className="rework-v2-actions"><Button type="button" disabled={busy||uploading} onClick={()=>void close()}>{uncertainTransfer?"关闭，结果待核对":"暂不提交"}</Button><Button type="submit" variant="primary" disabled={disabled}>{busy ? "提交中…" : titles[active]}</Button></div></div>
   </form></PatternDialog>;
 }

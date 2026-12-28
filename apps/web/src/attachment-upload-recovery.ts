@@ -19,7 +19,7 @@ const labels={hash:'文件校验',intent:'上传申请',transfer:'文件传输',
 const fail=(stage:AttachmentStageError['stage'],error:unknown,id?:string)=>{
  const status=(error as {status?:number})?.status,unknown=unknownWriteResult(error);
  const detail=typeof status==='number'?requestFailureMessage(status,error instanceof Error?error.message:undefined,'POST'):error instanceof Error&&/[一-鿿]/.test(error.message)?error.message:'尚未取得可确认的结果';
- const next=stage==='intent'?(unknown?'申请结果尚未确认，请原上传人在本页保留文件，联系有附件管理权限的管理员核对原上传记录，不能自动另建申请':'申请已被拒绝，本地文件仍保留；请按原因处理后重试'):id?'已保留本次附件标识；请原上传人在本页重试核对原文件，不重复传输已就绪文件':'请检查所选文件后重试';
+ const next=stage==='intent'?(unknown?'上传申请结果待核对。请保留文件，由原上传人联系附件管理员。':'申请已被拒绝，本地文件仍保留；请按原因处理后重试'):id?'请由原上传人在本页继续核对，已上传的文件不用重传。':'请检查所选文件后重试';
  return new AttachmentStageError(stage,`${labels[stage]}未完成：${detail}。${next}；本单资料尚未因此保存`,id,{cause:error});
 };
 

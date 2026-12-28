@@ -112,7 +112,7 @@ export function FrontlineTaskPage() {
     <header>
       <StatusBadge tone="info">{kind === "tail_inspection" ? "本人整查任务" : "本人返工任务"}</StatusBadge>
       <h1>{kind === "tail_inspection" ? "待整查报数" : "待完工上数"}</h1>
-      <p>只显示分配给本人且尚未报数的当前任务。</p>
+      <p>我的待报数任务</p>
     </header>
     {state.kind === "loading" ? <Surface>正在读取本人任务…</Surface> : null}
     {state.kind === "error" ? <Surface>{state.message}</Surface> : null}

@@ -451,7 +451,7 @@ async function createFromPage(page:Page,name:string,price?:{amount:string;unit:s
    expect(await editor.getByRole('textbox',{name:'辅料品名',exact:true}).inputValue()).toBe(name);
    await editor.getByLabel('未税单价',{exact:true}).fill('1.25');
    await editor.getByRole('button',{name:'保存共享目录',exact:true}).click();
-   await editor.getByRole('button',{name:'核对原目录回执',exact:true}).click();
+   await editor.getByRole('button',{name:'查上次结果',exact:true}).click();
    await editor.waitFor({state:'hidden'});
    expect((await h.db.query('SELECT count(*) n FROM auxiliary_catalog_items WHERE name=$1',[name])).rows[0].n).toBe('1');
    const writes=h.requests.filter(row=>row.session===tab.session&&row.method==='POST'&&row.path==='/api/master-data/auxiliaries');expect(writes).toHaveLength(1);

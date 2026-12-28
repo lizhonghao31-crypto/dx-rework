@@ -7,7 +7,7 @@ import {createWebUrls} from '../url-contract.js';
 import {registerSessionInvalidator,verifySession} from './auth-session.js';
 import {useForegroundWait} from './foreground-loading.js';
 import {request,SourcingRequestError} from './sourcing-api-client.js';
-import {sourcingContractReturnLabel} from './sourcing-contract-return-presentation.js';
+import {sourcingReturnCycleLabel} from './sourcing-contract-return-presentation.js';
 import {contractReturnSelectionError,prepareContractReturn,submitSourcingContractReturn,type ContractReturnSubmission} from './sourcing-contract-return-upload.js';
 import {submissionFailure} from './submission-validation.js';
 import {useDigitalDetailNavigationGuard} from './use-digital-detail-navigation-guard.js';
@@ -88,13 +88,14 @@ export function MerchandiserContractReturn({caseId,requestedDocumentId,onClose,o
   <Button label="返回跟单列表" variant="secondary" isDisabled={busy||unknown} onClick={onClose}/></>}
   {read.error&&<p role="alert">{read.error.message} <Button label="重读本单合同" variant="secondary" isDisabled={busy||unknown} onClick={read.retry}/></p>}
   {error&&<p role="alert">{error}</p>}{saved&&<p role="status">{saved}</p>}
-  {read.value&&replaced?<p role="status">原待办合同已换版。请返回列表重新选择当前合同，先前文件不会改绑。</p>:
+  {read.value&&replaced?<p role="status">合同已换版，请返回列表选择新版。已传文件仍归原版。</p>:
    selected&&version?<ReturnCard doc={selected} version={version} close={onClose} embedded={embedded} orderLabel={orderLabel}
     choose={choose} disabled={busy||unknown} canChoose={canEdit}/>:
    contract&&version?<>
     <dl aria-label="本单当前合同"><div><dt>合同编号</dt><dd>{contract.contractNumber} · V{contract.contractVersion}</dd></div>
      <div><dt>回签截止</dt><dd>{dateTime(version.contractReturnDueAt)}</dd></div>
-     <div><dt>原回签状态</dt><dd>{sourcingContractReturnLabel(version)}</dd></div></dl>
+     <div><dt>当前版本</dt><dd>V{contract.contractVersion} {version.currentContractReturned?"已回签":"未回签"}</dd></div>
+     <div><dt>回签时效</dt><dd>{sourcingReturnCycleLabel(version)}</dd></div></dl>
     {canReadFiles&&contract.status==='ready'&&contract.pdfAttachmentId&&<Link href={attachment(contract.pdfAttachmentId,'download')} target="_blank" rel="noreferrer">下载本版合同</Link>}
     {allowed&&<><input ref={fileInput} type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" multiple hidden
      onChange={event=>{choose(event.target.files);event.target.value='';}}/>

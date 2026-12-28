@@ -740,7 +740,7 @@ export class ProductionReadinessService{
    const managed=a.facts.some(f=>f.kind==='design_handover'&&f.scopeRef==='whole'&&f.investmentScopeBasis?.purchasePlan);
    if(input.kind==='material_investment'&&plan&&input.purchaseBasis!==plan.basis){
     const row=plan.rows.find(r=>r.stock&&input.quantities.some(x=>x.materialId===r.materialId));
-    if(row?.stock)conflict(row.name+' 已投 '+row.invested+row.unit+'，已留 '+row.stock.held+row.stock.unit+'，还需采购 '+row.remaining+row.unit+'，请重新读取');
+    if(row?.stock)conflict(row.name+' 已投 '+row.invested+row.unit+'，已留 '+row.stock.held+row.stock.unit+'，本单还缺 '+row.remaining+row.unit+'，请重新读取');
    }
    if(input.kind==='material_investment'&&(input.purchaseBasis||plan||managed)){
     if(!plan||input.purchaseBasis!==plan.basis||input.scopeRef!=='whole'||input.state!=='ready'||

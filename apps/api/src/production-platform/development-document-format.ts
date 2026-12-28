@@ -56,7 +56,7 @@ export function developmentRevisionForSave(input:DevelopmentDocument,basis:Devel
 /** Existing tail/rework permission authorizes only explicit counts for the new round, never rewriting its frozen basis. */
 export function developmentAutomaticRoundDocument(document:DevelopmentDocument,version:number,making:DevelopmentMakingUpgrade|undefined):DevelopmentDocument{
  if(!developmentSizeQuantityIssues(document).length){if(making)reject('本单已有有效各码制作数量；如需修改，请设计师从实际复版资料办理');return document;}
- if(!making)reject('历史资料缺少各码制作数量，请在本次退回／返工页逐码填写本轮制作数，0件不做；不会自动推算或改写旧资料');
+ if(!making)reject('旧单没有分码数量。请填写本轮各码件数，不做的填 0。');
  if(making!.expectedDocumentVersion!==version)throw new ApplicationError('DEVELOPMENT_CONFLICT','开发制作依据已更新，请重新读取后填写各码数量，本次未建立新轮',409);
  const upgraded={...document,documentFormatVersion:2 as const,sizeQuantities:making!.quantities};
  const errors=developmentSizeQuantityIssues(upgraded);if(errors.length)reject(errors.map(issue=>issue.message).join('；'));

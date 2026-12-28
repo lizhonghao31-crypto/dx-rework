@@ -2,7 +2,7 @@ import type {DevelopmentMaterial} from '@dx-rework/contracts/digital-development
 import {productionLines} from './production-change-scope.js';
 import type {Pool,PoolClient} from 'pg';
 import {ApplicationError} from '../platform/errors.js';
-import {assembleQuotation} from './quotation-assembly.js';
+import {applyQuotationBasis,planQuotationBasis} from './quotation-assembly.js';
 import {developmentDocumentRow} from './development-round-repository.js';
 type Database=Pick<Pool|PoolClient,'query'>;
 export async function hasQuotationSchema(db:Database){return Boolean((await db.query("SELECT to_regclass('digital_quotation_documents') AS relation")).rows[0]?.relation);}
@@ -29,8 +29,10 @@ export async function bindOrderQuotation(db:PoolClient,orderId:string,actorId:st
    if(pieces)await db.query("UPDATE digital_quotation_documents SET assembly=jsonb_set(assembly,'{costSheet,pieces}',to_jsonb($2::bigint)) WHERE quote_id=$1",[quote.quote_id,pieces]);
    if(lines.length>1&&order.source_id){
     const basis=await developmentDocumentRow(db,order.source_id);
-    if(basis?.document.materials.some((m:DevelopmentMaterial)=>m.garmentColor&&lines.some(l=>l.color===m.garmentColor)))
-     await assembleQuotation(db,order.source_id,actorId);
+    if(basis?.document.materials.some((m:DevelopmentMaterial)=>m.garmentColor&&lines.some(l=>l.color===m.garmentColor))){
+     const change=await planQuotationBasis(db,order.source_id);
+     if(change)await applyQuotationBasis(db,change,actorId,orderId);
+    }
    }
   }
  }

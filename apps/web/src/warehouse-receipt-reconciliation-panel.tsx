@@ -121,7 +121,7 @@ export function WarehouseReceiptReconciliationPanel({item,resource,base,reload,d
     <Selector label="使用哪种原凭证" value={mode} onChange={v=>setMode(v==='acceptance_attestation'?'acceptance_attestation':'document')} isDisabled={lock}
      options={[{value:'document',label:'原送货、签收或入库凭证明细'},...(proof.allowOperatorAttestation?[{value:'acceptance_attestation',label:'仅隔离 Acceptance 样本：原操作人签认'}]:[])]}/>
     {mode==='document'?<>
-     <p>逐笔核对原凭证号和明细行。两笔可引用同一张文件，但不要把同一行当两次到货。</p>
+     <p>同一张凭证可用于多笔，别把同一行记两次。请核对凭证号和行号。</p>
      {chosen.evidenceIds.map((id,index)=><Button key={id} type="button" variant="secondary" label={`引用原数量行凭证 ${index+1}`}
       isDisabled={lock} onClick={()=>setLeft({...left,attachmentId:id})}/>)}
      {counterpart?.evidenceIds?.map((id,index)=><Button key={id} type="button" variant="secondary" label={`引用对照批原凭证 ${index+1}`}

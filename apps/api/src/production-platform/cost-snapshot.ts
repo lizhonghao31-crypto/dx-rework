@@ -1,3 +1,4 @@
+import {sameCustomerOffer} from './quotation-offer.js';
 import {createHash} from 'node:crypto';
 import type {PoolClient} from 'pg';
 import {calculateBudget,type BudgetDocument} from '@dx-rework/contracts/digital-budget';
@@ -44,9 +45,7 @@ export async function costPriceBasis(db:Pick<PoolClient,'query'>,q:AssembledQuot
  if(!net||!tax||!pricing||ref.customer!==ref.customer_code||ref.production_order_id!==q.production_order_id||
     confirmation.amountScope!=='per_piece'||confirmation.taxBasis!==tax.basis)
   return {ref,state:'invalid' as const};
- const draft=ref.draft;
- if(draft&&(!draft.customerUnitPrice||quotationExact(draft.customerUnitPrice)!==quotationExact(net)||
-    draft.input.tax?.basis!==tax.basis||draft.input.tax?.rate!==tax.rate||draft.grossUnitPrice!==pricing.grossUnitPrice))
+ if(!sameCustomerOffer(ref.draft,net,tax,pricing.grossUnitPrice))
   return {ref,state:'changed' as const};
  return {ref,state:'confirmed' as const,confirmation,net,pricing,tax};
 }

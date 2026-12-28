@@ -205,7 +205,7 @@ export class SourcingContractManagementService {
           throw new ApplicationError("INVALID_STATE_TRANSITION","合同或供应商资料已变化，请重新查看差异后更新",409);
         }
         const missing=missingSupplierContractFields(profile.values);
-        if(missing.length)throw new ApplicationError("VALIDATION_ERROR",`供应商合同资料缺少：${missing.join("、")}；请有原资料维护权限的人员到供应商中心「资料维护」补齐，再回本单合同页查看差异后更新；原批准快照不会被覆盖`,422);
+        if(missing.length)throw new ApplicationError("VALIDATION_ERROR",`供应商合同资料缺少：${missing.join("、")}。请有权限的同事到供应商中心“资料维护”补齐，再回本单合同页核对差异后更新。原批准记录不变。`,422);
         const changes = [...await this.differences(client,row,profile.values),...await this.templateDifferences(client,row,latest)];
         if (!changes.length) return {statusCode:200,response:{documentId:row.sourcing_contract_document_id}};
         const id = randomUUID();

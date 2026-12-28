@@ -1,3 +1,4 @@
+import {WarehouseFormGuard} from './warehouse-form.js';
 import './accessory-stock.css';
 import {Button} from '@astryxdesign/core/Button';
 import {Icon} from '@astryxdesign/core/Icon';
@@ -12,11 +13,11 @@ const shipmentDate=(at:string)=>{
  const t=new Date(at);
  return t.toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 };
-function ShippingTime(){
+function ShippingTime({edited}:{edited:()=>void}){
  const [value,setValue]=useState(()=>new Date(acceptanceInputNow().getTime()+8*3600000).toISOString().slice(0,19));
  return <label className="shipping-time">实际时间（北京时间）
   <span><span>{value.slice(0,16).replace('T','　').replaceAll('-',' / ')}</span><Icon icon="calendar" size="md"/>
-   <input name="at" type="datetime-local" required step="0.001" value={value} onChange={e=>setValue(e.target.value)}
+   <input name="at" type="datetime-local" required step="0.001" value={value} onChange={e=>{setValue(e.target.value);edited();}}
     aria-label="实际时间（北京时间）" onClick={e=>{try{e.currentTarget.showPicker();}catch{/* Native control remains keyboard accessible. */}}}/>
   </span>
  </label>;
@@ -24,7 +25,7 @@ function ShippingTime(){
 export function BulkMaterialsPanel({sheet,busy,readonly,save,initiallyOpen:shipping=false}:{
  sheet:BulkPreparationSheet;busy:boolean;readonly:boolean;save:(path:string,input:unknown)=>Promise<boolean>;initiallyOpen?:boolean;
 }){
- const [note,setNote]=useState('');
+ const [note,setNote]=useState(''),[editedTime,setEditedTime]=useState(false);
  const [selected,setSelected]=useState<Record<string,string>>({});
  const [inputs,setInputs]=useState<Record<string,string>>({}),[error,setError]=useState<string|null>(null);
  const m=sheet.materials;if(!m||!m.items.length&&!m.history.length)return null;
@@ -55,11 +56,11 @@ export function BulkMaterialsPanel({sheet,busy,readonly,save,initiallyOpen:shipp
    const quantity=allocations.reduce((sum,lot)=>sum+Math.round(Number(lot.quantity)*1_000_000),0)/1_000_000;
    return [{materialId:i.id,quantity,unit:option.unit,scope:{scopeRef:option.scopeRef,lineId:option.lineId,allocations}}];
   });
-  if(badQuantity){setError('请填写正确的实际发出数量，最多六位小数。');return;}
-  if(!items.length){setError('请先填写可发批次的实际发出数量。');return;}
+  if(badQuantity){setError('请填写实际寄出量，最多 6 位小数。');return;}
+  if(!items.length){setError('请在可发批次中填写寄出数量。');return;}
   setError(null);
   void save('/materials-dispatch',{instructionVersion:m.instructionVersion,supplierId:m.supplierId,occurredAt:new Date(`${String(f.get('at'))}+08:00`).toISOString(),note:String(f.get('note')??''),items})
-   .then(saved=>{if(saved){setInputs({});setNote('');}});
+   .then(saved=>{if(saved){setInputs({});setNote('');setEditedTime(false);}});
  }}><fieldset disabled={busy}>{!shipping&&<legend>本次实际发出</legend>}{rows.map(i=>{
   const group=shipping&&(i===fabric[0]||i===accessories[0])?<div className="shipping-head">
    <h3>{i.kind==='fabric'?'面料':'辅料'}</h3><span>适用范围</span><span>批次</span><span>本次寄出</span>
@@ -102,9 +103,9 @@ export function BulkMaterialsPanel({sheet,busy,readonly,save,initiallyOpen:shipp
    </div>}
   </div></Fragment>;
  })}
- {!available&&<p role="status">暂无可发明细，请核对收料、验布和剩余可发数量。</p>}
+ {!available&&<p role="status">暂无可发物料，请核对收料、验布和可发数量。</p>}
  {shipping?<div className="shipping-footer">
-  <ShippingTime key={m.history.length}/>
+  <ShippingTime key={m.history.length} edited={()=>setEditedTime(true)}/>
   <TextInput label="说明（选填）" value={note} onChange={setNote} htmlName="note" ref={input=>{if(input)input.maxLength=1000;}} size="lg" placeholder="填写寄料说明" isDisabled={busy}/>
   <Button size="lg" variant="primary" type="submit" label={sheet.cutting.completed?'保存辅料寄出':'保存本次寄料'} isDisabled={!available||!entered||busy}/>
  </div>:<>
@@ -125,7 +126,7 @@ export function BulkMaterialsPanel({sheet,busy,readonly,save,initiallyOpen:shipp
  </div>);
  const warning=error&&<p role="alert">{error}</p>;
  const title=shipping?`寄料记录 · ${m.history.length} 次`:`${materialLabel}发出记录 · ${m.history.length} 次`;
- if(shipping)return <>{warning}{entry}{history.length>0&&<section className="shipping-history"><h3>{title}</h3>{history}</section>}</>;
+ if(shipping)return <><WarehouseFormGuard busy={busy} dirty={Boolean(note||editedTime||Object.values(inputs).some(Boolean))}/>{warning}{entry}{history.length>0&&<section className="shipping-history"><h3>{title}</h3>{history}</section>}</>;
  return <details className="bulk-fabric-panel dx-designer-astryx"><summary>{title}</summary>
   <style>{designerAstryxCss}</style><p>当前加工厂：{m.supplierName??'待批准'}。发出不代表工厂已收到。</p>
   {warning}{entry}{history}

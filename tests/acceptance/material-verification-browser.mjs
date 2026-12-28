@@ -65,7 +65,7 @@ try{
   assert.equal(await page.evaluate(()=>window.taskContextFixture.requests.filter(r=>r.path.endsWith('/check')).length),0);
   await page.getByRole('button',{name:'核对完成并提交',exact:true}).click();await page.getByText('TEST 缺料／不符尚未解决，已保存输入但本次核料未完成',{exact:true}).waitFor();
   assert.doesNotMatch(page.url(),/arrangement=/);
-  assert.match(await form.innerText(),/输入已保存，本次核料尚未取得完成回执/);
+  assert.match(await form.innerText(),/输入已保存，核料是否完成还没确认/);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
   if(evidence)await page.screenshot({path:join(evidence,`bulk-${count}-${viewport.width}.png`),fullPage:true});
   results.push({count,viewport,checks:['all four independent selects',...(count>1?['material ownership and historical exclusions preserved','known missing and mismatch protected']:[]),'no write before explicit save','whole page including final row','save reload remains draft','check rejection no navigation','portaled submit still owns form','no page overflow']});await context.close();

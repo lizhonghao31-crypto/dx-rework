@@ -161,6 +161,7 @@ export type InstructionExecutionLine={
   processes:Array<{label:string;sent:number|null;remaining:number|null}>;
 };
 export type InstructionSheet = {
+  fabricLineIds?:Record<string,string[]>;
   executionLines?:InstructionExecutionLine[];
   productionFieldsLocked?:boolean;
   canAppendBulkSpecial?:true;

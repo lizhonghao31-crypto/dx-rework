@@ -29,7 +29,7 @@ export function CostFeeSettings({readOnly}:{readOnly:boolean}){
   finally{pending.current=false;setLoading(false);}
  };
  return <section className="cost-fee-settings" aria-label="核价默认费用">
-  <h3>核价默认费用</h3><p>每件金额（元） · 仅新款带入，已有款和复版沿用原设置。</p>
+  <h3>核价默认费用</h3><p>每件费用（元）。只用于新款，已有款和复版不变。</p>
   {value&&<form onSubmit={e=>{e.preventDefault();void save();}}>
    <div>{costFeeLabels.map(label=><label key={label}>{label}
     <input required inputMode="decimal" disabled={readOnly||loading} value={value.amounts[label]}

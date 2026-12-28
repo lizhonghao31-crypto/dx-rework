@@ -1946,7 +1946,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
      await editor.getByRole('textbox',{name:'制作说明',exact:true}).fill('TEST 此次实际补正的最新制作说明');
      await editor.getByRole('textbox',{name:'本次具体补正 / 澄清说明'}).fill('TEST 原文员退回后按核验要求补正');
      await editor.getByRole('button',{name:'保存补正草稿',exact:true}).click();
-     await editor.getByText(/补正草稿已保存/).waitFor();
+     await editor.getByText(/草稿已保存，正式资料未变/).waitFor();
      expect((await forms.read(designer,sourceId)).version).toBe(beforeVersion);
      if(next){
       await page.reload();
@@ -2533,7 +2533,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    const panel=page.getByRole('region',{name:'订单生产信息增减',exact:true});
    await panel.locator('summary').first().click();
    await panel.getByText('新增面料',{exact:true}).click();
-   expect.soft(await panel.innerText()).toContain('采购总量不作为单件用量');
+   expect.soft(await panel.innerText()).toContain('按单价和单件用量计算，不用采购总量');
    await page.goto(base+`/ui/digital-production?task=${commentShippingId}&taskView=handle`);
    await page.getByText('登记实际客户样板确认',{exact:true}).click();
    await page.getByText('客户评语与最终批复',{exact:true}).click();
@@ -4539,7 +4539,15 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
      const current=inputs.find(trace=>trace.sql.includes('current_documents AS'));
      expect(JSON.parse(current?.values?.[0] as string)).toEqual(expect.arrayContaining(selected.map(({sourceId,orderId})=>({sourceId,orderId}))));
      expect(JSON.parse(current?.values?.[0] as string)).toHaveLength(size);
-     const batches=inputs.filter(trace=>trace.sql.includes('"originalVersion" integer'));
+     // Quantity, event and document reads bind the original document version.
+     // The shared quotation reader binds the order and source, then checks the customer in SQL.
+     const documentBatches=inputs.filter(trace=>trace.sql.includes('"originalVersion" integer'));
+     const quotationBatches=inputs.filter(trace=>trace.sql.includes('JOIN digital_quotation_versions')&&trace.sql.includes('jsonb_to_recordset'));
+     expect(documentBatches).toHaveLength(3);
+     expect(quotationBatches).toHaveLength(1);
+     const quoteScope=JSON.parse(quotationBatches[0]!.values?.[0] as string) as {orderId:string;sourceId:string}[];
+     expect(quoteScope).toEqual(expect.arrayContaining(selected.map(({orderId,sourceId})=>({orderId,sourceId}))));
+     const batches=[...documentBatches,...quotationBatches];
      expect(batches).toHaveLength(4);
      for(const {values} of batches){
       const bindings=JSON.parse(values?.[0] as string) as {orderId:string}[];

@@ -1,3 +1,4 @@
+import {costLocked,assertCostEditable,onlyFormalScope} from './final-cost-lock.js';
 import {costPriceBasis} from './cost-snapshot.js';
 import type {CostSubmissionSchema} from '@dx-rework/contracts/digital-quotation';
 import {FinanceCostReviews,designerReviews,submitCostReview} from './cost-review.js';
@@ -45,12 +46,9 @@ import {positioningFileKind,readSecondaryCraftPositioning} from './secondary-cra
 
 type Database=Pick<Pool|PoolClient,'query'>;
 type QuoteRow=AssembledQuotation;
-// Only a new upstream basis can open another costing revision. A designer
-// cannot start one by changing an approved price or editing its inputs.
-function approvedCost(q:QuoteRow,reviews:Awaited<ReturnType<typeof designerReviews>>){
+function approvedCost(reviews:Awaited<ReturnType<typeof designerReviews>>){
  const latest=reviews?.[0];
- return latest?.status==='pending'&&!!latest.financeApprovedAt||
-   latest?.status==='approved'&&latest.version===q.version&&latest.confirmationVersion===q.confirmed_version;
+ return latest?.status==='pending'&&!!latest.financeApprovedAt||reviews?.some(r=>r.status==='approved');
 }
 const conflict=(message:string,code='QUOTATION_CONFLICT'):never=>{throw new ApplicationError(code,message,409);};
 const enabledRoles=['sample_designer','order_merchandiser','pattern_room_worker','ie_reviewer','embroidery_washing_merchandiser','bonding_worker','owner_group','production_management'];
@@ -160,8 +158,9 @@ export class DigitalQuotationService{
    const active=!context.sourceId||await wholeSourceActive(db,context.sourceId);
    if(!active&&query.supplierSearch!==undefined)digitalForbidden();
    const quote=context.quote??digitalNotFound();
-   const result=await secondaryCraftDetail(db,actor,quote,context.roles,rowId,query,
+   const original=await secondaryCraftDetail(db,actor,quote,context.roles,rowId,query,
     context.designerId===actor.actorId&&context.roles.has('sample_designer'));
+   const result=await costLocked(db,actor,context.sourceId)?{...original,canEdit:false,canDecide:false}:original;
    if('target' in result&&result.target){
     const target=result.target;
     const ref=quote.assembly?.rows[rowId]??quote.assembly?.priorCraftRows?.[rowId]?.ref;
@@ -315,7 +314,7 @@ export class DigitalQuotationService{
   const editableCost=version===undefined&&canConfirm&&c.workbenchPolicy&&c.designerId===actor.actorId&&
     c.roles.has('sample_designer')&&this.creationEnabled&&assembly?.costSheet;
   const reviews=editableCost&&q?await designerReviews(db,q.quote_id)??[]:undefined;
-  const locked=!isRootActor(actor)&&q&&approvedCost(q,reviews);
+  const locked=!isRootActor(actor)&&(reviews?approvedCost(reviews):version===undefined&&await costLocked(db,actor,c.sourceId));
   const basisPrice=(editableCost||c.rootRevision&&version===undefined)&&c.full&&q?.confirmed_version&&q.version!==q.confirmed_version&&c.sourceId
     ?await costPriceBasis(db,q,c.sourceId,c.pricingOwner):undefined;
   const confirmed=snapshot??basisPrice?.ref??(q?.confirmed_version?(await db.query("SELECT confirmation,confirmed_by_internal,to_jsonb(v)->'workbench_pricing' AS workbench_pricing FROM digital_quotation_versions v WHERE quote_id=$1 AND version=$2" ,[q.quote_id,q.confirmed_version])).rows[0]:null);
@@ -365,7 +364,7 @@ export class DigitalQuotationService{
    return [{...row,...(basis?.kind==='ie'&&(c.full||price)&&amountBasis?.finishingUnitPrice!==undefined?{finishingUnitPrice:amountBasis.finishingUnitPrice}:{}),
     ...(basis?.sourceRef==='ie:finishing'?{ieFinishing:true as const}:{}),...(!c.full&&!price&&row.poPrices?{poPrices:undefined}:{}),...(priceBasis?{priceBasis}:{}),...(secondaryCraft&&(price||secondaryHistory)?{secondaryCraftEntry:true}:{}),...(basis?.craftRef?{craftBasis:{stage:basis.stage,...basis.craftRef}}:{}),unitPrice:c.full||price?row.unitPrice:null,consumption:row.consumption,assignment:a,
     technicalUsage:basis?.kind==='material'?'required' as const:basis?.kind==='ie'||basis?.kind==='craft'||basis?.kind==='processing'?'not_applicable' as const:a.technicalAssigneeId||row.section!=='外发工序'&&!assembly?'required' as const:'unknown' as const,
-    canEditPrice:active&&version===undefined&&a.priceRole==='ie_reviewer'&&basis?.sourceRef!=='ie:finishing'&&(isRootActor(actor)||price),canEditPricingUnit:!locked&&active&&version===undefined&&this.creationEnabled&&c.structure&&basis?.kind==='material'&&c.sourceDocument?.status==='published'&&c.sourceDocument.document.materials.some((m:DevelopmentMaterial)=>m.materialId===basis.sourceRef),...(c.full&&assembly?.materialPricingUnits?.[row.rowId]?{pricingUnitSource:{sourceUnit:assembly.materialPricingUnits[row.rowId]!.sourceUnit,version:assembly.materialPricingUnits[row.rowId]!.version,recordedAt:assembly.materialPricingUnits[row.rowId]!.recordedAt}}:{}),consumptionSource:sources[row.rowId]??null}];
+    canEditPrice:!locked&&active&&version===undefined&&a.priceRole==='ie_reviewer'&&basis?.sourceRef!=='ie:finishing'&&(isRootActor(actor)||price),canEditPricingUnit:!locked&&active&&version===undefined&&this.creationEnabled&&c.structure&&basis?.kind==='material'&&c.sourceDocument?.status==='published'&&c.sourceDocument.document.materials.some((m:DevelopmentMaterial)=>m.materialId===basis.sourceRef),...(c.full&&assembly?.materialPricingUnits?.[row.rowId]?{pricingUnitSource:{sourceUnit:assembly.materialPricingUnits[row.rowId]!.sourceUnit,version:assembly.materialPricingUnits[row.rowId]!.version,recordedAt:assembly.materialPricingUnits[row.rowId]!.recordedAt}}:{}),consumptionSource:sources[row.rowId]??null}];
   });
   const checkUnits=new Map(rows.filter(row=>assembly?.rows[row.rowId]?.kind==='material'&&c.structure&&Boolean(row.unit)&&row.consumption===''&&row.consumptionSource===null).map(row=>[row.rowId,row.unitBasis?.usage??row.unit]));
   const unitMismatches=new Set<string>(),matchingUnits=new Set<string>();
@@ -392,7 +391,8 @@ export class DigitalQuotationService{
    ...(presentation?{presentation}:{}),
    ...(defaultCostFees?{defaultCostFees}:{}),
    ...(c.full&&assembly?.costSheet&&(!snapshot||snapshot.assembly?.costSheet)?{costSheet:{...assembly.costSheet,...(impact?{impact}:{})},
-    ...(editableCost&&!locked?{canEditCosts:true as const}:{})}:{}),
+    ...(editableCost&&!locked?{canEditCosts:true as const}:{}),
+    ...(editableCost&&locked&&q&&reviews?.[0]?.status!=='pending'&&await onlyFormalScope(db,q)?{canSendFormalCosts:true as const}:{})}:{}),
    version:version??q?.version??0,status:(version!==undefined||Boolean(q)&&q?.version===q?.confirmed_version)?'confirmed':'draft',confirmedVersion:q?.confirmed_version??null,
    versions:c.full&&q?(await db.query('SELECT version FROM digital_quotation_versions WHERE quote_id=$1 ORDER BY version DESC',[q.quote_id])).rows.map(x=>x.version):[],
    document:c.full?doc??null:null,rows:rows.map(row=>unitMismatches.has(row.rowId)&&!matchingUnits.has(row.rowId)?{...row,technicalConsumptionIssue:'unit_mismatch' as const}:row),assignments:c.full?assignments:rows.map(r=>r.assignment),confirmation:c.full?confirmation:null,...(confirmedBy?{confirmedBy}:{}),...(craftApprovalState?{craftApprovalState}:{}),...(requiresWorkbenchPricing?{requiresWorkbenchPricing:true as const}:{}),
@@ -473,9 +473,13 @@ export class DigitalQuotationService{
     const pricingUnit=action.startsWith('pricing-unit:');
     if(action==='confirm'||action==='workbench-pricing-draft'||action==='design-costs'||pricingUnit){
      if(pricingUnit?!c.structure:!c.confirm)digitalForbidden();
-     if(!isRootActor(actor)&&c.quote?.assembly?.costSheet&&approvedCost(c.quote,await designerReviews(db,c.quote.quote_id)))
+     if(!isRootActor(actor)&&c.quote?.assembly?.costSheet&&approvedCost(await designerReviews(db,c.quote.quote_id)))
       conflict('本版核价已由财务审核通过，不能修改，请重新读取。');
     }
+    // The original craft commands check the exact row and role themselves
+    // before reporting a lock, so an unrelated reader still receives 403.
+    if(!trialId&&c.sourceId&&!(action==='cost-review'&&c.quote&&await onlyFormalScope(db,c.quote)))
+     await assertCostEditable(db,actor,c.sourceId);
     // These commands address their own row/review revision, not an incoming
     // quotation version. Keep their existing synchronization and checks.
     const craftRow=action.startsWith('secondary-craft:')?action.split(':')[1]:undefined;

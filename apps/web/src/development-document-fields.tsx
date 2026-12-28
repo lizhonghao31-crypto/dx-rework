@@ -30,11 +30,11 @@ type FileKind = DevelopmentDocument["files"][number]["kind"];
 type Props = {
  styleProvided?:boolean;
  singleMaterial?:boolean;
- fixedCraft?:boolean;materialFactsReadonly?:boolean;boardRevision?:boolean;boardMakingFromRows?:boolean;document:DevelopmentDocument;edit:(patch:Partial<DevelopmentDocument>)=>void;readonly:boolean;busy:boolean;
+ costLocked?:boolean;fixedCraft?:boolean;materialFactsReadonly?:boolean;boardRevision?:boolean;boardMakingFromRows?:boolean;document:DevelopmentDocument;edit:(patch:Partial<DevelopmentDocument>)=>void;readonly:boolean;busy:boolean;
  sizeQuantityInputs:string[];setSizeQuantityInputs:(values:string[])=>void;sectionStart?:number;basicDetailsExternal?:boolean;
  locatingField?:{id:string}|null;
  creationView?:"sheet"|"requirements"|"preorder"|undefined;
- investmentOnly?:{existingIds:ReadonlySet<string>};
+ investmentOnly?:{existingIds:ReadonlySet<string>;locked?:boolean};
  showPreorderFabricWidth?:boolean|undefined;
  materialSupplierCatalog?:boolean;customerCode?:string;
  designerInput?:boolean;craftControls?:ReactNode;craftReadOnly?:boolean;legacyRevisionCraft?:{pending:LegacyCraftPending;onPending:(value:LegacyCraftPending)=>void}|undefined;separateCraftBoards?:boolean;
@@ -49,7 +49,7 @@ const material=createDevelopmentMaterial;
 const fileKinds=["款图","局部图","菲林","工艺开发板"] as const;
 const originalFileLabels:Record<FileKind,string>={款图:"主款图",局部图:"局部图",菲林:"菲林图",工艺开发板:"工艺开发板"};
 const labels = {interlining:"朴号",placketInterlining:"门筒朴",sewingThread:"车缝线",buttonholeThread:"纽门线",stitchDensity:"针距",washingMethod:"洗水方法",ironing:"整烫方法",packaging:"包装方法",formalSizes:"正装尺码",casualSizes:"休闲尺码",mainLabelMethod:"主唛车法",instructions:"制作说明"} as const;
-export function DevelopmentDocumentFields({customerCode,styleProvided=false,singleMaterial=false,fixedCraft=false,materialFactsReadonly=false,boardRevision=false,boardMakingFromRows=false,document,edit,readonly,busy,writing,quantityInput,setQuantityInput,measurementIds,successfulUploads,imageUrl,upload,fileKind:storedFileKind,setFileKind,issue,patternSection,uploadHelp,templateResetKey,attachmentPageSize,fileIdentity,metadataPath,downloadFile,legacyFileLabels=false,sizeQuantityInputs,setSizeQuantityInputs,sectionStart=1,basicDetailsExternal=false,creationView,investmentOnly,showPreorderFabricWidth=false,materialSupplierCatalog=false,designerInput=false,craftControls,craftReadOnly=false,legacyRevisionCraft,separateCraftBoards=false,locatingField}:Props){
+export function DevelopmentDocumentFields({customerCode,styleProvided=false,singleMaterial=false,costLocked=false,fixedCraft=false,materialFactsReadonly=false,boardRevision=false,boardMakingFromRows=false,document,edit,readonly,busy,writing,quantityInput,setQuantityInput,measurementIds,successfulUploads,imageUrl,upload,fileKind:storedFileKind,setFileKind,issue,patternSection,uploadHelp,templateResetKey,attachmentPageSize,fileIdentity,metadataPath,downloadFile,legacyFileLabels=false,sizeQuantityInputs,setSizeQuantityInputs,sectionStart=1,basicDetailsExternal=false,creationView,investmentOnly,showPreorderFabricWidth=false,materialSupplierCatalog=false,designerInput=false,craftControls,craftReadOnly=false,legacyRevisionCraft,separateCraftBoards=false,locatingField}:Props){
   const [materialDialog,setMaterialDialog]=useState(false),[showAllPictures,setShowAllPictures]=useState(false);
   const [largePicture,setLargePicture]=useState<string|null>(null);
   const [requestedFocus,setRequestedFocus]=useState<{id:string}|null>(null);
@@ -112,19 +112,19 @@ export function DevelopmentDocumentFields({customerCode,styleProvided=false,sing
     const template=value as DevelopmentDocument["template"];
     if(template===document.template)return;
     const filled=document.measurements.some(row=>row.values.some(value=>value.trim()));
-    if(!await confirmInApp(`切换为${template}尺寸模板将替换当前尺寸项目${filled?"和已填写的尺寸值":""}。取消保留原内容；替换后可撤回。继续？`)||writing.current)return;
+    if(!await confirmInApp(`改用${template}尺寸模板并替换当前尺寸项目${filled?"和已填写的尺寸值":""}？替换后可撤回。`)||writing.current)return;
     setPreviousTemplate({template:document.template,templateConfirmed:document.templateConfirmed,sizeTableInitialized:document.sizeTableInitialized,sizes:[...document.sizes],measurements:structuredClone(document.measurements),ids:[...measurementIds.current],sizeIds:[...sizeIds.current],sizeQuantities:document.sizeQuantities,inputs:[...sizeQuantityInputs]});
     measurementIds.current=DEVELOPMENT_MEASUREMENTS[template].map(()=>createClientRequestId());
     edit({template,templateConfirmed:true,sizeTableInitialized:true,measurements:DEVELOPMENT_MEASUREMENTS[template].map(name=>({name,values:document.sizes.map(()=>"")}))});
   };
   const undoTemplate=async()=>{
-    if(!previousTemplate||!await confirmInApp("恢复替换前的尺码列、每码制作数量和尺寸值？替换后的填写将移除。")||writing.current)return;
+    if(!previousTemplate||!await confirmInApp("恢复之前的尺码、各码数量和尺寸？替换后填写的内容会丢失。")||writing.current)return;
     measurementIds.current=previousTemplate.ids;sizeIds.current=previousTemplate.sizeIds;setSizeQuantityInputs(previousTemplate.inputs);
     edit({template:previousTemplate.template,templateConfirmed:previousTemplate.templateConfirmed,sizeTableInitialized:previousTemplate.sizeTableInitialized,sizes:previousTemplate.sizes,...(previousTemplate.sizeQuantities?{sizeQuantities:previousTemplate.sizeQuantities}:{}),measurements:previousTemplate.measurements});setPreviousTemplate(null);
   };
   const changeAvailability=async(index:number,value:boolean)=>{
     const item=document.materials[index];if(!item)return;
-    if(value&&item.expectedDate&&!await confirmInApp(`标记已有实物后，预计到料 ${item.expectedDate} 作为原计划保留，当前不再编辑。继续？`))return;
+    if(value&&item.expectedDate&&!await confirmInApp(`改为已有实物？预计到料日 ${item.expectedDate} 将保留，不能再改。`))return;
     if(!writing.current)changeMaterial(index,{available:value});
   };
   const fillingMaterialName=useRef<string|null>(null);
@@ -313,7 +313,7 @@ export function DevelopmentDocumentFields({customerCode,styleProvided=false,sing
     .filter(({item})=>!onlyAuxiliary||item.category==='辅料');
   const inlineMaterialFields=(onlyAuxiliary=false,onlyFabric=false)=><div className="development-materials-inline" data-select-material={creationView&&!singleMaterial&&!investmentOnly||undefined}>
     <div className="material-entry-actions">
-    {!singleMaterial&&!readonly&&<div className="development-actions">
+    {!singleMaterial&&!readonly&&!investmentOnly?.locked&&<div className="development-actions">
       {(onlyAuxiliary?['辅料'] as const:onlyFabric?['主布','配布'] as const:['主布','配布','辅料'] as const).map(category=><DevelopmentEntryAction
         key={category} type="button" className="dx-doc-add-row budget-controls" disabled={busy||document.materials.length>=100}
         onClick={()=>{const next=material(category,category);edit({materials:[...document.materials,next]});
@@ -349,7 +349,7 @@ export function DevelopmentDocumentFields({customerCode,styleProvided=false,sing
       return <section key={item.materialId} className="development-material-inline-row" aria-label={`${label} ${index+1}`}>
         <header><h3>{creationView?[label,item.name].filter(Boolean).join(' '):`${item.category} · ${item.name||index+1}`}</h3>
          {creationView&&!singleMaterial&&!investmentOnly&&<small>{auxiliary?'用途 · '+(item.samplePurpose??'车缝'):'单件用量由纸样师填写'}</small>}
-         {!singleMaterial&&!readonly&&<DevelopmentEntryAction type="button" disabled={busy} onClick={async()=>{
+         {!singleMaterial&&!readonly&&!investmentOnly?.locked&&<DevelopmentEntryAction type="button" disabled={busy} onClick={async()=>{
           if(await confirmInApp(`删除${item.name||label}？`)&&!writing.current)edit({materials:document.materials.filter(row=>row.materialId!==item.materialId)});
         }}>删除</DevelopmentEntryAction>}</header>
         {!readonly&&!retained&&<div className="development-auxiliary-selection">
@@ -409,7 +409,7 @@ export function DevelopmentDocumentFields({customerCode,styleProvided=false,sing
   const compactSection=(title:string,summary:string,children:ReactNode)=>compact
     ?<details className="development-optional-section"><summary>{title} · {summary}</summary>{children}</details>:children;
   const dimensions=compactSection("尺寸资料",`${document.template} · ${document.unit} · 已填 ${document.sizes.filter(size=>size.trim()).length} 个尺码`,<DocumentSection id="development-sizes" title="尺寸表（创建开发单选填）" detail={`${document.sizes.length} 尺码 · ${document.measurements.length} 项目`}>
-<p>创建及发布开发资料时可暂不填写尺码；技术纸样完成时再提供有效基码尺寸。订购配码在正式确认客户订单时单独核对。</p>
+<p>建单可暂不填尺码。纸样完成时补基码尺寸，确认订单时另核对配码。</p>
             {readonly&&document.documentFormatVersion!==2&&<p className="development-legacy-making">历史打样尺码：{document.sampleSize||"未登记"}；原单没有逐码制作数量，未推算或改写。</p>}<div className="development-size-controls">{!creationView&&!compact&&templateControl}{select("unit","尺寸单位",["cm","inch"])}{!readonly&&<div className="development-actions"><DocumentAddRow label="添加尺码列" disabled={busy||document.sizes.length>=20} onClick={()=>{sizeIds.current.push(createClientRequestId());setSizeQuantityInputs([...sizeQuantityInputs,""]);edit({documentFormatVersion:2,sizes:[...document.sizes,""],sizeQuantities:[...(document.sizeQuantities??document.sizes.map(()=>null)),null],measurements:document.measurements.map(row=>({...row,values:[...row.values,""]}))});}}/><DocumentAddRow label="添加尺寸行" disabled={busy||document.measurements.length>=100} onClick={()=>{const id=createClientRequestId();measurementIds.current.push(id);edit({measurements:[...document.measurements,{name:"",values:document.sizes.map(()=>"")}]});requestAnimationFrame(()=>window.document.getElementById(`development-measurement-${id}-name`)?.focus());}}/></div>}</div><DocumentTableScroll><table className="development-size-table"><thead><tr><th>测量项目</th>{document.sizes.map((size,index)=><th key={sizeIds.current[index]}><DocumentField id={`development-size-${index}`} label={`制作尺码列 ${index+1}`} value={size} readonly={readonly} disabled={busy} issue={issue(`development-size-${index}`)} onValue={value=>edit({sizes:document.sizes.map((old,i)=>i===index?value:old)})}/>{!readonly&&<Button type="button" className="development-matrix-remove" aria-label={`删除制作尺码列 ${index+1}`} disabled={busy} onClick={()=>void removeSize(index)}>×</Button>}{!readonly&&<span className="development-size-move">{([-1,1] as const).map(delta=><button key={delta} type="button" aria-label={`${document.sizes[index]||`第${index+1}列`}尺码${delta<0?"左移":"右移"}`} disabled={busy||index+delta<0||index+delta>=document.sizes.length} onClick={()=>{const to=index+delta;[sizeIds.current[index],sizeIds.current[to]]=[sizeIds.current[to]!,sizeIds.current[index]!];const inputs=[...sizeQuantityInputs];const value=inputs.splice(index,1)[0]!;inputs.splice(to,0,value);setSizeQuantityInputs(inputs);edit(moveDevelopmentSize(document,index,to));}}>{delta<0?"←":"→"}</button>)}</span>}</th>)}</tr></thead><tbody>{!separateMakingRows&&<tr id="development-size-quantities" tabIndex={-1} className="development-making-quantities"><th>本轮制作数量<small>0件表示本轮不做</small></th>{document.sizes.map((size,index)=><td key={sizeIds.current[index]}><DocumentField id={`development-size-quantity-${index}`} label={`${size||`第${index+1}列`}尺码制作数量`} value={sizeQuantityInputs[index]??""} numeric readonly={readonly} disabled={busy} issue={issue(`development-size-quantity-${index}`)} onValue={value=>{const inputs=[...sizeQuantityInputs];inputs[index]=value;setSizeQuantityInputs(inputs);edit({documentFormatVersion:2,sizeQuantities:document.sizes.map((_,position)=>position===index?(value!==""&&!developmentMakingQuantityError(value)?Number(value):null):document.sizeQuantities?.[position]??null)});}}/></td>)}</tr>}{document.measurements.map((row,index)=><tr key={measurementIds.current[index]} data-doc-row><th><DocumentField id={`development-measurement-${measurementIds.current[index]}-name`} label={`尺寸项目 ${index+1}`} value={row.name} readonly={readonly} disabled={busy} column="name" issue={issue(`development-measurement-${measurementIds.current[index]}-name`)} onValue={value=>edit({measurements:document.measurements.map((old,i)=>i===index?{...old,name:value}:old)})}/>{!readonly&&<Button type="button" className="development-matrix-remove" aria-label={`删除尺寸行 ${index+1}`} disabled={busy} onClick={()=>void removeMeasurement(index)}>×</Button>}</th>{row.values.map((value,column)=><td key={column}><DocumentField id={`development-measurement-${measurementIds.current[index]}-${column}`} label={`${row.name} ${document.sizes[column]}`} value={value} readonly={readonly} disabled={busy} column={`size-${column}`} issue={issue(`development-measurement-${measurementIds.current[index]}-${column}`)} onValue={value=>edit({measurements:document.measurements.map((old,i)=>i===index?{...old,values:old.values.map((v,c)=>c===column?value:v)}:old)})}/></td>)}</tr>)}</tbody></table></DocumentTableScroll>{!separateMakingRows&&<p className="development-making-total">各码制作合计：{!document.sizes.length||sizeQuantityInputs.every(value=>value==="")?"待技术补充":sizeQuantityInputs.some(value=>value===""||developmentMakingQuantityError(value))?"待填写":sizeQuantityInputs.reduce((sum,value)=>sum+Number(value),0)}件 · 本轮打板数量：{document.quantity??"待填写"}件{issue("development-size-quantities")&&<span role="alert">{issue("development-size-quantities")}</span>}</p>}
 
           </DocumentSection>);
@@ -475,6 +475,9 @@ export function DevelopmentDocumentFields({customerCode,styleProvided=false,sing
 {!requirements&&!light&&<DocumentSectionGroup chapters={creationView==="sheet"?["development-materials"]:["development-sizes","development-materials"]} title={creationView==="sheet"?"面辅料":currentInput?"面辅料与尺寸表":`${sectionStart+1} · 面辅料与尺寸表`}>
 {!creationView&&dimensions}
 <DocumentSection id="development-materials" title="面辅料" detail={`技术材料 · 共 ${document.materials.length} 行`}>
+            {costLocked?<fieldset disabled><legend>成本核价已终审通过，面辅料与工艺仅可查看</legend>
+              {inlineMaterials?inlineMaterialFields():materialTable(document.materials.length)}
+            </fieldset>:<>
             {!inlineMaterials&&compact&&<div className="development-material-overview">
               <p>共 {document.materials.length} 行 · 已填 {document.materials.filter(row=>!isDevelopmentMaterialPlaceholder(row)||hasDevelopmentMaterialPricing(row)).length} 行 · 待核 {document.materials.filter(row=>developmentMaterialPriceIdentityIssue(row)||materialIssueFields.some(field=>issue(`development-${row.materialId}-${field}`))).length} 行</p>
               <Button type="button" onClick={()=>setMaterialDialog(true)}>查看全部 / 继续添加面辅料</Button>
@@ -484,7 +487,7 @@ export function DevelopmentDocumentFields({customerCode,styleProvided=false,sing
                 <DialogHeader title="全部面辅料" onOpenChange={setMaterialDialog}/>
                 {materialTable(document.materials.length)}
                 <footer><Button type="button" onClick={()=>setMaterialDialog(false)}>返回版单</Button></footer>
-              </Dialog>:materialTable(compact?materialPreviewCount:document.materials.length)}
+              </Dialog>:materialTable(compact?materialPreviewCount:document.materials.length)}</>}
           </DocumentSection>
 </DocumentSectionGroup>}
 {workbench&&!creationView&&labelSection}

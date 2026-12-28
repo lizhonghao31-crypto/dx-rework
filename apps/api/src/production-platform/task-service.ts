@@ -547,7 +547,7 @@ export class DigitalProductionTaskService {
         await this.active(client, this.resource(task));
         if (task.state !== "ready" || !await this.conditionsReady(client, id, true)) {
           const blockers=await developmentTaskBlockers(client,task,false,true);
-          fail(blockers.length?blockers.map(item=>`${item.name}：${item.missing}。${item.action??'请本任务负责岗位在当前办理页核对'}`).join('；'):task.state==='cancelled'?'本任务已取消，不能提交完成；请从我的待办打开当前有效任务':task.blocked_reason&&task.blocked_reason!=='前置条件未满足'?`本任务已登记问题：${task.blocked_reason}。请在当前办理页处理问题并解除登记后再提交`:'尚未取得本任务可完成的状态，具体原因未能确认；请重新读取当前办理页，仍未恢复时将任务链接交给本单管理人员核查');
+          fail(blockers.length?blockers.map(item=>`${item.name}：${item.missing}。${item.action??'请本任务负责岗位在当前办理页核对'}`).join('；'):task.state==='cancelled'?'本任务已取消，不能提交完成；请从我的待办打开当前有效任务':task.blocked_reason&&task.blocked_reason!=='前置条件未满足'?`本任务已登记问题：${task.blocked_reason}。请在当前办理页处理问题并解除登记后再提交`:'暂时无法确认任务能否完成。请刷新，仍有问题请把任务链接发给负责人。');
         }
         const occurredAt = input.occurredAt === undefined ? businessNow().toISOString() : input.occurredAt;
         if (occurredAt && (new Date(occurredAt).getTime() > businessNow().getTime() || (task.entered_at && new Date(occurredAt) < new Date(task.entered_at)))) fail("发生时间不能晚于当前或早于任务进入");

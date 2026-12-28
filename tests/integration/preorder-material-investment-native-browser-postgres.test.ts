@@ -10,7 +10,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createHash,randomUUID} from 'node:crypto';
 import {afterAll,beforeAll,describe,expect,it,vi} from 'vitest';
-import {DigitalOrderCreateSchema,InitialCustomerOrderDraftSchema} from '@dx-rework/contracts/digital-production';
+import {beijingCalendarDate,DigitalOrderCreateSchema,InitialCustomerOrderDraftSchema} from '@dx-rework/contracts/digital-production';
 import {initialInstruction} from '@dx-rework/contracts/production-instruction';
 import {CreateSupplierSchema} from '@dx-rework/contracts';
 import type {ProductionReadinessState} from '@dx-rework/contracts/production-readiness';
@@ -34,11 +34,13 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
  afterAll(async()=>{if(h){await h.writeEvidence();await h.dispose();}});
  it('finds an assigned original order without a todo and returns to the same search and order',async()=>{
   const f=h.f,merch=f.people.merchandiser!,viewer=await h.dedicated('order_merchandiser','TEST unrelated workbench merchandiser');
+  // This signed order runs on the live test clock, not a pinned historical scene.
+  const now=new Date(),delivery=beijingCalendarDate(new Date(now.getTime()+180*86_400_000));
   const search='TEST-X6-FACT-ONLY-'+randomUUID(),designer=f.people['sample-designer']!;
   const order=await new DigitalProductionIdentityService(f.db,true).createOrder(designer,DigitalOrderCreateSchema.parse({
-   customerCode:'PD',productGroup:'男装',designStyleNo:search,orderDate:'2026-11-25',requiresColorMatching:false,
+   customerCode:'PD',productGroup:'男装',designStyleNo:search,orderDate:beijingCalendarDate(now),requiresColorMatching:false,
    primaryMerchandiserId:merch.actorId,productionPlanning:{craftSteps:[],preshrink:false},
-   lines:[{formalPoNo:search,color:'黑',customerDeliveryDate:'2027-03-01',sizes:[{size:'M',quantity:1}]}],
+   lines:[{formalPoNo:search,color:'黑',customerDeliveryDate:delivery,sizes:[{size:'M',quantity:1}]}],
   }),randomUUID());
   const original={id:order.productionOrderId};
   await new ShipSampleService(f.db).record(merch,original.id,{occurredAt:new Date().toISOString(),trackingNumber:'TEST-X6-ORIGINAL',note:'TEST completes the native pending task before original order lookup'},randomUUID());
@@ -52,16 +54,16 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect(ordinary.status(),await ordinary.text()).toBe(200);
    expect(await ordinary.json()).toEqual({items:[],page:1,total:0});
    const emptyDirectory=tab.page.waitForResponse(response=>response.request().method()==='GET'&&new URL(response.url()).pathname==='/api/todos/merchandiser/orders');
-   await tab.page.getByRole('button',{name:'查找原授权订单',exact:true}).click();
+   await tab.page.getByRole('button',{name:'查订单',exact:true}).click();
    const response=await emptyDirectory;expect(response.status(),await response.text()).toBe(200);
    expect(await response.json()).toMatchObject({page:1,total:1,items:[{id:original.id,styleNo:search,customer:order.customerCode,orderNumber:null}]});
-   const row=tab.page.getByRole('region',{name:'原授权订单',exact:true}).getByRole('row').filter({hasText:search});
+   const row=tab.page.getByRole('region',{name:'可查看的订单',exact:true}).getByRole('row').filter({hasText:search});
    const documentRead=tab.page.waitForResponse(response=>response.request().method()==='GET'&&new URL(response.url()).pathname.endsWith(`/document-directory/order/${original.id}`));
    await row.getByRole('button',{name:'订单单据',exact:true}).click();
    const directory=await documentRead;expect(directory.status(),await directory.text()).toBe(200);
    const reader=tab.page.getByRole('dialog');await reader.getByRole('heading',{name:'订单单据',exact:true}).waitFor();
    await reader.press('Escape');await reader.waitFor({state:'hidden'});
-   const open=row.getByRole('link',{name:'打开原订单',exact:true});
+   const open=row.getByRole('link',{name:'打开订单',exact:true});
    expect(new URL((await open.getAttribute('href'))!,tab.page.url()).searchParams.get('order')).toBe(original.id);
    await open.focus();await open.press('Enter');
    await tab.page.getByRole('heading',{name:search,exact:true}).waitFor();
@@ -276,7 +278,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect(await orderTimeCreated(h.db,{kind:'source',id:diagnosis.sourceId})).toBeNull();
    expect((await h.db.query('SELECT 1 FROM digital_production_orders WHERE source_id=$1',[diagnosis.sourceId])).rowCount).toBe(0);
    await page.goto(h.base+newPath);
-   await page.getByText('没有符合当前授权及筛选的原跟单事项。',{exact:true}).waitFor();
+   await page.getByText('没有符合条件的事项。',{exact:true}).waitFor();
   }finally{await tab.context.close();}
  });
  it('converts the original preorder in the wizard and keeps its handover, procurement, attachments and time',async()=>{
@@ -665,7 +667,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     expect(fact).toMatchObject({state:'ready',version:1,recordedBy:merch.actorId,quantities:[
      {materialId:basis.materialId,quantity:520,unit:'米'},{materialId:basis.alternateMaterialId,quantity:120,unit:'米'}]});
     await page.getByRole('button',{name:'返回跟单列表'}).click();
-    await page.getByText('没有符合当前授权及筛选的原跟单事项。',{exact:true}).waitFor();
+    await page.getByText('没有符合条件的事项。',{exact:true}).waitFor();
     await page.getByRole('button',{name:'已办理',exact:true}).click();
     const history=page.getByRole('button',{name:'查看投料记录'});
     await history.click({timeout:10000});
@@ -673,7 +675,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     expect(await page.getByRole('button',{name:'保存本项记录'}).count()).toBe(0);
     await page.getByRole('button',{name:'返回跟单列表'}).click();expect(await history.count()).toBe(1);
     await page.getByRole('button',{name:'待我办理',exact:true}).click();
-    await page.getByText('没有符合当前授权及筛选的原跟单事项。',{exact:true}).waitFor();
+    await page.getByText('没有符合条件的事项。',{exact:true}).waitFor();
     expect(new URL(page.url()).searchParams.get('search')).toBe(basis.orderNumber);
    }catch(error){console.error((await page.locator('body').innerText()).slice(-760));throw error;}finally{await tab.close();}
   }finally{await original.writeEvidence();await original.dispose();}
@@ -887,7 +889,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     }
     for(const qty of [10,20]){
      await page.getByLabel("实际发生时间（北京时间）").fill("2026-11-19T12:00");
-     await page.getByLabel('TEST 原布补规格 · 本次投量').fill(String(qty));
+     await page.getByLabel('TEST 原布补规格 · 本次采购量').fill(String(qty));
      const result=await post('materials','登记本次投料');
      expect(result.purchasePlan?.rows[0]).toMatchObject({requested:'30',remaining:qty===10?'20':'0',invested:qty===10?'10':'30'});
     }
