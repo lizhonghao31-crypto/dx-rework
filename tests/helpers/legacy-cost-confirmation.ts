@@ -1,3 +1,4 @@
+import {submitCostReview} from '../../apps/api/src/production-platform/cost-review.js';
 import type {Pool} from 'pg';
 import {calculateQuotationPricing} from '@dx-rework/contracts/digital-quotation';
 
@@ -22,4 +23,22 @@ export async function legacyChangedPrice(db:Pool,orderId:string,net:string){
    UPDATE digital_quotation_documents q SET version=l.version,confirmed_version=l.version FROM legacy l
    WHERE q.quote_id=l.quote_id AND q.version=l.version-1`,[original.quote_id,original.version,confirmation,total,pricing]);
  if(saved.rowCount!==1)throw Error('旧版已审报价样本不完整');
+}
+
+// Upgrade-only fixture. Old releases also allowed another submission after
+// changing a signed price. Seed that pending record in the isolated test DB;
+// approvals and sourcing still run through their original authenticated paths.
+export async function legacySubmittedCost(pool:Pool,sourceId:string,designerId:string,previousReview:string){
+ const client=await pool.connect();
+ try{
+  await client.query('BEGIN');
+  const q=(await client.query('SELECT * FROM digital_quotation_documents WHERE source_id=$1 FOR UPDATE',[sourceId])).rows[0];
+  await submitCostReview(client,q,designerId,{expectedVersion:q.version,confirmationVersion:q.confirmed_version,
+   round:q.assembly.roundNumber,documentVersion:q.assembly.sourceVersion,previousReview});
+  const pending=await client.query<{review_id:string}>(`SELECT r.review_id FROM digital_cost_reviews r
+   LEFT JOIN digital_cost_decisions d USING(review_id) WHERE r.source_id=$1 AND d.review_id IS NULL`,[sourceId]);
+  if(pending.rowCount!==1)throw Error('旧版再送审样本不完整');
+  await client.query('COMMIT');
+  return pending.rows[0]!.review_id;
+ }catch(error){await client.query('ROLLBACK');throw error;}finally{client.release();}
 }

@@ -1,3 +1,4 @@
+import {lockedCostSources,rejectLockedCost,sameCostInputs} from './final-cost-lock.js';
 import {workbenchBoardBrief} from './development-workbench-board-brief.js';
 import {boardOnlyContinuity} from './development-board-craft-continuity.js';
 import {costFeeLabels,costItemKey,type DesignCosts,type DesignCostSheet} from '@dx-rework/contracts/digital-quotation';
@@ -104,7 +105,11 @@ export async function planQuotationBasis(db:PoolClient,sourceId:string,appliedVe
   loss:edit?edit.loss:priorSheet?.loss??null,
  }:undefined;
  const board=Boolean(costSheet&&round>1&&await workbenchBoardBrief(db,sourceId,round));
- const carryBoard=Boolean(board&&priorSheet&&priorSheet.roundNumber<round&&
+ const priorApproved=old?.assembly?.costSheet&&priorSheet&&round>old.assembly.roundNumber&&
+  (await lockedCostSources(db,[sourceId])).has(sourceId)?
+   await developmentDocumentSnapshot(db,sourceId,old.assembly.roundNumber,old.assembly.sourceVersion,true):undefined;
+ const continued=!!priorApproved&&sameCostInputs(priorApproved.document,document);
+ const carryBoard=continued||Boolean(board&&priorSheet&&priorSheet.roundNumber<round&&
    await boardOnlyContinuity(db,sourceId,priorSheet.roundNumber,round));
  const productionEdit=old?.assembly?.roundNumber===round&&legacyDocument&&legacySource.version!==saved.version&&
    (await db.query("SELECT 1 FROM digital_development_amendments WHERE source_id=$1 AND document_version=$2 AND changes->0->>'field'='productionMaterial'",[sourceId,saved.version])).rowCount;
@@ -114,6 +119,9 @@ export async function planQuotationBasis(db:PoolClient,sourceId:string,appliedVe
  };
  const artifact=await publishedTechnicalArtifact(db,sourceId,round);
  const validArtifact=artifact&&!(board&&artifact.artifact.inheritedFrom)&&await matchesPatternSource(db,sourceId,round,document,artifact)?artifact:null;
+ // A board can be opened before a replacement paper exists. Preserve
+ // the approved quote in that interval; a blank artifact isn't a zero usage.
+ if(continued&&old&&!validArtifact)return {kind:'unchanged',quote:old};
  const materialUsage=publishedMaterialUsages(validArtifact);
  const plan=(await db.query("SELECT entries FROM digital_development_round_arrangements WHERE source_id=$1 AND round_number=$2",[sourceId,round])).rows[0]?.entries??{};
  const trials=await productionTrials(db,sourceId);
@@ -337,16 +345,27 @@ export async function planQuotationBasis(db:PoolClient,sourceId:string,appliedVe
  // A new paper version with identical commercial inputs updates lineage
  // only. Never relabel the original customer confirmation or frozen budget.
  if(carryBoard&&old?.assembly&&validArtifact&&isDeepStrictEqual(old.document,output)
-  &&isDeepStrictEqual(old.price_sources,prices)&&isDeepStrictEqual(old.assignments,assignments)
+  &&isDeepStrictEqual(old.price_sources,prices)&&(isDeepStrictEqual(old.assignments,assignments)||
+   continued&&isDeepStrictEqual(old.assignments,assignments.map((a,i)=>refs[a.rowId]?.kind==='material'?
+    {...a,technicalAssigneeId:old.assignments[i]?.technicalAssigneeId}:a)))
   &&isDeepStrictEqual(priorSheet?.materials,costSheet?.materials)
   &&rows.filter(r=>refs[r.rowId]?.kind==='craft').every(r=>isDeepStrictEqual(refs[r.rowId]?.craftRef,old.assembly?.rows[r.rowId]?.craftRef))){
-  return {kind:'source_pointer',quote:{...old,assembly,consumption_sources:consumptions}};
+  return {kind:'source_pointer',quote:{...old,assembly,consumption_sources:consumptions,assignments}};
  }
  if(old?.assembly&&isDeepStrictEqual(old.document,output)&&isDeepStrictEqual(old.assignments,assignments)
   &&isDeepStrictEqual(old.consumption_sources,consumptions)&&isDeepStrictEqual(old.price_sources,prices)
   &&isDeepStrictEqual({...old.assembly,...(priorSheet?{costSheet:{...priorSheet,expectedDocumentVersion:saved.version}}:{}),sourceVersion:saved.version},assembly)){
   if(old.assembly.sourceVersion===saved.version)return {kind:'unchanged',quote:old};
   return {kind:'source_pointer',quote:{...old,assembly}};
+ }
+ // A paper re-publication can replace the PLT and update the artifact
+ // reference while keeping the exact approved economic rows and prices.
+ if(priorSheet&&old?.assembly&&validArtifact&&old.assembly.roundNumber===round&&
+   isDeepStrictEqual(old.document,output)&&isDeepStrictEqual(old.price_sources,prices)&&
+   isDeepStrictEqual(old.assignments,assignments)&&isDeepStrictEqual({...priorSheet,expectedDocumentVersion:saved.version},costSheet)&&
+   isDeepStrictEqual(old.assembly.materialPricingUnits,assembly.materialPricingUnits)&&
+   (await lockedCostSources(db,[sourceId])).has(sourceId)){
+  return {kind:'source_pointer',quote:{...old,assembly,consumption_sources:consumptions}};
  }
  return {kind:'commercial',quote:{quote_id:old?.quote_id??randomUUID(),source_id:sourceId,
   production_order_id:source.production_order_id??null,version:nextVersion,confirmed_version:old?.confirmed_version??null,
@@ -360,7 +379,7 @@ export async function applyQuotationBasis(db:PoolClient,change:QuotationBasisCha
  if(change.kind==='unchanged')return quote;
  if(change.kind==='source_pointer'){
   if(!change.movedToInstruction){
-   await db.query('UPDATE digital_quotation_documents SET assembly=$2,consumption_sources=$3 WHERE quote_id=$1',[quote.quote_id,JSON.stringify(quote.assembly),JSON.stringify(quote.consumption_sources)]);
+   await db.query('UPDATE digital_quotation_documents SET assembly=$2,consumption_sources=$3,assignments=$4 WHERE quote_id=$1',[quote.quote_id,JSON.stringify(quote.assembly),JSON.stringify(quote.consumption_sources),JSON.stringify(quote.assignments)]);
    return quote;
   }
   await db.query(`UPDATE digital_quotation_documents SET assembly=$2,consumption_sources=$3,document=$4,
@@ -368,6 +387,10 @@ export async function applyQuotationBasis(db:PoolClient,change:QuotationBasisCha
      JSON.stringify(quote.assignments),quote.price_sources]);
   return quote;
  }
+ // Defensive check for indirect rebuilds (including a stale task or
+ // instruction). No commercial revision may supersede a final approval.
+ if(quote.source_id&&(await lockedCostSources(db,[quote.source_id])).has(quote.source_id)&&
+  !(await db.query('SELECT access_is_root_actor($1) AS allowed',[actorId])).rows[0]?.allowed)rejectLockedCost();
  const result=await db.query(`INSERT INTO digital_quotation_documents(quote_id,source_id,production_order_id,version,document,assignments,consumption_sources,price_sources,assembly,updated_by)
   VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT(quote_id) DO UPDATE SET version=EXCLUDED.version,document=EXCLUDED.document,assignments=EXCLUDED.assignments,
   consumption_sources=EXCLUDED.consumption_sources,price_sources=EXCLUDED.price_sources,assembly=EXCLUDED.assembly,updated_by=EXCLUDED.updated_by,updated_at=CURRENT_TIMESTAMP RETURNING *`,

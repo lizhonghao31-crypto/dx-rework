@@ -229,7 +229,7 @@ describe.skipIf(!url)('财务核价原入口',()=>{
   });
  },240000);
 });
-(url?it:it.skip)('B4 正式单 04-03/08 改价未确认和旧页审核',()=>nativeCost(true,true),240000);
+(url?it:it.skip)('B4 正式单 04-03/08 改价未确认和旧页审核',()=>nativeCost(true,true),420000);
 import {createIndependentDevelopmentRevision} from '../../apps/api/src/production-platform/development-revision-source.js';
 import {DevelopmentRevisionSchema} from '@dx-rework/contracts/digital-development-rounds';
 import {WholeOrderDeletionService} from '../../apps/api/src/production-platform/whole-order-deletion-service.js';
@@ -237,7 +237,7 @@ import {DigitalProductionTaskService} from '../../apps/api/src/production-platfo
 (url?it:it.skip)('B4 04-08/09 暂停和取消拦截旧决定，删除后待办、历史和输出均不再可见',()=>nativeCost(true,true,true),240000);
 async function nativeCost(b4:boolean,formal=false,stopped=false,verifyOutput?:VerifyOutput){
  const evidence=await mkdtemp(join(tmpdir(),'dx-b3-cost-'));
- const h=await supplychainSettingsBrowser(url!,evidence,{fullApp:true,orderTimeFlow:true,workbenchNumberedCreation:!b4,unifiedIeDirectory:true,accessCatalog:true});
+ const h=await supplychainSettingsBrowser(url!,evidence,{fullApp:true,orderTimeFlow:true,workbenchNumberedCreation:!b4||formal&&!stopped,unifiedIeDirectory:true,accessCatalog:true});
  const {f,db}=h,designer=f.people['sample-designer']!,ie=f.people.ie!,paper=f.people['pattern-room-worker']!,merch=f.people.merchandiser!;
  const identity=new DigitalProductionIdentityService(db,true),forms=new DigitalDevelopmentService(db,true),quotes=new DigitalQuotationService(db,true);
  try{
@@ -619,13 +619,50 @@ async function nativeCost(b4:boolean,formal=false,stopped=false,verifyOutput?:Ve
       await perform('保存成本修改');
       const fresh=await send();
       expect(fresh).toMatchObject({revision:3,cost:'38.14',orderCost:'3814',net:'57',gross:'64.41',confirmationVersion:ack.version});
+      const amendments=page.getByRole('region',{name:'订单生产信息增减',exact:true});
+      await amendments.locator(':scope > summary').click();
+      await amendments.locator('.amend-item').filter({hasText:'TEST 纽扣'}).getByText('补每件用量').click();
+      await amendments.getByLabel(/每件用量（粒）/).fill('4');
       await reviewer.page.goto(h.base+'/ui/finance/cost-reviews?review='+fresh.id);
       await reviewer.page.getByText('初审通过',{exact:true}).click();
       await reviewer.page.getByText(/核价 v3 · 待伍云峰终审/).waitFor();
       await finish(fresh.id,'approve');
+      const [delayed]=await Promise.all([page.waitForResponse(r=>r.url().endsWith('/production-material')&&r.request().method()==='PUT'),
+       amendments.getByRole('button',{name:'确认补每件用量',exact:true}).click()]);
+      expect(delayed.status(),await delayed.text()).toBe(409);
+      await amendments.getByText(/核价已终审通过/).first().waitFor();
+      await page.reload();
+      await amendments.locator(':scope > summary').click();
+      await amendments.getByText(/核价已终审通过/).first().waitFor();
+      expect(await amendments.locator('.amend-item').filter({hasText:'TEST 纽扣'}).innerText()).toContain('每件 2粒');
+      expect(await amendments.getByRole('button',{name:/新增|取消使用|更换|补每件用量/}).count()).toBe(0);
+      await amendments.screenshot({path:join(evidence,'locked-material.png')});
       const changed=await read();
       expect(changed).toMatchObject({confirmedVersion:ack.version,version:fresh.version,costPrice:{state:'confirmed'}});
       await expect(quotes.saveDesignCosts(designer,resource,{...prior,expectedVersion:changed.version},randomUUID())).rejects.toThrow('财务审核通过');
+      await expect(quotes.saveWorkbenchPricingDraft(designer,resource,{expectedVersion:changed.version,reviseConfirmed:true,
+       input:{field:'customerUnitPrice',value:'58',tax:{basis:'excludes_tax',rate:'13'}}},randomUUID())).rejects.toThrow('财务审核通过');
+      const locked={statusCode:409,code:'COST_SHEET_LOCKED'};
+      const scope=await forms.readDocument(designer,sourceId,undefined,true);
+      expect(scope.costLocked).toBe(true);
+      const header={preview:scope.productionChange!.preview,expectedDocumentVersion:scope.version,roundNumber:1,lines:scope.productionChange!.lines};
+      await expect(forms.changeProductionMaterial(designer,sourceId,{...header,materialId:button.materialId,action:'取消'},randomUUID())).rejects.toMatchObject(locked);
+      await expect(forms.changeProductionCraft(designer,sourceId,{...header,action:'发起试做',step:{craftKind:'printing',sequence:1},
+       workerId:paper.actorId,execution:'内部',instructions:'TEST'},randomUUID())).rejects.toMatchObject(locked);
+      expect((await quotes.read(ie,resource)).rows.find(r=>r.rowId===ieRow.rowId)?.canEditPrice).toBe(false);
+      await expect(quotes.saveIePrice(ie,resource,ieRow.rowId,{expectedVersion:changed.version,unitPrice:'16'},randomUUID())).rejects.toMatchObject(locked);
+      const maker={...paper,actorId:bonding.id,actorRoles:['bonding_worker']},detail=await quotes.readSecondaryCraft(maker,resource,press.rowId);
+      expect(detail.canEdit).toBe(false);
+      await expect(quotes.writeSecondaryCraft(maker,resource,press.rowId,'submit',{expectedVersion:detail.version,
+       mode:'in_house',supplierId:null,unitPrice:'4',unit:'件',applicableQuantity:null,note:'TEST',attachmentIds:[]},randomUUID())).rejects.toMatchObject(locked);
+      const tech=new DevelopmentTechnicalService(db,true),state=await tech.read(paper,sourceId);
+      const latest=state.artifacts[0]!;
+      expect(state.lockedFabricUsages).toEqual(usage);
+      await expect(tech.saveArtifact(paper,sourceId,{taskId:record.task_id,scopeRef:'整款',expectedVersion:latest.version,expectedDocumentVersion:scope.version,
+       body:{...latest.body,consumptionRows:[{...usage[0]!,consumption:'0.90'},usage[1]!]},action:'publish'},randomUUID())).rejects.toMatchObject(locked);
+      expect(await read()).toMatchObject({version:fresh.version,confirmedVersion:ack.version,document:changed.document});
+      expect((await forms.read(designer,sourceId)).version).toBe(scope.version);
+      console.log('Final lock',sourceId,fresh.id,'stale material 409 / cost / price / craft / IE / bonding / paper preserved');
       expect(changed.costReviews).toHaveLength(3);
       expect(changed.costReviews![0]).toMatchObject({status:'approved',id:fresh.id,net:'57',gross:'64.41'});
       expect(changed.costReviews![1]).toMatchObject({status:'returned',id:current.id,reason:'TEST 复核损耗'});
@@ -896,7 +933,7 @@ import type {ProductionReadinessState} from '@dx-rework/contracts/production-rea
 });
 (url?it:it.skip)('B5-A 033 原开发色不命中正式 PO，沿用财审整单和已购30米',async()=>{
  await purchaseWorkflow(true,false,true);
-},240000);
+},420000);
 (url?describe:describe.skip)('B5-A 033 分 PO',()=>{
  it('分 PO 投料和实收后，验布只采用原财审范围内的实收批次',async()=>{
   await purchaseWorkflow(true,false,false,true);
@@ -1062,7 +1099,7 @@ async function purchaseWorkflow(orderFirst:boolean,yards:boolean,sharedColor=fal
    }finally{await todo.close();}
   };
   const buyer=await h.open(merch.actorId,1240,{},'/ui/digital-production?workspace=merchandiser&kind=preparation&search='+style);
-  const pp=buyer.page;pp.setDefaultTimeout(8000);
+  const pp=buyer.page;pp.setDefaultTimeout(20000);
   try{
    const visual=async(kind:'queue'|'orders'|'purchase')=>{
     for(const width of [1363,390]){
@@ -1087,7 +1124,7 @@ async function purchaseWorkflow(orderFirst:boolean,yards:boolean,sharedColor=fal
     }
    };
    if(sharedColor){
-    await pp.getByRole('button',{name:'办理本单投面辅料',exact:true}).waitFor();
+    await pp.getByRole('button',{name:'办理本单投面辅料',exact:true}).waitFor({timeout:42000});
     await visual('queue');
     await pp.getByRole('button',{name:'查找原授权订单',exact:true}).click();
     await pp.getByRole('link',{name:'打开原订单',exact:true}).first().waitFor();
@@ -1215,6 +1252,32 @@ async function purchaseWorkflow(orderFirst:boolean,yards:boolean,sharedColor=fal
      console.log('033 仓库原页', (await queue.innerText()).slice(-620));
      await queue.screenshot({path:join(evidence,'033-receipt.png')});
     }finally{await wh.close();}
+    // Already-open same-order board. The paper worker must be able to
+    // publish unchanged usage without invalidating the existing PO purchase.
+    const first=await forms.read(designer,sourceId),before=await read();
+    await historicalBoardPublicationFixture(db,designer,sourceId,{basedOnRound:1,document:first.document!,
+     origin:'客户新增要求',customerComment:'',internalProblem:'',explanation:'',categories:['尺寸'],affectedNodes:['纸样','裁板','车板'],
+     outputKind:'整件样板',boardBrief:{basisVersion:first.version,note:'TEST 尺寸',references:[],uploads:[]}});
+    const next=await forms.read(designer,sourceId),technical=new DevelopmentTechnicalService(db,true);
+    const frozen=(await technical.read(paper,sourceId,2)).lockedFabricUsages!;
+    expect(frozen).toEqual(usage);
+    const issued=await publishedTechnicalFixture(db,f.root,sourceId,next.document!,next.version,paper.actorId,undefined,undefined,2,frozen,'save');
+    const row=(await db.query('SELECT task_id FROM digital_development_artifact_versions WHERE artifact_set_id=$1',[issued!.artifactSetId])).rows[0];
+    const task=await h.open(paper.actorId,1165,{},'/ui/digital-production?task='+row.task_id+'&taskView=handle');
+    try{
+     const page=task.page;
+     page.setDefaultTimeout(30000);
+     const field=page.getByLabel('第1项单件用量');
+     expect(await field.inputValue()).toBe('0.84');
+     expect(await field.isDisabled()).toBe(true);
+     const [saved]=await Promise.all([page.waitForResponse(r=>r.url().endsWith('/technical/artifacts')&&r.request().method()==='POST'),
+      page.getByRole('button',{name:'发布技术成果',exact:true}).click()]);
+     expect(saved.status(),await saved.text()).toBe(200);
+    }finally{await task.close();}
+    expect(await read()).toMatchObject({version:before.version,confirmedVersion:before.confirmedVersion,document:before.document,costSheet:{roundNumber:2}});
+    const reopened=await service.read(merch,target);
+    console.log('Approved paper continuity',sourceId,reopened.purchasePlan?.mode,reopened.purchasePlan?.warning);
+    expect(reopened.purchasePlan).toMatchObject({mode:'formal',rows:[{invested:'84',remaining:'0'},{invested:'8',remaining:'0'}]});
     return;
    }
    await qty.fill('50');

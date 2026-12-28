@@ -1,3 +1,4 @@
+import {checkCostInputs} from './final-cost-lock.js';
 import {developmentOrderPayload,revisionDigestInput} from '@dx-rework/contracts/digital-production';
 import {carryBoardWorkers} from './development-revision-assignment.js';
 import {boardSampleGate,requireBoardSample} from './development-board-sample-gate.js';
@@ -125,6 +126,7 @@ export class DevelopmentRoundService {
    const document=board
     ? developmentRevisionForSave(await boardRevisionDocument(db,sourceId,round,sheet.version,basis,await lockBasics(input.revision.document)),basis)
     : await lockBasics(developmentRevisionForSave(input.revision.document,basis));
+   await checkCostInputs(db,actor,sourceId,basis,document);
    const revision={...input.revision,document};
    if(sheet.materialForecastOnly||!isRootActor(actor)&&(usesDevelopmentMaterialPlanning(revision.document)||usesDevelopmentMaterialPlanning(sheet.document)))
     validateDevelopmentMaterialPlan(revision.document,sheet.document!);
@@ -152,6 +154,7 @@ export class DevelopmentRoundService {
    const rebased=rebaseBoardRevisionDocument(previous.document,sheet.document,saved.document);
    const projected=await boardRevisionDocument(db,sourceId,input.basedOnRound,sheet.version,sheet.document,rebased);
    const document=developmentRevisionForSave(projected,sheet.document);
+   await checkCostInputs(db,actor,sourceId,sheet.document,document);
    if(sheet.materialForecastOnly||!isRootActor(actor)&&(usesDevelopmentMaterialPlanning(document)||usesDevelopmentMaterialPlanning(sheet.document)))
     validateDevelopmentMaterialPlan(document,sheet.document);
    await validateAuxiliaryReferences(db,document,saved.document);
@@ -315,6 +318,7 @@ export class DevelopmentRoundService {
     await this.forms().bindFiles(db,actor,sourceId,input.document);
     return createIndependentDevelopmentRevision(db,actor,sourceId,input,undefined,directPublication,boardOnly,boardBasis?.documentVersion);
   }
+  if(rawBasis)await checkCostInputs(db,actor,sourceId,rawBasis.document,input.document);
   const document=structuredClone(input.document),savedPlan=await developmentSlaPlan(db,sourceId);
   const planned=await readDevelopmentRevisionPlan(db,sourceId,input,sheet.document!,deferred?2:savedPlan?.route_schema_version,boardOnly);
   const {inherited,affectedNodes}=planned,route=workbenchBoard?planned.route.filter(kind=>kind!=='development_shipping'):planned.route;

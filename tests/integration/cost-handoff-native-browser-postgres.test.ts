@@ -1,6 +1,6 @@
 import {bindFixtureCraftApprover} from '../helpers/secondary-craft-approval-fixture.js';
 import {approvedFixtureCost} from '../helpers/cost-approval-fixture.js';
-import {legacyChangedPrice} from '../helpers/legacy-cost-confirmation.js';
+import {legacyChangedPrice,legacySubmittedCost} from '../helpers/legacy-cost-confirmation.js';
 import {budgetRequest} from '../../apps/web/src/digital-budget-panel.js';
 import {SourcingService} from '../../apps/api/src/sourcing/sourcing-service.js';
 import {taskDocuments} from '../../apps/api/src/production-platform/task-documents.js';
@@ -407,8 +407,9 @@ describe.skipIf(!url)('B6 核价、采购与外发',()=>{
     expect(returned.ok(),await returned.text()).toBe(true);
     console.log('legacy 50 → 51; blocked, returned without reload',caseId,rejected.status(),returned.status());
    }finally{await held.close()}
-   const again=await quotes.sendCosts(designer,o.resource,{expectedVersion:changed.version,confirmationVersion:changed.version,round:1,documentVersion:o.documentVersion,previousReview:ready.reviewId!},randomUUID());
-   const review=again.costReviews![0]!.id;
+   await expect(quotes.sendCosts(designer,o.resource,{expectedVersion:changed.version,confirmationVersion:changed.version,
+    round:1,documentVersion:o.documentVersion,previousReview:ready.reviewId!},randomUUID())).rejects.toMatchObject({code:'COST_SHEET_LOCKED'});
+   const review=await legacySubmittedCost(db,o.resource.id,designer.actorId,ready.reviewId!);
    // Root retains both actions. A finance retry alone must never sign twice.
    for(const [label,endpoint] of [['初审通过','decision'],['终审通过','final-decision']] as const){
     // Root uses the finance list without assigning either business role.

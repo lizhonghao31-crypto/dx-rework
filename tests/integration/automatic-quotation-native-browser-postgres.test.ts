@@ -1,5 +1,6 @@
 import {approvedFixtureCost} from '../helpers/cost-approval-fixture.js';
-import {legacyChangedPrice} from '../helpers/legacy-cost-confirmation.js';
+import {saveSecondaryCraft} from '../../apps/api/src/production-platform/secondary-craft-quotation.js';
+import {legacyChangedPrice,legacySubmittedCost} from '../helpers/legacy-cost-confirmation.js';
 
 import {InitialCustomerOrderDraftSchema} from '@dx-rework/contracts/digital-production';
 import {reviewAmounts} from '../../apps/api/src/production-platform/cost-snapshot.js';
@@ -69,8 +70,10 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
   const {db,f}=ctx,designer=f.people['sample-designer']!,merch=f.people.merchandiser!;
   const quotes=new DigitalQuotationService(db,true),forms=new DigitalDevelopmentService(db,true),resource={kind:'source' as const,id:sourceId};
   const q=await quotes.read(designer,resource),technical=await forms.read(designer,sourceId);
-  const sent=await quotes.sendCosts(designer,resource,{expectedVersion:q.version,confirmationVersion:q.confirmedVersion!,round:1,documentVersion:technical.version,previousReview},randomUUID());
-  await approvedFixtureCost(f,quotes,sent.costReviews![0]!.id);
+  const submit=()=>quotes.sendCosts(designer,resource,{expectedVersion:q.version,confirmationVersion:q.confirmedVersion!,round:1,documentVersion:technical.version,previousReview},randomUUID());
+  if(previousReview)await expect(submit()).rejects.toMatchObject({code:'COST_SHEET_LOCKED'});
+  const reviewId=previousReview?await legacySubmittedCost(db,sourceId,designer.actorId,previousReview):(await submit()).costReviews![0]!.id;
+  await approvedFixtureCost(f,quotes,reviewId);
   if(!previousReview){
    const preparation=new ProductionReadinessService(db),target={kind:'order' as const,id};
    const read=()=>preparation.read(merch,target);
@@ -1484,7 +1487,9 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
   const secondReturn=(await sourcing.returnToMerchandiser(owner,created.sourcingCaseId,{
    expectedVersion:corrected.version,reason:'TEST 回原报价中心核对真实加工范围'},randomUUID())).value;
   const latest=await quotes.read(designer,resource);
-  const repriced=await quotes.saveIePrice(ie,resource,ieRow.rowId,{expectedVersion:latest.version,unitPrice:'16.2'},randomUUID());
+  const price={expectedVersion:latest.version,unitPrice:'16.2'};
+  await expect(quotes.saveIePrice(ie,resource,ieRow.rowId,price,randomUUID())).rejects.toMatchObject({code:'COST_SHEET_LOCKED'});
+  const repriced=await quotes.saveIePrice(f.root,resource,ieRow.rowId,price,randomUUID());
   const frozenBefore=(await db.query('SELECT * FROM digital_cost_history WHERE production_order_id=$1 ORDER BY version',[id])).rows;
   const office=await h.open(designer.actorId,1165,{},'/ui/digital-production?workspace=designer&section=workspace&area=customer&development='+source.sourceId);
   try{
@@ -1506,7 +1511,8 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
   expect((await db.query('SELECT * FROM digital_cost_history WHERE production_order_id=$1 ORDER BY version',[id])).rows).toEqual(frozenBefore);
   expect((await quotes.readSnapshot(ie,resource)).confirmation).toBeNull();
   const confirmation={...Object.fromEntries(Object.entries(confirmed.confirmation!).filter(([key])=>key!=='netUnitPrice')),expectedVersion:repriced.version};
-  const newQuote=await quotes.confirm(designer,resource,confirmation,randomUUID());
+  await expect(quotes.confirm(designer,resource,confirmation,randomUUID())).rejects.toThrow('财务审核通过');
+  const newQuote=await quotes.confirm(f.root,resource,confirmation,randomUUID());
   expect(newQuote.confirmation?.customerConfirmedTotal).toBe("32.4");
   await expect(sourcing.correctCase(merch,created.sourcingCaseId,{...correction,expectedVersion:secondReturn.version},randomUUID()))
    .rejects.toMatchObject({statusCode:409});
@@ -2794,8 +2800,18 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
     if(scenario==='unadopted-draft'){
      const craftRow=(await quotes.read(worker,source)).rows.find(row=>row.name===craft.definition.name)!;
      const detail=await quotes.readSecondaryCraft(worker,source,craftRow.rowId);
-     const draft=await quotes.writeSecondaryCraft(worker,source,craftRow.rowId,'draft',{expectedVersion:detail.version,
-      mode:'in_house',supplierId:null,unitPrice:'4',unit:'件',applicableQuantity:null,note:'TEST draft is never adopted',attachmentIds:[]},randomUUID());
+     expect(detail.canEdit).toBe(false);
+     const input={expectedVersion:detail.version,mode:'in_house' as const,supplierId:null,unitPrice:'4',unit:'件',applicableQuantity:null,note:'TEST draft is never adopted',attachmentIds:[]};
+     await expect(quotes.writeSecondaryCraft(worker,source,craftRow.rowId,'draft',input,randomUUID())).rejects.toMatchObject({code:'COST_SHEET_LOCKED'});
+     // Preserve the legacy, unadopted draft regression without allowing new writes.
+     const legacy=await db.connect();
+     try{
+      await legacy.query('BEGIN');
+      const old=(await legacy.query('SELECT * FROM digital_quotation_documents WHERE source_id=$1 FOR UPDATE',[source.id])).rows[0];
+      await saveSecondaryCraft(legacy,worker,old,new Set(worker.actorRoles),craftRow.rowId,input,false);
+      await legacy.query('COMMIT');
+     }catch(error){await legacy.query('ROLLBACK');throw error;}finally{legacy.release();}
+     const draft=await quotes.readSecondaryCraft(worker,source,craftRow.rowId);
      expect(draft).toMatchObject({state:'draft',version:detail.version+1});
      expect((await db.query('SELECT count(*)::int AS count FROM digital_development_craft_reworks WHERE source_id=$1',[source.id])).rows[0]?.count).toBe(0);
      await page.reload();
@@ -2817,8 +2833,10 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
     if(scenario==='independent-requote'){
     const snap=await execution.read(designer,source.id),sample=snap.craftHandling?.find(item=>item.state==='received');
     expect(sample).toBeDefined();
-    const hold=await execution.startCraftRework(designer,source.id,{stepId:sample!.stepId,sampleFactId:sample!.sampleFactId,
-     expectedDocumentVersion:snap.sheet.version,action:'start',problem:'TEST B3 本道有待重新报价',priceChoice:'requote'},randomUUID()) as {reworkId:string;version:number};
+    const rework={stepId:sample!.stepId,sampleFactId:sample!.sampleFactId,
+     expectedDocumentVersion:snap.sheet.version,action:'start' as const,problem:'TEST B3 本道有待重新报价',priceChoice:'requote' as const};
+    await expect(execution.startCraftRework(designer,source.id,rework,randomUUID())).rejects.toMatchObject({code:'COST_SHEET_LOCKED'});
+    const hold=await execution.startCraftRework(root,source.id,rework,randomUUID()) as {reworkId:string;version:number};
     await page.goto(h.base+budgetPath);
     const blockedSheet=await (await page.request.get(budgetUrl)).json();
     expect(blockedSheet).toMatchObject({status:'published',version:frozen.version,document:frozen.document,canSubmitSourcing:false,

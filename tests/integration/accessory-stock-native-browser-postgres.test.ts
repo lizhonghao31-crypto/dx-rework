@@ -25,9 +25,10 @@ import {ProductionReadinessService} from '../../apps/api/src/production-platform
 import {prepareRewashSettings} from '../helpers/order-time-rewash-fixture.js';
 import type {ProductionReadinessState} from '@dx-rework/contracts/production-readiness';
 import {DigitalProductionTaskService} from '../../apps/api/src/production-platform/task-service.js';
-async function cancelItem(h:Awaited<ReturnType<typeof supplychainSettingsBrowser>>,sourceId:string,name:string){
+async function cancelItem(h:Awaited<ReturnType<typeof supplychainSettingsBrowser>>,sourceId:string,name:string,approved=false){
  const f=h.f;
-   const detail=await h.open(f.people['sample-designer']!.actorId,1150,{},'/ui/digital-production?workspace=designer&section=workspace&development='+sourceId);
+   // Finalized samples can exercise the original cancellation path only as Root.
+   const detail=await h.open(approved?f.root.actorId:f.people['sample-designer']!.actorId,1150,{},'/ui/digital-production?workspace=designer&section=workspace&development='+sourceId);
    try{
     detail.page.setDefaultTimeout(12000);
     const notice=detail.page.getByRole("region",{name:"站内提醒"}).getByRole("button",{name:"我知道了"});
@@ -192,7 +193,7 @@ describe.skipIf(!url)('B5-B 库存跨单原入口',()=>{
    console.log('06-01/02/03/07',results,row.stock);
    await expect(service.recordWarehouseReceiptBatch(warehouse,first.target,{...spare.body,expectedReceiptVersion:2,
     replaces:spare.ref,quantity:'70'},randomUUID())).rejects.toThrow('留用 100');
-   await cancelItem(h,successful.sourceId,successful.extra.name);
+   await cancelItem(h,successful.sourceId,successful.extra.name,true);
    expect((await balance()).free).toBe('80');
    const lifecycle=new DigitalProductionTaskService(db);
    const control=async(o:Created,kind:'source'|'order',action:'cancel'|'pause'|'resume',key:string=randomUUID())=>
@@ -208,7 +209,7 @@ describe.skipIf(!url)('B5-B 库存跨单原入口',()=>{
    // Cancellation alone must release the 80 with no purchase or receipt.
    const cancel=await create(),cs=await cancel.state();
    await service.stock(merch,cancel.target,stock(cancel,cs,80),randomUUID());
-   await cancelItem(h,cancel.sourceId,cancel.extra.name);
+   await cancelItem(h,cancel.sourceId,cancel.extra.name,true);
    expect((await balance()).free).toBe('100');
    expect((await cancel.state()).facts.some(x=>x.kind==='material_investment')).toBe(false);
    console.log('06-04/12/13/16',await balance());
@@ -266,7 +267,7 @@ describe.skipIf(!url)('B5-B 库存跨单原入口',()=>{
    expect((await service.stockList(warehouse)).find(l=>l.onHand==='120')).toMatchObject({held:'0',free:'120'});
    const late=await create();
    await late.post(await late.state(),10);
-   await cancelItem(h,late.sourceId,late.extra.name);
+   await cancelItem(h,late.sourceId,late.extra.name,true);
    expect((await service.stockList(warehouse)).some(l=>l.onHand==='10')).toBe(false);
    await receipt(late,10);
    expect((await service.stockList(warehouse)).find(l=>l.onHand==='10')).toMatchObject({held:'0',free:'10'});

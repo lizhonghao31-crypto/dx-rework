@@ -1,3 +1,4 @@
+import {lockedCostSources} from './final-cost-lock.js';
 import {wholeOrderActiveSql} from './whole-order-visibility.js';
 import type {PoolClient} from 'pg';
 import {acceptanceBusinessContext,acceptanceClockReaderEnabled} from '../acceptance-clock/business-time.js';
@@ -121,7 +122,9 @@ export async function readIeProcessingDirectory(db:PoolClient,database:object,in
   ) ORDER BY page.order_created_at DESC,page.quote_id,page.row_id) FROM page LEFT JOIN app_users u ON u.id=page.assignee_id::uuid),'[]'::json) AS items`,
  [viewer.id,viewer.canReadAll,viewer.canPrice,input.search,input.state,clockEnabled?acceptanceBusinessContext()?.scenarioId??null:null,
   pageSize,(input.page-1)*pageSize,viewer.isRoot,target?.quoteId??null,target?.rowId??null]);
- const items=await projectDevelopmentRushResources(db,rows[0]!.items);
+ const page=rows[0]!.items;
+ const locked=await lockedCostSources(db,viewer.isRoot?[]:page.flatMap(row=>row.canEditPrice?[row.quoteId]:[]),'quote_id');
+ const items=await projectDevelopmentRushResources(db,page.map(row=>locked.has(row.quoteId)?{...row,canEditPrice:false}:row));
  return {page:input.page,pageSize,total:rows[0]!.total,items:prioritizeWithinRushGroups(items,
   row=>row.state==='awaiting_price'&&row.canEditPrice?'processing_price':null,row=>row.orderRush===true)};
 }

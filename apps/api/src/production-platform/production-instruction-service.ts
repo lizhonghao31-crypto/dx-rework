@@ -1,5 +1,5 @@
 import {holdFirstPatternUsage} from './accessory-stock-plan.js';
-import {latestCostReview,matchesReview} from './purchase-plan.js';
+import {latestCostReview,matchesReviewedSource,matchesReview} from './purchase-plan.js';
 import {newSheetPreshrink} from './bulk-preshrink-requirement.js';
 import {developmentAmendmentsAvailable} from './development-amendment-repository.js';
 import {instructionCutStarted,instructionExecution,instructionExecutionRevision} from './instruction-execution-scope.js';
@@ -392,7 +392,7 @@ export class ProductionInstructionService {
         const design=readiness.document.document as DevelopmentDocument;
         if(design.materialUsageSource==='published_pattern'){
          const review=await latestCostReview(db,order.sourceId!);
-         const approved=review?.snapshot.orderId===id&&review.snapshot.sheet.expectedDocumentVersion===readiness.document.version&&matchesReview(review,id,await productionLines(db,id))
+         const approved=review?.snapshot.orderId===id&&await matchesReviewedSource(db,review,readiness.document.version)&&matchesReview(review,id,await productionLines(db,id))
           ?review.snapshot.rows:undefined;
          for(const material of design.materials){
           const row=approved?.find(r=>r.rowId===material.materialId);

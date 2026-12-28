@@ -1,3 +1,4 @@
+import {reviewSchema} from './final-cost-lock.js';
 import {firstStage} from './cost-review-stage.js';
 import {readSecondaryCraftApprover as readYunfeng,lockSecondaryCraftApprover as lockYunfeng} from './secondary-craft-approval-authority.js';
 import {syncCostHandoff} from './cost-handoff.js';
@@ -41,9 +42,7 @@ function header(r:Stored):CostReviewHeader{
   status:!r.decided_at?'pending':r.returned_row?'returned':'approved',reason:r.reason,rowId:r.returned_row,
   rowName:r.snapshot.rows.find(row=>row.rowId===r.returned_row)?.name??null,decidedAt:r.decided_at?.toISOString()??null};
 }
-export async function reviewSchema(db:Db){
- return Boolean((await db.query("SELECT to_regclass('digital_cost_reviews') AS ready")).rows[0].ready);
-}
+export {reviewSchema};
 export async function designerReviews(db:Db,quoteId:string){
  if(!await reviewSchema(db))return undefined;
  return (await db.query<Stored>(await records(db)+' WHERE r.quote_id=$1 ORDER BY revision DESC',[quoteId])).rows.map(header);
