@@ -51,6 +51,7 @@ try{
    assert.equal(await page.getByRole('heading',{name:'我的待办',exact:true}).count(),0);assert.equal(run.requests.filter(r=>r.path==='/api/todos/mine').length,0);
   }else{
    await ready();await page.waitForFunction(()=>!document.body.innerText.includes('正在读取待办'));
+   await page.locator(".desktop-navigation summary").filter({hasText:"供应链总看板"}).click();
    const firstCalls=run.authCalls;await page.getByRole('link',{name:'生产管理座舱',exact:true}).first().click();await page.waitForURL('**/ui/digital-cockpit**');
    if(mode==='identity-change')run.actor=secondId;
    if(mode.startsWith('return-')){run.mode=Number(mode.slice(7))||'healthy';run.downgraded=mode==='return-downgrade';}
@@ -59,6 +60,7 @@ try{
     if(mode==='return-downgrade')await page.getByRole('heading',{name:'无权访问此页面',exact:true}).waitFor();
     else if(mode==='return-503')await page.getByRole('heading',{name:'当前身份尚未读取',exact:true}).waitFor();
     else await page.waitForFunction(()=>document.body.innerText.includes('登录'));
+    await page.getByRole("heading",{name:"我的待办",exact:true}).waitFor({state:"hidden"});
     assert.equal(await page.getByRole('heading',{name:'我的待办',exact:true}).count(),0);
     assert.equal(run.requests.filter(r=>r.path==='/api/todos/mine').length,1,'A rejected return never reads task data with stale admission');
     if(mode==='return-503'){run.mode='healthy';await page.getByRole('button',{name:'重新读取登录状态',exact:true}).click();await ready();}
