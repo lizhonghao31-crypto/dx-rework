@@ -83,7 +83,7 @@ import {ProductionReadinessService} from '../../apps/api/src/production-platform
 import {DigitalQuotationService} from '../../apps/api/src/production-platform/quotation-service.js';
 import {BulkPreparationService} from '../../apps/api/src/production-platform/bulk-preparation-service.js';
 import {readSeriesPlanFacts} from '../../apps/api/src/production-platform/series-plan-facts.js';
-import {productionReadiness,styleLabelCuttingReason} from '../../apps/api/src/production-platform/production-readiness-repository.js';
+import {productionReadiness} from '../../apps/api/src/production-platform/production-readiness-repository.js';
 import {businessNow} from '../../apps/api/src/acceptance-clock/business-time.js';
 import {CreateSupplierSchema} from '@dx-rework/contracts';
 import {DevelopmentDocumentSchema} from '@dx-rework/contracts/digital-development';
@@ -525,11 +525,10 @@ async function originalWarehouseReadiness(db:Pool){
   expect(await originalTasks.list(warehouse,1,{...query,search:'TEST-not-this-source'})).toMatchObject({total:0,items:[]});
   expect(await originalTasks.list(warehouse,1,{...query,status:'completed'})).toMatchObject({total:0,items:[]});
  });
- for(const external of [false,true])it(`P01 records each PO cutting gate only after its actual labels and retains earlier PO readiness (${external?'external':'internal'})`,async()=>{
+ for(const external of [false,true])it(`P01 records each PO cutting gate when real preparation completes and preserves sibling readiness (${external?'external':'internal'})`,async()=>{
   const scene=await f.scene('2026-11-09T08:00:00.000Z'),run=<T,>(action:()=>Promise<T>)=>f.runtime.run(scene,f.root,action);
   const ready=await run(async()=>{
-   const ready=await f.bulkReady('无',undefined,2,f.sourcing,{stopBeforeCompletion:true,cuttingProcess:external?'outsourced':'in_house'}),resource={kind:'order' as const,id:ready.id},state=await service.read(f.root,resource),prior=state.facts.find(f=>f.kind==='style_label_ready')!;
-   await service.record(f.people.warehouse!,resource,{kind:'style_label_ready',scopeRef:'whole',expectedVersion:prior.version,state:'ready',occurredAt:businessNow().toISOString(),note:'TEST first PO10/10; second PO9/10',quantities:state.lines.map((line,i)=>({lineId:line.lineId,materialId:null,name:'TEST款号唛',quantity:i?9:10,unit:'枚'})),evidenceIds:[],sourceDocumentVersion:null,recipientId:null},randomUUID());
+   const ready=await f.bulkReady('无',undefined,2,f.sourcing,{stopBeforeCompletion:true,cuttingProcess:external?'outsourced':'in_house'}),resource={kind:'order' as const,id:ready.id},state=await service.read(f.root,resource);
    for(const kind of ['纸样完成','唛架完成','预缩完成'] as const)await completeBulkRangeFixture(f.db,kind==='预缩完成'?f.people.warehouse!:f.people['pattern-room-worker']!,ready.id,ready.preparationId,kind);
    return {...ready,lines:state.lines};
   });
@@ -539,8 +538,9 @@ async function originalWarehouseReadiness(db:Pool){
   // whole-task policy remains unlimited; PO-native clocks are separate.
   const originalTasks=new DigitalProductionTaskService(f.db),taskRead=await run(()=>originalTasks.read(f.root,task.task_id)),taskHistory=await run(()=>originalTasks.history(f.root,task.task_id));
   expect(taskRead.slaHours).toBe(external?null:24);expect(taskHistory.revisions.at(-1)?.hasSla).toBe(!external);
-  expect(first).toHaveLength(1);expect(first[0]).toMatchObject({lineId:ready.lines[0]!.lineId,firstReadyAt:'2026-11-09T08:00:00.000Z'});
-  expect((await nativeTaskReadiness(f.db,[task.task_id])).get(task.task_id)?.firstReadyAt).toBeNull();
+  expect(first).toHaveLength(2);
+  expect(first.every(row=>row.firstReadyAt==='2026-11-09T08:00:00.000Z')).toBe(true);
+  expect((await nativeTaskReadiness(f.db,[task.task_id])).get(task.task_id)?.firstReadyAt).toBe('2026-11-09T08:00:00.000Z');
   await f.advance(scene,'2026-11-09T09:00:00.000Z');
   await run(async()=>{
    const principal=external?ready.primary:f.people['cutting-worker']!;
@@ -549,24 +549,20 @@ async function originalWarehouseReadiness(db:Pool){
    await ready.cutting.record(cutter,first[0]!.cuttingOrderId,{pieceCount:1,actualCutCount:10,attachmentIds:[await f.image(cutter)]},randomUUID());
   });
   await f.advance(scene,'2026-11-09T12:00:00.000Z');
-  await run(async()=>{
-   const resource={kind:'order' as const,id:ready.id},state=await service.read(f.root,resource),prior=state.facts.find(f=>f.kind==='style_label_ready')!;
-   await service.record(f.people.warehouse!,resource,{kind:'style_label_ready',scopeRef:'whole',expectedVersion:prior.version,state:'ready',occurredAt:businessNow().toISOString(),note:'TEST second PO physical labels now10/10',quantities:state.lines.map(line=>({lineId:line.lineId,materialId:null,name:'TEST款号唛',quantity:10,unit:'枚'})),evidenceIds:[],sourceDocumentVersion:null,recipientId:null},randomUUID());
-  });
   const final=await nativeCuttingReadiness(f.db,[task.task_id]);
-  expect(final).toHaveLength(2);expect(final.find(f=>f.lineId===ready.lines[0]!.lineId)).toEqual(first[0]);
-  expect(final.find(f=>f.lineId===ready.lines[1]!.lineId)?.firstReadyAt).toBe('2026-11-09T12:00:00.000Z');
-  expect((await nativeTaskReadiness(f.db,[task.task_id])).get(task.task_id)?.firstReadyAt).toBe('2026-11-09T12:00:00.000Z');
+  expect(final).toEqual(first);
+  expect(final.find(f=>f.lineId===ready.lines[1]!.lineId)?.firstReadyAt).toBe('2026-11-09T08:00:00.000Z');
+  expect((await nativeTaskReadiness(f.db,[task.task_id])).get(task.task_id)?.firstReadyAt).toBe('2026-11-09T08:00:00.000Z');
   const joined=await run(()=>new DigitalJourneyQuery(f.db).read(f.root,ready.id,undefined,true));
-  expect(joined.stages.flatMap(stage=>stage.nodes).find(node=>node.key==='cutting_gate'&&node.current)).toMatchObject({actualAt:'2026-11-09T12:00:00.000Z',actualQuality:'verified',enteredAt:null});
+  expect(joined.stages.flatMap(stage=>stage.nodes).find(node=>node.key==='cutting_gate'&&node.current)).toMatchObject({actualAt:'2026-11-09T08:00:00.000Z',actualQuality:'verified',enteredAt:null});
   await run(()=>new DigitalJourneyQuery(f.db).read(f.root,ready.id,undefined,true));
   expect(await nativeCuttingReadiness(f.db,[task.task_id])).toEqual(final);
   const model=await run(()=>new JourneyFactRepository(f.db).buildOne({kind:'order',id:ready.id}));
   expect(model.model.cuttingReadiness).toEqual(final);
-  expect(model.model.nodes.find(node=>node.key==='cutting_gate'&&node.current)).toMatchObject({actualAt:'2026-11-09T12:00:00.000Z',actualQuality:'verified'});
+  expect(model.model.nodes.find(node=>node.key==='cutting_gate'&&node.current)).toMatchObject({actualAt:'2026-11-09T08:00:00.000Z',actualQuality:'verified'});
   const stored=await run(async()=>{const db=await f.db.connect();try{return new JourneyFactRepository(f.db).readStoredWithClient(db,{kind:'order',id:ready.id});}finally{db.release();}});
   expect(stored.status).toBe('ready');
-  expect(stored.model?.nodes.find(node=>node.key==='cutting_gate'&&node.current)).toMatchObject({actualAt:'2026-11-09T12:00:00.000Z',actualQuality:'verified'});
+  expect(stored.model?.nodes.find(node=>node.key==='cutting_gate'&&node.current)).toMatchObject({actualAt:'2026-11-09T08:00:00.000Z',actualQuality:'verified'});
   await run(async()=>{
    const tasks=new DigitalProductionTaskService(f.db);
    await tasks.correctTime(f.root,task.task_id,{eventId:first[0]!.eventId!,occurredAt:null,reason:'TEST scoped first-ready correction must not alter sibling PO or whole-task clock'},randomUUID());
@@ -574,9 +570,9 @@ async function originalWarehouseReadiness(db:Pool){
    await tasks.controlResource(f.root,{kind:'order',id:ready.id},'resume','TEST ordinary restore',randomUUID());
   });
   const corrected=await nativeCuttingReadiness(f.db,[task.task_id]);
-  expect(corrected.find(f=>f.lineId===ready.lines[0]!.lineId)).toMatchObject({eventId:first[0]!.eventId,firstReadyAt:null,quality:'缺失'});
-  expect(corrected.find(f=>f.lineId===ready.lines[1]!.lineId)).toEqual(final.find(f=>f.lineId===ready.lines[1]!.lineId));
-  expect((await nativeTaskReadiness(f.db,[task.task_id])).get(task.task_id)?.firstReadyAt).toBe('2026-11-09T12:00:00.000Z');
+  expect(corrected.find(f=>f.lineId===first[0]!.lineId)).toMatchObject({eventId:first[0]!.eventId,firstReadyAt:null,quality:'缺失'});
+  expect(corrected.find(f=>f.lineId===first[1]!.lineId)).toEqual(final.find(f=>f.lineId===first[1]!.lineId));
+  expect((await nativeTaskReadiness(f.db,[task.task_id])).get(task.task_id)?.firstReadyAt).toBe('2026-11-09T08:00:00.000Z');
   // The corrected PO has no credible readiness; no aggregate completion time
   // may be borrowed from the other PO or the whole-task activation clock.
   const unknown=await run(()=>new DigitalJourneyQuery(f.db).read(f.root,ready.id,undefined,true));
@@ -599,14 +595,14 @@ async function originalWarehouseReadiness(db:Pool){
  for(const external of [false,true])for(const poCount of [1,2])it(`P01 records legitimate 95-of-100 actual cutting readiness without borrowing sibling quantity (${external?'external':'internal'}, ${poCount} PO)`,async()=>{
   const scene=await f.scene('2026-11-09T08:00:00.000Z'),run=<T,>(action:()=>Promise<T>)=>f.runtime.run(scene,f.root,action);
   const ready=await run(async()=>{
-   const ready=await f.bulkReady('无',undefined,poCount,f.sourcing,{stopBeforeCompletion:true,quantity:100,cuttingProcess:external?'outsourced':'in_house'}),resource={kind:'order' as const,id:ready.id},state=await service.read(f.root,resource),prior=state.facts.find(f=>f.kind==='style_label_ready')!;
-   await service.record(f.people.warehouse!,resource,{kind:'style_label_ready',scopeRef:'whole',expectedVersion:prior.version,state:'ready',occurredAt:businessNow().toISOString(),note:'TEST actual planned cut95; original PO100',quantities:state.lines.map(line=>({lineId:line.lineId,materialId:null,name:'TEST款号唛',quantity:95,unit:'枚'})),evidenceIds:[],sourceDocumentVersion:null,recipientId:null},randomUUID());
+   const ready=await f.bulkReady('无',undefined,poCount,f.sourcing,{stopBeforeCompletion:true,quantity:100,cuttingProcess:external?'outsourced':'in_house'}),resource={kind:'order' as const,id:ready.id},state=await service.read(f.root,resource);
    for(const kind of ['纸样完成','唛架完成','预缩完成'] as const)await completeBulkRangeFixture(f.db,kind==='预缩完成'?f.people.warehouse!:f.people['pattern-room-worker']!,ready.id,ready.preparationId,kind);
    return {...ready,lines:state.lines};
   });
   const task=(await f.db.query("SELECT t.task_id FROM digital_production_tasks t JOIN digital_production_task_access a USING(task_id) WHERE a.production_order_id=$1 AND a.task_kind=$2",[ready.id,external?'bulk_cutting_external':'bulk_cutting'])).rows[0];
-  expect(await nativeCuttingReadiness(f.db,[task.task_id])).toEqual([]);
-  expect((await nativeTaskReadiness(f.db,[task.task_id])).get(task.task_id)?.firstReadyAt).toBeNull();
+  const before=await nativeCuttingReadiness(f.db,[task.task_id]);
+  expect(before).toHaveLength(poCount);
+  expect((await nativeTaskReadiness(f.db,[task.task_id])).get(task.task_id)?.firstReadyAt).toBe('2026-11-09T08:00:00.000Z');
   const cuts=(await f.db.query("SELECT child_id FROM digital_production_child_lines WHERE production_order_id=$1 AND module='cutting' AND child_line_key='record' ORDER BY line_id",[ready.id])).rows;
   const principal=external?ready.primary:f.people['cutting-worker']!,capabilities=(await f.db.query('SELECT DISTINCT capability FROM user_role_assignments a JOIN role_capabilities c USING(role_code) JOIN business_roles role USING(role_code) WHERE a.user_id=$1 AND a.revoked_at IS NULL AND role.enabled',[principal.actorId])).rows.map(row=>row.capability as string),cutter={...principal,authorizationCapability:'cutting:records:create',authorizationCapabilities:capabilities};
   await f.advance(scene,'2026-11-09T09:00:00.000Z');
@@ -614,9 +610,8 @@ async function originalWarehouseReadiness(db:Pool){
    const body={pieceCount:1,actualCutCount:95,attachmentIds:[await f.image(cutter)]},key=randomUUID();
    await ready.cutting.record(cutter,cuts[0]!.child_id,body,key);
    const count=await nativeCuttingReadiness(f.db,[task.task_id]);
-   expect(count).toHaveLength(1);expect(count[0]).toMatchObject({cuttingOrderId:cuts[0]!.child_id,firstReadyAt:'2026-11-09T09:00:00.000Z'});
-   expect(count[0]!.basis).toContain('actual-cut-quantity:95');
-   expect((await nativeTaskReadiness(f.db,[task.task_id])).get(task.task_id)?.firstReadyAt).toBe(poCount===1?'2026-11-09T09:00:00.000Z':null);
+   expect(count).toEqual(before);
+   expect((await nativeTaskReadiness(f.db,[task.task_id])).get(task.task_id)?.firstReadyAt).toBe('2026-11-09T08:00:00.000Z');
    await ready.cutting.record(cutter,cuts[0]!.child_id,body,key);
    expect(await nativeCuttingReadiness(f.db,[task.task_id])).toEqual(count);
   });
@@ -624,9 +619,8 @@ async function originalWarehouseReadiness(db:Pool){
    await f.advance(scene,'2026-11-09T12:00:00.000Z');
    await run(async()=>ready.cutting.record(cutter,cuts[1]!.child_id,{pieceCount:1,actualCutCount:95,attachmentIds:[await f.image(cutter)]},randomUUID()));
    const final=await nativeCuttingReadiness(f.db,[task.task_id]);
-   expect(final).toHaveLength(2);expect(final.find(f=>f.cuttingOrderId===cuts[0]!.child_id)?.firstReadyAt).toBe('2026-11-09T09:00:00.000Z');
-   expect(final.find(f=>f.cuttingOrderId===cuts[1]!.child_id)?.firstReadyAt).toBe('2026-11-09T12:00:00.000Z');
-   expect((await nativeTaskReadiness(f.db,[task.task_id])).get(task.task_id)?.firstReadyAt).toBe('2026-11-09T12:00:00.000Z');
+   expect(final).toEqual(before);
+   expect((await nativeTaskReadiness(f.db,[task.task_id])).get(task.task_id)?.firstReadyAt).toBe('2026-11-09T08:00:00.000Z');
   }
   expect((await f.db.query('SELECT actual_cut_count FROM cutting_records WHERE cutting_order_id=ANY($1::uuid[])',[cuts.map(cut=>cut.child_id)])).rows.map(row=>Number(row.actual_cut_count))).toEqual(Array(poCount).fill(95));
  });
@@ -643,114 +637,43 @@ async function originalWarehouseReadiness(db:Pool){
   const rows=await cut();expect(rows).toHaveLength(1);
   expect((await nativeCuttingReadiness(f.db,[rows[0].task_id]))[0]?.firstReadyAt).toBe('2026-11-09T12:00:00.000Z');
  });
- it('keeps two native label receipt dates independent and refuses an old cached false completion',async()=>{
-  const t1='2026-11-02T00:00:00.000Z',t2='2026-11-02T03:00:00.000Z';
+ it('retains historical style-label receipts without another task, material fact or write, refusing cached false completion',async()=>{
+  const t1='2026-11-02T00:00:00.000Z';
   const scene=await f.scene(t1),run=<T,>(action:()=>Promise<T>)=>f.runtime.run(scene,f.root,action);
   const p=await run(setup);
   const created=await run(()=>identity.createOrder(p.designer,DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',designStyleNo:p.style,orderDate:'2026-11-02',salesYear:2026,salesSeries:'P12',requiresColorMatching:false,primaryMerchandiserId:p.primary.actorId,lines:[['蓝',35],['绿',25]].map(([color,quantity])=>({formalPoNo:`TEST-${randomUUID()}`,color,customerDeliveryDate:'2027-08-15',sizes:[{size:'M',quantity}]}))}),randomUUID(),p.sourceId));
   const resource={kind:'order' as const,id:created.productionOrderId};
-  const [blue,green]=(await run(()=>service.read(p.warehouse,resource))).lines;
-  const originalFile=await f.image(p.warehouse);
-  const save=(expectedVersion:number,greenQty:number,key=randomUUID())=>service.record(p.warehouse,resource,{kind:'style_label_ready',scopeRef:'whole',expectedVersion,state:'ready',occurredAt:businessNow().toISOString(),note:'TEST actual label quantities',quantities:[blue!,green!].map((line,index)=>({lineId:line.lineId,materialId:null,name:'TEST款号唛',quantity:index===0?35:greenQty,unit:'枚'})),evidenceIds:expectedVersion===0?[originalFile]:[],sourceDocumentVersion:null,recipientId:null},key);
-  const actual=async()=>(await readSeriesPlanFacts(f.db,resource.id,p.sourceId,'PD')).facts.filter(value=>value.key==='style_label_ready');
-  const whole=async()=>(await new DigitalJourneyQuery(f.db).read(f.root,resource.id)).stages.flatMap(stage=>stage.nodes).find(node=>node.key==='series_style_label_ready');
-  const byScope=(rows:Awaited<ReturnType<typeof actual>>,scope:string)=>rows.find(row=>row.scopeRef===(scope==='whole'?scope:`po:${scope}`));
-  const firstKey=randomUUID();
-  const [first,replay]=await run(()=>Promise.all([save(0,24,firstKey),save(0,24,firstKey)]));
-  expect(replay).toEqual(first);
-  await expect(run(()=>save(0,25,firstKey))).rejects.toMatchObject({statusCode:409});
-  const original=first.facts.find(row=>row.kind==='style_label_ready')!;
-  expect(original).toMatchObject({version:1,state:'ready',occurredAt:t1});
-  expect(await styleLabelCuttingReason(f.db,resource.id,[blue!.lineId])).toBeNull();
-  expect(await styleLabelCuttingReason(f.db,resource.id,[green!.lineId])).toContain('款号唛');
-  const firstRead=await run(actual);
-  expect.soft(byScope(firstRead,blue!.lineId)).toMatchObject({started:true,completed:true,occurredAt:t1});
-  expect.soft(byScope(firstRead,green!.lineId)).toMatchObject({started:true,completed:false,occurredAt:null});
-  expect.soft(byScope(firstRead,'whole')).toMatchObject({completed:false,occurredAt:null});
-  expect.soft(await run(whole)).toMatchObject({state:'active',actualAt:null});
+  const [blue]=(await run(()=>service.read(p.warehouse,resource))).lines;
+  const archived={kind:'style_label_ready',scopeRef:'whole',expectedVersion:0,state:'ready',occurredAt:t1,note:'TEST old receipt',
+   quantities:[{lineId:blue!.lineId,materialId:null,name:'TEST款号唛',quantity:25,unit:'枚'}],evidenceIds:[],sourceDocumentVersion:null,recipientId:null};
+  const id=randomUUID();
+  await f.db.query(`INSERT INTO digital_preparation_material_versions
+   (record_id,version,resource_kind,resource_id,kind,scope_ref,state,occurred_at,body,actor_id,recorded_at)
+   VALUES ($1,1,'order',$2,'style_label_ready','whole','ready',$3,$4,$5,$3)`,[id,resource.id,t1,JSON.stringify(archived),p.warehouse.actorId]);
+  const state=await run(()=>service.read(p.warehouse,resource));
+  expect(state.history.find(row=>row.recordId===id)).toMatchObject({version:1,note:archived.note,quantities:archived.quantities});
+  expect(state.facts.some(row=>row.kind==='style_label_ready')).toBe(false);
+  expect(state.canRecord).not.toContain('style_label_ready');
+  await expect(run(()=>service.record(f.root,resource,archived as never,randomUUID()))).rejects.toMatchObject({name:'ZodError'});
+  expect((await f.db.query('SELECT version FROM digital_preparation_material_versions WHERE record_id=$1',[id])).rows).toEqual([{version:1}]);
+  const result=await run(()=>readSeriesPlanFacts(f.db,resource.id,p.sourceId,'PD'));
+  expect(result.facts.map(row=>row.key)).not.toContain('style_label_ready');
   const repo=new JourneyFactRepository(f.db),built=await run(()=>repo.buildOne(resource));
-  const oldModel=structuredClone(built.model),label=oldModel.nodes.find(node=>node.key==='series_style_label_ready')!;
-  expect(label).toBeDefined();label.state='completed';label.actualAt=t1;
+  const oldModel=structuredClone(built.model);
+  expect(oldModel.nodes.map(node=>node.key)).not.toContain('series_style_label_ready');
   await f.db.query(`UPDATE digital_journey_fact_models SET calculation_version='journey-facts-material-investment-v19',payload=$2,source_fingerprint=$3 WHERE resource_kind='order' AND resource_id=$1`,[resource.id,JSON.stringify(oldModel),journeyFactFingerprint(oldModel)]);
   await run(async()=>{const db=await f.db.connect();try{
    expect.soft(await repo.readStoredWithClient(db,resource)).toMatchObject({status:'obsolete',model:null});
    const selections=await repo.readSelectionsWithClient(db,[resource],t1);
    expect.soft(selections.items.get('order:'+resource.id)).toMatchObject({status:'obsolete',facts:null});
   }finally{db.release();}});
-  await f.advance(scene,t2);
-  const key2=randomUUID(),beforeRollback=await nodeMaterialsFootprint(f.db);
-  const dirtyBefore=(await f.db.query('SELECT * FROM digital_journey_fact_changes WHERE resource_id=$1 ORDER BY transaction_id',[resource.id])).rows;
-  const failing=vi.spyOn(BulkPreparationService.prototype,'sync').mockRejectedValueOnce(new Error('TEST real transaction interrupted after label append and bridge'));
-  try{await expect(run(()=>save(1,25,key2))).rejects.toThrow('TEST real transaction interrupted');}finally{failing.mockRestore();}
-  expect(await nodeMaterialsFootprint(f.db)).toEqual(beforeRollback);
-  expect((await f.db.query('SELECT * FROM digital_journey_fact_changes WHERE resource_id=$1 ORDER BY transaction_id',[resource.id])).rows).toEqual(dirtyBefore);
-  const second=await run(()=>save(1,25,key2));
-  await expect(run(()=>save(1,24))).rejects.toMatchObject({statusCode:409});
-  expect(second.facts.find(row=>row.kind==='style_label_ready')).toMatchObject({recordId:original.recordId,version:2,state:'ready',occurredAt:t2});
-  expect(second.history.find(row=>row.recordId===original.recordId&&row.version===1)).toEqual(original);
-  const secondRead=await run(actual);
-  expect.soft(byScope(secondRead,blue!.lineId)).toMatchObject({completed:true,occurredAt:t1});
-  expect.soft(byScope(secondRead,green!.lineId)).toMatchObject({completed:true,occurredAt:t2});
-  expect.soft(byScope(secondRead,'whole')).toMatchObject({completed:true,occurredAt:t2});
-  await run(()=>repo.buildOne(resource));
-  expect(await run(whole)).toMatchObject({state:'completed',actualAt:t2});
-  const receiptRows=async()=> (await f.db.query(`SELECT source_version,business_completed,occurred_at FROM digital_series_source_events
-   WHERE production_order_id=$1 AND source_record_id=$2 AND node_key='style_label_ready' ORDER BY source_version`,[resource.id,original.recordId])).rows;
-  expect(await receiptRows()).toEqual([
-   {source_version:1,business_completed:false,occurred_at:new Date(t1)},
-   {source_version:2,business_completed:true,occurred_at:new Date(t2)},
-  ]);
-
-  await f.db.query("UPDATE attachments SET status='rejected',ready_at=NULL,rejection_reason='TEST T1 evidence unavailable' WHERE attachment_id=$1",[originalFile]);
-  const invalidated=await run(actual);
-  expect(byScope(invalidated,blue!.lineId)).toMatchObject({completed:true,occurredAt:null});
-  expect(byScope(invalidated,green!.lineId)).toMatchObject({completed:true,occurredAt:t2});
-  expect(byScope(invalidated,'whole')).toMatchObject({completed:true,occurredAt:null});
-  expect(byScope(invalidated,'whole')?.derivation?.evidenceRevision).not.toBe(byScope(secondRead,'whole')?.derivation?.evidenceRevision);
-  await run(async()=>{const db=await f.db.connect();try{
-   expect(await repo.readStoredWithClient(db,resource)).toMatchObject({status:'pending',model:null});
-  }finally{db.release();}});
-
-  // Append a fixture record in the old JSON format through the same immutable table.
-  await f.db.query(`INSERT INTO digital_preparation_material_versions
-   (record_id,version,resource_kind,resource_id,kind,scope_ref,state,occurred_at,body,actor_id,recorded_at)
-   SELECT record_id,3,resource_kind,resource_id,kind,scope_ref,state,occurred_at,
-    body-'styleLabelOccurrences'-'styleLabelRequirementsBasis',actor_id,recorded_at
-   FROM digital_preparation_material_versions WHERE record_id=$1 AND version=2`,[original.recordId]);
-  const oldReceipt=(await run(()=>service.read(p.warehouse,resource))).facts.find(row=>row.kind==='style_label_ready')!;
-  const requirementRevision=(rows:Awaited<ReturnType<typeof actual>>)=>byScope(rows,'whole')?.derivation?.requirementsRevision;
-  const oldSatisfied=await run(actual);
-  expect(byScope(oldSatisfied,'whole')).toMatchObject({completed:true,occurredAt:null,precision:'unknown'});
-  await f.db.query('UPDATE digital_production_po_sizes SET quantity=26 WHERE line_id=$1',[green!.lineId]);
-  const larger=await run(actual);
-  expect(byScope(larger,'whole')).toMatchObject({completed:false,occurredAt:null});
-  expect(requirementRevision(larger)).not.toBe(requirementRevision(oldSatisfied));
-  expect(await styleLabelCuttingReason(f.db,resource.id,[green!.lineId])).toContain('款号唛');
-  await f.db.query('UPDATE digital_production_po_sizes SET quantity=25 WHERE line_id=$1',[green!.lineId]);
-  const restored=await run(actual);
-  expect(byScope(restored,'whole')).toMatchObject({completed:true,occurredAt:null,precision:'unknown'});
-  expect(requirementRevision(restored)).toBe(requirementRevision(oldSatisfied));
-  expect((await run(()=>service.read(p.warehouse,resource))).facts.find(row=>row.kind==='style_label_ready')).toEqual(oldReceipt);
-  expect(await receiptRows()).toHaveLength(2);
-
-  await f.advance(scene,'2026-11-02T04:00:00.000Z');
-  await run(()=>service.record(p.warehouse,resource,{kind:'style_label_ready',scopeRef:'whole',expectedVersion:3,state:'withdrawn',occurredAt:null,
-   note:'TEST withdraw latest warehouse snapshot',quantities:[],evidenceIds:[],sourceDocumentVersion:null,recipientId:null},randomUUID()));
-  expect(byScope(await run(actual),'whole')).toMatchObject({completed:false,occurredAt:null});
-  expect(await run(whole)).toMatchObject({actualAt:null});
-  const replacement=await run(()=>save(4,25));
-  expect(replacement.history.find(row=>row.kind==='style_label_ready'&&row.version===3)).toEqual(oldReceipt);
-  expect(byScope(await run(actual),'whole')).toMatchObject({completed:true,occurredAt:'2026-11-02T04:00:00.000Z'});
-  expect((await receiptRows()).map(row=>row.business_completed)).toEqual([false,true,false,true]);
  });
- it('projects real two-PO label shortages by scope and does not mutate tasks, plans, facts, reminders or windows',async()=>{
+ it('projects real two-PO cutting preparation without a separate style-label gate and does not mutate tasks, plans, facts, reminders or windows',async()=>{
   const scene=await f.scene('2026-11-02T00:00:00Z');await f.runtime.run(scene,f.root,async()=>{
-   const ready=await f.bulkReady('无',undefined,2,f.sourcing,{stopBeforeCompletion:true}),resource={kind:'order' as const,id:ready.id},state=await service.read(f.root,resource),prior=state.facts.find(r=>r.kind==='style_label_ready')!;
+   const ready=await f.bulkReady('无',undefined,2,f.sourcing,{stopBeforeCompletion:true}),resource={kind:'order' as const,id:ready.id},state=await service.read(f.root,resource);
    expect(state.lines).toHaveLength(2);
-   await service.record(f.people.warehouse!,resource,{kind:'style_label_ready',scopeRef:'whole',expectedVersion:prior.version,state:'ready',occurredAt:businessNow().toISOString(),note:'TEST A实物足量，B仅9枚；不按整单链接推断齐套',quantities:state.lines.map((line,i)=>({lineId:line.lineId,materialId:null,name:'TEST款号唛',quantity:i===0?line.orderQuantity:line.orderQuantity-1,unit:'枚'})),evidenceIds:[],sourceDocumentVersion:null,recipientId:null},randomUUID());
    const before=await nodeMaterialsFootprint(f.db),projected=await nodeMaterialsFixture(f.db,f.root,ready.id,'cutting_gate');
-   expect(projected.data.rows.find(r=>r.id==='style-label-'+state.lines[0]!.lineId)?.state).toBe('effective');expect(projected.data.rows.find(r=>r.id==='style-label-'+state.lines[1]!.lineId)?.state).toBe('missing');
-   expect(await styleLabelCuttingReason(f.db,ready.id,[state.lines[0]!.lineId])).toBeNull();expect(await styleLabelCuttingReason(f.db,ready.id,[state.lines[1]!.lineId])).toContain('款号唛');
+  expect(projected.data.rows.some(row=>row.id.startsWith('style-label-'))).toBe(false);
    await projected.query.nodeMaterials(f.root,projected.order.id,projected.node.instanceId);expect(await nodeMaterialsFootprint(f.db)).toEqual(before);
    await expect(projected.query.nodeMaterials(f.people['worker-a']!,projected.order.id,projected.node.instanceId)).rejects.toMatchObject({statusCode:403});
    await expect(projected.query.nodeMaterials(f.root,projected.order.id,'foreign:'+randomUUID())).rejects.toMatchObject({statusCode:404});
@@ -759,7 +682,7 @@ async function originalWarehouseReadiness(db:Pool){
    registerDigitalIdentityRoutes(app,{service:identity,creationEnabled:false,journeys:projected.query,root:new RootAuthority(f.db,'TEST',undefined),authenticate:async token=>{if(!token)throw new ApplicationError('UNAUTHORIZED','TEST需登录',401);const roles=(await f.db.query('SELECT role_code FROM user_role_assignments WHERE user_id=$1 AND revoked_at IS NULL',[token])).rows.map(r=>r.role_code);const capabilities=(await f.db.query('SELECT DISTINCT capability FROM role_capabilities WHERE role_code=ANY($1::text[])',[roles])).rows.map(r=>r.capability);return {id:token,displayName:'TEST',businessRoles:roles,capabilities};}});
    try{const path=`/digital-production/journeys/${projected.order.id}/node-materials`,headers={cookie:`dx_rework_session=${f.root.actorId}`};
     expect((await app.inject({method:'GET',url:path+'?instanceId='+encodeURIComponent(projected.node.instanceId)})).statusCode).toBe(401);
-    const ok=await app.inject({method:'GET',url:path+'?instanceId='+encodeURIComponent(projected.node.instanceId),headers});expect(ok.statusCode).toBe(200);expect(ok.headers['cache-control']).toContain('no-store');expect(ok.json().rows.find((r:{id:string})=>r.id===projected.data.rows.find(r=>r.id.startsWith('style-label-'))!.id).state).toBe('effective');
+    const ok=await app.inject({method:'GET',url:path+'?instanceId='+encodeURIComponent(projected.node.instanceId),headers});expect(ok.statusCode).toBe(200);expect(ok.headers['cache-control']).toContain('no-store');expect(ok.json().rows).toEqual(projected.data.rows);
     expect((await app.inject({method:'GET',url:path+'?instanceId=foreign',headers})).statusCode).toBe(404);expect((await app.inject({method:'GET',url:path+'?instanceId=x&round=0',headers})).statusCode).toBe(400);
     expect(await nodeMaterialsFootprint(f.db)).toEqual(before);
    }finally{await app.close();}
@@ -858,7 +781,8 @@ async function originalWarehouseReadiness(db:Pool){
   const after=await record(p,target,'fabric_receipt');const receipt=after.facts.find(f=>f.kind==='fabric_receipt')!;
   expect(receipt.resource).toEqual(p.resource);expect(receipt.version).toBe(2);expect(after.draftWindow.minutes).toBe(1440);
   await record(p,target,'fabric_receipt','unknown');facts=await readSeriesPlanFacts(f.db,id,p.sourceId,'PD');expect(facts.facts.some(x=>x.key==='fabric_receipt')).toBe(false);
-  const projected=await nodeMaterialsFixture(f.db,f.root,id,'production_instruction');expect(projected.data.rows.find(r=>r.id==='material-fabric_receipt')?.state).toBe('unknown');
+  const projected=await nodeMaterialsFixture(f.db,f.root,id,'production_instruction');expect(projected.data.rows.some(r=>r.id==='material-fabric_receipt')).toBe(false);
+  expect((await service.read(p.warehouse,target)).facts.find(row=>row.kind==='fabric_receipt')?.state).toBe('unknown');
   expect((await service.read(p.warehouse,target)).history.filter(x=>x.kind==='fabric_receipt')).toHaveLength(3);
   await expect(service.read(f.people['worker-a']!,target)).rejects.toMatchObject({statusCode:403});
   await expect(service.record(p.primary,target,{kind:'fabric_receipt',scopeRef:'whole',expectedVersion:3,state:'ready',occurredAt:businessNow().toISOString(),note:'TEST unauthorized',quantities:[],evidenceIds:[],sourceDocumentVersion:null,recipientId:null},randomUUID())).rejects.toMatchObject({statusCode:403});
@@ -901,7 +825,7 @@ async function originalWarehouseReadiness(db:Pool){
    await f.db.query("INSERT INTO digital_development_route_facts(fact_id,source_id,route_version,kind,payload,actor_id) VALUES($1,$2,1,'尾查通过',$3,$4)",[randomUUID(),p.sourceId,JSON.stringify({actualCompletedAt:businessNow().toISOString(),note:'TEST explicit sample prerequisite'}),f.root.actorId]);
    const before=await service.read(p.warehouse,{kind:'order',id}),receipt=before.facts.find(f=>f.kind==='fabric_receipt')!;
    await bulk.reportFabric(p.warehouse,id,{expectedReportId:null,expectedReceiptVersion:receipt.version,material:'TEST cotton',arrivedAt:receipt.occurredAt,inspectedAt:businessNow().toISOString(),result:'不合格',note:'TEST real quality failure'},randomUUID());
-   expect((await preparationWindowTodos(f.db,p.primary)).filter(t=>t.entityId===id)).toHaveLength(0);
+   expect((await preparationWindowTodos(f.db,p.primary)).filter(t=>t.entityId===id)).toHaveLength(1);
    expect((await service.read(p.primary,{kind:'order',id})).draftWindow.startedAt).toBe('2026-11-02T00:00:00.000Z');
    const report=(await bulk.read(p.warehouse,id)).fabric!.report!;
    await bulk.decideFabric(f.root,id,{reportId:report.reportId,expectedDecisionId:null,allowUse:true,note:'TEST authorized quality decision'},randomUUID());
@@ -920,7 +844,7 @@ async function originalWarehouseReadiness(db:Pool){
    expect(demandForWarehouseReceipt(nativeDemand,{...warehouseBasis,unit:'码'},ready.lines)).toBeNull();
    expect(demandForWarehouseReceipt(nativeDemand,{...warehouseBasis,materialId:randomUUID()},ready.lines)).toBeNull();
    expect(demandForWarehouseReceipt(nativeDemand,warehouseBasis,ready.lines.map(line=>({...line,orderQuantity:11})))).toBeNull();
-   expect(await styleLabelCuttingReason(f.db,id,(await identity.read(p.primary,id)).lines.map(l=>l.lineId))).toContain('款号唛');
+   expect(ready.canRecord).not.toContain('style_label_ready');
    // A pre-upgrade delivery stays readable without reopening manual registration.
    await f.db.query(`INSERT INTO digital_instruction_deliveries(event_id,production_order_id,instruction_version,recipient,occurred_at,note,evidence_ids,actor_id)
     VALUES($1,$2,1,'TEST加工厂',$3,'TEST交付原版本','{}',$4)`,[randomUUID(),id,businessNow(),p.primary.actorId]);
@@ -1024,22 +948,21 @@ async function originalWarehouseReadiness(db:Pool){
    expect((await f.db.query("SELECT count(*)::int AS n FROM digital_production_task_events WHERE task_id=$1 AND event_kind='completed'",[task.taskId])).rows[0].n).toBe(1);
   });
  });
- it('preserves black PO labels and actual cutting while appending white PO labels, with a real stale-version conflict',async()=>{
+ it('preserves black PO accessories and actual cutting while appending white PO accessories, with a real stale-version conflict',async()=>{
   const ready=await f.bulkReady('无',undefined,2),resource={kind:'order' as const,id:ready.id},warehouse=f.people.warehouse!;
   const initial=await service.read(warehouse,resource),black=initial.lines.find(l=>l.color==='黑')!,white=initial.lines.find(l=>l.color==='白')!;
-  const blackRow={lineId:black.lineId,materialId:null,name:'TEST黑PO款号唛',quantity:black.orderQuantity,unit:'枚'};
-  const body={kind:'style_label_ready' as const,scopeRef:'whole',expectedVersion:initial.facts.find(x=>x.kind==='style_label_ready')!.version,state:'ready' as const,occurredAt:businessNow().toISOString(),note:'TEST原黑PO实物保留，白PO待追加',quantities:[blackRow],evidenceIds:[],sourceDocumentVersion:null,recipientId:null};
-  const first=await service.record(warehouse,resource,body,randomUUID()),version=first.facts.find(x=>x.kind==='style_label_ready')!.version;
+  const blackRow={lineId:black.lineId,materialId:null,name:'TEST黑PO旧辅料',quantity:black.orderQuantity,unit:'枚'};
+  const body={kind:'accessories_ready' as const,scopeRef:'whole',expectedVersion:initial.facts.find(x=>x.kind==='accessories_ready')?.version??0,state:'ready' as const,occurredAt:businessNow().toISOString(),note:'TEST原黑PO实物保留，白PO待追加',quantities:[blackRow],evidenceIds:[],sourceDocumentVersion:null,recipientId:null};
+  const first=await service.record(warehouse,resource,body,randomUUID()),version=first.facts.find(x=>x.kind==='accessories_ready')!.version;
   const cutting=(await bulk.read(f.root,ready.id)).cutting.lines.find(l=>l.lineId===black.lineId)!;
   const cutter={...f.people['cutting-worker']!,authorizationCapability:'cutting:records:create',authorizationCapabilities:['cutting:records:create']};
   await ready.cutting.record(cutter,cutting.cuttingOrderId!,{pieceCount:1,actualCutCount:1,attachmentIds:[await f.image(cutter)]},randomUUID());
-  const appended={...body,expectedVersion:version,quantities:[blackRow,{lineId:white.lineId,materialId:null,name:'TEST白PO款号唛',quantity:white.orderQuantity,unit:'枚'}],note:'TEST只追加白PO，不覆盖黑PO'};
+  const appended={...body,expectedVersion:version,quantities:[blackRow,{lineId:white.lineId,materialId:null,name:'TEST白PO旧辅料',quantity:white.orderQuantity,unit:'枚'}],note:'TEST只追加白PO，不覆盖黑PO'};
   const results=await Promise.allSettled([service.record(warehouse,resource,appended,randomUUID()),service.record(warehouse,resource,appended,randomUUID())]);
   expect(results.filter(x=>x.status==='fulfilled')).toHaveLength(1);expect((results.find(x=>x.status==='rejected') as PromiseRejectedResult).reason).toMatchObject({statusCode:409});
-  const state=await service.read(warehouse,resource),labels=state.facts.find(x=>x.kind==='style_label_ready')!;expect(labels.version).toBe(version+1);expect(labels.quantities).toEqual(appended.quantities);
-  expect(state.history.find(x=>x.kind==='style_label_ready'&&x.version===version)!.quantities).toEqual([blackRow]);
+  const state=await service.read(warehouse,resource),labels=state.facts.find(x=>x.kind==='accessories_ready')!;expect(labels.version).toBe(version+1);expect(labels.quantities).toEqual(appended.quantities);
+  expect(state.history.find(x=>x.kind==='accessories_ready'&&x.version===version)!.quantities).toEqual([blackRow]);
   expect((await bulk.read(f.root,ready.id)).cutting.lines.find(l=>l.lineId===black.lineId)!.actualCutCount).toBe(1);
-  expect(await styleLabelCuttingReason(f.db,ready.id,[white.lineId],white.orderQuantity)).toBeNull();
   await expect(service.record(ready.primary,resource,{...appended,expectedVersion:version+1},randomUUID())).rejects.toMatchObject({statusCode:403});
  });
  it('orders same-time reversed-UUID range history by preparation and kind version, keeps real old-page409 and the original48h clock',async()=>{
@@ -1073,7 +996,7 @@ async function originalWarehouseReadiness(db:Pool){
   const results=await Promise.allSettled([service.record(p.warehouse,resource,command,randomUUID()),service.record(p.warehouse,resource,command,randomUUID())]);expect(results.filter(r=>r.status==='fulfilled')).toHaveLength(1);
   const rejected=results.find(r=>r.status==='rejected') as PromiseRejectedResult;expect(rejected.reason).toMatchObject({statusCode:409});
   const current=await service.read(p.warehouse,resource);expect(current.history.filter(x=>x.kind==='fabric_receipt')).toHaveLength(1);
-  await expect(service.record(p.warehouse,resource,{...command,kind:'style_label_ready',quantities:[{lineId:randomUUID(),materialId:null,name:'TEST款号唛',quantity:10,unit:'枚'}]},randomUUID())).rejects.toMatchObject({statusCode:409});
+  await expect(service.record(p.warehouse,resource,{...command,kind:'accessories_ready',quantities:[{lineId:randomUUID(),materialId:null,name:'TEST款号唛',quantity:10,unit:'枚'}]},randomUUID())).rejects.toMatchObject({statusCode:409});
   await expect(f.db.query("UPDATE digital_preparation_material_versions SET state='withdrawn' WHERE record_id=$1",[current.facts.find(x=>x.kind==='fabric_receipt')!.recordId])).rejects.toThrow('immutable');
  });
 
@@ -1151,7 +1074,7 @@ async function originalWarehouseReadiness(db:Pool){
   await expect(service.record(other.warehouse,otherResource,{...input},randomUUID())).rejects.toMatchObject({statusCode:403});
   await f.db.query("UPDATE attachments SET status='rejected',ready_at=NULL,rejection_reason='TEST unavailable current file' WHERE attachment_id=$1",[upload.attachmentId]);
   const current=await service.read(p.primary,resource);expect(current.facts.find(f=>f.kind==='fabric_receipt')?.valid).toBe(false);expect((await readSeriesPlanFacts(f.db,created.productionOrderId,p.sourceId,'PD')).facts.find(x=>x.key==='fabric_receipt')).toMatchObject({started:true,completed:false});
-  expect((await productionReadiness(f.db,created.productionOrderId)).finalReasons).toContain('当前主料到仓记录尚未有效备齐');
+  expect((await productionReadiness(f.db,created.productionOrderId)).finalReasons).not.toContain('当前主料到仓记录尚未有效备齐');
  });
 
  it('blocks readiness evidence writes across cancellation and keeps the original authorized receipt',async()=>{
@@ -1346,13 +1269,6 @@ async function originalWarehouseReadiness(db:Pool){
   }finally{await app.close();}
  });
 
- it('counts physical labels only as normalized pieces, never as boxes or lengths',async()=>{
-  const p=await setup(),created=await order(p),resource={kind:'order' as const,id:created.productionOrderId},line=(await identity.read(p.primary,resource.id)).lines[0]!.lineId;
-  const q={lineId:line,materialId:null,name:'TEST款号唛',quantity:60,unit:'枚'},body={kind:'style_label_ready' as const,scopeRef:'whole',expectedVersion:0,state:'ready' as const,occurredAt:businessNow().toISOString(),note:'TEST discrete pieces, no package conversion',quantities:[q],evidenceIds:[],sourceDocumentVersion:null,recipientId:null};
-  for(const unit of ['箱','米'])await expect(service.record(p.warehouse,resource,{...body,quantities:[q,{...q,name:'TEST第二批',quantity:40,unit}]},randomUUID())).rejects.toThrow('款号唛须按');
-  await service.record(p.warehouse,resource,body,randomUUID());expect(await styleLabelCuttingReason(f.db,resource.id,[line],100)).toContain('款号唛');
-  const saved=await service.record(p.warehouse,resource,{...body,expectedVersion:1,quantities:[q,{...q,name:'TEST第二批',quantity:40,unit:'个'}]},randomUUID());expect(saved.facts.find(x=>x.kind==='style_label_ready')!.quantities.map(q=>q.unit)).toEqual(['枚','枚']);expect(await styleLabelCuttingReason(f.db,resource.id,[line],100)).toBeNull();
- });
  it('invalidates warehouse readiness in the receipt correction transaction and rejects stale preshrink completion',async()=>{
   const ready=await f.bulkReady('无',undefined,1,f.sourcing,{stopBeforeCompletion:true}),resource={kind:'order' as const,id:ready.id};
   const before=await bulk.read(f.root,ready.id);expect(before.tasks.find(t=>t.taskKind==='warehouse_preshrink')!.state).toBe('ready');
@@ -1371,9 +1287,8 @@ async function originalWarehouseReadiness(db:Pool){
  });
  it.each(['native_tail','confirmed_repeat'] as const)('starts final24h immediately when %s is the last prerequisite',async last=>{
   const scene=await f.scene('2026-12-01T00:00:00Z');let p!:Awaited<ReturnType<typeof setup>>,id='';
-  await f.runtime.run(scene,f.root,async()=>{p=await setup();id=(await order(p)).productionOrderId;await record(p,{kind:'order',id},'fabric_receipt');
+  await f.runtime.run(scene,f.root,async()=>{p=await setup();id=(await order(p)).productionOrderId;
    await confirmedTechnicalFixture(f.db,f.root,p.sourceId,p.document,(await forms.read(f.root,p.sourceId)).version,f.people['pattern-room-worker']!.actorId);
-   const receipt=(await service.read(f.root,{kind:'order',id})).facts.find(x=>x.kind==='fabric_receipt')!;await bulk.reportFabric(p.warehouse,id,{expectedReportId:null,expectedReceiptVersion:receipt.version,material:'TEST fabric',arrivedAt:receipt.occurredAt,inspectedAt:businessNow().toISOString(),result:'合格',note:'TEST earlier quality release'},randomUUID());
    expect((await service.read(p.primary,{kind:'order',id})).finalWindow.startedAt).toBeNull();expect((await preparationWindowTodos(f.db,p.primary)).some(t=>t.entityId===id&&t.taskTitle==='前提已齐：发布有效制单')).toBe(false);
   });
   await f.advance(scene,'2026-12-01T06:00:00Z');await f.runtime.run(scene,f.root,async()=>{
@@ -1753,12 +1668,10 @@ async function originalWarehouseReadiness(db:Pool){
      expect(readiness.history.some(row=>row.kind==='fabric_receipt'&&row.scopeRef==='whole')).toBe(false);
      return readiness;
     };
-    const blockPublish=async()=>{
-     const current=await instructions.read(merch,orderId),readiness=await service.read(merch,resource);
-     expect(current).toMatchObject({version:1,publishedVersion:null});
-     expect(readiness.finalReasons).toContain('主料未通过验布或尚无有效允许使用决定');
-     await expect(instructions.publish(merch,orderId,{expectedVersion:current.version,orderVersion:current.currentOrderVersion,expectedReadinessRevision:readiness.revision},randomUUID()))
-      .rejects.toMatchObject({statusCode:409,message:expect.stringContaining('主料未通过验布或尚无有效允许使用决定')});
+    const revision=(await instructions.read(merch,orderId)).readiness!.revision;
+    const verifyPublishable=async()=>{
+     const current=await instructions.read(merch,orderId);
+     expect(current).toMatchObject({version:1,publishedVersion:null,readiness:{finalReasons:[],revision}});
     };
     const work=(await service.warehouseReceiptWork(warehouse,resource)).find(row=>row.kind==='fabric_receipt')!;
     expect(work).toMatchObject({purchase:{invested:{quantity:'520',unit:'米'}},received:null,productionRequired:null});
@@ -1770,7 +1683,7 @@ async function originalWarehouseReadiness(db:Pool){
     const baseBatch={kind:'fabric_receipt',scopeRef:work.scopeRef,materialId:work.materialId,lineId:work.lineId,unit:'米',supplierId:work.basis.supplierId,
      investment:work.purchase.original,materialFingerprint:work.basis.adoptedRef,expectedReceiptVersion:0,occurredAt:now,note:'TEST native R5 fabric lot',evidenceIds:[await own.image(warehouse)]};
     const report={expectedReportId:null,expectedReceiptVersion:0,material:work.name,arrivedAt:null,inspectedAt:now,result:'不合格' as const,note:'TEST actual R5 quality from warehouse batches only'};
-    await blockPublish();
+    await verifyPublishable();
     await expect(bulk.reportFabric(warehouse,orderId,report,randomUUID())).rejects.toMatchObject({statusCode:409});
     const references:Array<{materialId:string;receipt:{recordId:string;version:number}}> = [];
     for(const [index,lot] of [{quantity:'450',total:'450',remaining:'70',eligible:true},
@@ -1785,14 +1698,14 @@ async function originalWarehouseReadiness(db:Pool){
       })))});
      expect((await bulk.read(warehouse,orderId)).fabric).toMatchObject({warehouseInspection:{eligible:lot.eligible},usable:false,report:null});
      await noWholeArrival();
-     await blockPublish();
+     await verifyPublishable();
      await expect(bulk.reportFabric(warehouse,orderId,{...report,receiptBatches:[{...references[0]!,materialId:randomUUID()}]},randomUUID()))
       .rejects.toMatchObject({statusCode:409});
     }
     const rejected=await bulk.reportFabric(warehouse,orderId,{...report,receiptBatches:references},randomUUID());
     expect(rejected.fabric).toMatchObject({usable:false,warehouseCoverageCurrent:true,report:{result:'不合格'}});
     await noWholeArrival();
-    await blockPublish();
+    await verifyPublishable();
     const accepted=await bulk.decideFabric(own.root,orderId,{reportId:rejected.fabric!.report!.reportId,expectedDecisionId:null,allowUse:true,note:'TEST original authorized quality decision'},randomUUID());
     expect(accepted.fabric).toMatchObject({usable:true,warehouseCoverageCurrent:true});
     expect((await service.warehouseReceiptWork(warehouse,resource)).find(row=>row.materialId===work.materialId)).toMatchObject({

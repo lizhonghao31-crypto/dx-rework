@@ -824,7 +824,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    const operation={kind:'direct_order' as const,input,route:{craftSteps:[],preshrink:false}};
    await expect(requests.check(designer,{...operation,input:{...input,requiresColorMatching:null}})).rejects.toThrow('请在原单确认是否需要对色');
    const check=await requests.check(designer,operation);
-   expect(check.framework?.milestones).toHaveLength(8);
+   expect(check.framework?.milestones).toHaveLength(7);
    expect(check.feasibility,JSON.stringify(check.coverage)).toBe('insufficient');
    const pending=await requests.submit(designer,{operation,fingerprint:check.fingerprint,reason:'TEST intermediate milestone gaps'},randomUUID());
    const manager=f.people.owner!,preview=await requests.read(manager,pending.requestId);
@@ -832,7 +832,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    const applied=await requests.apply(manager,pending.requestId,{expectedVersion:preview.version,fingerprint:preview.check.fingerprint,overrides:{},acceptLate:true},randomUUID());
    const resource={kind:'order' as const,id:applied.result!.orderId!},repo=new OrderTimePlanRepository(f.db),before=(await repo.current(resource))!;
    expect(Object.values(before.input.frameworkPlans??{})).toHaveLength(1);
-   expect(Object.values(before.input.frameworkPlans!)[0]!.milestones).toHaveLength(8);
+   expect(Object.values(before.input.frameworkPlans!)[0]!.milestones).toHaveLength(7);
    const lineId=before.input.scopes[0]!.lineId!,duration={minutes:120,calendar:'continuous' as const,reminder:{enabled:true,percent:70}};
    const washing=[{lineId,expectedVersion:0,document:{arrangement:{mode:'after_receipt' as const,reference:'TEST original order change',revision:1,accounting:'additional' as const,washing:duration,inspection:duration},staff:{logisticsId:f.people['embroidery-washing-merchandiser']!.actorId,inspectorId:f.people.qc!.actorId},fee:{kind:'pending' as const},sourceRef:'TEST original management adjustment'}}];
    const originalTasks=(await f.db.query('SELECT task_id,entered_at,completed_at FROM digital_production_tasks WHERE task_id IN (SELECT task_id FROM digital_production_task_access WHERE production_order_id=$1) ORDER BY task_id',[resource.id])).rows;
@@ -851,7 +851,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    const second=await requests.arrange(manager,{resource,fingerprint:secondPreview.fingerprint,overrides:{},washing:editAgain,acceptLate:true},randomUUID());
    expect(second.check.washing?.find(row=>row.lineId===lineId)?.version).toBe(2);
    const journey=await new DigitalJourneyQuery(f.db).read(manager,resource.id,undefined,true);
-   expect(journey.fixedSchedule?.framework?.scopes[0]?.milestones).toHaveLength(8);
+   expect(journey.fixedSchedule?.framework?.scopes[0]?.milestones).toHaveLength(7);
    const executionRows=journey.stages.flatMap(stage=>stage.nodes),washingRows=executionRows.filter(node=>node.key.startsWith('bulk_return_washing'));
    expect(washingRows.map(node=>node.key).sort()).toEqual(['bulk_return_washing','bulk_return_washing_inspection']);
    const shipment=journey.fixedSchedule!.framework!.scopes[0]!.milestones.find(row=>row.key==='planned_shipment')!;
@@ -990,7 +990,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     const formal={...initialCustomerOrderInput(ordering),productionPlanning:{craftSteps:[],preshrink:false}};
     const formalCheck=await requests.check(row.actor,{kind:'confirm_order',sourceId:row.sourceId,input:formal});
     expect(formalCheck.feasibility).toBe('unknown');expect(formalCheck.coverage.join('；')).toContain('客户交期尚未填写');
-    if(partial)expect(formalCheck.framework!.milestones).toHaveLength(8);
+    if(partial)expect(formalCheck.framework!.milestones).toHaveLength(7);
     else expect(formalCheck.framework).toBeUndefined();
     await expect(identity.createOrder(row.actor,formal,randomUUID(),row.sourceId)).rejects.toMatchObject({code:'ORDER_TIME_INPUT_REQUIRED'});
     expect((await f.db.query('SELECT 1 FROM digital_production_orders WHERE source_id=$1',[row.sourceId])).rowCount).toBe(0);
@@ -1233,7 +1233,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     lines:[{formalPoNo:'TEST-special-'+randomUUID(),color:'黑',deliveryDate:null,customerDeliveryDate:'2028-04-16',sizes:[{size:'M',quantity:'2'}]}]});
    const saved=await forms.save(row.actor,row.sourceId,{expectedVersion:before.version,document:{...before.document!,craft:'特殊工艺',craftSteps:steps,productionPlanning:{craftSteps:steps,preshrink:false},customerOrderDraft:{withOrder:true,stage:'formal',order:ordering}}},randomUUID());
    const operation:OrderTimeOperation={...row.operation,input:{...(row.operation.kind==='development_publish'?row.operation.input:{}),expectedVersion:saved.version}} as OrderTimeOperation;
-   const check=await requests.check(row.actor,operation);expect(check.framework!.milestones).toHaveLength(8);expect(check.feasibility).not.toBe('unknown');
+   const check=await requests.check(row.actor,operation);expect(check.framework!.milestones).toHaveLength(7);expect(check.feasibility).not.toBe('unknown');
    const pending=await requests.submit(row.actor,{operation,fingerprint:check.fingerprint,reason:'TEST full special craft ordering'},randomUUID());
    const preview=await requests.read(f.root,pending.requestId),result=await requests.apply(f.root,pending.requestId,{expectedVersion:preview.version,fingerprint:preview.check.fingerprint,overrides:{},acceptLate:true},randomUUID());
    expect(result.state).toBe('applied');expect(result.result!.orderId).toBeTruthy();
@@ -1242,7 +1242,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    const work=adopted.input.work.filter(work=>work.craftStep?.craftKind==='special');expect(work).toHaveLength(4);
    expect(new Set(work.map(work=>work.canonicalWorkRef)).size).toBe(4);
    for(const item of work){expect(Object.keys(item.craftStep!)).not.toContain('stepId');expect(item.craftStep!.specialCraft!.version).toBe(1);expect(item.canonicalWorkRef).toContain(':step:');}
-   const read=await requests.check(f.root,{kind:'arrangement',resource});expect(read.framework!.milestones).toHaveLength(8);
+   const read=await requests.check(f.root,{kind:'arrangement',resource});expect(read.framework!.milestones).toHaveLength(7);
    expect((await forms.read(row.actor,row.sourceId)).document!.craftSteps).toEqual(steps);
   });
  });

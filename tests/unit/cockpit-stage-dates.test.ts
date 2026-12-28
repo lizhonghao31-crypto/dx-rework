@@ -22,7 +22,7 @@ function scope(lineId:string,cutting:string,production:string):ScheduleScopeInpu
 function plan(lineId:string,missing:boolean):JourneyFrameworkScope{
  return {scopeRef:'po:'+lineId,lineId,route:missing?'A':'B',reference:'plan:'+lineId,revision:2,effectiveAt:asOf,
   customerDate:'2027-04-30',milestones:[milestone('material_investment','2027-03-29'),
-   milestone('fabric_receipt',missing?null:'2027-04-08'),milestone('style_label_ready','2027-04-11'),
+   milestone('fabric_receipt',missing?null:'2027-04-08'),milestone('accessories_ready','2027-04-11'),
    ...(missing?[milestone('color_confirmation','2027-04-10')]:[])]};
 }
 function fixture(){
@@ -36,7 +36,7 @@ function fixture(){
 it('uses every applicable target or waits, and keeps original opening and production dates in each PO',()=>{
  const {basis,framework}=fixture(),before=structuredClone({basis,framework});
  const [red,blue]=cockpitStageDates(basis,framework);
- expect(red?.stages.find(row=>row.key==='preparation')).toMatchObject({expected:{precision:'date',date:'2027-04-11'},missingTargets:[]});
+ expect(red?.stages.find(row=>row.key==='preparation')).toMatchObject({expected:{precision:'date',date:'2027-04-08'},missingTargets:[]});
  expect(blue?.stages.find(row=>row.key==='preparation')).toMatchObject({expected:{precision:'unknown'},missingTargets:['fabric_receipt']});
  expect(red?.stages.find(row=>row.key==='cutting')).toMatchObject({expected:{precision:'instant',at:'2027-04-13T00:00:00.000Z'},expectedSource:'stage_schedule'});
  expect(blue?.stages.find(row=>row.key==='production')).toMatchObject({expected:{precision:'instant',at:'2027-04-29T00:00:00.000Z'},expectedSource:'stage_schedule'});

@@ -35,7 +35,7 @@ export function frameworkScopeInputs(value:OrderTimeInput,route:SeriesRoute,acce
    fabric_receipt:select(route==='A'?'fabric_receipt_a':'fabric_receipt_b').map(row=>row.id),
    color_confirmation:route==='A'?select('color_confirmation').map(row=>row.id):[],
    client_sample_approval:select('client_sample_approval').map(row=>row.id),
-   accessories_ready:select('warehouse_accessories').map(row=>row.id),style_label_ready:select('style_label_ready').map(row=>row.id),
+   accessories_ready:select('warehouse_accessories').map(row=>row.id),
    processing_dispatch:select('warehouse_dispatch').map(row=>row.id),planned_shipment:[...scope.terminalIds],
   };
   const bindings=SERIES_MILESTONES.filter(row=>route==='A'||row.key!=='color_confirmation').map(row=>({key:row.key,workIds:related[row.key]}));
@@ -44,7 +44,7 @@ export function frameworkScopeInputs(value:OrderTimeInput,route:SeriesRoute,acce
   const bounds:Record<string,SlaAnchor>=Object.fromEntries(Object.entries(notBefore).filter(([id])=>ids.has(id)));
   // These are approved target-based planning conditions, not invented reply
   // lead times, actual receipts or employee responsibility starts.
-  for(const [key,parameter]of [['client_sample_approval','client_sample_approval'],['accessories_ready','warehouse_accessories'],['style_label_ready','style_label_ready']] as const){
+  for(const [key,parameter]of [['client_sample_approval','client_sample_approval'],['accessories_ready','warehouse_accessories']] as const){
    for(const row of select(parameter))if(ids.has(row.id)&&!bounds[row.id])bounds[row.id]={precision:'date',value:addCalendarDays(scope.customerGoal.value,-standard.milestoneOffsets[route][key]!),source:'按本单里程碑安排：'+key};
   }
   return TimeFrameworkInputSchema.parse({scopeRef:scope.scopeRef,route,acceptedAt,customerDelivery:{date:scope.customerGoal.value,source:scope.customerGoal.source,revision:scope.customerDateVersion??1},plan:value.plan,

@@ -18,9 +18,9 @@ input.bulk.readiness=input.readiness;input.instruction.readiness=input.readiness
 if(mode==='supplement'){const task=input.bulk.tasks.find((t:{taskKind:string})=>t.taskKind==='bulk_pattern');task.dueAt=null;task.enteredAt='2026-11-10T00:00:00Z';}
 if(mode==='empty'){input.readiness.facts=[];input.readiness.history=[];for(const kind of ['draftWindow','finalWindow'])input.readiness[kind]={startedAt:null,dueAt:null,completedAt:null,minutes:null,reason:'TEST尚无实际发生记录',status:'waiting'};}
 if(mode.startsWith('label-')){
- const labels=input.readiness.facts.find((f:{kind:string})=>f.kind==='style_label_ready'),black=input.readiness.lines.find((l:{color:string})=>l.color==='黑');
- labels.quantities=[{lineId:black.lineId,materialId:null,name:'TEST黑PO款号唛',quantity:black.orderQuantity,unit:'枚'}];
- Reflect.set(window,'preparationOriginalLabels',structuredClone(labels.quantities));
+ const labels=input.readiness.facts.find((f:{kind:string})=>f.kind==='accessories_ready'),black=input.readiness.lines.find((l:{color:string})=>l.color==='黑');
+ labels.quantities=[{lineId:black.lineId,materialId:null,name:'TEST黑PO旧辅料',quantity:black.orderQuantity,unit:'枚'}];
+ Reflect.set(window,'preparationOriginalAccessories',structuredClone(labels.quantities));
 }
 if(mode==='range-version'||mode==='range-conflict'){
  const own=input.readiness.ranges.filter((r:{preparationId:string})=>r.preparationId===input.bulk.preparationId),paper=own.filter((r:{kind:string})=>r.kind==='纸样完成').sort((a:{version:number},b:{version:number})=>b.version-a.version);

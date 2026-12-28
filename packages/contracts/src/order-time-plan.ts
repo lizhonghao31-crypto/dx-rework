@@ -18,7 +18,12 @@ export const OrderTimeRuleSchema=z.discriminatedUnion('kind',[
  z.object({kind:z.literal('supervision'),minutes:minutes.nullable(),...common}).strict(),
 ]);
 export type OrderTimeRule=z.infer<typeof OrderTimeRuleSchema>;
-const rules=z.record(z.string().regex(/^[a-z][a-z0-9_]{0,99}$/),OrderTimeRuleSchema);
+const rules=z.record(z.string().regex(/^[a-z][a-z0-9_]{0,99}$/),OrderTimeRuleSchema).transform(parsed=>{
+ // Older standards include a standalone physical label date. Keep the
+ // stored standard untouched while removing this obsolete work from use.
+ delete parsed.style_label_ready;
+ return parsed;
+});
 export const OrderTimeFrameworkConfigurationSchema=z.object({
  version:z.literal('time-framework-company-v1'),milestoneOffsets:SeriesMilestoneOffsetsSchema,
 }).strict();

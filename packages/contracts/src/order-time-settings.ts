@@ -38,7 +38,6 @@ export const FRAMEWORK_TIME_NODES:readonly OrderTimeNode[]=[
  {key:'fabric_receipt_b',label:'不对色面料到仓周期',stage:3,kind:'forecast'},
  {key:'color_confirmation',label:'对色完成',stage:3,kind:'forecast'},
  {key:'client_sample_approval',label:'客户最终批复',stage:2,kind:'date'},
- {key:'style_label_ready',label:'款号唛实物备齐',stage:3,kind:'date'},
 ];
 export const OrderTimeConfigurationSchema=z.object({nodes:OrderTimeStandardSchema.shape.nodes,stageBufferMinutes:OrderTimeStandardSchema.shape.stageBufferMinutes,framework:OrderTimeStandardSchema.shape.framework}).strict().superRefine((value,ctx)=>{
  const catalog=value.framework?[...ORDER_TIME_NODES,...FRAMEWORK_TIME_NODES]:ORDER_TIME_NODES;

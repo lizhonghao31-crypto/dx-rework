@@ -102,7 +102,7 @@ describe('explicit three-layer company standard and original development graph',
   const input={values,startAt:'2026-12-10T08:00:00+08:00',lines:[{id:'TEST PO',customerDate:'2027-03-15'}],development:{enabled:false,craftSteps:[],washing:'免洗' as const,accessories:false},bulk:{craftSteps:[],preshrink:false}};
   const a=orderTimeSettingsCalculation({...input,frameworkRoute:'A'}).lines[0]!;
   const b=orderTimeSettingsCalculation({...input,frameworkRoute:'B'}).lines[0]!;
-  expect(a.milestones).toHaveLength(9);expect(b.milestones).toHaveLength(8);
+  expect(a.milestones).toHaveLength(8);expect(b.milestones).toHaveLength(7);
   expect(a.milestones?.find(row=>row.key==='fabric_receipt')).toMatchObject({date:'2027-01-20',planned:{at:'2027-01-20T00:00:00.000Z'},status:'sufficient'});
   expect(b.milestones?.find(row=>row.key==='fabric_receipt')?.planned.at).toBe('2027-01-10T00:00:00.000Z');
   expect(a.milestones?.find(row=>row.key==='client_sample_approval')).toMatchObject({date:'2027-01-30',planned:{at:'2027-01-30T16:00:00.000Z',exclusive:true}});

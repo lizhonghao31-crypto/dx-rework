@@ -1,7 +1,7 @@
 import type {PoolClient} from 'pg';
 
 type Db=Pick<PoolClient,'query'>;
-const priorCalculation='journey-facts-material-investment-v19';
+const priorCalculations=['journey-facts-material-investment-v19','journey-facts-style-label-readiness-v20'];
 const installed=new WeakSet<Db>();
 
 async function canProvePriorSource(db:Db){
@@ -13,7 +13,7 @@ async function canProvePriorSource(db:Db){
  return true;
 }
 
-/** Only a current source-only graph can prove that the v19 model never used
+/** Only a current source-only graph can prove that the prior model never used
  * order-scoped label readiness. All other old models are rebuilt by the existing queue.
  * Arguments are repository-owned SQL column expressions, never request values. */
 export async function styleLabelModelVersionSql(db:Db,model:string,current:string,kind:string,id:string){
@@ -22,7 +22,7 @@ export async function styleLabelModelVersionSql(db:Db,model:string,current:strin
  if(!await canProvePriorSource(db))return `(${model} IS NOT DISTINCT FROM ${current})`;
  const labelWork=`'$.work[*] ? (@.parameterKey == "style_label_ready" || @.id like_regex "^style_label_ready(:.*)?$" || @.dependsOn[*] like_regex "^style_label_ready(:.*)?$")'`;
  return `(CASE WHEN ${model}=${current} THEN true
-  WHEN ${model} IS DISTINCT FROM '${priorCalculation}' OR ${kind} IS DISTINCT FROM 'source' THEN false
+  WHEN ${model} IS NULL OR ${model} NOT IN ('${priorCalculations.join("','")}') OR ${kind} IS DISTINCT FROM 'source' THEN false
   ELSE EXISTS(SELECT 1 FROM digital_production_sources style_source WHERE style_source.source_id=${id}
    AND NOT EXISTS(SELECT 1 FROM digital_production_orders style_order WHERE style_order.source_id=style_source.source_id)
    AND NOT EXISTS(SELECT 1 FROM digital_production_task_access style_task

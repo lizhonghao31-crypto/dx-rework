@@ -22,7 +22,6 @@ import {registerQcProductionProgressRoutes} from '../../apps/api/src/production-
 import {readFile} from 'node:fs/promises';
 import {beforeAll,afterAll,describe,it,expect} from 'vitest';
 import {installContractForms,businessAnchorFixture} from '../helpers/business-anchor-fixture.js';
-import {physicalCuttingLabelsFixture} from '../helpers/production-readiness-fixture.js';
 import {FactoryFlowService} from '../../apps/api/src/production-platform/factory-flow-service.js';
 import {QcProductionProgressService} from '../../apps/api/src/production-platform/qc-production-progress-service.js';
 import {DigitalProductionTaskService} from '../../apps/api/src/production-platform/task-service.js';
@@ -47,7 +46,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
  const dispatch=async(poCount=1,assign=true,scope={f,flow,tasks,qc})=>{
   const {f,flow,tasks,qc}=scope;
   const ready=await f.bulkReady('无',undefined,poCount),cutter={...f.people['cutting-worker']!,authorizationCapability:'cutting:records:create',authorizationCapabilities:['cutting:records:create']};
-  for(const cut of (await f.db.query('SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1',[ready.caseId])).rows){await physicalCuttingLabelsFixture(f.db,f.root,cut.cutting_order_id,10);await ready.cutting.record(cutter,cut.cutting_order_id,{pieceCount:1,actualCutCount:10,attachmentIds:[await f.image(cutter)]},randomUUID());}
+  for(const cut of (await f.db.query('SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1',[ready.caseId])).rows){await ready.cutting.record(cutter,cut.cutting_order_id,{pieceCount:1,actualCutCount:10,attachmentIds:[await f.image(cutter)]},randomUUID());}
   const before=await flow.read(f.people.warehouse!,ready.id);await flow.dispatch(f.people.warehouse!,ready.id,{expectedRevision:before.revision,supplierId:f.supplierId,occurredAt:businessNow().toISOString(),note:'TEST original warehouse dispatch'},randomUUID());
   const task=(await flow.read(f.root,ready.id)).tasks.find(t=>t.taskKind==='factory_production_qc')!;if(assign)await tasks.reassign(f.root,task.taskId,qc.actorId,randomUUID());
   return {...ready,taskId:task.taskId};

@@ -56,7 +56,7 @@ export function orderTimeNativeExecutor(database:Pool,creationEnabled:boolean,pa
    case 'confirm_order':{const order=await identity.createOrder(actor,operation.input,key,operation.sourceId,workbenchNumberedCreation);return {sourceId:operation.sourceId,orderId:order.productionOrderId};}
    case 'direct_order':{const order=await identity.createOrder(actor,{...operation.input,productionPlanning:operation.route},key);return {sourceId:order.sourceId,orderId:order.productionOrderId};}
    case 'instruction_publish':{
-    const readiness=await new ProductionReadinessService(database).read(actor,{kind:'order',id:operation.orderId},db);
+    const readiness=await new ProductionReadinessService(database).read(actor,{kind:'order',id:operation.orderId},db,'instruction');
     const sheet=await new ProductionInstructionService(database,creationEnabled).inTransaction(db).publish(actor,operation.orderId,{...operation.input,expectedReadinessRevision:readiness.revision},key);
     return {sourceId:sheet.order.sourceId,orderId:operation.orderId};
    }

@@ -18,8 +18,8 @@ try{
  browser=await chromium.launch({headless:true,executablePath:'/usr/bin/chromium',args:['--no-sandbox']});await mkdir(evidence,{recursive:true});
  for(const width of [1280,1440])for(const mode of (process.env.PREPARATION_UI_MODES?.split(',')??['normal','conflict','uncertain','refreshfail','readonly','instruction','range','loadfail','empty','parent-drafts','parent-range-uncertain','parent-writing','supplement'])){
   page=await browser.newPage({viewport:{width,height:900}});page.setDefaultTimeout(10000);page.on('pageerror',e=>errors.push(e.message));
-  await page.goto(`http://127.0.0.1:${server.address().port}/?mode=${mode==='locator-readonly'?'readonly':mode}&materialKind=${mode.startsWith('locator-')?'style_label_ready':''}`);
-  if(mode.startsWith('locator-')){const details=page.locator('.preparation-readiness>details');await page.locator('[data-preparation-kind=style_label_ready]').waitFor();assert.notEqual(await details.getAttribute('open'),null);await page.waitForFunction(()=>document.activeElement?.closest('[data-preparation-kind]')?.getAttribute('data-preparation-kind')==='style_label_ready');assert.equal(await page.evaluate(()=>window.preparationRequests.length),0);if(mode==='locator-readonly')assert.equal(await details.locator('fieldset').count(),0);else await details.locator('fieldset legend').filter({hasText:'款号唛'}).waitFor();
+  await page.goto(`http://127.0.0.1:${server.address().port}/?mode=${mode==='locator-readonly'?'readonly':mode}&materialKind=${mode.startsWith('locator-')?'accessories_ready':''}`);
+  if(mode.startsWith('locator-')){const details=page.locator('.preparation-readiness>details');await page.locator('[data-preparation-kind=accessories_ready]').waitFor();assert.notEqual(await details.getAttribute('open'),null);await page.waitForFunction(()=>document.activeElement?.closest('[data-preparation-kind]')?.getAttribute('data-preparation-kind')==='accessories_ready');assert.equal(await page.evaluate(()=>window.preparationRequests.length),0);if(mode==='locator-readonly')assert.equal(await details.locator('fieldset').count(),0);else await details.locator('fieldset legend').filter({hasText:'辅料实物备齐'}).waitFor();
   }else if(mode==='supplement'){await page.getByText(/截止：未设置期限/).waitFor();const scope=page.locator('.preparation-range-action');await scope.locator('summary').first().click();await scope.getByText(/新补做未明确期限时显示未设置/).waitFor();
   }else if(mode.startsWith('parent-')){
    const detail=page.locator('.bulk-workroom-detail'),workspace=page.locator('.bulk-pattern-workspace'),materials=page.locator('.preparation-readiness>details'),scope=page.locator('.preparation-range-action');
@@ -43,16 +43,16 @@ try{
    }
   }else if(mode.startsWith('label-')){
    const details=page.locator('.preparation-readiness>details');await details.locator(':scope>summary').click();
-   await details.locator('[data-preparation-kind=style_label_ready]').getByRole('button',{name:'追加订正'}).click();
+   await details.locator('[data-preparation-kind=accessories_ready]').getByRole('button',{name:'追加订正'}).click();
    const row=details.getByLabel('本次修改的物料明细'),unit=details.getByLabel('单位',{exact:true});
-   await row.selectOption('new');assert.equal(await unit.inputValue(),'枚');assert.equal(await unit.getAttribute('readonly'),'');
-   await row.selectOption('0');assert.equal(await details.getByLabel('物料名称',{exact:true}).inputValue(),'TEST黑PO款号唛');assert.equal(await unit.inputValue(),'枚');
-   await row.selectOption('new');await details.getByLabel('物料名称',{exact:true}).fill('TEST白PO款号唛');
+   await row.selectOption('new');assert.equal(await unit.isEditable(),true);
+   await row.selectOption('0');assert.equal(await details.getByLabel('物料名称',{exact:true}).inputValue(),'TEST黑PO旧辅料');assert.equal(await unit.inputValue(),'枚');
+   await row.selectOption('new');await unit.fill('枚');await details.getByLabel('物料名称',{exact:true}).fill('TEST白PO旧辅料');
    const white=input.readiness.lines.find(l=>l.color==='白');await details.getByLabel('对应款色').selectOption(white.lineId);await details.getByLabel('实际数量',{exact:true}).fill(String(white.orderQuantity));await details.getByLabel('本次情况 / 订正原因').fill('TEST保留黑PO，追加白PO');
    await details.getByRole('button',{name:'保存本项记录'}).click();
-   if(mode==='label-conflict'){await page.getByRole('alert').filter({hasText:'资料已更新'}).waitFor();assert.equal(await details.getByLabel('物料名称',{exact:true}).inputValue(),'TEST白PO款号唛');assert.equal(await unit.inputValue(),'枚');assert.equal(await page.evaluate(()=>window.preparationWrites()),0);}
+   if(mode==='label-conflict'){await page.getByRole('alert').filter({hasText:'资料已更新'}).waitFor();assert.equal(await details.getByLabel('物料名称',{exact:true}).inputValue(),'TEST白PO旧辅料');assert.equal(await unit.inputValue(),'枚');assert.equal(await page.evaluate(()=>window.preparationWrites()),0);}
    else await page.getByRole('status').filter({hasText:'已保存原业务记录'}).waitFor();
-   const requests=await page.evaluate(()=>window.preparationRequests.filter(r=>r.path.includes('/materials')));assert.equal(requests.length,1);assert.equal(requests[0].body.quantities.length,2);assert.deepEqual(requests[0].body.quantities[0],await page.evaluate(()=>window.preparationOriginalLabels[0]));assert.equal(requests[0].body.quantities[1].lineId,white.lineId);assert.equal(requests[0].body.quantities[1].unit,'枚');
+   const requests=await page.evaluate(()=>window.preparationRequests.filter(r=>r.path.includes('/materials')));assert.equal(requests.length,1);assert.equal(requests[0].body.quantities.length,2);assert.deepEqual(requests[0].body.quantities[0],await page.evaluate(()=>window.preparationOriginalAccessories[0]));assert.equal(requests[0].body.quantities[1].lineId,white.lineId);assert.equal(requests[0].body.quantities[1].unit,'枚');
   }else if(mode==='range-version'||mode==='range-conflict'){
    const scope=page.locator('.preparation-range-action');await scope.locator(':scope>summary').click();await scope.getByLabel('本次已做范围及待补做说明').fill('TEST同时间乱序后按最大版本追加');await scope.getByRole('button',{name:'保存局部准备，不放行整单'}).click();
    if(mode==='range-conflict'){await scope.getByRole('alert').filter({hasText:'资料已更新'}).waitFor();assert.equal(await scope.getByLabel('本次已做范围及待补做说明').inputValue(),'TEST同时间乱序后按最大版本追加');assert.equal(await page.evaluate(()=>window.preparationWrites()),0);}

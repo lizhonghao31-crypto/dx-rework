@@ -12,7 +12,6 @@ export const SERIES_MILESTONES=[
  {key:'color_confirmation',label:'对色完成',role:'订单跟单（登记对色反馈）'},
  {key:'client_sample_approval',label:'客户最终批复',role:'设计（登记客户反馈）'},
  {key:'accessories_ready',label:'辅料实物备齐',role:'仓管'},
- {key:'style_label_ready',label:'款号唛实物备齐',role:'仓管'},
  {key:'processing_dispatch',label:'发加工',role:'仓管'},
  {key:'planned_shipment',label:'系统计划出货',role:'订单跟单'},
 ] as const;
@@ -20,11 +19,17 @@ export const SeriesMilestoneKeySchema=z.enum(SERIES_MILESTONES.map(x=>x.key));
 export type SeriesMilestoneKey=z.infer<typeof SeriesMilestoneKeySchema>;
 export type SeriesRoute='A'|'B';
 /** Approved A/B defaults shared by series plans and versioned company settings. */
-export const SERIES_MILESTONE_OFFSETS={A:{design_handover:95,material_investment:95,fabric_receipt:54,color_confirmation:42,client_sample_approval:44,accessories_ready:33,style_label_ready:33,processing_dispatch:28,planned_shipment:0},
- B:{design_handover:64,material_investment:64,fabric_receipt:33,color_confirmation:null,client_sample_approval:44,accessories_ready:33,style_label_ready:33,processing_dispatch:28,planned_shipment:0}} as const;
+export const SERIES_MILESTONE_OFFSETS={A:{design_handover:95,material_investment:95,fabric_receipt:54,color_confirmation:42,client_sample_approval:44,accessories_ready:33,processing_dispatch:28,planned_shipment:0},
+ B:{design_handover:64,material_investment:64,fabric_receipt:33,color_confirmation:null,client_sample_approval:44,accessories_ready:33,processing_dispatch:28,planned_shipment:0}} as const;
+function activeOffsets<T>(offsets:T){
+ if(!offsets||typeof offsets!=='object'||!('style_label_ready' in offsets))return offsets;
+ const current={...offsets} as Record<string,unknown>;
+ delete current.style_label_ready;
+ return current;
+}
 export const SeriesMilestoneOffsetsSchema=z.object({
- A:z.record(SeriesMilestoneKeySchema,z.number().int().min(0).max(365)),
- B:z.record(SeriesMilestoneKeySchema,z.number().int().min(0).max(365).nullable()),
+ A:z.preprocess(activeOffsets,z.record(SeriesMilestoneKeySchema,z.number().int().min(0).max(365))),
+ B:z.preprocess(activeOffsets,z.record(SeriesMilestoneKeySchema,z.number().int().min(0).max(365).nullable())),
 }).strict().superRefine((value,ctx)=>{
  if(value.A.planned_shipment!==0||value.B.planned_shipment!==0)ctx.addIssue({code:'custom',message:'出货使用客户交期，不能另设偏移'});
  for(const [key,days]of Object.entries(value.B))if(key==='color_confirmation'?days!==null:days===null)ctx.addIssue({code:'custom',message:'不对色路线只取消对色里程碑'});

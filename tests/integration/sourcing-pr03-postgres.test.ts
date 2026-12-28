@@ -11,7 +11,6 @@ import {vi as correctnessBudget} from 'vitest';
 import {testExecutionConfig} from '../../scripts/test-execution-config.mjs';
 // Scoped to this heavy PG correctness file; global ordinary/performance defaults stay strict.
 correctnessBudget.setConfig({testTimeout:testExecutionConfig.correctnessTimeoutMs,hookTimeout:testExecutionConfig.correctnessTimeoutMs});
-import {physicalCuttingLabelsFixture} from '../helpers/production-readiness-fixture.js';
 import {ProductionReadinessService} from '../../apps/api/src/production-platform/production-readiness-service.js';
 import {historicalDigitalOrder} from '../helpers/historical-digital-order-fixture.js';
 import {customerQuotationFixture} from '../helpers/customer-quotation-fixture.js';
@@ -4778,9 +4777,6 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
     }finally{await uploadApp.close();intent.mockRestore();}
     const photo=async(actor:typeof recorder)=>{const image=randomUUID();await database.query("INSERT INTO attachments(attachment_id,object_key,original_filename,mime_type,size_bytes,sha256,uploaded_by,status,ready_at) VALUES($1,$2,'TEST-P12.png','image/png',100,$3,$4,'ready',CURRENT_TIMESTAMP)",[image,`TEST/P12/${image}`,'c'.repeat(64),actor.actorId]);return image;};
     await expect(cutting.record(wrong,ids[0],{pieceCount:2,actualCutCount:99,attachmentIds:[await photo(wrong)]},randomUUID())).rejects.toMatchObject({statusCode:403});
-    await physicalCuttingLabelsFixture(database,root,ids[0],98);
-    await expect(cutting.record(recorder,ids[0],{pieceCount:2,actualCutCount:99,attachmentIds:[await photo(recorder)]},randomUUID())).rejects.toMatchObject({statusCode:409});
-    await physicalCuttingLabelsFixture(database,root,ids[0],99);
     await cutting.record(recorder,ids[0],{pieceCount:2,actualCutCount:99,attachmentIds:[await photo(recorder)]},randomUUID());
     expect((await bulk.read(primary,id)).cutting.completed).toBe(false);
     expect((await database.query('SELECT 1 FROM digital_bulk_cutting_completions WHERE production_order_id=$1',[id])).rowCount).toBe(0);
@@ -4807,7 +4803,6 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
     const beforeSla=await new SlaOrderService(database).read(root,id);expect(beforeSla.status).toBe('planned');
     if(beforeSla.status==='planned'){expect(beforeSla.nodes.find(n=>n.id==='bulk_cutting')!.actualEnd).toBeNull();expect(beforeSla.progress.stages.find(stage=>stage.stage===4)!.completed).toBe(0);}
     const input={pieceCount:3,actualCutCount:101,attachmentIds:[await photo(recorder)]},key=randomUUID();
-    await physicalCuttingLabelsFixture(database,root,ids[1],input.actualCutCount);
     await cutting.record(recorder,ids[1],input,key);await cutting.record(recorder,ids[1],input,key);
     expect((await bulk.read(primary,id)).cutting.completed).toBe(true);
     const afterSla=await new SlaOrderService(database).read(root,id);expect(afterSla.status).toBe('planned');
@@ -4855,7 +4850,7 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
     let fixture:Awaited<ReturnType<typeof budgetFixture>>;
     try{await publish({...before.values,ship_sample_advance:{kind:'offset',days:12}});fixture=await budgetFixture();}finally{try{await publish(before.values);}finally{configClient.release();}}
     const ready=(await exerciseBulkPreparation(database,fixture,service,attachments,{primary,manager:managerActor(),owner:ownerActor(),ie:ieActor(),root},factoryId,craftId('净色车缝'),'none',{cuttingProcess:'in_house',stopAtReady:true,secondaryCraft:'无'}))!;
-    for(const row of (await database.query('SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1',[ready.caseId])).rows){const image=randomUUID();await database.query("INSERT INTO attachments(attachment_id,object_key,original_filename,mime_type,size_bytes,sha256,uploaded_by,status,ready_at) VALUES($1,$2,'TEST-qc.png','image/png',100,$3,$4,'ready',CURRENT_TIMESTAMP)",[image,`TEST/factory-qc/${image}`,'d'.repeat(64),root.actorId]);await physicalCuttingLabelsFixture(database,root,row.cutting_order_id,100);await ready.cutting.record({...root,authorizationCapability:'cutting:records:create'},row.cutting_order_id,{pieceCount:1,actualCutCount:100,attachmentIds:[image]},randomUUID());}
+    for(const row of (await database.query('SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1',[ready.caseId])).rows){const image=randomUUID();await database.query("INSERT INTO attachments(attachment_id,object_key,original_filename,mime_type,size_bytes,sha256,uploaded_by,status,ready_at) VALUES($1,$2,'TEST-qc.png','image/png',100,$3,$4,'ready',CURRENT_TIMESTAMP)",[image,`TEST/factory-qc/${image}`,'d'.repeat(64),root.actorId]);await ready.cutting.record({...root,authorizationCapability:'cutting:records:create'},row.cutting_order_id,{pieceCount:1,actualCutCount:100,attachmentIds:[image]},randomUUID());}
     let state=await flow.read(ready.people.warehouse_receiver!,ready.id);
     state=await flow.dispatch(ready.people.warehouse_receiver!,ready.id,{expectedRevision:state.revision,supplierId:factoryId,occurredAt:new Date().toISOString(),note:'TEST无船样照原流程发厂'},randomUUID());
     expect(state.shipSamples).toHaveLength(0);
@@ -4942,7 +4937,7 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
     let fixture:Awaited<ReturnType<typeof budgetFixture>>;
     try{await publish({...before.values,ship_sample_advance:{kind:'offset',days:12}});fixture=await budgetFixture();}finally{try{await publish(before.values);}finally{configClient.release();}}
     const ready=(await exerciseBulkPreparation(database,fixture,service,attachments,{primary,manager:managerActor(),owner:ownerActor(),ie:ieActor(),root},factoryId,craftId('净色车缝'),'none',{cuttingProcess:'in_house',stopAtReady:true,secondaryCraft:'无'}))!;
-    for(const row of (await database.query('SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1',[ready.caseId])).rows){const image=randomUUID();await database.query("INSERT INTO attachments(attachment_id,object_key,original_filename,mime_type,size_bytes,sha256,uploaded_by,status,ready_at) VALUES($1,$2,'TEST-qc.png','image/png',100,$3,$4,'ready',CURRENT_TIMESTAMP)",[image,`TEST/factory-qc/${image}`,'d'.repeat(64),root.actorId]);await physicalCuttingLabelsFixture(database,root,row.cutting_order_id,100);await ready.cutting.record({...root,authorizationCapability:'cutting:records:create'},row.cutting_order_id,{pieceCount:1,actualCutCount:100,attachmentIds:[image]},randomUUID());}
+    for(const row of (await database.query('SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1',[ready.caseId])).rows){const image=randomUUID();await database.query("INSERT INTO attachments(attachment_id,object_key,original_filename,mime_type,size_bytes,sha256,uploaded_by,status,ready_at) VALUES($1,$2,'TEST-qc.png','image/png',100,$3,$4,'ready',CURRENT_TIMESTAMP)",[image,`TEST/factory-qc/${image}`,'d'.repeat(64),root.actorId]);await ready.cutting.record({...root,authorizationCapability:'cutting:records:create'},row.cutting_order_id,{pieceCount:1,actualCutCount:100,attachmentIds:[image]},randomUUID());}
     let state=await flow.read(ready.people.warehouse_receiver!,ready.id);
     state=await flow.dispatch(ready.people.warehouse_receiver!,ready.id,{expectedRevision:state.revision,supplierId:factoryId,occurredAt:new Date().toISOString(),note:'TEST无船样照原流程发厂'},randomUUID());
     expect(state.shipSamples).toHaveLength(0);
@@ -5028,7 +5023,6 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
     const fixture=await budgetFixture(false,'TEST-P01-QUALITY-GAP');
     const ready=(await exerciseBulkPreparation(database,fixture,service,attachments,{primary,manager:managerActor(),owner:ownerActor(),ie:ieActor(),root},factoryId,craftId('净色车缝'),'none',{cuttingProcess:'in_house',stopAtReady:true,secondaryCraft:'无'}))!;
     for(const row of (await database.query('SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1',[ready.caseId])).rows){
-      await physicalCuttingLabelsFixture(database,root,row.cutting_order_id,100);
       await ready.cutting.record({...root,authorizationCapability:'cutting:records:create'},row.cutting_order_id,{pieceCount:1,actualCutCount:100,attachmentIds:[await readyCuttingSheet(root.actorId)]},randomUUID());
     }
     const state=await flow.read(ready.people.warehouse_receiver!,ready.id);
@@ -5092,7 +5086,7 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
     let fixture:Awaited<ReturnType<typeof budgetFixture>>;
     try{await publish({...before.values,ship_sample_advance:{kind:'offset',days:12}});fixture=await budgetFixture();}finally{try{await publish(before.values);}finally{configClient.release();}}
     const ready=(await exerciseBulkPreparation(database,fixture,service,attachments,{primary,manager:managerActor(),owner:ownerActor(),ie:ieActor(),root},factoryId,craftId('净色车缝'),'none',{cuttingProcess:'in_house',stopAtReady:true,secondaryCraft:'无'}))!;
-    for(const row of (await database.query('SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1',[ready.caseId])).rows){const image=randomUUID();await database.query("INSERT INTO attachments(attachment_id,object_key,original_filename,mime_type,size_bytes,sha256,uploaded_by,status,ready_at) VALUES($1,$2,'TEST-qc.png','image/png',100,$3,$4,'ready',CURRENT_TIMESTAMP)",[image,`TEST/factory-qc/${image}`,'d'.repeat(64),root.actorId]);await physicalCuttingLabelsFixture(database,root,row.cutting_order_id,100);await ready.cutting.record({...root,authorizationCapability:'cutting:records:create'},row.cutting_order_id,{pieceCount:1,actualCutCount:100,attachmentIds:[image]},randomUUID());}
+    for(const row of (await database.query('SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1',[ready.caseId])).rows){const image=randomUUID();await database.query("INSERT INTO attachments(attachment_id,object_key,original_filename,mime_type,size_bytes,sha256,uploaded_by,status,ready_at) VALUES($1,$2,'TEST-qc.png','image/png',100,$3,$4,'ready',CURRENT_TIMESTAMP)",[image,`TEST/factory-qc/${image}`,'d'.repeat(64),root.actorId]);await ready.cutting.record({...root,authorizationCapability:'cutting:records:create'},row.cutting_order_id,{pieceCount:1,actualCutCount:100,attachmentIds:[image]},randomUUID());}
     let state=await flow.read(ready.people.warehouse_receiver!,ready.id);
     state=await flow.dispatch(ready.people.warehouse_receiver!,ready.id,{expectedRevision:state.revision,supplierId:factoryId,occurredAt:new Date().toISOString(),note:'TEST无船样照原流程发厂'},randomUUID());
     expect(state.shipSamples).toHaveLength(0);
@@ -5178,7 +5172,7 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
     const fixture=await budgetFixture(),primary=merchandiserActor(),root=rootActor(),flow=new FactoryFlowService(database);
     const ready=(await exerciseBulkPreparation(database,fixture,service,attachments,{primary,manager:managerActor(),owner:ownerActor(),ie:ieActor(),root},factoryId,craftId("净色车缝"),'none',{cuttingProcess:'in_house',stopAtReady:true,secondaryCraft:'无'}))!;
     const cutRows=(await database.query("SELECT c.cutting_order_id,l.line_id FROM cutting_orders c JOIN digital_production_child_lines l ON l.module='cutting' AND l.child_id=c.cutting_order_id WHERE c.sourcing_case_id=$1 ORDER BY c.sourcing_line_position",[ready.caseId])).rows;
-    for(const row of cutRows){const image=randomUUID();await database.query("INSERT INTO attachments(attachment_id,object_key,original_filename,mime_type,size_bytes,sha256,uploaded_by,status,ready_at) VALUES($1,$2,'TEST-race.png','image/png',100,$3,$4,'ready',CURRENT_TIMESTAMP)",[image,`TEST/race/${image}`,'c'.repeat(64),root.actorId]);await physicalCuttingLabelsFixture(database,root,row.cutting_order_id,100);await ready.cutting.record({...root,authorizationCapability:'cutting:records:create'},row.cutting_order_id,{pieceCount:1,actualCutCount:100,attachmentIds:[image]},randomUUID());}
+    for(const row of cutRows){const image=randomUUID();await database.query("INSERT INTO attachments(attachment_id,object_key,original_filename,mime_type,size_bytes,sha256,uploaded_by,status,ready_at) VALUES($1,$2,'TEST-race.png','image/png',100,$3,$4,'ready',CURRENT_TIMESTAMP)",[image,`TEST/race/${image}`,'c'.repeat(64),root.actorId]);await ready.cutting.record({...root,authorizationCapability:'cutting:records:create'},row.cutting_order_id,{pieceCount:1,actualCutCount:100,attachmentIds:[image]},randomUUID());}
     const warehouse=ready.people.warehouse_receiver!,lineId=cutRows[0]!.line_id,cutId=cutRows[0]!.cutting_order_id;
     let state=await flow.read(warehouse,ready.id);
     const deadline=state.batchWindows!.find(w=>w.lineId===lineId&&w.kind==='warehouse_dispatch')!.dueAt;
@@ -5213,7 +5207,7 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
     // Isolated fixture models a preparation persisted before the additive migrations.
     const legacyApproval=(await new BulkPreparationService(database).gates(database,ready.id)).approval.sourcing_approval_snapshot_id;
     const client=await database.connect();try{await client.query('BEGIN');await client.query('ALTER TABLE digital_bulk_preparations DISABLE TRIGGER USER');await client.query("UPDATE digital_bulk_preparations SET workflow_version=1,sla_snapshot_id=NULL,approval_snapshot_id=$2 WHERE production_order_id=$1",[ready.id,legacyApproval]);await client.query('ALTER TABLE digital_bulk_preparations ENABLE TRIGGER USER');await client.query('COMMIT');}catch(e){await client.query('ROLLBACK');throw e;}finally{client.release();}
-    for(const row of (await database.query('SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1',[ready.caseId])).rows){const image=randomUUID();await database.query("INSERT INTO attachments(attachment_id,object_key,original_filename,mime_type,size_bytes,sha256,uploaded_by,status,ready_at) VALUES($1,$2,'TEST-legacy-batch.png','image/png',100,$3,$4,'ready',CURRENT_TIMESTAMP)",[image,`TEST/legacy-batch/${image}`,'c'.repeat(64),root.actorId]);await physicalCuttingLabelsFixture(database,root,row.cutting_order_id,100);await ready.cutting.record({...root,authorizationCapability:'cutting:records:create'},row.cutting_order_id,{pieceCount:1,actualCutCount:100,attachmentIds:[image]},randomUUID());}
+    for(const row of (await database.query('SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1',[ready.caseId])).rows){const image=randomUUID();await database.query("INSERT INTO attachments(attachment_id,object_key,original_filename,mime_type,size_bytes,sha256,uploaded_by,status,ready_at) VALUES($1,$2,'TEST-legacy-batch.png','image/png',100,$3,$4,'ready',CURRENT_TIMESTAMP)",[image,`TEST/legacy-batch/${image}`,'c'.repeat(64),root.actorId]);await ready.cutting.record({...root,authorizationCapability:'cutting:records:create'},row.cutting_order_id,{pieceCount:1,actualCutCount:100,attachmentIds:[image]},randomUUID());}
     let state=await flow.read(ready.people.warehouse_receiver!,ready.id);expect(state.batchMode).toBe(false);expect(state.tasks.some(t=>t.taskKind==='bulk_qc')).toBe(false);
     const beforeDispatch=Date.now(),input={expectedRevision:state.revision,supplierId:factoryId,note:'TEST旧路线'},key=randomUUID();
     state=await flow.dispatch(ready.people.warehouse_receiver!,ready.id,input,key);await flow.dispatch(ready.people.warehouse_receiver!,ready.id,input,key);
@@ -5226,7 +5220,7 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
     const fixture=await budgetFixture(),primary=merchandiserActor(),root=rootActor(),flow=new FactoryFlowService(database),tasks=new DigitalProductionTaskService(database);
     const ready=(await exerciseBulkPreparation(database,fixture,service,attachments,{primary,manager:managerActor(),owner:ownerActor(),ie:ieActor(),root},factoryId,craftId("净色车缝"),'none',{cuttingProcess:'in_house',stopAtReady:true,secondaryCraft:'印花'}))!;
     const {id,caseId,people,cutting}=ready,logistics=people.embroidery_washing_merchandiser!,qc=people.quality_control!,warehouse=people.warehouse_receiver!;
-    for(const row of (await database.query('SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1',[caseId])).rows){await physicalCuttingLabelsFixture(database,root,row.cutting_order_id,100);await cutting.record({...root,authorizationCapability:'cutting:records:create'},row.cutting_order_id,{pieceCount:1,actualCutCount:100,attachmentIds:[await readyCuttingSheet(root.actorId)]},randomUUID());}
+    for(const row of (await database.query('SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1',[caseId])).rows){await cutting.record({...root,authorizationCapability:'cutting:records:create'},row.cutting_order_id,{pieceCount:1,actualCutCount:100,attachmentIds:[await readyCuttingSheet(root.actorId)]},randomUUID());}
     let state=await flow.read(root,id);
     const noWindow=state.tasks.find(t=>t.taskKind==='bulk_qc')!;
     const pendingTodo=(await new DigitalProductionNotificationService(database).todos(managerActor())).find(t=>t.todoId===noWindow.taskId)!;
@@ -5285,7 +5279,7 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
     expect((await bulk.read(primary,id)).materials!.history).toHaveLength(1);
     if(process.env.SLA_MATERIALS_UI_INPUT)await writeFile(process.env.SLA_MATERIALS_UI_INPUT,JSON.stringify({warehouse:await bulk.read(people.warehouse_receiver!,id),readonly:await bulk.read(primary,id)}));
     expect((await database.query("SELECT 1 FROM digital_production_task_events WHERE resource_id=$1 AND event_kind='factory_arrived'",[id])).rowCount).toBe(0);
-    for(const row of (await database.query('SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1',[caseId])).rows){const image=randomUUID();await database.query("INSERT INTO attachments(attachment_id,object_key,original_filename,mime_type,size_bytes,sha256,uploaded_by,status,ready_at) VALUES($1,$2,'TEST-batch.png','image/png',100,$3,$4,'ready',CURRENT_TIMESTAMP)",[image,`TEST/batch/${image}`,'c'.repeat(64),root.actorId]);await physicalCuttingLabelsFixture(database,root,row.cutting_order_id,100);await cutting.record({...root,authorizationCapability:'cutting:records:create'},row.cutting_order_id,{pieceCount:1,actualCutCount:100,attachmentIds:[image]},randomUUID());}
+    for(const row of (await database.query('SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1',[caseId])).rows){const image=randomUUID();await database.query("INSERT INTO attachments(attachment_id,object_key,original_filename,mime_type,size_bytes,sha256,uploaded_by,status,ready_at) VALUES($1,$2,'TEST-batch.png','image/png',100,$3,$4,'ready',CURRENT_TIMESTAMP)",[image,`TEST/batch/${image}`,'c'.repeat(64),root.actorId]);await cutting.record({...root,authorizationCapability:'cutting:records:create'},row.cutting_order_id,{pieceCount:1,actualCutCount:100,attachmentIds:[image]},randomUUID());}
     const logistics=people.embroidery_washing_merchandiser!,qc=people.quality_control!,warehouse=people.warehouse_receiver!;
     let state=await flow.read(root,id);expect(state.batchMode).toBe(true);
     for(const [kind,actor] of [['process_logistics',logistics],['bulk_qc',qc]] as const)await tasks.reassign(root,state.tasks.find(t=>t.taskKind===kind)!.taskId,actor.actorId,randomUUID());
@@ -5359,7 +5353,7 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
     const ready=(await exerciseBulkPreparation(database,fixture,service,attachments,{primary,manager:managerActor(),owner:ownerActor(),ie:ieActor(),root},factoryId,craftId("净色车缝"),'none',{cuttingProcess:'in_house',stopAtReady:true,secondaryCraft,...(variant==='仓库主管'?{warehouseRole:'warehouse_supervisor' as const}:{})}))!;
     const {id,caseId,people,cutting}=ready;
     const ids=(await database.query('SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1 ORDER BY sourcing_line_position',[caseId])).rows.map(r=>r.cutting_order_id);
-    for(const cuttingId of ids){const image=randomUUID();await database.query("INSERT INTO attachments(attachment_id,object_key,original_filename,mime_type,size_bytes,sha256,uploaded_by,status,ready_at) VALUES($1,$2,'TEST-P13-cut.png','image/png',100,$3,$4,'ready',CURRENT_TIMESTAMP)",[image,`TEST/P13/${image}`,'c'.repeat(64),root.actorId]);await physicalCuttingLabelsFixture(database,root,cuttingId,100);await cutting.record({...root,authorizationCapability:'cutting:records:create'},cuttingId,{pieceCount:1,actualCutCount:100,attachmentIds:[image]},randomUUID());}
+    for(const cuttingId of ids){const image=randomUUID();await database.query("INSERT INTO attachments(attachment_id,object_key,original_filename,mime_type,size_bytes,sha256,uploaded_by,status,ready_at) VALUES($1,$2,'TEST-P13-cut.png','image/png',100,$3,$4,'ready',CURRENT_TIMESTAMP)",[image,`TEST/P13/${image}`,'c'.repeat(64),root.actorId]);await cutting.record({...root,authorizationCapability:'cutting:records:create'},cuttingId,{pieceCount:1,actualCutCount:100,attachmentIds:[image]},randomUUID());}
     let state=await flow.read(primary,id);expect(state).toMatchObject({allCut:true,secondaryCraft,dispatched:false,sampleTargetDate:'2026-11-10'});
     expect(state.tasks.some(t=>t.taskKind==='factory_material_count')).toBe(false);
     const instruction=new ProductionInstructionService(database,true),before=await instruction.read(primary,id);
@@ -6414,7 +6408,7 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
       todos:(await database.query('SELECT * FROM rework_todos WHERE entity_id=$1 ORDER BY todo_id',[order.orderId])).rows,
       audits:(await database.query('SELECT * FROM operation_events WHERE entity_id=$1 ORDER BY event_id',[order.orderId])).rows});
     const evidence=await readyCuttingSheet(root.actorId);
-    await physicalCuttingLabelsFixture(database,root,ready.cuttingId,137);await ready.cutting.record({...root,authorizationCapability:'cutting:records:create'},ready.cuttingId,{pieceCount:1,actualCutCount:137,attachmentIds:[evidence]},randomUUID());
+    await ready.cutting.record({...root,authorizationCapability:'cutting:records:create'},ready.cuttingId,{pieceCount:1,actualCutCount:137,attachmentIds:[evidence]},randomUUID());
     const frozen=await before(),input={roundId:order.currentRoundId,version:order.version,reason:'客户开裁后修改',reasonCategory:'other'};
     for(const actor of [nativeRoot,{...fixture.designer,authorizationCapability:'pattern_room:orders:rework',authorizationCapabilities:['pattern_room:orders:view','pattern_room:orders:rework']}]){
       const view=await native.get(actor,order.orderId);expect(view.actions.rework).toBe(false);expect(view.reworkBlockedReason).toContain('已开始实裁');
@@ -7586,7 +7580,6 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
       {cuttingProcess:"in_house",stopAtReady:true,secondaryCraft:"无"}))!;
     const {caseId,id}=ready;
     for(const row of (await database.query("SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1",[caseId])).rows){
-      await physicalCuttingLabelsFixture(database,root,row.cutting_order_id,100);
       await ready.cutting.record({...root,authorizationCapability:"cutting:records:create"},row.cutting_order_id,
         {pieceCount:1,actualCutCount:100,attachmentIds:[await readyCuttingSheet(root.actorId)]},randomUUID());
     }

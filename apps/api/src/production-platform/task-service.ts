@@ -293,8 +293,7 @@ export class DigitalProductionTaskService {
     basis.push(...conditions.map(condition=>`condition:${condition.event_id}:${condition.condition_key}`));
     if(!sewing){
       if(!task.production_order_id)return;
-      // Use the actual cutting service's complete gate, including technical
-      // tests and this PO's labels; task activation alone is insufficient.
+      // Match the cutting service itself. Task activation alone does not prove readiness.
       const {digitalCuttingGate}=await import('./bulk-preparation-service.js');
       const cuts=(await client.query(`SELECT map.line_id,c.cutting_order_id,c.already_cut FROM digital_production_child_lines map
        JOIN LATERAL(SELECT cut.cutting_order_id,EXISTS(SELECT 1 FROM cutting_records record WHERE record.cutting_order_id=cut.cutting_order_id) AS already_cut
@@ -304,10 +303,9 @@ export class DigitalProductionTaskService {
       if(saved.eventId&&cuts.every(cut=>recorded.some(fact=>fact.lineId===cut.line_id&&fact.cuttingOrderId===cut.cutting_order_id)))return;
       let allReady=cuts.length>0;
       for(const cut of cuts){
-        // Only this native cutting write has validated an actual quantity.
-        // Sibling scopes still use their own original full-quantity gate.
+        // Preserve actual cut evidence without using the count as a prerequisite.
         const actualCutCount=physicalCut&&physicalCut.cuttingOrderId===cut.cutting_order_id?physicalCut.actualCutCount:undefined;
-        const gate=await digitalCuttingGate(client,this.database,cut.cutting_order_id,actualCutCount);
+        const gate=await digitalCuttingGate(client,this.database,cut.cutting_order_id);
         if(!gate?.ready||gate.taskId!==task.task_id){allReady=false;continue;}
         const scopeRef=`po:${cut.line_id}:cut:${cut.cutting_order_id}`;
         if(recorded.some(fact=>fact.scopeRef===scopeRef))continue;

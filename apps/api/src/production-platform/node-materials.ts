@@ -6,7 +6,6 @@ import {preparationMaterialLabels,type PreparationMaterialKind} from '@dx-rework
 import type {TrustedActorContext} from '../tools/repositories.js';
 import {ProductionReadinessService} from './production-readiness-service.js';
 import {productionReadiness,instructionTechnicalCurrent} from './production-readiness-repository.js';
-import {readStyleLabelReadiness} from './style-label-readiness.js';
 import {DevelopmentTechnicalService} from './development-technical-service.js';
 import {ProductionInstructionService} from './production-instruction-service.js';
 import {DigitalBudgetService} from './budget-service.js';
@@ -18,7 +17,7 @@ import {BulkPreparationService} from './bulk-preparation-service.js';
 
 const labels:Record<string,string>={development:'开发单及本轮资料',instruction:'大货制单',preparation:'产前物料及技术原单',task:'本节点办理记录',budget:'预算原单',quotation:'客户报价原单',sourcing:'外发申请与合同',cutting:'裁床及实裁记录',production:'生产原单',receiving:'真实回货与装箱原单',rework:'返工或本厂做尾原单','series-plan':'本单采用计划'};
 const technicallyRelevant=new Set(['development_pattern','development_size_review','customer_sample','production_instruction','bulk_pattern','bulk_marker','cutting_gate','bulk_cutting']);
-const preparationRelevant=new Set(['design_handover','material_investment','fabric_receipt','color_confirmation','accessories_ready','style_label_ready','production_instruction','bulk_pattern','bulk_marker','warehouse_preshrink','cutting_gate','bulk_cutting']);
+const preparationRelevant=new Set(['design_handover','material_investment','fabric_receipt','color_confirmation','accessories_ready','production_instruction','bulk_pattern','bulk_marker','warehouse_preshrink','cutting_gate','bulk_cutting']);
 const historical=(node:JourneyNode)=>!node.current||node.state==='inherited'||node.state==='completed'&&node.records.some(r=>r.domain==='task');
 const record=(domain:string,id:string,url:string,version:number|null=null,lineId:string|null=null):JourneyRecord=>({domain,id,url,version,lineId,mode:'read'});
 
@@ -46,9 +45,9 @@ export async function readNodeMaterials(pool:Pool,db:PoolClient,actor:TrustedAct
    const resource=order.orderId?{kind:'order' as const,id:order.orderId}:{kind:'source' as const,id:order.sourceId!};
    const readiness=await new ProductionReadinessService(pool).read(actor,resource,db);
    const url=order.orderId?`/ui/digital-production?bulk=${order.orderId}`:`/ui/digital-production?development=${order.sourceId}`;
-   const wanted:PreparationMaterialKind[]=key==='style_label_ready'?[]:key in preparationMaterialLabels?[key as PreparationMaterialKind]:key==='production_instruction'?['fabric_receipt']:['bulk_pattern','bulk_marker'].includes(key)?['fabric_receipt','accessories_ready']:key==='warehouse_preshrink'?['fabric_receipt']:['fabric_receipt','accessories_ready'];
+   const wanted:PreparationMaterialKind[]=key in preparationMaterialLabels?[key as PreparationMaterialKind]:key==='production_instruction'?[]:['bulk_pattern','bulk_marker'].includes(key)?['fabric_receipt','accessories_ready']:key==='warehouse_preshrink'?['fabric_receipt']:['fabric_receipt','accessories_ready'];
    for(const kind of wanted){
-    const fact=readiness.facts.find(f=>f.kind===kind&&f.scopeRef==='whole'),warehouse=['fabric_receipt','accessories_ready','style_label_ready'].includes(kind);
+    const fact=readiness.facts.find(f=>f.kind===kind&&f.scopeRef==='whole'),warehouse=['fabric_receipt','accessories_ready'].includes(kind);
     const ownerId=warehouse?readiness.responsibility.warehouseWorkerId:kind==='color_confirmation'?readiness.responsibility.colorConfirmationWorkerId:kind==='material_investment'?order.merchandisers[0]?.id??null:null;
     add({id:'material-'+kind,label:preparationMaterialLabels[kind],purpose:'input',applicability:readiness.enrolled?'required':'optional',state:!readiness.enrolled&&!fact?'unknown':!fact?'missing':!fact.valid?'stale':fact.state==='ready'?'effective':fact.state==='partial'?'partial':'unknown',
      reason:fact?fact.invalidReasons.length?fact.invalidReasons.join('；'):['unknown','withdrawn'].includes(fact.state)?'当前记录已改为未知或撤回；旧凭证仍可在历史中查看。':fact.state==='partial'?'本次只部分具备；可先做的范围仍沿原办理规则。':fact.note:readiness.enrolled?'尚无本节点范围的实际记录。':'历史单未自动采用新资料规则，现有依据待核。',
@@ -57,31 +56,18 @@ export async function readNodeMaterials(pool:Pool,db:PoolClient,actor:TrustedAct
    }
    if(order.orderId){
     const current=productionBasis=await productionReadiness(db,order.orderId);
-    if(['production_instruction','warehouse_preshrink','cutting_gate','bulk_cutting'].includes(key))add({id:'fabric-quality',label:'验布及有效使用依据',purpose:'input',applicability:readiness.enrolled?'required':'optional',state:current.fabric.usable?'effective':current.fabric.report?'present':'unknown',reason:current.fabric.usable?'沿原验布/使用决定核验；不合格仍继续计时。':'尚无有效允许使用依据；历史报告存在不等于当前主料可用。',role:'仓管（验布资料）',owner:readiness.responsibility.warehouseWorkerId?{id:readiness.responsibility.warehouseWorkerId,name:null}:null,expectedAt:null,expectedPrecision:'missing',records:[record('preparation',order.orderId,url)]});
+    if(['warehouse_preshrink','cutting_gate','bulk_cutting'].includes(key))add({id:'fabric-quality',label:'验布及有效使用依据',purpose:'input',applicability:readiness.enrolled?'required':'optional',state:current.fabric.usable?'effective':current.fabric.report?'present':'unknown',reason:current.fabric.usable?'沿原验布/使用决定核验；不合格仍继续计时。':'尚无有效允许使用依据；历史报告存在不等于当前主料可用。',role:'仓管（验布资料）',owner:readiness.responsibility.warehouseWorkerId?{id:readiness.responsibility.warehouseWorkerId,name:null}:null,expectedAt:null,expectedPrecision:'missing',records:[record('preparation',order.orderId,url)]});
     if(key==='production_instruction'){
      const sheet=await new ProductionInstructionService(pool,false).read(actor,order.orderId,db);
      const published=sheet.publishedVersion,currentBasis=published?await instructionTechnicalCurrent(db,order.orderId,published,readiness.technicalRevision):false;
-     add({id:'instruction-prerequisites',label:'本次正式制单发布依据',purpose:'input',applicability:readiness.enrolled?'required':'optional',state:!readiness.enrolled?'unknown':current.finalReasons.length?current.technical?.artifactRef?'stale':'missing':'effective',reason:readiness.enrolled?current.finalReasons.join('；')||'原发布前提已具备；预算不是制单发布前置。':'历史单保留原采用规则，不自动套新前置。',role:'订单跟单',owner:order.merchandisers[0]??null,expectedAt:readiness.finalWindow.dueAt,expectedPrecision:readiness.finalWindow.dueAt?'instant':'missing',versionLabel:current.technical?.artifactRef?`技术成果 v${current.technical.artifactRef.version}`:null,records:[record('instruction',order.orderId,`/ui/digital-production?instruction=${order.orderId}`)]});
+     add({id:'instruction-prerequisites',label:'本次正式制单发布依据',purpose:'input',applicability:readiness.enrolled?'required':'optional',state:!readiness.enrolled?'unknown':current.finalReasons.length?current.technical?.artifactRef?'stale':'missing':'effective',reason:readiness.enrolled?current.finalReasons.join('；')||'制作资料已齐。':'历史单保留原采用规则，不自动套新前置。',role:'订单跟单',owner:order.merchandisers[0]??null,expectedAt:readiness.finalWindow.dueAt,expectedPrecision:readiness.finalWindow.dueAt?'instant':'missing',versionLabel:current.technical?.artifactRef?`技术成果 v${current.technical.artifactRef.version}`:null,records:[record('instruction',order.orderId,`/ui/digital-production?instruction=${order.orderId}`)]});
      add({id:'instruction-output',label:'大货制单原件',purpose:'output',applicability:'required',state:published?'effective':sheet.version?'present':'missing',reason:published?currentBasis?'原发布版可查看。':'已发布原件仍保留；当前技术依据已变化，新版须在原制单页复核。':sheet.version?'已存草稿，尚未发布；不把草稿当最终制单。':'尚未保存制单草稿。',role:'订单跟单',owner:order.merchandisers[0]??null,versionLabel:published?`已发布 v${published}`:sheet.version?`草稿 v${sheet.version}`:null,records:[record('instruction',order.orderId,`/ui/digital-production?instruction=${order.orderId}${published?`&instructionVersion=${published}`:''}`,published??null)]});
     }
     if(['bulk_pattern','bulk_marker'].includes(key)){
      const prep=await new BulkPreparationService(pool).read(actor,order.orderId,db),visible=new Set(order.lines.map(l=>l.id));
      for(const range of readiness.ranges.filter(r=>r.preparationId===prep.preparationId&&r.kind===(key==='bulk_marker'?'唛架完成':'纸样完成')&&r.lineIds.every(id=>visible.has(id))))add({id:'range-'+range.rangeId,label:range.complete?'本次完整范围成果':'已做的局部范围',purpose:'output',state:range.complete?'present':'partial',reason:range.note+(range.complete?'；有效性仍沿原范围核验。':`；仍待 ${range.pendingMaterialIds.length} 项物料，不表示整单已齐套。`),versionLabel:`范围 v${range.version}`,scope:order.lines.filter(l=>range.lineIds.includes(l.id)).map(l=>l.color).join('／')||scope,records:[record('preparation',order.orderId,url,range.version)]});
     }
-    if(['style_label_ready','cutting_gate','bulk_cutting'].includes(key)){
-     const labels=await readStyleLabelReadiness(db,order.orderId,[],{context:current.context,adopted:Boolean(current.adoption),currentMaterials:current.materials,history:current.materialHistory});
-     const requested=key==='style_label_ready'?new Set(node.fixedTargets?.flatMap(target=>target.lineId?[target.lineId]:[])):new Set<string>();
-     for(const line of order.lines.filter(line=>!requested.size||requested.has(line.id))){
-      const outcome=labels.lines.get(line.id),known=labels.adopted&&outcome&&outcome.status!=='unknown';
-      add({id:'style-label-'+line.id,label:'款号唛实物',purpose:'input',applicability:labels.adopted?'required':'optional',
-       state:!known?'unknown':outcome.status==='sufficient'?'effective':'missing',
-       reason:!labels.adopted?'历史单未采用款号唛资料规则；原记录保留。':outcome?.status==='sufficient'
-        ?'本款色的整单准备量已具备；实际开裁仍按原单具体范围核验。':outcome?.reason??'本款色没有有效的款号唛数量依据',
-       versionLabel:outcome?.record?`款号唛记录 v${outcome.record.version}`:null,scope:`${line.po??'未补 PO'} · ${line.color}`,role:'仓管',
-       owner:readiness.responsibility.warehouseWorkerId?{id:readiness.responsibility.warehouseWorkerId,name:null}:null,
-       records:[record('preparation',order.orderId,url+'&materialKind=style_label_ready',null,line.id)]});
-     }
-    }
+
    }
   }
   if(technicallyRelevant.has(key)&&order.sourceId&&await new DigitalProductionAccessPolicy(db).allowed(actor,'source',order.sourceId,'technical')){
