@@ -73,7 +73,7 @@ try{
     assert.ok(run.requests.some(r=>r.path==='/api/todos/mine'&&r.actor===secondId));
    }
   }
-  if(mode!==401&&mode!==403&&!['return-401','return-403','return-downgrade'].includes(mode))await page.getByText(/您当前的任务已全部完成/).waitFor();
+  if(mode!==401&&mode!==403&&!['return-401','return-403','return-downgrade'].includes(mode))await page.getByText(/暂无待办/).waitFor();
   await new Promise(done=>setTimeout(done,200));
   const calls=run.authCalls;await new Promise(done=>setTimeout(done,180));assert.equal(run.authCalls,calls,'No self-triggered revalidation loop');assert.equal(errors.length,0);
   const row={mode,authCalls:run.authCalls,todoReads:run.requests.filter(r=>r.path==='/api/todos/mine').length,requests:run.requests,errors};rows.push(row);

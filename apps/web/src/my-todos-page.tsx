@@ -289,7 +289,6 @@ export function MyTodosPage() {
   const page = state.kind === "ready" ? state.page : requestedPage;
   const pageSize = state.kind === "ready" ? state.pageSize : 15;
   const totalPages = state.kind === "ready" ? state.totalPages : 0;
-  const totalActionable = moduleCounts.rework + moduleCounts.sourcing + (moduleCounts.production ?? 0) + (moduleCounts.samples ?? 0) + (moduleCounts.pattern_room ?? 0) + (moduleCounts.suppliers ?? 0) + (moduleCounts.digital_production ?? 0);
   const visibleTodoModules = accessibleTodoModules === null
     ? []
     : todoModules.filter((module) => module.id === "digital_production" ? moduleCounts.digital_production !== undefined : accessibleTodoModules.has(module.id));
@@ -341,9 +340,7 @@ export function MyTodosPage() {
         <div className="my-todos-state my-todos-module-empty">
           <p>{displayedQuery
             ? "没找到待办，试试款号、供应商、跟单或事项名称。"
-            : totalActionable === 0
-              ? "暂无待办"
-              : "暂无待办"}</p>
+            : "暂无待办"}</p>
         </div>
       )}
       {todos.length > 0 && (
