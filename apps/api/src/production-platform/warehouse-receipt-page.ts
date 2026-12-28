@@ -14,7 +14,7 @@ import {readWarehouseReceiptReconciliations,reconciliationResourceKey} from './w
 import {warehouseCutovers,warehouseCutoverResources,effectiveWarehouseCutover,warehouseCutoverScopesCurrent} from './warehouse-receipt-cutover-repository.js';
 import {deriveWarehouseReceiptWork,warehouseReceiptCommonView} from './warehouse-receipt-projection.js';
 import {prioritizeWithinRushGroups,projectDevelopmentRushResources} from './development-order-rush.js';
-import {readWarehouseInstructionDemands} from './warehouse-instruction-demand.js';
+import {warehouseDemands,withPreorderReferences} from './warehouse-cost-demand.js';
 import {issuedOrderNumbers} from './order-number-repository.js';
 
 type Source={kind:'source'|'order';id:string;order_id:string|null;source_id:string|null;order_number:string|null;customer_code:string|null;
@@ -95,7 +95,7 @@ export async function warehouseReceiptScopes(db:PoolClient,actor:TrustedActorCon
    const indexed=new Map<string,Raw[]>();
    const preorderProofs=await readPreorderApplicabilityProofs(db,[...new Set(history.flatMap(row=>
     row.kind==='design_handover'&&row.resource_kind==='source'&&row.body.investmentScopeBasis?.preorder?[row.resource_id]:[]))]);
-   const demands=await readWarehouseInstructionDemands(db,context.flatMap(row=>row.order_id?[row.order_id]:[]));
+   const demands=await warehouseDemands(db,context.flatMap(row=>row.order_id?[row.order_id]:[]),'receipt');
    for(const row of history){
     const key=`${row.resource_kind}:${row.resource_id}`,values=indexed.get(key)??[];values.push(row);indexed.set(key,values);
    }
@@ -124,7 +124,7 @@ export async function warehouseReceiptScopes(db:PoolClient,actor:TrustedActorCon
     const materialHistory=await attachCurrentPreorderApplicability(db,rawHistory,scope.source_id,scope.development&&scope.development_version!==null?
      {document:scope.development,version:scope.development_version,round_number:scope.development_round,convertedPreorder:scope.converted_preorder}:null,preorderProofs);
     const facts=currentPreparationMaterials(materialHistory,scope.order_id);
-    const work=deriveWarehouseReceiptWork({history:materialHistory,facts,lines:scope.lines},asOf,scope.order_id?demands.get(scope.order_id):undefined,
+    const work=deriveWarehouseReceiptWork({history:materialHistory,facts,lines:scope.lines},asOf,scope.order_id?withPreorderReferences(demands.get(scope.order_id),facts):undefined,
      bindings?[...(bindings.get(reconciliationResourceKey(scope))??[]),
       ...(scope.kind==='order'&&scope.source_id?bindings.get('source:'+scope.source_id)??[]:[])]:undefined);
     const resource={kind:scope.kind,id:scope.id};

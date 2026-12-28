@@ -9,7 +9,7 @@ import {assignedWarehousePreparationResources} from './warehouse-assigned-resour
 import {readWarehouseCutover,warehouseCutoverScopesCurrent} from './warehouse-receipt-cutover-repository.js';
 import {pendingLegacyWarehouseReceiptPage} from './warehouse-receipt-continuation.js';
 import {deriveWarehouseReceiptWork,priorWarehouseReceipts,warehouseReceiptCommonView} from './warehouse-receipt-projection.js';
-import {readWarehouseInstructionDemands} from './warehouse-instruction-demand.js';
+import {warehouseDemands,withPreorderReferences} from './warehouse-cost-demand.js';
 import {readWarehouseReceiptReconciliations,reconciliationResourceKey} from './warehouse-receipt-reconciliation-repository.js';
 import {acceptanceBusinessContext,businessNow} from '../acceptance-clock/business-time.js';
 
@@ -30,7 +30,7 @@ export async function readWarehouseReceiptWork(db:Pool,actor:TrustedActorContext
   const eligible=state.canRecord.some(kind=>kind==='fabric_receipt'||kind==='accessories_ready')&&
    (resource.kind==='order'||(await developmentDocumentRow(connection,resource.id))?.status==='published'||
     Boolean(await workbenchPreorderPublication(connection,resource.id)));
-  const adopted=eligible&&resource.kind==='order'?(await readWarehouseInstructionDemands(connection,[resource.id])).get(resource.id):undefined;
+  const adopted=eligible&&resource.kind==='order'?withPreorderReferences((await warehouseDemands(connection,[resource.id],'receipt')).get(resource.id),state.facts):undefined;
   const resources=[resource,...(resource.kind==='order'&&state.sourceId?[{kind:'source' as const,id:state.sourceId}]:[])];
   const canonical=state.orderId?{kind:'order' as const,id:state.orderId}:resource;
   const cutover=eligible?await readWarehouseCutover(connection,canonical,state.sourceId):null;
