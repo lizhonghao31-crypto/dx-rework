@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "8d3dccc99ea5e2a710e795e6416ac40a62b31787",
-  "sourceFingerprint": "15a1631a9445987009aa47acf9fd851193cb9e8f5015ad7ae36c0dbd2112ecbf",
+  "sourceFingerprint": "08f46507a8842f37a09b105bba32ae7787c22e5636c11df988b35d1d214b9b7e",
   "risk": "full",
   "checks": [
     {
@@ -26,31 +26,46 @@
           "sha256": "f2c1b3cf97864b976b0a05b8c8f9f971e623a0d11fe7232777e81589c5ad11b3"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原浏览器财务初审、老板终审、跟单原库存使用和仓管制单前查需用量，通过原合同、收料验布、发布后仓库真实寄出并核跟单读回。1 项通过。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/continue/qty/proof/costflow.log SHA256 bca1b19e733d3be6307703ee816d2f0ec1505dac6d63061e53f290994cc3f35f。"
-    },
-    {
-      "id": "receiptnew",
-      "kind": "tests",
-      "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/warehouse-fabric-handover-postgres.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/continue/qty/proof/receiptnew.json",
-      "testedHead": "5eee9375632ff1649a0a6cea5b82bbe459be25f6",
-      "sourceFingerprint": "15a1631a9445987009aa47acf9fd851193cb9e8f5015ad7ae36c0dbd2112ecbf",
-      "cwd": "/tmp/continue/qty/w",
-      "startedAt": "2026-12-28T13:28:59Z",
-      "endedAt": "2026-12-28T13:29:43Z",
-      "exitCode": 0,
-      "passed": 1,
-      "failed": 0,
-      "skipped": 0,
-      "log": "/tmp/continue/qty/proof/receiptnew.json",
-      "logSha256": "3a32879f132c4a98f57eb7b3fb5a86b517da7bbd2dd662ab348655d482e4ba27",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "3a32879f132c4a98f57eb7b3fb5a86b517da7bbd2dd662ab348655d482e4ba27"
-        }
-      ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。历史正式单原服务建立真实批次与两份验布报告，添加其他材料后两份原批次、时间、报告仍一致；更换同名主料供应商后原主料不能沿用。1 项通过。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/continue/qty/proof/receiptnew.log SHA256 9984bf3633d3c3cf48ff9f8ea652e7eed114264aa4c4e5111a40431a75c8f01d。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原浏览器财务初审、老板终审、跟单原库存使用和仓管制单前查需用量，通过原合同、收料验布、发布后仓库真实寄出并核跟单读回。1 项通过。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/continue/qty/proof/costflow.log SHA256 bca1b19e733d3be6307703ee816d2f0ec1505dac6d63061e53f290994cc3f35f。该项在并行分支实测，合入前序后按原提交和文件范围复核。",
+      "inputFingerprint": "d8651b566859bf453f023b8d6aee38bbb2b5f2bf8ccf170ba93c0f74eb084d7a",
+      "inputPaths": [
+        "apps/api/src/production-platform/accessory-stock-issue.ts",
+        "apps/api/src/production-platform/accessory-stock-plan.ts",
+        "apps/api/src/production-platform/bulk-fabric-facts.ts",
+        "apps/api/src/production-platform/bulk-preparation-service.ts",
+        "apps/api/src/production-platform/cost-review-basis.ts",
+        "apps/api/src/production-platform/cost-snapshot.ts",
+        "apps/api/src/production-platform/final-cost-lock.ts",
+        "apps/api/src/production-platform/preparation-material-repository.ts",
+        "apps/api/src/production-platform/production-instruction-service.ts",
+        "apps/api/src/production-platform/production-readiness-repository.ts",
+        "apps/api/src/production-platform/purchase-plan.ts",
+        "apps/api/src/production-platform/warehouse-cost-demand.ts",
+        "apps/api/src/production-platform/warehouse-fabric-report-lots.ts",
+        "apps/api/src/production-platform/warehouse-factory-shares.ts",
+        "apps/api/src/production-platform/warehouse-instruction-demand.ts",
+        "apps/api/src/production-platform/warehouse-material-issue.ts",
+        "apps/api/src/production-platform/warehouse-order-page.ts",
+        "apps/api/src/production-platform/warehouse-receipt-page.ts",
+        "apps/api/src/production-platform/warehouse-receipt-projection.ts",
+        "apps/api/src/production-platform/warehouse-receipt-work.ts",
+        "apps/web/src/warehouse-fabric-lines.tsx",
+        "apps/web/src/warehouse-receipt-batch-panel.tsx",
+        "package-lock.json",
+        "package.json",
+        "scripts/test-database-safety.mjs",
+        "tests/integration/cost-handoff-native-browser-postgres.test.ts",
+        "tests/integration/production-readiness-postgres.test.ts",
+        "tests/unit/advance-purchases.test.ts",
+        "tests/unit/preparation-prior-purchases.test.ts",
+        "tests/unit/warehouse-adopted-demand.test.ts",
+        "tests/unit/warehouse-cost-demand.test.ts",
+        "tests/unit/warehouse-fabric-inspection-threshold.test.ts",
+        "tests/unit/warehouse-issue-allocation.test.ts",
+        "tests/unit/warehouse-material-balance.test.ts",
+        "tests/unit/warehouse-order-page.test.ts",
+        "tests/unit/warehouse-shipping-reference.test.ts"
+      ]
     },
     {
       "id": "receiptrelated",
@@ -74,7 +89,46 @@
           "sha256": "16a8a07d228fc74650c96f78aed60dd6c6d42e8b50ba9f72adef1229960c3fe3"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原采购与验布相邻链路。4 项通过。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/continue/qty/proof/receiptrelated.log SHA256 48df4ea05dcdb72d677d9c081ffa3108337ab0c968ecab46f32d58fb03ada63c。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原采购与验布相邻链路。4 项通过。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/continue/qty/proof/receiptrelated.log SHA256 48df4ea05dcdb72d677d9c081ffa3108337ab0c968ecab46f32d58fb03ada63c。该项在并行分支实测，合入前序后按原提交和文件范围复核。",
+      "inputFingerprint": "d8651b566859bf453f023b8d6aee38bbb2b5f2bf8ccf170ba93c0f74eb084d7a",
+      "inputPaths": [
+        "apps/api/src/production-platform/accessory-stock-issue.ts",
+        "apps/api/src/production-platform/accessory-stock-plan.ts",
+        "apps/api/src/production-platform/bulk-fabric-facts.ts",
+        "apps/api/src/production-platform/bulk-preparation-service.ts",
+        "apps/api/src/production-platform/cost-review-basis.ts",
+        "apps/api/src/production-platform/cost-snapshot.ts",
+        "apps/api/src/production-platform/final-cost-lock.ts",
+        "apps/api/src/production-platform/preparation-material-repository.ts",
+        "apps/api/src/production-platform/production-instruction-service.ts",
+        "apps/api/src/production-platform/production-readiness-repository.ts",
+        "apps/api/src/production-platform/purchase-plan.ts",
+        "apps/api/src/production-platform/warehouse-cost-demand.ts",
+        "apps/api/src/production-platform/warehouse-fabric-report-lots.ts",
+        "apps/api/src/production-platform/warehouse-factory-shares.ts",
+        "apps/api/src/production-platform/warehouse-instruction-demand.ts",
+        "apps/api/src/production-platform/warehouse-material-issue.ts",
+        "apps/api/src/production-platform/warehouse-order-page.ts",
+        "apps/api/src/production-platform/warehouse-receipt-page.ts",
+        "apps/api/src/production-platform/warehouse-receipt-projection.ts",
+        "apps/api/src/production-platform/warehouse-receipt-work.ts",
+        "apps/web/src/warehouse-fabric-lines.tsx",
+        "apps/web/src/warehouse-receipt-batch-panel.tsx",
+        "package-lock.json",
+        "package.json",
+        "scripts/test-database-safety.mjs",
+        "tests/integration/cost-handoff-native-browser-postgres.test.ts",
+        "tests/integration/production-readiness-postgres.test.ts",
+        "tests/unit/advance-purchases.test.ts",
+        "tests/unit/preparation-prior-purchases.test.ts",
+        "tests/unit/warehouse-adopted-demand.test.ts",
+        "tests/unit/warehouse-cost-demand.test.ts",
+        "tests/unit/warehouse-fabric-inspection-threshold.test.ts",
+        "tests/unit/warehouse-issue-allocation.test.ts",
+        "tests/unit/warehouse-material-balance.test.ts",
+        "tests/unit/warehouse-order-page.test.ts",
+        "tests/unit/warehouse-shipping-reference.test.ts"
+      ]
     },
     {
       "id": "quantity",
@@ -98,7 +152,46 @@
           "sha256": "b15c769df9c6eeac7de2e775cbc4d1b0665b2d45ad352f1fd52aa712bcb32cb0"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。逐 PO 需用、退回与未终审、两种包装、库存、收寄数量与原页面查询。58 项通过。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/continue/qty/proof/quantity.log SHA256 8c688a7763df32643dc1a0c534878bec27496157edd7f57fabcc3bd419cf8fa6。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。逐 PO 需用、退回与未终审、两种包装、库存、收寄数量与原页面查询。58 项通过。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/continue/qty/proof/quantity.log SHA256 8c688a7763df32643dc1a0c534878bec27496157edd7f57fabcc3bd419cf8fa6。该项在并行分支实测，合入前序后按原提交和文件范围复核。",
+      "inputFingerprint": "d8651b566859bf453f023b8d6aee38bbb2b5f2bf8ccf170ba93c0f74eb084d7a",
+      "inputPaths": [
+        "apps/api/src/production-platform/accessory-stock-issue.ts",
+        "apps/api/src/production-platform/accessory-stock-plan.ts",
+        "apps/api/src/production-platform/bulk-fabric-facts.ts",
+        "apps/api/src/production-platform/bulk-preparation-service.ts",
+        "apps/api/src/production-platform/cost-review-basis.ts",
+        "apps/api/src/production-platform/cost-snapshot.ts",
+        "apps/api/src/production-platform/final-cost-lock.ts",
+        "apps/api/src/production-platform/preparation-material-repository.ts",
+        "apps/api/src/production-platform/production-instruction-service.ts",
+        "apps/api/src/production-platform/production-readiness-repository.ts",
+        "apps/api/src/production-platform/purchase-plan.ts",
+        "apps/api/src/production-platform/warehouse-cost-demand.ts",
+        "apps/api/src/production-platform/warehouse-fabric-report-lots.ts",
+        "apps/api/src/production-platform/warehouse-factory-shares.ts",
+        "apps/api/src/production-platform/warehouse-instruction-demand.ts",
+        "apps/api/src/production-platform/warehouse-material-issue.ts",
+        "apps/api/src/production-platform/warehouse-order-page.ts",
+        "apps/api/src/production-platform/warehouse-receipt-page.ts",
+        "apps/api/src/production-platform/warehouse-receipt-projection.ts",
+        "apps/api/src/production-platform/warehouse-receipt-work.ts",
+        "apps/web/src/warehouse-fabric-lines.tsx",
+        "apps/web/src/warehouse-receipt-batch-panel.tsx",
+        "package-lock.json",
+        "package.json",
+        "scripts/test-database-safety.mjs",
+        "tests/integration/cost-handoff-native-browser-postgres.test.ts",
+        "tests/integration/production-readiness-postgres.test.ts",
+        "tests/unit/advance-purchases.test.ts",
+        "tests/unit/preparation-prior-purchases.test.ts",
+        "tests/unit/warehouse-adopted-demand.test.ts",
+        "tests/unit/warehouse-cost-demand.test.ts",
+        "tests/unit/warehouse-fabric-inspection-threshold.test.ts",
+        "tests/unit/warehouse-issue-allocation.test.ts",
+        "tests/unit/warehouse-material-balance.test.ts",
+        "tests/unit/warehouse-order-page.test.ts",
+        "tests/unit/warehouse-shipping-reference.test.ts"
+      ]
     },
     {
       "id": "prior",
@@ -122,7 +215,70 @@
           "sha256": "79ede79e8909f21a450729c74072b82fb498467da0b2472c1238faa1dc9d11d7"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。历史采购按原单范围回读。5 项通过。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/continue/qty/proof/prior.log SHA256 80082d34c4bc4cf9e8e3d5559d999836934ec71c99b07a4d8b127ad02c4094eb。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。历史采购按原单范围回读。5 项通过。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/continue/qty/proof/prior.log SHA256 80082d34c4bc4cf9e8e3d5559d999836934ec71c99b07a4d8b127ad02c4094eb。该项在并行分支实测，合入前序后按原提交和文件范围复核。",
+      "inputFingerprint": "d8651b566859bf453f023b8d6aee38bbb2b5f2bf8ccf170ba93c0f74eb084d7a",
+      "inputPaths": [
+        "apps/api/src/production-platform/accessory-stock-issue.ts",
+        "apps/api/src/production-platform/accessory-stock-plan.ts",
+        "apps/api/src/production-platform/bulk-fabric-facts.ts",
+        "apps/api/src/production-platform/bulk-preparation-service.ts",
+        "apps/api/src/production-platform/cost-review-basis.ts",
+        "apps/api/src/production-platform/cost-snapshot.ts",
+        "apps/api/src/production-platform/final-cost-lock.ts",
+        "apps/api/src/production-platform/preparation-material-repository.ts",
+        "apps/api/src/production-platform/production-instruction-service.ts",
+        "apps/api/src/production-platform/production-readiness-repository.ts",
+        "apps/api/src/production-platform/purchase-plan.ts",
+        "apps/api/src/production-platform/warehouse-cost-demand.ts",
+        "apps/api/src/production-platform/warehouse-fabric-report-lots.ts",
+        "apps/api/src/production-platform/warehouse-factory-shares.ts",
+        "apps/api/src/production-platform/warehouse-instruction-demand.ts",
+        "apps/api/src/production-platform/warehouse-material-issue.ts",
+        "apps/api/src/production-platform/warehouse-order-page.ts",
+        "apps/api/src/production-platform/warehouse-receipt-page.ts",
+        "apps/api/src/production-platform/warehouse-receipt-projection.ts",
+        "apps/api/src/production-platform/warehouse-receipt-work.ts",
+        "apps/web/src/warehouse-fabric-lines.tsx",
+        "apps/web/src/warehouse-receipt-batch-panel.tsx",
+        "package-lock.json",
+        "package.json",
+        "scripts/test-database-safety.mjs",
+        "tests/integration/cost-handoff-native-browser-postgres.test.ts",
+        "tests/integration/production-readiness-postgres.test.ts",
+        "tests/unit/advance-purchases.test.ts",
+        "tests/unit/preparation-prior-purchases.test.ts",
+        "tests/unit/warehouse-adopted-demand.test.ts",
+        "tests/unit/warehouse-cost-demand.test.ts",
+        "tests/unit/warehouse-fabric-inspection-threshold.test.ts",
+        "tests/unit/warehouse-issue-allocation.test.ts",
+        "tests/unit/warehouse-material-balance.test.ts",
+        "tests/unit/warehouse-order-page.test.ts",
+        "tests/unit/warehouse-shipping-reference.test.ts"
+      ]
+    },
+    {
+      "id": "testlimit",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.config.ts tests/integration/warehouse-fabric-handover-postgres.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/continue/qty/proof/testlimit.json",
+      "testedHead": "1309001be1a83baf10b254d2a7bdd1c6a69dcff3",
+      "sourceFingerprint": "08f46507a8842f37a09b105bba32ae7787c22e5636c11df988b35d1d214b9b7e",
+      "cwd": "/tmp/continue/qty/timeout-check",
+      "startedAt": "2026-12-28T13:39:41Z",
+      "endedAt": "2026-12-28T13:40:03Z",
+      "exitCode": 0,
+      "passed": 1,
+      "failed": 0,
+      "skipped": 0,
+      "log": "/tmp/continue/qty/proof/testlimit.json",
+      "logSha256": "3438277ab1b9f4bbbbd72e89559b8c14cbd4158ef86399c58c0225f62d1da5fd",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "3438277ab1b9f4bbbbd72e89559b8c14cbd4158ef86399c58c0225f62d1da5fd"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。历史正式单原服务建立真实批次与两份验布报告，添加其他材料后两份原批次、时间、报告仍一致；更换同名主料供应商后原主料不能沿用。 首轮远端 pg-4 用 5 秒默认时限提前中断。按本项目现有长流程时限定点复验，未改变业务代码与断言。1 项通过。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/continue/qty/proof/testlimit.log SHA256 d7c95f3ac60a8c19fed545adb6f8189d11178241996e988459bab157e8ee013f。该项在并行分支实测，合入前序后按原提交和文件范围复核。"
     }
   ],
   "rules": [
@@ -179,10 +335,10 @@
       ],
       "checks": [
         "costflow",
-        "receiptnew",
         "receiptrelated",
         "quantity",
-        "prior"
+        "prior",
+        "testlimit"
       ],
       "newTests": [
         "tests/integration/cost-handoff-native-browser-postgres.test.ts",
