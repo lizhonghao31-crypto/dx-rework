@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "40d5c1996a7638815d42d4f1a65c9f1d8960288e",
-  "sourceFingerprint": "8a36a1a3b799836c43df89118ad9877f3504c0254030aa91864ea608156ed12f",
+  "sourceFingerprint": "41c34be7e0630527b54e29972b125b444ede4aee8d9d4380a46ca77fb8938cab",
   "risk": "full",
   "checks": [
     {
@@ -9,48 +9,144 @@
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/cost-fee-native-browser-postgres.test.ts -t 终审锁价： --testTimeout=450000 --hookTimeout=290000 --reporter=verbose --reporter=json --outputFile.json=/tmp/continue/pricehold/proof/lineage.json",
-      "testedHead": "30a817b5b9b05d5181ffd477ed6bf5fda600a799",
-      "sourceFingerprint": "8a36a1a3b799836c43df89118ad9877f3504c0254030aa91864ea608156ed12f",
+      "testedHead": "a2cc9be62d65d4c3158b19aae50744827518c64e",
+      "sourceFingerprint": "41c34be7e0630527b54e29972b125b444ede4aee8d9d4380a46ca77fb8938cab",
       "cwd": "/tmp/continue/pricehold/w",
-      "startedAt": "2026-12-28T01:59:31Z",
-      "endedAt": "2026-12-28T02:00:24Z",
+      "startedAt": "2026-12-28T02:39:10Z",
+      "endedAt": "2026-12-28T02:40:06Z",
       "exitCode": 0,
       "passed": 2,
       "failed": 0,
       "skipped": 11,
       "log": "/tmp/continue/pricehold/proof/lineage.json",
-      "logSha256": "ec627a31f2bdf86c3accc094d2b1b4aeec890f5484b4c8a6b76fddaf383ecd99",
+      "logSha256": "98c34dcffc8bdeca9c793aaf6bcb2d0ee5f88418c0540bcf7217e6efde638823",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "ec627a31f2bdf86c3accc094d2b1b4aeec890f5484b4c8a6b76fddaf383ecd99"
+          "sha256": "98c34dcffc8bdeca9c793aaf6bcb2d0ee5f88418c0540bcf7217e6efde638823"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。复版后终审、终审后同用量复版。两条路径按原绑定办理到正式范围审核，读回两 PO 的实际数量、核价和原单件价。保留改损耗、改量和 IE 的拒绝对照。2 项通过。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/continue/pricehold/proof/lineage.log SHA256 4c77da06d1dc687a57bf15991bcc4f8284026d95d93acbde6bf40b9da96051c5。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。复版后终审、终审后同用量复版。两条路径按原绑定办理到正式范围审核，读回两 PO 的实际数量、核价和原单件价。保留改损耗、改量和 IE 的拒绝对照。2 项通过。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/continue/pricehold/proof/lineage.log SHA256 8307c40508f2375399f6bfd05449b8320c34f6e724e5920ebdaa2597baa9f9e4。"
     },
     {
       "id": "covered",
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts tests/integration/fixed-timeline-native-browser-postgres.test.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts -t saves\\ the\\ actual\\ chosen\\ craft\\ order\\|resumes\\ an\\ unnumbered\\ draft\\|converts\\ the\\ original\\ preorder\\ in\\ the\\ wizard\\|lets\\ the\\ actual\\ merchandiser\\ enter --testTimeout=430000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/continue/pricehold/proof/covered.json",
-      "testedHead": "30a817b5b9b05d5181ffd477ed6bf5fda600a799",
-      "sourceFingerprint": "8a36a1a3b799836c43df89118ad9877f3504c0254030aa91864ea608156ed12f",
+      "testedHead": "a2cc9be62d65d4c3158b19aae50744827518c64e",
+      "sourceFingerprint": "41c34be7e0630527b54e29972b125b444ede4aee8d9d4380a46ca77fb8938cab",
       "cwd": "/tmp/continue/pricehold/w",
-      "startedAt": "2026-12-28T01:59:31Z",
-      "endedAt": "2026-12-28T02:01:58Z",
+      "startedAt": "2026-12-28T02:39:36Z",
+      "endedAt": "2026-12-28T02:42:02Z",
       "exitCode": 0,
       "passed": 4,
       "failed": 0,
       "skipped": 72,
       "log": "/tmp/continue/pricehold/proof/covered.json",
-      "logSha256": "98a482ca0edab692e170451cd604ee34ed9a7cc2c1a6a61141dbeb27924d7af0",
+      "logSha256": "7d2772dcbc7926d677585511bfe02d0a9c1db14a4b8f2b77300d05b2b9cf818a",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "98a482ca0edab692e170451cd604ee34ed9a7cc2c1a6a61141dbeb27924d7af0"
+          "sha256": "7d2772dcbc7926d677585511bfe02d0a9c1db14a4b8f2b77300d05b2b9cf818a"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。整合后按仓库原入口范围，用真实页面逐项核验建单、预投料与确认订单衔接。4 项通过。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/continue/pricehold/proof/covered.log SHA256 7f043ff47718583917e9920816aed361a48c17acf0063c5b2d9ef7b446ba9194。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。整合后按仓库原入口范围，用真实页面逐项核验建单、预投料与确认订单衔接。4 项通过。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/continue/pricehold/proof/covered.log SHA256 e0d2c4f8428cd2038f37b887999e99a158147aaca0e6264a3ea7edb3c47956e1。"
+    },
+    {
+      "id": "qarework",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/original-quality-rework-startup-browser-postgres.test.ts --testTimeout=450000 --hookTimeout=290000 --reporter=verbose --reporter=json --outputFile.json=/tmp/continue/pricehold/proof/qarework.json",
+      "testedHead": "a2cc9be62d65d4c3158b19aae50744827518c64e",
+      "sourceFingerprint": "41c34be7e0630527b54e29972b125b444ede4aee8d9d4380a46ca77fb8938cab",
+      "cwd": "/tmp/continue/pricehold/w",
+      "startedAt": "2026-12-28T02:29:40Z",
+      "endedAt": "2026-12-28T02:31:26Z",
+      "exitCode": 0,
+      "passed": 4,
+      "failed": 0,
+      "skipped": 0,
+      "log": "/tmp/continue/pricehold/proof/qarework.json",
+      "logSha256": "4675bd25b38aaae22334fe68f2db933d9a6d22c3e494eb33dad570ec819dc8a3",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "4675bd25b38aaae22334fe68f2db933d9a6d22c3e494eb33dad570ec819dc8a3"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。同库按顺序完成普通成衣及工艺质检返工，复用同一审批人，核原实物权限及附件。4 项通过。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/continue/pricehold/proof/qarework.log SHA256 4cd1295d06b7ae8ff86cbe9a4c887a40ddd4b9b4b2d7c6e1bc187b18eba1e0ee。"
+    },
+    {
+      "id": "qahistory",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/automatic-quotation-native-browser-postgres.test.ts -t B3\\ still\\ creates\\ one\\ sourcing --testTimeout=450000 --hookTimeout=290000 --reporter=verbose --reporter=json --outputFile.json=/tmp/continue/pricehold/proof/qahistory.json",
+      "testedHead": "a2cc9be62d65d4c3158b19aae50744827518c64e",
+      "sourceFingerprint": "41c34be7e0630527b54e29972b125b444ede4aee8d9d4380a46ca77fb8938cab",
+      "cwd": "/tmp/continue/pricehold/w",
+      "startedAt": "2026-12-28T02:30:41Z",
+      "endedAt": "2026-12-28T02:31:28Z",
+      "exitCode": 0,
+      "passed": 1,
+      "failed": 0,
+      "skipped": 34,
+      "log": "/tmp/continue/pricehold/proof/qahistory.json",
+      "logSha256": "ce7c217c2af63b40986b5922c2b2c3dd4b382a01ad9241019fcd8116a667cbf1",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "ce7c217c2af63b40986b5922c2b2c3dd4b382a01ad9241019fcd8116a667cbf1"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。先实证工艺岗位终审后无法保存，再用隔离旧稿数据验证仍按原已审价创建一次外发。1 项通过。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/continue/pricehold/proof/qahistory.log SHA256 abc8016938baee8fe99ba20f7da2a205cad699aeba52b4eb8554c7e9e82fa0d4。"
+    },
+    {
+      "id": "qastock",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/accessory-stock-native-browser-postgres.test.ts -t 10-C\\ 同一\\ PO\\ 分厂 --testTimeout=450000 --hookTimeout=290000 --reporter=verbose --reporter=json --outputFile.json=/tmp/continue/pricehold/proof/qastock.json",
+      "testedHead": "a2cc9be62d65d4c3158b19aae50744827518c64e",
+      "sourceFingerprint": "41c34be7e0630527b54e29972b125b444ede4aee8d9d4380a46ca77fb8938cab",
+      "cwd": "/tmp/continue/pricehold/w",
+      "startedAt": "2026-12-28T02:31:26Z",
+      "endedAt": "2026-12-28T02:32:23Z",
+      "exitCode": 0,
+      "passed": 1,
+      "failed": 0,
+      "skipped": 6,
+      "log": "/tmp/continue/pricehold/proof/qastock.json",
+      "logSha256": "30ffdc3a2305361d82ba1e9ac67833b8ffe162ff2df5b1cedb46fdef3dc538b6",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "30ffdc3a2305361d82ba1e9ac67833b8ffe162ff2df5b1cedb46fdef3dc538b6"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。同一 PO 两厂各按实际份额发料。两个独立登录窗口并发提交剩余数量，只有一次成功，仓库实发合计 400。1 项通过。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/continue/pricehold/proof/qastock.log SHA256 f5612f132785c3cac991ecfac2d1d5bacbd1b45fd23565fa89912b8616713be9。"
+    },
+    {
+      "id": "qaclock",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts -t restores\\ native\\ original\\ confirm --testTimeout=450000 --hookTimeout=290000 --reporter=verbose --reporter=json --outputFile.json=/tmp/continue/pricehold/proof/qaclock.json",
+      "testedHead": "a2cc9be62d65d4c3158b19aae50744827518c64e",
+      "sourceFingerprint": "41c34be7e0630527b54e29972b125b444ede4aee8d9d4380a46ca77fb8938cab",
+      "cwd": "/tmp/continue/pricehold/w",
+      "startedAt": "2026-12-28T02:38:58Z",
+      "endedAt": "2026-12-28T02:39:36Z",
+      "exitCode": 0,
+      "passed": 1,
+      "failed": 0,
+      "skipped": 65,
+      "log": "/tmp/continue/pricehold/proof/qaclock.json",
+      "logSha256": "86fcd28f9a0747e6bdd89777c37c0eb14a7a9bed13c45d296733c6dd79a22258",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "86fcd28f9a0747e6bdd89777c37c0eb14a7a9bed13c45d296733c6dd79a22258"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原确认订单以真实当前时间设置交期，验证回执不确定后只查询原请求一次、无重复建单。1 项通过。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/continue/pricehold/proof/qaclock.log SHA256 9b20abe8db1a26458f34b3946655a800bb7a1a955d57d551eb6e7228180a729b。"
     }
   ],
   "rules": [
@@ -80,7 +176,7 @@
         "tests/integration/original-quality-rework-startup-browser-postgres.test.ts",
         "tests/integration/special-craft-native-postgres.test.ts"
       ],
-      "initialization": "S09 历史外发样本由已有 precutoverFactoryCase 夹具建立，Root 在原服务退回初审。沿用原 IE、选厂、老板、设计和工艺岗位，未替新单取消已生效的终审决定。隔离 PostgreSQL 与真实 Chromium。实际终审、采购、技术发布经过原岗位。历史复版起点及早期已变价订单由隔离测试夹具准备。",
+      "initialization": "S09 历史外发样本由已有 precutoverFactoryCase 夹具建立，Root 在原服务退回初审。沿用原 IE、选厂、老板、设计和工艺岗位，未替新单取消已生效的终审决定。隔离 PostgreSQL 与真实 Chromium。实际终审、采购、技术发布经过原岗位。历史复版起点及早期已变价订单由隔离测试夹具准备。 旧工艺未采纳草稿仅在隔离测试库按已提交工艺依据复制一版，保留原作者。分厂发料先分别登录两个窗口，再并发提交。",
       "dateAndPermission": "沿用原授权角色、审批归属、供方与后续履约规则。普通岗位旧页提交和间接改价受限，保留既有 Root 权限。",
       "expectation": "设计、纸样、IE 和工艺岗位均不能通过旧页面或补资料改写终审结果。沿用已审材料与用量的复版可继续，采购需求、价格和客户确认仍有效。",
       "writes": [
@@ -118,6 +214,7 @@
         "tests/integration/budget-washing-fees-postgres.test.ts",
         "tests/integration/cost-fee-native-browser-postgres.test.ts",
         "tests/integration/cost-handoff-native-browser-postgres.test.ts",
+        "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
         "tests/integration/factory-supervision-instances-browser-postgres.test.ts",
         "tests/integration/original-quality-rework-startup-browser-postgres.test.ts",
         "tests/integration/special-craft-native-postgres.test.ts",
@@ -125,7 +222,11 @@
       ],
       "checks": [
         "lineage",
-        "covered"
+        "covered",
+        "qarework",
+        "qahistory",
+        "qastock",
+        "qaclock"
       ],
       "newTests": [
         "tests/helpers/business-anchor-fixture.ts",
@@ -135,6 +236,7 @@
         "tests/integration/budget-washing-fees-postgres.test.ts",
         "tests/integration/cost-fee-native-browser-postgres.test.ts",
         "tests/integration/cost-handoff-native-browser-postgres.test.ts",
+        "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
         "tests/integration/factory-supervision-instances-browser-postgres.test.ts",
         "tests/integration/original-quality-rework-startup-browser-postgres.test.ts",
         "tests/integration/special-craft-native-postgres.test.ts",
