@@ -143,6 +143,7 @@ export const CuttingOrderDetailSchema = CuttingOrderListItemSchema.extend({
   photos: z.array(CuttingPhotoSchema),
   record: CuttingRecordSchema.nullable(),
   canRecord: z.boolean(),
+  // Only returned when a historical cutting record contains reported usage.
   fabricLots: z.array(z.object({
     key:z.string(),materialId:z.uuid(),name:z.string(),unit:z.string(),issued:z.string(),issuedAt:z.iso.datetime(),
     batchNumber:z.number().int().positive(),receiptVersion:z.number().int().positive(),used:z.string().optional(),
@@ -152,7 +153,6 @@ export const CuttingOrderDetailSchema = CuttingOrderListItemSchema.extend({
 }).strict();
 
 export const CreateCuttingRecordSchema = z.object({
-  fabricUse:z.array(z.object({key:z.string().length(64),quantity:z.string().regex(/^(?:0|[1-9]\d{0,7})(?:\.\d{1,6})?$/)}).strict()).optional(),
   pieceCount: CuttingCountSchema,
   actualCutCount: CuttingCountSchema,
   attachmentIds: z.array(z.string().uuid())
