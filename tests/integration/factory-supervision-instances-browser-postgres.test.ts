@@ -1965,7 +1965,7 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
    const details=page.locator('details').filter({has:page.getByText(/^面辅料发出记录/)}).last();
    await details.locator('summary').first().click();
    await expect.poll(()=>details.getByRole('button',{name:'保存面辅料发出'}).isDisabled()).toBe(true);
-   expect(await details.getByText(/暂无可发明细/).isVisible()).toBe(true);
+   expect(await details.getByText(/暂无可发物料，请核对收料、验布和可发数量。/).isVisible()).toBe(true);
    expect((await originalLots()).map(row=>[row.recordId,row.version])).toEqual([[actual.recordId,actual.version]]);
   }finally{await tab.close();}
  });

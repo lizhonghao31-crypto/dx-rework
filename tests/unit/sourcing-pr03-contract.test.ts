@@ -183,7 +183,7 @@ describe("sourcing PR03 contracts", () => {
     expect(page).not.toContain("发起中途换厂");
     expect(page).not.toContain("生产管理核实换厂");
     expect(page).toContain("确认与合同一致");
-    expect(page).toContain("财务不能在此页改写业务数据");
+    expect(page).toContain("差异交供应链总监核实，财务不能在这里改价。");
     expect(page).not.toContain(">提交财务核对</button>");
     expect(page).toContain("确认差异并闭环");
     expect(page).toContain("退回财务重核");
