@@ -51,7 +51,7 @@ async function getJson<T>(path: string,signal?:AbortSignal): Promise<T> {
   try{return await feedbackJson(response,'GET',value=>{
    const schema=path.startsWith('admin/audit/events')?AdminAuditEventsPageSchema:path.startsWith('admin/audit/exports')?AdminAuditExportsPageSchema:path.startsWith('admin/attachments')?AdminAttachmentsPageSchema:path.startsWith('admin/delegations')?AdminDelegationsPageSchema:AdminExceptionsPageSchema;
    return schema.parse(value) as T;
-  });}catch(error){throw new AdminRequestError(error instanceof Error?error.message:'管理资料尚未读取，请重新读取',requestId);}
+  });}catch(error){throw new AdminRequestError(error instanceof Error?error.message:'管理资料还没加载，请重试。',requestId);}
 }
 
 function CopyableRequestId({ value }: { value: string }) {

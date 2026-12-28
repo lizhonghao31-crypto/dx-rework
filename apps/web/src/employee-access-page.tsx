@@ -78,7 +78,7 @@ export function EmployeeAccessPage() {
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [reading,setReading]=useState(false),[uncertain,setUncertain]=useState(false),[refreshPending,setRefreshPending]=useState(false),[notice,setNotice]=useState("");
-  const working=useRef(false),readVersion=useRef(0);useDigitalDetailNavigationGuard(uncertain,Boolean(busy),working,"原权限操作结果尚未确认，离开不会撤销操作；请先核对原员工记录。仍要离开？");
+  const working=useRef(false),readVersion=useRef(0);useDigitalDetailNavigationGuard(uncertain,Boolean(busy),working,"权限修改结果待核对。离开不会撤销提交，仍要离开？");
   const locked=Boolean(busy)||uncertain||refreshPending;
   const activeRead=useRef<{controller:AbortController;finish:()=>void}|null>(null);
   const load=async(saved=false)=>{
@@ -191,7 +191,7 @@ export function EmployeeAccessPage() {
       await load(true);
     } catch (mutationError) {
       const unknown=unknownWriteResult(mutationError);setUncertain(unknown);
-      setError((unknown?"原权限操作结果尚未确认，请仅重新读取目录及原员工历史，不要重复发起或同步；仍不明确请Root核对审计。":"")+(mutationError instanceof Error ? mutationError.message : "操作结果尚未确认"));
+      setError((unknown?"权限修改结果待核对。请刷新人员目录并查看员工历史，勿重复操作或同步。仍不明确请 Root 核对审计记录。":"")+(mutationError instanceof Error ? mutationError.message : "操作结果尚未确认"));
     } finally {
       working.current=false;setBusy("");
     }

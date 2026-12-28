@@ -82,7 +82,7 @@ export function CockpitHome({data,error,context,onChange,canDelete=false,onDelet
     </tr>;
    })}</tbody>
   </BusinessTable></div>
-  {!data&&!error&&<p role="status">正在读取订单…</p>}{data?.items.length===0&&data.total===0&&!data.freshness&&<p role="status">当前授权和筛选范围没有订单。</p>}
+  {!data&&!error&&<p role="status">正在读取订单…</p>}{data?.items.length===0&&data.total===0&&!data.freshness&&<p role="status">没有符合条件的订单。</p>}
   {(!data?.freshness||data.freshness.detailsOnly)&&<Pagination page={context.page} pageSize={15} total={paginationPending?null:data?.total??null} onPage={page=>onChange({page})}/>}
   {canDelete&&deleting&&<CockpitOrderDeletion ids={deleting} onClose={()=>setDeleting(null)} onCommitted={()=>{setSelected([]);onDeleted?.();}}/>}
   {receiptOrder?.orderId&&receiptSelection&&<CockpitReceiptDialog key={receiptOrder.orderId} orderId={receiptOrder.orderId} returnFocus={receiptSelection.trigger} label={[receiptOrder.styleName||receiptOrder.designStyleNo,receiptOrder.identity?.businessNumber].filter(Boolean).join(' · ')} onClose={()=>setReceiptSelection(null)}/>}

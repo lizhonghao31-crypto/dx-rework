@@ -56,7 +56,7 @@ export const SlaCalculationPreviewPanel=forwardRef<SlaCalculationHandle,Props>(f
   const body={selection,checkContextDigest:current.contextDigest,...(snapshot?{[group]:{expectedVersion:snapshot.version,values:snapshot.values}}:{})};
   setBusy(true);setFailure(null);
   try{const value=await digitalRequest<SlaCalculationPreview>('sla-settings/calculation-preview','POST',body);if(!value.context||value.calculationReceipt?.purpose!=='read_only_calculation'||selectionDigest(value.context.selection)!==selectionDigest(selection))throw Error('发布前演算未返回本次条件，请重新读取');if(!live.current||request!==generation.current||requestOwner!==currentOwner.current)return false;
-   setRecord({owner:requestOwner,value});if(value.contextChanged){setNotice('本流程的规则、采用或事实依据已有变化，已重算；请核对变化后重新预览发布。');return false;}return true;
+   setRecord({owner:requestOwner,value});if(value.contextChanged){setNotice('资料或规则有变，已重新计算。请重新预览后再发布。');return false;}return true;
   }catch(e){if(live.current&&request===generation.current&&requestOwner===currentOwner.current){if(e instanceof DigitalRequestError&&[401,403,404].includes(e.status??0)){setRecord(null);setMatches([]);setInstance(null);}if(e instanceof DigitalRequestError&&[401,403].includes(e.status??0))onAuthorityChanged?.();setFailure({owner:requestOwner,message:(e as Error).message});}throw e;}
   finally{if(live.current&&request===generation.current&&requestOwner===currentOwner.current)setBusy(false);}
  }}),[current,selection,owner,busy,unified,development,blocked]);

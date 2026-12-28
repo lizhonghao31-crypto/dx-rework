@@ -38,7 +38,7 @@ export async function loadCockpitDocumentCategory(order:OrderJourney,key:Cockpit
   if(knownPublished)check(published===null||positiveValue(published)&&versions.includes(num(published)));
   const entries:CockpitDocumentEntry[]=versions.map(version=>({id:`published:${version}`,label:knownPublished?`${version===published?'生产当前采用':'已发布历史'} · 大货制单第 ${version} 版`:`已发布 v${version}`,url:original(key,oid,version),load:{kind:key,path:`${path}?version=${version}`,id:oid,version}}));
   if(current&&!versions.includes(current))entries.unshift({id:`draft:${current}`,label:knownPublished?`尚未生效 · 大货制单草稿第 ${current} 版`:`当前草稿 v${current}`,note:knownPublished?'草稿尚未发布，不替换原生产采用制单。':undefined,url:original(key,oid),load:{kind:key,path,id:oid,version:current}});
-  return result(entries,key==='instruction'?knownPublished?published?`生产当前采用制单第 ${published} 版；草稿和已发布历史分别保留，不能从最近保存版推定已生效。`:'尚无已发布制单；保存草稿不代表生产依据已生效。':'原接口未提供当前发布关联；已发布历史可读，不能据此猜当前采用版。':undefined);
+  return result(entries,key==='instruction'?knownPublished?published?`生产当前采用制单第 ${published} 版；草稿和已发布历史分别保留，不能从最近保存版推定已生效。`:'尚无已发布制单；保存草稿不代表生产依据已生效。':'暂时查不到当前使用的版本，可查看已发布的历史记录。':undefined);
  }
  if(key==="contract"){
   const sources=records(order,"sourcing");if(!sources.length)return {state:"unknown",entries:[],note:"暂无可读取的合同关联。"};
@@ -47,7 +47,7 @@ export async function loadCockpitDocumentCategory(order:OrderJourney,key:Cockpit
    requireFields(directory,["contracts","versions"]);const contracts=checkedRows(directory.contracts,contract=>textValue(contract.entryId)&&positiveValue(contract.version));for(const version of versions)checkedRows(version.attachments,item=>textValue(item.attachmentId)&&textValue(item.filename));
    for(const contract of contracts){const documentId=str(contract.entryId),sourceUrl=`/ui/sourcing/orders/${source.id}`;entries.push({id:documentId,label:`合同 v${contract.version}`,at:str(contract.handledAt),by:str(contract.handledBy),url:`${sourceUrl}#contract-${documentId}`,originalUrl:`${sourceUrl}?${new URLSearchParams({originalContract:documentId})}`,note:contract.pdfAttachmentId?contract.pdfStatus==="ready"?"":"原合同PDF暂不可用":"此版PDF尚未生成",files:contract.pdfAttachmentId?[file(str(contract.pdfAttachmentId),str(contract.pdfFilename)||`合同 v${contract.version}`,contract.pdfStatus==="ready"?`tools/attachments/${contract.pdfAttachmentId}/download?mode=preview`:null)]:[],children:versions.filter(version=>version.signedContractDocumentId===documentId).map(version=>({id:`return:${version.revision}`,label:`回签第 ${version.revision} 次`,at:str(version.submittedAt),by:str(version.uploadedByName),files:rows(version.attachments).map(item=>apiFile(str(item.attachmentId),str(item.filename)))}))});}
    const unbound=versions.filter(version=>!version.signedContractDocumentId);if(unbound.length)entries.push({id:`unbound:${source.id}`,label:"历史回签归属待核实",note:"原记录未保存合同文档编号，不分配给当前合同。"});
-   if(!returned.versions&&(rows(returned.history).length||rows(returned.attachments).length))entries.push({id:`old-api:${source.id}`,label:"回签版本资料待完善",note:"当前接口未提供完整回签修订目录，请在原合同区核对。"});
+   if(!returned.versions&&(rows(returned.history).length||rows(returned.attachments).length))entries.push({id:`old-api:${source.id}`,label:"回签版本资料待完善",note:"回签记录不完整，请到合同详情核对。"});
   }return result(entries);
  }
  if(key==="cutting"){
@@ -157,7 +157,7 @@ export function createCockpitDocumentSnapshot(order:OrderJourney,reader:CockpitD
   update(key,{phase:'loading',...(prior?{data:prior}:{})});
   try{const data=await validated(tracked=>loadCockpitDirectoryPages(snapshotOrder,key,tracked,controller.signal,3,prior));update(key,{phase:'ready',data:{...data,entries:enrich(data.entries)}});}
   catch(error){if(!live()||(error as Error).name==='AbortError')return;const status=(error as {status?:number}).status,denied=status===401||status===403;
-   update(key,{phase:'error',denied,error:denied?'当前身份无权读取此类资料；未确认是否已创建。':status===404?'资料不存在或不在授权范围，无法确认是否已创建。':error instanceof Error?error.message:'目录读取失败，暂未确认原因；请重试，仍失败请管理员核对接口。',...(![401,403,404].includes(status??0)&&prior?{resume:prior}:{})});}
+   update(key,{phase:'error',denied,error:denied?'当前身份无权读取此类资料；未确认是否已创建。':status===404?'资料不存在或不在授权范围，无法确认是否已创建。':error instanceof Error?error.message:'目录加载失败，请重试。仍打不开请联系管理员。',...(![401,403,404].includes(status??0)&&prior?{resume:prior}:{})});}
  };
  const loadEntry=async(entry:CockpitDocumentEntry,signal:AbortSignal,preferOriginal=false)=>{
   const selected=preferOriginal&&entry.load?.originalPath?{...entry,load:{...entry.load,path:entry.load.originalPath}}:entry;

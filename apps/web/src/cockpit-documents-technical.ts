@@ -21,7 +21,7 @@ export async function productionTechnicalDirectory(entry:CockpitDocumentEntry,re
  if(!found)throw new Error('未读到制单所采用的精确成果版本；请核对原制单，不会替换为最新成果');
  check(found.sourceId===ref!.sourceId&&found.roundNumber===ref!.roundNumber&&found.scopeRef===scope);
  const item=artifactEntry(found,sid,scope,true);
- return result([{...item,label:`制单第 ${l!.instructionVersion} 版采用 · ${item.label}`}],'本版已发布制单采用的原成果；较新开发资料和当前技术有效性在原开发分类分别核对，不能用新上传覆盖本版引用。');
+ return result([{...item,label:`制单第 ${l!.instructionVersion} 版采用 · ${item.label}`}],'这版制单保留发布时的资料。最新技术资料请看开发单。');
 }
 function commentEntry(c:Row,sid:string,round:number,scope:string):CockpitDocumentEntry{
  check(positiveValue(c.version)&&textValue(c.commentId)&&typeof c.isFinal==='boolean');
@@ -76,7 +76,7 @@ export async function loadTechnicalEntry(entry:CockpitDocumentEntry,read:Cockpit
  }
  if(l.kind==='quotation'){
   const resource=row(data.resource);check(resource.id===l.id&&resource.kind===l.resourceKind&&data.version===l.version&&typeof data.fullCost==='boolean');checkedRows(data.rows);
-  const confirmation=row(data.confirmation),doc=row(data.fullCost?data.document:null);return {...entry,load:undefined,note:data.fullCost&&confirmation.customerConfirmedTotal?`客户确认${confirmation.amountScope==='order_total'?'整单':'每件'}金额 ${confirmation.customerConfirmedTotal} 元 · ${confirmation.taxBasis==='includes_tax'?'含税':'不含税'}；${str(confirmation.evidenceNote)}`:data.fullCost?'报价草稿，尚无本版客户确认依据':'仅展示原接口授权的负责明细；金额汇总不在当前权限内',children:rows(data.rows).map(r=>({id:str(r.rowId),label:[str(r.name),str(r.specification)].filter(Boolean).join(' · '),note:`单位 ${str(r.unit)} · 用量 ${r.consumption??'未授权'} · 价格 ${r.unitPrice??'未授权'}`})),files:strings(doc.imageAttachmentIds).map((id,i)=>file(id,`报价参考图片 ${i+1}`,null,'原报价不重复上传预算图片'))};
+  const confirmation=row(data.confirmation),doc=row(data.fullCost?data.document:null);return {...entry,load:undefined,note:data.fullCost&&confirmation.customerConfirmedTotal?`客户确认${confirmation.amountScope==='order_total'?'整单':'每件'}金额 ${confirmation.customerConfirmedTotal} 元 · ${confirmation.taxBasis==='includes_tax'?'含税':'不含税'}；${str(confirmation.evidenceNote)}`:data.fullCost?'报价草稿，尚无本版客户确认依据':'你只能查看负责的明细，不能查看汇总金额。',children:rows(data.rows).map(r=>({id:str(r.rowId),label:[str(r.name),str(r.specification)].filter(Boolean).join(' · '),note:`单位 ${str(r.unit)} · 用量 ${r.consumption??'未授权'} · 价格 ${r.unitPrice??'未授权'}`})),files:strings(doc.imageAttachmentIds).map((id,i)=>file(id,`报价参考图片 ${i+1}`,null,'沿用原报价图片，无需重复上传。'))};
  }
  if(l.kind==='technical_context'){
   check(data.roundNumber===Number(l.round)&&data.scopeRef===scope);const basis=row(data.preparationBasis),cycle=row(data.cycle),effective=row(data.effective);

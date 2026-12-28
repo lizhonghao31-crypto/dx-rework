@@ -63,7 +63,8 @@ describe("PR-01A UI prototype contract", () => {
     expect(pages).toContain("VersionResponseSchema.parse");
     expect(pages).toContain("Git SHA");
     expect(pages).toContain("Schema");
-    expect(pages).toContain("当前页面仅用于验证独立前端、API 与版本追踪链路");
+    expect(pages).toContain("系统版本检查");
+    expect(pages).not.toContain("PR-01 · TECHNICAL FOUNDATION");
     expect(pages).toContain("不连接 ERP · 不启用钉钉 · 不写入生产数据");
   });
   it("loads public DingTalk client config and shows desktop QR without an extra page jump", () => {

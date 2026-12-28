@@ -110,7 +110,7 @@ const markWageSettlementBatch = async (filters: Record<string,string | undefined
 export async function downloadReportExport(reportType:ReportType,filters:Record<string,string|undefined>,signal?:AbortSignal){
  const response=await feedbackFetch(reportExportUrl(reportType,filters),{credentials:'include',headers:{accept:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'},...(signal?{signal}:{})});
  if(!response.ok)await feedbackJson(response,'GET',value=>value);
- if(response.headers.get('content-type')?.toLowerCase().split(';')[0]?.trim()!=='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')throw Error('导出尚未取得有效Excel文件，请在原筛选范围重试读取；仍失败时请管理员核查');
+ if(response.headers.get('content-type')?.toLowerCase().split(';')[0]?.trim()!=='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')throw Error('没有拿到完整的 Excel，请按原条件重试。仍失败请联系管理员。');
  let blob:Blob;try{blob=await response.blob();const signature=new Uint8Array(await blob.slice(0,4).arrayBuffer());if(signature[0]!==0x50||signature[1]!==0x4b||signature[2]!==3||signature[3]!==4)throw Error('invalid file');}catch(error){if((error as Error)?.name==='AbortError')throw error;throw Error(invalidResponseMessage('GET'));}
  const disposition=response.headers.get('content-disposition')??'';
  let filename=disposition.match(/filename\*=UTF-8''([^;]+)/i)?.[1]??disposition.match(/filename="([^"]+)"/i)?.[1]??`report-${reportType}.xlsx`;

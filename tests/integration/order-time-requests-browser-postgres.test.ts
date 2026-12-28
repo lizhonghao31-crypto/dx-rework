@@ -798,7 +798,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     const staleDialog=competing.page.getByRole('dialog',{name:'提交本单时效',exact:true});
     if(await staleDialog.count())await staleDialog.getByRole('button',{name:'确认',exact:true}).click();
     expect((await stale).status()).toBe(409);await repreview;
-    const conflict=competing.page.getByText('原单已有变化，调整内容已保留；请重新读取并复核新基线，再提交本次草稿。',{exact:true});
+    const conflict=competing.page.getByText('订单已更新，你填的内容已保留。请重新加载，核对后再提交。',{exact:true});
     await conflict.waitFor();expect(await competing.page.getByRole('button',{name:'提交',exact:true}).isDisabled()).toBe(true);
     expect(await competing.page.getByLabel('洗水用时（小时）',{exact:true}).inputValue()).toBe('4');
     expect((await h.db.query('SELECT count(*)::int AS count FROM digital_bulk_washing_plans WHERE production_order_id=$1',[orderId])).rows[0].count).toBe(2);

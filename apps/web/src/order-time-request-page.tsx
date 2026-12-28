@@ -73,7 +73,7 @@ export function OrderTimeRequestPage({requestId,resource,originalVersion,onClose
   }catch(value){
    if(live.current)setError(value instanceof Error?value.message:'本次提交未完成');
    if(value instanceof DigitalRequestError&&!value.resultUnknown){pending.current=null;if(live.current)setUncertain(false);
-    if(value.code==='ORDER_TIME_STALE'){if(live.current)setConflict('原单已有变化，调整内容已保留；请重新读取并复核新基线，再提交本次草稿。');await load();}
+    if(value.code==='ORDER_TIME_STALE'){if(live.current)setConflict('订单已更新，你填的内容已保留。请重新加载，核对后再提交。');await load();}
    }else if(live.current)setUncertain(true);
   }finally{writing.current=false;if(live.current)setBusy(false);}
  };

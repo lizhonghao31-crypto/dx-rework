@@ -79,11 +79,11 @@ const normalizeAliases = async (client: PoolClient, aliases: readonly string[]):
 
 const translateDatabaseError = (error: unknown): never => {
   const code = (error as DatabaseError | null)?.code;
-  if (code === "23505") throw new ApplicationError("CONFLICT", "记录已存在或别名已有绑定；请当前维护岗位在原主资料搜索已有记录，人员关联由Root核对，不要重复创建", 409);
+  if (code === "23505") throw new ApplicationError("CONFLICT", "记录已存在或别名已被使用。请先查原资料，涉及人员关联请找 Root 核对。不要重复创建。", 409);
   if (code === "23503") throw new ApplicationError("NOT_FOUND", "引用的用户、角色或基础资料不存在", 404);
   if (code === "42501") throw new ApplicationError("FORBIDDEN", "当前用户无权执行该操作", 403);
   if (code === "55000") throw new ApplicationError("CONFLICT", "该记录不允许绕过受控流程修改", 409);
-  if (code === "23514" || code === "22P02") throw new ApplicationError("VALIDATION_ERROR", "主资料提交未通过业务校验，具体字段或状态原因尚未确认；请当前维护岗位核对原资料，仍失败时提供记录链接与请求编号给Root核查", 400);
+  if (code === "23514" || code === "22P02") throw new ApplicationError("VALIDATION_ERROR", "资料未通过检查。请核对后再试，仍有问题请把记录链接和请求编号发给 Root。", 400);
   throw error;
 };
 
