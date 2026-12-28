@@ -1,5 +1,6 @@
 import {sameCostInputs} from './final-cost-lock.js';
 import {developmentDocumentSnapshot} from './development-document-snapshot.js';
+import {operationalReviewOrder} from './cost-review-basis.js';
 import {firstStage} from './cost-review-stage.js';
 import {stockProduct,stockLots,stockSchema,stockUsage} from './accessory-stock.js';
 import {stockCoverage,attachStock,stockNeed,originalReceiptBalance} from './accessory-stock-plan.js';
@@ -86,7 +87,7 @@ export async function latestCostReview(db:PurchaseDB,sourceId:string){
   q.version,q.confirmed_version,q.document->'rows' AS current_rows,d.decided_at,d.returned_row,r.submitted_by,to_jsonb(q) AS quote
   FROM digital_cost_reviews r JOIN digital_quotation_documents q USING(quote_id)
   LEFT JOIN digital_cost_decisions d USING(review_id) LEFT JOIN ${await firstStage(db)} f USING(review_id)
-  WHERE r.source_id=$1 ORDER BY r.revision DESC LIMIT 1`,[sourceId])).rows[0];
+  WHERE r.source_id=$1 ${operationalReviewOrder}`,[sourceId])).rows[0];
  if(!review)return;
  const basis=await costPriceBasis(db,review.quote,sourceId,review.submitted_by);
  return {...review,draft:basis.state!=='confirmed'};
