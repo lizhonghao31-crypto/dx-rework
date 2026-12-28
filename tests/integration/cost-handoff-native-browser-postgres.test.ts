@@ -1,3 +1,4 @@
+import {frozenFabricLines} from '../../apps/api/src/production-platform/warehouse-instruction-demand.js';
 import {bindFixtureCraftApprover} from '../helpers/secondary-craft-approval-fixture.js';
 import {approvedFixtureCost} from '../helpers/cost-approval-fixture.js';
 import {legacyChangedPrice,legacySubmittedCost} from '../helpers/legacy-cost-confirmation.js';
@@ -495,7 +496,10 @@ describe.skipIf(!url)('B6 核价、采购与外发',()=>{
    const {createElement}=await import('react');
    const issuedWorkbook=await instruction.read(merch,id,db,1);
    const exactWorkbook=await instruction.originalVersion(merch,id,1);
-   for(const copy of [issuedWorkbook,exactWorkbook]){
+   const publishedBasis=(await db.query('SELECT basis_json FROM digital_instruction_preparation_bases WHERE production_order_id=$1 AND instruction_version=1',[id])).rows[0].basis_json;
+   // A print read with no quantity rows must still use this version's independent PO scope.
+   const noQuantities=frozenFabricLines(o.sourceId,publishedBasis.fabricScope,undefined);
+   for(const copy of [issuedWorkbook,exactWorkbook,{...exactWorkbook,fabricLineIds:noQuantities}]){
     const row=copy.document.fabrics.find(row=>row.name===o.lining.name)!;
     const black=copy.order.lines.find(l=>l.color==='黑')!;
     expect(copy.fabricLineIds?.[row.id]).toEqual([black.lineId]);
