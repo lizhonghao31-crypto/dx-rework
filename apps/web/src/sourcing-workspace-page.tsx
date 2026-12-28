@@ -25,7 +25,7 @@ import type { BudgetSourcingPreparation } from "@dx-rework/contracts/digital-bud
 import { digitalRequest } from "./digital-production-api.js";
 import { SourcingReturnDialog } from "./sourcing-return-dialog.js";
 import { isMerchandiserOnly } from "./sourcing-role-visibility.js";
-import { sourcingContractReturnBadgeLabel, sourcingContractReturnLabel } from "./sourcing-contract-return-presentation.js";
+import { sourcingContractReturnBadgeLabel, sourcingContractReturnLabel, sourcingReturnCycleLabel } from "./sourcing-contract-return-presentation.js";
 import { SourcingContractOriginal } from './sourcing-contract-original.js';
 import { ContractInformationRefresh } from "./contract-information-refresh.js";
 import { sourcingDatesValid, SOURCING_DATE_ORDER_ERROR, canChangeSourcingTransferDeliveryDate } from "@dx-rework/contracts";
@@ -363,9 +363,11 @@ function SourcingOrderCard({
             </li>)}
             {item.lineItems.length > 1 ? <li>另有 {item.lineItems.length - 1} 个颜色</li> : null}
           </ul>
-          <p className="sourcing-order-card__merchant">跟单：{item.merchandiserName ?? "历史未维护"}{contractBadge ? <> · 合同：<span
+          <p className="sourcing-order-card__merchant">跟单：{item.merchandiserName ?? "历史未维护"}{contractBadge ? <>
+            {item.currentContractReturn && <> · V{item.currentContractReturn.version} {item.currentContractReturn.returned ? "已回签" : "未回签"}</>}
+            {" · 本轮时效："}<span
             className={`sourcing-return-badge sourcing-return-badge--${item.contractReturnStatus}`}
-            title={sourcingContractReturnLabel({contractReturnStatus:item.contractReturnStatus ?? null,contractReturnOverdueHours:item.contractReturnOverdueHours ?? null})}
+            title={sourcingContractReturnLabel({contractReturnStatus:item.contractReturnStatus ?? null,contractReturnOverdueHours:item.contractReturnOverdueHours ?? null,contractReturnTimeQuality:item.contractReturnTimeQuality})}
           >{contractBadge}</span></> : null}</p>
         </div>
       </div>
@@ -1152,7 +1154,7 @@ function OrderListPage({
             </datalist>
           </label>
           <label>
-            <span>合同回签</span>
+            <span>本轮回签时效</span>
             <select aria-label="合同回签" value={contractReturn ?? ""} onChange={event=>{
               setContractReturn(event.target.value ? event.target.value as SourcingContractReturnFilter : null);
               setPage(1);
@@ -2144,13 +2146,13 @@ function OrderDetailPage({
                       {contractReturnError ? <p role="alert" className="sourcing-contract-return-error">{contractReturnError}</p> : null}
                       {contractReturn.contractReturnTimeQuality === "unknown" ? <p role="status">{contractReturn.contractReturnTimeReason ?? "缺少可信业务时间证据，回签时效无法评估"}</p> : null}
                       <details className="sourcing-contract-return-facts" open={!window.matchMedia("(max-width: 768px)").matches}>
-                        <summary className={`sourcing-contract-return-status--${contractReturn.contractReturnStatus}`}>{contractReturn.contractReturnCycleId ? "本次合同回签时效" : "首次回签时效"} · {sourcingContractReturnLabel(contractReturn)}</summary>
+                        <summary className={`sourcing-contract-return-status--${contractReturn.contractReturnStatus}`}>{sourcingReturnCycleLabel(contractReturn)}</summary>
                         <dl className="sourcing-finance-reference">
                           <div><dt>回签起算时间</dt><dd>{contractReturn.contractGeneratedAt?formatDateTime(contractReturn.contractGeneratedAt):"—"}</dd></div>
                           <div><dt>回传截止时间</dt><dd>{contractReturn.contractReturnDueAt?formatDateTime(contractReturn.contractReturnDueAt):contractReturn.contractReturnTimeQuality === "unknown" ? "时效未知" : "待合同生成"}</dd></div>
-                          <div><dt>有效回传时间</dt><dd>{contractReturn.contractReturnedAt?formatDateTime(contractReturn.contractReturnedAt):"—"}</dd></div>
-                          <div><dt>上传人</dt><dd>{contractReturn.uploadedByName??"—"}</dd></div>
-                          <div><dt>{contractReturn.contractReturnCycleId ? "本次回签状态" : "首次回签状态"}</dt><dd className={`sourcing-contract-return-status sourcing-contract-return-status--${contractReturn.contractReturnStatus}`}>{sourcingContractReturnLabel(contractReturn)}</dd></div>
+                          <div><dt>本轮首次回签时间</dt><dd>{contractReturn.contractReturnedAt?formatDateTime(contractReturn.contractReturnedAt):"—"}</dd></div>
+                          <div><dt>最近上传人</dt><dd>{contractReturn.uploadedByName??"—"}</dd></div>
+                          <div><dt>本轮回签时效</dt><dd className={`sourcing-contract-return-status sourcing-contract-return-status--${contractReturn.contractReturnStatus}`}>{sourcingContractReturnLabel(contractReturn)}</dd></div>
                         </dl>
                       </details>
                     </> : null}

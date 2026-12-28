@@ -1,6 +1,6 @@
 import {bindFixtureCraftApprover} from '../helpers/secondary-craft-approval-fixture.js';
 import {approvedFixtureCost} from '../helpers/cost-approval-fixture.js';
-import {legacyChangedPrice} from '../helpers/legacy-cost-confirmation.js';
+import {legacyChangedPrice,legacySubmittedCost} from '../helpers/legacy-cost-confirmation.js';
 import {budgetRequest} from '../../apps/web/src/digital-budget-panel.js';
 import {SourcingService} from '../../apps/api/src/sourcing/sourcing-service.js';
 import {taskDocuments} from '../../apps/api/src/production-platform/task-documents.js';
@@ -181,7 +181,8 @@ describe.skipIf(!url)('B6 核价、采购与外发',()=>{
     const rows=(await db.query('SELECT name,to_regclass(name) IS NOT NULL AS present FROM unnest($1::text[]) name',[retired])).rows;
     expect(rows).toEqual(retired.map(name=>({name,present})));
    };
-   for(const step of ['0257_accessory_receipt_stock','0258_retire_budget']){
+   // Complete the real upgrade before exercising the current selection and contract services.
+   for(const step of ['0257_accessory_receipt_stock','0258_retire_budget','0259_sourcing_po_terms','0260_factory_tax_contract']){
     const change=await readFile(new URL('../../apps/api/migrations/'+step+'.sql',import.meta.url),'utf8');
     if(step==='0258_retire_budget'){
      const client=await db.connect();
@@ -407,8 +408,9 @@ describe.skipIf(!url)('B6 核价、采购与外发',()=>{
     expect(returned.ok(),await returned.text()).toBe(true);
     console.log('legacy 50 → 51; blocked, returned without reload',caseId,rejected.status(),returned.status());
    }finally{await held.close()}
-   const again=await quotes.sendCosts(designer,o.resource,{expectedVersion:changed.version,confirmationVersion:changed.version,round:1,documentVersion:o.documentVersion,previousReview:ready.reviewId!},randomUUID());
-   const review=again.costReviews![0]!.id;
+   await expect(quotes.sendCosts(designer,o.resource,{expectedVersion:changed.version,confirmationVersion:changed.version,
+    round:1,documentVersion:o.documentVersion,previousReview:ready.reviewId!},randomUUID())).rejects.toMatchObject({code:'COST_SHEET_LOCKED'});
+   const review=await legacySubmittedCost(db,o.resource.id,designer.actorId,ready.reviewId!);
    // Root retains both actions. A finance retry alone must never sign twice.
    for(const [label,endpoint] of [['初审通过','decision'],['终审通过','final-decision']] as const){
     // Root uses the finance list without assigning either business role.
@@ -445,7 +447,7 @@ describe.skipIf(!url)('B6 核价、采购与外发',()=>{
     const [ack]=await Promise.all([page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/corrections')),
      page.getByRole('button',{name:'提交并进入审批',exact:true}).click()]);
     expect(ack.status()).toBe(200);
-    expect(await f.sourcing.getCase({...merch,authorizationCapability:'sourcing:view'},caseId)).toMatchObject({sourcingCaseId:caseId,status:'pending_management_decision',ieQuote:{adoptedFromBudget:{budgetVersion:2,reviewId:again.costReviews![0]!.id}}});
+    expect(await f.sourcing.getCase({...merch,authorizationCapability:'sourcing:view'},caseId)).toMatchObject({sourcingCaseId:caseId,status:'pending_management_decision',ieQuote:{adoptedFromBudget:{budgetVersion:2,reviewId:review}}});
     expect(await ieProvenance()).toEqual(ieBefore);
     console.log('corrected',caseId,'50 → 51, IE unchanged');
    }catch(e){console.log((await retry.page.locator('body').innerText()).slice(-900));throw e}finally{await retry.close();}

@@ -112,6 +112,7 @@ export type QuotationSheet={
   defaultCostFees?:CostFees;
   costSheet?:DesignCostSheet;
   canEditCosts?:true;
+  canSendFormalCosts?:true;
   pendingPatternRound?:number;
   priorCraftRows?:Array<{row:BudgetRow;stage:'development'|'bulk'}>;
   automatic?:boolean;

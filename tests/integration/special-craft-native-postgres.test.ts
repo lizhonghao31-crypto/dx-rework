@@ -674,7 +674,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   return {designer,forms,source,initial,taskId,...initial.productionChange!};
  }
  it('S09 hands the adopted embroidery to a new instruction before cutting and cannot cut against stale printing',async()=>{
-  const ready=await f.bulkReady('印花',undefined,1,f.sourcing,{quantity:40,craftSteps:[{craftKind:'printing',sequence:1}]});
+  const ready=await f.bulkReady('印花',undefined,1,f.sourcing,{legacyCaseBeforeCostReview:true,quantity:40,craftSteps:[{craftKind:'printing',sequence:1}]});
   const {designer,forms,source,initial,lines,preview,taskId}=await returnedEmbroidery(ready,'printing');
   const {cutting_order_id:cut}=(await f.db.query('SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1',[ready.caseId])).rows[0];
   const cutter={...f.people['cutting-worker']!,authorizationCapability:'cutting:records:create',authorizationCapabilities:['cutting:records:create']};
@@ -733,7 +733,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const specialCraft=await library.save(f.root,{id:null,expectedVersion:0,definition:{name:'TEST 布片烫画',enabled:true,
    development:{minutes:60,calendar:'continuous',reminder:{enabled:true,percent:70}},
    bulk:{minutes:240,calendar:'continuous',reminder:{enabled:true,percent:70}}}},randomUUID());
-  const ready=await f.bulkReady('特殊工艺',undefined,1,f.sourcing,{quantity:40,craftSteps:[{craftKind:'special',sequence:1,specialCraft}]});
+  const ready=await f.bulkReady('特殊工艺',undefined,1,f.sourcing,{legacyCaseBeforeCostReview:true,quantity:40,craftSteps:[{craftKind:'special',sequence:1,specialCraft}]});
   const {designer,forms,source,initial,lines,preview,taskId}=await returnedEmbroidery(ready);
   const cut=(await f.db.query('SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1',[ready.caseId])).rows[0].cutting_order_id;
   const cutter={...f.people['cutting-worker']!,authorizationCapability:'cutting:records:create',authorizationCapabilities:['cutting:records:create']};
@@ -745,7 +745,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   expect((await f.db.query('SELECT 1 FROM cutting_records WHERE cutting_order_id=$1',[cut])).rowCount).toBe(0);
  });
  it('S09 keeps the cut factory route, quotation and QC gate intact when a returned trial would replace printing with embroidery',async()=>{
-  const ready=await f.bulkReady('印花',undefined,1,f.sourcing,{quantity:40,craftSteps:[{craftKind:'printing',sequence:1}]});
+  const ready=await f.bulkReady('印花',undefined,1,f.sourcing,{legacyCaseBeforeCostReview:true,quantity:40,craftSteps:[{craftKind:'printing',sequence:1}]});
   const {cutting_order_id:cut}=(await f.db.query('SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1',[ready.caseId])).rows[0];
   const cutter={...f.people['cutting-worker']!,authorizationCapability:'cutting:records:create',authorizationCapabilities:['cutting:records:create']};
   await ready.cutting.record(cutter,cut,{pieceCount:1,actualCutCount:40,attachmentIds:[await f.image(cutter)]},randomUUID());
@@ -770,7 +770,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
  });
  it('S09 scopes warehouse logistics and final QC to each PO after the designer cancels only unstarted work',async()=>{
   const sequence=['printing','embroidery'] as const;
-  const ready=await f.bulkReady('印绣花',undefined,3,f.sourcing,{poQuantities:[40,60,10],poColors:['黑','白','灰'],craftSteps:sequence.map((craftKind,index)=>({craftKind,sequence:index+1}))});
+  const ready=await f.bulkReady('印绣花',undefined,3,f.sourcing,{legacyCaseBeforeCostReview:true,poQuantities:[40,60,10],poColors:['黑','白','灰'],craftSteps:sequence.map((craftKind,index)=>({craftKind,sequence:index+1}))});
   expect((await f.contracts.getCurrent(f.root,ready.caseId)).item?.status).toBe('ready');
   const cuts=(await f.db.query('SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1 ORDER BY sourcing_line_position',[ready.caseId])).rows;
   const cutter={...f.people['cutting-worker']!,authorizationCapability:'cutting:records:create',authorizationCapabilities:['cutting:records:create']};

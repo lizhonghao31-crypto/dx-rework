@@ -667,6 +667,7 @@ export const SourcingCaseSummarySchema = z.object({
   contractReturnTimeQuality: z.enum(["business_projection","legacy_audit","unknown","not_applicable"]).optional(),
   contractReturnTimeReason: z.string().nullable().optional(),
   contractReturnAsOf: z.string().datetime().optional(),
+  currentContractReturn: z.object({version:z.number().int().positive(), returned:z.boolean()}).strict().optional(),
   contractReturnMonitoring: z.boolean().optional(),
   contractReturnStatus: z.enum(["pending","returned_on_time","overdue_pending","returned_late"]).nullable().optional(),
   contractGeneratedAt: z.string().datetime().nullable().optional(),

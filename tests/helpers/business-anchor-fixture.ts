@@ -42,6 +42,7 @@ import {AttachmentService} from '../../apps/api/src/tools/attachments.js';
 import {FakeObjectStorage} from '../../apps/api/src/tools/storage.js';
 import type {TrustedActorContext} from '../../apps/api/src/tools/repositories.js';
 import {maintainAcceptanceCuttingWorker} from '../../scripts/acceptance/cutting-worker-maintenance.js';
+import {addCalendarDays} from '@dx-rework/contracts/series-calendar';
 import {DigitalOrderCreateSchema,beijingCalendarDate,type DigitalOrderInput} from '@dx-rework/contracts/digital-production';
 import {DevelopmentDocumentSchema} from '@dx-rework/contracts/digital-development';
 import type {BudgetRow} from '@dx-rework/contracts/digital-budget';
@@ -133,13 +134,17 @@ export async function businessAnchorFixture(url:string,options?:{throughVersion?
    }catch(error){await client.query('ROLLBACK');throw error;}finally{client.release();}
   };
   const advance=async(id:string,at:string)=>runtime.run(id,root,async()=>{const row=await runtime.repository.row(id);await runtime.repository.change(id,root.actorId,{expectedVersion:row.version,requestKey:randomUUID(),at});});
-  type ReadyOptions={legacyExemption?:boolean;preshrink?:'需要预缩'|'无需预缩';budgetRows?:BudgetRow[];stopBeforeCompletion?:boolean;cuttingProcess?:'in_house'|'outsourced';accessory?:boolean;quantity?:number;orderPlan?:Required<Pick<DigitalOrderInput,'requiresColorMatching'|'productionPlanning'>>;poQuantities?:readonly number[];poColors?:readonly string[];primaryActor?:TrustedActorContext;designerActor?:TrustedActorContext;stylePrefix?:string;developmentReturnDate?:string;craftSteps?:CraftStepChoice[];existingOrder?:{orderId:string;sourceId:string;nativeCosts?:true};adoptSourceMaterials?:boolean;beforeInstructionPublish?:(orderId:string)=>Promise<void>;beforeSelection?:(orderId:string,caseId:string)=>Promise<void>;nativeFabric?:Parameters<typeof productionReadinessFixture>[5];imageCount?:number;washingPrices?:string[];fabricType?:"针织"|"梭织"};
+  type ReadyOptions={legacyCaseBeforeCostReview?:true;craftOffers?:Record<string,{supplierId:string;quantity:string;unitPrice:string}>;beforeCostConfirmation?:(orderId:string)=>Promise<void>;legacyExemption?:boolean;preshrink?:'需要预缩'|'无需预缩';budgetRows?:BudgetRow[];stopBeforeCompletion?:boolean;cuttingProcess?:'in_house'|'outsourced';accessory?:boolean;quantity?:number;orderPlan?:Required<Pick<DigitalOrderInput,'requiresColorMatching'|'productionPlanning'>>;poQuantities?:readonly number[];poColors?:readonly string[];primaryActor?:TrustedActorContext;designerActor?:TrustedActorContext;stylePrefix?:string;developmentReturnDate?:string;craftSteps?:CraftStepChoice[];existingOrder?:{orderId:string;sourceId:string;nativeCosts?:true};adoptSourceMaterials?:boolean;beforeInstructionPublish?:(orderId:string)=>Promise<void>;beforeSelection?:(orderId:string,caseId:string)=>Promise<void>;nativeFabric?:Parameters<typeof productionReadinessFixture>[5];imageCount?:number;washingPrices?:string[];fabricType?:"针织"|"梭织"};
   const costReady=async(secondaryCraft:'无'|'印花'|'绣花'|'印绣花'|'特殊工艺',poCount=1,options?:ReadyOptions)=>{
    const designer=options?.designerActor??people['sample-designer']!,primary=options?.primaryActor??people.merchandiser!,manager=people['production-management']!,owner=people.owner!,ie=people.ie!;
    const identity=new DigitalProductionIdentityService(db,true),forms=new DigitalDevelopmentService(db,true),bulk=new BulkPreparationService(db),instruction=new ProductionInstructionService(db,true),budget=new DigitalBudgetService(db,true);
    const wash=options?.budgetRows?.find(r=>r.category==='洗水');
    const style=`${options?.stylePrefix??'TEST-ANCHOR-'}${randomUUID()}`;
-   const order=options?.existingOrder?await identity.read(designer,options.existingOrder.orderId):await identity.createOrder(designer,DigitalOrderCreateSchema.parse({...options?.orderPlan,customerCode:'PD',productGroup:'男装',designStyleNo:style,orderDate:beijingCalendarDate(businessNow()),primaryMerchandiserId:primary.actorId,lines:Array.from({length:poCount},(_,index)=>({formalPoNo:poCount===1?style:`${style}-${index+1}`,color:options?.poColors?.[index]??(index?'白':'黑'),customerDeliveryDate:'2027-03-01',sizes:[{size:'M',quantity:options?.poQuantities?.[index]??options?.quantity??10}]}))}),randomUUID());
+   // Only the four live-clock dispatch fixtures opt into a production plan.
+   // Keep a normal lead time as the calendar advances, leaving historical dates intact.
+   const orderDate=beijingCalendarDate(businessNow());
+   const customerDeliveryDate=options?.orderPlan?addCalendarDays(orderDate,120):'2027-03-01';
+   const order=options?.existingOrder?await identity.read(designer,options.existingOrder.orderId):await identity.createOrder(designer,DigitalOrderCreateSchema.parse({...options?.orderPlan,customerCode:'PD',productGroup:'男装',designStyleNo:style,orderDate,primaryMerchandiserId:primary.actorId,lines:Array.from({length:poCount},(_,index)=>({formalPoNo:poCount===1?style:`${style}-${index+1}`,color:options?.poColors?.[index]??(index?'白':'黑'),customerDeliveryDate,sizes:[{size:'M',quantity:options?.poQuantities?.[index]??options?.quantity??10}]}))}),randomUUID());
    const id=order.productionOrderId,source=options?.existingOrder?{sourceId:options.existingOrder.sourceId}:await identity.createSource(designer,{developmentType:'头版',designStyleNo:style,temporaryStyleNo:null,customerCode:'PD'},randomUUID());
    const photo=options?.existingOrder?(await forms.read(designer,source.sourceId)).document!.files.find(file=>file.kind==='款图')!.attachmentId:await image(designer);
    // A representative full-chain case supplies its already completed native
@@ -186,16 +191,37 @@ export async function businessAnchorFixture(url:string,options?:{throughVersion?
       await quotes.writeSecondaryCraft(approver,resource,row.rowId,'decision',{decision:'approved',expectedVersion:saved.receipt.appliedVersion!},randomUUID());
      }else await approveFixtureCraftPrice(quotes,maker,approver,resource,row.rowId,wash.unitPrice);
     }
+    // Select each actual factory on the matching development step before
+    // confirmation. The production instruction must carry that exact approval.
+    const refs=options?.craftOffers?(await db.query("SELECT assembly->'rows' AS refs FROM digital_quotation_documents WHERE source_id=$1",[source.sourceId])).rows[0].refs:null;
     for(const row of basis.rows.filter(row=>row.assignment.priceRole==='pattern_room_worker')){
-     await approveFixtureCraftPrice(quotes,people['pattern-room-worker']!,approver,resource,row.rowId,'1');
+     const offer=options?.craftOffers?.[refs[row.rowId].sourceRef];
+     const maker=people['pattern-room-worker']!;
+     if(!offer){await approveFixtureCraftPrice(quotes,maker,approver,resource,row.rowId,'1');continue;}
+     const initial=await quotes.readSecondaryCraft(maker,resource,row.rowId);
+     if(!initial.canEdit||initial.version!==0)throw Error('TEST expected initial development craft quotation');
+     const sent=await quotes.writeSecondaryCraft(maker,resource,row.rowId,'submit',{mode:'outsourced',supplierId:offer.supplierId,
+      expectedVersion:initial.version,applicableQuantity:offer.quantity,unit:'件',unitPrice:offer.unitPrice,attachmentIds:[],note:'TEST approved supplier'},randomUUID());
+     const adopted=await quotes.writeSecondaryCraft(approver,resource,row.rowId,'decision',{expectedVersion:sent.receipt.appliedVersion!,decision:'approved'},randomUUID());
+     if(adopted.state!=='approved'||adopted.supplier?.supplierId!==offer.supplierId)throw Error('TEST original craft supplier not approved');
     }
    }
+   await options?.beforeCostConfirmation?.(id);
    basis=await quotes.read(designer,resource);
    const confirmed=await quotes.confirm(designer,resource,{expectedVersion:basis.version,customerCode:'PD',customerConfirmedTotal:'100',
      amountScope:'per_piece',quantity:null,quantityUnit:'件',currency:'人民币',taxBasis:'excludes_tax',
      sourceKind:'explicit_customer_confirmation',sourceField:'customerConfirmedTotal',templateVersion:'online-quotation-v1',evidenceNote:'TEST 业务链客户报价',
      workbenchPricing:{field:'customerUnitPrice',value:'100',tax:{basis:'excludes_tax',rate:'13'}},confirmedAt:businessNow().toISOString()},randomUUID());
    const sent=await quotes.sendCosts(designer,resource,{expectedVersion:confirmed.version,confirmationVersion:confirmed.version,round:1,documentVersion:technical.version,previousReview:null},randomUUID());
+   // Legacy S09 orders already had a factory case before the cost-review
+   // cutover. Keep a real returned review for the historical editing checks.
+   // Never remove an approval or run with a role elevated for this fixture.
+   if(options?.legacyCaseBeforeCostReview){
+    const returned=await quotes.financeCosts.decide(root,sent.costReviews![0]!.id,
+     {action:'return',rowId:processing.rowId,reason:'TEST 旧外发单，原成本退回，未终审'});
+    if(returned.status!=='returned')throw Error('TEST expected pre-cutover return');
+    return {id,primary,designer,manager,owner,ie,identity,bulk,instruction,budget,photo,photos,source,order,nativeCosts:false};
+   }
    await approvedFixtureCost({db,root,people,access},quotes,sent.costReviews![0]!.id,craftApproverId);
    const read=()=>service.read(primary,target);
    if(!(await read()).facts.some(row=>row.kind==='design_handover')){

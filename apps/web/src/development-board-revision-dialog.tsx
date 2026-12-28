@@ -172,7 +172,7 @@ export function DevelopmentBoardRevisionDialog({sheet,draft,choices,onClose,onPu
       <div className="development-board-images">{selected.map(image=><article key={image.id}><button className="development-board-picture" type="button" onClick={()=>setZoom(image)}><img src={image.src} alt={image.name}/></button>
        <small>{image.source} · {image.name}</small><Button disabled={busy||unknown} onClick={()=>editBrief({references:brief.references.map(row=>({...row,attachmentIds:row.attachmentIds.filter(id=>id!==image.id)})).filter(row=>row.attachmentIds.length),uploads:brief.uploads.filter(id=>id!==image.id)})}>移除</Button></article>)}</div>
      </section>
-     <DocumentChapterScope chapter={null}><DevelopmentDocumentFields boardRevision boardMakingFromRows={hasSewingRows} designerInput basicDetailsExternal materialFactsReadonly fixedCraft document={document} edit={edit}
+     <DocumentChapterScope chapter={null}><DevelopmentDocumentFields costLocked={!!sheet.costLocked} craftReadOnly={!!sheet.costLocked} boardRevision boardMakingFromRows={hasSewingRows} designerInput basicDetailsExternal materialFactsReadonly fixedCraft document={document} edit={edit}
       readonly={unknown} busy={busy} writing={writing} sizeQuantityInputs={sizeQuantities} setSizeQuantityInputs={setSizeQuantities}
       quantityInput={quantity} setQuantityInput={setQuantity} measurementIds={measurements} successfulUploads={successfulUploads}
       imageUrl={id=>urlFor(`${base}/versions/${brief.basisVersion}/attachments/${id}?round=${working.basedOnRound}`)}

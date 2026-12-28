@@ -1,6 +1,5 @@
 import {digitalTodoOrder} from '../../apps/api/src/production-platform/notification-policy.js';
 import {ProductionInstructionService} from '../../apps/api/src/production-platform/production-instruction-service.js';
-import {readIssuedFabric} from '../../apps/api/src/cutting/cutting-fabric-use.js';
 import {warehouseOriginalIssueFixture} from '../helpers/warehouse-original-issue-fixture.js';
 import {BulkPreparationService} from '../../apps/api/src/production-platform/bulk-preparation-service.js';
 import {vi as correctnessBudget} from 'vitest';
@@ -80,7 +79,7 @@ const nativeIt=(name:string,action:()=>Promise<void>)=>it(name,action,testExecut
   expect(frozen.document).toEqual(original.document);expect(frozen.executionLines).toBeUndefined();
   expect(await contract()).toEqual(originalContract);
  });
- nativeIt('S07 invalidates a stale workbook on an actual issue or receipt and passes the exact usable lot into cutting',async()=>{
+ nativeIt('S07 invalidates a stale workbook on an actual issue or receipt and retains the exact issued lot in the warehouse',async()=>{
   // This receipt scenario installs its own order time settings.
   const f=await businessAnchorFixture(url!);
   try{
@@ -91,19 +90,21 @@ const nativeIt=(name:string,action:()=>Promise<void>)=>it(name,action,testExecut
    const stale=async(sheet:typeof original)=>expect(service.save(primary,id,{expectedVersion:sheet.version,orderVersion:sheet.order.version,
     expectedSourceRevision:sheet.sourceRevision,document:sheet.document},randomUUID())).rejects.toThrow('制单来源已更新');
    const materials=(await bulk.read(warehouse,id)).materials!,fabric=materials.items.find(item=>item.kind==='fabric')!,option=fabric.issueOptions![0]!;
-   const cut=(await f.db.query("SELECT child_id FROM digital_production_child_lines WHERE module='cutting' AND production_order_id=$1",[id])).rows[0].child_id;
-   expect(await readIssuedFabric(f.db,id,cut)).toEqual([]);
+   const issued=async()=>(await f.db.query(`SELECT payload->'items' AS items FROM digital_production_task_events
+    WHERE resource_kind='order' AND resource_id=$1 AND event_kind='bulk_materials_dispatched' ORDER BY recorded_at,event_id`,[id])).rows;
+   expect(await issued()).toEqual([]);
    const receipt=option.lots[0]!.receipt;
    await bulk.dispatchMaterials(warehouse,id,{instructionVersion:materials.instructionVersion!,supplierId:f.supplierId,occurredAt:now,note:'TEST S07 实领',
     items:[{materialId:fabric.id,unit:'米',quantity:8,scope:{scopeRef:option.scopeRef,lineId:option.lineId,allocations:[{receipt,quantity:'8'}]}}]},randomUUID());
    await stale(original);
-   const lots=await readIssuedFabric(f.db,id,cut);
-   expect(lots).toMatchObject([{issued:'8',receipt,reportId:(await bulk.read(warehouse,id)).fabric!.report!.reportId}]);
+   const lots=await issued();
+   expect(lots).toMatchObject([{items:[{scope:{allocations:[{receipt,quantity:'8'}]},
+    warehouseFabricReports:[{receipt,id:(await bulk.read(warehouse,id)).fabric!.report!.reportId}]}]}]);
    const newer=await service.read(primary,id);
    await preparation.recordWarehouseReceiptBatch(warehouse,resource,batch,randomUUID());
    await stale(newer);
    expect((await service.read(primary,id)).version).toBe(original.version);
-   expect(await readIssuedFabric(f.db,id,cut)).toEqual(lots);
+   expect(await issued()).toEqual(lots);
   });
   }finally{await f.dispose();}
  });
@@ -120,7 +121,7 @@ const nativeIt=(name:string,action:()=>Promise<void>)=>it(name,action,testExecut
   await expect(submit(other,0)).rejects.toMatchObject({statusCode:403});
   const firstReceipt=await submit(first,0);
   expect(firstReceipt.value.item.record).toMatchObject({recordedBy:first.actorId});
-  expect((await ready.cutting.get(cutter(first,true),ids[0])).fabricLots).toEqual([]);
+  expect((await ready.cutting.get(cutter(first,true),ids[0])).fabricLots).toBeUndefined();
   const manager=f.people['production-management']!,sheet=await bulk.read(manager,ready.id);
   await bulk.dispatch(manager,ready.id,{expectedVersion:sheet.dispatch.version,patternWorkerId:f.people['pattern-room-worker']!.actorId,
    cuttingWorkerId:other.actorId,deliverPattern:false},randomUUID());
