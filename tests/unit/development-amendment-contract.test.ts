@@ -39,7 +39,7 @@ describe("P02 publication, returns and same-round correction boundaries",()=>{
  });
  it("requires exact issue location/reason and refuses same-field contradictions while permitting another document issue",()=>{
   const value={...document(),materials:[material()]},id=value.materials[0]!.materialId,base={taskId:randomUUID(),result:"缺项退回" as const,note:"",items:[{materialId:id,physical:true,quantity:true,color:true,specification:true}]};
-  expect(()=>validateDevelopmentReturn(value,base)).toThrow("具体材料");expect(()=>validateDevelopmentReturn(value,{...base,returnIssues:[{materialId:id,field:"physical",reason:"未到"}]})).toThrow("矛盾");expect(()=>validateDevelopmentReturn(value,{...base,returnIssues:[{materialId:null,field:"instructions",reason:"说明写错方向"}]})).not.toThrow();
+  expect(()=>validateDevelopmentReturn(value,base)).toThrow("请选出有问题的材料或资料项，写明原因，再退回设计师。");expect(()=>validateDevelopmentReturn(value,{...base,returnIssues:[{materialId:id,field:"physical",reason:"未到"}]})).toThrow("矛盾");expect(()=>validateDevelopmentReturn(value,{...base,returnIssues:[{materialId:null,field:"instructions",reason:"说明写错方向"}]})).not.toThrow();
   expect(DevelopmentReturnIssueSchema.safeParse({materialId:null,field:"physical",reason:"未到"}).success).toBe(false);expect(DevelopmentReturnIssueSchema.safeParse({materialId:id,field:"name",reason:""}).success).toBe(false);
  });
  it("validates source/round/version/task identity rather than accepting an unversioned correction",()=>{

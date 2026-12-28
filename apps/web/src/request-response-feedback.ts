@@ -6,7 +6,7 @@ export class RequestFeedbackError extends Error {
 }
 export const isReadRequest=(method='GET')=>['GET','HEAD'].includes(method.toUpperCase());
 const outcome=(method:string,status:number)=>isReadRequest(method)?'read_failed':status>=400&&status<500&&status!==408?'rejected':'unknown';
-export const invalidResponseMessage=(method:string)=>isReadRequest(method)?'返回资料不完整或格式异常，尚未确认原资料；请重新读取，仍失败请管理员核对接口':'未收到可确认的提交结果，请先核对原记录，避免重复提交';
+export const invalidResponseMessage=(method:string)=>isReadRequest(method)?'资料没加载完整，请重新加载。':'提交结果待核对，请勿重复提交。';
 /** No retries, body changes or key generation. An already-sent write abort is
  * uncertain, whereas a signal cancelled before fetch proves it was not sent. */
 export async function feedbackFetch(input:RequestInfo|URL,init:RequestInit={}){

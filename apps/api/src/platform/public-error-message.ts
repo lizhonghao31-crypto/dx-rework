@@ -22,7 +22,7 @@ const messages: Record<string, string> = {
   "Todo source event was not found": "待办对应的业务事件不存在",
   "Todo source event does not match its business fact": "待办事件与原业务事实不一致",
   "Todo policy is not enabled": "此待办规则尚未启用",
-  "Todo recipient is no longer eligible": "原接收人已不具备办理资格；请原业务管理岗位在本单人员安排核对接收人，Root在员工权限页核对停用或岗位变更",
+  "Todo recipient is no longer eligible": "原接收人已不能办理。请负责安排的人员核对接收人。",
   "Todo routing exception was not found": "待办分派异常记录不存在",
   "Todo routing exception is no longer pending": "此待办分派异常已处理，请刷新",
   "This routing exception is assigned to another manager": "此待办分派异常由其他负责人处理",
@@ -48,7 +48,7 @@ const messages: Record<string, string> = {
   "Parallel todo recipients exceed the approved direct-role rule": "并行接收人数超过已批准的直接角色规则",
   "A fully unavailable parallel todo has no stable original recipient": "并行待办接收人均不可用，且无法确定原接收人",
   "Shared role todo has no currently eligible direct recipient": "共享岗位没有当前可办理人员；请Root在员工权限页核对岗位启用及人员授权，再重读原业务待办",
-  "Assigned business role todo has no currently eligible direct recipient": "指定业务角色没有当前可办理人员；请Root在员工权限页核对该岗位的在职、启用和授权情况，再由原业务岗位核对本单待办",
+  "Assigned business role todo has no currently eligible direct recipient": "这个岗位暂时没人能办理。请联系 Root 核对人员和权限。",
   "A recipient routing exception requires one direct production-management assignee": "接收人分派异常须指定唯一且直接授权的生产管理负责人",
   "Named business handler has multiple active order delegates": "指定办理人存在多个有效订单委托，请先核对委托关系",
   "High-multiplier confirmation requires one independent direct owner-group recipient": "高倍数确认须有唯一、独立且直接授权的老板组接收人",
@@ -78,12 +78,12 @@ const messages: Record<string, string> = {
   "Uploaded object metadata does not match the upload intent": "附件信息与本次上传申报不一致，请重新选择文件",
   "Uploaded object size does not match the upload intent": "实际附件大小与本次上传申报不一致，请重新上传",
   "Uploaded object digest does not match the upload intent": "附件内容校验不一致，请重新上传原文件",
-  "Uploaded object is not a valid file of the declared type": "附件内容与申报文件类型不一致，请重新选择有效原文件",
+  "Uploaded object is not a valid file of the declared type": "文件内容与类型不符，请重新选择原文件。",
   "Uploaded object does not exist": "附件尚未上传成功，请重新上传",
   "Export idempotency key was used with different filters": "本次导出标识已用于其他筛选条件，请核对原导出",
   "Export job not found": "导出任务不存在",
   "Export job access denied": "当前账号无权访问此导出任务",
-  "Export claim is stale or result attachment is not ready and authorized": "原导出结果尚不能确认：处理凭据、文件就绪或访问权限至少一项不满足，具体项未能确认；请原导出调用端按原任务编号读取状态，未确认失败前不要另建导出，仍异常请管理员核查",
+  "Export claim is stale or result attachment is not ready and authorized": "导出结果还没确认。请查看原导出任务，不要重复导出。",
   "Export claim is stale or job is not running": "导出任务当前已不能继续按旧凭据处理；请在原导出任务重新读取状态，已完成则领取结果，持续异常时联系管理员",
   "Idempotency key was already used with a different request": "本次提交标识已用于不同内容，请核对原操作",
   "Request with this idempotency key is still in progress": "原提交仍在处理中，请保留内容并核对原操作",
@@ -95,6 +95,6 @@ export function publicErrorMessage(error: { message: string; code: string; statu
   return messages[error.message] ?? (error.code === "VALIDATION_ERROR"
     ? operation==='read'?"读取条件格式不正确，请核对填写内容":"提交资料格式不正确，请核对填写内容"
     : statusCode !== undefined && statusCode >= 400 && statusCode < 500 && statusCode !== 408
-      ? "本次请求已被拒绝，具体业务原因尚未确定；请保留输入，由原有权岗位在原页面核对，仍不明确时请管理员按请求编号核查"
-      : operation==='read'?"资料读取未完成，请重新读取；仍失败时请管理员按请求编号核查":"原操作结果尚未确认，具体业务原因未能确定；请保留输入，在原页面核对记录，仍不明确时请管理员按请求编号核查");
+      ? "本次操作未被接受。请保留输入，核对原记录。"
+      : operation==='read'?"资料没加载完整，请重新加载。":"本次操作结果待核对。请保留输入，先查原记录，勿重复提交。");
 }

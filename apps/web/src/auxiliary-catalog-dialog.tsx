@@ -212,8 +212,8 @@ export function AuxiliaryCatalogDialog({catalogKind='辅料',onSelect,onClose,di
   {action!=='create'&&(pageView?<TextArea label="本次变更原因" value={reason} onChange={setReason} isDisabled={locked} maxLength={500}/>:<label>本次变更原因<textarea value={reason} disabled={locked} maxLength={500} onChange={event=>setReason(event.target.value)}/></label>)}
   {error&&<p role="alert">{error}</p>}
   {unknown&&<section><p>原操作标识：{attempt.current?.key}</p>
-   <ActionButton type="button" disabled={busy} onClick={()=>void recover()}>核对原目录回执</ActionButton>
-   <ActionButton type="button" disabled={busy} onClick={()=>void recover(true)}>沿原标识重试目录操作</ActionButton>
+   <ActionButton type="button" disabled={busy} onClick={()=>void recover()}>查上次结果</ActionButton>
+   <ActionButton type="button" disabled={busy} onClick={()=>void recover(true)}>重试上次操作</ActionButton>
   </section>}
   <div className="auxiliary-catalog-actions">
    {action==='create'&&<small>单价最多两位小数</small>}

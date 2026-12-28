@@ -25,7 +25,7 @@ export class DevelopmentAmendmentService{
  private forms(){return new DigitalDevelopmentService(this.database,this.enabled);}
  private async authorize(db:PoolClient,actor:TrustedActorContext,sourceId:string,taskId:string,write=false,requireActive=true){
   if(!this.enabled)digitalForbidden();
-  if(!await developmentAmendmentsAvailable(db))fail("同轮补正服务尚未就绪，请管理员核实前后端和数据库版本");
+  if(!await developmentAmendmentsAvailable(db))fail("暂时无法补正本轮资料，请联系管理员。");
   const sheet=await this.forms().read(actor,sourceId,db);
   const source=(await db.query("SELECT created_by FROM digital_production_sources WHERE source_id=$1",[sourceId])).rows[0]??digitalNotFound();
   const policy=new DigitalProductionAccessPolicy(db);

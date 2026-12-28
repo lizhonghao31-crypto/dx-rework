@@ -34,16 +34,16 @@ try{
      if(name==='empty-candidates'){await page.getByText('当前名单中暂无可选人员，请核对人员任职情况。',{exact:true}).waitFor();assert.equal(await details.getByRole('button',{name:'确认转交此项任务',exact:true}).isDisabled(),true);}
      else{
       await choose(name==='wrong-role'?'TEST 跟单':'TEST 王师傅');const note='TEST 原接收人已离职，按现有岗位安排接手。';await details.locator('textarea').fill(note);
-      if(name==='identity-change'){await page.evaluate(()=>{window.todoTransferFixture.identityChanged=true;window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}));});await page.getByText('您当前的任务已全部完成。有新的事项轮到你处理时，会出现在这里。',{exact:true}).waitFor();assert.equal((await posts()).length,0);assert.equal(await page.locator('.todo-routing-transfer form').count(),0);results.push({key,scenario:name,viewport,requests:await requests(),writeCount:0});continue;}
+      if(name==='identity-change'){await page.evaluate(()=>{window.todoTransferFixture.identityChanged=true;window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}));});await page.getByText('暂无待办',{exact:true}).waitFor();assert.equal((await posts()).length,0);assert.equal(await page.locator('.todo-routing-transfer form').count(),0);results.push({key,scenario:name,viewport,requests:await requests(),writeCount:0});continue;}
       // Two native form submissions exercise the same actual handler before the response.
       await details.locator('form').evaluate(form=>{form.requestSubmit();form.requestSubmit();});
       if(['unknown','unknown-gone','invalid-json'].includes(name)){
-       await details.getByRole('alert').filter({hasText:'提交结果尚未确认'}).waitFor();assert.equal((await posts()).length,1);await page.getByRole('button',{name:'重新读取转交事项',exact:true}).click();await page.getByText(name==='unknown-gone'?'这项转交已不在待处理列表，请从原单核对当前接手结果。':'这项转交仍在待处理列表，提交结果尚未确认，暂不重复提交。',{exact:true}).waitFor();
+       await details.getByRole('alert').filter({hasText:'提交结果尚未确认'}).waitFor();assert.equal((await posts()).length,1);await page.getByRole('button',{name:'重新读取转交事项',exact:true}).click();await page.getByText(name==='unknown-gone'?'这项转交已不在待处理列表，请从原单核对当前接手结果。':'转交结果待核对，请勿重复转交。',{exact:true}).waitFor();
        await summary.focus();await summary.press('Space');await summary.press('Space');assert.equal(await details.locator('form').count(),0);assert.equal((await posts()).length,1);assert.doesNotMatch(await details.innerText(),/已转交给/);
       }else if(['forbidden','wrong-role','conflict','inactive-recipient'].includes(name)){
        await details.getByRole('alert').waitFor();assert.equal(await details.locator('textarea').inputValue(),note);assert.equal(await details.locator('select').inputValue(),name==='wrong-role'?'00000000-0000-4000-8000-000000000301':'00000000-0000-4000-8000-000000000300');assert.doesNotMatch(await details.innerText(),/New recipient|routing exception|FORBIDDEN/);assert.equal((await posts()).length,1);
-       if(name==='wrong-role'){await choose('TEST 王师傅');await details.getByRole('button',{name:'确认转交此项任务',exact:true}).click();await page.getByText('您当前的任务已全部完成。有新的事项轮到你处理时，会出现在这里。',{exact:true}).waitFor();assert.equal((await posts()).length,2);}
-      }else{await page.getByText('您当前的任务已全部完成。有新的事项轮到你处理时，会出现在这里。',{exact:true}).waitFor();assert.equal((await posts()).length,1);}
+       if(name==='wrong-role'){await choose('TEST 王师傅');await details.getByRole('button',{name:'确认转交此项任务',exact:true}).click();await page.getByText('暂无待办',{exact:true}).waitFor();assert.equal((await posts()).length,2);}
+      }else{await page.getByText('暂无待办',{exact:true}).waitFor();assert.equal((await posts()).length,1);}
       const first=(await posts())[0];assert.equal(first.path,'/api/todos/routing-exceptions/00000000-0000-4000-8000-000000000018/transfer');assert.equal(first.body.reason,note);assert.ok(!('delegationId'in first.body),'does not invent a delegation');
      }
     }

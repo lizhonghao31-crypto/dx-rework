@@ -70,7 +70,7 @@ export function FrontlineLandingPage() {
         <div className="frontline-landing__heading">
           <StatusBadge tone="info">一线工作台</StatusBadge>
           <h1>{state.kind === "ready" ? `${state.user.displayName}，请选择工作入口` : "正在加载工作入口"}</h1>
-          <p>{state.kind === "error" ? state.message : "只显示与你当前岗位和权限匹配的入口。"}</p>
+          {state.kind === "error" && <p>{state.message}</p>}
         </div>
         {state.kind === "ready" ? <nav className="frontline-landing__entries" aria-label="一线工作入口">
           {entries.map((entry) => <a key={entry.label} href={entry.href}>
