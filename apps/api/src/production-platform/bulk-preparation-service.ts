@@ -361,7 +361,6 @@ export class BulkPreparationService {
    for(const t of tasks){
     if(t.task_kind==='bulk_cutting_external')continue;
     const assignee=t.task_kind==='bulk_pattern'?input.patternWorkerId:t.task_kind==='warehouse_preshrink'?warehouse:cutting;
-    if(t.task_kind==='warehouse_preshrink'&&!assignee)continue;
     if(!assignee&&t.assignee_id&&!['completed','cancelled'].includes(t.state))fail('已生成任务不能清空主办，请直接改派到在职对应岗位');
     if(assignee&&assignee!==t.assignee_id&&!['completed','cancelled'].includes(t.state))await this.tasks().reassignWithClient(db,actor,t.task_id,assignee);
     if(t.task_kind==='bulk_pattern'&&input.deliverPattern&&t.state==='pending'){

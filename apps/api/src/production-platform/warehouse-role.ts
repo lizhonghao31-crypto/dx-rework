@@ -16,7 +16,8 @@ export const warehouseTask=(task:{task_kind:string;required_role:string})=>task.
 // users access to unsubmitted designs or orders with no warehouse work.
 export async function warehouseWork(db:DB,actorId:string,target?:PreparationResource){
  const scene=acceptanceBusinessContext()?.scenarioId;
- const stock=(await db.query("SELECT to_regclass('digital_accessory_movements') AS stock")).rows[0]?.stock;
+ const {stock,preorders}=(await db.query(`SELECT to_regclass('digital_accessory_movements') AS stock,
+  to_regclass('digital_development_preorder_publications') AS preorders`)).rows[0];
  const query=`WITH work AS (
    SELECT resource_kind AS kind,resource_id AS id FROM digital_preparation_material_versions
      WHERE kind IN ('material_investment','fabric_receipt','accessories_ready')
@@ -29,7 +30,10 @@ export async function warehouseWork(db:DB,actorId:string,target?:PreparationReso
    SELECT DISTINCT CASE WHEN o.production_order_id IS NOT NULL THEN 'order' ELSE 'source' END AS kind,
      COALESCE(o.production_order_id,k.id) AS id
    FROM work k LEFT JOIN digital_production_orders o ON k.kind='source' AND o.source_id=k.id OR k.kind='order' AND o.production_order_id=k.id
-   WHERE k.kind='source' OR o.production_order_id IS NOT NULL
+   WHERE o.production_order_id IS NOT NULL OR (k.kind='source' AND (
+     EXISTS(SELECT 1 FROM digital_development_documents m WHERE m.source_id=k.id AND m.status='published')
+     ${preorders?`OR EXISTS(SELECT 1 FROM digital_development_preorder_publications p
+       JOIN audit_events a ON a.id=p.event_id WHERE p.source_id=k.id)`:''}))
    UNION SELECT 'order',d.production_order_id FROM digital_bulk_dispatch d WHERE d.warehouse_worker_id=$1
    UNION SELECT CASE WHEN o.production_order_id IS NOT NULL THEN 'order' ELSE 'source' END,COALESCE(o.production_order_id,p.resource_id)
     FROM digital_preparation_responsibilities p
