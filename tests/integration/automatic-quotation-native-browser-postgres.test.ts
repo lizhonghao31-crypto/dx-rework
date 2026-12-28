@@ -2802,8 +2802,15 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
      expect(detail.canEdit).toBe(false);
      const input={expectedVersion:detail.version,mode:'in_house' as const,supplierId:null,unitPrice:'4',unit:'件',applicableQuantity:null,note:'TEST draft is never adopted',attachmentIds:[]};
      await expect(quotes.writeSecondaryCraft(worker,source,craftRow.rowId,'draft',input,randomUUID())).rejects.toMatchObject({code:'COST_SHEET_LOCKED'});
-     // Recreate the existing unadopted draft with an authorized actor, after checking the normal role.
-     await quotes.writeSecondaryCraft(root,source,craftRow.rowId,'draft',input,randomUUID());
+     // Pre-lock history only. Copy the original craft basis without changing the approved version.
+     const {expectedVersion,...payload}=input;
+     const historical=await db.query(`INSERT INTO digital_secondary_craft_quote_revisions
+       (quote_id,row_id,revision,round_number,stage,scope_id,source_version,basis,author_id,submitted,payload,recorded_at,revision_id,requirement)
+       SELECT c.quote_id,c.row_id,c.revision+1,c.round_number,c.stage,c.scope_id,c.source_version,c.basis,c.author_id,false,$4,now(),$5,c.requirement
+       FROM digital_secondary_craft_quote_revisions c JOIN digital_quotation_documents q USING(quote_id)
+       WHERE q.source_id=$1 AND c.row_id=$2 AND c.revision=$3 AND c.submitted`,
+       [source.id,craftRow.rowId,expectedVersion,JSON.stringify(payload),randomUUID()]);
+     expect(historical.rowCount).toBe(1);
      const draft=await quotes.readSecondaryCraft(worker,source,craftRow.rowId);
      expect(draft).toMatchObject({state:'draft',version:detail.version+1});
      expect((await db.query('SELECT count(*)::int AS count FROM digital_development_craft_reworks WHERE source_id=$1',[source.id])).rows[0]?.count).toBe(0);
