@@ -1,56 +1,56 @@
 {
   "version": 1,
   "base": "40d5c1996a7638815d42d4f1a65c9f1d8960288e",
-  "sourceFingerprint": "59ce6d1c031a19369dafcb47f94fe9f99e15203c898e009e62fd26da4cf051e5",
+  "sourceFingerprint": "b2aa388a16b991cebc1d9540387c3c785887e0612f812745970a35e2454e51e5",
   "risk": "full",
   "checks": [
     {
-      "id": "combined",
+      "id": "exactround",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/cost-fee-native-browser-postgres.test.ts -t B4\\ 正式单\\|033\\ 原开发色\\|033\\ 纯开发已终审\\|先下单\\ false --testTimeout=610000 --hookTimeout=440000 --reporter=verbose --reporter=json --outputFile.json=/tmp/continue/pricehold/proof/combined.json",
-      "testedHead": "0e6c5842ff0d63781401c2f595143337fcc8a4d7",
-      "sourceFingerprint": "59ce6d1c031a19369dafcb47f94fe9f99e15203c898e009e62fd26da4cf051e5",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/cost-fee-native-browser-postgres.test.ts -t 复版后首次确认正式订单\\|033\\ 纯开发已终审 --testTimeout=550000 --hookTimeout=260000 --reporter=verbose --reporter=json --outputFile.json=/tmp/continue/pricehold/proof/exactround.json",
+      "testedHead": "0cef7ab664ddedcfd5a31af43e5b7d1a74285ac5",
+      "sourceFingerprint": "b2aa388a16b991cebc1d9540387c3c785887e0612f812745970a35e2454e51e5",
       "cwd": "/tmp/continue/pricehold/w",
-      "startedAt": "2026-12-28T01:38:17Z",
-      "endedAt": "2026-12-28T01:40:58Z",
+      "startedAt": "2026-12-28T01:46:35Z",
+      "endedAt": "2026-12-28T01:47:41Z",
       "exitCode": 0,
-      "passed": 4,
+      "passed": 2,
       "failed": 0,
-      "skipped": 7,
-      "log": "/tmp/continue/pricehold/proof/combined.json",
-      "logSha256": "903328540a55865feb799e9a57ecd1c51b70ccee0384f072af743fc7e9ba4161",
+      "skipped": 10,
+      "log": "/tmp/continue/pricehold/proof/exactround.json",
+      "logSha256": "8aac3ed1f5e7b9bf790383472c6702db88f821fc45eebb6f10efcbdfa168b277",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "903328540a55865feb799e9a57ecd1c51b70ccee0384f072af743fc7e9ba4161"
+          "sha256": "8aac3ed1f5e7b9bf790383472c6702db88f821fc45eebb6f10efcbdfa168b277"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。两张前序同时影响采购和交资料。原岗位定向复验已审锁定、客户确认与已审物料交接、033 同单和纯开发转正式，以及先预购后转正式。4 项通过。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/continue/pricehold/proof/combined.log SHA256 0543c17e679194f3305265ae05b64df588c01aa1bf776054aaab55b9bbf176e0。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。纯开发首轮及复版两种核价来源。终审后原设计师按既有流程转正式黑 40 和蓝 60，只认原核价版本和材料，黑色配布 40，不改原价和原已审金额。2 项通过。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/continue/pricehold/proof/exactround.log SHA256 e8a5f9152fa1d6e57d32be86f8509277b6323d6b1d6d6b5cb4370ca3f281e049。"
     },
     {
       "id": "covered",
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts tests/integration/fixed-timeline-native-browser-postgres.test.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts -t saves\\ the\\ actual\\ chosen\\ craft\\ order\\|resumes\\ an\\ unnumbered\\ draft\\|converts\\ the\\ original\\ preorder\\ in\\ the\\ wizard\\|lets\\ the\\ actual\\ merchandiser\\ enter --testTimeout=430000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/continue/pricehold/proof/covered.json",
-      "testedHead": "0e6c5842ff0d63781401c2f595143337fcc8a4d7",
-      "sourceFingerprint": "59ce6d1c031a19369dafcb47f94fe9f99e15203c898e009e62fd26da4cf051e5",
+      "testedHead": "0cef7ab664ddedcfd5a31af43e5b7d1a74285ac5",
+      "sourceFingerprint": "b2aa388a16b991cebc1d9540387c3c785887e0612f812745970a35e2454e51e5",
       "cwd": "/tmp/continue/pricehold/w",
-      "startedAt": "2026-12-28T01:38:17Z",
-      "endedAt": "2026-12-28T01:40:56Z",
+      "startedAt": "2026-12-28T01:47:49Z",
+      "endedAt": "2026-12-28T01:50:10Z",
       "exitCode": 0,
       "passed": 4,
       "failed": 0,
       "skipped": 72,
       "log": "/tmp/continue/pricehold/proof/covered.json",
-      "logSha256": "1023fba52563297c783bcd33cffb30887641d18abd3d9a146657a82e6278d468",
+      "logSha256": "a268fd92563de3ab53ba23109db2ad166d3714dd746f8451fd60c5ca0c8b2b0f",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "1023fba52563297c783bcd33cffb30887641d18abd3d9a146657a82e6278d468"
+          "sha256": "a268fd92563de3ab53ba23109db2ad166d3714dd746f8451fd60c5ca0c8b2b0f"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。整合后按仓库原入口范围，用真实页面逐项核验建单、预投料与确认订单衔接。4 项通过。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/continue/pricehold/proof/covered.log SHA256 2b1ad818017947f7a826b8424254b574e6e6cf3942fc89cd583cfc9bbb8e47d8。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。整合后按仓库原入口范围，用真实页面逐项核验建单、预投料与确认订单衔接。4 项通过。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/continue/pricehold/proof/covered.log SHA256 af7d5a59b13c49edd088581d46cde86c24916048b9b5796842d0132cc8678d91。"
     }
   ],
   "rules": [
@@ -124,7 +124,7 @@
         "tests/unit/final-cost-lock.test.ts"
       ],
       "checks": [
-        "combined",
+        "exactround",
         "covered"
       ],
       "newTests": [
