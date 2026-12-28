@@ -1,3 +1,4 @@
+import {costLocked,assertCostEditable,checkCostInputs} from './final-cost-lock.js';
 import {readDevelopmentCustomer} from './development-customer-identity.js';
 import {independentBoardPublicationBasis,prepareBoardPublication} from './development-board-publication.js';
 import {activateDevelopmentDraft,developmentSourceLifecycle,preorderDraftOrder,nativeWorkbenchPreorderPublication,workbenchPreorderPublication} from './development-source-lifecycle.js';
@@ -264,6 +265,7 @@ export class DigitalDevelopmentService {
         }
       }
       if(!changes.length)conflict('没有可保存的资料订正');
+      await checkCostInputs(db,actor,sourceId,original,document);
       const id=randomUUID(),eventId=randomUUID(),version=(await db.query(`SELECT greatest(
         (SELECT version FROM digital_development_documents WHERE source_id=$1),
         (SELECT max(document_version) FROM digital_development_rounds WHERE source_id=$1),
@@ -367,10 +369,12 @@ export class DigitalDevelopmentService {
     const details=includePrintDetails&&row?.status==='published'?await this.originalRevisionPrintDetails(db,actor,{
       sourceId,round:row.round_number??1,documentVersion:row.version,designerId:source.created_by,asOf:observedBusinessTime(this.now).now,
     },revisionSource):{};
+    const locked=source.can_edit&&row?.status==='published'&&await costLocked(db,actor,sourceId);
     return { ...details,...(confirmable?{canConfirmPublishedPreorder:true as const}:{}),...(conversionCandidate&&active?{canConvertToPreorder:true as const}:{}),...(preorder?{preorderPublication:{at:preorder.business_time.now,documentVersion:preorder.document_version,...(preorder.converted?{converted:true as const}:{})}}:{}),...(source.workbench_generated_number?{numberedIdentity:{orderNumber:source.design_style_no??null}}:{}),...(source.workbench_numbering_deferred?{firstPublishNumbering:true as const}:{}),...(unavailableDraftAttachments.length?{unavailableDraftAttachments}:{}),orderTimeEnabled:Boolean(source.order_time_managed)||await acceptsNewOrderTime(db),...(timelineSchemaVersion===2?{timelineSchemaVersion:2 as const}:{}),revisionSource,independentRevisions:Boolean(adoptedPlan),...(draftDocumentDate?{draftDocumentDate}:{developmentCreatedDate:beijingCalendarDate(new Date(createdTime??source.created_at))}), metadata:await documentMetadata(db,row?.revision??row), materialReadiness:effectiveMaterials, sourceId, productionOrderId, designStyleNo: source.design_style_no??'', temporaryStyleNo: source.temporary_style_no, customerCode: preorderDraftOrder(preorder?.document)?.customerCode??source.customer_code,
       developmentType: source.development_type, designerName: source.designer_name, version: row?.version ?? 0, status: row?.status ?? "draft",
       document, publishedAt: row?.published_at ? new Date(row.published_at).toISOString() : null, taskId: row?.task_id ?? null,
       ...(row?.revision?.inherited?.development_materials?.roundNumber?{inheritedMaterialRound:row.revision.inherited.development_materials.roundNumber}:{}),
+      ...(locked?{costLocked:true as const}:{}),
       canRevise:source.can_edit,roundNumber:row?.round_number??1,latestRoundNumber:row?.latest_round_number??1,canEdit: source.can_edit && (!row || row.round_number===row.latest_round_number), materialEvents:preorder?.converted?materialEvents.filter(event=>document?.materials.some(m=>m.materialId===event.materialId)):materialEvents,
       ...(forecastOnly?{materialForecastOnly:true}:{}),...(forecastState&&forecastState!=='active'?{materialForecastBlocked:'开发单已暂停或取消'}:{}) };
   }
@@ -418,6 +422,7 @@ export class DigitalDevelopmentService {
           .update(JSON.stringify(developmentOrderPayload(input,"legacy"))).digest("hex"))
           conflict("同一操作标识不能用于不同内容");
       }
+      if(!prior&&(command==='production_material'||command==='production_craft'))await assertCostEditable(db,actor,sourceId);
       const syncQuotation=command==='production_material'||command==='save'||command==='publish'||command==='designer_document_correction';
       const quotationSource=!prior&&syncQuotation?await developmentDocumentRow(db,sourceId):undefined;
       const result = prior ? developmentOrderPayload(prior.response as T,"current") : await action(db);
@@ -549,6 +554,9 @@ export class DigitalDevelopmentService {
         // current investment quantity of an existing material is editable here.
         return previous&&!isDevelopmentMaterialPlaceholder(previous)?{...previous,quantity:material.quantity}:material;
       }).filter(material=>!isDevelopmentMaterialPlaceholder(material)||hasDevelopmentMaterialPricing(material));
+      const approvedFabrics=original.materials.filter(m=>m.category!=='辅料'&&!isDevelopmentMaterialPlaceholder(m));
+      if(materials.length!==approvedFabrics.length||approvedFabrics.some(m=>!ids.has(m.materialId)))
+        await assertCostEditable(db,actor,sourceId);
       if(!materials.length||materials.some(m=>!m.name.trim()||!m.supplier.trim()||!original.materialUsageSource&&!m.quantity.trim()))return conflict('请填写实际要投的面料及供应商');
       const time=await (this.businessClock??new ContextBusinessClock(this.database,db)).read({kind:'source',id:sourceId});
       const order=InitialCustomerOrderDraftSchema.parse({

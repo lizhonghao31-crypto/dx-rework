@@ -20,10 +20,12 @@ function projectedCost(unitPrice:string|undefined,usage:string|undefined,count:n
 const display=(row:DevelopmentMaterial)=>[row.name,row.specification,row.category==='辅料'?row.samplePurpose??'车缝':'',row.supplier].filter(Boolean).join(' · ');
 export function ProductionChangePanel({sheet,changed,savedRows}:{sheet:DevelopmentSheet;savedRows:BudgetRow[];changed:(proof:ProductionReceipt)=>void}){
  const document=sheet.document!,{lines,scopes,preview,purchases,inventory,hasCut,hasApproval}=sheet.productionChange!;
- const [rejected,setRejected]=useState<'paused'|'cancelled'>();
+ const [rejected,setRejected]=useState<'paused'|'cancelled'|'costApproved'>();
  const blocked=sheet.productionChange!.blocked??rejected;
+ const locked=blocked==='costApproved'||(!blocked&&!!sheet.costLocked);
  function checkBlocked(error:unknown){
   if(!(error instanceof DigitalRequestError)||error.status!==409)return;
+  if(error.code==='COST_SHEET_LOCKED')setRejected('costApproved');
   if(error.code==='PRODUCTION_CHANGE_PAUSED')setRejected('paused');
   if(error.code==='PRODUCTION_CHANGE_CANCELLED')setRejected('cancelled');
  }
@@ -64,22 +66,23 @@ export function ProductionChangePanel({sheet,changed,savedRows}:{sheet:Developme
   }catch(e){checkBlocked(e);setError(e instanceof Error?e.message:'未确认保存，请重试');}
   finally{writing.current=false;setBusy(false);}
  }
- if(blocked)return <div className="production-amend">
+ if(blocked&&!locked)return <div className="production-amend">
   <p role="status">{blocked==='paused'?'订单已暂停，暂不能增减':'订单已取消，仅可查看'}</p>
   <h3>面辅料</h3>
   {document.materials.filter(m=>!isDevelopmentMaterialPlaceholder(m)).map(m=><p key={m.materialId}>{display(m)} · {m.quantity} {m.quantityUnit}</p>)}
   <ProductionTrials sheet={sheet} changed={changed} onEditing={setTrialEditing} readonly key="readonly"/>
  </div>;
  return <div className="amend-shell">
- <fieldset className="production-amend amend-materials" disabled={trialEditing}>
-  {done?<p role="status">已保存，请核对最新报价与成本。</p>:!action?<>{!trialEditing&&<>
+ {locked&&<p role="status">成本核价已终审通过，面辅料与工艺仅可查看。</p>}
+ <fieldset className="production-amend amend-materials" disabled={!locked&&trialEditing}>
+  {done?<p role="status">已保存，请核对最新报价与成本。</p>:!action||locked?<>{(!trialEditing||locked)&&<>
    <div className="amend-nav" role="group" aria-label="按类型查看">
     {tabs.map(([label,count])=><button key={label} type="button" aria-pressed={tab===label} onClick={()=>setTab(label)}>{label}<small>{count}</small></button>)}
    </div>
-   <div className="amend-add">
+   {!locked&&<div className="amend-add">
     <Button type="button" onClick={()=>start('增加',undefined,'配布')}>新增面料</Button>
     <Button type="button" onClick={()=>start('增加',undefined,'辅料')}>新增辅料</Button>
-   </div>
+   </div>}
    <div className="amend-list">
     <div className="amend-columns" aria-hidden="true"><span>项目 / 规格</span><span>适用范围</span><span>单件用量 × 单价</span><span>当前记录</span><span>操作</span></div>
     {materials.filter(m=>tab==='全部'||kind(m)===tab).map(m=>{
@@ -102,9 +105,9 @@ export function ProductionChangePanel({sheet,changed,savedRows}:{sheet:Developme
       <div>{receipts.length?receipts.map(r=><small key={r.recordId+'/'+r.lineId}>实收 {r.received??'待核'} {r.unit} · 已投 {r.invested} {r.unit}</small>):
        <small>{m.quantity?'原填 '+[m.quantity,m.quantityUnit].filter(Boolean).join(' '):'暂无采购记录'}</small>}</div>
       <div className="amend-controls">
-       {m.category==='辅料'&&<Button type="button" onClick={()=>start('补每件用量',m)}>补每件用量</Button>}
+       {locked?'仅查看':<>{m.category==='辅料'&&<Button type="button" onClick={()=>start('补每件用量',m)}>补每件用量</Button>}
        <Button type="button" onClick={()=>start('更换',m)}>更换</Button>
-       <Button type="button" onClick={()=>start('取消',m)}>取消使用</Button>
+       <Button type="button" onClick={()=>start('取消',m)}>取消使用</Button></>}
       </div>
      </div>;
     })}
@@ -134,5 +137,5 @@ export function ProductionChangePanel({sheet,changed,savedRows}:{sheet:Developme
    <div className="development-actions"><Button type="button" onClick={()=>void save()}>{busy?'保存中…':'确认'+action}</Button>
     <Button type="button" onClick={()=>start('')}>返回</Button></div>
   </fieldset>}
- </fieldset>{!action&&<ProductionTrials showList={trialEditing||tab==='全部'||tab==='工艺'} sheet={sheet} changed={changed} onEditing={setTrialEditing} onBlocked={checkBlocked}/>}</div>;
+ </fieldset>{(!action||locked)&&<ProductionTrials key={locked?'readonly':'active'} readonly={locked} showList={trialEditing||tab==='全部'||tab==='工艺'} sheet={sheet} changed={changed} onEditing={setTrialEditing} onBlocked={checkBlocked}/>}</div>;
 }

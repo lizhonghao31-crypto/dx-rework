@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { contractReturnState } from "../../apps/api/src/sourcing/contract-return-state.js";
-import { sourcingContractReturnBadgeLabel, sourcingContractReturnLabel } from "../../apps/web/src/sourcing-contract-return-presentation.js";
+import { sourcingContractReturnBadgeLabel, sourcingContractReturnLabel, sourcingReturnCycleLabel } from "../../apps/web/src/sourcing-contract-return-presentation.js";
 
 const generated = "2026-09-23T02:00:00.000Z";
 const due = "2026-09-25T02:00:00.000Z";
@@ -77,5 +77,25 @@ describe("contract return wording", () => {
     expect(sourcingContractReturnBadgeLabel({contractReturnStatus:"overdue_pending",contractReturnOverdueHours:0})).toBe("逾期 <1 小时");
     expect(sourcingContractReturnBadgeLabel({contractReturnStatus:"returned_late",contractReturnOverdueHours:7})).toBe("逾期回签 7 小时");
     expect(sourcingContractReturnLabel({contractReturnStatus:"returned_late",contractReturnOverdueHours:7})).toBe("逾期回签 7 小时");
+  });
+});
+
+describe("contract return cycle and document scope",()=>{
+  const row=(signedContractVersion:number|null,submittedAt=due)=>({signedContractVersion,submittedAt,revision:1,uploadedByName:"TEST",signedContractDocumentId:null,signedContractNumber:null,attachments:[]});
+  const state={contractReturnedAt:due,contractReturnStatus:"returned_on_time" as const,contractReturnOverdueHours:0};
+  it("attributes the cycle to its first signed version, never the latest upload",()=>{
+    const first=row(2);
+    expect(sourcingContractReturnBadgeLabel(state)).toBe("按时回签");
+    expect(sourcingReturnCycleLabel({...state,contractReturnCycleId:"test",contractReturnedAt:null,contractReturnStatus:"pending"})).toBe("本次合同回签时效 · 合同待回签");
+    expect(sourcingReturnCycleLabel({...state,versions:[row(3,"2026-09-26T02:00:00.000Z"),first]})).toBe("本轮首次回签 · V2 · 按时");
+    expect(sourcingReturnCycleLabel({...state,contractReturnStatus:"returned_late",contractReturnOverdueHours:2,versions:[first]}))
+      .toBe("本轮首次回签 · V2 · 逾期回签 2 小时");
+  });
+  it("does not guess a version from unbound, hidden, ambiguous or projected times",()=>{
+    for(const versions of [[],[row(null)],[row(3,generated)],[row(2),row(3)]]){
+      expect(sourcingReturnCycleLabel({...state,versions})).toBe("本轮首次回签 · 按时");
+    }
+    expect(sourcingReturnCycleLabel({...state,versions:[row(2)],contractReturnTimeQuality:"business_projection"})).not.toContain("V2");
+    expect(sourcingReturnCycleLabel({...state,versions:[row(2)],contractReturnStatus:null,contractReturnTimeQuality:"unknown"})).toContain("时效未知");
   });
 });

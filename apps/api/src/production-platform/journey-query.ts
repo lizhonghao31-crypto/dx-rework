@@ -1,3 +1,4 @@
+import {orderReviewProgress} from './cost-review-basis.js';
 import {accessoryReceiptSql} from './development-accessory-supplement.js';
 import {publishedInstructionRoundSql} from './development-board-published-basis.js';
 import {readCockpitDevelopmentSupply,readCockpitMaterialActions,readCockpitMaterialSupplements,readCockpitOwnerApprovals,readCockpitInstructionActions} from './cockpit-actionable.js';
@@ -855,9 +856,8 @@ export class DigitalJourneyQuery {
       }
       const budgetAllowed=!actor||await policy.allowed(actor,"order",oid,"budget");
       if(budgetAllowed) {
-        // Preserve the original milestone for a pre-cutover order. A later cost
-        // submission, even if returned or pending, always takes precedence.
-        let review=(await db.query("SELECT r.revision,d.decided_at,d.returned_row FROM digital_cost_reviews r JOIN digital_production_orders o USING(source_id) LEFT JOIN digital_cost_decisions d USING(review_id) WHERE o.production_order_id=$1 ORDER BY r.revision DESC LIMIT 1",[oid])).rows[0];
+        // Use the operative approval. Legacy history applies only when no review exists.
+        let review=(await db.query(orderReviewProgress,[oid])).rows[0];
         if(!review&&(await db.query("SELECT to_regclass('digital_cost_history') AS relation")).rows[0]?.relation){
           review=(await db.query("SELECT version AS revision,published_at AS decided_at,true AS historical FROM digital_cost_history WHERE production_order_id=$1 ORDER BY version DESC LIMIT 1",[oid])).rows[0];
         }
