@@ -67,7 +67,7 @@
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts tests/integration/fixed-timeline-native-browser-postgres.test.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts -t saves\\ the\\ actual\\ chosen\\ craft\\ order\\|resumes\\ an\\ unnumbered\\ draft\\|converts\\ the\\ original\\ preorder\\ in\\ the\\ wizard\\|lets\\ the\\ actual\\ merchandiser\\ enter --testTimeout=430000 --hookTimeout=300000 --reporter=verbose --reporter=json --outputFile.json=/tmp/continue/copy2/proof/covered.json",
-      "testedHead": "2b2bc9f335202218f4600c7da3e3fefc91782eab",
+      "testedHead": "638090a50f63235218b7a15b1f113ce6e86670f8",
       "sourceFingerprint": "388eb2542727dce8d5ee0871952d876355c3bb0451a1461e58e6196f1607072a",
       "cwd": "/tmp/continue/copy2/w",
       "startedAt": "2026-12-28T07:20:45Z",
@@ -91,7 +91,7 @@
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/cost-fee-native-browser-postgres.test.ts -t B4\\ 财务核价单\\|B4\\ 正式单\\|B2\\ 核价默认费用 --testTimeout=620000 --hookTimeout=520000 --reporter=verbose --reporter=json --outputFile.json=/tmp/continue/copy2/proof/joinedstages.json",
-      "testedHead": "2b2bc9f335202218f4600c7da3e3fefc91782eab",
+      "testedHead": "638090a50f63235218b7a15b1f113ce6e86670f8",
       "sourceFingerprint": "388eb2542727dce8d5ee0871952d876355c3bb0451a1461e58e6196f1607072a",
       "cwd": "/tmp/continue/copy2/w",
       "startedAt": "2026-12-28T07:20:45Z",
@@ -115,7 +115,7 @@
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/cost-fee-native-browser-postgres.test.ts -t B3\\ 纸样面料、设计师辅料 --testTimeout=620000 --hookTimeout=520000 --reporter=verbose --reporter=json --outputFile.json=/tmp/continue/copy2/proof/joineddetails.json",
-      "testedHead": "2b2bc9f335202218f4600c7da3e3fefc91782eab",
+      "testedHead": "638090a50f63235218b7a15b1f113ce6e86670f8",
       "sourceFingerprint": "388eb2542727dce8d5ee0871952d876355c3bb0451a1461e58e6196f1607072a",
       "cwd": "/tmp/continue/copy2/w",
       "startedAt": "2026-12-28T07:23:48Z",
@@ -139,7 +139,7 @@
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-execution-read-native-browser-postgres.test.ts tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts -t takes\\ returned\\ materials\\ from\\ the\\ workbench\\|R08\\ shows\\ the\\ designer\\|enforces\\ the\\ joint\\ R4/R6\\ workflow --testTimeout=620000 --hookTimeout=520000 --reporter=verbose --reporter=json --outputFile.json=/tmp/continue/copy2/proof/joinedreturns.json",
-      "testedHead": "2b2bc9f335202218f4600c7da3e3fefc91782eab",
+      "testedHead": "638090a50f63235218b7a15b1f113ce6e86670f8",
       "sourceFingerprint": "388eb2542727dce8d5ee0871952d876355c3bb0451a1461e58e6196f1607072a",
       "cwd": "/tmp/continue/copy2/w",
       "startedAt": "2026-12-28T07:24:35Z",
@@ -163,7 +163,7 @@
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.config.ts tests/unit/auxiliary-catalog-price.test.ts tests/unit/business-copy-noise-contract.test.ts tests/unit/business-facing-workflow-ui.test.ts tests/unit/cost-review.test.ts tests/unit/development-amendment-contract.test.ts tests/unit/development-create-size-optional.test.ts tests/unit/development-material-predecessor-timing.test.ts tests/unit/development-material-readiness.test.ts tests/unit/development-material-refresh.test.ts tests/unit/development-size-quantities.test.ts tests/unit/development-technical-contract.test.ts tests/unit/material-verification.test.ts tests/unit/quotation-workbench-confirmation.test.ts tests/unit/quotation-workbench-preview.test.ts tests/unit/secondary-craft-directory-view.test.ts tests/unit/secondary-craft-order-directory.test.ts tests/unit/secondary-craft-rework-basis.test.ts tests/unit/designer-craft-review-location.test.ts tests/unit/ie-authorized-directory.test.ts tests/unit/ie-precount.test.ts tests/unit/ie-pricing-before-assignment.test.ts tests/unit/quotation-ie-budget-basis.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/continue/copy2/proof/joinednotes.json",
-      "testedHead": "2b2bc9f335202218f4600c7da3e3fefc91782eab",
+      "testedHead": "638090a50f63235218b7a15b1f113ce6e86670f8",
       "sourceFingerprint": "388eb2542727dce8d5ee0871952d876355c3bb0451a1461e58e6196f1607072a",
       "cwd": "/tmp/continue/copy2/w",
       "startedAt": "2026-12-28T07:26:02Z",
@@ -250,7 +250,8 @@
         "tests/integration/material-library-native-browser-postgres.test.ts",
         "tests/integration/secondary-craft-quotation-native-browser-postgres.test.ts",
         "tests/unit/development-size-quantities.test.ts",
-        "tests/unit/quotation-workbench-confirmation.test.ts"
+        "tests/unit/quotation-workbench-confirmation.test.ts",
+        "apps/api/src/sourcing/sourcing-service.ts#quoteIePrice"
       ],
       "checks": [
         "longnames",
@@ -275,6 +276,17 @@
         "tests/unit/development-size-quantities.test.ts",
         "tests/unit/quotation-workbench-confirmation.test.ts"
       ]
+    }
+  ],
+  "authorizationScope": [
+    {
+      "path": "apps/api/src/sourcing/sourcing-service.ts",
+      "action": "modified",
+      "kind": "read-only",
+      "symbols": [
+        "quoteIePrice"
+      ],
+      "behavior": "仅调整 IE 报价未通过检查时的报错文字。保留原 409、错误码、报价校验、权限和写入行为。"
     }
   ]
 }
