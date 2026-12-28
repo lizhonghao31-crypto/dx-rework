@@ -5,7 +5,8 @@ import {Link} from '@astryxdesign/core/Link';
 import {Selector} from '@astryxdesign/core/Selector';
 import {Table} from '@astryxdesign/core/Table';
 import {TextInput} from '@astryxdesign/core/TextInput';
-import {useEffect,useState} from 'react';
+import {type ReactNode,useEffect,useState} from 'react';
+import {navigateInternalPage} from './internal-navigation.js';
 import type {WarehouseReceiptListItem,WarehouseReceiptPage} from '@dx-rework/contracts/production-readiness';
 import {createWebUrls} from '../url-contract.js';
 import {DigitalRequestError,digitalRequest} from './digital-production-api.js';
@@ -82,17 +83,41 @@ function Receipts({route,change,back}:{route:WarehouseWorkbenchRoute;change:(nex
    ariaLabel="仓库待收料分页" busy={Boolean(pending)} onPageChange={page=>change({...route,page})}/>
  </section>;
 }
-export function WarehouseCenter(){
+export function WarehouseCenter({orders,children}:{orders?:WarehouseWorkbenchRoute;children?:ReactNode}){
  const [stock,showStock]=useState(false);
- const [route,setRoute]=useState(()=>readWarehouseWorkbenchRoute(new URLSearchParams(window.location.search)));
+ const [route,setRoute]=useState(()=>orders??readWarehouseWorkbenchRoute(new URLSearchParams(window.location.search)));
  if(!route)return <p role="alert">仓库中心筛选不正确，请从原入口重新进入。</p>;
  const back=warehouseWorkbenchPath(route,urls.base);
  const change=(next:WarehouseWorkbenchRoute)=>{
-  window.history.replaceState(window.history.state,'',warehouseWorkbenchPath(next,urls.base));setRoute(next);
+  // Keep the previous list on this stock history entry only. Stock retains
+  // its own independent search and never receives an order or a form draft.
+  if(route.tab==='stock'&&next.tab==='orders'){
+   const saved=window.history.state?.dxWarehouseOrders;
+   const list=typeof saved==='string'?readWarehouseWorkbenchRoute(new URLSearchParams(saved)):null;
+   if(list?.tab==='orders'&&list.status===next.status)next=list;
+  }
+  const target=warehouseWorkbenchPath(next,urls.base);
+  const state=()=>route.tab==='orders'&&next.tab==='stock'?
+   {...window.history.state,dxWarehouseOrders:new URL(back,location.origin).search}:window.history.state;
+  if(orders){
+   if(next.tab!=='orders'||next.status!==orders.status||next.focus){
+    void navigateInternalPage(target).then(moved=>{
+     if(moved&&next.tab==='stock'&&location.pathname+location.search===target)window.history.replaceState(state(),'');
+    });
+    return;
+   }
+   // Searching or paging the list does not navigate away from a pending form.
+   const current=new URL(window.location.href),filtered={...next,focus:orders.focus};
+   current.searchParams.set('returnTo',warehouseWorkbenchPath(filtered,urls.base));
+   window.history.replaceState(window.history.state,'',current);
+   setRoute(filtered);
+   return;
+  }
+  window.history.replaceState(state(),'',target);setRoute(next);
  };
  if(route.tab==='orders'||route.tab==='stock'){
   const tabs=[['open','进行中'],['completed','已完成'],['stock','库存']] as const;
-  return <div className="dx-designer-astryx wh-center" lang="zh-CN">
+  return <div className={orders?"dx-designer-astryx wh-center wh-working":"dx-designer-astryx wh-center"} lang="zh-CN">
    <style>{designerAstryxCss}</style>
    <div className="wh-between wh-head"><h1><span aria-hidden="true">DX</span>仓库中心</h1>
     <Button type="button" variant="secondary" label="工艺收发"
@@ -103,7 +128,7 @@ export function WarehouseCenter(){
      return <Button type="button" key={key} variant={active?'primary':'secondary'} aria-pressed={active} label={label}
       onClick={()=>{if(!active)change({...route,focus:undefined,tab:key==='stock'?'stock':'orders',status:key==='completed'?'completed':'open',page:1,search:''});}}/>;
     })}</nav>
-    {route.tab==='orders'&&<WarehouseOrders key={route.status} route={route} change={change} back={back}/>}
+    {route.tab==='orders'&&<WarehouseOrders key={route.status} route={route} change={change}>{children}</WarehouseOrders>}
    </div>
    {route.tab==='stock'&&<StockList showFabric/>}
   </div>;
