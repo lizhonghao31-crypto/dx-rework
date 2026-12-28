@@ -93,12 +93,12 @@ export function ProductionTrials({sheet,changed,onEditing,readonly=false,onBlock
     <label>制作方式<select name="execution"><option>内部</option><option>外发</option></select></label>
     <label>试做要求<input name="instructions" required maxLength={500}/></label>
    </div>
-   <p>不影响板房进度。采纳后列入生产，师傅报价获批后自动计入成本。</p>
+   <p>试做可与打板同时进行。采纳且报价获批后计入成本。</p>
    <div className="development-actions"><Button type="submit">发给师傅</Button><Button type="button" onClick={()=>setChoose(null)}>返回</Button></div>
   </fieldset></form>}
   {check&&<fieldset disabled={busy}>
    <legend>{check.action}</legend>{cancel?.options}
-   <p>{check.action==='取消工艺'?'更新当前生产和报价，已完成的工作和费用保留。':'停止后不再派后续任务，已送出的布片仍要收回。'}</p>
+   <p>{check.action==='取消工艺'?'更新当前生产和报价，已完成的工作和费用保留。':'停止后不再派任务，已发出的布片仍要收回。'}</p>
    <div className="development-actions"><Button type="button" disabled={cancel?.empty??false} onClick={()=>void write({...check,...cancel?.selection})}>确认{check.action}</Button>
    <Button type="button" onClick={()=>setCheck(null)}>返回</Button></div>
   </fieldset>}

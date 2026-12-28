@@ -41,12 +41,12 @@ export function DevelopmentMaterialVerification({controller,task}:{controller:Re
  };
  if(controller.checkReceipt)return <p role="status">核料已完成。{controller.navigationFailed?'委派页暂未打开，请重新打开；无需再次提交核料。':'正在打开本轮委派页…'}<a href={controller.checkReceipt.target}>打开本轮委派页</a></p>;
  return <form className="development-material-check-form development-material-verification" onSubmit={e=>{e.preventDefault();void submit();}}>
-  <header><h3>核对本轮材料</h3><p>按设计资料核对实物、数量、颜色和规格。保存只保留输入，提交才生效。</p></header>
+  <header><h3>核对本轮材料</h3><p>核对实物、数量、颜色和规格。保存为草稿，提交才生效。</p></header>
   <fieldset disabled={locked}>
    <section className="material-bulk-controls" aria-label="分项全选">
     {MATERIAL_CHECK_FIELDS.map(field=>{const counts=materialBulkCounts(entries,field,verification.bulkRules,returnIssues);return <div key={field}><strong>{MATERIAL_CHECK_LABELS[field]}</strong><Button type="button" disabled={locked||!counts.selectable} aria-label={`${MATERIAL_CHECK_LABELS[field]}全选`} onClick={()=>selectAll(field)}>全选</Button><small>已勾 {counts.checked} · 可补选 {counts.selectable} · 排除 {counts.excluded}</small></div>;})}
    </section>
-   <p className="material-bulk-scope">全选范围：本轮整页已确认使用且适用的材料，包含下方全部材料。每次只补选一项，不改用途、不覆盖已记录问题；各材料旁可查看排除原因。</p>
+   <p className="material-bulk-scope">全选本轮可核对的材料，已记问题和用途不变。</p>
    {!verification.bulkRules&&<p role="status">批量核对依据未就绪，请重新读取本页；不会代您判定材料相符。</p>}
    <div className="material-verification-list">{state!.sheet.document!.materials.filter(m=>!state!.materialReadiness?.some(row=>row.materialId===m.materialId&&row.handoffOnly)).map((material,index)=>{
     const row=entries.find(item=>item.materialId===material.materialId),saved=requiredEntries.find(item=>item.materialId===material.materialId),name=material.name||material.label||'未命名材料';
@@ -70,7 +70,7 @@ export function DevelopmentMaterialVerification({controller,task}:{controller:Re
   {phase==='saving'&&<p role="status">正在保存核料输入…</p>}
   {(phase==='saved'||(phase==='idle'&&controller.writeOutcome?.path==='material-verification'&&controller.writeOutcome.phase==='complete'))&&<p role="status">输入已保存为草稿；提交后才成为本轮核料记录。</p>}
   {phase==='checking'&&<p role="status">输入已保存，正在提交核料结果…</p>}
-  {phase==='check-incomplete'&&!controller.uncertainWrite&&<p role="status">输入已保存，本次核料尚未取得完成回执，请查看具体原因后继续。</p>}
-  {controller.uncertainWrite&&<p role="status">{controller.writeOutcome?.phase==='committed'&&controller.writeOutcome.path==='material-verification'?'保存已确认，最新资料尚未读回；请重新读取，勿重复保存。':'提交结果尚未确认，请核对并重试原操作；不会把未知结果当作失败重做。'}</p>}
+  {phase==='check-incomplete'&&!controller.uncertainWrite&&<p role="status">输入已保存，核料是否完成还没确认。请先核对。</p>}
+  {controller.uncertainWrite&&<p role="status">{controller.writeOutcome?.phase==='committed'&&controller.writeOutcome.path==='material-verification'?'保存已确认，最新资料尚未读回；请重新读取，勿重复保存。':'结果待核对，请重试原操作，勿另行提交。'}</p>}
  </form>;
 }

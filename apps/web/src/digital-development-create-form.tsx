@@ -231,7 +231,7 @@ export function DevelopmentCreateForm({intent, source, customers, onCancel, onCr
     writing.current=true;setBusy(true);setError('');
     try{
       const receipt=await recoverDevelopmentSubmission(command,replay);
-      if(receipt.status==='unconfirmed'){setError('尚未查到已提交成功的回执；这不代表原请求失败。原资料和操作标识仍保留，可稍后只读核对，或沿原命令继续核对。');return;}
+      if(receipt.status==='unconfirmed'){setError('还没查到提交结果。资料已保留，请稍后核对，勿重复建单。');return;}
       pendingSubmission.current=null;setSubmissionUnknown(false);completed.current=true;writing.current=false;
       onCreated(command.sourceId,receipt.operation==='confirm'?receipt.productionOrderId:null);
     }catch(reason){setError(reason instanceof Error?reason.message:'尚未取得原提交结果，输入和原操作标识仍保留。');}
@@ -352,7 +352,7 @@ export function DevelopmentCreateForm({intent, source, customers, onCancel, onCr
     if (writing.current || pendingSubmission.current || errorDialogOpen.current || !safeToWriteNumbered) return false;
     const action=preorder&&!published?draftOnly?"保存预下单备料资料":submitLabel:draftOnly?"保存开发草稿":withOrder?"提交并确认订单":"提交开发单";
     const attachmentError=unavailableDraftAttachments.length?'此草稿含失效附件，请移除原附件并重新上传后再保存或发布。':
-      lostLocalFiles.length?'本页原本地附件尚未上传，刷新后须重新选择或移除这些本地项；未开始提交，其他资料仍保留。':null;
+      lostLocalFiles.length?'还没提交，其他资料已保留。未上传的附件刷新后需重选或移除。':null;
     if(attachmentError){
       setError(attachmentError);
       showBusinessError(action,[{type:"upload",message:attachmentError}]);
@@ -732,7 +732,7 @@ export function DevelopmentCreateForm({intent, source, customers, onCancel, onCr
     const patch=developmentCreationCraftPatch(document,steps,confirmed,!pending||steps.length>0);
     const removed=document.craftRequirements?.some(row=>!patch.craftRequirements?.includes(row)
       &&(row.part.trim()||row.specification.trim()||row.instructions.trim()||row.attachmentIds.length));
-    if(removed&&!await confirmInApp("取消所选工艺会解除该工艺的要求和挂图，原附件、其它工艺及洗水资料保留。继续？",{presentation:"astryx",title:"取消工艺",confirmLabel:"确认取消工艺"}))return false;
+    if(removed&&!await confirmInApp("取消这项工艺和挂图关联？原附件、其他工艺和洗水资料保留。",{presentation:"astryx",title:"取消工艺",confirmLabel:"确认取消工艺"}))return false;
     if(writing.current)return false;
     edit(patch);
     setPendingCraft(pending);
@@ -816,7 +816,7 @@ export function DevelopmentCreateForm({intent, source, customers, onCancel, onCr
     {guided&&!preorder&&<section aria-label="建单步骤"><Stepper label="建单进度" className="development-creation-steps" activeStep={wizardStep-1} onStepClick={visitReachedStep}>
       {DEVELOPMENT_WIZARD_STEPS.slice(0,stepCount).map((label,index)=><Step key={label} step={index} label={label} isDisabled={busy||submissionUnknown||index+1>reachedWizardStep}/>)}
     </Stepper><h2 ref={stepHeading} tabIndex={-1}>{DEVELOPMENT_WIZARD_STEPS[wizardStep-1]}</h2></section>}
-    {preorder?<p className="dx-doc-hint">先记录已知的面料及备料信息，其余客户、PO和配码资料在正式下单时补齐。</p>:!guided&&withOrder&&!published&&!initialCustomerOrderIsReady(form,confirmationCalendar)&&<p className="dx-doc-hint">订购信息待核实，可先发布开发资料；正式确认订单时再核对PO、颜色、尺码数量及客户交期。</p>}
+    {preorder?<p className="dx-doc-hint">先记录已知的面料及备料信息，其余客户、PO和配码资料在正式下单时补齐。</p>:!guided&&withOrder&&!published&&!initialCustomerOrderIsReady(form,confirmationCalendar)&&<p className="dx-doc-hint">可先发布开发资料。确认订单时再核对 PO、颜色、尺码、数量和客户交期。</p>}
 
     {!guided&&!source&&!existingDraft&&<div className="development-order-intent" role="group" aria-label="确定客户订单">{([['development','无确定客户订单'],['preorder','预下单备料'],['certain_order','有确定客户订单']] as const).map(([value,label])=><FormAction key={value} type="button" aria-pressed={preorder?value==='preorder':intent===value} disabled={busy||published||submissionUnknown||!onIntentChange} onClick={()=>{setPreorder(value==='preorder');onIntentChange?.(value==='preorder'?'certain_order':value);}}>{label}</FormAction>)}</div>}
     {guided&&!preorder&&wizardStep>1&&document.workbenchSheet&&<DocumentSection id="development-prior-steps" title="已填写的开发单资料">
@@ -906,7 +906,7 @@ export function DevelopmentCreateForm({intent, source, customers, onCancel, onCr
 </>}{!guided&&developmentDate}</div></BasicLayout></section>
     {withOrder&&(!guided||!preorder&&wizardStep===3) && <section className="development-create-card development-create-details"><h3>{guided?"客户订单明细":"2 · 客户订单明细"} <small>默认主跟单：{customers.find(customer=>customer.code===form.customerCode)?.defaultMerchandiserName??"未配置，待主管指派"}</small></h3>
       {guided&&sharedPoColumns&&form.lines.length>1&&!boundOrder&&<FormAction type="button" onClick={()=>setSharedPoColumns(false)}>分别编辑各 PO 尺码</FormAction>}
-      {!sharedPoColumns&&<p className="development-legacy-po-note">各 PO 尺码按原行保留；修改尺码只影响该 PO，订购数量不会并入其它尺码。</p>}
+      {!sharedPoColumns&&<p className="development-legacy-po-note">只改这个 PO，数量不会并入其他尺码。</p>}
       <div className="development-table-scroll" role="region" aria-label="PO 明细，可左右滑动查看全部列" tabIndex={0}>
         <table className="development-create-po-table" style={{minWidth:600+maxPoSizeCount*240+(form.lines.length>1?90:0)}}><thead><tr>
           <th className="development-po-index">PO</th><th className="development-po-number">正式款号 / PO</th><th className="development-po-color"><DevelopmentRequiredLabel label="颜色"/></th>

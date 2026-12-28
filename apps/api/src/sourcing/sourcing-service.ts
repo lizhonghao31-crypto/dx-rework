@@ -1838,7 +1838,7 @@ export class SourcingService {
     } catch (error) {
       await client.query("ROLLBACK").catch(() => undefined);
       if (databaseCode(error) === "23514" || databaseCode(error) === "23505") {
-        fail("本次报价未通过系统业务校验，具体是资料冲突还是状态变化尚未确认；请IE重新读取本单报价节点，仍失败时提供订单链接给管理员核查", 409, "INVALID_STATE_TRANSITION");
+        fail("报价未通过检查。请 IE 重新打开本单报价，仍有问题请将订单链接发给管理员。", 409, "INVALID_STATE_TRANSITION");
       }
       throw error;
     } finally {

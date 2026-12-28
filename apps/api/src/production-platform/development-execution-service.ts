@@ -217,7 +217,7 @@ export class DevelopmentExecutionService {
   private async fabricReady(db:PoolClient,sourceId:string){
     const facts=await this.facts(db,sourceId);for(const report of facts.filter(f=>f.kind==="面料报告"&&f.payload.recommendation==="建议停用")){
       const decision=facts.filter(f=>f.kind==="面料决定"&&f.payload.reportId===report.factId).at(-1);
-      if(decision?.payload.decision!=="允许使用")fail(`问题面料：${report.payload.note}。${decision?.payload.decision==="停止使用"?"已决定停止使用，不能以核料勾选或到料放行":"尚未作出使用决定"}。请供应链总监或 Root 在本页“问题面料报告与决定”核实并记录明确决定；文员随后继续核料。`);
+      if(decision?.payload.decision!=="允许使用")fail(`面料有问题：${report.payload.note}。${decision?.payload.decision==="停止使用"?"已决定停止使用，不能以核料勾选或到料放行":"尚未作出使用决定"}。请供应链总监或 Root 在“问题面料报告与决定”处理，文员再继续核料。`);
     }
   }
   async saveMaterials(actor:TrustedActorContext,sourceId:string,input:Omit<SaveMaterialVerification,"note"|"result">&{note?:string;result?:string},key:string){

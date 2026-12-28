@@ -67,7 +67,7 @@ export function DevelopmentAmendmentPanel({sourceId,taskId,onSubmitted}:{sourceI
  const applyReceipt=async(result:Receipt,submit:boolean)=>{
   command.current=null;setUncertain(false);setDirty(false);
   if(submit){setSubmitted(true);setNotice(`本次补正 / 补料已提交，按资料修订 ${result.documentVersion}。文员从我的待办复核后继续制作。`);try{await onSubmitted();}catch{setError("补正已提交，当前页面未刷新。请重新读取任务；无需重复提交补正。");}}
-  else{setDraftVersion(result.draftVersion!);setNotice("补正草稿已保存，正式资料和核验事实尚未改变。请核实后提交文员复核。");}
+  else{setDraftVersion(result.draftVersion!);setNotice("草稿已保存，正式资料未变。核对后提交文员复核。");}
  };
  const execute=async(pending:NonNullable<typeof command.current>)=>{
   if(writing.current)return;writing.current=true;setBusy(true);setError("");setNotice("");
@@ -77,7 +77,7 @@ export function DevelopmentAmendmentPanel({sourceId,taskId,onSubmitted}:{sourceI
  };
  const recheck=async()=>{
   const pending=command.current;if(!pending||writing.current)return;writing.current=true;setBusy(true);setError("");
-  try{const result=await digitalRequest<{receipt:Receipt|null}>(`${base}/receipt?taskId=${taskId}&operation=${pending.submit?"submit":"save"}&key=${encodeURIComponent(pending.key)}`);if(result.receipt)await applyReceipt(result.receipt,pending.submit);else setError("暂未找到本次回执，不能据此认定没有提交。请稍后再核对，或使用下方原操作标识重试同一请求。");}
+  try{const result=await digitalRequest<{receipt:Receipt|null}>(`${base}/receipt?taskId=${taskId}&operation=${pending.submit?"submit":"save"}&key=${encodeURIComponent(pending.key)}`);if(result.receipt)await applyReceipt(result.receipt,pending.submit);else setError("还没查到提交结果。请稍后核对，或重试同一次提交。");}
   catch(cause){setError(cause instanceof Error?cause.message:"回执尚未读取成功，请保留原操作记录后重试读取");}
   finally{writing.current=false;setBusy(false);}
  };
@@ -100,10 +100,10 @@ export function DevelopmentAmendmentPanel({sourceId,taskId,onSubmitted}:{sourceI
 
  const readRef=useTodoContentRead({routeName:'digital_production_task',entityId:taskId,developmentRound:context?.roundNumber},Boolean(context&&document));
  return <section ref={readRef} className="dx-doc-card development-amendment-editor"><h3>补改资料 / 补料后提交复核</h3>{error&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}{!context||!document?<><p>补正资料尚未读取，请重新读取；读取成功前不能修改。</p><Button type="button" disabled={busy} onClick={()=>void load()}>重新读取补正资料</Button></>:<>
- <p>本次制作第 {context.roundNumber} 轮 · 当前资料修订 {context.documentVersion}。保存草稿不改正式资料；提交后仍由文员复核。制作数量、尺码、工艺和已执行事实不能在此覆盖，实际变更请走原复版入口。</p><p>原退回说明：{context.note}</p><ul>{context.issues.map((issue,index)=><li key={index}><a href={`#amendment-${issue.materialId?(fields.some(field=>field===issue.field)?`${issue.materialId}-${issue.field}`:issue.materialId):issue.field==="files"?"files":issue.field==="instructions"?"instructions":"reason"}`} onClick={event=>{event.preventDefault();const target=window.document.getElementById(event.currentTarget.hash.slice(1));target?.scrollIntoView({block:"center"});target?.focus({preventScroll:true});}}>{issue.materialId?context.document.materials.find(m=>m.materialId===issue.materialId)?.name||"原材料":"本单资料"} · {RETURN_FIELD_LABELS[issue.field]}</a>：{issue.reason}</li>)}</ul>
+ <p>本次制作第 {context.roundNumber} 轮 · 当前资料修订 {context.documentVersion}。草稿不会改正式资料。提交后由文员复核。</p><small>要改制作数量、尺码或工艺，请走复版。已办记录不变。</small><p>原退回说明：{context.note}</p><ul>{context.issues.map((issue,index)=><li key={index}><a href={`#amendment-${issue.materialId?(fields.some(field=>field===issue.field)?`${issue.materialId}-${issue.field}`:issue.materialId):issue.field==="files"?"files":issue.field==="instructions"?"instructions":"reason"}`} onClick={event=>{event.preventDefault();const target=window.document.getElementById(event.currentTarget.hash.slice(1));target?.scrollIntoView({block:"center"});target?.focus({preventScroll:true});}}>{issue.materialId?context.document.materials.find(m=>m.materialId===issue.materialId)?.name||"原材料":"本单资料"} · {RETURN_FIELD_LABELS[issue.field]}</a>：{issue.reason}</li>)}</ul>
  {uncertain&&<div role="status"><p>本次操作结果未知，暂时保留输入与原操作，核对完成前不能另存或另提。</p><Button type="button" disabled={busy} onClick={()=>void recheck()}>核对本次操作回执</Button><Button type="button" disabled={busy} onClick={()=>{if(command.current)void execute(command.current);}}>使用原操作标识重试</Button></div>}
- {!submitted&&!context.materialForecastOnly&&<div><p>实物到货登记位置：本任务“本单资料 → 开发单 → 轮次与记录 → 本轮物料记录”。登记后返回当前办理，再提交文员复核。</p>{documentEntries&&<Button type="button" disabled={busy||uncertain} onClick={openMaterialRecords}>打开本单物料记录</Button>}</div>}
- {!submitted&&quickSupply&&<div><p>{context.directSupplyMode==="legacy"?"旧退回未分项，保留原补料后交文员复核路径；不会改写正式资料，也不代表原资料问题已解决。":"本次只需补齐 / 更换实物，无需另存资料草稿。"}{context.materialForecastOnly?"由文员从原核料入口复核实物。":"请先在本单物料记录登记，再提交文员复核。"}</p><Button type="button" variant="primary" disabled={busy||uncertain} onClick={()=>void run(true)}>{context.materialForecastOnly?'提交补料并交文员复核':'补料已记录，交文员复核'}</Button></div>}
+ {!submitted&&!context.materialForecastOnly&&<div><p>先在“本轮物料记录”登记到货，再回来提交复核。</p>{!documentEntries&&<small>本单资料 → 开发单 → 轮次与记录 → 本轮物料记录</small>}{documentEntries&&<Button type="button" disabled={busy||uncertain} onClick={openMaterialRecords}>打开本单物料记录</Button>}</div>}
+ {!submitted&&quickSupply&&<div><p>{context.directSupplyMode==="legacy"?"旧记录没列出具体问题。补料后请提交文员复核，正式资料暂不变。":"本次只需补齐 / 更换实物，无需另存资料草稿。"}{context.materialForecastOnly?"由文员从原核料入口复核实物。":"请先在本单物料记录登记，再提交文员复核。"}</p><Button type="button" variant="primary" disabled={busy||uncertain} onClick={()=>void run(true)}>{context.materialForecastOnly?'提交补料并交文员复核':'补料已记录，交文员复核'}</Button></div>}
  {!submitted&&context.document.materialSupplierCatalog&&supplierTarget?.taskId===taskId&&context.taskId===taskId&&context.sourceId===sourceId&&
   <DevelopmentMaterialSupplierPicker material={document.materials.find(m=>m.materialId===supplierTarget.materialId)} key={supplierTarget.materialId} disabled={busy||uncertain} onClose={()=>setSupplierTarget(null)} onChoose={(selected,offer)=>{
    if(writing.current||uncertain||!document.materials.some(m=>m.materialId===supplierTarget.materialId))return;

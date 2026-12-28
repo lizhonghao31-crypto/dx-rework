@@ -72,7 +72,7 @@ export function ProductionChangePanel({sheet,changed,savedRows}:{sheet:Developme
  </div>;
  return <div className="amend-shell">
  <fieldset className="production-amend amend-materials" disabled={trialEditing}>
-  {done?<p role="status">已保存，请核对最新报价与成本。</p>:!action?<>{!trialEditing&&<>
+  {done?<p role="status">已保存，请核对报价和成本。</p>:!action?<>{!trialEditing&&<>
    <div className="amend-nav" role="group" aria-label="按类型查看">
     {tabs.map(([label,count])=><button key={label} type="button" aria-pressed={tab===label} onClick={()=>setTab(label)}>{label}<small>{count}</small></button>)}
    </div>
@@ -123,13 +123,13 @@ export function ProductionChangePanel({sheet,changed,savedRows}:{sheet:Developme
     busy={busy} readonly={false} writing={writing} quantityInput="" setQuantityInput={()=>{}} sizeQuantityInputs={[]} setSizeQuantityInputs={()=>{}}
     measurementIds={{current:[]}} successfulUploads={{current:new Map()}} imageUrl={()=>''} upload={async()=>{}} fileKind="款图" setFileKind={()=>{}} issue={()=>undefined}/>}
    {action==='补每件用量'&&<label>每件用量（{target?.unitBasis?.usage??target?.quantityUnit}）<input inputMode="decimal" value={usage} onChange={e=>setUsage(e.target.value)}/></label>}
-   {next&&<p>{estimate?(pieces?pieces+" 件预计用料成本 ":"每件预计用料成本 ")+estimate+" 元（按当前单件用量）":"单价和单件用量填齐后计算，采购总量不作为单件用量。"}</p>}
+   {next&&<p>{estimate?(pieces?pieces+" 件预计用料成本 ":"每件预计用料成本 ")+estimate+" 元（按当前单件用量）":"按单价和单件用量计算，不用采购总量。"}</p>}
    {target&&inventory?.filter(r=>r.materialId===target.materialId).map(r=>
     <p key={r.materialId}>已发 {r.issued} {r.unit} · {action==='取消'?'可释放':'未发留用'} {r.held} {r.unit}</p>)}
    {target&&purchases?.filter(p=>p.materialId===target.materialId).map(p=>
     <p key={[p.recordId,p.materialId,p.lineId].join("/")}>{lines.find(l=>l.lineId===p.lineId)?.poNumber||"共用"} · {p.unit} · 待收 {p.pending??"待核"} {!inventory?.some(r=>r.materialId===target.materialId)&&<>· 已收未发 {p.unissued??"待核"} · 已发 {p.issued??"待核"}</>}</p>)}
    {(hasCut||hasApproval)&&<p>已有{hasCut?"实裁记录":"审批依据"}，本次调整不撤销原合同或已执行数量。</p>}
-   <p>保存后更新当前用料和报价。请核对待采购数量和成本，已确认的客户价和原收发记录保留。</p>
+   <p>保存会更新用料和成本。客户已确认的价格及原收发记录不变，请核对采购量。</p>
    {error&&<p role="alert">{error}</p>}
    <div className="development-actions"><Button type="button" onClick={()=>void save()}>{busy?'保存中…':'确认'+action}</Button>
     <Button type="button" onClick={()=>start('')}>返回</Button></div>

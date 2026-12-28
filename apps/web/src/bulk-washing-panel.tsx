@@ -38,7 +38,7 @@ function WashingScope({orderId,scope,reload,selectedWindow=null,readOnly=false}:
  const [parentId,setParentId]=useState('');
  const [error,setError]=useState(''),[busy,setBusy]=useState(false),[uncertain,setUncertain]=useState(false),[dirty,setDirty]=useState(false);
  const writing=useRef(false),pending=useRef<{body:BulkWashingCommand;key:string}|null>(null);
- useDigitalDetailNavigationGuard(uncertain||dirty,busy,writing,'洗水记录尚未保存或回执未确认，离开不会撤销已发送内容。仍要离开？');
+ useDigitalDetailNavigationGuard(uncertain||dirty,busy,writing,'洗水记录未保存或结果待核对。离开不会撤销提交，仍要离开？');
  const send=async(body?:BulkWashingCommand)=>{
   if(readOnly||writing.current||uncertain&&body)return;
   if(body)pending.current={body,key:createClientRequestId()};const attempt=pending.current;if(!attempt)return;
@@ -57,7 +57,7 @@ function WashingScope({orderId,scope,reload,selectedWindow=null,readOnly=false}:
  {scope.ledger.reasons.map(reason=><p role="status" key={reason}>{reason}</p>)}
  <p>送洗 {scope.ledger.sent} · 洗回／洗好 {scope.ledger.washed} · 合格 {scope.ledger.qualified??'待核'} · 剩余 {scope.ledger.remaining??'待核'}</p>
  {scope.ledger.rework&&scope.ledger.rework.sent>0&&<p>返洗发出／开始 {scope.ledger.rework.sent} · 返洗洗回／洗好 {scope.ledger.rework.washed} · 复检合格 {scope.ledger.rework.qualified}（不增加原收货数量）</p>}
- {scope.facts.some(fact=>!fact.voided&&(fact.kind==='send'||fact.kind==='factory_start')&&fact.reworkOfInspectionId&&!fact.rewashWorkId)&&<p role="status">历史返洗已保留真实办理记录；当时未登记独立计划，计划时间待核。</p>}
+ {scope.facts.some(fact=>!fact.voided&&(fact.kind==='send'||fact.kind==='factory_start')&&fact.reworkOfInspectionId&&!fact.rewashWorkId)&&<p role="status">旧返洗记录已保留，当时没有单独登记计划时间。</p>}
  {scope.windows.map(w=>{const reference=bulkWashingWindowReference(scope.scopeId,w.id),facts=washingWindowFacts(scope,w);return <article key={w.id} id={washingWindowDomId(reference)} data-washing-window={reference} tabIndex={-1} aria-current={selectedWindow===reference?'location':undefined} className="washing-window-record"><p>{round(w.id)?`返洗第${round(w.id)}轮 · `:''}{w.kind==='washing'?'洗水':'洗后检查'}：{display(w.startedAt)} — {display(w.dueAt)} · {w.state==='voided'?'原记录已撤销':w.state==='completed'?`已完成 · ${display(w.completedAt)}`:'尚未完成'}</p><details><summary>本窗口原记录</summary>{facts.length?facts.map(f=><p key={f.id}>{washingFactLabel(f)} · {display(f.occurredAt)} · {f.operator} · {f.quantity}件{f.kind==='inspection'?` · 合格${f.qualifiedQuantity} · 不合格${f.quantity-f.qualifiedQuantity}`:''}{f.voided?' · 已撤销':''} · {f.note}</p>):<p>本窗口原记录依据待核，未借用其他批次。</p>}</details></article>;})}
  {scope.fee&&<p>洗水费用：{scope.fee.state==='referenced'?`${scope.fee.name} · 费用依据第${scope.fee.version}版 · 单价${scope.fee.unitPrice||'待补'} · 用量${scope.fee.consumption||'待补'}`:'暂无已采用的洗水报价'}</p>}
  {error&&<p role="alert">{error}</p>}
@@ -73,7 +73,7 @@ function WashingScope({orderId,scope,reload,selectedWindow=null,readOnly=false}:
  {scope.canLogistics&&(scope.ledger.rework?.available.length??0)>0&&<option value="rework">不合格返洗</option>}
  {scope.canInspect&&<option value="inspection">洗后检查</option>}{scope.canCorrect&&<option value="void">撤销错误记录</option>}</select></label>
  {['return','factory_complete','inspection','receipt_link','void','rework'].includes(kind)&&<label>{kind==='rework'?'对应不合格检查':'对应记录'}<select aria-label={kind==='rework'?'对应不合格检查':'对应记录'} name="parentId" value={parentId} onChange={e=>setParentId(e.target.value)} required><option value="">请选择</option>{candidates.map(f=><option key={f.id} value={f.id}>{f.label} · {f.quantity}件 · {display(f.at)}</option>)}</select></label>}
- {kind==='rework'&&<><label>本轮正式计划<select aria-label="本轮正式计划" name="rewashWorkId" required={scope.requireRewashPlan}><option value="">请选择已生效计划</option>{plannedRewash.map(plan=><option key={plan.intentId} value={plan.intentId}>第{plan.round}轮 · 尚可开始{plan.remaining}件 · 计划检查完成 {display(plan.inspectionPlannedAt)}</option>)}</select></label>{scope.requireRewashPlan&&!plannedRewash.length&&<p role="status">请先由有权人员在本单时效确定本轮返洗计划，再登记实际开始。</p>}</>}
+ {kind==='rework'&&<><label>本轮正式计划<select aria-label="本轮正式计划" name="rewashWorkId" required={scope.requireRewashPlan}><option value="">请选择已生效计划</option>{plannedRewash.map(plan=><option key={plan.intentId} value={plan.intentId}>第{plan.round}轮 · 尚可开始{plan.remaining}件 · 计划检查完成 {display(plan.inspectionPlannedAt)}</option>)}</select></label>{scope.requireRewashPlan&&!plannedRewash.length&&<p role="status">请先由有权限的同事在本单“时效”中确定返洗计划，再登记开始时间。</p>}</>}
  {kind==='receipt_link'&&<label>原收货批次<select aria-label="原收货批次" name="receiptId" required><option value="">请选择</option>{scope.receipts?.map(r=><option key={r.receiptId} value={r.receiptId}>{r.receiptId.slice(0,8)} · 实收{r.quantity}件</option>)}</select></label>}
  {kind!=='void'&&<label>本次数量<input key={`${kind}:${parentId}`} name="quantity" type="number" min={kind==='inspection'&&selected?selected.quantity:1} max={selected?.quantity??scope.quantity} defaultValue={kind==='inspection'?selected?.quantity:undefined} required/></label>}
  {kind==='inspection'&&<label>合格数量<input name="qualifiedQuantity" type="number" min="0" max={selected?.quantity??scope.quantity} required/></label>}

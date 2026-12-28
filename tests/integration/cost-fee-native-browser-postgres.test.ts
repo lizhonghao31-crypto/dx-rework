@@ -547,7 +547,11 @@ async function nativeCost(b4:boolean,formal=false,stopped=false,verifyOutput?:Ve
        const cards=fp.getByRole('region',{name:'送审金额'});
        expect(await cards.locator('dd').allTextContents()).toEqual(['¥56.00','¥38.44','¥17.56','¥3,844.00']);
        expect(await cards.locator('dd').evaluateAll(nodes=>new Set(nodes.map(el=>el.getBoundingClientRect().left)).size)).toBe(width===390?2:4);
-       expect(await cards.innerText()).toContain('未超过客户未税价');
+       expect(await cards.innerText()).toContain('成本未超客户未税价');
+       expect(await cards.locator('header').innerText()).toContain('税率 13%');
+       expect(await cards.locator('header').innerText()).not.toContain('¥');
+       expect(await cards.locator('dl').innerText()).toContain('客户已确认');
+       expect(await cards.locator('dl').innerText()).toContain('含税价 ¥63.28 / 件');
        expect(await cards.innerText()).toContain('含另加损耗 ¥0.70');
        const lines=fp.getByRole('table',{name:'送审版成本核价单'});
        expect(await lines.locator('thead th').allTextContents()).toEqual(['项目','依据','适用范围','单件用量','本轮单价','计入单件成本','整单金额']);
@@ -607,7 +611,7 @@ async function nativeCost(b4:boolean,formal=false,stopped=false,verifyOutput?:Ve
       expect(taxChange.status(),await taxChange.text()).toBe(409);
       expect(await taxChange.text()).toContain('财务审核通过');
       await checkCostOnly('57.00','64.41','18.76',true);
-      expect(await panel.locator('.cr-design').innerText()).toContain('财务已通过');
+      expect(await panel.locator('.cr-design').innerText()).toContain('财务初审通过，待伍云峰终审');
       const verified=(await db.query('SELECT snapshot FROM digital_cost_reviews WHERE review_id=$1',[current.id])).rows[0].snapshot;
       expect(verified).toMatchObject({orderCost:'3824',profit:'18.76',net:'57',gross:'64.41'});
       await expect(quotes.financeCosts.decide(f.people.owner!,current.id,{action:'approve'},true)).rejects.toMatchObject({statusCode:403});
@@ -766,7 +770,7 @@ async function nativeCost(b4:boolean,formal=false,stopped=false,verifyOutput?:Ve
      await fp.getByText('个人任务',{exact:true}).waitFor();
      expect(await fp.getByText('审核成本核价单 · '+style,{exact:false}).count()).toBe(0);
      await checkCostOnly('56.00','63.28','17.76',true);
-     expect(await panel.locator('.cr-design').innerText()).toContain('财务已通过');
+     expect(await panel.locator('.cr-design').innerText()).toContain('终审通过');
      for(const role of ['warehouse_receiver','finance_read','factory_payables']){
       const other=Object.values(f.people).find(person=>person.actorRoles.includes(role))?.actorId??(await h.dedicated(role)).id;
       const denied=await open(other,'/ui/my-tasks');

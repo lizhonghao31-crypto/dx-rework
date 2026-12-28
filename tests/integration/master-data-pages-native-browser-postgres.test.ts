@@ -56,6 +56,32 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect(requests.some(path=>path.startsWith("/master-data/people?"))).toBe(false);await page.screenshot({path:join(evidence,"people-alias-1165.png"),fullPage:true});
   }finally{await context.close();}
  });
+ it("reads all 31 suppliers and opens the last profile at desktop and mobile widths",async()=>{
+  for(const width of [1363,390]){
+   const context=await browser.newContext({viewport:{width,height:844}});
+   await context.addCookies([{name:"dx_rework_session",value:token,url:base}]);
+   const page=await context.newPage();
+   try{
+    await page.goto(base+"/ui/suppliers?q="+encodeURIComponent("TEST 目录供应商")+"&status=all");
+    const pages=page.getByRole("navigation",{name:"供应商目录分页"});
+    const records=page.locator(".supplier-records--directory tbody tr");
+    const names:string[]=[];
+    for(const number of [1,2,3]){
+     if(number>1)await pages.getByRole("button",{name:String(number),exact:true}).click();
+     const first=String((number-1)*15+1).padStart(2,'0');
+     await page.getByRole("button",{name:'查看 TEST 目录供应商 '+first,exact:true}).waitFor();
+     expect(await records.count()).toBe(number===3?1:15);
+     names.push(...await records.locator('td:first-child strong').allTextContents());
+     expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(1);
+    }
+    expect(new Set(names).size).toBe(31);
+    const last=page.getByRole("button",{name:"查看 TEST 目录供应商 31",exact:true});
+    await last.scrollIntoViewIfNeeded();
+    await page.screenshot({path:join(evidence,'supplier-directory-page3-'+width+'.png')});
+    await last.click();await page.locator('.supplier-profile__heading').getByRole('heading',{name:'TEST 目录供应商 31',exact:true}).waitFor();
+   }finally{await context.close();}
+  }
+ });
  it("retries page2 without stale rows and keeps original draft guards plus an independently selected off-page supplier",async()=>{
   const context=await browser.newContext({viewport:{width:1165,height:1003}});await context.addCookies([{name:"dx_rework_session",value:token,url:base}]);const page=await context.newPage();page.setDefaultTimeout(12000);
   let abortedPage2Reads=0;

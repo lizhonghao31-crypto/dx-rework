@@ -529,6 +529,7 @@
 .development-create-reference .development-create-po-table .development-size-column{width:240px;min-width:240px}
 .development-create-reference .development-create-po-table th.development-size-column{padding-right:30px}
 .development-create-reference .development-create-po-table th.development-size-column>button{top:5px;right:5px}
+.development-legacy-po-note:not(:has(+ .development-table-scroll .development-size-control:not(.development-quantity-field) input:focus)){display:none}
 .development-create-reference .development-po-size-pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;align-items:start}
 .development-create-reference .development-po-size-pair>.development-size-control{display:grid;grid-template-columns:auto minmax(0,1fr);gap:5px;align-items:center;min-width:0}
 .development-create-reference .development-po-size-pair>.development-size-control>span{font-size:12px;white-space:nowrap}
