@@ -1,3 +1,4 @@
+import {legacyPreshrinkReady,warehouseRoles} from './warehouse-role.js';
 import {limitFactoryIssues} from './warehouse-factory-shares.js';
 import {warehouseFactories} from './warehouse-shipping.js';
 import type {StockReturn} from '@dx-rework/contracts/production-readiness';
@@ -38,7 +39,7 @@ import { isRootActor } from "../access/business-authority.js";
 import {journeyTaskSummaries} from './journey-task-summary.js';
 import {readJourneySelectionAccess} from './journey-selection-access.js';
 import {readJourneyCandidateCohort} from './journey-snapshot-reads.js';
-import {readWarehouseInstructionDemands} from './warehouse-instruction-demand.js';
+import {warehouseDemands,withPreorderReferences} from './warehouse-cost-demand.js';
 import {materialIssueSummary,materialIssueOptions,freezeMaterialIssueBasis,originalMaterialIssueHistory,readMaterialIssueDestination} from './warehouse-material-issue.js';
 import {warehouseIssueFits} from './warehouse-issue-allocation.js';
 import {readWarehouseFabricInspection,warehouseFabricReportLots,validInspectionSelection} from './warehouse-fabric-report-lots.js';
@@ -117,12 +118,11 @@ export class BulkPreparationService {
    const dispatch=(await db.query("SELECT * FROM digital_bulk_dispatch WHERE production_order_id=$1",[id])).rows[0];
    for(const kind of ['bulk_pattern',...(resolveBulkPreshrinkRequirement(prep)==='需要预缩'?['warehouse_preshrink']:[])] as Array<'bulk_pattern'|'warehouse_preshrink'>){
     const assignee=await this.validAssignee(db,kind==='bulk_pattern'?dispatch?.pattern_worker_id:dispatch?.warehouse_worker_id,kind==='bulk_pattern'?'pattern_room_worker':'warehouse_receiver');
-    const task=await this.tasks().createWithClient(db,actor,{resource:{kind:'order',id},kind,routeId:pid,routeVersion:g.instruction.version,occurrence:await this.nextOccurrence(db,id,kind),assigneeId:assignee,conditions:['handover_received']});
+    const task=await this.tasks().createWithClient(db,actor,{resource:{kind:'order',id},kind,routeId:pid,routeVersion:g.instruction.version,occurrence:await this.nextOccurrence(db,id,kind),assigneeId:assignee,conditions:kind==='bulk_pattern'?['handover_received']:[]});
     if(!g.parallel)await this.tasks().setConditionWithClient(db,actor,task.taskId,'owner_approved',true,undefined,'客户样板、原批准与制单已齐');
     else if(kind==='bulk_pattern')await this.tasks().setConditionWithClient(db,actor,task.taskId,'customer_confirmed',true,undefined,'客户确认及有效制单已齐，纸样不等批价');
     // Version 2 preshrink remains blocked until the original quality facts explicitly release fabric.
 
-    if(kind==='warehouse_preshrink'&&assignee)await this.tasks().setConditionWithClient(db,actor,task.taskId,'handover_received',true,undefined,'整批预缩已可办理');
    }
    if(resolveBulkPreshrinkRequirement(prep)==='无需预缩')await this.fact(db,actor,pid,'无需预缩',null);
   }
@@ -149,6 +149,8 @@ export class BulkPreparationService {
    const condition=(await db.query("SELECT satisfied FROM digital_production_task_conditions WHERE task_id=$1 AND condition_key='materials_ready'",[preshrink.task_id])).rows[0];
    if(condition&&condition.satisfied!==Boolean(g.fabric?.usable))await this.tasks().setConditionWithClient(db,actor,preshrink.task_id,'materials_ready',Boolean(g.fabric?.usable),g.fabric?.usableAt??null,'验布合格或授权继续使用；先处理未放行仍等待');
   }
+  if(preshrink&&(await legacyPreshrinkReady(db,[preshrink])).has(preshrink.task_id))
+   await this.tasks().setConditionWithClient(db,actor,preshrink.task_id,'handover_received',true,undefined,'原预缩任务由仓管岗位办理');
   if(!g.reasons.length&&pattern?.state==='completed'&&(effectivePreshrink.requirement==='无需预缩'||preshrink?.state==='completed')&&!tasks.some(t=>['bulk_cutting','bulk_cutting_external'].includes(t.task_kind))){
    const dispatch=(await db.query("SELECT * FROM digital_bulk_dispatch WHERE production_order_id=$1",[id])).rows[0];
    const external=g.approval.cutting_process==='outsourced',kind=external?'bulk_cutting_external':'bulk_cutting';
@@ -199,7 +201,7 @@ export class BulkPreparationService {
   const styleImage=referenceInstruction?.document.images?.find((image:InstructionDocument['images'][number])=>image.kind==='款图');
   const reference={designStyleNo:referenceInstruction?.order_snapshot?.designStyleNo??g.order.design_style_no,customerCode:referenceInstruction?.order_snapshot?.customerCode??g.order.customer_code??null,
    styleImageUrl:styleImage?`/api/digital-production/orders/${id}/instruction/attachments/${styleImage.attachmentId}`:null,instructionVersion:referenceInstruction?.version??null,sourceRound:referenceInstruction?.source_round??null};
-  const canReportFabric=!terminal&&await this.warehouseAllowed(db,actor,id)&&(isRootActor(actor)||await policy.activeRole(actor.actorId,'warehouse_receiver')||await policy.activeRole(actor.actorId,'warehouse_supervisor'));
+  const canReportFabric=!terminal&&await this.warehouseAllowed(db,actor);
   const canDecideFabric=!terminal&&(isRootActor(actor)||await policy.activeRole(actor.actorId,'production_management')||await policy.activeRole(actor.actorId,'owner_group'));
   const materialHistory=await originalMaterialIssueHistory(db,id);
   const materialCanDispatch=canReportFabric&&Boolean(g.approval)&&g.instructionValid;
@@ -208,13 +210,13 @@ export class BulkPreparationService {
   const scopedFabric=g.fabric?.warehouseInspection?.lots??g.fabric?.report?.receiptBatches as BulkFabricReport['receiptBatches'];
   const currentFabric=(!cutComplete&&scopedFabric?g.instruction?.document.fabrics??[]:[]) as InstructionDocument['fabrics'];
   const availableFabric=usableFabricReceipts(g.fabric);
-  const active=readiness&&materialCanDispatch&&(currentAccessories.length||currentFabric.length)?(await readWarehouseInstructionDemands(db,[id])).get(id):undefined;
+  const active=readiness&&materialCanDispatch&&(currentAccessories.length||currentFabric.length)?withPreorderReferences((await warehouseDemands(db,[id],'issue')).get(id),readiness.facts):undefined;
   const destination=active&&readiness&&g.ownerApproved?await readMaterialIssueDestination(db,id,g.approval,readiness.lines.map(line=>line.lineId)):undefined;
   const options=active&&readiness&&destination?materialIssueOptions(readiness,active,materialHistory,businessNow().toISOString(),
    destination,
    new Map(cuttingRows.map(row=>[row.lineId,row.poNumber??row.formalStyleNo??row.color])),availableFabric):undefined;
   const stockSource=g.order.source_id;
-  const warehouseAuthorized=canReportFabric||Boolean((stockSource||shippingView)&&await this.warehouseAllowed(db,actor,id));
+  const warehouseAuthorized=canReportFabric||Boolean((stockSource||shippingView)&&await this.warehouseAllowed(db,actor));
   const stockAuthorized=stockSource&&warehouseAuthorized;
   let shipping:BulkPreparationSheet['shipping'];
   if(shippingView&&(warehouseAuthorized||await policy.activeRole(actor.actorId,'warehouse_receiver'))){
@@ -327,7 +329,7 @@ export class BulkPreparationService {
   if(!/^[A-Za-z0-9._:-]{1,128}$/.test(key))fail('缺少有效操作标识');const db=await this.database.connect();try{
    await db.query('BEGIN');await lock(db);await new DigitalProductionAccessPolicy(db).assert(actor,'order',id,'technical');
    await db.query("SELECT production_order_id FROM digital_production_orders WHERE production_order_id=$1 FOR UPDATE",[id]);
-   if((action==='materials-dispatch'||action==='stock-return')&&(!await this.warehouseAllowed(db,actor,id)||!isRootActor(actor)&&!await new DigitalProductionAccessPolicy(db).lockActiveRole(actor.actorId,'warehouse_receiver')))digitalForbidden();
+   if((action==='materials-dispatch'||action==='stock-return')&&(!await this.warehouseAllowed(db,actor)||!isRootActor(actor)&&!await new DigitalProductionAccessPolicy(db).lockActiveRole(actor.actorId,'warehouse_receiver')))digitalForbidden();
    const hash=createHash('sha256').update(JSON.stringify(input)).digest('hex'),command=`bulk:${id}:${action}`;
    const prior=(await db.query('SELECT * FROM digital_production_commands WHERE actor_id=$1 AND command=$2 AND key=$3',[actor.actorId,command,key])).rows[0];
    if(prior&&prior.payload_hash!==hash)fail('操作标识已用于不同内容');
@@ -359,21 +361,17 @@ export class BulkPreparationService {
    for(const t of tasks){
     if(t.task_kind==='bulk_cutting_external')continue;
     const assignee=t.task_kind==='bulk_pattern'?input.patternWorkerId:t.task_kind==='warehouse_preshrink'?warehouse:cutting;
+    if(t.task_kind==='warehouse_preshrink'&&!assignee)continue;
     if(!assignee&&t.assignee_id&&!['completed','cancelled'].includes(t.state))fail('已生成任务不能清空主办，请直接改派到在职对应岗位');
     if(assignee&&assignee!==t.assignee_id&&!['completed','cancelled'].includes(t.state))await this.tasks().reassignWithClient(db,actor,t.task_id,assignee);
-    if(t.task_kind==='warehouse_preshrink'&&warehouse&&t.state==='pending')await this.tasks().setConditionWithClient(db,actor,t.task_id,'handover_received',true,undefined,'预缩主办已到位');
     if(t.task_kind==='bulk_pattern'&&input.deliverPattern&&t.state==='pending'){
      await this.fact(db,actor,prep.preparation_id,'纸样派交',t.task_id);await this.tasks().setConditionWithClient(db,actor,t.task_id,'handover_received',true,undefined,'文员已派交大货纸样唛架');
     }
    }
   });
  }
- private async warehouseAllowed(db:DB,actor:TrustedActorContext,id:string){
-  if(isRootActor(actor))return true;
-  const policy=new DigitalProductionAccessPolicy(db);
-  if(!actor.actorRoles.some(r=>['warehouse_receiver','warehouse_supervisor'].includes(r))||!await policy.activeRole(actor.actorId,'warehouse_receiver'))return false;
-  if(!await preparationAdoption(db,{kind:'order',id}))return true;
-  return (await preparationResponsibility(db,await preparationContext(db,{kind:'order',id}))).warehouseWorkerId===actor.actorId;
+ private async warehouseAllowed(db:DB,actor:TrustedActorContext){
+  return isRootActor(actor)||warehouseRoles(actor)&&await new DigitalProductionAccessPolicy(db).activeRole(actor.actorId,'warehouse_receiver');
  }
  async returnMaterials(actor:TrustedActorContext,id:string,input:StockReturn,key:string){
   return this.command(actor,id,'stock-return',input,key,async db=>{
@@ -390,8 +388,8 @@ export class BulkPreparationService {
    if(Date.parse(input.occurredAt)>businessNow().getTime()||Date.parse(input.occurredAt)<new Date(g.instruction.published_at).getTime())fail('实际发出时间不能在未来或早于本版制单发布');
    if(new Set(input.items.map(i=>i.materialId)).size!==input.items.length)fail('本次辅料不可重复');
    const adopted=await preparationAdoption(db,{kind:'order',id});
-   const active=adopted?(await readWarehouseInstructionDemands(db,[id])).get(id):undefined;
-   const hasScopedItems=input.items.some(item=>active?.demand.tracked.includes(item.materialId));
+   const demand=adopted?(await warehouseDemands(db,[id],'issue')).get(id):undefined;
+   const hasScopedItems=input.items.some(item=>demand?.demand.tracked.includes(item.materialId));
    if(hasScopedItems&&!g.ownerApproved)fail('当前加工厂审批已失效，请核对');
    if(input.items.some(item=>g.instruction.document.fabrics.some((fabric:InstructionDocument['fabrics'][number])=>fabric.id===item.materialId))){
     // Cutting and issuing share the lifecycle lock. A stale page cannot issue
@@ -399,7 +397,8 @@ export class BulkPreparationService {
     if(allCut(await readCuttingRows(db,id)))fail('本单已裁完，请刷新后按裁片寄出');
     if(g.fabric?.warehouseInspection?.writePaused)fail(g.fabric.warehouseInspection.writePaused);
    }
-   const scopedState=hasScopedItems&&active?await new ProductionReadinessService(this.database).read(actor,{kind:'order',id},db):null;
+   const scopedState=hasScopedItems&&demand?await new ProductionReadinessService(this.database).read(actor,{kind:'order',id},db):null;
+   const active=withPreorderReferences(demand,scopedState?.facts??[]);
    const availableFabric=usableFabricReceipts(g.fabric);
    const history=active&&scopedState?await originalMaterialIssueHistory(db,id):[];
    const destination=active&&scopedState?await readMaterialIssueDestination(db,id,g.approval,scopedState.lines.map(line=>line.lineId)):undefined;
@@ -448,7 +447,7 @@ export class BulkPreparationService {
   input=BulkFabricReportSchema.parse(input);
   return this.command(actor,id,'fabric-report',input,key,async db=>{
    const policy=new DigitalProductionAccessPolicy(db);
-   if(!await this.warehouseAllowed(db,actor,id))digitalForbidden();
+   if(!await this.warehouseAllowed(db,actor))digitalForbidden();
    if(!isRootActor(actor)&&!await policy.lockActiveRole(actor.actorId,'warehouse_receiver'))digitalForbidden();
    for(const at of [input.arrivedAt,input.inspectedAt])if(at&&Date.parse(at)>businessNow().getTime())fail('实际时间不能在未来');
    if(!(await this.gates(db,id)).parallel)fail('旧路线保留原办理方式，不能自动套用新验布规则');
@@ -523,6 +522,7 @@ export class BulkPreparationService {
   const g=await this.gates(db,id),prep=await this.current(db,id,g);if(!prep||prep.preparation_id!==input.preparationId)fail(g.reasons.join('；')||'技术版本已更新，不能沿用旧版完成');
   const tasks=await this.routeTasks(db,prep.preparation_id),task=tasks.find(t=>t.task_kind===(input.kind==='预缩完成'?'warehouse_preshrink':'bulk_pattern'));
   if(!task)fail('本路线不含此任务');await new DigitalProductionAccessPolicy(db).assert(actor,'task',task.task_id,'execute');
+  if(input.kind==='预缩完成'&&!isRootActor(actor)&&!await new DigitalProductionAccessPolicy(db).lockActiveRole(actor.actorId,'warehouse_receiver'))digitalForbidden();
   if(input.kind==='预缩完成'&&(await readBulkPreshrinkRequirement(db,prep)).requirement!=='需要预缩')fail('本制单未要求预缩，不能补造预缩完成事实');
   if((await db.query('SELECT 1 FROM digital_bulk_preparation_facts WHERE preparation_id=$1 AND kind=$2',[prep.preparation_id,input.kind])).rowCount)return;
   const readiness=await productionReadiness(db,id);
@@ -547,6 +547,10 @@ export class BulkPreparationService {
    }
   }
 
+  if(input.kind==='预缩完成'&&(await legacyPreshrinkReady(db,[task])).has(task.task_id)){
+   await this.tasks().setConditionWithClient(db,actor,task.task_id,'handover_received',true,undefined,'原预缩任务由仓管岗位办理');
+   task.state=(await this.routeTasks(db,prep.preparation_id)).find(t=>t.task_id===task.task_id)?.state;
+  }
   if(task.state!=='ready')fail('任务尚不可办理');
   await this.fact(db,actor,prep.preparation_id,input.kind,task.task_id);
   const facts=(await db.query('SELECT kind FROM digital_bulk_preparation_facts WHERE preparation_id=$1',[prep.preparation_id])).rows.map(r=>r.kind);

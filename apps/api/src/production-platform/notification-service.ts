@@ -1,3 +1,4 @@
+import {legacyPreshrinkReady,warehouseTask} from './warehouse-role.js';
 import {costReviewTodos} from './cost-review-todos.js';
 import {recoverMaterialHandoffs} from './development-handoff-recovery.js';
 import {sewingReceipts} from './development-sewing-receipt.js';
@@ -72,6 +73,7 @@ async function exactCraftReviewDestination(db:Database,task:Task){
  return step?{routeName:'digital_development' as const,entityId:task.source_id,todoId:task.task_id,craftReviewStepId:step}:null;
 }
 type NotificationTasks={tasks:Map<string,Task>;preferences:Map<string,SlaNotificationPreference>};
+const handles=(task:Task,p:TrustedActorContext)=>(warehouseTask(task)||task.assignee_id===p.actorId)&&hasRequiredWarehouseRole(p.actorRoles,task.required_role);
 const labels: Record<string,string> = {ready:"待办理",reassigned:"已改派给你",unblocked:"已解除阻断",blocked:"办理遇到阻断",completed:"已完成",warning:"即将超时",overdue:"已超时",created:"待分配主办"};
 const isTechnicalTask=(kind:string)=>kind.startsWith('development_')||['bulk_pattern','bulk_cutting','bulk_cutting_external','process_logistics'].includes(kind);
 const missingAssigneeRoles=(kind:string)=>kind.startsWith('development_')?['pattern_room_supervisor','development_clerk']:isTechnicalTask(kind)?['production_management','pattern_room_supervisor']:['production_management'];
@@ -113,7 +115,7 @@ export class DigitalProductionNotificationService {
   }
   private async recipients(database:Database,task:Task,kind:string,people:TrustedActorContext[]):Promise<TrustedActorContext[]> {
     const policy=new DigitalProductionAccessPolicy(database);
-    const assignee=people.find(p=>p.actorId===task.assignee_id&&hasRequiredWarehouseRole(p.actorRoles,task.required_role));
+    const assignee=people.find(p=>handles(task,p));
     const development=task.task_kind.startsWith("development_");
     const technical=isTechnicalTask(task.task_kind),missingRoles=missingAssigneeRoles(task.task_kind);
     const missing=!assignee;
@@ -128,7 +130,7 @@ export class DigitalProductionNotificationService {
       if(kind==="completed") receive=designer&&["development_pattern","development_printing","development_embroidery","development_print_embroidery"].includes(task.task_kind);
       else if(missing) receive=person.actorRoles.some(role=>missingRoles.includes(role));
       else {
-        receive=person.actorId===assignee.actorId;
+        receive=handles(task,person);
         if(risk) receive=receive||(development ? designer||(tech&&task.task_kind!=="development_washing") : primary||director||(technical&&tech));
       }
       if(receive&&await policy.allowed(person,"task",task.task_id,"technical")) result.push(person);
@@ -161,9 +163,9 @@ export class DigitalProductionNotificationService {
       for(const intent of intents){
         const task=intent.task_id?(await client.query<Task>(`${TASKS} WHERE t.task_id=$1`,[intent.task_id])).rows[0]:undefined;
         if(task&&!await acceptanceIncludesNative(this.database,task.task_id))continue;
-        if(task&&people.some(p=>p.actorId===task.assignee_id&&hasRequiredWarehouseRole(p.actorRoles,task.required_role))&&labels[intent.event_kind]&&task.lifecycle==="active"&&
+        if(task&&people.some(p=>handles(task,p))&&labels[intent.event_kind]&&task.lifecycle==="active"&&
           await this.currentTaskEvent(client,task,intent.event_id,intent.event_kind)&&
-          (intent.event_kind!=="created"||(task.state==="pending"&&!task.assignee_id))){
+          (intent.event_kind!=="created"||(task.state==="pending"&&!task.assignee_id&&!warehouseTask(task)))){
           await this.notice(client,{key:`event:${intent.event_id}`,eventId:intent.event_id,taskId:task.task_id,kind:intent.event_kind},(await this.recipients(client,task,intent.event_kind,people)).map(p=>p.actorId));
         }
         await client.query("INSERT INTO digital_production_notification_projection(event_id) VALUES($1) ON CONFLICT DO NOTHING",[intent.event_id]);
@@ -173,7 +175,7 @@ export class DigitalProductionNotificationService {
       for(const task of tasks){
         if(!await acceptanceIncludesNative(this.database,task.task_id))continue;
         // Repair an unassigned/disabled operator as an upstream routing task; never broadcast to all craftspeople.
-        if(!dispatch.has(task.task_id)&&!(unified&&task.source_id&&(DEVELOPMENT_ARRANGEABLE_KINDS as readonly string[]).includes(task.task_kind))&&!people.some(p=>p.actorId===task.assignee_id&&hasRequiredWarehouseRole(p.actorRoles,task.required_role)))
+        if(!dispatch.has(task.task_id)&&!(unified&&task.source_id&&(DEVELOPMENT_ARRANGEABLE_KINDS as readonly string[]).includes(task.task_kind))&&!people.some(p=>handles(task,p)))
           await this.notice(client,{key:`missing:${task.task_id}:${task.assignee_id??'none'}`,taskId:task.task_id,kind:"created"},(await this.recipients(client,task,"created",people)).map(p=>p.actorId));
         const flags=preferences.get(task.task_id),noticeDue=slaNotificationDue(task,flags);
         if(task.state==="pending"&&!task.source_sla||!noticeDue)continue;
@@ -258,9 +260,17 @@ export class DigitalProductionNotificationService {
       const tasks=(await db.query<Task>(`${TASKS} WHERE ${ACTIVE}${workbenchIds?' AND t.task_id=ANY($1::uuid[])':todoId?' AND t.task_id=$1::uuid':''} ORDER BY d.due_at NULLS LAST,${workbenchIds?'t.created_at DESC,t.task_id DESC':'t.created_at,t.task_id'}`,workbenchIds?[workbenchIds]:todoId?[todoId]:[])).rows;
       const receipts=await sewingReceipts(db,workbenchIds?[]:tasks.filter(t=>t.task_kind==='development_sewing'&&
        t.state==='pending'&&t.assignee_id===actor.actorId).map(t=>t.task_id));
+      const legacyReady=await legacyPreshrinkReady(db,tasks);
       const dispatch=await routedPatchTasks(db,tasks);
       const unified=await arrangementsAvailable(db),visible:Array<{task:Task;missing:boolean}>=[];
       for(const task of tasks){
+        if(warehouseTask(task)){
+          if(!workbenchIds&&handles(task,viewer)){
+            if(legacyReady.has(task.task_id))visible.push({task:{...task,state:'ready'},missing:false});
+            else if(task.state!=='pending')visible.push({task,missing:false});
+          }
+          continue;
+        }
         const assignee=task.assignee_id?byId.get(task.assignee_id):undefined;
         const missing=!assignee||!hasRequiredWarehouseRole(assignee.actorRoles,task.required_role);
         if(workbenchIds){
@@ -449,7 +459,7 @@ export class DigitalProductionNotificationService {
       if(event.event_kind==="warning"&&noticeDue&&(task.source_sla&&!task.deadline_exclusive?new Date(noticeDue).getTime()<Date.parse(taskTime.now):new Date(noticeDue).getTime()<=Date.parse(taskTime.now)))return null;
       if(event.event_kind==='warning'&&(!task.warning_at||Date.parse(taskTime.now)<new Date(task.warning_at).getTime()))return null;
       if(event.event_kind==='overdue'&&(!noticeDue||(task.source_sla&&!task.deadline_exclusive?Date.parse(taskTime.now)<=new Date(noticeDue).getTime():Date.parse(taskTime.now)<new Date(noticeDue).getTime())))return null;
-      const missing=!people.some(p=>p.actorId===task.assignee_id&&hasRequiredWarehouseRole(p.actorRoles,task.required_role));
+      const missing=!people.some(p=>handles(task,p));
       if(missing&&(await routedPatchTasks(database,[task])).has(task.task_id))return null;
       if(event.event_kind==="created"&&(!missing||task.source_id&&(DEVELOPMENT_ARRANGEABLE_KINDS as readonly string[]).includes(task.task_kind)&&await arrangementsAvailable(database)))return null;
       if(!(await this.recipients(database,task,event.event_kind,people)).some(p=>p.actorId===actor.actorId))return null;

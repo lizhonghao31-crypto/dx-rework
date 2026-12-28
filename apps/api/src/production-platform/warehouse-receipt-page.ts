@@ -14,7 +14,7 @@ import {readWarehouseReceiptReconciliations,reconciliationResourceKey} from './w
 import {warehouseCutovers,warehouseCutoverResources,effectiveWarehouseCutover,warehouseCutoverScopesCurrent} from './warehouse-receipt-cutover-repository.js';
 import {deriveWarehouseReceiptWork,warehouseReceiptCommonView} from './warehouse-receipt-projection.js';
 import {prioritizeWithinRushGroups,projectDevelopmentRushResources} from './development-order-rush.js';
-import {readWarehouseInstructionDemands} from './warehouse-instruction-demand.js';
+import {warehouseDemands,withPreorderReferences} from './warehouse-cost-demand.js';
 import {issuedOrderNumbers} from './order-number-repository.js';
 
 type Source={kind:'source'|'order';id:string;order_id:string|null;source_id:string|null;order_number:string|null;customer_code:string|null;
@@ -61,7 +61,7 @@ export async function warehouseReceiptScopes(db:PoolClient,actor:TrustedActorCon
     SELECT k.kind,k.id,o.production_order_id AS order_id,s.source_id,COALESCE(o.design_style_no,s.design_style_no) AS order_number,
      s.design_style_no AS source_style_no,(to_jsonb(s)->>'workbench_generated_number')::boolean AS workbench_generated_number,
      to_jsonb(s)->>'workbench_number_root_id' AS workbench_number_root_id,
-     COALESCE(o.customer_code,p_conversion.document#>>'{customerOrderDraft,order,customerCode}',s.customer_code) AS customer_code,worker.display_name AS assignee_name,
+     COALESCE(o.customer_code,p_conversion.document#>>'{customerOrderDraft,order,customerCode}',s.customer_code) AS customer_code,'仓管'::text AS assignee_name,
      COALESCE(round.document_version,d.version) AS development_version,
      jsonb_set(COALESCE(round.document,d.document),'{materials}',
       ${currentDevelopmentMaterialsSql('COALESCE(round.document,d.document)','p_conversion.document')}) AS development,
@@ -78,9 +78,8 @@ export async function warehouseReceiptScopes(db:PoolClient,actor:TrustedActorCon
     LEFT JOIN LATERAL(SELECT r.round_number,r.document_version,r.document FROM ${views.rounds} r WHERE r.source_id=s.source_id ORDER BY r.round_number DESC LIMIT 1) round ON true
     ${conversionJoin}
     LEFT JOIN digital_instruction_documents instruction ON instruction.production_order_id=o.production_order_id
-    JOIN app_users worker ON worker.id=$2
     WHERE o.production_order_id IS NOT NULL OR d.status='published' OR
-      EXISTS(SELECT 1 FROM digital_development_preorder_publications x WHERE x.source_id=s.source_id)`,[JSON.stringify(keys),actor.actorId])).rows;
+      EXISTS(SELECT 1 FROM digital_development_preorder_publications x WHERE x.source_id=s.source_id)`,[JSON.stringify(keys)])).rows;
    const nativeKeys=new Map<string,PreparationResource>();
    for(const target of context){
     if(target.order_id)nativeKeys.set('order:'+target.order_id,{kind:'order',id:target.order_id});
@@ -96,7 +95,7 @@ export async function warehouseReceiptScopes(db:PoolClient,actor:TrustedActorCon
    const indexed=new Map<string,Raw[]>();
    const preorderProofs=await readPreorderApplicabilityProofs(db,[...new Set(history.flatMap(row=>
     row.kind==='design_handover'&&row.resource_kind==='source'&&row.body.investmentScopeBasis?.preorder?[row.resource_id]:[]))]);
-   const demands=await readWarehouseInstructionDemands(db,context.flatMap(row=>row.order_id?[row.order_id]:[]));
+   const demands=await warehouseDemands(db,context.flatMap(row=>row.order_id?[row.order_id]:[]),'receipt');
    for(const row of history){
     const key=`${row.resource_kind}:${row.resource_id}`,values=indexed.get(key)??[];values.push(row);indexed.set(key,values);
    }
@@ -125,7 +124,7 @@ export async function warehouseReceiptScopes(db:PoolClient,actor:TrustedActorCon
     const materialHistory=await attachCurrentPreorderApplicability(db,rawHistory,scope.source_id,scope.development&&scope.development_version!==null?
      {document:scope.development,version:scope.development_version,round_number:scope.development_round,convertedPreorder:scope.converted_preorder}:null,preorderProofs);
     const facts=currentPreparationMaterials(materialHistory,scope.order_id);
-    const work=deriveWarehouseReceiptWork({history:materialHistory,facts,lines:scope.lines},asOf,scope.order_id?demands.get(scope.order_id):undefined,
+    const work=deriveWarehouseReceiptWork({history:materialHistory,facts,lines:scope.lines},asOf,scope.order_id?withPreorderReferences(demands.get(scope.order_id),facts):undefined,
      bindings?[...(bindings.get(reconciliationResourceKey(scope))??[]),
       ...(scope.kind==='order'&&scope.source_id?bindings.get('source:'+scope.source_id)??[]:[])]:undefined);
     const resource={kind:scope.kind,id:scope.id};

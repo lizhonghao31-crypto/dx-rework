@@ -1,3 +1,4 @@
+import {warehouseWork} from './warehouse-role.js';
 import {syncCostHandoff} from './cost-handoff.js';
 import type {StockUse} from '@dx-rework/contracts/production-readiness';
 import {stockBalances,stockLots} from './accessory-stock.js';
@@ -105,7 +106,9 @@ export class ProductionReadinessService{
   const originalPreorderMerch=Boolean((context.order||context.source?.workbench_generated_number===true||matchedPreorder?.converted)&&
    handover?.state==='ready'&&handover.investmentScopeBasis?.preorder&&handover.recipientId===actor.actorId&&
    (!context.order||context.order.primary_merchandiser_id===actor.actorId)&&await role('order_merchandiser'));
-  const warehouse=responsibility.warehouseWorkerId===actor.actorId&&await role('warehouse_receiver')||responsibility.warehouseWorkerId===actor.actorId&&await role('warehouse_supervisor');
+  const assigned=responsibility.warehouseWorkerId===actor.actorId;
+  const warehouse=(await role('warehouse_receiver')||await role('warehouse_supervisor'))&&
+   (assigned||await preparationAvailable(db)&&(await warehouseWork(db,actor.actorId,resource)).length>0);
   const color=responsibility.colorConfirmationWorkerId===actor.actorId&&Boolean(responsibility.colorConfirmationRole&&await role(responsibility.colorConfirmationRole));
   const readable=leader||designer||merch||originalPreorderMerch||warehouse||color||await policy.allowed(actor,resource.kind,resource.id,'technical');
   if(!readable)digitalForbidden();
@@ -120,10 +123,10 @@ export class ProductionReadinessService{
   if(recipientOnly&&originalPreorderMerch&&!merch&&(!numberedPreorder||!preorderRecipient))digitalForbidden();
   // A technical assignment supplies progress and quantities, never the
   // procurement voucher. Downloads and history consume the same projection.
-  const canReadPurchaseEvidence=leader||designer||merch||originalPreorderMerch||warehouse;
+  const canReadPurchaseEvidence=leader||designer||merch||originalPreorderMerch||warehouse&&assigned;
   const scoped=(rows:PreparationMaterialFact[])=>scopedApplicabilityConfirmations(rows,actor.actorId,leader,originalPreorderMerch)
    .map(row=>{
-    if(canReadPurchaseEvidence||row.kind==='design_handover'||row.kind==='color_confirmation')return row;
+    if(canReadPurchaseEvidence||row.kind==='design_handover'||row.kind==='color_confirmation'||warehouse&&row.kind!=='material_investment')return row;
     const visible:PreparationMaterialFact={...row,note:'',evidenceIds:[]};
     if(row.warehouseReceipt){
      visible.warehouseReceipt={...row.warehouseReceipt};
@@ -521,7 +524,7 @@ export class ProductionReadinessService{
    const generation=input.expectedGeneration+1;
    let binding:Extract<typeof input,{action:'confirm'}>,proofAttachmentIds:string[]=[];
    if(input.action==='revoke'){
-    // The current warehouse assignment owns writes on this original subject.
+    // The active warehouse role reconciles only the original receipt scope.
     // Revoke the immutable link itself, not a former procurement row that may
     // have disappeared after a legitimate PO or supplier correction.
     if(prior?.state!=='confirmed')return conflict('本单没有匹配该原数量行的可撤销核对');

@@ -113,6 +113,23 @@ export function matchesReview(review:Approved,orderId:string,lines:Line[]){
  // Binding an order does not rewrite the approved sheet.
  return s.pieces===null&&review.version===s.version&&isDeepStrictEqual(s.rows,review.current_rows);
 }
+// Use the same approved item and exact PO identifiers in procurement and
+// warehouse views. Supplier-directory availability affects new purchases only.
+export function reviewedMaterial(sheet:CostSnapshot,m:DevelopmentMaterial,info=purchaseItem(m,true)){
+ const rows=sheet.rows.filter(x=>x.rowId===m.materialId),r=rows.length===1?rows[0]:undefined;
+ if(info.issue||!r||!r.consumption||!r.unitPrice||r.unit!==info.unit||r.name!==info.name||r.supplier!==info.supplier||
+    r.specification!==info.specification||!info.price||quotationExact(r.unitPrice)!==quotationExact(info.price)||
+    sheet.sheet.materials[m.materialId]?.color!==m.color)return;
+ return r;
+}
+export function reviewedLines(sheet:CostSnapshot,orderId:string,r:ReviewRow,lines:Line[],m:DevelopmentMaterial,explicit?:string[]){
+ const selected=lines.filter(l=>!r.productionScope||r.productionScope.lines.some(x=>x.lineId===l.lineId));
+ const approvedWhole=sheet.orderId===orderId&&!r.productionScope;
+ if(!selected.length||!approvedWhole&&!explicit&&m.garmentColor&&selected.some(l=>l.color!==m.garmentColor)||
+    r.productionScope&&selected.length!==r.productionScope.lines.length||
+    explicit&&(!r.productionScope||!isDeepStrictEqual([...explicit].sort(),selected.map(l=>l.lineId).sort())))return;
+ return selected;
+}
 export async function purchasePlan(db:PurchaseDB,context:PurchaseContext,facts:PreparationMaterialFact[],lock=false,receipts:Parameters<typeof originalReceiptBalance>[5]=[]):Promise<PurchasePlan|undefined>{
  const handover=facts.find(f=>f.kind==='design_handover'&&f.scopeRef==='whole'),scope=handover?.investmentScopeBasis;
  const {sourceId,orderId}=context;
@@ -151,21 +168,10 @@ export async function purchasePlan(db:PurchaseDB,context:PurchaseContext,facts:P
    purchases.investmentMaterialOccurrences?.[id]?.fingerprint===scope.materialFingerprints[id]
    ?purchases.quantities.filter(q=>q.materialId===id&&q.unit===info.unit):[];
   if(formal&&review){
-   const r=review.snapshot.rows.find(x=>x.rowId===id);
-   if(info.issue||!r||!r.consumption||!r.unitPrice||r.unit!==info.unit||r.name!==info.name||r.supplier!==info.supplier||
-    r.specification!==info.specification||!info.price||quotationExact(r.unitPrice)!==quotationExact(info.price)||
-    review.snapshot.sheet.materials[id]?.color!==m.color){
-    warning='物料或价格已变化，请核对本次财务核价';continue;
-   }
-   const selected=lines.filter(l=>!r.productionScope||r.productionScope.lines.some(x=>x.lineId===l.lineId));
-   // A per-piece approval predating the order has no PO scope. Only the
-   // approved order sheet can establish whole-order use despite a sample colour.
-   const approvedWhole=review.snapshot.orderId===orderId&&!r.productionScope;
-   if(!selected.length||!approvedWhole&&!held?.productionLineIds&&m.garmentColor&&selected.some(l=>l.color!==m.garmentColor)||
-    r.productionScope&&selected.length!==r.productionScope.lines.length||
-    held?.productionLineIds&&(!r.productionScope||!isDeepStrictEqual([...held.productionLineIds].sort(),selected.map(l=>l.lineId).sort()))){
-    warning='请核对当前 PO 范围';continue;
-   }
+   const r=reviewedMaterial(review.snapshot,m,info);
+   if(!r){warning='物料或价格已变化，请核对本次财务核价';continue;}
+   const selected=reviewedLines(review.snapshot,orderId,r,lines,m,held?.productionLineIds);
+   if(!selected){warning='请核对当前 PO 范围';continue;}
    const row:PurchaseLine={...info,...materialDemand(r,selected,bought)};
    const product=stocked&&stockProduct(m);
    if(product){

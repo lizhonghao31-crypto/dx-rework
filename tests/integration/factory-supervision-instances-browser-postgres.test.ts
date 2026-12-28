@@ -1979,14 +1979,14 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
    expect((await originalLots()).map(row=>[row.recordId,row.version])).toEqual([[actual.recordId,actual.version]]);
   }finally{await tab.close();}
  });
- it('limits the warehouse supervisor to the assigned dispatch, rejects a stale page and never reissues the same shipment',async()=>{
-  const f=h.f,warehouse=f.people.warehouse!,manager=f.people['production-management']!;
+ it('allows the warehouse supervisor to dispatch on the original receiver task, rejects stale pages and denies revoked roles',async()=>{
+  const f=h.f,warehouse=f.people.warehouse!;
   const supervisor=await h.dedicated('warehouse_supervisor','TEST 仓库主管单岗');
   const ready=await f.bulkReady('无',undefined,1,f.sourcing,{quantity:10,orderPlan:{requiresColorMatching:false,productionPlanning:{craftSteps:[],preshrink:true}}});
   const cut=(await f.db.query('SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1',[ready.caseId])).rows[0]!;
   const cutter={...f.people['cutting-worker']!,authorizationCapability:'cutting:records:create',authorizationCapabilities:['cutting:records:create']};
   await ready.cutting.record(cutter,cut.cutting_order_id,{pieceCount:1,actualCutCount:10,attachmentIds:[await f.image(cutter)]},randomUUID());
-  const flow=new FactoryFlowService(f.db),tasks=new DigitalProductionTaskService(f.db);
+  const flow=new FactoryFlowService(f.db);
   const original=await flow.read(warehouse,ready.id),task=original.tasks.find(row=>row.taskKind==='warehouse_dispatch')!;
   const path='/ui/digital-production?workspace=warehouse&tab=dispatch&search='+encodeURIComponent(task.identity!.designStyleNo!);
   const tab=await h.open(supervisor.id,1165,{},path,true);
@@ -1999,13 +1999,11 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
    const post=(data:Record<string,unknown>,key:string)=>tab.context.request.post(api,{data,headers:{'idempotency-key':key}});
    const input={expectedRevision:original.revision,supplierId:f.supplierId,lines:[{lineId:original.lines[0]!.lineId,quantity:4}],note:'TEST warehouse'};
    await queue.waitFor();
-   expect(await link.count()).toBe(0);
-   const denied=await post(input,randomUUID());
-   expect(denied.status()).toBe(404);
+   expect(task.assigneeId).toBe(warehouse.actorId);
+   await link.waitFor();
+   expect(await link.count()).toBe(1);
    const work=page.getByRole('region',{name:'仓库实际发厂',exact:true});
-   const openAssigned=async()=>{
-    await tasks.reassign(manager,task.taskId,supervisor.id,randomUUID());
-    await page.goto(h.base+path);
+   const openOriginal=async()=>{
     expect(new URL((await link.getAttribute('href'))!,page.url()).searchParams.get('task')).toBe(task.taskId);
     await link.click();
     await work.locator('input[name="quantity:'+original.lines[0]!.lineId+'"]').fill('4');
@@ -2016,12 +2014,8 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
     await work.getByRole('button',{name:'保存本批实际发厂',exact:true}).click();
     return reply;
    };
-   await openAssigned();
-   await tasks.reassign(manager,task.taskId,warehouse.actorId,randomUUID());
-   const stale=await submit();
-   expect(stale.status()).toBe(404);
+   await openOriginal();
    expect(await facts()).toBe(0);
-   await openAssigned();
    const saved=await submit();
    expect(saved.status(),await saved.text()).toBe(200);
    await work.getByText(/裁片已发 4 \/ 应发 10/).waitFor();
@@ -2030,6 +2024,11 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
    expect(replay.status()).toBe(200);
    expect(await replay.json()).toEqual(await saved.json());
    expect(sent.postDataJSON().lines).toEqual(input.lines);
+   const stale=await post(sent.postDataJSON(),randomUUID());
+   expect(stale.status()).toBe(409);
+   await f.access.revokeRole(h.admin,supervisor.assignmentId,'TEST warehouse supervisor no longer authorized');
+   const denied=await post(sent.postDataJSON(),sent.headers()['idempotency-key']!);
+   expect([401,403,404]).toContain(denied.status());
    expect(await facts()).toBe(1);
    expect((await flow.read(f.root,ready.id)).facts.filter(row=>row.kind==='仓库实际发厂')).toHaveLength(1);
   }finally{await tab.close();}

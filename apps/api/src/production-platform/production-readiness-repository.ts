@@ -1,7 +1,7 @@
 import {mixedStockReady,stockOptions} from './accessory-stock-issue.js';
 import {stockLots} from './accessory-stock.js';
 import type {DevelopmentMaterial} from '@dx-rework/contracts/digital-development';
-import {readWarehouseInstructionDemands} from './warehouse-instruction-demand.js';
+import {warehouseDemands,withPreorderReferences} from './warehouse-cost-demand.js';
 import {deriveWarehouseReceiptWork} from './warehouse-receipt-projection.js';
 import {randomUUID} from 'node:crypto';
 import type {PreparationWindow} from '@dx-rework/contracts/production-readiness';
@@ -63,7 +63,7 @@ export async function accessoriesReady(db:PreparationDB,state:Awaited<ReturnType
  const batches=history.filter(m=>m.kind==='accessories_ready'&&m.warehouseReceipt);
  const lots=sourceIds.length&&context.sourceId?await stockLots(db,{source:context.sourceId}):[];
  if(!batches.length&&!lots.length)return facts.some(m=>m.kind==='accessories_ready'&&m.scopeRef==='whole'&&m.state==='ready'&&m.valid);
- const active=(await readWarehouseInstructionDemands(db,[context.orderId!])).get(context.orderId!);
+ const active=withPreorderReferences((await warehouseDemands(db,[context.orderId!],'issue')).get(context.orderId!),facts);
  if(!active||!sourceIds.length||sourceIds.length!==instructionIds.length)return false;
  const lines=context.lines.map(l=>({lineId:String(l.line_id),orderQuantity:Number(l.order_quantity),color:String(l.color)}));
  const work=deriveWarehouseReceiptWork({history,facts,lines},undefined,active).filter(item=>item.kind==='accessories_ready');
@@ -76,8 +76,9 @@ export async function accessoriesReady(db:PreparationDB,state:Awaited<ReturnType
   if(allocated)return mixedStockReady(active,binding[0]!.instructionMaterialId,allocated,rows);
   // A shared purchase covers the order once. Otherwise every PO has its
   // own requirement, with no cross-colour offset or duplicate credit.
+  const required=binding[0]!.lineIds??lines.map(line=>line.lineId);
   const covered=rows.length===1&&rows[0]!.lineId===null||
-   lines.length>0&&rows.length===lines.length&&lines.every(line=>rows.some(row=>row.lineId===line.lineId));
+   required.length>0&&rows.length===required.length&&required.every(id=>rows.some(row=>row.lineId===id));
   return covered&&rows.every(row=>row.productionReceiptGap==='0');
  });
 }

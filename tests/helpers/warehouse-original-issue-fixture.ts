@@ -26,7 +26,7 @@ import type {NativeTestFabricFixture} from './production-readiness-fixture.js';
 
 /** Actual publishes, assignment, approval and original investment. Caller
  * chooses when to exercise the warehouse's first real incoming batch. */
-export async function warehouseReceiptSetup(f:Awaited<ReturnType<typeof businessAnchorFixture>>,options?:{accessoryPreorder?:boolean;legacyPoHandover?:boolean;splitPrint?:boolean;singlePo?:boolean;fabricPurchase?:boolean;receiptBeforeFormal?:boolean;
+export async function warehouseReceiptSetup(f:Awaited<ReturnType<typeof businessAnchorFixture>>,options?:{roleOnly?:boolean;accessoryPreorder?:boolean;legacyPoHandover?:boolean;splitPrint?:boolean;singlePo?:boolean;fabricPurchase?:boolean;receiptBeforeFormal?:boolean;
  splitFactory?:boolean;sharedStock?:boolean|'pattern';accessoryName?:string;laterPattern?:boolean;accessoryQuantity?:number;expense?:'车缝辅料'|'尾部辅料';secondFabric?:boolean;investmentAt?:string;fabricPurchaseQuantity?:number;firstFabricReceipt?:string;exerciseFabric?:NativeTestFabricFixture;
  beforeFormalization?:(fixture:{source:PreparationResource;preparation:ProductionReadinessService;
   warehouse:TrustedActorContext;item:WarehouseReceiptWorkItem;now:string})=>Promise<void>}){
@@ -148,8 +148,8 @@ export async function warehouseOriginalIssueFixture(f:Awaited<ReturnType<typeof 
    if(!options.laterPattern)await legacyPatternRows(f.db,artifact.artifactSetId,artifact.version,[...artifact.body.consumptionRows,
     {materialId:accessory.materialId,unit:'个',consumption:'1'}]);
   }
-  const ready=await f.bulkReady(split?'印花':'无',undefined,options?.singlePo?1:2,f.sourcing,{stopBeforeCompletion:true,preshrink:'无需预缩',designerActor:designer,
-   existingOrder:{orderId:order.productionOrderId,sourceId},adoptSourceMaterials:true,nativeFabric:{nativeFabric:options?.exerciseFabric??(async({service,bulk,warehouse,orderId})=>{
+  const ready=await f.bulkReady(split?'印花':'无',undefined,options?.singlePo?1:2,f.sourcing,{stopBeforeCompletion:true,preshrink:options?.roleOnly?'需要预缩':'无需预缩',designerActor:designer,
+   existingOrder:{orderId:order.productionOrderId,sourceId},adoptSourceMaterials:true,nativeFabric:{roleOnly:options?.roleOnly,nativeFabric:options?.exerciseFabric??(async({service,bulk,warehouse,orderId})=>{
     const resource={kind:'order' as const,id:orderId};
     if(split){
      const fabricLots=[];
