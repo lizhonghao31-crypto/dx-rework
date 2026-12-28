@@ -10,7 +10,7 @@ import type {PoolClient} from 'pg';
 import {validateBusinessTime,type BusinessTime,type BusinessTimeScope} from '@dx-rework/domain/business-clock';
 import type {SlaAnchor} from '@dx-rework/domain/digital-sla-plan';
 import {FrozenOrderTimePlanSchema,type FrozenOrderTimePlan,type OrderTimeRule} from '@dx-rework/contracts/order-time-plan';
-import {orderTimeRule} from '@dx-rework/contracts/order-time-plan';
+import {hasRetiredStyleLabel,orderTimeRule} from '@dx-rework/contracts/order-time-plan';
 import {fixedTimelineIdentity} from './fixed-timeline-identity.js';
 import {SlaVersionConflict,SlaIdempotencyConflict} from './sla-configuration-repository.js';
 import {evaluateOrderTimeScenario,type OrderTimeScope,type OrderTimeWork} from './order-time-schedule.js';
@@ -65,7 +65,7 @@ export function assertOrderTimeRewashInput(input:OrderTimeInput,resource:Busines
 export function activePreparationWork(original:OrderTimeInput){
  const retired='style_label_ready';
  if(!original.work.some(row=>row.parameterKey===retired||row.parameterKey==='production_sheet'&&row.dependsOn.includes('fabric_inspection'))&&
-  !original.plan.company.nodes[retired])return original;
+  !hasRetiredStyleLabel(original.plan))return original;
  const input=structuredClone(original);
  input.plan=FrozenOrderTimePlanSchema.parse(input.plan);
  const clean=<T extends {id:string;parameterKey:string;dependsOn:readonly string[]}>(work:T[])=>work.filter(row=>row.parameterKey!==retired).map(row=>({
@@ -142,7 +142,7 @@ export class OrderTimePlanRepository{
  private async append(input:{resource:BusinessTimeScope;expectedRevision:number;value:OrderTimeInput;actorId:string;eventRef:string;time:BusinessTime;requestKey:string},kind:'arrangement'|'customer_date_change',changedScopes:ReadonlySet<string>=new Set()):Promise<StoredOrderTimePlan>{
   if(!await this.available())throw Error('本单时间方案迁移尚未完成');
   if(!Number.isSafeInteger(input.expectedRevision)||input.expectedRevision<0||!input.eventRef.trim()||!input.requestKey.trim()||input.requestKey.length>200)throw Error('本单时间方案身份或版本无效');
-  const time=validateBusinessTime(input.time),value=structuredClone(input.value);
+  const time=validateBusinessTime(input.time),value=activePreparationWork(structuredClone(input.value));
   delete value.carriedFormalInputs;
   if(!['order-time-input-v1','order-time-input-rewash-v1'].includes(value.version))throw Error('本单时间输入版本不受支持');
   FrozenOrderTimePlanSchema.parse(value.plan);

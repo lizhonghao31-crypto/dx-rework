@@ -1,3 +1,4 @@
+import {fixedTimelineIdentity} from '../../apps/api/src/production-platform/fixed-timeline-identity.js';
 import {orderTimePolicyHistory} from '../../apps/api/src/production-platform/order-time-native-timing.js';
 import {orderTimeCompletionTarget} from '../../apps/api/src/production-platform/order-time-completion-target.js';
 import {arrangedOrderTimeTarget} from '../../apps/api/src/production-platform/framework-node-targets.js';
@@ -74,6 +75,22 @@ const duration=(hours:number):OrderTimeRule=>({kind:'work',minutes:hours*60,cale
    const inherited=await tx(db=>freezeInitialTimelineInput(db,'fixed_v2',{...formalInitial.data,orderTimePlan:changed.plan},initial));
    expect(inherited!.data.orderTimePlan).toEqual(changed.plan);expect(inherited!.data.orderTimePlan!.company).toEqual(first.input.plan.company);
    expect((await readInitialTimelineInput(f.db,resource))!.data.orderTimePlan).toBeUndefined();
+   // A pre-upgrade creation snapshot still includes the retired label rule.
+   // Keep its original identity and compare with the actual saved source policy.
+   const original=structuredClone(input.plan);
+   original.company.nodes.style_label_ready={kind:'event',calendar:'continuous',minutes:0,reminder:{enabled:false,percent:70}};
+   original.overrides.style_label_ready=structuredClone(original.company.nodes.style_label_ready);
+   const data={...initial.data,orderTimePlan:original};
+   const legacy={...initial,data,identityHash:fixedTimelineIdentity(data)};
+   const continued=await tx(db=>freezeInitialTimelineInput(db,'fixed_v2',{...formalInitial.data,orderTimePlan:changed.plan},legacy));
+   expect(continued!.data.orderTimePlan).toEqual(changed.plan);
+   expect(continued!.data.orderTimePlan!.company.nodes.style_label_ready).toBeUndefined();
+   expect(fixedTimelineIdentity(legacy.data)).toBe(legacy.identityHash);
+   expect(legacy.data.orderTimePlan.company.nodes.style_label_ready).toBeDefined();
+   const other=structuredClone(legacy);
+   other.data.orderTimePlan.company.nodes.a=duration(36);
+   other.identityHash=fixedTimelineIdentity(other.data);
+   await expect(tx(db=>freezeInitialTimelineInput(db,'fixed_v2',{...formalInitial.data,orderTimePlan:changed.plan},other))).rejects.toThrow('不能替换本单原公司标准');
    await expect(tx(db=>freezeInitialTimelineInput(db,'fixed_v2',{...formalInitial.data,orderTimePlan:input.plan},initial))).rejects.toThrow('当前已确认');
   }finally{configureTimelineAdoption(f.db,'legacy');}
  }));

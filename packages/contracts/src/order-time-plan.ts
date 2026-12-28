@@ -56,6 +56,11 @@ export const FrozenOrderTimePlanSchema=z.object({
  if(normal?.kind==='supervision'&&urgent?.kind==='supervision'&&normal.minutes!==null&&urgent.minutes!==null&&urgent.minutes>normal.minutes)context.addIssue({code:'custom',path:['overrides','development_cycle_urgent'],message:'加急开发周期不能长于普通开发周期'});
 });
 export type FrozenOrderTimePlan=z.infer<typeof FrozenOrderTimePlanSchema>;
+export function hasRetiredStyleLabel(plan:FrozenOrderTimePlan){
+ const offsets=plan.company.framework?.milestoneOffsets;
+ return !!(plan.company.nodes.style_label_ready||plan.overrides.style_label_ready||
+  offsets&&('style_label_ready' in offsets.A||'style_label_ready' in offsets.B));
+}
 export type OrderTimeRuleSource={rule:OrderTimeRule;source:'company'|'order';reference:string;revision:number};
 
 export function orderTimeRule(plan:FrozenOrderTimePlan,key:string):OrderTimeRuleSource|null{

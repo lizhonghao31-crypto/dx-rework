@@ -43,10 +43,13 @@ export async function freezeInitialTimelineInput(db:DB,mode:TimelineAdoptionMode
  const row=inherited||!development?null:(await db.query('SELECT standard_id,version,planning_json FROM digital_timeline_standard_versions WHERE unified_configuration_id=$1 AND development_version=$2 ORDER BY version DESC LIMIT 1',[input.unified.configurationId,development.version])).rows[0];
  const planning=inherited?inherited.data.planning:row?{standardRef:row.standard_id,version:Number(row.version),values:row.planning_json}:null;
  const confirmed=inherited?await new OrderTimePlanRepository(db).current(inherited.data.resource):null;
- let policy=confirmed?.input.plan??inherited?.data.orderTimePlan??input.orderTimePlan;
- if(inherited?.data.orderTimePlan&&policy&&fixedTimelineIdentity(policy.company)!==fixedTimelineIdentity(inherited.data.orderTimePlan.company))throw Error('正式订单不能替换本单原公司标准');
- if(inherited&&input.orderTimePlan&&fixedTimelineIdentity(input.orderTimePlan)!==fixedTimelineIdentity(policy??null)){
-  const adopted=input.orderTimePlan;
+ // Both repositories check the stored identities before projection. Compare
+ // the same active rules here without rewriting either frozen source.
+ const original=inherited?.data.orderTimePlan&&FrozenOrderTimePlanSchema.parse(inherited.data.orderTimePlan);
+ const adopted=input.orderTimePlan&&FrozenOrderTimePlanSchema.parse(input.orderTimePlan);
+ let policy=confirmed?.input.plan??original??adopted;
+ if(original&&policy&&fixedTimelineIdentity(policy.company)!==fixedTimelineIdentity(original.company))throw Error('正式订单不能替换本单原公司标准');
+ if(inherited&&adopted&&fixedTimelineIdentity(adopted)!==fixedTimelineIdentity(policy??null)){
   const {factory_production_work:factory,...shared}=adopted.overrides;
   // An authorized first order may add this order-only forecast. The complete
   // rest of the policy must still hash to the exact source version. No source
