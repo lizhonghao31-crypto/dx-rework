@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "bb8cce9779a5c6386157ab0c764f4930d6348d06",
-  "sourceFingerprint": "a809c3c67e8d68c1ce825714d0ea7ec569f35b9a05d5813bfd63b7b8230c3528",
+  "sourceFingerprint": "6b8a066f805d34081abb6bf158d48e712c6aa377fa0b3dba5f76fded43fc17e0",
   "risk": "full",
   "checks": [
     {
@@ -9,62 +9,48 @@
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/instruction-recovery-native-browser-postgres.test.ts -t 09-G3\\ prints\\ the\\ saved\\ workbook --testTimeout=420000 --hookTimeout=270000 --reporter=verbose --reporter=json --outputFile.json=/tmp/continue/a4form/proof/pages.json",
-      "testedHead": "7cc517a407c869faccbbf3b386a679436e3bdfe7",
-      "sourceFingerprint": "9e423e191c99335f591313832ea7ff183e8c3a2b5358f197729509cd222ac38b",
+      "testedHead": "5b0a242d125472544983bf33082722a29a34b86a",
+      "sourceFingerprint": "6b8a066f805d34081abb6bf158d48e712c6aa377fa0b3dba5f76fded43fc17e0",
       "cwd": "/tmp/continue/a4form/w",
-      "startedAt": "2026-12-28T00:38:40Z",
-      "endedAt": "2026-12-28T00:39:35Z",
+      "startedAt": "2026-12-28T04:02:45Z",
+      "endedAt": "2026-12-28T04:03:41Z",
       "exitCode": 0,
       "passed": 1,
       "failed": 0,
       "skipped": 17,
       "log": "/tmp/continue/a4form/proof/pages.json",
-      "logSha256": "af8e00a4300347a54c49d3222e029170f32e406a6df06c4bbf089e9bd00e7bbc",
+      "logSha256": "0a2306771087b8fe4f2d40dc495dba6d608cc2d7ffa486dbcee48591c7c8c210",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "af8e00a4300347a54c49d3222e029170f32e406a6df06c4bbf089e9bd00e7bbc"
+          "sha256": "0a2306771087b8fe4f2d40dc495dba6d608cc2d7ffa486dbcee48591c7c8c210"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原跟单登录、选择发布版、电脑和手机宽度切换工厂版、图片解码、打印原文档。逐页解析整套、尺寸表及内部附表 PDF。另用合成黑蓝分色及长表检查跨页表头和内容。1 项通过。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/continue/a4form/proof/pages.log SHA256 a75c4d07530953ce275fcf6264c09ec46946c81c4ebd71334c83b476dcac129f。该项在并行分支实测，合入前序后按原提交和文件范围复核。",
-      "inputFingerprint": "3392b52a122ad893f0be5cb482ce4f3aa1453a0f497d2f487b65cffd08a3e80f",
-      "inputPaths": [
-        "apps/api/src/production-platform/production-change-scope.ts",
-        "apps/api/src/production-platform/warehouse-instruction-demand.ts",
-        "apps/web/src/factory-instruction-preview.css",
-        "apps/web/src/factory-instruction-preview.tsx",
-        "apps/web/src/factory-preview-reader.tsx",
-        "package-lock.json",
-        "package.json",
-        "packages/contracts/src/production-instruction.ts",
-        "scripts/test-database-safety.mjs",
-        "tests/integration/instruction-recovery-native-browser-postgres.test.ts",
-        "tests/integration/production-readiness-postgres.test.ts"
-      ]
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原跟单登录、选择发布版、电脑和手机宽度切换工厂版、图片解码、打印原文档。逐页解析整套、尺寸表及内部附表 PDF。另用合成黑蓝分色及长表检查跨页表头和内容。1 项通过。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/continue/a4form/proof/pages.log SHA256 2f59514a83f9696a4e90b8218420dcdb22429c7edd2566e89016ffbdcabaf21b。"
     },
     {
       "id": "scoped",
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/cost-handoff-native-browser-postgres.test.ts -t 财务核价直接接外发 --testTimeout=540000 --hookTimeout=290000 --reporter=verbose --reporter=json --outputFile.json=/tmp/continue/a4form/proof/scoped.json",
-      "testedHead": "24f814481f6ba4f09d595e478ece13930e81ed6e",
-      "sourceFingerprint": "a809c3c67e8d68c1ce825714d0ea7ec569f35b9a05d5813bfd63b7b8230c3528",
+      "testedHead": "5b0a242d125472544983bf33082722a29a34b86a",
+      "sourceFingerprint": "6b8a066f805d34081abb6bf158d48e712c6aa377fa0b3dba5f76fded43fc17e0",
       "cwd": "/tmp/continue/a4form/w",
-      "startedAt": "2026-12-28T03:55:21Z",
-      "endedAt": "2026-12-28T03:57:03Z",
+      "startedAt": "2026-12-28T04:02:35Z",
+      "endedAt": "2026-12-28T04:05:03Z",
       "exitCode": 0,
       "passed": 1,
       "failed": 0,
       "skipped": 0,
       "log": "/tmp/continue/a4form/proof/scoped.json",
-      "logSha256": "4f62133a00e454638fd62ae951799bdc7ad7620ba13aa139c249a661bf873f4c",
+      "logSha256": "32903fbfe5ada1c64e792ad41df1e5942bd720a8d76098cf2da77f89ef72c1f3",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "4f62133a00e454638fd62ae951799bdc7ad7620ba13aa139c249a661bf873f4c"
+          "sha256": "32903fbfe5ada1c64e792ad41df1e5942bd720a8d76098cf2da77f89ef72c1f3"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。真实交接和仓库读回，正式制单发布版及同版历史只列黑色适用配布。1 项通过。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/continue/a4form/proof/scoped.log SHA256 3635f2cea35fe2b00173e60fbb36993a9739349d9ca13d6da073e1522892c04e。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。真实交接和仓库读回，正式制单发布版及同版历史只列黑色适用配布。1 项通过。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/continue/a4form/proof/scoped.log SHA256 252a95f4f42dd37d9466997b506748f647040fb4129a5e066d12c1ed45bc895a。"
     }
   ],
   "rules": [
@@ -84,7 +70,7 @@
         "tests/integration/instruction-recovery-native-browser-postgres.test.ts",
         "tests/integration/production-readiness-postgres.test.ts"
       ],
-      "initialization": "隔离 PostgreSQL、原角色 Chromium，打印预览和 PDF 文件实测。长表为合成对照。",
+      "initialization": "隔离 PostgreSQL、原角色 Chromium，打印预览和 PDF 文件实测。长表为合成对照。 新增无仓库数量的读取对照沿用上述同一版本的真实面料范围，未改实际仓库数量。",
       "dateAndPermission": "取历史版本本身的物料依据，保留客户日期隔离、原打印按钮和权限。不改原制单、仓库数量或已生成文件。",
       "expectation": "黑色专用配布不在蓝色行显示名称和规格。保留原工厂交期、客户交期隔离、图片、页码、内部与对外分离，无范围的历史制单沿用已有记录。",
       "writes": [
