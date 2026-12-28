@@ -541,7 +541,7 @@ export class CuttingService {
           [input.attachmentIds, actor.actorId],
         );
         if (readyAttachments.rowCount !== input.attachmentIds.length) {
-          fail("裁床单图片未完成上传、归属不符或格式无效；请登记人在本页逐张核对上传完成状态，选择本人可用的JPEG、PNG或WebP图片，不能复用其他业务图片", 400, "VALIDATION_ERROR");
+          fail("请逐张检查裁床单图片。须用本人上传的 JPG、PNG 或 WebP，不能借用其他业务的图片。", 400, "VALIDATION_ERROR");
         }
         const fabricUse=captureFabricUse(productionGate?await readIssuedFabric(client,productionGate.orderId,cuttingOrderId):[],input.fabricUse);
         const outOfRange = cuttingOutOfRange(Number(row.contract_quantity), input.actualCutCount);

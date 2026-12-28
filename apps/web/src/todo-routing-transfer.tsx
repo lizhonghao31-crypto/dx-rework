@@ -43,7 +43,7 @@ export function TodoRoutingTransfer({todo,canManage,onChanged}:{todo:TodoRespons
  };
  const recheck=async()=>{
   if(writing.current)return;writing.current=true;setLoading(true);setError('');
-  try{const exceptions=await readExceptions();const pending=exceptions.find(item=>item.routingTodoId===todo.todoId&&item.status==='pending');setNotice(pending?'这项转交仍在待处理列表，提交结果尚未确认，暂不重复提交。':'这项转交已不在待处理列表，请从原单核对当前接手结果。');}
+  try{const exceptions=await readExceptions();const pending=exceptions.find(item=>item.routingTodoId===todo.todoId&&item.status==='pending');setNotice(pending?'转交结果待核对，请勿重复转交。':'这项转交已不在待处理列表，请从原单核对当前接手结果。');}
   catch{setError('转交事项仍未读到，请稍后重新读取；暂不重复提交。');}finally{writing.current=false;setLoading(false);}
  };
  if(!canManage)return <p role="status">此项转交由当前指定的管理人办理。</p>;
