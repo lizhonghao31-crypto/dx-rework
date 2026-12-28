@@ -27,7 +27,7 @@ describe("external responsibility UI safety", () => {
 
     expect(source).toContain('recorded.remainingAmount === "0.00" && recorded.canClose');
     expect(source).toContain("await closeFull(recorded)");
-    expect(source).toContain("确认通过重判责任？通过后重新进入 N08 判责。");
+    expect(source).toContain("同意重新判责？通过后会回到责任判定。");
     expect(source).toContain("await confirmInApp");
     expect(source).not.toContain("window.confirm");
   });

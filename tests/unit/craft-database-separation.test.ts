@@ -69,12 +69,12 @@ describe("sourcing craft database separation", () => {
     expect(sourcingPage).toContain('list="sourcing-craft-options"');
     expect(sourcingPage).toContain('master-data/crafts?q=');
     expect(sourcingPage).toContain("activeCraftQuery");
-    expect(sourcingPage).toContain("确认后进入合同第二条");
+    expect(sourcingPage).toContain("将写入合同第二条");
 
     expect(masterDataPage).toContain('view === "crafts" ? "工艺数据库"');
     expect(masterDataPage).toContain('view === "processes" ? "工序数据库"');
     expect(masterDataPage).toContain("维护返工使用的公共工序");
-    expect(masterDataPage).toContain("外发跟单在创建订单时可直接录入新工艺");
+    expect(masterDataPage).toContain("新工艺保存后，其他订单也能搜到。");
     expect(masterDataPage).toContain("reviseCraft");
     expect(masterDataPage).toContain("版本 {craft.version}");
     expect(masterDataPage).toContain('{craft.active ? "停用" : "恢复"}');

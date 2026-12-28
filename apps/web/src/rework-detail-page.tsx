@@ -672,7 +672,7 @@ function CurrentReworkDetailPage({
               <span>处理人：{event.handledBy} · 处理时间：{formatTime(event.handledAt)}</span>
               <span>处理意见：{event.remark ?? "未填写备注"}</span>
             </div>
-          )) : <p>该节点的早期历史记录未完整入库；可在系统管理的审计日志中查询原始记录。</p>}
+          )) : <p>早期记录不完整。{(currentUser?.isRoot || (hasRole(currentUser, "system_admin") && hasCapability(currentUser, "audit:read"))) && "可在系统管理的审计日志查看。"}</p>}
           {detail.attachments.length > 0 && <p>关联附件：{detail.attachments.map((attachment) => <span key={attachment.attachmentId}>
             {attachment.entityType === "external_responsibility_case" ? "外部责任 · " : ""}
             {attachment.entityType === "receiving_batch" ? "收货凭证 · " : ""}
@@ -966,7 +966,7 @@ function TailInspectionWaiverAction({
 
 
 function NodePermissionNotice({ node, message }: { node: WorkflowNode; message?: string | undefined }) {
-  return <Surface className="rework-detail-node-preview"><StatusBadge tone="info">仅可查看</StatusBadge><h2>{node.number} · {node.label}</h2><p>{node.preview}</p><p>{message ?? "当前账号没有该节点的处理权限；如需处理，请从本人待办进入或联系节点负责人。"}</p></Surface>;
+  return <Surface className="rework-detail-node-preview"><StatusBadge tone="info">仅可查看</StatusBadge><h2>{node.number} · {node.label}</h2><p>{node.preview}</p><p>{message ?? "你没有这一步的办理权限，请查看本人待办或联系负责人。"}</p></Surface>;
 }
 
 function SettlementLedgerNotice({ detail }: { detail: ReworkBusinessDetail }) {

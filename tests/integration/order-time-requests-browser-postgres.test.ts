@@ -271,13 +271,13 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect((await h.db.query('SELECT status FROM digital_development_documents WHERE source_id=$1',[original.sourceId])).rows[0].status).toBe(committed?'published':'draft');
    await tab.page.screenshot({path:join(h.evidence,`development-publish-unknown-${committed}-1165.png`),fullPage:true});
    const lookup=tab.page.waitForResponse(response=>response.request().method()==='GET'&&response.url().includes('/development/submission-receipt?'));
-   await recovery.getByRole('button',{name:'只读核对原提交结果',exact:true}).click();const read=await lookup;
+   await recovery.getByRole('button',{name:'查上次结果',exact:true}).click();const read=await lookup;
    expect(read.status(),await read.text()).toBe(200);expect(read.headers()['cache-control']).toContain('no-store');
    expect((await read.json()).status).toBe(committed?'completed':'unconfirmed');expect(attempts).toHaveLength(1);
    if(!committed){
-    await recovery.getByText('原资料和操作标识已保留；先只读核对回执，查不到仍保持待核。',{exact:false}).waitFor();
+    await recovery.getByText('提交结果还没确认，填写的内容已保留。请先查询。',{exact:false}).waitFor();
     const retry=tab.page.waitForResponse(response=>new URL(response.url()).pathname===path&&response.request().method()==='POST');
-    await recovery.getByRole('button',{name:'沿原命令继续核对',exact:true}).click();expect((await retry).status()).toBe(200);
+    await recovery.getByRole('button',{name:'重试上次提交',exact:true}).click();expect((await retry).status()).toBe(200);
     expect(attempts).toHaveLength(2);expect(attempts[1]).toEqual(attempts[0]);
    }
    await tab.page.locator('.dx-doc-toolbar .dx-doc-status').filter({hasText:/^已发布 ·/}).waitFor();
@@ -334,7 +334,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect(await tab.page.getByRole('button',{name:'确认客户订单',exact:true}).isDisabled()).toBe(true);
    await tab.page.screenshot({path:join(h.evidence,'customer-confirmation-unknown-1165.png'),fullPage:true});
    const read=tab.page.waitForResponse(response=>response.request().method()==='GET'&&response.url().includes('/development/submission-receipt?'));
-   await recovery.getByRole('button',{name:'只读核对原提交结果',exact:true}).click();
+   await recovery.getByRole('button',{name:'查上次结果',exact:true}).click();
    expect(await (await read).json()).toMatchObject({status:'completed',operation:'confirm',sourceId:original.sourceId});
    await recovery.waitFor({state:'hidden'});expect(await tab.page.getByRole('link',{name:'客户报价协作',exact:true}).count()).toBe(0);
    expect(await recovery.count()).toBe(0);expect(attempts).toBe(1);

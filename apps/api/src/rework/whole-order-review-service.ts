@@ -1256,7 +1256,7 @@ export class WholeOrderReviewService {
          LIMIT 1`,
         [reworkOrderId],
       );
-      if (pendingExecution.rowCount) error("仍有返工执行报数未完成，不能整单确认；请尾部在本单执行进度查看未完成项，由对应返工人员从我的待办报实际完成数后再核量", 409, "CONFLICT");
+      if (pendingExecution.rowCount) error("还有人没报完返工数量，暂不能整单确认。请尾部在执行进度查看未完成项。对应返工人员从我的待办报数后，再核对数量。", 409, "CONFLICT");
       return;
     }
     const usesUnifiedTailReports = await this.usesUnifiedTailReports(client, reworkOrderId);
@@ -1283,7 +1283,7 @@ export class WholeOrderReviewService {
          ) AS legacy_tail_pending`,
       [reworkOrderId, usesUnifiedTailReports],
     );
-    if (pending.rows[0]?.execution_pending) error("仍有返工执行报数未完成，不能整单确认；请尾部在本单执行进度查看未完成项，由对应返工人员从我的待办报实际完成数后再核量", 409, "CONFLICT");
+    if (pending.rows[0]?.execution_pending) error("还有人没报完返工数量，暂不能整单确认。请尾部在执行进度查看未完成项。对应返工人员从我的待办报数后，再核对数量。", 409, "CONFLICT");
     if (pending.rows[0]?.legacy_tail_pending) error("历史订单仍有整查报数未完成，不能整单确认；请尾部在本单原整查任务核对并提交实际报数，历史事实不能自动补齐", 409, "CONFLICT");
     const overLimit = await client.query<{ process_name: string }>(
       `WITH active_configuration AS (

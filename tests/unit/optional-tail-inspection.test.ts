@@ -37,7 +37,7 @@ describe("optional tail inspection", () => {
     expect(assignment).toContain("tailInspectionRequired ? <Surface");
     expect(assignment).toContain(": configItems");
     expect(review).toContain("if (!tailInspectionRequired)");
-    expect(review).toContain("仍有返工执行报数未完成，不能整单确认");
+    expect(review).toContain("还有人没报完返工数量，暂不能整单确认。");
     expect(panel).toContain("!overview.tailInspectionRequired");
     expect(panel).toContain("本单无需${specialLabel}");
   });

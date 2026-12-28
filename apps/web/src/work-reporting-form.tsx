@@ -461,7 +461,7 @@ export function WorkReportingForm({
       setRemovalTask(null);setMessage(`已从当前订单移除 ${workerName}。`);
     } catch (cause) {
       if(currentOrder.current!==command.orderId)return;
-      if(confirmed)setMessage(`已从当前订单移除 ${workerName}，最新办理资料暂未读取。请仅重新读取办理资料，不要重复移除。`);
+      if(confirmed)setMessage(`已移除${workerName}，请刷新查看。不要重复移除。`);
       else{if(command.uncertain||unknownWriteResult(cause))command.uncertain=true;else removalCommand.current=null;setMessage((cause instanceof Error?cause.message:"移除结果尚未确认，请核对原任务")+(command.uncertain?"；原移除结果仍未确认，请保留原请求核对。":""));}
     } finally {setBusy(false);}
   };
@@ -575,7 +575,7 @@ export function WorkReportingForm({
       setReportTasks(null);
       const loaded = await reload().catch(() => null);
       if ((loaded?.reworkStatus ?? submittedStatus) === "pending_order_review") {
-        setMessage(`${formatBusinessDecimal(quantities.length)} 项返工执行报数已全部完成，已流转至 N05 · 尾部最终数量确认。`);
+        setMessage(`${formatBusinessDecimal(quantities.length)}项已全部报完，等尾部确认数量。`);
         try { await onOrderChanged?.(); } catch { /* The committed batch remains successful even if the surrounding page refresh fails. */ }
       } else {
         setMessage(`${formatBusinessDecimal(quantities.length)} 项报数已确认；系统继续等待其他返工人员或${specialLabel}完成。`);

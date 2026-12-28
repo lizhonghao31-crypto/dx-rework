@@ -134,12 +134,12 @@ const translateDatabaseError = (error: unknown): never => {
     throw new ApplicationError("INVALID_STATE_TRANSITION", reworkTransitionRejection(error.message), 409);
   }
   const code = (error as DatabaseError | null)?.code;
-  if (code === "23505") throw new ApplicationError("CONFLICT", "返工单号或幂等记录已存在", 409);
+  if (code === "23505") throw new ApplicationError("CONFLICT", "单号已存在或这次提交已有记录。请先查返工单，别重复提交。", 409);
   if (code === "23503") throw new ApplicationError("NOT_FOUND", "引用的跟单、加工厂或附件不存在", 404);
   if (code === "42501") throw new ApplicationError("FORBIDDEN", "当前用户无权执行该操作", 403);
   if (code === "55000") throw new ApplicationError("CONFLICT", "返工单不允许绕过受控流程修改", 409);
   if (code === "23514" || code === "22P02") {
-    throw new ApplicationError("VALIDATION_ERROR", "返工输入未通过业务校验，系统未能确定具体字段或状态原因；请核对本单当前办理页，仍失败时提供订单链接给管理员核查，不要反复提交", 400);
+    throw new ApplicationError("VALIDATION_ERROR", "返工资料未通过检查。请先核对本单，仍有问题请把订单链接发给管理员，勿重复提交。", 400);
   }
   throw error;
 };

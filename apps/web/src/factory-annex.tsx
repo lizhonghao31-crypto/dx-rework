@@ -2,7 +2,7 @@ import type {InstructionSheet} from '@dx-rework/contracts/production-instruction
 
 export function FactoryAnnexTable({sheet,editor=false}:{sheet:InstructionSheet;editor?:boolean}){
  const annex=sheet.factoryAnnex;
- if(!annex)return <p>{sheet.isPublishedSnapshot?'本版没有可查看的工厂附表，未套用当前资料。':'暂无可查看的工厂资料。'}</p>;
+ if(!annex)return <p>{sheet.isPublishedSnapshot?'这版没有可查看的工厂附表。':'暂无可查看的工厂资料。'}</p>;
  const {allocations,factories,steps,cutting}=annex;
  const pieces=allocations.reduce((s,line)=>s+line.quantity,0);
  const sewing=factories.filter(row=>row.work.includes('车缝加工'));

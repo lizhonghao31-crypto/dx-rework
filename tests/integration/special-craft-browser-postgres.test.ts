@@ -578,7 +578,11 @@ async function submitCraftFromOriginalQuote(page:Page,name:string,amount:string,
     await craftGroup.getByRole('combobox',{name:new RegExp('^第 '+(index+1)+' 站工艺')}).press('Enter');
     await page.getByRole('option',{name,exact:true}).click();
    }
+   // Creation and saving the sheet are separate requests. Observe the actual write before checking its version.
+   const saved=page.waitForResponse(r=>r.request().method()==='PUT'&&/\/sources\/[a-f0-9-]+\/development$/.test(new URL(r.url()).pathname));
    await page.getByRole('button',{name:'保存开发资料草稿',exact:true}).click();
+   const receipt=await saved;
+   expect(receipt.status(),await receipt.text()).toBe(200);
    let id='';
    await expect.poll(async()=>{id=(await h.db.query('SELECT source_id FROM digital_production_sources WHERE design_style_no=$1',[style])).rows[0]?.source_id??'';return id?(await forms.read(designer,id)).version:0;}).toBe(1);
    const first=await forms.read(designer,id);

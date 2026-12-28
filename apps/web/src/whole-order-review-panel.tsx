@@ -183,7 +183,7 @@ export function WholeOrderReviewPanel({
       applyOverview(overview);
       setTailData(tail);
       if (overview.reviewId) setMessage("IE 已复核通过，工资已按批准的有效数量和最终价格锁定并进入责任判定。");
-      else if (overview.reworkStatus === "pending_final_quantity_ie_review") setMessage("请 IE 只读核对各工序数量与价格提案；通过或退回，不在本节点修改。");
+      else if (overview.reworkStatus === "pending_final_quantity_ie_review") setMessage("请 IE 核对工序数量和拟定价格，只能通过或退回。");
       else if (overview.reworkStatus === "pending_order_review") {
         const rejected = overview.finalConfirmation?.status === "rejected"
           ? overview.finalConfirmation.reviewReason
@@ -544,7 +544,7 @@ export function WholeOrderReviewPanel({
       <div className="quantity-review-heading">
         <div>
           <h2>{externalMode ? "核对原外厂实回数量" : "按工序核对"}</h2>
-          <p>{externalMode ? externalRepair ? `实际回仓 ${formatBusinessDecimal(externalRepair.returnedQuantity)} / ${formatBusinessDecimal(externalRepair.requiredQuantity)} 片，无本厂计件工资。` : "本轮回仓依据待核。" : tailStage ? "主管可修正个人有效数量并调整最终单价；原始上数和 N03 价格始终保留。" : "IE 只读核对系统锁定的数量事实与价格提案。"}</p>
+          <p>{externalMode ? externalRepair ? `实际回仓 ${formatBusinessDecimal(externalRepair.returnedQuantity)} / ${formatBusinessDecimal(externalRepair.requiredQuantity)} 片，无本厂计件工资。` : "本轮回仓依据待核。" : tailStage ? "主管可改个人有效数量和最终单价。原报数和 IE 初次核价保留。" : "IE 只读核对系统锁定的数量事实与价格提案。"}</p>
         </div>
         <StatusBadge tone={ready ? "success" : "warning"}>
           {ready ? "全部可确认" : "存在异常"}
@@ -785,7 +785,7 @@ export function WholeOrderReviewPanel({
       <div className="quantity-submit-row">
         <div>
           <h2>IE 复核决定</h2>
-          <p>{externalMode ? "通过后进入原责任判定，不产生本厂计件工资。退回仍保留本版数量和审计记录。" : "通过后按批准的有效数量和最终价格生成工资；退回后原价格不变并保留本版审计记录。"}</p>
+          <p>{externalMode ? "通过后进入判责，不产生本厂计件工资。退回保留数量和审核记录。" : "通过后按核定数量和最终单价计薪。退回保留原价和审核记录。"}</p>
         </div>
         <div className="quantity-review-actions">
           {changedPriceIds.length > 0 ? <Button

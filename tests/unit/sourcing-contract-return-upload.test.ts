@@ -1,11 +1,16 @@
 import { describe, expect, it, vi } from "vitest";
 import { SourcingContractReturnUploadSchema } from "../../packages/contracts/src/sourcing.js";
-import { CONTRACT_RETURN_MAX_BYTES, confirmedContractReturnFiles, confirmedContractReturnVersionFiles, confirmContractReturnSubmission, contractReturnFileError, contractReturnSelectionError, contractReturnUploadFailure, isContractReturnSaveRejected, uploadContractReturnBatch, formatContractReturnSize, isContractReturnVersionConflict } from "../../apps/web/src/sourcing-contract-return-upload.js";
+import { CONTRACT_RETURN_MAX_BYTES, contractReturnAtLimit, confirmedContractReturnFiles, confirmedContractReturnVersionFiles, confirmContractReturnSubmission, contractReturnFileError, contractReturnSelectionError, contractReturnUploadFailure, isContractReturnSaveRejected, uploadContractReturnBatch, formatContractReturnSize, isContractReturnVersionConflict } from "../../apps/web/src/sourcing-contract-return-upload.js";
 import { SubmissionRequestError } from "../../apps/web/src/submission-validation.js";
 
 describe("contract return three-file upload", () => {
   const ids = [1, 2, 3, 4].map(n => `00000000-0000-4000-8000-00000000000${n}`);
   const pdf = () => new File(["pdf"], "合同.pdf", { type: "application/pdf" });
+  it("distinguishes a read-only view from a full document by file count and exact bytes", () => {
+    expect(contractReturnAtLimit(2,CONTRACT_RETURN_MAX_BYTES - 1)).toBe(false);
+    expect(contractReturnAtLimit(2,CONTRACT_RETURN_MAX_BYTES)).toBe(true);
+    expect(contractReturnAtLimit(3,1500)).toBe(true);
+  });
   it("accepts one to three files and rejects zero, four, duplicate IDs, wrong type and excess combined size", () => {
     for (const count of [0, 1, 2, 3, 4]) {
       expect(SourcingContractReturnUploadSchema.safeParse({ attachmentIds: ids.slice(0, count) }).success).toBe(count >= 1 && count <= 3);
@@ -44,6 +49,7 @@ describe("contract return three-file upload", () => {
   });
   it("allows a new selection after a definite save rejection, not after an ambiguous conflict", () => {
     expect(isContractReturnSaveRejected(new SubmissionRequestError("当前合同版本回签须为 1 至 3 个 PDF/JPG/PNG 文件，累计不超过 20 MB，且文件必须属于当前上传人", "VALIDATION_ERROR", 400))).toBe(true);
+    expect(isContractReturnSaveRejected(new SubmissionRequestError("每版合同共可传 1–3 份 PDF、JPG 或 PNG，合计不超过 20 MB。请选择本人上传的文件。", "VALIDATION_ERROR", 400))).toBe(true);
     expect(isContractReturnSaveRejected(new SubmissionRequestError("该请求标识已用于另一份回签合同", "INVALID_STATE_TRANSITION", 409))).toBe(false);
     expect(isContractReturnSaveRejected(new SubmissionRequestError("订单工厂或合同版本已变化，请刷新后重新操作", "INVALID_STATE_TRANSITION", 409))).toBe(false);
   });
@@ -93,7 +99,7 @@ describe("contract return three-file upload", () => {
   it("keeps an incomplete write response uncertain even when its follow-up read rejects", async () => {
     const submit=vi.fn().mockResolvedValue({attachments:[]});
     const read=vi.fn().mockRejectedValue(new Error("read forbidden"));
-    await expect(confirmContractReturnSubmission([ids[0]],submit,read)).rejects.toThrow("合同回签保存结果尚未确认");
+    await expect(confirmContractReturnSubmission([ids[0]],submit,read)).rejects.toThrow("回签保存结果待核对");
     expect(submit).toHaveBeenCalledTimes(1);
     expect(read).toHaveBeenCalledTimes(1);
   });

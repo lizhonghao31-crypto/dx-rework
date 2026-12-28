@@ -108,7 +108,7 @@ describe("business-facing workflow UI", () => {
     expect(source).toContain("返回返工");
     expect(source).toContain("临时工完工上数");
     expect(source).toContain('const workReportingWritable = moduleWritable && data?.reworkStatus === "in_progress";');
-    expect(source).toContain("已流转至 N05 · 尾部最终数量确认");
+    expect(source).toContain("项已全部报完，等尾部确认数量。");
     expect(source).toContain("canReviewOrder(session.user)");
     expect(source).not.toContain("登记本次完成数量");
     expect(source).not.toContain('label="实际完成时间"');
@@ -161,7 +161,7 @@ describe("business-facing workflow UI", () => {
     ]);
     expect(source).toContain("工人合计");
     expect(source).toContain("确认数量并提交 IE");
-    expect(source).toContain("主管可修正个人有效数量并调整最终单价；原始上数和 N03 价格始终保留");
+    expect(source).toContain("主管可改个人有效数量和最终单价。原报数和 IE 初次核价保留。");
     expect(source).not.toContain("finalQuantities");
     expect(source).not.toContain("quantity-adjustments");
     expect(source).not.toContain("oneDecimalQuantity");

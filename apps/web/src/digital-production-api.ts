@@ -32,7 +32,7 @@ export async function digitalRequest<T>(path: string, method = "GET", body?: unk
     const value=await feedbackJson(response,reading?'GET':method,value=>value,(message,code,status,details)=>{const id=response.headers?.get('x-request-id');
       // Old open pages/servers may still supply the generic write fallback.
       // Preserve safe domain reasons and identifiers, not that false outcome.
-      const text=reading&&status>=500&&code==='INTERNAL_ERROR'?'资料读取未完成，请重新读取；仍失败时请管理员按请求编号核查':message;
+      const text=reading&&status>=500&&code==='INTERNAL_ERROR'?'资料没加载完整，请重新加载。':message;
       return new DigitalRequestError(id&&/^[\w.:-]{1,128}$/.test(id)?`${text}（请求编号：${id}）`:text,status,code,operation,details);});
     if(!reading)invalidateWrite();
     if(reading){

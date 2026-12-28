@@ -1,3 +1,4 @@
+import {WarehouseFormGuard} from './warehouse-form.js';
 import {FabricRollEditor,openRollDraft,readRollDraft,type RollDraft} from './fabric-roll-report.js';
 import {FabricPrint} from './fabric-roll-print.js';
 import {useTodoContentRead} from "./todo-content-read.js";
@@ -78,6 +79,8 @@ export function BulkFabricPanel({sheet,busy,readonly,onSave,initiallyOpen=false}
  const status=mixed?'查看各面料结论':pending.length?'等待质量决定':fabric.usable?(fabric.decision?.allowUse?'已获准使用':'已合格'):
   failed.length?'待处理':qualification&&report&&!needsReport?'已验布':report?'待完成验布':qualification?.eligible?'已到仓，待验布':qualification?'暂不可验布':'未记录';
  return <details ref={readRef} open={expanded} onToggle={e=>setExpanded(e.currentTarget.open)} className={`bulk-fabric-panel${lots.length?' dx-designer-astryx':''}`}><summary>面料验布 · {status}</summary>
+ {initiallyOpen&&<WarehouseFormGuard busy={busy} dirty={Boolean(entry||Object.values(reasons).some(Boolean)||
+  material!==(report?.material??'')||arrival!==local(receipt?.occurredAt??report?.arrivedAt))}/>}
  {lots.length>0&&<style>{designerAstryxCss}</style>}
  {(fabric.materialReports?.length?fabric.materialReports:report?[report]:[]).map(row=><FabricPrint key={row.reportId} report={row}/>)}
  {fabric.materialReports?.map(row=><p key={row.reportId}>
@@ -116,7 +119,7 @@ export function BulkFabricPanel({sheet,busy,readonly,onSave,initiallyOpen=false}
   return <CheckboxInput key={key} label={lotLabel(row)}
    value={selected.has(key)} isDisabled={busy} onChange={checked=>setSelected(current=>{const next=new Set(current);if(checked)next.add(key);else next.delete(key);return next;})}/>;
  })}</fieldset>}
- <p>{qualification?'同一种布只需提交一份验布报告，收货记录自动带入。':receipt?`到仓依据引用原物料第${receiptVersion}版；到仓时间更正请在物料办理追加订正。`:"尚无到仓记录，可在此登记实际到仓并办理验布。"}</p>{receiptChanged&&<p role="alert">到仓依据已变化，原验布输入仍保留。<Button variant="secondary" onClick={()=>{setReceiptVersion(receipt?.version??0);setArrival(local(receipt?.occurredAt));setEntry({...fields,result:'',inspection:''});}}>按最新到仓依据重新办理验布</Button></p>}
+ <p>{qualification?'同一种布只验一次，收料记录自动带入。':receipt?`到仓时间来自收料记录。要改时间，请订正原收料记录。`:"尚无到仓记录，可在此登记实际到仓并办理验布。"}</p>{receiptChanged&&<p role="alert">到仓记录已变，填写内容已保留。请核对后再保存。<Button variant="secondary" onClick={()=>{setReceiptVersion(receipt?.version??0);setArrival(local(receipt?.occurredAt));setEntry({...fields,result:'',inspection:''});}}>按最新到仓依据重新办理验布</Button></p>}
  <Button className="fr-save" disabled={Boolean(problem)||receiptChanged||!fabricName.trim()||Boolean(qualification&&chosenFabrics.some(row=>!active.some(lot=>lot.materialId===row.materialId)))||!note.trim()||Boolean(result)!==Boolean(inspection)||Boolean(active.length&&!inspection)||Boolean((report?.receiptBatches||qualification&&inspection)&&!active.length)||Boolean(qualification?.cutover&&(!inspection||!result))} onClick={()=>void onSave('/fabric-report',{...(worksheet?{worksheet}:{}),expectedReportId:report?.reportId??null,...(sheet.readiness?{expectedReceiptVersion:receiptVersion}:{}),...(qualification?.basisRevision?{expectedWarehouseBasisRevision:qualification.basisRevision}:{}),material:fabricName,arrivedAt:qualification?selectedArrival:receipt?.occurredAt??instant(arrival),inspectedAt:instant(inspection),result:result||null,note,...(active.length?{receiptBatches:qualification?fabricInspectionRefs(active):active}:{})})}>保存验布报告</Button></FabricRollEditor></fieldset>}
  {!readonly&&sheet.canDecideFabric&&failed.map(row=>{
   const reason=reasons[row.reportId]??'';

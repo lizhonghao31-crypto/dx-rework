@@ -23,7 +23,7 @@ const token = (request: FastifyRequest): string | undefined => request.headers.c
 
 const parse = <T>(schema: { safeParse(input: unknown): { success: true; data: T } | { success: false } }, input: unknown): T => {
   const result = schema.safeParse(input);
-  if (!result.success) throw new ApplicationError("VALIDATION_ERROR", "整查参数不完整或格式不正确", 400);
+  if (!result.success) throw new ApplicationError("VALIDATION_ERROR", "请检查整查内容是否填全、格式是否正确。", 400);
   return result.data;
 };
 
@@ -31,7 +31,7 @@ const idempotencyKey = (request: FastifyRequest): string => parse(IdempotencyKey
 
 const rejectBody = (input: unknown): { expectedOrderVersion: number; reason: string } => {
   if (typeof input !== "object" || input === null) {
-    throw new ApplicationError("VALIDATION_ERROR", "驳回整查参数不完整", 400);
+    throw new ApplicationError("VALIDATION_ERROR", "请补全驳回整查所需的信息。", 400);
   }
   const body = input as Record<string, unknown>;
   if (!Number.isInteger(body.expectedOrderVersion) || Number(body.expectedOrderVersion) <= 0) {

@@ -5,7 +5,7 @@ export const DOCUMENT_RETURN_FIELDS=["files","instructions","other"] as const;
 export const DEVELOPMENT_RETURN_FIELD_LABELS:Record<string,string>={physical:"实物未到",quantity:"数量不符",color:"颜色不符",specification:"规格不符 / 资料错误",name:"品名资料",supplier:"供应方资料",width:"幅宽资料",weight:"克重资料",composition:"成分资料",consumption:"用量资料",expectedDate:"预计到料日期",files:"附件资料",instructions:"制作说明",other:"其他具体资料问题"};
 export const DevelopmentReturnIssueSchema=z.object({need:z.enum(["document","supply"]).optional(),materialId:z.string().uuid().nullable(),field:z.enum([...MATERIAL_RETURN_FIELDS,...DOCUMENT_RETURN_FIELDS]),reason:z.string().trim().min(1,"请说明具体问题").max(1000)}).strict().superRefine((v,c)=>{
  if(v.need==="supply"&&!v.materialId)c.addIssue({code:"custom",path:["need"],message:"实物待补须指出具体材料"});
- if(v.field==="physical"&&v.need==="document")c.addIssue({code:"custom",path:["need"],message:"实物未到请选实物待补；资料错误请另选具体字段"});
+ if(v.field==="physical"&&v.need==="document")c.addIssue({code:"custom",path:["need"],message:"实物没到，请选“实物待补”。资料有误，请选出错的项目。"});
  if(!(v.materialId?MATERIAL_RETURN_FIELDS:DOCUMENT_RETURN_FIELDS).some(field=>field===v.field))c.addIssue({code:"custom",path:["field"],message:"请选择对应材料或资料区域的问题位置"});
 });
 export type DevelopmentReturnIssue=z.infer<typeof DevelopmentReturnIssueSchema>;
@@ -14,7 +14,7 @@ export const SaveDevelopmentAmendmentSchema=z.object({taskId:z.string().uuid(),r
 export const SubmitDevelopmentAmendmentSchema=SaveDevelopmentAmendmentSchema.omit({document:true,reason:true}).extend({expectedDraftVersion:z.number().int().nonnegative()});
 export type SaveDevelopmentAmendment=z.infer<typeof SaveDevelopmentAmendmentSchema>;
 export type SubmitDevelopmentAmendment=z.infer<typeof SubmitDevelopmentAmendmentSchema>;
-export type DevelopmentAmendmentContext={sourceId:string;taskId:string;roundNumber:number;documentVersion:number;document:DevelopmentDocument;materialForecastOnly?:boolean;issues:DevelopmentReturnIssue[];directSupplyMode:"legacy"|"structured"|null;note:string;draft:{version:number;document:DevelopmentDocument;reason:string}|null};
+export type DevelopmentAmendmentContext={costLocked?:true;sourceId:string;taskId:string;roundNumber:number;documentVersion:number;document:DevelopmentDocument;materialForecastOnly?:boolean;issues:DevelopmentReturnIssue[];directSupplyMode:"legacy"|"structured"|null;note:string;draft:{version:number;document:DevelopmentDocument;reason:string}|null};
 /** JSONB and HTTP parsers may reorder object keys. Arrays and actual values remain exact. */
 function sameDocumentValue(before:unknown,after:unknown):boolean{
  if(before===after)return true;

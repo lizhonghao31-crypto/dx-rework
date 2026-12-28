@@ -60,7 +60,7 @@ describe("cutting UI contract", () => {
     expect(page).toContain("士啤片");
     expect(page).not.toContain("裁片数");
     expect(page).toContain("上传裁床单");
-    expect(page).toContain("必须上传1张，最多3张；支持 JPEG / PNG / WebP。");
+    expect(page).toContain("上传 1–3 张，支持 JPG、PNG、WebP。");
     expect(page).toContain('accept="image/*"');
     expect(page).toContain("prepareImageUploadCandidate");
     expect(page).toContain("uploadImageWithNormalizationRetry");

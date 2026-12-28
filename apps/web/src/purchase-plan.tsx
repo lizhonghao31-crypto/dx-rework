@@ -76,24 +76,24 @@ export function PurchaseSheet({plan,rows,lines,apply,change,dirty,stock}:{stock:
    {advance&&<AdvanceForm plan={plan} apply={apply} dirty={dirty}/>}
    {plan.mode!=='blocked'&&<div className="pp-summary">{selected.map(l=><div key={l.lineId}>{l.color} · {l.poNumber}<b>{l.orderQuantity} 件</b></div>)}
     <div>{advance?'获批金额':'材料核价金额'}<b>¥{money(plan.total)}</b></div>
-    <div>余量预计采购<b>¥{money(plan.remainingCost)}</b></div>
+    <div>全部补购预计金额<b>¥{money(plan.remainingCost)}</b></div>
    </div>}
   </div>
   {plan.priorStock?.map(item=><p key={item.materialId}>原批 · {item.name} · 已留 {item.held} {item.unit} · 净领 {item.issued} {item.unit} · 净领成本 ¥{money(item.cost)}</p>)}
   {plan.mode!=='blocked'&&<>
   <header className="pp-actions">
-   <strong>{advance?'预投料':'采购清单'} · {items.length} 项</strong>
+   <strong>共 {items.length} 项</strong>
    <span>还缺 {remainingItems} 项</span>
    <Button type="button" variant="ghost" label={group?'按原顺序':'按供应商排列'} aria-pressed={group} onClick={()=>set(!group)}>
     <span className="pp-sort-full">{group?'按原顺序':'按供应商排列'}</span><span className="pp-sort-compact">{group?'复原':'排序'}</span>
    </Button>
    {hasStock&&<Button type="button" variant="ghost" label="用库存" onClick={focusStock}/>}
-   <Button type="button" variant="secondary" label="填入全部余量" isDisabled={!fill.length} onClick={()=>change(Object.fromEntries(fill.map(x=>[x.row.id,purchaseDraft(x.value,x.remaining)])))}/></header>
+   <Button type="button" variant="secondary" label="填入全部缺口" isDisabled={!fill.length} onClick={()=>change(Object.fromEntries(fill.map(x=>[x.row.id,purchaseDraft(x.value,x.remaining)])))}/></header>
   <div className="pp-flow"><table><thead><tr><th>物料 / 供应商</th>
    {selected.map(l=><th key={l.lineId}>{l.color} {l.orderQuantity}件</th>)}
    <th>{advance?'已批准':'总需求'}</th>
    {!advance&&<><th className="pp-stock">可用库存</th><th className="pp-stock">本单已留</th></>}
-   <th>已采购</th><th>{advance?'可投':'还需采购'}</th><th>本次投量</th></tr></thead>
+   <th>已采购</th><th>{advance?'还可预投':'本单还缺'}</th><th>本次采购量</th></tr></thead>
    <tbody>{items.map(({r,row,value,remaining})=>{
     const update=(v:Partial<typeof value>)=>change({[row.id]:{...value,...v}});
     const suggest=r.stock&&r.stock.unit!==r.unit&&['包','卷'].includes(r.unit)&&!Number.isInteger(Number(remaining));
@@ -107,13 +107,13 @@ export function PurchaseSheet({plan,rows,lines,apply,change,dirty,stock}:{stock:
       <td className="pp-stock" data-label="本单已留">{r.stock?r.stock.held+' '+r.stock.unit:'—'}</td>
      </>}
      <td data-label="已采购">{r.invested}{r.unit}</td>
-     <td data-label={advance?'可投':'还需采购'}><b>{r.remaining}{r.unit}</b>
+     <td data-label={advance?'还可预投':'本单还缺'}><b>{r.remaining}{r.unit}</b>
       {suggest&&<small>按整{r.unit}采购建议 {Math.ceil(Number(remaining))} {r.unit}</small>}</td>
-     <td className="pp-amount">{!advance&&r.lines.length>1&&(r.purchaseScope==='shared'?<span>共享物料</span>:<select aria-label={r.name+' · 采购范围'} value={value.lineId} onChange={e=>update({lineId:e.target.value,quantity:''})}>
+     <td className="pp-amount">{!advance&&r.lines.length>1&&(r.purchaseScope==='shared'?<span>本单各 PO 共用</span>:<select aria-label={r.name+' · 采购范围'} value={value.lineId} onChange={e=>update({lineId:e.target.value,quantity:''})}>
       {value.lineId==='choose'&&<option value="choose">请选择 PO</option>}
-      {r.purchaseScope!=='po'&&r.lines.length===lines.length&&<option value="">共享物料</option>}
+      {r.purchaseScope!=='po'&&r.lines.length===lines.length&&<option value="">本单各 PO 共用</option>}
       {selected.filter(l=>r.lines.some(t=>t.lineId===l.lineId)).map(l=><option key={l.lineId} value={l.lineId}>{l.color} · {l.poNumber}</option>)}</select>)}
-      <input aria-label={r.name+' · 本次投量'} type="number" step="any" min="0" inputMode="decimal" placeholder={r.unit}
+      <input aria-label={r.name+' · 本次采购量'} type="number" step="any" min="0" inputMode="decimal" placeholder={r.unit}
        disabled={!!r.issue||advance&&!Number(remaining)} value={value.quantity} onChange={e=>update({quantity:e.target.value})}/>
       {Number(value.quantity)>Number(remaining)&&<small role="alert">{advance?'超出已批数量':'超过余量，请核对'}</small>}
      </td></tr>;

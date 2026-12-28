@@ -118,7 +118,7 @@ export function WagePeriodList() {
       const preview = await previewWageSettlement(filters);
       if (currentKey.current !== keyAtStart) return;
       if (!preview.lineCount) { rereadAfterWrite(); return; }
-      if (!await confirmInApp(`将当前筛选范围内的 ${formatBusinessDecimal(preview.personCount)} 名工人、${formatBusinessDecimal(preview.lineCount)} 条未结算明细登记为已结算？此操作只记录结算状态。`)) return;
+      if (!await confirmInApp(`将筛选出的${formatBusinessDecimal(preview.personCount)}人、${formatBusinessDecimal(preview.lineCount)}条未结算明细标为已结算？只改标记，不会付款。`)) return;
       if (currentKey.current !== keyAtStart) return;
       const result = await markWageSettlement(filters,preview.lineIds);
       setMessage(`已标记 ${formatBusinessDecimal(result.markedCount)} 条工资明细的结算状态。`);
@@ -148,7 +148,6 @@ export function WagePeriodList() {
       <header className="page-heading">
         <div>
           <h1><NavigationIcon route="/ui/wages" size="title" />工资管理</h1>
-          <p>按人员、工资来源、订单和劳动完成月份查询，统一核对并登记结算状态。</p>
         </div>
       </header>
 
@@ -196,7 +195,7 @@ export function WagePeriodList() {
           <Surface className="wage-person-summary">
             <div className="wage-section-heading">
               <div><h2>按工人汇总</h2><p>随上方姓名、订单与期间条件同步变化。</p></div>
-              <span>汇总、导出及结算状态登记均按完整筛选范围。</span>
+              <span>汇总、导出和结算标记包括全部筛选结果。</span>
             </div>
             {personSummary.length ? (
               <div className="wage-person-grid">
@@ -214,7 +213,7 @@ export function WagePeriodList() {
           </Surface>
 
           <Surface className="wage-detail-table">
-            <div className="wage-section-heading"><div><h2>逐单逐人工资明细</h2><p>按本人执行段核对费用；整轮数量仅说明本轮计价依据，不代表每人重复完成该数量。</p></div></div>
+            <div className="wage-section-heading"><div><h2>逐单逐人工资明细</h2><p>工资按本人实际负责的部分计算。整轮数量只作计价参考。</p></div></div>
             <div className="reporting-table-wrap" tabIndex={0} role="region" aria-label="工资明细，可横向滚动">
               <table>
                 <thead><tr>{value.columns.filter(column=>mainFields.has(column.key)).map(column=><th key={column.key} scope="col">{column.label}</th>)}<th scope="col">费用依据</th></tr></thead>

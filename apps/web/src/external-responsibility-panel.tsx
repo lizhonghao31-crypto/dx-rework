@@ -556,7 +556,7 @@ export function ExternalResponsibilityPanel({
     if (busy) return;
     const pending = caseItem.revisionRequests.find((request) => request.status === "pending");
     if (!pending) return;
-    if (approved && !(await confirmInApp("确认通过重判责任？通过后重新进入 N08 判责。"))) return;
+    if (approved && !(await confirmInApp("同意重新判责？通过后会回到责任判定。"))) return;
     setBusy(true);
     setMessage("");
     try {
@@ -567,7 +567,7 @@ export function ExternalResponsibilityPanel({
           expectedRevisionVersion: pending.revisionVersion,
         },
       );
-      await refresh(approved ? "重判责任已通过，已重新进入 N08。" : "重判责任已驳回。");
+      await refresh(approved ? "已同意重新判责，等待责任判定。" : "重判责任已驳回。");
     } catch (error: unknown) {
       setMessage(error instanceof Error ? error.message : "重判责任处理失败");
     } finally {
@@ -769,7 +769,7 @@ export function ExternalResponsibilityPanel({
           {caseItem.closure?.result === "full" && <StatusBadge tone="success">已足额扣款</StatusBadge>}
           {caseItem.closure?.result === "over_deducted" && <StatusBadge tone="success">超额扣款已特批结案</StatusBadge>}
           {caseItem.revisionRequests.filter((item) => item.seededDeterminationId).map((item) => (
-            <StatusBadge key={item.revisionRequestId} tone="success">已进入 N08 重新判责</StatusBadge>
+            <StatusBadge key={item.revisionRequestId} tone="success">已转入重新判责</StatusBadge>
           ))}
         </article>;
       })}

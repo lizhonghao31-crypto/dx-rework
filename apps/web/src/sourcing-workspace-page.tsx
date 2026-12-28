@@ -25,7 +25,7 @@ import type { BudgetSourcingPreparation } from "@dx-rework/contracts/digital-bud
 import { digitalRequest } from "./digital-production-api.js";
 import { SourcingReturnDialog } from "./sourcing-return-dialog.js";
 import { isMerchandiserOnly } from "./sourcing-role-visibility.js";
-import { sourcingContractReturnBadgeLabel, sourcingContractReturnLabel } from "./sourcing-contract-return-presentation.js";
+import { sourcingContractReturnBadgeLabel, sourcingContractReturnLabel, sourcingReturnCycleLabel } from "./sourcing-contract-return-presentation.js";
 import { SourcingContractOriginal } from './sourcing-contract-original.js';
 import { ContractInformationRefresh } from "./contract-information-refresh.js";
 import { sourcingDatesValid, SOURCING_DATE_ORDER_ERROR, canChangeSourcingTransferDeliveryDate } from "@dx-rework/contracts";
@@ -363,9 +363,11 @@ function SourcingOrderCard({
             </li>)}
             {item.lineItems.length > 1 ? <li>另有 {item.lineItems.length - 1} 个颜色</li> : null}
           </ul>
-          <p className="sourcing-order-card__merchant">跟单：{item.merchandiserName ?? "历史未维护"}{contractBadge ? <> · 合同：<span
+          <p className="sourcing-order-card__merchant">跟单：{item.merchandiserName ?? "历史未维护"}{contractBadge ? <>
+            {item.currentContractReturn && <> · V{item.currentContractReturn.version} {item.currentContractReturn.returned ? "已回签" : "未回签"}</>}
+            {" · 本轮时效："}<span
             className={`sourcing-return-badge sourcing-return-badge--${item.contractReturnStatus}`}
-            title={sourcingContractReturnLabel({contractReturnStatus:item.contractReturnStatus ?? null,contractReturnOverdueHours:item.contractReturnOverdueHours ?? null})}
+            title={sourcingContractReturnLabel({contractReturnStatus:item.contractReturnStatus ?? null,contractReturnOverdueHours:item.contractReturnOverdueHours ?? null,contractReturnTimeQuality:item.contractReturnTimeQuality})}
           >{contractBadge}</span></> : null}</p>
         </div>
       </div>
@@ -519,7 +521,7 @@ function CreateOrderPage({ user, correction }: { user: AuthorizedUser | null; co
   const applyFactoryDefault = async () => {
     if(!deliveryDate)return;
     if(lineItems.some(line=>line.factoryDeliveryDate && line.factoryDeliveryDate!==deliveryDate)
-      && !await confirmInApp("应用默认日期将覆盖已经单独填写的 PO 工厂交期，确认继续吗？"))return;
+      && !await confirmInApp("将覆盖单独设置的 PO 工厂交期，继续？"))return;
     factoryDateOverrides.current=new Set();
     setLineItems(current=>current.map(line=>({...line,factoryDeliveryDate:deliveryDate})));createKey.current=null;
   };
@@ -535,7 +537,7 @@ function CreateOrderPage({ user, correction }: { user: AuthorizedUser | null; co
     let live = true;
     void (async()=>{
       const current=await digitalRequest<BudgetSheet>(`orders/${budgetOrderId}/cost-handoff`);
-      if(current.status!=="published"||!current.canSubmitSourcing)throw Error(current.sourcingCaseId?"该母单已关联外发订单，请打开原订单":current.sourcingBlockedReason??"请由本单主跟单在财审通过、投料落实后发起外发");
+      if(current.status!=="published"||!current.canSubmitSourcing)throw Error(current.sourcingCaseId?"这张订单已申请外发，请打开原外发单。":current.sourcingBlockedReason??"请由本单主跟单在财审通过、投料落实后发起外发");
       const prepared=await digitalRequest<BudgetSourcingPreparation>(`orders/${budgetOrderId}/cost-handoff/prepare-sourcing`, "POST", { expectedVersion: current.version, reviewId:current.reviewId });
       if (!live) return;
       let previous:BudgetSourcingDraft|null=null;try{previous=readBudgetSourcingDraft(window.localStorage,{userId:user.id,productionOrderId:budgetOrderId,budgetVersion:prepared.budgetVersion});}catch{setBudgetDraftStatus("本机存储不可用，当前表单仍可填写与正式提交。");}
@@ -548,7 +550,7 @@ function CreateOrderPage({ user, correction }: { user: AuthorizedUser | null; co
       setLineItems(prepared.lineItems.map(line => ({lineId:line.lineId, factoryDeliveryDate:"", customerDeliveryDate:line.customerDeliveryDate ?? null, styleNo: line.styleNo, alternateStyleNo: line.alternateStyleNo, color: line.color, quantity: String(line.quantity) })));
       setImages(prepared.images.map(image => ({ ...image, previewUrl: attachmentUrl(image.attachmentId, "preview") })));
       if(previous&&!changed&&!staleUrl)restoreBudgetManual(prepared,previous);
-      else if(staleUrl||changed)setBudgetDraftStatus(`核价或母单来源已变化，当前财务核价第${prepared.budgetVersion}版；请核对后继续。`);
+      else if(staleUrl||changed)setBudgetDraftStatus(`订单或核价已更新。请核对财务核价第${prepared.budgetVersion}版后继续。`);
       const url=new URL(window.location.href);url.searchParams.set("budgetVersion",String(prepared.budgetVersion));window.history.replaceState(window.history.state,"",url);
     })().catch(reason => { if (live) setMessage(reason.message); });
     return () => { live = false; };
@@ -563,7 +565,7 @@ function CreateOrderPage({ user, correction }: { user: AuthorizedUser | null; co
   budgetGuard.current.busy=busy||uploading||feedback.uncertain;
   const persistBudgetManual=()=>{
     if(!budgetManual||budgetNeedsReview||!canCreate||budgetGuard.current.confirmed)return;
-    try{saveBudgetSourcingDraft(window.localStorage,{...budgetManual,savedAt:new Date().toISOString()});savedBudgetFingerprint.current=budgetFingerprint;budgetGuard.current.dirty=false;setBudgetDraftStatus("人工补填已保存在当前账号 / 母单 / 预算版本的本机草稿。");}
+    try{saveBudgetSourcingDraft(window.localStorage,{...budgetManual,savedAt:new Date().toISOString()});savedBudgetFingerprint.current=budgetFingerprint;budgetGuard.current.dirty=false;setBudgetDraftStatus("已暂存在本机，仅当前账号可用。");}
     catch{setBudgetDraftStatus("本机草稿未保存成功，当前填写仍在，请重试保存后离开。");}
   };
   useEffect(()=>{
@@ -1152,7 +1154,7 @@ function OrderListPage({
             </datalist>
           </label>
           <label>
-            <span>合同回签</span>
+            <span>本轮回签时效</span>
             <select aria-label="合同回签" value={contractReturn ?? ""} onChange={event=>{
               setContractReturn(event.target.value ? event.target.value as SourcingContractReturnFilter : null);
               setPage(1);
@@ -2059,7 +2061,7 @@ function OrderDetailPage({
                     <label><span>逐款汇总</span><input value={businessInputValue(linesTotalPreview(decision.linePrices, item.lineItems))} readOnly /></label>
                 <section className="sourcing-process-editor sourcing-form-wide" aria-label="工艺及承包范围">
                   <div className="sourcing-process-editor__heading">
-                    <div><strong>工艺及承包范围（必填）</strong><small>按合同乙方负责的内容顺序登记，可搜索或输入新内容；确认后进入合同第二条，包含用线、包装、装箱和运费责任。</small></div>
+                    <div><strong>工艺及承包范围（必填）</strong><small>按工厂承包顺序填写，将写入合同第二条。</small></div>
                     <button type="button" disabled={processes.length >= MAX_SOURCING_PROCESSES} onClick={addProcess}>＋ 新增工艺</button>
                   </div>
                   <div className="sourcing-process-editor__list">
@@ -2106,7 +2108,7 @@ function OrderDetailPage({
                       </div>:<>
                       <p>{contractReturn.currentContractReturned && contractReturn.currentContractDocumentId === contract.sourcingContractDocumentId ? `本版本 V${contract.contractVersion} 已回签` : `本版本 V${contract.contractVersion} 无回签记录`}</p>
                       <div ref={contractReturnSectionRef} tabIndex={-1} className="sourcing-contract-bar__actions sourcing-contract-return-actions">
-                  {new URLSearchParams(window.location.search).get("contractDocumentId") && new URLSearchParams(window.location.search).get("contractDocumentId") !== contractReturn.currentContractDocumentId ? <p role="status">该待办对应的合同已换版。下方显示当前合同，请核对版本后下载及回传。</p> : null}
+                  {new URLSearchParams(window.location.search).get("contractDocumentId") && new URLSearchParams(window.location.search).get("contractDocumentId") !== contractReturn.currentContractDocumentId ? <p role="status">待办中的合同已换版。请按下方新版下载和回传。</p> : null}
                         {contractReturn.canUpload ? <>
                           <input disabled={writeBlocked||!!contractPendingSubmission||contractUploading} ref={contractFileInput} type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" multiple hidden
                             onChange={event=>{void uploadContractReturn(event.target.files);event.target.value="";}} />
@@ -2144,13 +2146,13 @@ function OrderDetailPage({
                       {contractReturnError ? <p role="alert" className="sourcing-contract-return-error">{contractReturnError}</p> : null}
                       {contractReturn.contractReturnTimeQuality === "unknown" ? <p role="status">{contractReturn.contractReturnTimeReason ?? "缺少可信业务时间证据，回签时效无法评估"}</p> : null}
                       <details className="sourcing-contract-return-facts" open={!window.matchMedia("(max-width: 768px)").matches}>
-                        <summary className={`sourcing-contract-return-status--${contractReturn.contractReturnStatus}`}>{contractReturn.contractReturnCycleId ? "本次合同回签时效" : "首次回签时效"} · {sourcingContractReturnLabel(contractReturn)}</summary>
+                        <summary className={`sourcing-contract-return-status--${contractReturn.contractReturnStatus}`}>{sourcingReturnCycleLabel(contractReturn)}</summary>
                         <dl className="sourcing-finance-reference">
                           <div><dt>回签起算时间</dt><dd>{contractReturn.contractGeneratedAt?formatDateTime(contractReturn.contractGeneratedAt):"—"}</dd></div>
                           <div><dt>回传截止时间</dt><dd>{contractReturn.contractReturnDueAt?formatDateTime(contractReturn.contractReturnDueAt):contractReturn.contractReturnTimeQuality === "unknown" ? "时效未知" : "待合同生成"}</dd></div>
-                          <div><dt>有效回传时间</dt><dd>{contractReturn.contractReturnedAt?formatDateTime(contractReturn.contractReturnedAt):"—"}</dd></div>
-                          <div><dt>上传人</dt><dd>{contractReturn.uploadedByName??"—"}</dd></div>
-                          <div><dt>{contractReturn.contractReturnCycleId ? "本次回签状态" : "首次回签状态"}</dt><dd className={`sourcing-contract-return-status sourcing-contract-return-status--${contractReturn.contractReturnStatus}`}>{sourcingContractReturnLabel(contractReturn)}</dd></div>
+                          <div><dt>本轮首次回签时间</dt><dd>{contractReturn.contractReturnedAt?formatDateTime(contractReturn.contractReturnedAt):"—"}</dd></div>
+                          <div><dt>最近上传人</dt><dd>{contractReturn.uploadedByName??"—"}</dd></div>
+                          <div><dt>本轮回签时效</dt><dd className={`sourcing-contract-return-status sourcing-contract-return-status--${contractReturn.contractReturnStatus}`}>{sourcingContractReturnLabel(contractReturn)}</dd></div>
                         </dl>
                       </details>
                     </> : null}
@@ -2183,7 +2185,7 @@ function OrderDetailPage({
                 {canFinance&&item.decision?<FactorySettlementPanel key={item.sourcingCaseId+item.decision.sourcingDecisionId} sourcingCaseId={item.sourcingCaseId} currentDecisionId={item.decision.sourcingDecisionId}/>:null}
                 {!hideFinanceForMerchandiser && item.status === "pending_finance_reconciliation" && selectedNode === "finance" ? <Surface className="rework-detail-node-preview sourcing-finance-panel">
                   <h2>05 · 财务核对</h2>
-                  <p>财务在付款、对账时核对系统信息；核对不影响跟单派单和生产。加工厂、单价、数量及总额只读。</p>
+                  <p>按批准的加工厂、单价、数量和总额核对。发现差异，请填写原因。</p>
                   {item.decision ? <dl className="sourcing-finance-reference" aria-label="老板批准的选厂决定">
                     <div><dt>批准加工厂</dt><dd>{item.decision.supplierName}</dd></div>
                     <div><dt>批准单价</dt><dd>{sourcingPriceSummary(item.decision)}</dd></div>
@@ -2202,7 +2204,7 @@ function OrderDetailPage({
                       { key: "amount", label: "批准行金额", render: price => fixedBusinessCurrency(price.totalAmount) },
                     ]} /> : null}
                   {hasPendingFactoryChange ? <p className="sourcing-finance-waiting">订单转厂正在审批，财务核对已暂停；转厂生效或驳回后会自动恢复。</p> : contract?.status !== "ready" ? <p className="sourcing-finance-waiting">系统合同 PDF 未就绪，暂不能提交财务核对。</p> : canFinance ? <div className="sourcing-finance-confirmation">
-                    <p>请对照已批准的选厂决定确认上述四项事实。若发现不一致，只记录差异项和说明，由供应链总监核实；财务不能在此页改写业务数据。</p>
+                    <p>差异交供应链总监核实，财务不能在这里改价。</p>
                     <div className="sourcing-finance-actions">
                       <button className="dx-button dx-button--primary" type="button" disabled={writeBlocked} onClick={() => void submit(`sourcing/cases/${item.sourcingCaseId}/finance-reconciliations`, { expectedContractDocumentId:contract.sourcingContractDocumentId, result: "match" }, "与合同一致，订单已归档")}>确认与合同一致</button>
                       <button className="dx-button dx-button--primary" type="button" disabled={writeBlocked} onClick={() => { setMessage(""); setFinanceDifferenceOpen(true); }}>发现不一致</button>

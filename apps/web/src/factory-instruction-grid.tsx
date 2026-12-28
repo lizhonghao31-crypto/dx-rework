@@ -22,7 +22,7 @@ export function Grid({rows,headers,edit,disabled,prefix}:{rows:Row[];headers:str
    const target=rows[i+r]?.cells[j+c];
    const write=target?.write;
    if(!write||(!target?.long&&value.length>200)||value.length>5000){
-    setMessage('未写入。请检查行列范围、只读格或内容长度。');return;
+    setMessage('没填进去。请检查粘贴范围、只读格和内容长度。');return;
    }
    writes.push(draft=>write(draft,value));
   }

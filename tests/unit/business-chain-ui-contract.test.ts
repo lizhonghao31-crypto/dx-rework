@@ -16,7 +16,7 @@ describe("business-chain UI handoff contracts", () => {
     );
     expect(source).toContain("process-worker-plan");
     expect(source).toContain("已提交 IE 核价");
-    expect(source).toContain("确认提交当前工序、候选单价和预分配工人给 IE 核价");
+    expect(source).toContain("把工序、拟定单价和人员安排交给 IE 核价？");
     expect(source).toContain("候选单价（元/件）");
     expect(source).toContain("plannedQuantity: 1");
   });

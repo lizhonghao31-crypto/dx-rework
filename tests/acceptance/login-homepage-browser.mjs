@@ -40,7 +40,7 @@ try{
  {
   const t=await setup({logged:true,holdMe:true});await t.page.goto(t.origin+'/');await t.page.locator('.dx-login-landing').waitFor();assert.equal(t.count.start,0);t.releaseMe();await t.page.getByText('TEST original role landing').waitFor();assert.equal(t.count.me,1);assert.equal(t.count.start,0);checks.push({case:'root-valid-session-original-role-landing',requests:{...t.count}});await t.close();
  }
- for(const [options,message]of [[{noRole:true},'当前账号尚未分配业务角色，请联系管理员。'],[{noModule:true},'当前角色暂时没有可进入的业务模块，请联系管理员核对岗位权限。'],[{failMe:true},'工作台加载失败，请刷新页面重试。']]){
+ for(const [options,message]of [[{noRole:true},'还没分配岗位，请联系管理员。'],[{noModule:true},'没有可用的工作区，请联系管理员核对岗位权限。'],[{failMe:true},'工作台加载失败，请刷新页面重试。']]){
   const t=await setup(options);await t.page.goto(t.origin+'/');await t.page.getByText(message,{exact:true}).waitFor();assert.equal(t.count.me,1);assert.equal(t.count.start,0);assert.equal(new URL(t.page.url()).pathname,'/');checks.push({case:'root-original-blocked-or-network-error',options,requests:{...t.count}});await t.close();
  }
  {
@@ -77,7 +77,7 @@ try{
   const t=await setup({logged:true});await t.page.goto(t.origin+path);await t.page.getByText('TEST original role landing').waitFor();assert.equal(t.count.start,0);checks.push({case:'already-logged-no-qr',path,requests:{...t.count}});await t.close();
  }
  {
-  const t=await setup({noRole:true});await t.page.goto(t.origin+'/auth/login');await t.page.getByText('当前账号尚未分配业务角色，请联系管理员。').waitFor();assert.equal(t.count.start,0);assert.equal(await t.page.locator('.dx-login-landing').count(),0);checks.push({case:'no-role-original-state',requests:{...t.count}});await t.close();
+  const t=await setup({noRole:true});await t.page.goto(t.origin+'/auth/login');await t.page.getByText('还没分配岗位，请联系管理员。').waitFor();assert.equal(t.count.start,0);assert.equal(await t.page.locator('.dx-login-landing').count(),0);checks.push({case:'no-role-original-state',requests:{...t.count}});await t.close();
  }
  for(const path of ['/auth/login','/auth/qr']){
   const t=await setup({mobile:true});await t.page.goto(t.origin+path);await t.page.getByRole('heading',{name:'钉钉安全登录'}).waitFor();await t.page.getByText('钉钉免密认证失败，请重试；仍无法登录请联系管理员确认应用权限。').waitFor();assert.equal(t.count.start,0);assert.equal(await t.page.locator('.dx-login-landing').count(),0);checks.push({case:'dingtalk-original-mobile',path,requests:{...t.count}});await t.close();

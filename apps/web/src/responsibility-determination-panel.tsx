@@ -405,7 +405,7 @@ export function ResponsibilityDeterminationPanel({ reworkOrderId, onOrderChanged
     const selected = processes.filter((process) => process.executionKind === "worker" && selectedProcessIds.includes(process.configurationItemId));
     if (selected.length === 0) return;
     if (!selected.every((process) => processValid({ ...process, allocations: batchAllocations }))) {
-      setMessage("批量判责内容不完整：比例必须为 100%，外部责任还需选择供应商且倍率不低于 1.2。");
+      setMessage("责任比例须合计 100%。外部责任还要选供应商，倍率不能低于 1.2。");
       return;
     }
     setProcesses((current) => current.map((process) => selectedProcessIds.includes(process.configurationItemId)
@@ -536,7 +536,7 @@ export function ResponsibilityDeterminationPanel({ reworkOrderId, onOrderChanged
     {!embedded && <div className="section-title responsibility-heading">
       <div>
         <h2>{ownerSigning ? "N08 · 老板签字" : "N07 · 责任判定"}</h2>
-        <p>{ownerSigning ? "本厂责任及订单重新判责需老板确认；核对后同意或驳回。" : "每道工序可添加多个责任方，比例合计必须为 100%；金额由责任计算基数、比例和倍率自动计算。"}</p>
+        <p>{ownerSigning ? "本厂责任及订单重新判责需老板确认；核对后同意或驳回。" : "每道工序可分给多方，比例合计须为 100%。金额按基数、比例和倍率计算。"}</p>
       </div>
       <StatusBadge tone={ownerSigning || determination?.stage === "finalized" ? "success" : "warning"}>{statusText}</StatusBadge>
     </div>}
@@ -553,7 +553,7 @@ export function ResponsibilityDeterminationPanel({ reworkOrderId, onOrderChanged
         <div>
           <h3>{specialLabel}费用承担</h3>
           <p>{response.tailInspectionCostBearerSource === "legacy_default"
-            ? "历史订单未记录质检判断；系统按安全口径预置，生产主管须在本节点确认。"
+            ? "旧单没有质检判断，请生产主管核对预填结果。"
             : "质检发起返工时完成初判；生产主管在本节点复核并确认。"}</p>
         </div>
         <b>{tailCostBearerSourceLabel(response)}：{tailCostBearerLabel(response.tailInspectionCostBearer)}</b>

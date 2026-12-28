@@ -82,7 +82,7 @@ it('keeps saved customer-price input and previous confirmation separate until an
 
   await fill(h.element.querySelector<HTMLInputElement>('input[type="datetime-local"]')!,'2026-07-02T10:00');
   await fill(h.element.querySelector<HTMLTextAreaElement>('textarea[aria-label="客户确认依据"]')!,'TEST 第六版实际客户同意');
-  await h.click('记录客户报价确认并检查预算生成条件');
+  await h.click('客户确认报价');
   const actions=request.mock.calls.filter(([,method])=>method==='POST');
   expect(actions).toHaveLength(1);
   expect(actions[0]).toEqual([`${path}/confirm`,'POST',expect.objectContaining({expectedVersion:6,customerConfirmedTotal:'49.654321',

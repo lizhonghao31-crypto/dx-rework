@@ -25,7 +25,8 @@ export function packingAllocationInputs(row:BoardRow,drafts:Record<string,Packin
 export function PackingReceiptAllocationFields({row,enabled,onEnabled,drafts,onChange,disabled}:{row:BoardRow;enabled:boolean;onEnabled(value:boolean):void;drafts:Record<string,PackingAllocationDraft>;onChange(value:Record<string,PackingAllocationDraft>):void;disabled:boolean}){
  const change=(id:string,fields:Partial<PackingAllocationDraft>)=>onChange({...drafts,[id]:{quantity:'',mode:'unknown',value:'',...drafts[id],...fields}});
  return <fieldset className="packing-receipt-allocation" disabled={disabled}><legend>装箱批次关联（选填）</legend><label className="packing-receipt-allocation__toggle"><input type="checkbox" checked={enabled} onChange={event=>onEnabled(event.target.checked)}/>明确本次累计装箱对应的收货批次</label>
- {enabled&&<><p>仅填写真实对应关系，数量合计须等于上方累计装箱数；原记录自动带入。未关联时保留累计实绩，不推定逐批完成时间。</p>{row.receivingHistory.filter(receipt=>receipt.actualQuantity>0).map(receipt=>{
+ {!enabled&&<p>只记录总量，无法确定各批完成时间。</p>}
+ {enabled&&<><p>各批数量加起来要等于累计装箱数。原记录会自动带入。</p>{row.receivingHistory.filter(receipt=>receipt.actualQuantity>0).map(receipt=>{
   const draft=drafts[receipt.receiptId]??{quantity:'',mode:'unknown',value:''};
   return <div className="factory-batch-scope" key={receipt.receiptId}><label>收货第{receipt.sequence}笔 · 实收{receipt.actualQuantity}<input aria-label={`第${receipt.sequence}笔装箱数量`} type="number" min="0" max={receipt.actualQuantity} step="1" value={draft.quantity} onChange={event=>change(receipt.receiptId,{quantity:event.target.value})}/></label>
    <label>本批实际装箱时间<select aria-label={`第${receipt.sequence}笔装箱时间`} value={draft.mode} onChange={event=>change(receipt.receiptId,{mode:event.target.value as PackingAllocationDraft['mode'],value:''})}><option value="unknown">时间未记录</option><option value="same">与本次装箱同时完成</option><option value="instant">填写实际时间</option><option value="date">只记实际日期</option></select></label>

@@ -83,7 +83,8 @@ export function ReworkFlowPanel(props: Props) {
         </article>)}</div>}
         <ListPagination page={data.filters.page} totalPages={Math.ceil(data.total / 15)} busy={busy} ariaLabel="流程等待分析分页" onPageChange={page => setFilters(value => ({ ...value, page }))} />
       </>}
-      <details className="rework-flow__notes"><summary>口径与历史说明</summary><p>等待时间取真实节点进入事件，不是劳动工时，也不代表超时违规。往返按明确退回或驳回记录计次，展开查看提交、退回人和原因。缺失不记为 0；多人报数不会重置节点等待。分析仅供定位，办理仍进入原返工单。</p></details>
+      <p>等待时间不等于工时。点开可看退回人和原因。</p>
+      <details className="rework-flow__notes"><summary>口径与历史说明</summary><p>从进入这一步开始计时，只统计明确的退回或驳回。没有记录不填零，多人报数不重新计时。不能凭等待时间判定违规。请在原返工单办理。</p></details>
     </div>}
   </section>;
 }

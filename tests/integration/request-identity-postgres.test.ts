@@ -101,7 +101,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   vi.spyOn(store,"findSession").mockImplementation(async(...args)=>{if(committed)throw Error("TEST local session read unavailable after COMMIT");return find(...args);});
   const response=await app.inject({method:"POST",url:"/master-data/suppliers",headers:headers(session.token),payload:input});
   expect(response.statusCode,response.body).toBe(500);expect(directoryCalls).toBe(2);
-  expect(response.body).not.toContain(input.supplierName);expect(response.body).toContain("原提交结果尚未确认");
+  expect(response.body).not.toContain(input.supplierName);expect(response.json().error).toMatchObject({code:"INTERNAL_ERROR",message:"提交结果待核对，请先查看原记录，勿重复提交。",requestId:"TEST-same-client-id"});
   expect((await f.db.query("SELECT count(*)::int n FROM supplier_catalog_versions WHERE supplier_name=$1",[input.supplierName])).rows[0].n).toBe(1);
  });
 

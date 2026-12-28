@@ -277,7 +277,10 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   try{
    const {page}=tab;await page.getByRole('button',{name:'录入',exact:true}).click();const dialog=page.getByRole('dialog');
    await dialog.getByLabel('当前累计已装箱数量',{exact:true}).fill('10');
+   await dialog.getByText('只记录总量，无法确定各批完成时间。',{exact:true}).waitFor();
    await dialog.getByRole('checkbox',{name:'明确本次累计装箱对应的收货批次',exact:true}).check();
+   await dialog.getByText('各批数量加起来要等于累计装箱数。原记录会自动带入。',{exact:true}).waitFor();
+   expect(await dialog.getByText('只记录总量，无法确定各批完成时间。',{exact:true}).count()).toBe(0);
    await dialog.getByLabel('第1笔装箱数量',{exact:true}).fill('9');await dialog.getByLabel('第2笔装箱数量',{exact:true}).fill('1');
    for(const n of [1,2])await dialog.getByLabel(`第${n}笔装箱时间`,{exact:true}).selectOption('same');
    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);

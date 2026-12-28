@@ -1,3 +1,4 @@
+import {assertCostEditable,lockedFabricUsages,rejectLockedCost,sameFabricUsages} from './final-cost-lock.js';
 import {isDevelopmentMaterialPlaceholder,type DevelopmentSheet} from '@dx-rework/contracts/digital-development';
 import {productionLines,productionMaterialScopes} from './production-change-scope.js';
 import {developmentDocumentSnapshot} from './development-document-snapshot.js';
@@ -93,6 +94,7 @@ export class DevelopmentTechnicalService {
    const command=`development-technical:${sourceId}:${kind}`,hash=createHash('sha256').update(JSON.stringify(input)).digest('hex');
    const prior=(await db.query('SELECT payload_hash,response FROM digital_production_commands WHERE actor_id=$1 AND command=$2 AND key=$3',[actor.actorId,command,key])).rows[0];
    if(prior&&prior.payload_hash!==hash)conflict('原操作标识不能用于不同内容');
+   if(!prior&&kind==='usages')await assertCostEditable(db,actor,sourceId);
    const result=prior?prior.response as T:await work(db);
    const boardArtifact=!prior&&['artifact','usages'].includes(kind)&&Boolean(await workbenchBoardBrief(db,sourceId,(await this.forms().read(actor,sourceId,db)).latestRoundNumber??1));
    // A same-order revision leaves the craft routes alone. Update costing
@@ -240,6 +242,8 @@ export class DevelopmentTechnicalService {
    const head=(await db.query('SELECT * FROM digital_development_artifact_heads WHERE source_id=$1 AND round_number=$2 AND scope_ref=$3 FOR UPDATE',[sourceId,task.route_version,input.scopeRef])).rows[0];
    if((head?.current_version??0)!==input.expectedVersion)conflict('技术成果已有新版本，请核对后再提交');
    for(const row of input.body.consumptionRows)if(!sheet.document!.materials.some(m=>m.materialId===row.materialId&&m.category!=='辅料'))conflict('纸样只登记本轮面料单件用量，辅料由设计师填写');
+   const locked=await lockedFabricUsages(db,actor,sourceId);
+   if(locked&&!sameFabricUsages(locked,input.body.consumptionRows))rejectLockedCost();
    if(input.body.baseSizeTable.templateRef){
     const ref=input.body.baseSizeTable.templateRef,template=(await db.query('SELECT customer_code FROM digital_development_technical_templates WHERE template_id=$1 AND version=$2',[ref.id,ref.version])).rows[0];
     const customer=(await db.query('SELECT customer_code FROM digital_production_orders WHERE source_id=$1',[sourceId])).rows[0]?.customer_code??sheet.customerCode;
@@ -251,7 +255,8 @@ export class DevelopmentTechnicalService {
     JSON.stringify(previous.artifact.body.baseSizeTable)!==JSON.stringify(input.body.baseSizeTable))
     conflict('尺寸已经调整，请重新读取最新记录，通过尺寸表单独保存');
    await this.bindTechnicalFiles(db,actor,sourceId,input.body.pltAttachmentIds,'纸样成果',input.taskId,previous?.artifact.body.pltAttachmentIds);
-   const body=keepPublishedAccessories(sheet.document!,previous,input.body);
+   const body=keepPublishedAccessories(sheet.document!,previous,locked?
+    {...input.body,consumptionRows:locked}:input.body);
    const result=await this.storeArtifact(db,actor,sourceId,{...input,body},head,sheet.version,technicalDocumentFingerprint(sheet.document!),task.route_version);
    if(input.action==='publish')await this.ensurePositionForRound(db,actor,sourceId,task.route_version,task.route_instance_id,input.taskId);
    return result;
@@ -554,6 +559,10 @@ export class DevelopmentTechnicalService {
   await this.scope(db,sourceId,scope);
   const rows=(await db.query('SELECT * FROM digital_development_artifact_versions WHERE source_id=$1 AND round_number=$2 AND scope_ref=$3 ORDER BY version DESC LIMIT 100',[sourceId,selected,scope])).rows;
   empty.artifacts=rows.map(technicalArtifactDto);
+  if(selected===sheet.latestRoundNumber&&sheet.document&&await this.technicalRole(db,actor,['pattern_room_worker'])){
+   const locked=await lockedFabricUsages(db,actor,sourceId);
+   if(locked)empty.lockedFabricUsages=locked.filter(row=>sheet.document!.materials.some(m=>m.materialId===row.materialId&&m.category!=='辅料'));
+  }
   // A reference is only an editor default, never an effective artifact.
   if(!rows.length&&selected>1&&scope==='整款'&&sheet.document&&await workbenchBoardBrief(db,sourceId,selected)&&
     await this.technicalRole(db,actor,['pattern_room_worker'])){

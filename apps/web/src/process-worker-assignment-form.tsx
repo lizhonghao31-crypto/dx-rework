@@ -30,6 +30,7 @@ import { designerAstryxCss } from "./designer-astryx.js";
 import "./process-worker-assignment-form.css";
 import "./process-worker-assignment-mobile-sheet.css";
 
+const workerDirectoryUnavailable = "暂时无法加载人员名单，请联系管理员。";
 const { apiUrl } = createWebUrls(import.meta.env.BASE_URL);
 
 type User = Readonly<{ id: string; businessRoles?: readonly string[]; capabilities: readonly string[]; isRoot?: boolean; readOnlyModules?: readonly ("rework" | "sourcing")[] }>;
@@ -233,7 +234,7 @@ export function ProcessWorkerAssignmentForm({ reworkOrderId, initialDetail, onOr
       if (peopleResult.status === "fulfilled") {
         setPeople(peopleResult.value.response.people);
         if (peopleResult.value.compatibilityMode) {
-          issues.push("当前 API 仍是上一版本：人员目录需完成后端版本切换后加载");
+          issues.push(workerDirectoryUnavailable);
         } else if (peopleResult.value.response.people.length === 0) {
           issues.push("没有读取到可分配人员，请检查员工权限中的工人角色");
         }
@@ -434,7 +435,7 @@ export function ProcessWorkerAssignmentForm({ reworkOrderId, initialDetail, onOr
       await alertInApp(issue, { title: "工序与人员暂不能提交", confirmLabel: "知道了" });
       return;
     }
-    if (!(await confirmInApp("确认提交当前工序、候选单价和预分配工人给 IE 核价？"))) return;
+    if (!(await confirmInApp("把工序、拟定单价和人员安排交给 IE 核价？"))) return;
     setBusy(true);
     try {
       let attempt = pendingSubmit.current;
@@ -459,7 +460,7 @@ export function ProcessWorkerAssignmentForm({ reworkOrderId, initialDetail, onOr
       await alertInApp(issue, { title: "核价暂不能驳回", confirmLabel: "知道了" });
       return;
     }
-    if (!(await confirmInApp(decision === "approved" ? (tailInspectionRequired ? `确认核价通过？通过后返工人员与${specialLabel}任务会统一生效并开始执行。` : "确认核价通过？通过后返工任务会生效并开始执行。") : "确认驳回并退回尾部主管修改？"))) return;
+    if (!(await confirmInApp(decision === "approved" ? (tailInspectionRequired ? `确认核价通过？通过后返工人员与${specialLabel}任务会统一生效并开始执行。` : "核价通过后立即开始返工，确认通过？") : "退回尾部主管修改？"))) return;
     setBusy(true);
     try {
       const reviewBody = { expectedOrderVersion: response.orderVersion, expectedConfigurationVersion: configuration.configurationVersion, decision, reason: reviewReason.trim() || undefined };
@@ -483,7 +484,7 @@ export function ProcessWorkerAssignmentForm({ reworkOrderId, initialDetail, onOr
     const workers = await request("work-task-options", parseWorkTaskOptions);
     setPeople(workers.response.people);
     setOptionLoadIssue(workers.compatibilityMode
-      ? "当前 API 仍是上一版本：人员目录需完成后端版本切换后加载"
+      ? workerDirectoryUnavailable
       : "");
   };
   const closeTemporaryWorkerDialog = () => {
@@ -599,7 +600,7 @@ export function ProcessWorkerAssignmentForm({ reworkOrderId, initialDetail, onOr
 
   if (!response || !plan) return <Surface>{message || "正在加载…"}</Surface>;
   if (response.externalCraftOnly || configuration?.items.some(item=>item.executionKind==='external_craft')) return <div className="dx-designer-astryx"><style>{designerAstryxCss}</style><Surface>
-    <h2>{workspaceNode==='ie_review' ? 'N03 · 计件核价不适用' : 'N02 · 原外厂返修'}</h2>
+    <h2>{workspaceNode==='ie_review' ? '本单不核计件价' : '原外厂返修'}</h2>
     <p>原检查范围由外厂实际返修，不登记本厂工人和计件价格。</p>
     {!history && editable && workspaceNode==='process_configuration' && <AstryxButton type="button" variant="primary" label="确认原外厂返修" isDisabled={busy} onClick={()=>void activateOutside()} />}
     {message && <p role="status">{message}</p>}
@@ -617,7 +618,7 @@ export function ProcessWorkerAssignmentForm({ reworkOrderId, initialDetail, onOr
     return <LegacyProcessConfigurationForm reworkOrderId={reworkOrderId} embedded={embedded} {...changedProps} />;
   }
   if (!history && response.reworkStatus === "pending_task_assignment") {
-    return <Surface className="process-worker-recovery"><StatusBadge tone="warning">IE 已通过</StatusBadge><h2>预分配人员等待启动</h2><p>正常情况下 IE 通过后会自动开始返工；本单未自动启动，可由尾部主管重试，不需要重新选人。</p><PlanReadonly plan={plan} />{canConfigure ? <Button variant="primary" disabled={Boolean(history) || busy} onClick={() => void recoverActivation()}>{busy ? "启动中…" : "重试开始返工"}</Button> : null}{message ? <p role="status">{message}</p> : null}</Surface>;
+    return <Surface className="process-worker-recovery"><StatusBadge tone="warning">IE 已通过</StatusBadge><h2>预分配人员等待启动</h2><p>返工未自动开始。请尾部主管重试，无需重新选人。</p><PlanReadonly plan={plan} />{canConfigure ? <Button variant="primary" disabled={Boolean(history) || busy} onClick={() => void recoverActivation()}>{busy ? "启动中…" : "重试开始返工"}</Button> : null}{message ? <p role="status">{message}</p> : null}</Surface>;
   }
   if (editable || history && workspaceNode === "process_configuration") {
     return <div className={`process-worker-page${embedded ? " is-embedded" : ""}`}>
@@ -625,6 +626,7 @@ export function ProcessWorkerAssignmentForm({ reworkOrderId, initialDetail, onOr
       <Surface>
         <div className="section-title"><div><h2>工序与人员</h2><p>左侧设置工序与价格，右侧快速分配正式工或临时工；每道工序至少 1 人。</p></div><Button disabled={Boolean(history) || busy} onClick={() => { setItems((current) => [...current, emptyItem()]); setWorkerIds((current) => ({ ...current, [String(items.length)]: [] })); }}>增加工序</Button></div>
         {optionLoadIssue ? <p className="process-worker-option-alert" role="alert">{optionLoadIssue}</p> : null}
+        {optionLoadIssue.includes(workerDirectoryUnavailable) && (user?.isRoot || user?.businessRoles?.includes("system_admin")) && <details><summary>管理员排查</summary><p>请核对 API 版本。切换到支持人员目录的版本后再加载名单。</p></details>}
         <div className="process-worker-lines">{items.map((item, index) => {
           const key = String(index);
           const selectedIds = workerIds[key] ?? [];

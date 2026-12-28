@@ -12,7 +12,7 @@ import {renderToStaticMarkup} from 'react-dom/server';
 import {mergeInstruction} from '../../apps/web/src/instruction-merge.js';
 import sharp from 'sharp';
 import {createHash,randomUUID} from 'node:crypto';
-import {mkdtemp,writeFile} from 'node:fs/promises';
+import {mkdtemp,readFile,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import type {BrowserContext,Page} from 'playwright-core';
@@ -365,10 +365,20 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
  });
  it('09-G3 prints the saved workbook, a single form and an internal annex separately from the same authenticated page',async()=>{
   const fixture=await prepare(),{before,orderId}=fixture;
+  const black=before.order.lines[0]!,blue={...black,lineId:randomUUID(),color:'TEST 蓝',poNumber:'TEST BLUE'};
+  const lining={id:randomUUID(),name:'TEST 黑色专用配布',part:'里',remarks:'TEST 规格',colors:{[black.lineId]:'黑'}};
+  const sheet={...before,order:{...before.order,lines:[black,blue]},document:{...before.document,fabrics:[lining]}};
+  const fabric=(scope?:Record<string,string[]>)=>renderToStaticMarkup(createElement(FactorySheets,{
+   sheet:{...sheet,...(scope?{fabricLineIds:scope}:{})},selection:'面料',official:true,url:()=>''}));
+  const blackOnly=fabric({[lining.id]:[black.lineId]});
+  expect(blackOnly).toContain('TEST 黑色专用配布');
+  expect(blackOnly).toContain('TEST 规格');
+  expect(blackOnly).not.toContain('TEST BLUE');
+  expect(fabric().match(/TEST 黑色专用配布/g)).toHaveLength(2);
   const {page,context}=await h.open(before.order.primaryMerchandiserId!,1165,{},'/ui/digital-production?instruction='+orderId);
   try{
    await serveImages(context);
-   await page.locator('#instruction-version').waitFor();await notices(page);
+   await page.locator('#instruction-version').waitFor({timeout:45000});await notices(page);
    await page.locator('#instruction-version').selectOption(String(before.publishedVersion));
    await page.getByText('已发布制单版本 '+before.publishedVersion,{exact:true}).first().waitFor();
    await notices(page);
@@ -394,7 +404,20 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
      await copy.route(paper,route=>route.fulfill({status:200,contentType:'text/html; charset=utf-8',body:html}));
      await copy.goto(paper);
      await copy.evaluate(async()=>Promise.all(Array.from(document.images).map(image=>image.decode())));
-     await copy.pdf({path:join(h.evidence,'g3-'+name+'.pdf'),preferCSSPageSize:true});
+     const path=join(h.evidence,'g3-'+name+'.pdf');
+     await copy.pdf({path,preferCSSPageSize:true});
+     const pdf=await import('pdfjs-dist/legacy/build/pdf.mjs');
+     const job=pdf.getDocument({data:new Uint8Array(await readFile(path))});
+     try{
+      const result=await job.promise;
+      expect(result.numPages).toBeGreaterThan(0);
+      for(let i=1;i<=result.numPages;i++){
+       const view=(await result.getPage(i)).getViewport({scale:1});
+       expect(Math.abs(view.width-842)).toBeLessThan(2);
+       expect(Math.abs(view.height-595)).toBeLessThan(2);
+      }
+      console.log('A4 landscape',name,result.numPages,path);
+     }finally{await job.destroy();}
     }finally{await copy.close();}
    };
    expect(await frame.locator('body').innerText()).not.toMatch(/通讯录|内部用表/);
@@ -426,6 +449,29 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     await nav.locator('[aria-current]').filter({hasText:'主单'}).waitFor();
    }
    await page.setViewportSize({width:1363,height:960});
+   // Real print engine with repeated rows, using the same table, stylesheet and page margins.
+   const multi=await context.newPage();
+   try{
+    const css=await frame.locator('style').first().textContent();
+    const fabrics=Array.from({length:60},(_,i)=>({...lining,id:randomUUID(),name:'MATERIAL-'+String(i).padStart(3,'0')}));
+    const extended=renderToStaticMarkup(createElement(FactorySheets,{
+      sheet:{...sheet,document:{...sheet.document,fabrics}},selection:'面料',official:true,url:()=>''}));
+    await multi.setContent('<!doctype html><style>'+css+'</style>'+extended);
+    const bytes=await multi.pdf({preferCSSPageSize:true,path:join(h.evidence,'long-fabric.pdf')});
+    const pdf=await import('pdfjs-dist/legacy/build/pdf.mjs');
+    const job=pdf.getDocument({data:new Uint8Array(bytes)});
+    try{
+     const result=await job.promise;expect(result.numPages).toBeGreaterThan(1);
+     let all='';
+     for(let i=1;i<=result.numPages;i++){
+      const page=await result.getPage(i),text=await page.getTextContent();
+      const content=text.items.map(item=>'str' in item?item.str:'').join('');
+      expect(content).toContain('PO');all+=content;
+     }
+     expect(all.replace(/\s/g,'').match(/MATERIAL-\d{3}/g)).toHaveLength(120);
+     console.log('工厂面料长表',result.numPages,'页');
+    }finally{await job.destroy();}
+   }finally{await multi.close();}
    await save('external');
    const choose=dialog.getByRole('combobox',{name:'打印范围'});
    await choose.selectOption('尺寸');

@@ -21,6 +21,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    }
    const tab=await h.open(h.f.people['sample-designer']!.actorId,1165,{},'/ui/auxiliary-catalog');
    const {page}=tab;
+   const buckleName='TEST-B1 滑扣 春夏双面针织衫专用环保哑黑调节扣-'+ 'ZX104'.repeat(6)+'-A';
    const button=(name:string)=>page.getByRole('button',{name,exact:true});
    const shot=(file:string)=>page.screenshot({path:join(dir,file+'.png')});
    async function views(name:string,area:ReturnType<typeof page.locator>){
@@ -30,6 +31,15 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
      await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
      await shot(name+'-'+width);
      if(name==='picker'){
+      const active=area.locator(width===390?'article':'tbody tr').filter({hasText:buckleName});
+      const select=active.getByRole('button',{name:'选择此辅料'});
+      await select.waitFor();
+      const label=active.getByText(buckleName,{exact:true});
+      expect(await label.evaluate(e=>e.scrollHeight-e.clientHeight)).toBeLessThanOrEqual(1);
+      expect(await label.evaluate(e=>e.scrollWidth-e.clientWidth)).toBeLessThanOrEqual(1);
+      const bounds=await select.boundingBox();
+      expect(bounds!.x+bounds!.width).toBeLessThanOrEqual(width);
+      expect((await label.boundingBox())!.x).toBeGreaterThanOrEqual(0);
       const inactive=area.getByRole('checkbox',{name:'显示停用及已合并记录'});
       expect((await inactive.boundingBox())!.width).toBeLessThanOrEqual(24);
       expect((await area.locator('.auxiliary-include-inactive').boundingBox())!.height).toBeLessThanOrEqual(48);
@@ -55,7 +65,8 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
      await button('新增'+kind).click();
      const editor=page.getByRole('dialog',{name:'新增'+kind});
      const field=editor.getByRole('textbox',{name:kind+'品名',exact:true});
-     await field.fill('TEST-B1 '+name);
+     const fullName=name==='滑扣'?buckleName:'TEST-B1 '+name;
+     await field.fill(fullName);
      const save=editor.getByRole('button',{name:'保存共享目录'});
      await save.click();
      const weave=editor.getByLabel('面料类型',{exact:true});
@@ -63,7 +74,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
       expect(await weave.evaluate(e=>e===document.activeElement)).toBe(true);
       await weave.selectOption('针织');await save.click();
      }else expect(await weave.count()).toBe(0);
-     expect(await field.inputValue()).toBe('TEST-B1 '+name);
+     expect(await field.inputValue()).toBe(fullName);
      expect(await editor.getByLabel('未税单价',{exact:true}).evaluate(e=>e===document.activeElement)).toBe(true);
      await editor.getByText('请填写未税单价',{exact:true}).waitFor();
      await shot('required-'+name);
@@ -103,8 +114,12 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
      await editor.waitFor({state:'hidden'});
     }
     await page.setViewportSize({width:390,height:844});await page.reload();
-    await page.getByText('TEST-B1 滑扣',{exact:true}).first().waitFor();await shot('mobile');
+    await page.getByText(buckleName,{exact:true}).first().waitFor();await shot('mobile');
     await page.getByAltText('物料图片').first().waitFor();
+    await button('面料库').click();
+    await page.getByText('TEST-B1 主布',{exact:true}).first().waitFor();await shot('mobile-fabric');
+    await button('辅料库').click();
+    await page.getByText(buckleName,{exact:true}).first().waitFor();
     await views('directory',page.locator('.auxiliary-catalog-page').first());
     await button('客户辅料包').click();
     const customer=page.getByRole('combobox',{name:'客户',exact:true});
@@ -117,7 +132,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
      if(pack==='A'){
       const search=picker.getByRole('textbox',{name:'搜索品名或规格'});
       await search.fill('TEST-B1');
-      await picker.getByText('TEST-B1 滑扣',{exact:true}).first().waitFor();
+      await picker.getByText(buckleName,{exact:true}).first().waitFor();
       await views('picker',picker);
      }
      await picker.getByRole('row').filter({hasText:pack==='A'?'滑扣':'纽扣'}).getByRole('button',{name:'选择此辅料'}).click();
@@ -141,7 +156,9 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     await button('带入A').waitFor();
     expect(await button('带入A').isDisabled()).toBe(true);
     expect(await button('带入B').innerText()).toContain('加入 1 项');
-    await views('pack',page.getByRole('dialog',{name:/选择辅料包/}));
+    const packDialog=page.getByRole('dialog',{name:/选择辅料包/});
+    expect(await packDialog.innerText()).toContain(buckleName);
+    await views('pack',packDialog);
     await button('带入B').click();
     expect(await usages.count()).toBe(2);expect(await usages.first().inputValue()).toBe('4');
     expect(await usages.last().inputValue()).toBe('2');
@@ -171,9 +188,9 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     expect(await usages.first().inputValue()).toBe('4');await shot('order');
     const rows=(await h.db.query('SELECT document FROM digital_development_documents WHERE source_id=$1',[body.sourceId])).rows[0].document.materials;
     expect(rows[0]).toMatchObject({supplier:'TEST-B1 OLD',unitPrice:''});
-    expect(rows.filter((m:{designerUsage?:string})=>m.designerUsage)).toMatchObject([{name:'TEST-B1 滑扣',designerUsage:'4'},{name:'TEST-B1 纽扣',designerUsage:'2'}]);
+    expect(rows.filter((m:{designerUsage?:string})=>m.designerUsage)).toMatchObject([{name:buckleName,designerUsage:'4'},{name:'TEST-B1 纽扣',designerUsage:'2'}]);
     expect((await h.db.query("SELECT lines->0->>'usage' AS usage FROM material_pack_versions WHERE name='A'")).rows).toEqual([{usage:'2'}]);
-    const buckleRow=rows.find((m:{name:string})=>m.name==='TEST-B1 滑扣');
+    const buckleRow=rows.find((m:{name:string})=>m.name===buckleName);
     expect(buckleRow.unitBasis.stockPerPurchase).toBe('80');
     const profile=(await h.db.query('SELECT material_profile FROM auxiliary_catalog_versions WHERE auxiliary_id=$1 AND version=$2',[buckleRow.auxiliaryCatalog.id,buckleRow.auxiliaryCatalog.version])).rows[0].material_profile;
     expect(profile.units.stockPerPurchase).toBe('100');
@@ -186,7 +203,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     const draft=page.waitForResponse(r=>r.request().method()==='PUT'&&r.url().endsWith('/development'));
     await button('保存开发资料草稿').click();
     const stored=await draft;expect(stored.status(),await stored.text()).toBe(200);
-    const third=(await h.db.query('SELECT document FROM digital_development_documents WHERE source_id=$1',[body.sourceId])).rows[0].document.materials.find((m:{name:string})=>m.name==='TEST-B1 滑扣');
+    const third=(await h.db.query('SELECT document FROM digital_development_documents WHERE source_id=$1',[body.sourceId])).rows[0].document.materials.find((m:{name:string})=>m.name===buckleName);
     expect(third.unitBasis).toBeUndefined();expect(third.unitPrice).toBe('');expect(third.designerUsage).toBe('4');
     await page.reload();await buckle.getByText(/缺少该供应商的换算/).waitFor();
     await button('选择面料 1').click();

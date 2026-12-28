@@ -1,4 +1,5 @@
-import {sourcingContractReturnLabel} from "./sourcing-contract-return-presentation.js";
+import {CONTRACT_RETURN_MAX_BYTES, CONTRACT_RETURN_MAX_FILES, contractReturnAtLimit} from "./sourcing-contract-return-upload.js";
+import {sourcingReturnCycleLabel} from "./sourcing-contract-return-presentation.js";
 import {useRef} from "react";
 import type {SourcingContractReturnResponse as Returns} from "@dx-rework/contracts";
 import {createWebUrls} from "../url-contract.js";
@@ -38,20 +39,20 @@ export function ReturnCard({doc,version,disabled,choose,close,embedded,canChoose
    <div className="sc-flex sc-code"><b>{doc.contractNumber}</b><span>{v}</span></div>
    <div className="sc-between sc-rule"><div><b>{doc.lines.map(x=>[x.styleNo,x.color,x.quantity+" 件"].filter(Boolean).join(" ")).join("、")}</b><div className="sc-sub">{doc.processes.join("、")}</div></div>
     <div className="sc-right"><strong>{signedAmount(doc.totalAmount)}</strong><div className="sc-sub">{tax(doc)}</div></div></div>
-   <div className="sc-between sc-rule sc-end"><span className={"sc-flex "+(first?"sc-ok":"sc-due")}><Icon name={first?"check":"clock"} size={16}/>{first?"首次回传 "+local(first.submittedAt):latest&&version.contractReturnDueAt?"回签截止 "+local(version.contractReturnDueAt):"待回签"}</span>
+   <div className="sc-between sc-rule sc-end"><span className={"sc-flex "+(first?"sc-ok":"sc-due")}><Icon name={first?"check":"clock"} size={16}/>{first?"首次回传 "+local(first.submittedAt):latest&&!version.contractReturnedAt&&version.contractReturnDueAt?"回签截止 "+local(version.contractReturnDueAt):"待回签"}</span>
    <a className="sc-link" href={file(doc.pdfAttachmentId)} target="_blank" rel="noreferrer"><Icon name="doc" size={16}/>查看合同</a></div>
   </article>
   <article className="sc-stack">
-   <div className="sc-between"><strong>{first?"本版回签件":"上传回签件"}</strong><span className="sc-sub">{doc.uploadedFileCount} / 3 份</span></div>
+   <div className="sc-between"><strong>{first?"本版回签件":"上传回签件"}</strong><span className="sc-sub">{doc.uploadedFileCount} / {CONTRACT_RETURN_MAX_FILES} 份</span></div>
    {signed.flatMap(row=>row.attachments.map(a=><a key={a.attachmentId} className="sc-file" href={file(a.attachmentId)} target="_blank" rel="noreferrer"><Icon name="doc" size={22}/><span><b>{a.filename}</b><span className="sc-sub">{local(row.submittedAt)} {(a.sizeBytes/1048576).toFixed(2)} MB</span></span>›</a>))}
    {doc.canUpload?<><input ref={ref} type="file" hidden multiple accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" disabled={!canChoose} onChange={e=>{choose(e.target.files);e.target.value="";}}/>
     <button type="button" className="sc-drop" aria-label={first?"补传本版回签":"上传本版回签"} disabled={!canChoose} onClick={()=>ref.current?.click()} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();if(canChoose)choose(e.dataTransfer.files);}}>
      {!first&&<Icon name="cloud" size={36}/>}<span className={"sc-button"+(first?"":" sc-primary")}><Icon name="upload"/>{first?"补传回签件":"选择回签文件"}</span>
-     <span className="sc-sub">PDF、JPG、PNG · 每版最多 3 份，合计 20 MB</span>
-    </button></>:doc.uploadedFileCount>=2||doc.uploadedTotalBytes>=20971520?<span className="sc-ok">本版已达上传上限，已保存文件可查看。</span>:null}
+     <span className="sc-sub">PDF、JPG、PNG · 每版最多 {CONTRACT_RETURN_MAX_FILES} 份，合计 {CONTRACT_RETURN_MAX_BYTES/1048576} MB</span>
+    </button></>:contractReturnAtLimit(doc.uploadedFileCount,doc.uploadedTotalBytes)?<span className="sc-ok">本版已达上传上限，已保存文件可查看。</span>:null}
    <div className="sc-flex sc-sub"><Icon name="info" size={16}/>仅归入{doc.supplierName} {v}，其他合同不变。</div>
   </article>
-  {latest&&<div className="sc-flex sc-return-time sc-sub"><span>{sourcingContractReturnLabel(version)}</span>{first&&version.contractReturnDueAt&&<span>回签截止 {local(version.contractReturnDueAt)}</span>}</div>}
+  {latest&&<div className="sc-flex sc-return-time sc-sub"><span>{sourcingReturnCycleLabel(version)}</span>{(first||version.contractReturnedAt)&&version.contractReturnDueAt&&<span>本轮回签截止 {local(version.contractReturnDueAt)}</span>}</div>}
   <div className="sc-flex sc-foot">{embedded&&<button className="sc-link" type="button" disabled={disabled} onClick={close}>返回订单</button>}<a className="sc-link sc-download" aria-label="下载本版合同" href={file(doc.pdfAttachmentId,"download")} target="_blank" rel="noreferrer">下载本版合同</a></div>
  </div>;
 }

@@ -281,7 +281,9 @@ export async function readSourcingCaseList(database:Pool,actor:TrustedActorConte
       LEFT JOIN digital_production_orders principal_order ON principal_order.production_order_id=principal_link.production_order_id
       LEFT JOIN app_users principal_user ON principal_user.id=principal_order.primary_merchandiser_id`:"";
     await assertContractReturnListClock(database);
-    const result = await database.query<SourcingCaseRow>(
+    const result = await database.query<SourcingCaseRow & {
+      current_contract_return: SourcingCaseSummary["currentContractReturn"] | null;
+    }>(
       `WITH filtered_cases AS MATERIALIZED (
        SELECT case_view.sourcing_case_id,case_view.created_at,case_view.order_quantity,
          case_view.erp_order_id,case_view.erp_order_no,case_view.style_no,case_view.lane_key,
@@ -396,6 +398,16 @@ export async function readSourcingCaseList(database:Pool,actor:TrustedActorConte
        ), case_details AS (
        SELECT
          case_view.workflow_generation,
+         -- Only the page's latest document, not any earlier return in its approval cycle.
+         (SELECT jsonb_build_object('version',doc.contract_version,'returned',EXISTS(
+            SELECT 1 FROM sourcing_contract_return_submissions signed
+            JOIN sourcing_contract_return_attachments link USING(submission_id)
+            JOIN attachments file USING(attachment_id)
+            WHERE signed.sourcing_case_id=doc.sourcing_case_id
+              AND signed.sourcing_contract_document_id=doc.sourcing_contract_document_id AND file.status='ready'))
+          FROM sourcing_contract_documents doc
+          WHERE doc.sourcing_case_id=case_view.sourcing_case_id AND case_view.contract_return_monitor_enabled
+          ORDER BY doc.contract_version DESC LIMIT 1) AS current_contract_return,
          case_view.sourcing_case_id,case_view.erp_order_id,case_view.erp_order_no,
          case_view.style_no,case_view.lane_key,case_view.order_quantity,
          (SELECT COALESCE(max(revision),0) FROM sourcing_style_revisions WHERE sourcing_case_id=case_view.sourcing_case_id) AS identity_revision,
@@ -586,6 +598,7 @@ export async function readSourcingCaseList(database:Pool,actor:TrustedActorConte
     const dates=await currentFactoryPagePoLines(database,pageRows.filter(row=>row.workflow_generation==='digital_production_v1').map(row=>row.sourcing_case_id));
     const items=pageRows.map(row=>{
       const item=mapCase(row,actor),positions=dates.get(row.sourcing_case_id);
+      if(row.current_contract_return)item.currentContractReturn=row.current_contract_return;
       if(!positions)return item;
       return {...item,lineItems:item.lineItems.map(line=>{
         const po=positions.get(line.position);

@@ -16,7 +16,7 @@ export function StockPicker({plan,lines,onReserve,dirty}:{plan:PurchasePlan;line
  }));
  if(!materials.length)return null;
  return <section className="material-stock" aria-label="辅料库存">
-  <div className="stock-tools"><strong>辅料库存</strong><small>确认后才留货，采购只补差额。</small>
+  <div className="stock-tools"><strong>辅料库存</strong><small>确认后才留货。留好再看还缺多少。</small>
    <Button type="button" variant="primary" label="确认用库存" isDisabled={!selected.length} onClick={()=>onReserve({basis:plan.basis,rows:selected})}/></div>
   {materials.map(({m,s})=><div className="stock-entry" key={m.materialId}>
    <div><strong>{m.name} · {m.color} {m.specification}</strong><b>可用 {s.free} {s.unit}</b>
@@ -90,7 +90,7 @@ export function StockList({showFabric=false}:{showFabric?:boolean}){
  </section>;
  return <section className="material-stock" aria-label="物料库存">
   {tools}
-  {error?<p role="alert">{error}</p>:!rows?<p>正在读取库存…</p>:!rows.length?<p>暂无匹配的辅料库存</p>:rows.map(r=>
+  {error?<p role="alert">{error}</p>:!rows?<p>正在读取库存…</p>:!rows.length?<p>没找到匹配的辅料库存。</p>:rows.map(r=>
    <div className="stock-entry" key={r.id}><div><strong>{r.name} · {r.color} {r.specification}</strong><b>可用 {r.free} {r.unit}</b>
     <span>在库 {r.onHand} · 已留 {r.held} · 净领 {r.issued} · 已退 {r.returned} {r.unit}</span></div>
     <small>{r.supplier} · 批次 {r.batch} · {new Date(r.receivedAt).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'})}</small></div>)}

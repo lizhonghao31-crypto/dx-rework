@@ -35,7 +35,7 @@ function PriceFields({kind,units,amount,onChange,nameField,category,supplier}:{
    </label>
    {supplier}
   </div>
-  {supplier&&<small>未选供应商时，单价仅作物料参考价。选商后只用对应供方价。</small>}
+  {supplier&&<small>未选供应商时显示参考价，选定后用该供应商的单价。</small>}
   <details open={units.purchase!==units.stock||units.stock!==units.usage}>
    <summary>单件用量单位不同？ <small>选填 · 库存 {units.stock} / 用量 {units.usage}</small></summary>
    <div className="material-grid">

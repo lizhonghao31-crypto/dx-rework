@@ -151,11 +151,11 @@ export class SampleWorkflowService {
    actor={...actor,authorizationCapability:`sample:${request.request_type}_confirm`};
    const q=(await client.query<{subject_user_id:string}>(`SELECT subject_user_id FROM sample_handoff_challenges WHERE token_hash=$1 AND request_id=$2
     AND expires_at>CURRENT_TIMESTAMP AND used_at IS NULL AND revoked_at IS NULL FOR UPDATE`,[createHash('sha256').update(input.token).digest('hex'),request.request_id])).rows[0];
-   if(!q||q.subject_user_id!==request.requested_by)throw fail('交接码不匹配、过期或已使用；请申请人在本样衣当前借还申请重新生成交接码，由行政确认实际交接，不要重建借还申请');
+   if(!q||q.subject_user_id!==request.requested_by)throw fail('交接码无效。请申请人在这笔借还申请里重新生成，再交行政确认，无需重建申请。');
    await this.person(client,q.subject_user_id);
    const borrowing=request.request_type==='borrow',status=borrowing?'borrowed':'in_stock';
    if(borrowing){
-    if(!request.requested_for||!request.purpose)throw fail('借用资料缺借用人或用途；请发起人或行政在本样衣办理页核对原借用申请；资料确有缺失时先按原权限撤销待处理申请，再由申请人填写有效员工和实际用途重提');await this.person(client,request.requested_for);
+    if(!request.requested_for||!request.purpose)throw fail('请先在样衣办理页核对借用人和用途。确实缺少资料时，由有权限的人员撤销待处理申请，再由申请人补齐借用人和用途后重提。');await this.person(client,request.requested_for);
     await client.query(`INSERT INTO sample_custody_records(custody_id,sample_id,holder_user_id,holder_name,department,purpose,borrowed_at,requested_by,confirmed_by)
      VALUES($1,$2,$3,$4,$5,$6,CURRENT_TIMESTAMP,$7,$8)`,[randomUUID(),sampleId,request.requested_for,request.requested_for_name,request.department,request.purpose,request.requested_by,actor.actorId]);
     await client.query(`UPDATE sample_items SET status='borrowed',holder_user_id=$2,holder_name=$3,purpose=$4,borrowed_at=CURRENT_TIMESTAMP,storage_location=NULL,version=version+1,updated_at=CURRENT_TIMESTAMP WHERE sample_id=$1`,[sampleId,request.requested_for,request.requested_for_name,request.purpose]);
