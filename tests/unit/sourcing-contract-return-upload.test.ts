@@ -94,7 +94,7 @@ describe("contract return three-file upload", () => {
   it("keeps an incomplete write response uncertain even when its follow-up read rejects", async () => {
     const submit=vi.fn().mockResolvedValue({attachments:[]});
     const read=vi.fn().mockRejectedValue(new Error("read forbidden"));
-    await expect(confirmContractReturnSubmission([ids[0]],submit,read)).rejects.toThrow("合同回签保存结果尚未确认");
+    await expect(confirmContractReturnSubmission([ids[0]],submit,read)).rejects.toThrow("回签保存结果待核对");
     expect(submit).toHaveBeenCalledTimes(1);
     expect(read).toHaveBeenCalledTimes(1);
   });
