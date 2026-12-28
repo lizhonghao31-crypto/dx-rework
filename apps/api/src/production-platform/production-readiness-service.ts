@@ -829,10 +829,16 @@ export class ProductionReadinessService{
  async assign(actor:TrustedActorContext,resource:PreparationResource,raw:unknown,key:string){
   const input=PreparationResponsibilitySchema.parse(raw);return this.command(actor,resource,'assign',input,key,async(db,a)=>{
    if(!a.leader)digitalForbidden();if(a.responsibility.version!==input.expectedVersion)conflict('人员安排已更新，请刷新');
-   if(input.warehouseWorkerId&&!await a.policy.lockActiveRole(input.warehouseWorkerId,'warehouse_receiver'))conflict('收料人须为在职有效仓库岗位');
+   // The color-only form echoes a legacy receiver. Keep the original version
+   // for history, but do not reassign an inactive employee in the new one.
+   let warehouseWorkerId=input.warehouseWorkerId;
+   if(warehouseWorkerId&&!await a.policy.lockActiveRole(warehouseWorkerId,'warehouse_receiver')){
+    if(warehouseWorkerId!==a.responsibility.warehouseWorkerId)conflict('收料人须为在职有效仓库岗位');
+    warehouseWorkerId=null;
+   }
    if(input.colorConfirmationWorkerId&&(!input.colorConfirmationRole||!await a.policy.lockActiveRole(input.colorConfirmationWorkerId,input.colorConfirmationRole)))conflict('对色确认人须具备所选有效岗位，不在此授予新角色');
    await db.query(`INSERT INTO digital_preparation_responsibilities(resource_kind,resource_id,version,warehouse_worker_id,color_confirmation_worker_id,color_confirmation_role,reason,actor_id,occurred_at)
-    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,[resource.kind,resource.id,input.expectedVersion+1,input.warehouseWorkerId,input.colorConfirmationWorkerId,input.colorConfirmationRole,input.reason,actor.actorId,businessNow().toISOString()]);
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,[resource.kind,resource.id,input.expectedVersion+1,warehouseWorkerId,input.colorConfirmationWorkerId,input.colorConfirmationRole,input.reason,actor.actorId,businessNow().toISOString()]);
   });
  }
  async adopt(actor:TrustedActorContext,resource:PreparationResource,raw:unknown,key:string,acknowledge=false){
