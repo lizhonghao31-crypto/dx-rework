@@ -4,7 +4,7 @@ import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import type {PoolClient} from 'pg';
 import {afterAll,beforeAll,describe,expect,it} from 'vitest';
-import {businessAnchorFixture} from '../helpers/business-anchor-fixture.js';
+import {businessAnchorFixture,installContractForms} from '../helpers/business-anchor-fixture.js';
 import {ContextBusinessClock} from '../../apps/api/src/acceptance-clock/business-time.js';
 import {DigitalProductionIdentityService} from '../../apps/api/src/production-platform/identity-service.js';
 import {FixedTimelineAdoptionRepository,type FixedTimelineInput} from '../../apps/api/src/production-platform/fixed-timeline-adoptions.js';
@@ -59,6 +59,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
  };
  beforeAll(async()=>{
   f=await businessAnchorFixture(url!,{throughVersion:'0280_journey_selection_facts'});
+  await installContractForms(f.db);
   await applyOrderMerchandiserFixture(f.db,true);
   await f.db.query(await readFile(new URL('../../apps/api/migrations/0246_po_customer_delivery_date.sql',import.meta.url),'utf8'));
   await f.db.query(await readFile(releaseSqlUrl('0281_fixed_timeline_adoptions.sql'),'utf8'));
