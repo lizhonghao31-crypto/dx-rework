@@ -859,7 +859,7 @@ import {ProductionReportingService} from '../../apps/api/src/sourcing/production
    expect(batches.find(x=>x.quantity.quantity==='95')?.evidenceIds).toEqual(proof);
    expect(batches.find(x=>x.quantity.quantity==='5')?.evidenceIds).toEqual([]);
    expect((await preparation.stockList(warehouse)).reduce((sum,x)=>sum+Number(x.onHand),0)).toBe(100);
-   await work.getByRole('combobox',{name:/选择新增或订正原批次/}).click();
+   await work.getByRole('combobox',{name:/新增收料或订正批次/}).click();
    await page.getByRole('option',{name:/订正第 .*95 个/}).click();
    const reason=work.getByRole('textbox',{name:'订正原因'});
    await amount.fill('94');
