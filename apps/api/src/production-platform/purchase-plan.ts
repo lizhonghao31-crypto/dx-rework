@@ -1,3 +1,6 @@
+import {sameCostInputs} from './final-cost-lock.js';
+import {developmentDocumentSnapshot} from './development-document-snapshot.js';
+import {operationalReviewOrder} from './cost-review-basis.js';
 import {firstStage} from './cost-review-stage.js';
 import {stockProduct,stockLots,stockSchema,stockUsage} from './accessory-stock.js';
 import {stockCoverage,attachStock,stockNeed,originalReceiptBalance} from './accessory-stock-plan.js';
@@ -84,10 +87,21 @@ export async function latestCostReview(db:PurchaseDB,sourceId:string){
   q.version,q.confirmed_version,q.document->'rows' AS current_rows,d.decided_at,d.returned_row,r.submitted_by,to_jsonb(q) AS quote
   FROM digital_cost_reviews r JOIN digital_quotation_documents q USING(quote_id)
   LEFT JOIN digital_cost_decisions d USING(review_id) LEFT JOIN ${await firstStage(db)} f USING(review_id)
-  WHERE r.source_id=$1 ORDER BY r.revision DESC LIMIT 1`,[sourceId])).rows[0];
+  WHERE r.source_id=$1 ${operationalReviewOrder}`,[sourceId])).rows[0];
  if(!review)return;
  const basis=await costPriceBasis(db,review.quote,sourceId,review.submitted_by);
  return {...review,draft:basis.state!=='confirmed'};
+}
+// A new board with identical material and process inputs does not invalidate
+// the approved costing. Compare actual publication snapshots, never a draft.
+export async function matchesReviewedSource(db:PurchaseDB,review:NonNullable<Awaited<ReturnType<typeof latestCostReview>>>,version:number){
+ const {sheet,sourceId}=review.snapshot;
+ if(sheet.expectedDocumentVersion===version)return true;
+ const current=review.quote.assembly;
+ if(!current||current.sourceVersion!==version||review.version!==review.snapshot.version)return false;
+ const before=await developmentDocumentSnapshot(db,sourceId,sheet.roundNumber,sheet.expectedDocumentVersion,true);
+ const next=await developmentDocumentSnapshot(db,sourceId,current.roundNumber,version,true);
+ return !!before&&!!next&&sameCostInputs(before.document,next.document);
 }
 export function matchesReview(review:Approved,orderId:string,lines:Line[]){
  const s=review.snapshot;
@@ -113,7 +127,7 @@ export async function purchasePlan(db:PurchaseDB,context:PurchaseContext,facts:P
  const requests=(await db.query(advanceSelect()+' WHERE r.source_id=$1 ORDER BY r.revision DESC',[sourceId])).rows.map(requestRecord);
  const review=orderId?await latestCostReview(db,sourceId):undefined;
  const lines:Line[]=context.lines.map(l=>({lineId:l.line_id,quantity:l.order_quantity,color:l.color}));
- const formal=!!orderId&&!!review&&review.snapshot.sheet.expectedDocumentVersion===source.version&&
+ const formal=!!orderId&&!!review&&await matchesReviewedSource(db,review,source.version)&&
   matchesReview(review,orderId,lines);
  const materials=(source.document.materials as DevelopmentMaterial[]).filter(m=>scope.materialIds.includes(m.materialId));
  const ids=materials.map(m=>m.supplierReference?.supplierId).filter(Boolean);

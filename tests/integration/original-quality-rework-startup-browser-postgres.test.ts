@@ -1,4 +1,4 @@
-import {createCraftSupplier} from '../helpers/secondary-craft-approval-fixture.js';
+import {bindFixtureCraftApprover,createCraftSupplier} from '../helpers/secondary-craft-approval-fixture.js';
 import {createHash,randomUUID} from 'node:crypto';
 import {mkdtemp} from 'node:fs/promises';
 import {join} from 'node:path';
@@ -15,7 +15,6 @@ import {ProductionClosureService} from '../../apps/api/src/sourcing/production-c
 import {OrderClosureService} from '../../apps/api/src/production-platform/order-closure-service.js';
 import {SpecialCraftLibraryService} from '../../apps/api/src/production-platform/special-craft-library.js';
 import {DigitalQuotationService} from '../../apps/api/src/production-platform/quotation-service.js';
-import {MemberModuleBindingService} from '../../apps/api/src/access/member-module-binding-service.js';
 import {readQualityWarehouseCraftOccupation} from '../../apps/api/src/production-platform/quality-warehouse-craft-occupation.js';
 import {ReceivingService} from '../../apps/api/src/receiving/receiving-service.js';
 import {businessNow} from '../../apps/api/src/acceptance-clock/business-time.js';
@@ -167,25 +166,20 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   }finally{configureTimelineAdoption(f.db,'fixed_v2');}
  });
  it('opens original craft rework and keeps the exact physical QC scope and admission on normal startup',async()=>{
-  const f=h.f,warehouse=f.people.warehouse!,qc=f.people.qc!,maker=f.people['pattern-room-worker']!,owner=f.people.owner!,quantity=100;
-  const approver=await h.dedicated('owner_group','TEST exact craft approver');
-  await f.access.ensureOrganizationPolicy();
-  await new MemberModuleBindingService(f.db).run(f.root.actorId,{li_zhonghao:owner.actorId,wu_yunfeng:approver.id,li_junyue:f.root.actorId},true);
+  const f=h.f,warehouse=f.people.warehouse!,qc=f.people.qc!,maker=f.people['pattern-room-worker']!,quantity=100;
+  await bindFixtureCraftApprover(f);
   const name='TEST original craft routing',rule={minutes:120,calendar:'continuous' as const,reminder:{enabled:false,percent:70}};
   const special=await new SpecialCraftLibraryService(f.db).save(f.root,{id:null,expectedVersion:0,definition:{name,enabled:true,development:rule,bulk:rule}},randomUUID());
-  const craftStep={craftKind:'special' as const,sequence:1,specialCraft:special},order=await f.bulkReady('特殊工艺',undefined,1,f.sourcing,{quantity,craftSteps:[craftStep]});
-  // Initial quotation assembly/assignment is fixture setup; all later supplier,
-  // approval, warehouse motion, QC and original draft commands are native.
-  const rowId=randomUUID(),quote=(await f.db.query('SELECT document,assignments FROM digital_quotation_documents WHERE production_order_id=$1',[order.id])).rows[0]!;
-  const existing=Object.fromEntries(quote.document.rows.map((row:{rowId:string})=>[row.rowId,{kind:'material',stage:'development',sourceRef:row.rowId}]));
-  await f.db.query('UPDATE digital_quotation_documents SET assembly=$2,document=$3,assignments=$4 WHERE production_order_id=$1',[order.id,
-   JSON.stringify({schemaVersion:1,sourceVersion:1,roundNumber:1,fingerprint:'TEST native draft startup basis',rows:{...existing,[rowId]:{kind:'craft',stage:'bulk',sourceRef:`craft:bulk:${craftStepIdentity(craftStep)}`,craftRef:{libraryId:special.id,libraryVersion:special.version}}}}),
-   JSON.stringify({...quote.document,rows:[...quote.document.rows,{rowId,section:'外发工序',category:'工艺',name,specification:'TEST',unit:'件',supplier:'',consumption:'1',unitPrice:null}]}),
-   JSON.stringify([...quote.assignments,{rowId,technicalAssigneeId:null,priceAssigneeId:maker.actorId,priceRole:'pattern_room_worker'}])]);
+  const craftStep={craftKind:'special' as const,sequence:1,specialCraft:special},craftSupplierId=await createCraftSupplier(f);
+  const order=await f.bulkReady('特殊工艺',undefined,1,f.sourcing,{quantity,craftSteps:[craftStep],
+   craftOffers:{['craft:'+craftStepIdentity(craftStep)]:{supplierId:craftSupplierId,quantity:String(quantity),unitPrice:'2'}}});
+  // Resolve the actual published production row. No replacement of the approved sheet.
+  const [row]=(await f.db.query<{row_id:string}>(`SELECT r.key AS row_id FROM digital_quotation_documents q,
+   LATERAL jsonb_each(q.assembly->'rows') r WHERE q.production_order_id=$1 AND r.value->>'sourceRef'=$2`,
+   [order.id,'craft:bulk:'+craftStepIdentity(craftStep)])).rows;
   const quotes=new DigitalQuotationService(f.db,true),scope={kind:'order' as const,id:order.id};
-  const craftSupplierId=await createCraftSupplier(f);
-  await quotes.writeSecondaryCraft(maker,scope,rowId,'submit',{mode:'outsourced',supplierId:craftSupplierId,expectedVersion:0,applicableQuantity:String(quantity),unit:'件',unitPrice:'2',attachmentIds:[],note:'TEST original authorized craft quote'},randomUUID());
-  await quotes.writeSecondaryCraft({...owner,actorId:approver.id},scope,rowId,'decision',{expectedVersion:1,decision:'approved'},randomUUID());
+  await expect(quotes.readSecondaryCraft(maker,scope,row!.row_id)).resolves.toMatchObject({
+   state:'approved',canEdit:false,supplier:{supplierId:craftSupplierId}});
   const cut=(await f.db.query('SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1',[order.caseId])).rows[0]!.cutting_order_id;
   const cutter={...f.people['cutting-worker']!,authorizationCapability:'cutting:records:create',authorizationCapabilities:['cutting:records:create']};
   await order.cutting.record(cutter,cut,{pieceCount:1,actualCutCount:quantity,attachmentIds:[await f.image(cutter)]},randomUUID());

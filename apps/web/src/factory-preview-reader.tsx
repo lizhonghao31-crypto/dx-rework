@@ -63,7 +63,7 @@ export function FactoryReader({frame,initial,sheets,empty,official}:{frame:HTMLI
    <footer><b>{official?'已发布制单':'内部核对稿'}</b>{!official&&'核对稿不用于生产。'}{empty&&'空白印花页不参与打印。'}</footer>
   </aside>
   <div className="factory-reader" role="group" aria-label="制单浏览">
-   <strong>{active}</strong><small>A4 纵向 · 210 × 297 mm</small>
+   <strong>{active}</strong><small>A4 横向 · 297 × 210 mm</small>
    <button type="button" aria-label="缩小" disabled={size<=15} onClick={()=>setZoom(Math.max(15,size-10))}>−</button>
    <button type="button" aria-label="适合页宽" onClick={()=>setZoom('width')}>{size}%</button>
    <button type="button" aria-label="放大" disabled={size>=250} onClick={()=>setZoom(Math.min(250,size+10))}>＋</button>

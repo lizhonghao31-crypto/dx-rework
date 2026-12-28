@@ -33,8 +33,8 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await new ReceivingService(f.db).create(warehouse,{cuttingOrderId:r.cutting_order_id,documentQuantity:count,actualQuantity:count,attachmentIds:[await f.image(warehouse)]},randomUUID());
   }
  };
- const setup=async(hasFee=true)=>{
-  const ready=await f.bulkReady('无',undefined,1,undefined,{quantity:4,budgetRows:hasFee?[fee()]:[]}),orderId=ready.id;
+ const setup=async(hasFee=true,beforeCostConfirmation?:(orderId:string)=>Promise<void>)=>{
+  const ready=await f.bulkReady('无',undefined,1,undefined,{quantity:4,budgetRows:hasFee?[fee()]:[],...(beforeCostConfirmation?{beforeCostConfirmation}:{})}),orderId=ready.id;
   const lineId=ready.input.lineItems[0]!.lineId!;
   await arrange(orderId,lineId);await receive(ready);
   return {ready,orderId,lineId,primary:f.people.merchandiser!};
@@ -43,16 +43,18 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     JOIN digital_production_orders o ON o.source_id=r.source_id WHERE o.production_order_id=$1 ORDER BY r.revision`,[id])).rows;
  const change=async(id:string)=>{
   const quotes=new DigitalQuotationService(f.db,true),resource={kind:'order' as const,id};
-  const row=(await history(id))[0].snapshot.rows.find((r:BudgetRow)=>r.name==='内洗');
+  const rows:BudgetRow[]=(await history(id))[0]?.snapshot.rows??(await quotes.read(f.root,resource)).document!.rows;
+  const row=rows.find(r=>r.name==='内洗')!;
   const maker=f.people['embroidery-washing-merchandiser']!;
   const q=await quotes.readSecondaryCraft(maker,resource,row.rowId);
   return {quotes,resource,maker,row,body:{expectedVersion:q.version,mode:'in_house' as const,supplierId:null,unit:'件',unitPrice:'3',
     applicableQuantity:null,note:'TEST 洗水更正',attachmentIds:[]}};
  };
- it('S04 keeps original IE and the frozen wash fee after a newer role draft',async()=>{
+ it('S04 keeps original IE and the frozen wash fee after a newer role draft is rejected',async()=>{
   const {orderId,primary}=await setup(),original=await history(orderId);
   const {quotes,maker,row,resource,body}=await change(orderId);
-  await quotes.writeSecondaryCraft(maker,resource,row.rowId,'draft',body,randomUUID());
+  expect((await quotes.readSecondaryCraft(maker,resource,row.rowId)).canEdit).toBe(false);
+  await expect(quotes.writeSecondaryCraft(maker,resource,row.rowId,'draft',body,randomUUID())).rejects.toMatchObject({code:'COST_SHEET_LOCKED'});
   expect((await wash.read(f.root,orderId)).scopes[0]!.fee).toMatchObject({unitPrice:'2',version:1});
   expect((await handoff.read(primary,orderId)).canSubmitSourcing).toBe(false);
   expect(await history(orderId)).toEqual(original);
@@ -86,9 +88,9 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   await washing.record(f.people['embroidery-washing-merchandiser']!,orderId,{kind:'send',planId:scope.planId,scopeId:scope.scopeId,quantityVersion:scope.quantityVersion,expectedRevision:0,quantity:1,occurredAt:new Date().toISOString(),note:'TEST original actual wash'},randomUUID());
   const before=(await washing.read(f.root,orderId)).scopes[0]!;
   const {quotes,maker,row,resource,body}=await change(orderId);
-  const submitted=await quotes.writeSecondaryCraft(maker,resource,row.rowId,'submit',body,randomUUID());
-  await quotes.writeSecondaryCraft(await bindFixtureCraftApprover(f),resource,row.rowId,'decision',
-    {decision:'approved',expectedVersion:submitted.receipt.appliedVersion!},randomUUID());
+  await expect(quotes.writeSecondaryCraft(maker,resource,row.rowId,'submit',body,randomUUID())).rejects.toMatchObject({code:'COST_SHEET_LOCKED'});
+  await expect(quotes.writeSecondaryCraft(await bindFixtureCraftApprover(f),resource,row.rowId,'decision',
+    {decision:'approved',expectedVersion:body.expectedVersion},randomUUID())).rejects.toMatchObject({code:'COST_SHEET_LOCKED'});
   expect(await history(orderId)).toEqual(old);
   expect((await f.db.query('SELECT to_jsonb(c) AS body FROM sourcing_cases c WHERE sourcing_case_id=$1',[ready.caseId])).rows).toEqual(sourcing);
   expect((await f.db.query("SELECT * FROM digital_production_task_access WHERE production_order_id=$1 AND task_kind='sourcing_preparation' ORDER BY task_id",[orderId])).rows).toEqual(preparation);
@@ -108,22 +110,31 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
  it('a new quote cannot silently reprice an approved charge or create a new budget',async()=>{
   const {orderId}=await setup(),original=await history(orderId);
   const {quotes,row,resource,body,maker}=await change(orderId);
-  await quotes.writeSecondaryCraft(maker,resource,row.rowId,'submit',body,randomUUID());
+  await expect(quotes.writeSecondaryCraft(maker,resource,row.rowId,'submit',body,randomUUID())).rejects.toMatchObject({code:'COST_SHEET_LOCKED'});
   expect((await f.db.query('SELECT 1 FROM digital_cost_history WHERE production_order_id=$1',[orderId])).rows).toEqual([]);
   expect(await history(orderId)).toEqual(original);
   expect((await wash.read(f.root,orderId)).scopes[0]!.fee).toMatchObject({unitPrice:'2'});
  });
  it('serializes competing wash submissions and replays only the winning input',async()=>{
-  const {orderId}=await setup();
+  // The same two role submissions race while the quotation is still editable.
+  // Approval freezes the winner. Both stale pages must then fail to reprice it.
+  const {orderId}=await setup(true,async id=>{
+   const {quotes,row,resource,body,maker}=await change(id);
+   const keys=[randomUUID(),randomUUID()];
+   const attempt=(i:number)=>quotes.writeSecondaryCraft(maker,resource,row.rowId,'submit',body,keys[i]!);
+   const results=await Promise.allSettled([attempt(0),attempt(1)]);
+   const win=results.findIndex(r=>r.status==='fulfilled');
+   expect(results.filter(r=>r.status==='fulfilled')).toHaveLength(1);
+   expect(results[1-win]).toMatchObject({status:'rejected',reason:{statusCode:409}});
+   const submitted=await attempt(win);
+   await expect(quotes.writeSecondaryCraft(maker,resource,row.rowId,'submit',{...body,unitPrice:'4'},keys[win]!)).rejects.toMatchObject({statusCode:409});
+   await quotes.writeSecondaryCraft(await bindFixtureCraftApprover(f),resource,row.rowId,'decision',
+    {decision:'approved',expectedVersion:submitted.receipt.appliedVersion!},randomUUID());
+  });
   const {quotes,row,resource,body,maker}=await change(orderId);
-  const keys=[randomUUID(),randomUUID()];
-  const attempt=(i:number)=>quotes.writeSecondaryCraft(maker,resource,row.rowId,'submit',body,keys[i]!);
-  const results=await Promise.allSettled([attempt(0),attempt(1)]);
-  const win=results.findIndex(r=>r.status==='fulfilled');
-  expect(results.filter(r=>r.status==='fulfilled')).toHaveLength(1);
-  expect(results[1-win]).toMatchObject({status:'rejected',reason:{statusCode:409}});
-  await attempt(win);
-  await expect(quotes.writeSecondaryCraft(maker,resource,row.rowId,'submit',{...body,unitPrice:'4'},keys[win]!)).rejects.toMatchObject({statusCode:409});
+  expect(row.unitPrice).toBe('3');
+  const attempts=await Promise.allSettled([1,2].map(()=>quotes.writeSecondaryCraft(maker,resource,row.rowId,'submit',{...body,unitPrice:'4'},randomUUID())));
+  expect(attempts).toMatchObject([1,2].map(()=>({status:'rejected',reason:{code:'COST_SHEET_LOCKED'}})));
   expect(await history(orderId)).toHaveLength(1);
  });
  it('S03 exposes only the adopted expense and keeps other cost fields private',async()=>{

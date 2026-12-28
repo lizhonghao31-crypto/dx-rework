@@ -11,10 +11,9 @@ import {developmentReadTables} from './development-amendment-repository.js';
 import {developmentRoundsAvailable} from './development-round-repository.js';
 import {readJourneySelectionAccess} from './journey-selection-access.js';
 import {currentFormalPreparationHandovers} from './preparation-material-repository.js';
-import {hasQuotationSchema} from './quotation-budget-basis.js';
 import {formalDevelopmentHandoverEvidence} from './development-formal-handover-evidence.js';
 import {DEVELOPMENT_HANDOVER_ENTITY,ELECTRONIC_HANDOVER_EVENT,SAMPLE_HANDOVER_EVENT,designElectronicBasesFromFacts,effectiveElectronicHandover,
- projectDesignElectronicHandover,type ElectronicEvent,type ElectronicQuantityRow,type ElectronicQuoteRow} from './development-electronic-handover.js';
+ projectDesignElectronicHandover,type ElectronicEvent,type ElectronicQuantityRow,electronicQuotes} from './development-electronic-handover.js';
 
 type Pair={sourceId:string;orderId:string};
 type MaterialDocument=Pick<DevelopmentDocument,'materials'>;
@@ -97,11 +96,7 @@ export async function readCurrentFormalHandovers(db:PoolClient,actor:TrustedActo
  const quantities=(await db.query<ElectronicQuantityRow&{orderId:string}>(`${records} SELECT pair."orderId",p.line_id,p.po_number,p.color,s.size,s.quantity
    FROM selected pair JOIN digital_production_po_lines p ON p.production_order_id=pair."orderId"
    LEFT JOIN digital_production_po_sizes s USING(line_id) ORDER BY pair."orderId",p.line_id,s.size COLLATE "C"`,[binding])).rows;
- const quotes=await hasQuotationSchema(db)?(await db.query<ElectronicQuoteRow&{orderId:string}>(`${records}
-   SELECT pair."orderId",d.quote_id,v.version FROM selected pair JOIN digital_production_orders o ON o.production_order_id=pair."orderId"
-   JOIN digital_quotation_documents d ON d.production_order_id=o.production_order_id
-    AND d.version=d.confirmed_version AND (d.source_id=pair."sourceId" OR d.source_id IS NULL)
-   JOIN digital_quotation_versions v ON v.quote_id=d.quote_id AND v.version=d.confirmed_version AND v.customer_code=o.customer_code`,[binding])).rows:[];
+ const quotes=await electronicQuotes(db,ready.map(({row})=>({orderId:row.orderId,sourceId:row.sourceId})));
  const events=(await db.query<ElectronicEvent&{orderId:string}>(`${records} SELECT pair."orderId",e.id,e.after_state
    FROM selected pair JOIN audit_events e ON e.entity_id=pair."sourceId"::text AND e.entity_type=$2 AND e.action=$3
     AND e.after_state->>'round'=pair.round::text AND e.after_state->>'recipientId'=pair."recipientId"::text

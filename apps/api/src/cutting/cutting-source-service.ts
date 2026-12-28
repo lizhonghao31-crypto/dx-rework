@@ -1,4 +1,4 @@
-import {captureFabricUse,displayLot,readIssuedFabric,recordedFabric} from './cutting-fabric-use.js';
+import { recordedFabric } from "./cutting-fabric-history.js";
 import { DigitalProductionAccessPolicy } from "../production-platform/access-policy.js";
 import { DigitalProductionTaskService } from "../production-platform/task-service.js";
 import { linkNewDigitalChild, resolveDigitalChild } from "../production-platform/child-link-repository.js";
@@ -449,15 +449,15 @@ export class CuttingService {
     }
     const productionGate=await digitalCuttingGate(db,this.database,cuttingOrderId);
     const canRecord=!record && (productionGate?productionGate.ready:Boolean(row.formal_style_no)) && await this.authorizedRecorder(db,actor,productionGate);
-    const fabricLots=record?await recordedFabric(db,record.cuttingRecordId):
-      productionGate&&canRecord?(await readIssuedFabric(db,productionGate.orderId,cuttingOrderId)).map(displayLot):undefined;
+    const fabricLots = record ? await recordedFabric(db, record.cuttingRecordId) : [];
     return {
       ...base,
       ...(productionGate?{productionGate:{orderId:productionGate.orderId,ready:productionGate.ready,reason:productionGate.reason}}:{}),
       allowedRange: cuttingAllowedRange(contractQuantity),
       photos,
       record,
-      canRecord,...(fabricLots?{fabricLots}:{}),
+      canRecord,
+      ...(fabricLots.length ? { fabricLots } : {}),
       canCorrect: Boolean(record) && this.isRoot(actor),
     };
   }
@@ -543,7 +543,6 @@ export class CuttingService {
         if (readyAttachments.rowCount !== input.attachmentIds.length) {
           fail("请逐张检查裁床单图片。须用本人上传的 JPG、PNG 或 WebP，不能借用其他业务的图片。", 400, "VALIDATION_ERROR");
         }
-        const fabricUse=captureFabricUse(productionGate?await readIssuedFabric(client,productionGate.orderId,cuttingOrderId):[],input.fabricUse);
         const outOfRange = cuttingOutOfRange(Number(row.contract_quantity), input.actualCutCount);
         const eventId = await this.events.append(client, actor, {
           action: "cutting.record.create",
@@ -552,7 +551,6 @@ export class CuttingService {
           before: { status: "pending" },
           after: {
             status: "recorded",
-            ...(fabricUse.length?{fabricUse}:{}),
             pieceCount: input.pieceCount,
             actualCutCount: input.actualCutCount,
             attachmentIds: input.attachmentIds,
