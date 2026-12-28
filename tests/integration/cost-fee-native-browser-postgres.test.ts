@@ -944,12 +944,14 @@ import type {ProductionReadinessState} from '@dx-rework/contracts/production-rea
 (url?it:it.skip)('B5-A 033 纯开发已终审，转预下单再转正式只补原范围，不改价或换料',async()=>{
  await purchaseWorkflow(true,false,true,false,true);
 },420000);
-(url?it:it.skip)('终审锁价：复版后首次确认正式订单按原轮次核价，不改变材料和已审金额',async()=>{
- await purchaseWorkflow(true,false,true,false,true,'before');
-},420000);
-(url?it:it.skip)('终审锁价：终审后同材料同用量复版，第一次正式下单只增加 PO 范围',async()=>{
- await purchaseWorkflow(true,false,true,false,true,'after');
-},420000);
+(url?describe:describe.skip)('成本核价转正式订单',()=>{
+ it('终审锁价：复版后首次确认正式订单按原轮次核价，不改变材料和已审金额',async()=>{
+  await purchaseWorkflow(true,false,true,false,true,'before');
+ },420000);
+ it('终审锁价：终审后同材料同用量复版，第一次正式下单只增加 PO 范围',async()=>{
+  await purchaseWorkflow(true,false,true,false,true,'after');
+ },420000);
+});
 async function purchaseWorkflow(orderFirst:boolean,yards:boolean,sharedColor=false,perPo=false,reviewedFirst=false,revised?:'before'|'after'){
  const evidence=await mkdtemp(join(tmpdir(),'dx-b5-formal-'));
  const h=await supplychainSettingsBrowser(url!,evidence,{fullApp:true,orderTimeFlow:true,merchandiserWorkbench:true,workbenchNumberedCreation:sharedColor||perPo,accessCatalog:true});
