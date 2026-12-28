@@ -230,7 +230,7 @@ export function MasterDataPage({ view = "crafts" }: { view?: MasterDataView }) {
       }
       return true;
     }catch(loadError){
-      if(!controller.signal.aborted)setError(loadError instanceof Error?loadError.message:view==="crafts"?"工艺数据库加载失败":view==="processes"?"工序数据库加载失败":"供应商资料加载失败");
+      if(!controller.signal.aborted)setError(loadError instanceof Error?loadError.message:view==="crafts"?"工艺资料加载失败，请重试。":view==="processes"?"工序资料加载失败，请重试。":"供应商资料加载失败");
       return false;
     }finally{
       finish();
@@ -726,7 +726,7 @@ export function MasterDataPage({ view = "crafts" }: { view?: MasterDataView }) {
             <div className="master-data-section-heading" id="crafts">
               <div>
                 <h2>外发工艺</h2>
-                <p>外发跟单在创建订单时可直接录入新工艺；系统自动建档，后续订单可直接搜索复用。</p>
+                {(craftName.trim() || busy === "create-craft") && <p>新工艺保存后，其他订单也能搜到。</p>}
               </div>
             </div>
             <div className="master-data-create">

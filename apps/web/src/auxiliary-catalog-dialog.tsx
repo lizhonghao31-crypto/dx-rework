@@ -93,7 +93,7 @@ export function AuxiliaryCatalogDialog({catalogKind='辅料',onSelect,onClose,di
    });
   return()=>{abort.abort();finish();pendingRead.current=false;};
  },[q,page,includeInactive,refresh,applied,requestKey,catalogKind]);
- const canDiscard=async()=>!(unknown||dirty)||await confirmInApp(unknown?'目录提交仍未确认，离开不会撤销操作，并会丢失本页核对标识。仍要继续？':'目录资料尚未保存，仍要放弃本次编辑？',pageView?{presentation:'astryx'}:{});
+ const canDiscard=async()=>!(unknown||dirty)||await confirmInApp(unknown?'保存结果待核对。离开会丢失本页核对信息，但不会撤销提交。仍要离开？':'目录资料尚未保存，仍要放弃本次编辑？',pageView?{presentation:'astryx'}:{});
  const edit=async(next:Action,item:AuxiliaryItem|null=null)=>{
   if(locked||!await canDiscard()||writing.current)return;
   const values={name:item?.name??search.trim(),specification:item?.specification??'',kind:item?.auxiliaryKind??'普通辅料',reason:'',referenceAmount:item?.referencePricing?.amount??'',profile:item?.profile??newProfile(catalogKind,item?.referencePricing?.unit)};
@@ -136,7 +136,7 @@ export function AuxiliaryCatalogDialog({catalogKind='辅料',onSelect,onClose,di
   if(!body.success){showKnownError(action,{type:'format',message:body.error.issues[0]?.message??'请核对目录资料'});return;}
   if(action==='disable'){
    confirming.current=true;
-   try{if(!await confirmInApp(`停用“${source!.name}”后不能用于新选料，已保存的订单资料与历史版本继续保留。`,{title:'确认停用辅料',confirmLabel:'确认停用',cancelLabel:'继续编辑',...(pageView?{presentation:'astryx'}:{})}))return;}
+   try{if(!await confirmInApp(`停用“${source!.name}”？新选料不能再选，原订单和历史记录不变。`,{title:'确认停用辅料',confirmLabel:'确认停用',cancelLabel:'继续编辑',...(pageView?{presentation:'astryx'}:{})}))return;}
    finally{confirming.current=false;}
   }
   const path=action==='create'?'':`/${source!.id}/${action==='rename'?'versions':action}`;

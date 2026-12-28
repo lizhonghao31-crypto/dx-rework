@@ -162,11 +162,11 @@ export function ReceivingPage() {
       const selected={cuttingOrderId:data.cuttingOrderId,styleNo:data.styleNo,color:data.color,supplierName:data.supplierName??'工厂待核',actualCutCount:data.actualCutCount,styleConflictCount:1};
       setStyleNo(data.styleNo);setSelectedCutting(selected);
       if(data.receivingBatchId){
-        if(data.documentQuantity===null)throw Error('原收货送货单数量待核，请返回原单查看');
+        if(data.documentQuantity===null)throw Error('送货单数量待核对，请查看原收货记录。');
         setRepeat(true);setRepeatQuery(data.styleNo);setSelectedRepeatOrder({...selected,receivingBatchId:data.receivingBatchId,documentQuantity:data.documentQuantity});
       }
       setOpen(true);
-    }).catch(error=>{if(!abort.signal.aborted)setPendingError(error instanceof Error?error.message:'原待收货范围未读到');});
+    }).catch(error=>{if(!abort.signal.aborted)setPendingError(error instanceof Error?error.message:'未能加载待收货明细。');});
     return()=>abort.abort();
   },[pendingAllocation,pendingRetry]);
 
@@ -318,14 +318,14 @@ export function ReceivingPage() {
     if(pendingAllocation&&!pendingScope)return;
     if (!repeatSource) { setMessage("请先选择嘉顺收货或其他工厂收货"); return; }
     if (!selectedRepeatOrder) { setMessage("请先搜索并选择要追加收货的订单"); return; }
-    if (repeatSource === "other_factory" && (!/^\d+$/.test(documentQuantity) || addedDocumentCount <= 0)) { setMessage("本次送货单数量请输入大于0的整数"); return; }
-    if (!/^\d+$/.test(actualQuantity) || actualCount < 0) { setMessage("实际收货数量请输入大于等于0的整数"); return; }
-    if (!/^\d+$/.test(defectiveQuantity) || defectiveCount < 0) { setMessage("次品数量请输入大于等于0的整数"); return; }
+    if (repeatSource === "other_factory" && (!/^\d+$/.test(documentQuantity) || addedDocumentCount <= 0)) { setMessage("送货单数量请填大于 0 的整数。"); return; }
+    if (!/^\d+$/.test(actualQuantity) || actualCount < 0) { setMessage("实收数量请填 0 或正整数。"); return; }
+    if (!/^\d+$/.test(defectiveQuantity) || defectiveCount < 0) { setMessage("次品数量请填 0 或正整数。"); return; }
     if (defectiveCount > actualCount) { setMessage("次品数量不能超过实际收货数量"); return; }
 
     if(submitting.current)return;
     submitting.current=true;setBusy(true);
-    setMessage("正在提交多次收货…");
+    setMessage("正在保存本次收货…");
     try {
       const key = pendingKey.current ?? createClientRequestId();
       pendingKey.current = key;
@@ -345,7 +345,7 @@ export function ReceivingPage() {
         }),
       });
       pendingKey.current = null;
-      setMessage(`多次收货成功 · ${receipt.styleNo} · 实收 ${formatBusinessDecimal(receipt.actualQuantity)} 件 · 次品 ${formatBusinessDecimal(receipt.defectiveQuantity)} 件`);
+      setMessage(`收货已保存 · ${receipt.styleNo} · 实收${formatBusinessDecimal(receipt.actualQuantity)}件 · 次品${formatBusinessDecimal(receipt.defectiveQuantity)}件`);
       setRepeatQuery("");
       setRepeatOrders([]);
       setSelectedRepeatOrder(null);
@@ -372,8 +372,8 @@ export function ReceivingPage() {
     const defectiveCount = Number(defectiveQuantity);
     if (!trimmedStyle) { setMessage("款号不能为空"); return; }
     if (!/^\d+$/.test(documentQuantity) || documentCount <= 0) { setMessage("送货单数量请输入大于0的整数"); return; }
-    if (!/^\d+$/.test(actualQuantity) || actualCount < 0) { setMessage("实际收货数量请输入大于等于0的整数"); return; }
-    if (!/^\d+$/.test(defectiveQuantity) || defectiveCount < 0) { setMessage("次品数量请输入大于等于0的整数"); return; }
+    if (!/^\d+$/.test(actualQuantity) || actualCount < 0) { setMessage("实收数量请填 0 或正整数。"); return; }
+    if (!/^\d+$/.test(defectiveQuantity) || defectiveCount < 0) { setMessage("次品数量请填 0 或正整数。"); return; }
     if (defectiveCount > actualCount) { setMessage("次品数量不能超过实际收货数量"); return; }
     if (backfill && receivedDate !== businessDateDaysAgo(1) && receivedDate !== businessDateDaysAgo(2)) {
       setMessage("补录仅支持昨天和前天");

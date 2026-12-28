@@ -32,7 +32,7 @@ export function SupplierBatchPanel({ onClose, onChanged }: { onClose: () => void
   const entriesRef = useRef(entries);
   const [guard] = useState(() => createSupplierDraftGuard({
     isBlocked: () => lock.current,
-    confirm: () => confirmInApp("批量录入还有未完成的行，确定离开？已保存的资料会保留。", { title: "离开批量录入", confirmLabel: "离开", cancelLabel: "继续处理" }),
+    confirm: () => confirmInApp("还有未完成的行。已保存的资料会保留，仍要离开？", { title: "离开批量录入", confirmLabel: "离开", cancelLabel: "继续处理" }),
     discard: () => { entriesRef.current = []; setEntries([]); },
   }));
   guard.setDirty(entries.some(entry => ["create", "supplement", "review"].includes(entry.plan.status) && entry.result?.status !== "success"));
@@ -77,13 +77,13 @@ export function SupplierBatchPanel({ onClose, onChanged }: { onClose: () => void
     <div className="supplier-batch__heading"><div><h2>批量录入供应商</h2><p>识别已有供应商，补齐空资料；已有值变化由你确认。</p></div><Button disabled={busy} onClick={() => void guard.requestLeave().then(ok => { if (ok) onClose(); })}>返回资料维护</Button></div>
     <ol className="supplier-batch__steps" aria-label="批量录入步骤">{["下载模板", "上传文件", "校验结果", "确认导入"].map((step, index) => <li key={step} aria-current={index === (executed ? 3 : entries.length ? 2 : filename ? 1 : 0) ? "step" : undefined}>{index + 1} {step}</li>)}</ol>
     <div className="supplier-batch__tools"><a className="dx-button dx-button--secondary" href={apiUrl("master-data/suppliers/import/template.xlsx")} download>下载 .xlsx 模板</a><label>上传文件<input type="file" accept=".xlsx" disabled={busy} onChange={event => { const file = event.target.files?.[0]; event.target.value = ""; void readFile(file); }} /></label></div>
-    <p className="supplier-batch__hint">空单元格保留旧资料；工艺自动合并。收款账号须用文本填写。一次最多 200 行、2 MB。</p>
+    <p className="supplier-batch__hint">最多 200 行、2 MB。账号用文本格式。单元格留空会保留原值，工艺会合并。</p>
     {filename ? <p>{filename}{busy ? " · 处理中…" : ""}</p> : null}
     {error ? <p role="alert" className="supplier-batch__error">{error}</p> : null}
     {entries.length ? <>
       <div className="supplier-batch__summary" role="status"><span>预检</span>{Object.entries(labels).map(([status, label]) => <span key={status}>{label} {entries.filter(entry => entry.plan.status === status).length}</span>)}</div>
       {executed ? <div className="supplier-batch__summary" role="status"><span>本次结果</span><span>共 {outcome.total} 行</span><span>新增成功 {outcome.created}</span><span>补全成功 {outcome.supplemented}</span><span>确认更新成功 {outcome.confirmedUpdates}</span><span>无变化 {outcome.unchanged}</span><span>失败 {outcome.failed}</span>{outcome.pending ? <span>待处理 {outcome.pending}</span> : null}</div> : null}
-      <p className="supplier-batch__hint">补全空值和工艺合并会自动执行。勾选“原值 → 新值”才覆盖该字段，未勾选的旧值保留。</p>
+      <p className="supplier-batch__hint">空白项自动补齐，工艺自动合并。只覆盖你勾选的旧值。</p>
       <div className="supplier-batch__rows">{entries.map(entry => <article key={entry.plan.rowNumber}>
         <div className="supplier-batch__row-heading"><strong>第 {entry.plan.rowNumber} 行 · {entry.plan.supplierName || "未填写名称"}</strong><StatusBadge tone={["error", "conflict"].includes(entry.plan.status) || entry.result?.status === "failed" ? "warning" : entry.result?.status === "success" ? "success" : "neutral"}>{entry.result?.status === "success" ? "已保存" : labels[entry.plan.status]}</StatusBadge></div>
         <p>{entry.plan.supplierCode}{entry.plan.version ? ` · 当前版本 ${entry.plan.version}` : ""} · {entry.plan.message}</p>

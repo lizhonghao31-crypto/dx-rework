@@ -1,6 +1,6 @@
 export class WageSettlementBatchError extends Error {
   constructor(readonly markedCount:number,readonly uncertainFrom:number,readonly uncertainTo:number,readonly notAttemptedCount:number,cause:unknown) {
-    super(`${cause instanceof Error ? cause.message : "工资结算标记失败"}。已完成的标记会保留：确认成功新增 ${markedCount} 条；第 ${uncertainFrom}–${uncertainTo} 条本次结果未确认，尚有 ${notAttemptedCount} 条未发送。请刷新后对剩余明细重试。`);
+    super(`${cause instanceof Error ? cause.message : "工资结算标记失败"}。已标记${markedCount}条，第${uncertainFrom}至${uncertainTo}条待核对，${notAttemptedCount}条未发送。刷新后只重试剩余项。`);
     this.name="WageSettlementBatchError";
   }
 }

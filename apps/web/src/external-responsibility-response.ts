@@ -11,7 +11,7 @@ export async function readExternalResponsibilityResponse<T>(
     console.error("external-responsibility-response", { operation, requestId, error });
     const message = operation === "read"
       ? "扣款资料加载失败，请刷新重试。"
-      : "提交已获服务器响应，但结果暂未能显示。请先刷新核对台账，勿重复录入。";
+      : "已收到回复，结果暂时无法显示。请刷新核对扣款记录，勿重复登记。";
     throw new Error(`${message}${requestId ? `（请求编号：${requestId}）` : ""}`);
   }
 }

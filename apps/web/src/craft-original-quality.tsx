@@ -61,7 +61,7 @@ export function CraftOriginalQuality({sheet,target,busy,paused,parentWriting,sav
  },[proofPath,proofKey,refresh]);
  const remaining=actual?.uninspectedQuantity??(!history.length?actual?.returned??0:0);
  useDigitalDetailNavigationGuard(unknown||!canCount&&Boolean(photos.images[photoKey]?.length)||(remaining>0||Boolean(remedy?.canConfirmReinspection))&&Boolean(photos.images[photoKey]?.length||failed.length),posting,pendingWrite,'本次检查的图片或原返工草稿回执尚未确认，仍要离开？');
- if(!task||!batch||!line||!actual||!original)return <p role="alert">原工艺检查的任务、回仓或 PO 范围已变化，请返回质量中心重新读取。</p>;
+ if(!task||!batch||!line||!actual||!original)return <p role="alert">工艺任务、回仓记录或 PO 已变化，请回质量中心刷新。</p>;
  const canWrite=task.canExecute&&task.state==='ready'&&!task.paused&&!sheet.dispatched&&!paused;
  const continuation=remedy?.execution==='factory'&&(remedy.remainingExternalQuantity??0)>0?remedy.reworkId:null;
  const max=remedy?(continuation?remedy.remainingExternalQuantity??0:0):latest?.quantityScope?.problemQuantity??0;
@@ -101,7 +101,7 @@ export function CraftOriginalQuality({sheet,target,busy,paused,parentWriting,sav
   {canWrite&&canCount&&remaining>0&&target.stepRef&&<form onSubmit={event=>{
    event.preventDefault();if(failed.length||photoBusy)return;setLocalError('');
    const quantityScope=readCountedFactoryCheck(inspected,qualified,problem,remaining);
-   if(!quantityScope){setLocalError('请填写实际检查片数、合格片数及问题说明，不能超过本批未检查的实际片数。');return;}
+   if(!quantityScope){setLocalError('检查数量不能超过本批未检片数。填写合格片数，有问题请说明。');return;}
    void save('/qc',{stepRef:target.stepRef,returnFactId:batch.factId,checks:[{lineId:line.lineId,result:quantityScope.problemQuantity?'需处理':'合格',problem,
     treatment:'',attachmentIds:photos.images[photoKey]??[],quantityScope}]});
   }}><fieldset disabled={busy}><legend>登记实际工艺检查</legend><p>本批还有 {remaining} 片未检查</p>

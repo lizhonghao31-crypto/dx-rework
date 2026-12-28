@@ -226,7 +226,7 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
    expect(await tab.page.getByRole('button',{name:/返工/}).count()).toBe(0);
    expect((await f.db.query('SELECT count(*)::int AS count FROM rework_orders')).rows[0].count).toBe(beforePlant);
    await tab.page.getByRole('button',{name:'返回来源',exact:true}).click();
-   await plant.getByText('没有符合当前授权和筛选的检查。',{exact:true}).waitFor();
+   await plant.getByText('没有符合条件的检查记录。',{exact:true}).waitFor();
    expect(new URL(tab.page.url()).searchParams.get('search')).toBe(style);
    await tab.page.goto(h.base+pagePath.replace('kind=factory','kind=garment'));
    const queue=tab.page.getByRole('region',{name:'成衣到仓检查清单',exact:true}),row=queue.getByRole('row').filter({hasText:'280 件 / 待核'});
@@ -1173,7 +1173,7 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
    const total=qcGroup.getByRole('textbox',{name:'本次实际检查片数',exact:true}),qualified=qcGroup.getByRole('textbox',{name:'本次实际合格片数',exact:true});
    await total.fill('8');await qualified.fill('8');
    const button=qcGroup.getByRole('button',{name:'保存本批检查',exact:true});
-   await button.click();await qcGroup.getByRole('alert').getByText(/按本批实际可检片数/).waitFor();
+   await button.click();await qcGroup.getByRole('alert').getByText(/请填写本批检查和合格片数。有问题请说明。/).waitFor();
    await total.fill('7');await qualified.fill('7');
    const [approved]=await Promise.all([quality.page.waitForResponse(r=>r.url()===api+'/qc'&&r.request().method()==='POST'),button.click()]);
    expect(approved.status(),await approved.text()).toBe(200);

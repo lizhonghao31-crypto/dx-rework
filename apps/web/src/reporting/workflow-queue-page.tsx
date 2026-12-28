@@ -23,42 +23,42 @@ const queueMeta: Record<WorkflowQueueStatus, QueueMeta> = {
     label: "待配置工序",
     owner: "尾部主管",
     action: "配置返工工序、计划数量、计价单位和单价",
-    next: "提交后流转到 N03 · 待 IE 审核",
+    next: "提交后由 IE 审核。",
   },
   pending_ie_review: {
     node: "N03",
     label: "待 IE 审核",
     owner: "IE",
     action: "审核工序、计划数量、单位和单价",
-    next: "通过后自动启动 N04 · 返工执行报数；异常时回 N02 重试启动",
+    next: "IE 通过后自动开始返工。启动失败时，由尾部主管在工序分配页重试。",
   },
   pending_task_assignment: {
     node: "N02",
     label: "执行任务待启动",
     owner: "尾部主管",
     action: "仅处理 IE 通过后未自动启动的预分配任务",
-    next: "启动后进入 N04 · 返工执行报数",
+    next: "启动后，工人可以报数。",
   },
   in_progress: {
     node: "N04",
     label: "返工执行报数",
     owner: "返工人员 / 整查 / 已授权代录人",
     action: "按本人执行任务登记实际完成数量",
-    next: "全部执行报数完成后自动流转到 N05 · 尾部确认最终数量",
+    next: "全部报完后，由尾部确认最终数量。",
   },
   pending_order_review: {
     node: "N05",
     label: "待最终数量确认",
     owner: "尾部主管",
     action: "核对工人上数与整查数量，填写每道工序最终确认数量",
-    next: "确认后流转到 N06 · IE 复核",
+    next: "确认后交 IE 复核。",
   },
   pending_final_quantity_ie_review: {
     node: "N06",
     label: "最终数量待 IE 复核",
     owner: "IE",
     action: "核对最终确认数量与质量事实，只作通过或退回",
-    next: "通过后流转到 N07 · 责任判定；退回则回到 N05",
+    next: "复核通过后判责，退回则由尾部重新确认数量。",
   },
   pending_quantity_adjustment_ie_review: {
     node: "N05-A",
@@ -167,6 +167,12 @@ export function WorkflowQueuePage({
     if (ready && !busy && currentPage > totalPages) setPaging({ key: scopeKey, page: totalPages });
   }, [busy, currentPage, ready, scopeKey, totalPages]);
   const meta = queueMeta[selected];
+  const nextStep = selected !== "pending_final_quantity_ie_review" ? meta.next
+    : !items.length ? "需判责的返工单复核通过后判责，退回则由尾部重新确认数量。"
+    : !items.some(item => item.reworkKind === "inhouse_finishing") ? meta.next
+    : items.every(item => item.reworkKind === "inhouse_finishing")
+      ? "本厂做尾复核通过后完成，退回则由尾部重新确认数量。"
+      : "本厂做尾复核通过后完成，其他返工单通过后判责。退回则由尾部重新确认数量。";
   const canUseUnifiedQuery = page?.canViewReports === true;
 
   return (
@@ -197,7 +203,7 @@ export function WorkflowQueuePage({
           <Surface className="workflow-queue-guide">
             <div><small>谁来处理</small><strong>{meta.owner}</strong></div>
             <div><small>当前要做什么</small><strong>{meta.action}</strong></div>
-            <div><small>完成后去哪里</small><strong>{meta.next}</strong></div>
+            <div><small>完成后去哪里</small><strong>{nextStep}</strong></div>
           </Surface>
 
           <Surface className="reporting-filters workflow-queue-filters">
