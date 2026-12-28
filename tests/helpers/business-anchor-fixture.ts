@@ -133,7 +133,7 @@ export async function businessAnchorFixture(url:string,options?:{throughVersion?
    }catch(error){await client.query('ROLLBACK');throw error;}finally{client.release();}
   };
   const advance=async(id:string,at:string)=>runtime.run(id,root,async()=>{const row=await runtime.repository.row(id);await runtime.repository.change(id,root.actorId,{expectedVersion:row.version,requestKey:randomUUID(),at});});
-  type ReadyOptions={beforeCostConfirmation?:(orderId:string)=>Promise<void>;legacyExemption?:boolean;preshrink?:'需要预缩'|'无需预缩';budgetRows?:BudgetRow[];stopBeforeCompletion?:boolean;cuttingProcess?:'in_house'|'outsourced';accessory?:boolean;quantity?:number;orderPlan?:Required<Pick<DigitalOrderInput,'requiresColorMatching'|'productionPlanning'>>;poQuantities?:readonly number[];poColors?:readonly string[];primaryActor?:TrustedActorContext;designerActor?:TrustedActorContext;stylePrefix?:string;developmentReturnDate?:string;craftSteps?:CraftStepChoice[];existingOrder?:{orderId:string;sourceId:string;nativeCosts?:true};adoptSourceMaterials?:boolean;beforeInstructionPublish?:(orderId:string)=>Promise<void>;beforeSelection?:(orderId:string,caseId:string)=>Promise<void>;nativeFabric?:Parameters<typeof productionReadinessFixture>[5];imageCount?:number;washingPrices?:string[];fabricType?:"针织"|"梭织"};
+  type ReadyOptions={craftOffers?:Record<string,{supplierId:string;quantity:string;unitPrice:string}>;beforeCostConfirmation?:(orderId:string)=>Promise<void>;legacyExemption?:boolean;preshrink?:'需要预缩'|'无需预缩';budgetRows?:BudgetRow[];stopBeforeCompletion?:boolean;cuttingProcess?:'in_house'|'outsourced';accessory?:boolean;quantity?:number;orderPlan?:Required<Pick<DigitalOrderInput,'requiresColorMatching'|'productionPlanning'>>;poQuantities?:readonly number[];poColors?:readonly string[];primaryActor?:TrustedActorContext;designerActor?:TrustedActorContext;stylePrefix?:string;developmentReturnDate?:string;craftSteps?:CraftStepChoice[];existingOrder?:{orderId:string;sourceId:string;nativeCosts?:true};adoptSourceMaterials?:boolean;beforeInstructionPublish?:(orderId:string)=>Promise<void>;beforeSelection?:(orderId:string,caseId:string)=>Promise<void>;nativeFabric?:Parameters<typeof productionReadinessFixture>[5];imageCount?:number;washingPrices?:string[];fabricType?:"针织"|"梭织"};
   const costReady=async(secondaryCraft:'无'|'印花'|'绣花'|'印绣花'|'特殊工艺',poCount=1,options?:ReadyOptions)=>{
    const designer=options?.designerActor??people['sample-designer']!,primary=options?.primaryActor??people.merchandiser!,manager=people['production-management']!,owner=people.owner!,ie=people.ie!;
    const identity=new DigitalProductionIdentityService(db,true),forms=new DigitalDevelopmentService(db,true),bulk=new BulkPreparationService(db),instruction=new ProductionInstructionService(db,true),budget=new DigitalBudgetService(db,true);
@@ -186,8 +186,19 @@ export async function businessAnchorFixture(url:string,options?:{throughVersion?
       await quotes.writeSecondaryCraft(approver,resource,row.rowId,'decision',{decision:'approved',expectedVersion:saved.receipt.appliedVersion!},randomUUID());
      }else await approveFixtureCraftPrice(quotes,maker,approver,resource,row.rowId,wash.unitPrice);
     }
+    // Select each actual factory on the matching development step before
+    // confirmation. The production instruction must carry that exact approval.
+    const refs=options?.craftOffers?(await db.query("SELECT assembly->'rows' AS refs FROM digital_quotation_documents WHERE source_id=$1",[source.sourceId])).rows[0].refs:null;
     for(const row of basis.rows.filter(row=>row.assignment.priceRole==='pattern_room_worker')){
-     await approveFixtureCraftPrice(quotes,people['pattern-room-worker']!,approver,resource,row.rowId,'1');
+     const offer=options?.craftOffers?.[refs[row.rowId].sourceRef];
+     const maker=people['pattern-room-worker']!;
+     if(!offer){await approveFixtureCraftPrice(quotes,maker,approver,resource,row.rowId,'1');continue;}
+     const initial=await quotes.readSecondaryCraft(maker,resource,row.rowId);
+     if(!initial.canEdit||initial.version!==0)throw Error('TEST expected initial development craft quotation');
+     const sent=await quotes.writeSecondaryCraft(maker,resource,row.rowId,'submit',{mode:'outsourced',supplierId:offer.supplierId,
+      expectedVersion:initial.version,applicableQuantity:offer.quantity,unit:'件',unitPrice:offer.unitPrice,attachmentIds:[],note:'TEST approved supplier'},randomUUID());
+     const adopted=await quotes.writeSecondaryCraft(approver,resource,row.rowId,'decision',{expectedVersion:sent.receipt.appliedVersion!,decision:'approved'},randomUUID());
+     if(adopted.state!=='approved'||adopted.supplier?.supplierId!==offer.supplierId)throw Error('TEST original craft supplier not approved');
     }
    }
    await options?.beforeCostConfirmation?.(id);
