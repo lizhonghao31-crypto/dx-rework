@@ -99,7 +99,7 @@ export function ResponsibilityTaskPage() {
       return;
     }
     if (todo.status === "blocked_recipient") {
-      setState({ kind: "blocked", reason: todo.blockedReason ?? "当前任务需要由管理人员转交。" });
+      setState({ kind: "blocked", reason: todo.blockedReason ?? "请联系管理人员转交这项任务。" });
       return;
     }
     setState({ kind: "ready", todo });
