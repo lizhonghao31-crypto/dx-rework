@@ -42,6 +42,7 @@ import {AttachmentService} from '../../apps/api/src/tools/attachments.js';
 import {FakeObjectStorage} from '../../apps/api/src/tools/storage.js';
 import type {TrustedActorContext} from '../../apps/api/src/tools/repositories.js';
 import {maintainAcceptanceCuttingWorker} from '../../scripts/acceptance/cutting-worker-maintenance.js';
+import {addCalendarDays} from '@dx-rework/contracts/series-calendar';
 import {DigitalOrderCreateSchema,beijingCalendarDate,type DigitalOrderInput} from '@dx-rework/contracts/digital-production';
 import {DevelopmentDocumentSchema} from '@dx-rework/contracts/digital-development';
 import type {BudgetRow} from '@dx-rework/contracts/digital-budget';
@@ -139,7 +140,11 @@ export async function businessAnchorFixture(url:string,options?:{throughVersion?
    const identity=new DigitalProductionIdentityService(db,true),forms=new DigitalDevelopmentService(db,true),bulk=new BulkPreparationService(db),instruction=new ProductionInstructionService(db,true),budget=new DigitalBudgetService(db,true);
    const wash=options?.budgetRows?.find(r=>r.category==='洗水');
    const style=`${options?.stylePrefix??'TEST-ANCHOR-'}${randomUUID()}`;
-   const order=options?.existingOrder?await identity.read(designer,options.existingOrder.orderId):await identity.createOrder(designer,DigitalOrderCreateSchema.parse({...options?.orderPlan,customerCode:'PD',productGroup:'男装',designStyleNo:style,orderDate:beijingCalendarDate(businessNow()),primaryMerchandiserId:primary.actorId,lines:Array.from({length:poCount},(_,index)=>({formalPoNo:poCount===1?style:`${style}-${index+1}`,color:options?.poColors?.[index]??(index?'白':'黑'),customerDeliveryDate:'2027-03-01',sizes:[{size:'M',quantity:options?.poQuantities?.[index]??options?.quantity??10}]}))}),randomUUID());
+   // Only the four live-clock dispatch fixtures opt into a production plan.
+   // Keep a normal lead time as the calendar advances, leaving historical dates intact.
+   const orderDate=beijingCalendarDate(businessNow());
+   const customerDeliveryDate=options?.orderPlan?addCalendarDays(orderDate,120):'2027-03-01';
+   const order=options?.existingOrder?await identity.read(designer,options.existingOrder.orderId):await identity.createOrder(designer,DigitalOrderCreateSchema.parse({...options?.orderPlan,customerCode:'PD',productGroup:'男装',designStyleNo:style,orderDate,primaryMerchandiserId:primary.actorId,lines:Array.from({length:poCount},(_,index)=>({formalPoNo:poCount===1?style:`${style}-${index+1}`,color:options?.poColors?.[index]??(index?'白':'黑'),customerDeliveryDate,sizes:[{size:'M',quantity:options?.poQuantities?.[index]??options?.quantity??10}]}))}),randomUUID());
    const id=order.productionOrderId,source=options?.existingOrder?{sourceId:options.existingOrder.sourceId}:await identity.createSource(designer,{developmentType:'头版',designStyleNo:style,temporaryStyleNo:null,customerCode:'PD'},randomUUID());
    const photo=options?.existingOrder?(await forms.read(designer,source.sourceId)).document!.files.find(file=>file.kind==='款图')!.attachmentId:await image(designer);
    // A representative full-chain case supplies its already completed native
