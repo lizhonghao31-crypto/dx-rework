@@ -29,12 +29,12 @@ const clients=[
 ] as const;
 it.each(clients)('%s actual client preserves request shape and never repeats a failed request',async(_name,request)=>{
  const fetch=vi.fn().mockResolvedValue(Response.json({ok:true}));vi.stubGlobal('fetch',fetch);expect(await request('POST')).toEqual({ok:true});expect(fetch).toHaveBeenCalledTimes(1);const sent=fetch.mock.calls[0]![1];expect(sent.method).toBe('POST');expect(new Headers(sent.headers).get('idempotency-key')).toBe('TEST-original-key');expect(JSON.parse(sent.body)).toEqual({TEST:'original'});
- fetch.mockReset().mockResolvedValue(new Response('<html>unavailable</html>',{status:503}));await expect(request('GET')).rejects.toThrow(/未能读取|未完成读取|读取/);expect(fetch).toHaveBeenCalledTimes(1);
+ fetch.mockReset().mockResolvedValue(new Response('<html>unavailable</html>',{status:503}));await expect(request('GET')).rejects.toThrow('暂时查不到资料');expect(fetch).toHaveBeenCalledTimes(1);
  fetch.mockReset().mockResolvedValue(new Response('unavailable',{status:503}));await expect(request('POST')).rejects.toThrow('提交结果待核对');expect(fetch).toHaveBeenCalledTimes(1);
  fetch.mockReset().mockResolvedValue(new Response('{'));await expect(request('POST')).rejects.toThrow('提交结果待核对');expect(fetch).toHaveBeenCalledTimes(1);
  fetch.mockReset().mockResolvedValue(Response.json({error:{code:'TEST_BUSINESS_REJECTION',message:'TEST缺实物，请由仓库从原收货入口登记'}},{status:409}));await expect(request('POST')).rejects.toThrow('TEST缺实物，请由仓库从原收货入口登记');expect(fetch).toHaveBeenCalledTimes(1);
  fetch.mockReset().mockRejectedValue(new TypeError('TEST网络断开'));await expect(request('POST')).rejects.toThrow('提交结果待核对');expect(fetch).toHaveBeenCalledTimes(1);
- fetch.mockReset().mockResolvedValue(new Response('Forbidden',{status:403}));await expect(request('POST')).rejects.toThrow('当前身份无权');expect(fetch).toHaveBeenCalledTimes(1);
+ fetch.mockReset().mockResolvedValue(new Response('Forbidden',{status:403}));await expect(request('POST')).rejects.toThrow('你没有办理权限');expect(fetch).toHaveBeenCalledTimes(1);
  fetch.mockReset().mockRejectedValue(new DOMException('TEST sent abort','AbortError'));await expect(request('POST')).rejects.toThrow('提交结果待核对');expect(fetch).toHaveBeenCalledTimes(1);
 });
 it('keeps custom error classes/code/status for explicit rejections and invalid success receipts',async()=>{
@@ -47,12 +47,12 @@ it('treats GET cancellation, proven unsent cancellation and sent POST cancellati
  const response={ok:true,status:200,json:async()=>{throw new DOMException('body aborted','AbortError');}} as Response;await expect(feedbackJson(response,'GET',generic)).rejects.toMatchObject({name:'AbortError'});await expect(feedbackJson(response,'POST',generic)).rejects.toMatchObject({outcome:'unknown'});
 });
 it('does not infer version changes from an unexplained conflict and preserves Chinese sample server reasons even for 5xx',async()=>{
- vi.stubGlobal('fetch',vi.fn().mockResolvedValue(new Response('conflict',{status:409})));const rejection=await sampleRequest('/TEST',schema,init).catch(e=>e);expect(sampleErrorMessage(rejection)).toContain('具体原因尚未返回');expect(sampleErrorMessage(rejection)).not.toContain('状态已变化');
+ vi.stubGlobal('fetch',vi.fn().mockResolvedValue(new Response('conflict',{status:409})));const rejection=await sampleRequest('/TEST',schema,init).catch(e=>e);expect(sampleErrorMessage(rejection)).toContain('操作未被接受');expect(sampleErrorMessage(rejection)).not.toContain('状态已变化');
  vi.stubGlobal('fetch',vi.fn().mockResolvedValue(Response.json({error:{code:'TEST_FAILURE',message:'TEST服务暂不能核对原借还记录'}},{status:500})));const failure=await sampleRequest('/TEST',schema,init).catch(e=>e);expect(sampleErrorMessage(failure)).toContain('TEST服务暂不能核对原借还记录');expect(sampleErrorMessage(failure)).toContain('提交结果待核对');
 });
 it('covers the separate production-scope POST JSON receipt and original bodyless work-report command without parsing an invented JSON receipt',async()=>{
  const fetch=vi.fn().mockResolvedValue(Response.json({saved:true}));vi.stubGlobal('fetch',fetch);const input={userId:'TEST-user',scopeType:'supplier' as const,scopeId:'TEST-supplier',active:true};await saveProductionScope(input,'TEST-scope-key');expect(JSON.parse(fetch.mock.calls[0]![1].body)).toEqual(input);expect(new Headers(fetch.mock.calls[0]![1].headers).get('idempotency-key')).toBe('TEST-scope-key');fetch.mockResolvedValue(new Response(null,{status:204}));await workReportingNoContent('rework-orders/TEST/report',init);expect(fetch).toHaveBeenCalledTimes(2);
- fetch.mockReset().mockResolvedValue(new Response('forbidden',{status:403}));await expect(saveProductionScope(input,'TEST-scope-key')).rejects.toThrow('当前身份无权');await expect(workReportingNoContent('rework-orders/TEST/report',init)).rejects.toThrow('当前身份无权');expect(fetch).toHaveBeenCalledTimes(2);
+ fetch.mockReset().mockResolvedValue(new Response('forbidden',{status:403}));await expect(saveProductionScope(input,'TEST-scope-key')).rejects.toThrow('你没有办理权限');await expect(workReportingNoContent('rework-orders/TEST/report',init)).rejects.toThrow('你没有办理权限');expect(fetch).toHaveBeenCalledTimes(2);
 });
 it('keeps wage details as a pure authorized GET and gives an actual read failure for malformed receipts',async()=>{
  const fetch=vi.fn().mockResolvedValue(new Response('not-json',{status:502}));vi.stubGlobal('fetch',fetch);await expect(readWagePeriodDetail('TEST-period')).rejects.toThrow('暂时查不到资料');expect(fetch.mock.calls[0]![1].method??'GET').toBe('GET');fetch.mockReset().mockResolvedValue(Response.json({}));await expect(readWagePeriodDetail('TEST-period')).rejects.toThrow('资料没加载完整');expect(fetch).toHaveBeenCalledTimes(1);
@@ -87,7 +87,7 @@ it.each(['whole-orders/delete-preview','sla-settings/calculation-preview','sla-s
 it('keeps failed precheck transport and malformed reads distinct from real command outcomes, without retries',async()=>{
  for(const result of [()=>Promise.reject(new TypeError('TEST network')),()=>Promise.resolve(new Response('{'))]){
   const fetch=vi.fn(result);vi.stubGlobal('fetch',fetch);const error=await digitalRequest('order-time/check','POST',{TEST:true}).catch(error=>error);
-  expect(error).toBeInstanceOf(DigitalRequestError);expect(error.resultUnknown).toBe(false);expect(error.message).toContain('读取');expect(fetch).toHaveBeenCalledTimes(1);
+  expect(error).toBeInstanceOf(DigitalRequestError);expect(error.resultUnknown).toBe(false);expect(error.message).toContain('资料没加载完整');expect(fetch).toHaveBeenCalledTimes(1);
  }
  for(const path of ['order-time/arrange','sources/TEST/confirm','sources/TEST/development/publish','order-time/not-real/check']){
   const fetch=vi.fn(async()=>Response.json({error:{code:'INTERNAL_ERROR',message:'原提交结果尚未确认'}},{status:500}));vi.stubGlobal('fetch',fetch);
