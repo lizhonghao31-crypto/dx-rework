@@ -41,7 +41,7 @@ import {workbenchBoardBrief} from './development-workbench-board-brief.js';
 import {approvedOrderTimeOrder} from './order-time-admission.js';
 import {automaticOrderTime} from './order-time-automatic.js';
 import {acceptsNewOrderTime} from './order-time-admission.js';
-import {type ActiveWarehouseInstructionDemand,captureWarehouseInstructionDemand,readWarehouseInstructionDemands,sourcedInstructionMaterialId} from './warehouse-instruction-demand.js';
+import {type ActiveWarehouseInstructionDemand,captureWarehouseInstructionDemand,readWarehouseInstructionDemands,publishedFabricLines,sourcedInstructionMaterialId} from './warehouse-instruction-demand.js';
 
 type Database = Pick<Pool | PoolClient, "query">;
 const fail = (message: string): never => { throw new ApplicationError("INSTRUCTION_CONFLICT", message, 409); };
@@ -223,8 +223,15 @@ export class ProductionInstructionService {
     const sourceRevision=draftAccess&&!selectedVersion?createHash('sha256').update(JSON.stringify([
       await instructionExecutionRevision(db,order),order.sourceId,latestSourceRound,latestSource?.version,technicalTable,annex,order.lines.map(line=>[line.lineId,line.color,line.poNumber,line.customerDeliveryDate,line.factoryDeliveryDate,line.sizes])
     ])).digest('hex'):undefined;
-    const adoption=!original&&await preparationAdoption(db,{kind:'order',id});
-    return { ...(executionLines?{executionLines}:{}), ...(release?.format==='workbook'?{factoryWorkbook:true as const}:{}), ...(factoryAnnex?{factoryAnnex}:{}), ...(sourceRevision?{sourceRevision}:{}), ...(selectedVersion&&!original?{originalOrder:row.order_snapshot as DigitalOrder}:{}), ...(factorySource?{factorySource}:{}), orderTimeEnabled:await acceptsNewOrderTime(db),...(await readInitialTimelineInput(db,{kind:'order',id})?{timelineSchemaVersion:2 as const}:{}),...(technicalTable?{technicalSizeTable:technicalTable}:{}),...(adoption?{readiness:await new ProductionReadinessService(this.database).read(actor,{kind:'order',id},db)}:{}), metadata:await documentMetadata(db,row), order: original&&selectedVersion?row.order_snapshot:selectedVersion ? {...row.order_snapshot,lines:(row.order_snapshot as DigitalOrder).lines.map(line=>{const current=order.lines.find(l=>l.lineId===line.lineId);return current?{...line,poNumber:current.poNumber,formalStyleNo:current.formalStyleNo,temporaryStyleNo:current.temporaryStyleNo}:line;})} : order, currentOrderVersion:order.version,currentDeliveryDate:order.contractDeliveryDate, document: seeded.document,...(seeded.patternRevision!==undefined?{patternRevision:seeded.patternRevision}:{}), version: row?.version ?? 0,
+    const preparation=await preparationAdoption(db,{kind:'order',id});
+    const adoption=!original&&preparation;
+    const fixedVersion=selectedVersion??(row?.version===published?published:null);
+    const lineMap:Record<string,string[]>=!order.sourceId?{}:fixedVersion
+      ?preparation?await publishedFabricLines(db,id,order.sourceId,fixedVersion):{}
+      :Object.fromEntries(Object.entries(await productionMaterialScopes(db,order.sourceId,id))
+          .map(([key,ids])=>[sourcedInstructionMaterialId(id,order.sourceId!,key),ids]));
+    const fabricLineIds=Object.fromEntries(seeded.document.fabrics.flatMap((r:InstructionDocument['fabrics'][number])=>lineMap[r.id]?.length?[[r.id,lineMap[r.id]!]]:[]));
+    return { ...(Object.keys(fabricLineIds).length?{fabricLineIds}:{}), ...(executionLines?{executionLines}:{}), ...(release?.format==='workbook'?{factoryWorkbook:true as const}:{}), ...(factoryAnnex?{factoryAnnex}:{}), ...(sourceRevision?{sourceRevision}:{}), ...(selectedVersion&&!original?{originalOrder:row.order_snapshot as DigitalOrder}:{}), ...(factorySource?{factorySource}:{}), orderTimeEnabled:await acceptsNewOrderTime(db),...(await readInitialTimelineInput(db,{kind:'order',id})?{timelineSchemaVersion:2 as const}:{}),...(technicalTable?{technicalSizeTable:technicalTable}:{}),...(adoption?{readiness:await new ProductionReadinessService(this.database).read(actor,{kind:'order',id},db)}:{}), metadata:await documentMetadata(db,row), order: original&&selectedVersion?row.order_snapshot:selectedVersion ? {...row.order_snapshot,lines:(row.order_snapshot as DigitalOrder).lines.map(line=>{const current=order.lines.find(l=>l.lineId===line.lineId);return current?{...line,poNumber:current.poNumber,formalStyleNo:current.formalStyleNo,temporaryStyleNo:current.temporaryStyleNo}:line;})} : order, currentOrderVersion:order.version,currentDeliveryDate:order.contractDeliveryDate, document: seeded.document,...(seeded.patternRevision!==undefined?{patternRevision:seeded.patternRevision}:{}), version: row?.version ?? 0,
       publishedVersion: selectedVersion ?? published, isPublishedSnapshot:Boolean(selectedVersion), sourceRound: seeded.sourceRound, latestSourceRound,...(basis?{developmentBasis:basis}:{}), ...(sourceComparison?{sourceComparison}:{}),...(sourceReview?{sourceReview}:{}),
       versions: (await db.query("SELECT version FROM digital_instruction_versions WHERE production_order_id=$1 ORDER BY version DESC", [id])).rows.map(r => r.version),
       // Historic direct orders may have no development or technical system.
@@ -374,6 +381,8 @@ export class ProductionInstructionService {
         bulkAppend(current.document,originalCraftSource.document)&&await this.hasBulkAppend(db,id,originalCraftSource.sourceRound,current.document));
       const readiness=await productionReadiness(db,id);
       let previousDemand:ActiveWarehouseInstructionDemand|undefined;
+      // Printing scope survives even when the warehouse has no matching per-piece quantity.
+      const fabricLineIds:Record<string,string[]>={...current.fabricLineIds};
       let warehouseDemand:ReturnType<typeof captureWarehouseInstructionDemand>=null;
       if(readiness.adoption){if(input.expectedReadinessRevision!==readiness.revision)fail('产前依据已变化，请刷新并核对当前有效资料');if(readiness.finalReasons.length)fail(readiness.finalReasons.join('；'));
        const technical=(await currentSizedPattern(db,order.sourceId!,current.sourceRound!))!.artifact;
@@ -403,6 +412,11 @@ export class ProductionInstructionService {
           if(matched)scopes[material.materialId]=matched;
          }
         }
+        const fabricIds=new Set(current.document.fabrics.map(row=>row.id));
+        for(const [key,lineIds] of Object.entries(scopes)){
+         const fabricId=sourcedInstructionMaterialId(id,order.sourceId!,key);
+         if(fabricIds.has(fabricId)&&lineIds.length)fabricLineIds[fabricId]=lineIds;
+        }
         warehouseDemand=captureWarehouseInstructionDemand({order,preorderReferences,round:current.sourceRound!,document:current.document,inherited:inherited.document,
          scopes,
          materials:(readiness.document.document as DevelopmentDocument).materials,artifact:technical,adoptedTarget:{sourceId:order.sourceId!,round:current.sourceRound!},...(previousTracked?{previousTracked}:{})});
@@ -426,7 +440,7 @@ export class ProductionInstructionService {
         if(order.sourceId&&originalCraftSource?.sourceRound&&originalCraftSource.sourceVersion&&originalCraftSource.sourceRound===current.sourceRound)
          await captureInstructionCraftPriceLineage(db,actor,id,order.sourceId,originalCraftSource.sourceRound,originalCraftSource.sourceVersion,current.version,current.document,originalCraftSource.document);
         if(basis)await this.recordDevelopmentBasis(db,actor,id,'instruction_board_basis_published',basis,current.version);
-        if(readiness.adoption)await db.query('INSERT INTO digital_instruction_preparation_bases(production_order_id,instruction_version,readiness_revision,technical_revision,basis_json) VALUES($1,$2,$3,$4,$5)',[id,current.version,readiness.revision,readiness.technical!.revision,JSON.stringify({artifact:readiness.technical!.artifactRef,review:readiness.technical!.reviewRef,comment:readiness.technical!.finalCommentRef,...(basis?{developmentBasis:basis}:{}),...(warehouseDemand?{warehouseDemand}:{})})]);
+        if(readiness.adoption)await db.query('INSERT INTO digital_instruction_preparation_bases(production_order_id,instruction_version,readiness_revision,technical_revision,basis_json) VALUES($1,$2,$3,$4,$5)',[id,current.version,readiness.revision,readiness.technical!.revision,JSON.stringify({artifact:readiness.technical!.artifactRef,review:readiness.technical!.reviewRef,comment:readiness.technical!.finalCommentRef,...(basis?{developmentBasis:basis}:{}),fabricScope:{sourceId:order.sourceId,lineIds:fabricLineIds},...(warehouseDemand?{warehouseDemand}:{})})]);
         if(warehouseDemand&&readiness.document)
           await holdFirstPatternUsage(db,actor.actorId,{version:current.version,demand:warehouseDemand},readiness.document.document.materials,previousDemand);
         await recordInstructionWork(db,actor.actorId,id,'published',current.version,{technicalRevision:readiness.technical?.revision??null});

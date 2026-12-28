@@ -1,3 +1,4 @@
+import {frozenFabricLines} from '../../apps/api/src/production-platform/warehouse-instruction-demand.js';
 import {bindFixtureCraftApprover} from '../helpers/secondary-craft-approval-fixture.js';
 import {approvedFixtureCost} from '../helpers/cost-approval-fixture.js';
 import {legacyChangedPrice,legacySubmittedCost} from '../helpers/legacy-cost-confirmation.js';
@@ -489,6 +490,25 @@ describe.skipIf(!url)('B6 核价、采购与外发',()=>{
    }});
    console.log('ready',prerequisites.revision);
    await instruction.publish(merch,id,{expectedVersion:1,orderVersion:current.version,expectedReadinessRevision:prerequisites.revision},randomUUID());
+   // Reopen both the issued version and the unchanged original as the merchandiser.
+   const {FactorySheets}=await import('../../apps/web/src/factory-instruction-preview.js');
+   const {renderToStaticMarkup}=await import('react-dom/server');
+   const {createElement}=await import('react');
+   const issuedWorkbook=await instruction.read(merch,id,db,1);
+   const exactWorkbook=await instruction.originalVersion(merch,id,1);
+   const publishedBasis=(await db.query('SELECT basis_json FROM digital_instruction_preparation_bases WHERE production_order_id=$1 AND instruction_version=1',[id])).rows[0].basis_json;
+   // A print read with no quantity rows must still use this version's independent PO scope.
+   const noQuantities=frozenFabricLines(o.sourceId,publishedBasis.fabricScope,undefined);
+   for(const copy of [issuedWorkbook,exactWorkbook,{...exactWorkbook,fabricLineIds:noQuantities}]){
+    const row=copy.document.fabrics.find(row=>row.name===o.lining.name)!;
+    const black=copy.order.lines.find(l=>l.color==='黑')!;
+    expect(copy.fabricLineIds?.[row.id]).toEqual([black.lineId]);
+    const html=renderToStaticMarkup(createElement(FactorySheets,{sheet:copy,official:true,url:()=>'',selection:'面料'}));
+    const printed=html.split('<tr').filter(r=>r.includes(row.name));
+    expect(printed).toHaveLength(1);
+    expect(printed[0]).toContain('黑');
+    expect(printed[0]).not.toContain('蓝');
+   }
    const firstMinute = (Math.floor(Date.now()/60000)+1)*60000;
    await bulk.dispatch(f.people['production-management']!,id,{expectedVersion:0,patternWorkerId:paper.actorId,warehouseWorkerId:warehouse.actorId,cuttingWorkerId:f.people['cutting-worker']!.actorId,deliverPattern:false},randomUUID());
    await bulk.dispatch(f.people['development-clerk']!,id,{expectedVersion:1,patternWorkerId:paper.actorId,deliverPattern:true},randomUUID());

@@ -16,6 +16,7 @@ const namesOfSheets=['客人面单','主单','辅料','尺寸','印花','面料'
 export function FactorySheets({sheet,url,official,selection=entire}:Pick<Props,'sheet'|'url'|'official'>&{selection?:string}){
  const {order,document:documentData}=sheet;
  const d=official?{...documentData,images:documentData.images.filter(i=>!i.proofOnly)}:documentData;
+ const applies=(id:string,lineId:string)=>sheet.fabricLineIds?.[id]?.includes(lineId)??true;
  const notes=d.factoryNotes;
  const names=[...new Set(order.lines.flatMap(line=>line.sizes.map(s=>s.size)))];
  const pieces=order.lines.flatMap(line=>line.sizes).reduce((sum,s)=>sum+s.quantity,0);
@@ -48,7 +49,7 @@ export function FactorySheets({sheet,url,official,selection=entire}:Pick<Props,'
   return !image.placements.some(slot=>{
    const [kind,rowId,lineId]=slot.split(':');
    if(kind==='accessory')return !lineId&&d.accessories.some(row=>row.id===rowId);
-   if(kind==='fabric')return d.fabrics.some(row=>row.id===rowId)&&order.lines.some(line=>!lineId||line.lineId===lineId);
+   if(kind==='fabric')return d.fabrics.some(row=>row.id===rowId&&order.lines.some(line=>(!lineId||line.lineId===lineId)&&applies(row.id,line.lineId)));
    return true;
   });
  });
@@ -57,7 +58,7 @@ export function FactorySheets({sheet,url,official,selection=entire}:Pick<Props,'
   {main.map(({lines,columns},i)=>page('主单',<>
    <div className="band"><span>品名 {d.styleName}</span><span>类型 {d.category}</span><span>季节 {d.season}</span><span>制单 {d.date}</span></div>
    <div className="band"><span>加工工序 {d.process}</span><span>纸样师 {d.patternMaker}</span><span>预缩 {d.preshrink}</span><span>{d.fabricType} {d.composition}</span></div>
-   <div className="main"><div><p>{d.fabrics.map(r=>r.name+' '+r.part).join(' / ')}</p>
+   <div className="main"><div><p>{d.fabrics.filter(r=>lines.some(l=>applies(r.id,l.lineId))).map(r=>r.name+' '+r.part).join(' / ')}</p>
     <table><thead><tr><th style={{width:'27%'}}>PO / 款号 / 颜色</th>{columns.map(v=><th key={v}>{v}</th>)}<th>小计</th></tr></thead>
      <tbody>{lines.map(line=><tr key={line.lineId}><td>{line.poNumber||'—'} / {line.formalStyleNo||line.temporaryStyleNo||'—'}<br/>{line.color} {line.colorForeign}
       <br/>工厂交期 {line.factoryDeliveryDate||'—'}</td>
@@ -80,7 +81,7 @@ export function FactorySheets({sheet,url,official,selection=entire}:Pick<Props,'
   </>,i))}
   {(notes?.print||positionImages(d.images,'print').length>0)&&page('印花',note('印花说明',notes?.print,'print'))}
   {page('面料',<table><thead><tr>{['面料','部位','PO','成衣颜色','面料颜色','布样','规格 / 备注'].map(v=><th key={v}>{v}</th>)}</tr></thead>
-   <tbody>{d.fabrics.flatMap(row=>order.lines.map((line,j)=><tr key={row.id+line.lineId}><td>{row.name}{row.fabricType?' · '+row.fabricType:''}</td><td>{row.part}</td><td>{line.poNumber}</td><td>{line.color}</td><td>{row.colors[line.lineId]||'—'}</td><td>{!j&&pictures('fabric:'+row.id,'布样')}{pictures('fabric:'+row.id+':'+line.lineId,'色样')}</td><td>{row.remarks}</td></tr>))}</tbody></table>)}
+   <tbody>{d.fabrics.flatMap(row=>order.lines.filter(line=>applies(row.id,line.lineId)).map((line,j)=><tr key={row.id+line.lineId}><td>{row.name}{row.fabricType?' · '+row.fabricType:''}</td><td>{row.part}</td><td>{line.poNumber}</td><td>{line.color}</td><td>{row.colors[line.lineId]||'—'}</td><td>{!j&&pictures('fabric:'+row.id,'布样')}{pictures('fabric:'+row.id+':'+line.lineId,'色样')}</td><td>{row.remarks}</td></tr>))}</tbody></table>)}
   {accessories('订购辅料')}
   {page('烫唛',note('烫唛规格与位置',notes?.heat,'heat'))}
   {page('洗水唛吊牌',<>{note('洗水唛',notes?.wash,'wash')}{note('吊牌',notes?.tag,'tag')}{note('包装说明',notes?.packing,'packing')}</>)}
@@ -91,7 +92,7 @@ export function FactorySheets({sheet,url,official,selection=entire}:Pick<Props,'
 // is mounted in the default print document.
 export function PublishedWorkbook({sheet,url}:Pick<Props,'sheet'|'url'>){
  return <article className="instruction-editor instruction-paper factory-output">
-  <style media="print">{`@page {size:A4 portrait;margin:10mm} @scope (.factory-output) {${paper}}`}</style>
+  <style media="print">{`@page {size:A4 landscape;margin:10mm} @scope (.factory-output) {${paper}}`}</style>
   <FactorySheets sheet={sheet} url={url} official/>
  </article>;
 }
