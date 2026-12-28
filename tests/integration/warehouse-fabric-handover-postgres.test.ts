@@ -1,5 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import {expect,it} from 'vitest';
+import {testExecutionConfig} from '../../scripts/test-execution-config.mjs';
 import {CreateSupplierSchema} from '@dx-rework/contracts';
 import {DigitalOrderCreateSchema,InitialCustomerOrderDraftSchema} from '@dx-rework/contracts/digital-production';
 import {DevelopmentDocumentSchema} from '@dx-rework/contracts/digital-development';
@@ -111,4 +112,4 @@ it.runIf(url)('037 preserves unaffected main and lining receipts and reports bef
    expect(replaced.materialReports).toEqual(before.materialReports?.filter(row=>row.material===lining.name));
   });
  }finally{await f.dispose();}
-});
+},testExecutionConfig.correctnessTimeoutMs);
