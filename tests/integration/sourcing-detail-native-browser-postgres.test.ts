@@ -772,7 +772,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect(stored).toMatchObject({currentContractDocumentId:documentId,currentContractReturned:true,uploadedFileCount:1,
     versions:[{revision:1,signedContractDocumentId:documentId,attachments:[{filename:'TEST original X6 signing.png'}]}]});
    await panel.getByRole('button',{name:'返回跟单列表',exact:true}).click();
-   await list.getByText('没有符合当前授权及筛选的原跟单事项。',{exact:true}).waitFor();
+   await list.getByText('没有符合条件的事项。',{exact:true}).waitFor();
    await expect.poll(()=>page.evaluate(()=>document.activeElement?.textContent)).toBe('待我办理');
    expect(new URL(page.url()).searchParams.get('search')).toBe(style);
    await page.goto(base+`/ui/sourcing/orders/${id}?section=contract-return`);

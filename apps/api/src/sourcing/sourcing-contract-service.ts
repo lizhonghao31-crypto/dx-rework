@@ -337,7 +337,7 @@ export class SourcingContractService {
             WHERE sourcing_decision_id=snapshot.sourcing_decision_id AND source_type='factory_change')
         ORDER BY contract_version DESC LIMIT 1) previous ON true
       WHERE snapshot.sourcing_approval_snapshot_id=$1`,[approvalSnapshotId,profile?.version,profile?.taxIncluded])).rows[0];
-    if (!metadata) throw new ApplicationError("INVALID_STATE_TRANSITION","合同批准快照不存在或关联缺失；请订单跟单在本单合同页核对当前批准方案，由Root核查合同关联，不要重复点击批准",409);
+    if (!metadata) throw new ApplicationError("INVALID_STATE_TRANSITION","找不到对应的批准记录，请跟单核对本单方案并联系 Root，勿重复批准。",409);
     const documentId = randomUUID();
     const inserted = await client.query<{ sourcing_contract_document_id: string }>(
       `INSERT INTO sourcing_contract_documents(
@@ -433,7 +433,7 @@ export class SourcingContractService {
     );
     const id = inserted.rows[0]?.sourcing_contract_document_id
       ?? existing?.rows[0]?.sourcing_contract_document_id;
-    if (!id) throw new ApplicationError("INVALID_STATE_TRANSITION", "合同批准快照不存在或关联缺失；请订单跟单在本单合同页核对当前批准方案，由Root核查合同关联，不要重复点击批准", 409);
+    if (!id) throw new ApplicationError("INVALID_STATE_TRANSITION", "找不到对应的批准记录，请跟单核对本单方案并联系 Root，勿重复批准。", 409);
     return newDocumentOnly && !inserted.rows[0] ? null : id;
   }
 
@@ -517,11 +517,11 @@ export class SourcingContractService {
         const row = current.rows[0];
         if (!row) throw new ApplicationError("NOT_FOUND", "合同准备记录不存在", 404);
         if (row.status !== "pending_supplement") {
-          throw new ApplicationError("INVALID_STATE_TRANSITION", "合同已冻结，不能直接修改；请订单跟单在本单合同页核对当前版本，资料不符时提供合同链接给Root核查，不能覆盖原批准内容", 409);
+          throw new ApplicationError("INVALID_STATE_TRANSITION", "合同已锁定，不能直接改。请跟单核对版本，仍有差异请把合同链接发给 Root。", 409);
         }
         for (const [field,value] of entries) {
           if (!FIELD_NAMES.includes(field) || !row.missing_fields.includes(field)) {
-            throw new ApplicationError("INVALID_STATE_TRANSITION", "只能补充当前合同缺项；请订单跟单重新读取本单合同页列出的缺项，仅填写仍缺失的字段，已冻结字段不在本入口修改", 409);
+            throw new ApplicationError("INVALID_STATE_TRANSITION", "这里只能补齐空缺项。请刷新合同页，按最新缺项填写。", 409);
           }
           const eventId = await this.events.append(client, actor, {
             action: "sourcing.contract.supplement",

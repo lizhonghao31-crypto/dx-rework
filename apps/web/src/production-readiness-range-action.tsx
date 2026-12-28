@@ -26,7 +26,7 @@ export function BulkPreparationRangeAction({sheet,busy,onSaved}:{sheet:BulkPrepa
  };
  if(!readiness)return null;
  return <details className="preparation-range-action"><summary>登记纸样 / 唛架实际准备范围</summary><fieldset disabled={disabled}><legend>登记实际准备范围</legend><label>成果<select value={kind} onChange={e=>{const next=e.target.value as typeof kind;void (async()=>{if(dirty&&!await confirmInApp('切换成果会放弃本次未保存说明，确认切换？'))return;setKind(next);setNote('');setPending([]);setWhole(false);setTouched(false);})();}}><option>纸样完成</option><option>唛架完成</option></select></label>
- <p>普通单及急单均可先做不受欠辅料影响的部分。原任务沿相应制单起点和本单面板时限计时，派工、补料及同范围换版不重置；完成后的新补做未明确期限时显示未设置。</p>
+ <p>欠辅料时，可先做不受影响的部分。</p>
  <div>{sheet.cutting.lines.map(l=><label className="preparation-range-choice" key={l.lineId}><input type="checkbox" checked={selected.includes(l.lineId)} onChange={e=>{setTouched(true);setSelected(ids=>e.target.checked?[...ids,l.lineId]:ids.filter(id=>id!==l.lineId));}}/>{l.poNumber??'待补PO'} · {l.color}</label>)}</div>
  <label className="preparation-range-choice"><input type="checkbox" checked={whole} onChange={e=>{setTouched(true);setWhole(e.target.checked);}}/>本项全部适用款色均已完成，且不再欠本项物料</label>
  {!whole&&sheet.materials?.items.length? <fieldset><legend>仍需补料后复核 / 补做</legend>{sheet.materials.items.map(m=><label className="preparation-range-choice" key={m.id}><input type="checkbox" checked={pending.includes(m.id)} onChange={e=>{setTouched(true);setPending(ids=>e.target.checked?[...ids,m.id]:ids.filter(id=>id!==m.id));}}/>{m.name} · {m.specification}</label>)}</fieldset>:null}

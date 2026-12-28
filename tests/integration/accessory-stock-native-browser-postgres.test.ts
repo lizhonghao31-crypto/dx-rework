@@ -186,7 +186,7 @@ describe.skipIf(!url)('B5-B 库存跨单原入口',()=>{
    expect(ok.status(),await ok.text()).toBe(200);
    const row=(await orders[loser]!.state()).purchasePlan!.rows[1]!;
    expect(row).toMatchObject({remaining:'60',stock:{free:'0',held:'20'}});
-   await page.getByRole('button',{name:'填入全部余量'}).click();
+   await page.getByRole('button',{name:'填入全部缺口'}).click();
    expect(await page.getByLabel('TEST 滑扣 · 本次投量').inputValue()).toBe('60');
    await page.getByRole('region',{name:'采购清单'}).screenshot({path:join(evidence,'after.png')});
    console.log('06-01/02/03/07',results,row.stock);
@@ -602,7 +602,7 @@ it('仓库首页共享预购转黑 PO 后仍可查原两批实收，不套入新
       expect(saved.status(),await saved.text()).toBe(200);
       await work.getByText('实收记录（'+n+'）',{exact:true}).waitFor();
      }
-     await work.getByRole('combobox',{name:/选择新增或订正原批次/}).click();
+     await work.getByRole('combobox',{name:/新增收料或订正批次/}).click();
      await page.getByRole('option',{name:/订正第 .*29 个/}).click();
      await work.getByRole('textbox',{name:'本次数量（个）',exact:true}).fill('30');
      await work.getByRole('textbox',{name:'订正原因'}).fill('TEST 实收订正，沿用原收货单');

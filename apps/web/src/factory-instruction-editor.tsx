@@ -80,7 +80,7 @@ export function FactoryEditor({sheet,doc,change,readonly,disabled,url,upload}:Pr
    }
    setUndo(undefined);
   })}>撤销删除</Button></div>}
-  {locked&&!readonly&&!internal&&<p>工艺、用料和技术尺寸取自原单。可调整行序、补说明和图片。</p>}
+  {locked&&!readonly&&!internal&&<p>工艺、用料、尺寸取自原单。可调顺序、补说明和图片。</p>}
   {internal&&<FactoryAnnexTable sheet={{...sheet,document:doc}} editor/>}
   {tab==='客人面单'&&<>{note('craftNote')}{note('sizeNote')}{note('accessoryNote')}</>}
   {tab==='主单'&&<>

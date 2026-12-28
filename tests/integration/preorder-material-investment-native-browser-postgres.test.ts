@@ -52,16 +52,16 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect(ordinary.status(),await ordinary.text()).toBe(200);
    expect(await ordinary.json()).toEqual({items:[],page:1,total:0});
    const emptyDirectory=tab.page.waitForResponse(response=>response.request().method()==='GET'&&new URL(response.url()).pathname==='/api/todos/merchandiser/orders');
-   await tab.page.getByRole('button',{name:'查找原授权订单',exact:true}).click();
+   await tab.page.getByRole('button',{name:'查订单',exact:true}).click();
    const response=await emptyDirectory;expect(response.status(),await response.text()).toBe(200);
    expect(await response.json()).toMatchObject({page:1,total:1,items:[{id:original.id,styleNo:search,customer:order.customerCode,orderNumber:null}]});
-   const row=tab.page.getByRole('region',{name:'原授权订单',exact:true}).getByRole('row').filter({hasText:search});
+   const row=tab.page.getByRole('region',{name:'可查看的订单',exact:true}).getByRole('row').filter({hasText:search});
    const documentRead=tab.page.waitForResponse(response=>response.request().method()==='GET'&&new URL(response.url()).pathname.endsWith(`/document-directory/order/${original.id}`));
    await row.getByRole('button',{name:'订单单据',exact:true}).click();
    const directory=await documentRead;expect(directory.status(),await directory.text()).toBe(200);
    const reader=tab.page.getByRole('dialog');await reader.getByRole('heading',{name:'订单单据',exact:true}).waitFor();
    await reader.press('Escape');await reader.waitFor({state:'hidden'});
-   const open=row.getByRole('link',{name:'打开原订单',exact:true});
+   const open=row.getByRole('link',{name:'打开订单',exact:true});
    expect(new URL((await open.getAttribute('href'))!,tab.page.url()).searchParams.get('order')).toBe(original.id);
    await open.focus();await open.press('Enter');
    await tab.page.getByRole('heading',{name:search,exact:true}).waitFor();
@@ -276,7 +276,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect(await orderTimeCreated(h.db,{kind:'source',id:diagnosis.sourceId})).toBeNull();
    expect((await h.db.query('SELECT 1 FROM digital_production_orders WHERE source_id=$1',[diagnosis.sourceId])).rowCount).toBe(0);
    await page.goto(h.base+newPath);
-   await page.getByText('没有符合当前授权及筛选的原跟单事项。',{exact:true}).waitFor();
+   await page.getByText('没有符合条件的事项。',{exact:true}).waitFor();
   }finally{await tab.context.close();}
  });
  it('converts the original preorder in the wizard and keeps its handover, procurement, attachments and time',async()=>{
@@ -665,7 +665,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     expect(fact).toMatchObject({state:'ready',version:1,recordedBy:merch.actorId,quantities:[
      {materialId:basis.materialId,quantity:520,unit:'米'},{materialId:basis.alternateMaterialId,quantity:120,unit:'米'}]});
     await page.getByRole('button',{name:'返回跟单列表'}).click();
-    await page.getByText('没有符合当前授权及筛选的原跟单事项。',{exact:true}).waitFor();
+    await page.getByText('没有符合条件的事项。',{exact:true}).waitFor();
     await page.getByRole('button',{name:'已办理',exact:true}).click();
     const history=page.getByRole('button',{name:'查看投料记录'});
     await history.click({timeout:10000});
@@ -673,7 +673,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     expect(await page.getByRole('button',{name:'保存本项记录'}).count()).toBe(0);
     await page.getByRole('button',{name:'返回跟单列表'}).click();expect(await history.count()).toBe(1);
     await page.getByRole('button',{name:'待我办理',exact:true}).click();
-    await page.getByText('没有符合当前授权及筛选的原跟单事项。',{exact:true}).waitFor();
+    await page.getByText('没有符合条件的事项。',{exact:true}).waitFor();
     expect(new URL(page.url()).searchParams.get('search')).toBe(basis.orderNumber);
    }catch(error){console.error((await page.locator('body').innerText()).slice(-760));throw error;}finally{await tab.close();}
   }finally{await original.writeEvidence();await original.dispose();}

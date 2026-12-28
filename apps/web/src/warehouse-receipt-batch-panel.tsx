@@ -120,9 +120,9 @@ export function WarehouseReceiptBatchPanel({resource,onClose}:{resource:Preparat
    if(!active.current)return;
    if(result.kind==='success'){
     if(!prior&&!legacy)setLastProof(evidence.length?{item:selected,ids:evidence}:null);
-    clearInput();setNotice('本次实收已保存，正在读取当前累计');await reload();}
+    clearInput();setNotice('本次收料已保存，正在更新累计数量。');await reload();}
    if(result.kind==='expired')setError('原请求已超过安全恢复窗口，请核对原收料记录后处理。');
-   if(result.kind==='failure')setError(result.uncertain?'提交结果待核，请重试原提交，不要另建一笔。':result.failure.message);
+   if(result.kind==='failure')setError(result.uncertain?'结果待核对。请重试原提交，别另记一笔。':result.failure.message);
    if(result.kind==='needs-recovery')setError('请先核对并重试原提交。');
   }finally{writing.current=false;if(active.current)setBusy(false);}
  };
@@ -135,7 +135,7 @@ export function WarehouseReceiptBatchPanel({resource,onClose}:{resource:Preparat
    const limits=await digitalRequest<{maxUploadBytes:number}>(`${base}/upload-limits`);
    const id=await uploadDevelopmentMaterial(base,chosen,'工艺开发板',limits.maxUploadBytes);
    if(active.current){setNames(old=>({...old,[id]:chosen.name}));setFile(null);setEvidence(ids=>[...new Set([...ids,id])]);}
-  }catch(reason){if(active.current)setError(reason instanceof Error?reason.message:'凭证上传未完成，原文件已保留');}
+  }catch(reason){if(active.current)setError(reason instanceof Error?reason.message:'上传未完成，文件已保留。');}
   finally{writing.current=false;if(active.current)setBusy(false);}
  };
  const readOrWriteDisabled=busy||pending||reading||Boolean(readError);
@@ -175,13 +175,13 @@ export function WarehouseReceiptBatchPanel({resource,onClose}:{resource:Preparat
    <WarehouseReceiptReconciliationPanel key={itemKey(current)} item={current} resource={resource}
     base={base} reload={reload} disabled={readOrWriteDisabled||dirty} onPendingChange={setReconciliationPending}/>
    <p>生产需用：{current.productionRequired?`${current.productionRequired.quantity} ${current.productionRequired.unit}`:'待核'} · {current.kind==='accessories_ready'?
-    '按生产需用还差实收：'+(current.productionReceiptGap==null?'待核':current.productionReceiptGap+' '+current.basis.unit):
+    (current.productionReceiptGap==null?'生产缺量待核':`按生产需求还差 ${current.productionReceiptGap} ${current.basis.unit}未收`):
     '生产欠料：'+(current.balance.productionShortage??'待核')}</p>
-   {paused&&<p role="status">本采购范围暂停新增或订正，原批和原提交仍可查看。</p>}
+   {paused&&<p role="status">暂时不能新增或订正，仍可查看原批次和提交记录。</p>}
    {current.kind==='fabric_receipt'&&current.cutover&&<WarehouseReceiptContinuationSection key={itemKey(current)} base={base}
     item={current} revision={pendingRevision} disabled={disabled||dirty} onResume={continueFrom}/>}
-   {legacy&&<p role="status">已带回原填写内容，核准本物料和实际批次后补齐凭证明细或选择准确订正目标。</p>}
-   {current.activeBatches.length>0&&<Selector label="选择新增或订正原批次" value={correction} options={[{value:'',label:'新增独立收料批次'},...current.activeBatches.map(row=>({
+   {legacy&&<p role="status">已恢复填写内容。请核对物料和批次，再补凭证或选要订正的批次。</p>}
+   {current.activeBatches.length>0&&<Selector label="新增收料或订正批次" value={correction} options={[{value:'',label:'新增独立收料批次'},...current.activeBatches.map(row=>({
      value:String(row.ref.version),label:`订正第 ${row.ref.version} 批 · ${row.quantity.quantity} ${row.quantity.unit} · ${asBeijingLocal(row.occurredAt).replace('T',' ')}`,
     }))]} isDisabled={disabled} onChange={value=>{
      const row=current.activeBatches.find(item=>String(item.ref.version)===value);
@@ -214,7 +214,7 @@ export function WarehouseReceiptBatchPanel({resource,onClose}:{resource:Preparat
     <TextInput label="原收货凭证明细行" value={documentLine} onChange={setDocumentLine} isDisabled={disabled}/>
    </details>}
    <div className="wh-receipt-actions">
-    {(!simple||dirty)&&<Button type="button" label="清空未提交输入" variant="secondary" isDisabled={disabled||!dirty} onClick={clearInput}/>}
+    {(!simple||dirty)&&<Button type="button" label="清空本次填写" variant="secondary" isDisabled={disabled||!dirty} onClick={clearInput}/>}
     <Button type="submit" label={prior?'保存本次订正':'保存实际收料'} variant="primary" isDisabled={disabled||!quantity||!occurredAt||(prior?!note.trim():noteRequired&&!evidence.length)||Boolean(file)}>{simple&&!prior?'保存收料':undefined}</Button>
     {pending&&<Button type="button" label="核对并重试原提交" isDisabled={busy} onClick={()=>void submit(true)}/>}
    </div>

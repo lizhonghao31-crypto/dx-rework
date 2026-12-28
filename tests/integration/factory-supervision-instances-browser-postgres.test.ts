@@ -95,7 +95,7 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
    const listed=await originalList;expect(listed.status(),await listed.text()).toBe(200);
    expect(await listed.json()).toMatchObject({craftOnly:true,items:[{itemId:task.taskId,craftCommunication:{taskId:task.taskId,
     orderId:original.id,preparationId:sheet.preparationId,stepRef:task.stepRef??null}}]});
-   expect(await tab.page.getByRole('button',{name:'查找原授权订单',exact:true}).count()).toBe(0);
+   expect(await tab.page.getByRole('button',{name:'查订单',exact:true}).count()).toBe(0);
    await tab.page.getByRole('button',{name:'办理本项工艺沟通',exact:true}).click();
    const panel=tab.page.getByRole('region',{name:'本项工艺沟通',exact:true}),note='TEST only this exact physical craft scope';
    const input=panel.getByRole('textbox',{name:'本次沟通内容',exact:true});
@@ -1394,6 +1394,10 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
    await tab.page.goto(`${h.base}/ui/digital-production?factory=${ready.id}&factoryAction=dispatch`);
    await tab.page.getByText(/裁片已发 4 \/ 应发 10/).waitFor();
    expect((await f.db.query("SELECT count(*)::int AS total FROM digital_factory_facts WHERE preparation_id=$1 AND kind='仓库实际发厂'",[original.preparationId])).rows[0].total).toBe(1);
+   await tab.page.goto(`${h.base}/ui/digital-production?factory=${ready.id}`);
+   const details=tab.page.getByRole('region',{name:'工厂流程资料',exact:true});
+   await details.getByText(/已发 4 \/ 10 件/).waitFor({timeout:30000});
+   expect(await details.innerText()).not.toContain('尚未实际发厂');
    const orders=h.base+'/ui/digital-production?workspace=warehouse&search='+encodeURIComponent(style);
    await tab.page.goto(orders);
    const card=tab.page.getByRole('button',{name:/打开订单/});

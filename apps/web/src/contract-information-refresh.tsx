@@ -63,7 +63,7 @@ export function ContractInformationRefresh({ caseId, disabled, canEditContent, o
       }catch(e){if(version===generation.current)commandError.current=e instanceof Error?e.message:"结果尚未确认";throw e;}
     };
     try{const result=recover?await operation.retry():await operation.run(execute);if(version!==generation.current)return;
-      if(result.kind==='failure'){setUncertain(result.uncertain);setError(result.confirmed?'合同信息更新已保存；最新订单资料暂未读取，请仅重新读取，不重复更新。':result.uncertain?`${commandError.current||result.failure.message}；原更新结果仍未确认，请先核对原合同或使用原内容核对，不要重复生成新版。`:result.failure.message);}
+      if(result.kind==='failure'){setUncertain(result.uncertain);setError(result.confirmed?'合同信息更新已保存；最新订单资料暂未读取，请仅重新读取，不重复更新。':result.uncertain?`${commandError.current||result.failure.message} 更新结果待核对。请先查看原合同，勿重复生成新版。`:result.failure.message);}
       else if(result.kind==='needs-recovery')setError('原合同更新结果尚未确认，请使用原内容核对结果');
       else if(result.kind==='expired')setError('原更新已超过安全恢复期限，不能重发；请在原合同版本历史核对，仍不明确请管理员核查');
     }finally{if(version===generation.current){guard.current=false;writing.current=false;setBusy(false);}}

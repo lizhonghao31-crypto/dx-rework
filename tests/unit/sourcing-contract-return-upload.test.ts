@@ -44,6 +44,7 @@ describe("contract return three-file upload", () => {
   });
   it("allows a new selection after a definite save rejection, not after an ambiguous conflict", () => {
     expect(isContractReturnSaveRejected(new SubmissionRequestError("当前合同版本回签须为 1 至 3 个 PDF/JPG/PNG 文件，累计不超过 20 MB，且文件必须属于当前上传人", "VALIDATION_ERROR", 400))).toBe(true);
+    expect(isContractReturnSaveRejected(new SubmissionRequestError("每版合同共可传 1–3 份 PDF、JPG 或 PNG，合计不超过 20 MB。请选择本人上传的文件。", "VALIDATION_ERROR", 400))).toBe(true);
     expect(isContractReturnSaveRejected(new SubmissionRequestError("该请求标识已用于另一份回签合同", "INVALID_STATE_TRANSITION", 409))).toBe(false);
     expect(isContractReturnSaveRejected(new SubmissionRequestError("订单工厂或合同版本已变化，请刷新后重新操作", "INVALID_STATE_TRANSITION", 409))).toBe(false);
   });

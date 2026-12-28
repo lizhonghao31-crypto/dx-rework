@@ -55,8 +55,8 @@ export function BulkMaterialsPanel({sheet,busy,readonly,save,initiallyOpen:shipp
    const quantity=allocations.reduce((sum,lot)=>sum+Math.round(Number(lot.quantity)*1_000_000),0)/1_000_000;
    return [{materialId:i.id,quantity,unit:option.unit,scope:{scopeRef:option.scopeRef,lineId:option.lineId,allocations}}];
   });
-  if(badQuantity){setError('请填写正确的实际发出数量，最多六位小数。');return;}
-  if(!items.length){setError('请先填写可发批次的实际发出数量。');return;}
+  if(badQuantity){setError('请填写实际寄出量，最多 6 位小数。');return;}
+  if(!items.length){setError('请在可发批次中填写寄出数量。');return;}
   setError(null);
   void save('/materials-dispatch',{instructionVersion:m.instructionVersion,supplierId:m.supplierId,occurredAt:new Date(`${String(f.get('at'))}+08:00`).toISOString(),note:String(f.get('note')??''),items})
    .then(saved=>{if(saved){setInputs({});setNote('');}});
@@ -102,7 +102,7 @@ export function BulkMaterialsPanel({sheet,busy,readonly,save,initiallyOpen:shipp
    </div>}
   </div></Fragment>;
  })}
- {!available&&<p role="status">暂无可发明细，请核对收料、验布和剩余可发数量。</p>}
+ {!available&&<p role="status">暂无可发物料，请核对收料、验布和可发数量。</p>}
  {shipping?<div className="shipping-footer">
   <ShippingTime key={m.history.length}/>
   <TextInput label="说明（选填）" value={note} onChange={setNote} htmlName="note" ref={input=>{if(input)input.maxLength=1000;}} size="lg" placeholder="填写寄料说明" isDisabled={busy}/>

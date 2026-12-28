@@ -219,7 +219,7 @@ export class SourcingContractReturnService {
         FOR UPDATE OF monitor`,[sourcingCaseId]);
       const monitor=locked.rows[0];
       if (!monitor?.contract_return_monitor_enabled) {
-        throw new ApplicationError("INVALID_STATE_TRANSITION","该订单尚未批准，暂不能回传合同；请老板在本单原选厂审批完成决定，订单跟单取得当前有效合同后再上传供应商回签件",409);
+        throw new ApplicationError("INVALID_STATE_TRANSITION","老板还没批准选厂。批准并生成有效合同后，跟单才能上传回签件。",409);
       }
       if (!(await this.canUpload(actor,await effectiveSourcingMerchandiser(client,sourcingCaseId,monitor.created_by),sourcingCaseId,client))) forbidden();
       const previous=await client.query<{submitted_by:string;attachment_ids:string[];document_id:string|null}>(`SELECT submission.submitted_by,
@@ -273,7 +273,7 @@ export class SourcingContractReturnService {
       }
       if ((expectedLatestDocumentId||document?.requires_schedule_version) && attachmentIds.some(id=>existing.rows.some(file=>file.attachment_id===id &&
         file.sourcing_contract_document_id!==documentId))) {
-        throw new ApplicationError("INVALID_STATE_TRANSITION","旧版回签附件不能用于当前合同，请重新上传新版签署文件",409);
+        throw new ApplicationError("INVALID_STATE_TRANSITION","这是旧版回签件，请上传当前版本的签署文件。",409);
       }
       const currentVersionFiles=existing.rows.filter(file=>file.sourcing_contract_document_id===documentId);
       if (currentVersionFiles.length + attachmentIds.length > 3) {
@@ -287,7 +287,7 @@ export class SourcingContractReturnService {
         || !MIME_TYPES.includes(file.mime_type as (typeof MIME_TYPES)[number])
         || Number(file.size_bytes)>MAX_UPLOAD_BYTES)
         || existingBytes+files.rows.reduce((total,file)=>total+Number(file.size_bytes),0)>MAX_UPLOAD_BYTES) {
-        throw new ApplicationError("VALIDATION_ERROR","当前合同版本回签须为 1 至 3 个 PDF/JPG/PNG 文件，累计不超过 20 MB，且文件必须属于当前上传人",400);
+        throw new ApplicationError("VALIDATION_ERROR","每版合同共可传 1–3 份 PDF、JPG 或 PNG，合计不超过 20 MB。请选择本人上传的文件。",400);
       }
       const next=(await client.query<{revision:number}>(`SELECT COALESCE(max(revision),0)+1 AS revision
         FROM sourcing_contract_return_submissions WHERE sourcing_case_id=$1`,[sourcingCaseId])).rows[0]!.revision;
