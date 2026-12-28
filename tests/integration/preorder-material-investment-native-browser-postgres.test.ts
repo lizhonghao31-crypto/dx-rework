@@ -1,3 +1,4 @@
+import {colorAssignment} from '../../apps/web/src/production-readiness-panel.js';
 import {warehouseOriginalIssueFixture} from '../helpers/warehouse-original-issue-fixture.js';
 import {configureTimelineAdoption} from '../../apps/api/src/production-platform/fixed-timeline-mode.js';
 import PDFDocument from 'pdfkit';
@@ -56,6 +57,9 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    const [response]=await Promise.all([page.waitForResponse(r=>r.request().method()==='PUT'&&r.url().endsWith('/production-readiness/responsibility')),
     page.getByRole('button',{name:'保存人员安排',exact:true}).click()]);
    expect(response.status(),await response.text()).toBe(200);
+   const payload=response.request().postDataJSON();
+   expect(payload).toEqual(colorAssignment(1,merch.actorId,'order_merchandiser','TEST 正常安排对色'));
+   expect(payload).not.toHaveProperty('warehouseWorkerId');
    const read=await service.read(merch,target);
    expect(read.responsibility).toMatchObject({version:2,warehouseWorkerId:null,colorConfirmationWorkerId:merch.actorId});
    expect(read.canRecord).toContain('color_confirmation');
