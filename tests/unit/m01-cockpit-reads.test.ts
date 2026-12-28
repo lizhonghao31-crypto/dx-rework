@@ -22,16 +22,16 @@ it('rejects A1 and B success/catch/finally after A2, while preserving successful
  expect(pending).toHaveLength(1);await render({search:'B'});await render({search:'A'});expect(pending).toHaveLength(3);
  await reply(2,list('A2'));expect(current.data?.items[0]?.id).toBe('A2');expect(current.applied?.search).toBe('A');
  await reply(0,list('A1'));await reply(1,{error:{message:'TEST old failure'}},503);expect(current.data?.items[0]?.id).toBe('A2');expect(current.listError).toBe('');
- await render({search:'B'});await reply(3,{error:{message:'TEST new failure'}},503);expect(current.data?.items[0]?.id).toBe('A2');expect(current.applied?.search).toBe('A');expect(current.listError).toContain('服务暂时不可用');
+ await render({search:'B'});await reply(3,{error:{message:'TEST new failure'}},503);expect(current.data?.items[0]?.id).toBe('A2');expect(current.applied?.search).toBe('A');expect(current.listError).toContain('暂时查不到资料，请稍后重试。');
 });
 it('an old finalizer cannot release a newer read; authorization denial clears private results rather than declaring empty',async()=>{
  await reply(0,list('known'));await render({},true);await render({},true);await reply(1,{error:{message:'TEST old retry'}},503);expect(current.listPhase).toBe('loading');expect(current.data?.items[0]?.id).toBe('known');
- await reply(2,{error:{message:'TEST same actor lost scope'}},403);expect(current.listPhase).toBe('error');expect(current.data).toBeNull();expect(current.applied).toBeNull();expect(current.listError).toContain('当前身份无权');
+ await reply(2,{error:{message:'TEST same actor lost scope'}},403);expect(current.listPhase).toBe('error');expect(current.data).toBeNull();expect(current.applied).toBeNull();expect(current.listError).toContain('你无权查看此资料。');
 });
 it('detail objects never paint under a different selected order or round, including same-order refresh failure',async()=>{
  await render({selected:'Q'});expect(current.detail).toBeNull();const q={id:'Q',sourceId:'Q-source',orderId:'Q-order',stages:[]};await reply(1,q);expect(current.detail?.id).toBe('Q');
  await render({selected:'S'});expect(current.detail).toBeNull();await render({selected:'Q'});expect(current.detail).toBeNull();await reply(3,{...q,sourceVersion:2});await reply(2,{id:'S',stages:[]});expect(current.detail?.sourceVersion).toBe(2);
- await render({},true);await reply(4,{error:{message:'TEST detail unavailable'}},503);expect(current.detail?.sourceVersion).toBe(2);expect(current.detailError).toContain('服务暂时不可用');
+ await render({},true);await reply(4,{error:{message:'TEST detail unavailable'}},503);expect(current.detail?.sourceVersion).toBe(2);expect(current.detailError).toContain('暂时查不到资料，请稍后重试。');
  await render({round:2});expect(current.detail).toBeNull();await reply(5,{id:'S',stages:[]});expect(current.detail).toBeNull();expect(current.detailError).toContain('所选对象');
  await render({},true);await reply(6,{...q,selectedRound:1});expect(current.detail).toBeNull();expect(current.detailError).toContain('所选开发轮次');await render({},true);await reply(7,{...q,selectedRound:2});expect(current.detail?.selectedRound).toBe(2);expect(current.detailError).toBe('');
 });
