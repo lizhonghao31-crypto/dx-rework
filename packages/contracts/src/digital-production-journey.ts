@@ -290,7 +290,7 @@ export type CockpitActionableItem = {
   evidenceId: string;
   missingObject: string;
   handlerRole: string;
-  handlerId: string;
+  handlerId: string|null;
   originalRoute: string;
   reason: string;
   asOf: string;

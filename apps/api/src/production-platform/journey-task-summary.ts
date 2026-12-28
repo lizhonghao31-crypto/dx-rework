@@ -1,3 +1,4 @@
+import {warehouseTask} from './warehouse-role.js';
 import {developmentClockReading} from './development-clock-reading.js';
 import {accessoryReceiptSql} from './development-accessory-supplement.js';
 import {attachFactoryTaskCompletions} from './factory-task-completion.js';
@@ -75,17 +76,19 @@ export async function journeyTaskSummaries(db:Pick<Pool|PoolClient,'query'>,ids:
   const routeProgress=business?{applicable:business.length,completed:business.filter((key:string)=>routeRows.some((task:{node:string;state:string})=>task.node===key&&task.state==='completed')).length,cancelled:business.filter((key:string)=>routeRows.some((task:{node:string;state:string})=>task.node===key&&task.state==='cancelled')&&!routeRows.some((task:{node:string;state:string})=>task.node===key&&task.state==='completed')).length}:{applicable:routeRows.filter((task:{key:string})=>!excluded.has(task.key)).length,completed:routeRows.filter((task:{key:string;state:string})=>!excluded.has(task.key)&&task.state==='completed').length,cancelled:routeRows.filter((task:{key:string;state:string})=>!excluded.has(task.key)&&task.state==='cancelled').length};
   const unmet:DigitalTaskBlocker[]=[];
   if(!['completed','cancelled'].includes(row.state)){
-   if(!row.assignee_active)unmet.push(taskAssigneeBlocker(row,Boolean(row.source_id&&(DEVELOPMENT_ARRANGEABLE_KINDS as readonly string[]).includes(row.task_kind))));
+   if(!row.assignee_active&&!warehouseTask(row))unmet.push(taskAssigneeBlocker(row,Boolean(row.source_id&&(DEVELOPMENT_ARRANGEABLE_KINDS as readonly string[]).includes(row.task_kind))));
    for(const key of row.condition_keys){
+    if(row.task_kind==='warehouse_preshrink'&&key==='handover_received')continue;
     if(key==='pattern_assignment_ready'&&row.source_id)unmet.push(...await patternExecutionBlockers(db,row,false));
     else unmet.push({condition:key,...digitalConditionGuidance(key,row.required_role,row.task_kind),evidenceId:null,verified:true});
    }
    for(const prior of row.predecessors)unmet.push({condition:'predecessor',name:prior.name,missing:prior.name+(prior.state==='cancelled'?'已取消，不能作为完成依据':'尚未完成'),responsibleRole:prior.role,action:`请该岗位从「我的待办」办理本单${prior.name}；已取消的上游由本单管理人员核对当前轮次`,evidenceId:null,verified:true});
   }
+  const legacyReady=row.task_kind==='warehouse_preshrink'&&row.state==='pending'&&row.condition_keys.includes('handover_received')&&!unmet.length;
   const responsibility=row.source_id?developmentResponsibilityWindow(row,row.sla_basis?row.sla_entered_at:row.entered_at,row.sla_basis,row.responsibility_proof):null;
   const value:SummaryTask={...(row.deadline_kind?{deadlineMode:row.deadline_kind,...(row.deadline_kind==='date_target'?{deadlineExclusive:true}:{})}:{}),...(time?.scenarioId&&row.sla_basis?{deadlineExclusive:row.sla_basis.exclusive===true}:{}),...(responsibility?developmentClockReading(row.state,responsibility.at,row):{}),unmetConditions:unmet,completionKeys:row.completion_keys,completion:row.completion,laterOwner:row.later_owner,previousOwnerName:row.previous_owner_name,identity:null,priority:'normal',taskId:row.task_id,orderId:row.production_order_id,sourceId:row.source_id,taskKind:row.task_kind,...craftDisplay,routeProgress,
    assigneeName:row.assignee_name??null,requiredRole:row.required_role,hasHandover:false,canManage:false,canControl:false,canCorrect:false,assigneeId:row.assignee_id,
-   state:row.state,routeVersion:row.route_version,occurrence:row.occurrence,enteredAt:responsibility?responsibility.at:iso(row.sla_basis?row.sla_entered_at:row.entered_at),recordedAt:iso(row.created_at)!,completedAt:iso(row.completed_at),paused:Boolean(row.paused),dueAt:responsibility&&!responsibility.at?null:iso(row.due_at),warningAt:responsibility&&!responsibility.at?null:iso(row.warning_at),slaHours:row.sla_seconds===null?null:Number(row.sla_seconds)/3600,policyVersion:row.policy_version,timeQuality:responsibility?.quality??(row.sla_basis?(row.sla_entered_at?"现场登记":"缺失"):row.entered_quality),blockedReason:row.blocked_reason,canExecute:false};
+   state:legacyReady?'ready':row.state,routeVersion:row.route_version,occurrence:row.occurrence,enteredAt:responsibility?responsibility.at:iso(row.sla_basis?row.sla_entered_at:row.entered_at),recordedAt:iso(row.created_at)!,completedAt:iso(row.completed_at),paused:Boolean(row.paused),dueAt:responsibility&&!responsibility.at?null:iso(row.due_at),warningAt:responsibility&&!responsibility.at?null:iso(row.warning_at),slaHours:row.sla_seconds===null?null:Number(row.sla_seconds)/3600,policyVersion:row.policy_version,timeQuality:responsibility?.quality??(row.sla_basis?(row.sla_entered_at?"现场登记":"缺失"):row.entered_quality),blockedReason:row.blocked_reason,canExecute:false};
   result.set(value.taskId,value);
  }
  return result;

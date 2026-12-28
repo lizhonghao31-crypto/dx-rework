@@ -287,7 +287,7 @@ import {configureTimelineAdoption} from '../../apps/api/src/production-platform/
  configureTimelineAdoption(f.db,'fixed_v2');
  try{
   console.log(evidence);
-  const prepared=await warehouseOriginalIssueFixture(f,{sharedStock:true,singlePo:true});
+  const prepared=await warehouseOriginalIssueFixture(f,{sharedStock:true,singlePo:true,roleOnly:true});
   const {id,warehouse,resource,batch,preparation,scope,bulk,now,sourceId}=prepared;
   await f.runtime.run(prepared.scene,f.root,()=>preparation.recordWarehouseReceiptBatch(warehouse,resource,{...batch,quantity:'100'},randomUUID()));
   const check=async(held:string,free:string,issued:string)=>{
@@ -311,6 +311,12 @@ import {configureTimelineAdoption} from '../../apps/api/src/production-platform/
    await page.getByRole('button',{name:'返回来源',exact:true}).click();
    await page.getByRole('heading',{name:'仓库中心'}).waitFor();
    expect(new URL(page.url()).searchParams.get('search')).toBe(po);
+   await page.getByRole('link',{name:'验布',exact:true}).click();
+   await page.getByRole('button',{name:'更正验布报告',exact:true}).waitFor();
+   expect(await page.getByRole('button',{name:'允许继续使用',exact:true}).count()).toBe(0);
+   expect((await bulk.read(warehouse,id)).tasks.find(task=>task.taskKind==='warehouse_preshrink')).toMatchObject({canExecute:true,assigneeId:null,unmetConditions:[]});
+   await page.getByRole('button',{name:'返回仓库',exact:true}).click();
+   await page.getByRole('heading',{name:'仓库中心'}).waitFor();
    await page.getByRole('link',{name:'寄料',exact:true}).click();
    await page.getByRole('heading',{name:'寄料',exact:true}).waitFor();
    await page.getByText('库存 100 个',{exact:true}).waitFor();
@@ -425,9 +431,9 @@ import {configureTimelineAdoption} from '../../apps/api/src/production-platform/
  configureTimelineAdoption(f.db,'fixed_v2');
  try{
   console.log(evidence);
-  const {warehouse,preparation,primary,accessory,order,style,sourceId,scene}=await warehouseReceiptSetup(f,{sharedStock:'pattern',singlePo:true,accessoryQuantity:160});
+  const {warehouse,preparation,primary,accessory,order,style,sourceId}=await warehouseReceiptSetup(f,{sharedStock:'pattern',singlePo:true,accessoryQuantity:160});
   const id=order.productionOrderId,resource={kind:'order' as const,id};
-  await f.runtime.run(scene,f.root,()=>preparation.assign(f.root,resource,{expectedVersion:0,warehouseWorkerId:warehouse.actorId,colorConfirmationWorkerId:null,colorConfirmationRole:null,reason:'TEST 预购转正式'} ,randomUUID()));
+  expect((await preparation.read(f.root,resource)).responsibility.warehouseWorkerId).toBeNull();
   const tab=await h.open(warehouse.actorId,1165,{},'/ui/digital-production?workspace=warehouse&tab=receive&search='+encodeURIComponent(style));
   const page=tab.page;
   try{
@@ -444,6 +450,7 @@ import {configureTimelineAdoption} from '../../apps/api/src/production-platform/
    expect(saved.status(),await saved.text()).toBe(200);
    const item=(await preparation.warehouseReceiptWork(warehouse,resource)).find(row=>row.materialId===accessory.materialId)!;
    expect(item).toMatchObject({purchase:{invested:{quantity:'160'}},received:{quantity:'160'},balance:{procurementRemaining:'0'}});
+   expect((await preparation.read(warehouse,resource)).history.find(row=>row.warehouseReceipt?.materialId===accessory.materialId)?.recordedBy).toBe(warehouse.actorId);
    console.log('原采购、普通仓管原入口实收',item.purchase,item.received,item.balance);
    await page.screenshot({path:join(evidence,'receipt.png')});
    await page.goto(h.base+'/ui/digital-production?workspace=warehouse');
@@ -682,12 +689,28 @@ import {ProductionReportingService} from '../../apps/api/src/sourcing/production
  const f=h.f;
  configureTimelineAdoption(f.db,'fixed_v2');
  try{
-  const prepared=await warehouseOriginalIssueFixture(f,{sharedStock:true,singlePo:true,splitFactory:true,accessoryQuantity:400});
+  const prepared=await warehouseOriginalIssueFixture(f,{sharedStock:true,singlePo:true,splitFactory:true,accessoryQuantity:400,roleOnly:true});
   const {ready,id,warehouse,resource,batch,preparation,scope,bulk,now}=prepared;
   await f.runtime.run(prepared.scene,f.root,async()=>{
    await preparation.recordWarehouseReceiptBatch(warehouse,resource,{...batch,quantity:'400'},randomUUID());
    for(const kind of ['纸样完成','唛架完成'] as const)await completeBulkRangeFixture(f.db,f.people['pattern-room-worker']!,id,ready.preparationId,kind);
-   if((await bulk.read(warehouse,id)).preshrink!=="无需预缩")await completeBulkRangeFixture(f.db,warehouse,id,ready.preparationId,"预缩完成");
+  });
+  const sheet=await bulk.read(warehouse,id);
+  expect(sheet.dispatch.warehouseWorkerId).toBeNull();
+  expect(sheet.tasks.find(t=>t.taskKind==='warehouse_preshrink')).toMatchObject({assigneeId:null,canExecute:true,state:'ready'});
+  const center=await h.open(warehouse.actorId,1363,{},'/ui/digital-production?workspace=warehouse&search='+encodeURIComponent(sheet.cutting.lines[0]!.poNumber!));
+  try{
+   const page=center.page;
+   page.setDefaultTimeout(15000);
+   await page.getByRole('button',{name:/打开订单/}).press('Enter');
+   await page.getByRole('link',{name:'预缩',exact:true}).click();
+   await page.getByRole('button',{name:'预缩完成',exact:true}).waitFor();
+   const [saved]=await Promise.all([page.waitForResponse(x=>x.url().endsWith('/complete')&&x.request().method()==='POST'),
+    page.getByRole('button',{name:'预缩完成',exact:true}).click()]);
+   expect(saved.status(),await saved.text()).toBe(200);
+  }finally{await center.close();}
+  await f.runtime.run(prepared.scene,f.root,async()=>{
+   expect((await bulk.read(warehouse,id)).tasks.find(t=>t.taskKind==='warehouse_preshrink')).toMatchObject({state:'completed'});
    const cut=(await f.db.query('SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1',[ready.caseId])).rows[0];
    const cutter={...f.people['cutting-worker']!,authorizationCapability:'cutting:records:create',authorizationCapabilities:['cutting:records:create']};
    await physicalCuttingLabelsFixture(f.db,f.root,cut.cutting_order_id,100);

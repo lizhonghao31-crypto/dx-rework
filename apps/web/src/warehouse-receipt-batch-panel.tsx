@@ -162,7 +162,7 @@ export function WarehouseReceiptBatchPanel({resource,onClose}:{resource:Preparat
      target="_blank" rel="noreferrer">收货单 {index+1}</Link>)}
    </div>)}
   </details>}
-  {items&&!items.length&&!history.length&&!readError&&<p>当前没有已核实、由本人办理的待收物料。</p>}
+  {items&&!items.length&&!history.length&&!readError&&<p>当前没有待收物料。</p>}
   {wanted&&items&&!current&&items.length>0&&<p>所选物料的原范围已变化，请返回仓库列表核对。</p>}
   {items&&items.length>0&&(!wanted||current)&&<Selector label="原投料范围" value={selected} options={items.map(row=>({value:itemKey(row),label:`${row.name} · ${lineText(row)}`}))}
    isDisabled={disabled||dirty||Boolean(wanted)} onChange={value=>{setSelected(value);setError('');setNotice('');clearInput();}}/>}

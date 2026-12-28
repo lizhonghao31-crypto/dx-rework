@@ -10,11 +10,11 @@ import type {TrustedActorContext} from '../../apps/api/src/tools/repositories.js
 /** Explicit production-test prerequisite; physical sample execution is not claimed by this fixture.
  * Typed material and original quality/publication commands remain real. */
 export type NativeTestFabricFixture=(actions:{service:ProductionReadinessService;bulk:BulkPreparationService;orderId:string;warehouse:TrustedActorContext})=>Promise<void>;
-export async function productionReadinessFixture(db:Pool,root:TrustedActorContext,orderId:string,workerId:string,warehouse:TrustedActorContext,options?:{leaveAccessoriesForReceipt?:boolean;nativeFabric?:NativeTestFabricFixture}){
+export async function productionReadinessFixture(db:Pool,root:TrustedActorContext,orderId:string,workerId:string,warehouse:TrustedActorContext,options?:{roleOnly?:boolean;leaveAccessoriesForReceipt?:boolean;nativeFabric?:NativeTestFabricFixture}){
  const service=new ProductionReadinessService(db),bulk=new BulkPreparationService(db),current=await service.read(root,{kind:'order',id:orderId});
  if(!current.enrolled)return current;
  const assigned=await db.query('SELECT warehouse_worker_id FROM digital_bulk_dispatch WHERE production_order_id=$1',[orderId]);
- if(!assigned.rows[0]?.warehouse_worker_id&&current.responsibility.warehouseWorkerId!==warehouse.actorId)await service.assign(root,{kind:'order',id:orderId},{expectedVersion:current.responsibility.version,warehouseWorkerId:warehouse.actorId,colorConfirmationWorkerId:null,colorConfirmationRole:null,reason:'TEST explicit production warehouse scope'},randomUUID());
+ if(!options?.roleOnly&&!assigned.rows[0]?.warehouse_worker_id&&current.responsibility.warehouseWorkerId!==warehouse.actorId)await service.assign(root,{kind:'order',id:orderId},{expectedVersion:current.responsibility.version,warehouseWorkerId:warehouse.actorId,colorConfirmationWorkerId:null,colorConfirmationRole:null,reason:'TEST explicit production warehouse scope'},randomUUID());
  const source=current.sourceId!;
  const forms=new DigitalDevelopmentService(db,true),sheet=await forms.read(root,source),state=await productionReadiness(db,orderId);
  if(state.technical?.state!=='effective')await confirmedTechnicalFixture(db,root,source,sheet.document!,sheet.version,workerId,undefined,undefined,sheet.roundNumber??1);

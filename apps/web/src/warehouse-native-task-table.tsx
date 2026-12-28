@@ -62,7 +62,7 @@ export function WarehouseNativeTaskTable({initial,onFilter,returnTo}:{
    {key:'identity',header:'订单ID / 客户',renderCell:row=><>{row.identity?.designStyleNo??'待核'} <OrderRushBadge value={row.orderRush}/>
     <small>{row.identity?.customerCode??'客户待核'}</small></>},
    {key:'label',header:'原任务'},
-   {key:'assigneeName',header:'负责人',renderCell:row=>row.assigneeName??'待安排'},
+   {key:'assigneeName',header:'负责人',renderCell:row=>initial.kind==='craft'?row.assigneeName??'待安排':'仓管'},
    {key:'dueAt',header:'原计划 / 期限',renderCell:row=><>{deadline(row)}<TaskPlanTargets task={row}/></>},
    {key:'state',header:'状态',renderCell:row=>digitalTaskDisplayStatus(row,row.state==='completed')},
    {key:'taskId',header:'办理',renderCell:row=>{

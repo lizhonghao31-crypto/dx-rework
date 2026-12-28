@@ -1,3 +1,4 @@
+import {warehouseTask} from './warehouse-role.js';
 import {DEVELOPMENT_ARRANGEABLE_KINDS} from "@dx-rework/contracts/development-arrangement";
 import {DigitalProductionAccessPolicy} from "./access-policy.js";
 import type {Pool} from 'pg';
@@ -31,7 +32,7 @@ export async function developmentTaskBlockers(db:Pick<Pool,'query'>,task:{task_i
   const add=(condition:string,name:string,missing:string,responsibleRole:string,action:string|null=null,evidenceId:string|null=null,verified=false)=>out.push({condition,name,missing,responsibleRole,action,evidenceId,verified});
   const unified=Boolean((await db.query("SELECT to_regclass('digital_development_round_arrangements') AS relation")).rows[0]?.relation);
   const planned=task.source_id&&unified&&(DEVELOPMENT_ARRANGEABLE_KINDS as readonly string[]).includes(task.task_kind);
-  if(!task.assignee_id||!await new DigitalProductionAccessPolicy(db).activeRole(task.assignee_id,task.required_role))out.push(taskAssigneeBlocker(task,Boolean(planned)));
+  if(!warehouseTask(task)&&(!task.assignee_id||!await new DigitalProductionAccessPolicy(db).activeRole(task.assignee_id,task.required_role)))out.push(taskAssigneeBlocker(task,Boolean(planned)));
   const conditions=prepared?prepared.conditions.filter(row=>!row.satisfied&&(row.stage==='activation'||includeCompletion))
    :(await db.query("SELECT condition_key FROM digital_production_task_conditions WHERE task_id=$1 AND (stage='activation' OR $2) AND NOT satisfied",[task.task_id,includeCompletion])).rows;
   for(const row of conditions){

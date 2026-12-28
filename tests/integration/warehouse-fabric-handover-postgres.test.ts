@@ -56,7 +56,7 @@ it.runIf(url)('037 preserves unaffected main and lining receipts and reports bef
    const handover=state.facts.find(row=>row.kind==='design_handover')!;
    expect(handover.investmentScopeBasis?.preorder).toBeFalsy();
    const black=state.lines[0]!.lineId;
-   await service.assign(root,resource,{expectedVersion:0,warehouseWorkerId:warehouse.actorId,colorConfirmationWorkerId:null,colorConfirmationRole:null,reason:'TEST 仓管'},randomUUID());
+   // There was no personal assignment before this purchase. The warehouse role must find both rows.
    await service.record(primary,resource,{...common,kind:'material_investment',sourceDocumentVersion:null,recipientId:null,
     investmentAddition:{recordId:handover.recordId,version:handover.version},quantities:[main,lining].map((m,i)=>({
      name:m.name,materialId:m.materialId,lineId:i?black:null,quantity:Number(m.quantity),unit:'米'}))},randomUUID());

@@ -26,9 +26,9 @@ try{
    await materials.locator(':scope>summary').waitFor();await materials.locator(':scope>summary').click();
    const cancel=async(button)=>{await button.click();await page.getByRole('dialog').waitFor();await page.getByRole('button',{name:'取消',exact:true}).click();};
    if(mode==='parent-drafts'){
-    await materials.getByText('指定仓管和对色确认人',{exact:true}).click();await materials.getByRole('combobox',{name:'本单收料仓管',exact:true}).fill('待指定');await page.getByRole('option',{name:'待指定',exact:true}).click();await materials.getByLabel('安排原因',{exact:true}).fill('TEST unsaved personnel');
+    await materials.getByText('指定对色确认人',{exact:true}).click();await materials.getByRole('combobox',{name:'对色确认人',exact:true}).fill('待指定');await page.getByRole('option',{name:'待指定',exact:true}).click();await materials.getByLabel('安排原因',{exact:true}).fill('TEST unsaved personnel');
     await materials.locator('.preparation-readiness-facts>div').filter({has:page.getByText('面料实际到仓',{exact:true})}).getByRole('button',{name:'追加订正'}).click();await materials.getByLabel('本次情况 / 订正原因').fill('TEST independent material save');await materials.getByRole('button',{name:'保存本项记录'}).click();await page.getByRole('status').filter({hasText:'已保存原业务记录'}).waitFor();
-    assert.equal(await materials.locator('select[aria-label="本单收料仓管"]').inputValue(),'');assert.equal(await materials.getByLabel('安排原因',{exact:true}).inputValue(),'TEST unsaved personnel');
+    assert.equal(await materials.locator('select[aria-label="对色确认人"]').inputValue(),'');assert.equal(await materials.getByLabel('安排原因',{exact:true}).inputValue(),'TEST unsaved personnel');
     await cancel(detail.getByRole('button',{name:'返回',exact:true}));assert.equal(await materials.getByLabel('安排原因',{exact:true}).inputValue(),'TEST unsaved personnel');
     assert.equal(await materials.getByText('登记制单对外交付',{exact:true}).count(),0);await materials.getByRole('button',{name:'保存人员安排'}).click();await page.waitForFunction(()=>window.preparationWrites()===2);await expectEnabled(materials.getByRole('button',{name:'保存人员安排'}));
     await materials.getByLabel('安排原因',{exact:true}).fill('TEST unsaved change');await cancel(workspace.locator('.pattern-board-title').getByRole('button',{name:'刷新',exact:true}));assert.equal(await materials.getByLabel('安排原因',{exact:true}).inputValue(),'TEST unsaved change');
@@ -64,7 +64,7 @@ try{
    if(mode==='loadfail'){await page.getByRole('alert').filter({hasText:'TEST初次读取失败'}).waitFor();await page.getByRole('button',{name:'重新读取',exact:true}).click();}
    const details=page.locator('.preparation-readiness>details');await details.locator(':scope>summary').waitFor();assert.equal(await details.getAttribute('open'),null);await details.locator(':scope>summary').click();
    if(mode==='empty')assert.equal(await details.locator('.preparation-readiness-facts>div').getByText('未登记',{exact:true}).count(),6);
-   else{await details.getByText('指定仓管和对色确认人',{exact:true}).click();assert.ok(await details.getByLabel('本单收料仓管',{exact:true}).locator('option').count()>1);}
+   else{await details.getByText('指定对色确认人',{exact:true}).click();assert.equal(await details.getByLabel('本单收料仓管',{exact:true}).count(),0);assert.ok(await details.getByLabel('对色确认人',{exact:true}).locator('option').count()>1);}
   }else if(mode==='range'){
    const scope=page.locator('.preparation-range-action');await scope.locator('summary').first().click();await scope.getByLabel('本项全部适用款色均已完成，且不再欠本项物料').check();
    await page.evaluate(()=>{window.preparationLeaveAttempt=window.preparationCanLeave();});await page.getByRole('dialog').waitFor();await page.getByRole('button',{name:'取消',exact:true}).click();
