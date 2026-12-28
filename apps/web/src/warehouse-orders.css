@@ -119,3 +119,26 @@
  .wh-center .wh-order strong {font-size:15px}
 }
 .wh-center .material-stock :is(h2,p) {padding:6px 14px;font-size:16px}
+
+/* The same right-hand form is used at all widths, including during a resize. */
+.wh-center.wh-working {width:100%;box-sizing:border-box}
+.wh-center .wh-work {min-width:0}
+.wh-center .wh-work>.wh-form-sheet {margin:0 auto}
+.wh-center .wh-work .wh-receipt-file {flex-wrap:wrap;overflow-wrap:anywhere}
+@media(min-width:761px){
+ .wh-center .wh-list {position:sticky;top:74px;max-height:calc(100dvh - 106px);overflow:auto;padding:4px;margin:-4px}
+}
+@media(max-width:760px){
+ .wh-working>.wh-head,.wh-working .wh-nav,.wh-working .wh-search,.wh-working .wh-list,.wh-working .wh-controls>.my-todos-pagination {display:none}
+ .wh-working .wh-controls {margin:0}
+ .wh-center .wh-work {padding-bottom:calc(92px + env(safe-area-inset-bottom))}
+ .wh-center .wh-work :is(input,textarea,button) {scroll-margin-block-end:108px}
+}
+
+/* Narrower desktop work area still exposes the roll list alongside editing. */
+@media(min-width:761px){
+ .wh-working .fr-report.fr-active .fr-table,.wh-working .fr-report:not(.fr-active) .fr-edit {display:block}
+ .wh-working .fr-report .fr-edit .fr-mobile {display:none}
+ .wh-working .fr-report .fr-tr>:is(:nth-child(2),:nth-child(5)) {display:block}
+ .wh-working .fr-report .fr-table :is(.fr-tr,button.fr-tr) {grid-template-columns:.72fr repeat(6,minmax(0,1fr))}
+}

@@ -7,7 +7,7 @@ import {createWebUrls} from '../url-contract.js';
 import {registerSessionInvalidator,verifySession} from './auth-session.js';
 import {useForegroundWait} from './foreground-loading.js';
 import {request,SourcingRequestError} from './sourcing-api-client.js';
-import {sourcingContractReturnLabel} from './sourcing-contract-return-presentation.js';
+import {sourcingReturnCycleLabel} from './sourcing-contract-return-presentation.js';
 import {contractReturnSelectionError,prepareContractReturn,submitSourcingContractReturn,type ContractReturnSubmission} from './sourcing-contract-return-upload.js';
 import {submissionFailure} from './submission-validation.js';
 import {useDigitalDetailNavigationGuard} from './use-digital-detail-navigation-guard.js';
@@ -94,7 +94,8 @@ export function MerchandiserContractReturn({caseId,requestedDocumentId,onClose,o
    contract&&version?<>
     <dl aria-label="本单当前合同"><div><dt>合同编号</dt><dd>{contract.contractNumber} · V{contract.contractVersion}</dd></div>
      <div><dt>回签截止</dt><dd>{dateTime(version.contractReturnDueAt)}</dd></div>
-     <div><dt>原回签状态</dt><dd>{sourcingContractReturnLabel(version)}</dd></div></dl>
+     <div><dt>当前版本</dt><dd>V{contract.contractVersion} {version.currentContractReturned?"已回签":"未回签"}</dd></div>
+     <div><dt>回签时效</dt><dd>{sourcingReturnCycleLabel(version)}</dd></div></dl>
     {canReadFiles&&contract.status==='ready'&&contract.pdfAttachmentId&&<Link href={attachment(contract.pdfAttachmentId,'download')} target="_blank" rel="noreferrer">下载本版合同</Link>}
     {allowed&&<><input ref={fileInput} type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" multiple hidden
      onChange={event=>{choose(event.target.files);event.target.value='';}}/>

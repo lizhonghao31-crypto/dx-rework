@@ -43,7 +43,7 @@ describe("P03 per-size making quantities and frozen development date",()=>{
  });
  it("requires explicit automatic-round upgrades with a matching basis and never mutates frozen making facts",()=>{
   const legacy=document();delete legacy.documentFormatVersion;delete legacy.sizeQuantities;legacy.orderDate=null;
-  const frozen=structuredClone(legacy);expect(()=>developmentAutomaticRoundDocument(legacy,4,undefined)).toThrow('历史资料缺少');
+  const frozen=structuredClone(legacy);expect(()=>developmentAutomaticRoundDocument(legacy,4,undefined)).toThrow('旧单没有分码数量');
   for(const quantities of [[1,1,0],[0,0,0],[-1,4,0],[1.5,1.5,0],[3]])expect(()=>developmentAutomaticRoundDocument(legacy,4,{expectedDocumentVersion:4,quantities})).toThrow();
   expect(()=>developmentAutomaticRoundDocument(legacy,4,{expectedDocumentVersion:3,quantities:[2,1,0]})).toThrow('依据已更新');
   const upgraded=developmentAutomaticRoundDocument(legacy,4,{expectedDocumentVersion:4,quantities:[0,3,0]});expect(upgraded).toMatchObject({documentFormatVersion:2,sizeQuantities:[0,3,0],orderDate:null});expect(legacy).toEqual(frozen);

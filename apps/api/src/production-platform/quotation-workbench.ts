@@ -210,13 +210,13 @@ export async function applyWorkbenchLineReview(db:PoolClient,quote:AssembledQuot
   if(command.action==='return'){
     if(!designer)digitalForbidden();
     const target=fieldTarget(quote,command.rowId,command.field);
-    if(round!==command.expectedRound||target.version!==command.expectedFieldVersion)conflict('本字段或轮次已更新，请重新核对后退回');
+    if(round!==command.expectedRound||target.version!==command.expectedFieldVersion)conflict('报价项或轮次已更新，请核对后再退回。');
     if(command.field==='consumption')await lockResponsibleRole(db,target.recipient,target.role);
     const inserted=await db.query(`INSERT INTO digital_quotation_line_reviews(review_id,quote_id,round_number,row_id,
       field,return_quote_version,return_field_version,reason,return_actor,return_at,recipient_id)
       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) ON CONFLICT DO NOTHING`,
     [randomUUID(),quote.quote_id,round,command.rowId,command.field,quote.version,target.version,command.reason,actorId,at,target.recipient]);
-    if(inserted.rowCount!==1)conflict('本字段已有待处理退回');
+    if(inserted.rowCount!==1)conflict('这项已退回，正在等处理。');
     return;
   }
   const {rows:[review]}=await db.query<LineReview>(`SELECT review_id,row_id,field,reason,return_field_version,resubmit_field_version
@@ -228,7 +228,7 @@ export async function applyWorkbenchLineReview(db:PoolClient,quote:AssembledQuot
     if(actorId!==target.recipient||fieldSource(quote,review.row_id,review.field)?.actorId!==actorId)digitalForbidden();
     await lockResponsibleRole(db,actorId,target.role);
     if(target.version!==command.expectedFieldVersion||target.version<=(review.return_field_version??0)
-      ||review.resubmit_field_version!==null&&target.version<=review.resubmit_field_version||target.row[review.field]==='')conflict('请先在原入口保存本字段的新版本，再明确重报');
+      ||review.resubmit_field_version!==null&&target.version<=review.resubmit_field_version||target.row[review.field]==='')conflict('请先在自己的工作区保存修改，再提交重报。');
     await db.query(`UPDATE digital_quotation_line_reviews SET resubmit_field_version=$2,resubmit_actor=$3,resubmit_at=$4
       WHERE review_id=$1`,[review.review_id,target.version,actorId,at]);
     return;

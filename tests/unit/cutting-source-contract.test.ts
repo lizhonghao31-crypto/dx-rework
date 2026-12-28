@@ -1,13 +1,33 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { recordedFabric } from "../../apps/api/src/cutting/cutting-fabric-history.js";
 
 import {
   CUTTING_FINANCE_READ_ROLES,
   CUTTING_RECORD_ROLES,
   CUTTING_VIEW_ROLES,
   CuttingOrderListItemSchema,
+  CreateCuttingRecordSchema,
 } from "@dx-rework/contracts";
 
 describe("cutting source contract", () => {
+  it("requires counts and the cutting sheet without accepting a second usage record", () => {
+    const input = { pieceCount: 0, actualCutCount: 40, attachmentIds: ["00000000-0000-4000-8000-000000000001"] };
+    expect(CreateCuttingRecordSchema.parse(input)).toEqual(input);
+    expect(CreateCuttingRecordSchema.safeParse({ ...input, attachmentIds: [] }).success).toBe(false);
+    expect(CreateCuttingRecordSchema.safeParse({ ...input, fabricUse: [] }).success).toBe(false);
+  });
+
+  it("reads historical usage as entered without exposing internal warehouse references", async () => {
+    const lot = {
+      key: "legacy", materialId: "00000000-0000-4000-8000-000000000001", name: "主布",
+      batchNumber: 1, unit: "米", issued: "8", issuedAt: "2026-12-01T00:00:00.000Z", receiptVersion: 1, used: "3",
+    };
+    const query = vi.fn().mockResolvedValueOnce({ rows: [{ lots: [{ ...lot, reportId: "private" }] }] })
+      .mockResolvedValueOnce({ rows: [{ lots: null }] });
+    expect(await recordedFabric({ query }, "original")).toEqual([lot]);
+    expect(await recordedFabric({ query }, "new")).toEqual([]);
+  });
+
   it("keeps formal and alternate style identities distinct in the safe projection", () => {
     const parsed = CuttingOrderListItemSchema.parse({
       cuttingOrderId: "00000000-0000-4000-8000-000000000001",

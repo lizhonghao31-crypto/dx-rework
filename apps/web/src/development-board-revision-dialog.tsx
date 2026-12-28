@@ -149,7 +149,7 @@ export function DevelopmentBoardRevisionDialog({sheet,draft,choices,onClose,onPu
    </header>
    <div className="development-board-dialog-body">
     {staleBasis?<section aria-label="核对最新正式资料"><p>本轮草稿依据 v{brief.basisVersion}，同轮正式资料已更新至 v{sheet.version}。</p>
-     <p>续办会保留已保存的本轮修改说明、图片和未冲突的编辑。同一字段已有正式订正时以新正式值为准。续办不发布、不派工。</p></section>:
+     <p>续办会保留未冲突的修改，冲突项采用正式记录。不会发布或派工。</p></section>:
      confirmClose?<section aria-label="关闭前确认"><p>本次修改还没保存。关闭并丢弃未保存内容吗？</p><Button onClick={()=>setConfirmClose(false)}>继续编辑</Button><Button onClick={onClose}>放弃未保存修改</Button></section>:
      zoom?<section aria-label="说明图原件"><Button onClick={()=>setZoom(null)}>返回{screen==='images'?'选择图片':'复版编辑'}</Button><img className="development-board-zoom" src={zoom.src} alt={zoom.name}/><p>{zoom.name}</p></section>:
      screen==='images'?<section aria-label="本单已保存的评语图片">
@@ -172,7 +172,7 @@ export function DevelopmentBoardRevisionDialog({sheet,draft,choices,onClose,onPu
       <div className="development-board-images">{selected.map(image=><article key={image.id}><button className="development-board-picture" type="button" onClick={()=>setZoom(image)}><img src={image.src} alt={image.name}/></button>
        <small>{image.source} · {image.name}</small><Button disabled={busy||unknown} onClick={()=>editBrief({references:brief.references.map(row=>({...row,attachmentIds:row.attachmentIds.filter(id=>id!==image.id)})).filter(row=>row.attachmentIds.length),uploads:brief.uploads.filter(id=>id!==image.id)})}>移除</Button></article>)}</div>
      </section>
-     <DocumentChapterScope chapter={null}><DevelopmentDocumentFields boardRevision boardMakingFromRows={hasSewingRows} designerInput basicDetailsExternal materialFactsReadonly fixedCraft document={document} edit={edit}
+     <DocumentChapterScope chapter={null}><DevelopmentDocumentFields costLocked={!!sheet.costLocked} craftReadOnly={!!sheet.costLocked} boardRevision boardMakingFromRows={hasSewingRows} designerInput basicDetailsExternal materialFactsReadonly fixedCraft document={document} edit={edit}
       readonly={unknown} busy={busy} writing={writing} sizeQuantityInputs={sizeQuantities} setSizeQuantityInputs={setSizeQuantities}
       quantityInput={quantity} setQuantityInput={setQuantity} measurementIds={measurements} successfulUploads={successfulUploads}
       imageUrl={id=>urlFor(`${base}/versions/${brief.basisVersion}/attachments/${id}?round=${working.basedOnRound}`)}

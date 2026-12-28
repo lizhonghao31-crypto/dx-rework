@@ -21,6 +21,23 @@ const uniqueByMaterial=(rows:readonly DevelopmentMaterial[],id:string)=>rows.fil
 const demandSchema=z.object({sourceId:z.uuid(),lines:z.array(z.object({lineId:z.uuid(),pieces:z.number().int().positive()})),tracked:z.array(z.uuid()),
  rows:z.array(z.object({instructionMaterialId:z.uuid(),sourceMaterialId:z.uuid(),supplierId:z.uuid().nullable(),fingerprint:z.string(),lineIds:z.array(z.uuid()).nonempty().optional(),unit:z.string(),unitBasis:UnitBasisSchema.optional(),perPiece:z.string()}))});
 
+// Reprint using the scope frozen at publication. An unscoped legacy row
+// keeps its original meaning, even if the current order has since changed.
+const fabricScopeSchema=z.object({sourceId:z.uuid(),lineIds:z.record(z.string(),z.array(z.uuid()).nonempty())});
+export function frozenFabricLines(sourceId:string,scope:unknown,demand:unknown):Record<string,string[]>{
+ const frozen=fabricScopeSchema.safeParse(scope);
+ if(frozen.success)return frozen.data.sourceId===sourceId?frozen.data.lineIds:{};
+ const parsed=demandSchema.safeParse(demand);
+ if(!parsed.success||parsed.data.sourceId!==sourceId)return {};
+ return Object.fromEntries(parsed.data.rows.flatMap(r=>r.lineIds?.length?[[r.instructionMaterialId,r.lineIds] as const]:[]));
+}
+
+export async function publishedFabricLines(db:PreparationDB,orderId:string,sourceId:string,version:number){
+ const {rows}=await db.query(`SELECT basis_json->'fabricScope' AS scope,basis_json->'warehouseDemand' AS demand
+  FROM digital_instruction_preparation_bases WHERE production_order_id=$1 AND instruction_version=$2`,[orderId,version]);
+ return frozenFabricLines(sourceId,rows[0]?.scope,rows[0]?.demand);
+}
+
 function originalMaterialCopyMatches(document:InstructionDocument,inherited:InstructionDocument,id:string,accessory:boolean,material:DevelopmentMaterial,order:DigitalOrder){
  const rows=accessory?document.accessories:document.fabrics,seed=accessory?inherited.accessories:inherited.fabrics;
  const exact=rows.filter(row=>row.id===id),original=seed.filter(row=>row.id===id);

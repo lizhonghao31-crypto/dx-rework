@@ -376,13 +376,13 @@ check('enforces the joint R4/R6 workflow on actual signed roles and original con
   expect(await readManual()).toMatchObject({state:'draft',requiresCraftSupplier:true,draft:{supplierId:f.supplierId}});
   const legacyUrl=center+'?kind=order&id='+manual.productionOrderId+'&craft='+manualRow;
   await makerPage.goto(legacyUrl);
-  await makerPage.getByText(/新报价请重新选择印绣花/).waitFor();
+  await makerPage.getByText(/请重选印绣花厂或洗水厂/).waitFor();
   await makerPage.getByRole('combobox',{name:'工艺厂',exact:true}).click();
   await makerPage.getByRole('option',{name:/TEST-CRAFT-/}).first().waitFor();
   expect(await makerPage.getByRole('option',{name:/TEST-ANCHOR-FACTORY/}).count()).toBe(0);
   await legacyRevision(4,true);
   await ownerPage.goto(legacyUrl);
-  await ownerPage.getByText(/请退回报价，由本岗人员/).waitFor();
+  await ownerPage.getByText(/请退回报价，由原岗位重选对应工厂/).waitFor();
   expect(await ownerPage.getByRole('button',{name:'批准本版工艺报价'}).isDisabled()).toBe(true);
   expect(await ownerPage.getByRole('button',{name:'退回本版工艺报价'}).isEnabled()).toBe(true);
   const review=await (await approvalSession.get(manualCraft)).json();

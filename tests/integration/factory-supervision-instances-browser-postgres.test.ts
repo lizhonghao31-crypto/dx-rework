@@ -40,6 +40,7 @@ import {warehouseOriginalIssueFixture} from '../helpers/warehouse-original-issue
 import {productionReadinessFixture,completeBulkRangeFixture} from '../helpers/production-readiness-fixture.js';
 import {DigitalQuotationService} from '../../apps/api/src/production-platform/quotation-service.js';
 import {MemberModuleBindingService} from '../../apps/api/src/access/member-module-binding-service.js';
+import {warehouseFactories} from '../../apps/api/src/production-platform/warehouse-shipping.js';
 import {readWarehouseCraftFactoryBasis} from '../../apps/api/src/production-platform/warehouse-craft-factory-basis.js';
 import {lockCraftProblemForOriginalRework,readCurrentCraftProblem} from '../../apps/api/src/production-platform/quality-craft-problem-scope.js';
 import {DigitalProductionTaskService} from '../../apps/api/src/production-platform/task-service.js';
@@ -464,8 +465,10 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
   const supplier=await f.access.createSupplier(f.root,CreateSupplierSchema.parse({supplierCode:`TEST-WH-${randomUUID().slice(0,8).toUpperCase()}`,supplierType:'embroidery_washing',supplierName:'TEST second craft factory',address:'TEST',contractEntityName:'TEST',partyBRepresentative:'TEST',payeeName:'TEST',bankAccount:'TEST0002',bankName:'TEST',changeReason:'TEST warehouse native scoped factory'}));
   const cutQuantity=440,firstReturn=400,sameFactoryReturn=40,oldOccupied=20,secondSend=380,firstSecondReturn=80,problemReturn=300,
    problemPieces=20,outsidePieces=10,returnPortion=5,inspectedPieces=290,passedPieces=270,heldPieces=30;
-  const ready=await f.bulkReady('特殊工艺',undefined,1,f.sourcing,{quantity:cutQuantity,craftSteps});
-  const craftApprover=await bindFixtureCraftApprover(f);
+  const factories=[await createCraftSupplier(f),supplier.supplierId];
+  const craftOffers=Object.fromEntries(craftSteps.map((step,index)=>['craft:'+craftStepIdentity(step),
+   {supplierId:factories[index]!,quantity:String(cutQuantity),unitPrice:'2'}]));
+  const ready=await f.bulkReady('特殊工艺',undefined,1,f.sourcing,{quantity:cutQuantity,craftSteps,craftOffers});
   const resource={kind:'order' as const,id:ready.id},quoteService=new DigitalQuotationService(f.db,true);
   // Publication already assembled the two exact bulk rows. Inventing new IDs here
   // would address rows that do not survive quotation synchronization on submit.
@@ -476,10 +479,11 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
    expect(matching).toHaveLength(1);
    return matching[0]![0];
   });
-  const factories=[await createCraftSupplier(f),supplier.supplierId];
   for(const [index,rowId] of rowIds.entries()){
-   await quoteService.writeSecondaryCraft(maker,resource,rowId,'submit',{mode:'outsourced',supplierId:factories[index]!,expectedVersion:0,applicableQuantity:String(cutQuantity),unit:'件',unitPrice:'2',attachmentIds:[],note:'TEST authoritative supplier'},randomUUID());
-   await expect(quoteService.writeSecondaryCraft(craftApprover,resource,rowId,'decision',{expectedVersion:1,decision:'approved'},randomUUID())).resolves.toMatchObject({state:'approved'});
+   const detail=await quoteService.readSecondaryCraft(maker,resource,rowId);
+   expect(detail).toMatchObject({state:'approved',canEdit:false,supplier:{supplierId:factories[index]}});
+   await expect(quoteService.writeSecondaryCraft(maker,resource,rowId,'submit',{mode:'outsourced',supplierId:factories[index]!,expectedVersion:detail.version,
+    applicableQuantity:String(cutQuantity),unit:'件',unitPrice:'3',attachmentIds:[],note:'TEST postapproval'},randomUUID())).rejects.toMatchObject({code:'COST_SHEET_LOCKED'});
   }
   const cut=(await f.db.query('SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1',[ready.caseId])).rows[0];
   const cutter={...f.people['cutting-worker']!,authorizationCapability:'cutting:records:create',authorizationCapabilities:['cutting:records:create']};
@@ -1093,16 +1097,16 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
   const standard={minutes:120,calendar:'continuous' as const,reminder:{enabled:false,percent:70}};
   const specialCraft=await new SpecialCraftLibraryService(f.db).save(f.root,{id:null,expectedVersion:0,
    definition:{name:'TEST same PO separate releases',enabled:true,development:standard,bulk:standard}},randomUUID());
-  const step={craftKind:'special' as const,sequence:1,specialCraft},ready=await f.bulkReady('特殊工艺',undefined,1,f.sourcing,{quantity:20,craftSteps:[step]});
+  const step={craftKind:'special' as const,sequence:1,specialCraft},craftSupplierId=await createCraftSupplier(f);
+  const ready=await f.bulkReady('特殊工艺',undefined,1,f.sourcing,{quantity:20,craftSteps:[step],
+   craftOffers:{['craft:'+craftStepIdentity(step)]:{supplierId:craftSupplierId,quantity:'20',unitPrice:'2'}}});
   const quotes=new DigitalQuotationService(f.db,true),resource={kind:'order' as const,id:ready.id};
   const quote=(await f.db.query<{assembly:QuotationAssembly}>('SELECT assembly FROM digital_quotation_documents WHERE production_order_id=$1',[ready.id])).rows[0]!;
   const matching=Object.entries(quote.assembly.rows).filter(([,ref])=>ref.kind==='craft'&&ref.stage==='bulk'&&
    ref.sourceRef==='craft:bulk:'+craftStepIdentity(step)&&ref.craftRef?.libraryVersion===specialCraft.version);
   expect(matching).toHaveLength(1);
   const rowId=matching[0]![0];
-  const craftSupplierId=await createCraftSupplier(f);
-  await quotes.writeSecondaryCraft(maker,resource,rowId,'submit',{mode:'outsourced',supplierId:craftSupplierId,expectedVersion:0,applicableQuantity:'20',unit:'件',unitPrice:'2',attachmentIds:[],note:'TEST approved factory'},randomUUID());
-  await quotes.writeSecondaryCraft({...owner,actorId:approver.id},resource,rowId,'decision',{expectedVersion:1,decision:'approved'},randomUUID());
+  await expect(quotes.readSecondaryCraft(maker,resource,rowId)).resolves.toMatchObject({state:'approved',canEdit:false,supplier:{supplierId:craftSupplierId}});
   const cutter={...f.people['cutting-worker']!,authorizationCapability:'cutting:records:create',authorizationCapabilities:['cutting:records:create']};
   const cutting=(await f.db.query('SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1',[ready.caseId])).rows[0]!;
   await ready.cutting.record(cutter,cutting.cutting_order_id,{pieceCount:1,actualCutCount:20,attachmentIds:[await f.image(cutter)]},randomUUID());
@@ -1189,7 +1193,7 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
 
  const splitFixture=async()=>{
   const f=h.f,cutter={...f.people['cutting-worker']!,authorizationCapability:'cutting:records:create',authorizationCapabilities:['cutting:records:create']};
-  const ready=await f.bulkReady('印绣花',undefined,2,f.sourcing,{poQuantities:[40,60],poColors:['黑','蓝'],
+  const ready=await f.bulkReady('印绣花',undefined,2,f.sourcing,{legacyCaseBeforeCostReview:true,poQuantities:[40,60],poColors:['黑','蓝'],
    craftSteps:[{craftKind:'printing',sequence:1},{craftKind:'embroidery',sequence:2}]});
   const cuts=(await f.db.query('SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1 ORDER BY sourcing_line_position',[ready.caseId])).rows;
   for(const [index,cut] of cuts.entries())
@@ -1501,14 +1505,14 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
   await check('唛架完成',true);
   await completeBulkRangeFixture(f.db,warehouse,id,ready.preparationId,'预缩完成');
   const ids=(await f.db.query('SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1 ORDER BY sourcing_line_position',[ready.caseId])).rows;
-  const cut=async(index:number,count:number,quantity:string)=>{
+  const cut=async(index:number,count:number)=>{
    const cutId=ids[index].cutting_order_id,actor=f.people['cutting-worker']!;
    const tab=await h.open(actor.actorId,1165,{},'/ui/cutting/orders/'+cutId);
    try{
     const page=tab.page,photo=await routeIsolatedQualityPhotos(tab.context,f.storage);
     await page.getByLabel(/士啤片/).first().fill('1',{timeout:8000});
     await page.getByLabel(/实裁数/).first().fill(String(count));
-    await page.getByLabel(/第 1 批实用量/).fill(quantity,{timeout:8000});
+    expect(await page.getByLabel(/批实用量/).count()).toBe(0);
     await page.locator('input[type=file]').setInputFiles(photo);
     const saved=page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/cutting/orders/'+cutId+'/records'));
     await page.getByRole('button',{name:'提交登记',exact:true}).click({timeout:10000});
@@ -1546,9 +1550,9 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
     }
    }finally{await tab.close();}
   };
-  await cut(0,40,'48');await workbook(false);
+  await cut(0,40);await workbook(false);
   expect((await bulk.read(warehouse,id)).cutting.completed).toBe(false);
-  await cut(1,60,'72');
+  await cut(1,60);
   const cutSheet=await bulk.read(warehouse,id,undefined,true);
   expect(cutSheet.cutting.completed).toBe(true);
   expect(cutSheet.materials!.items.some(item=>item.kind==='fabric')).toBe(false);
@@ -1570,7 +1574,7 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
   expect(await contract()).toEqual(originalContract);
   }finally{configureTimelineAdoption(h.f.db,'legacy');await h.writeEvidence();await h.dispose();}
  },120000);
- it('S07 records only the two issued PO lots in the original cutting form and preserves the referenced report',async()=>{
+ it('S07 records pieces and photos without fabric usage and leaves the original warehouse issues unchanged',async()=>{
   const f=h.f,ready=await f.bulkReady('无',undefined,2);
   const cuts=(await f.db.query(`SELECT c.cutting_order_id,c.approval_snapshot_id,l.line_id FROM cutting_orders c
    JOIN digital_production_child_lines l ON l.module='cutting' AND l.child_id=c.cutting_order_id
@@ -1592,23 +1596,22 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
   await issue(cuts[0].line_id,'8');await issue(cuts[0].line_id,'7');
   await issue(cuts[1].line_id,'6');await issue(null,'30');await issue(cuts[0].line_id,'22',randomUUID());
   const reader={...actor,authorizationCapability:'cutting:orders:view',authorizationCapabilities:['cutting:orders:view','cutting:records:create']};
-  const writer={...actor,authorizationCapability:'cutting:records:create',authorizationCapabilities:['cutting:records:create']};
-  const first=await ready.cutting.get(reader,id),other=await ready.cutting.get(reader,cuts[1].cutting_order_id);
+  const issues=async()=>(await f.db.query(`SELECT event_id,payload FROM digital_production_task_events
+   WHERE resource_kind='order' AND resource_id=$1 AND event_kind='bulk_materials_dispatched' ORDER BY event_id`,[ready.id])).rows;
+  const before=await issues();
+  expect(before).toHaveLength(5);
+  const first=await ready.cutting.get(reader,id);
   expect(first.canRecord,JSON.stringify(first.productionGate)).toBe(true);
-  expect(first.fabricLots?.map(row=>row.issued)).toEqual(['8','7']);
-  expect(other.fabricLots?.map(row=>row.issued)).toEqual(['6']);
-  const [a,b]=first.fabricLots!,attachmentIds=[await f.image(actor)];
-  for(const fabricUse of [[{key:a!.key,quantity:'9'}],[{key:other.fabricLots![0]!.key,quantity:'1'}],
-    [{key:a!.key,quantity:'3'},{key:a!.key,quantity:'2'}],[{key:'0'.repeat(64),quantity:'1'}],[]]){
-   await expect(ready.cutting.record(writer,id,{pieceCount:1,actualCutCount:10,attachmentIds,fabricUse},randomUUID())).rejects.toMatchObject({statusCode:409});
-  }
-  const tab=await h.open(actor.actorId,1165,{},'/ui/cutting/orders/'+id);
+  const tab=await h.open(actor.actorId,1165,{},'/ui/cutting');
   try{
    const page=tab.page,photo=await routeIsolatedQualityPhotos(tab.context,f.storage);
+   await page.locator('a[href*="/cutting/orders/'+id+'"]').click({timeout:10000});
    await page.getByLabel(/士啤片/).first().fill('1');
    await page.getByLabel(/实裁数/).first().fill('10');
-   const firstInput=page.getByLabel('TEST 主布 第 1 批实用量',{exact:true});
-   await firstInput.fill('8');await page.getByLabel('TEST 主布 第 2 批实用量',{exact:true}).fill('2');
+   await page.screenshot({path:join(h.evidence,'cutting-entry.png'),fullPage:true});
+   expect(await page.getByLabel(/批实用量/).count()).toBe(0);
+   expect(await page.getByText('本 PO 实裁用料').count()).toBe(0);
+   expect(first.fabricLots).toBeUndefined();
    await page.locator('input[type=file]').setInputFiles(photo);
    const submit=page.getByRole('button',{name:'提交登记',exact:true});
    await expect.poll(()=>submit.isEnabled()).toBe(true);
@@ -1617,13 +1620,20 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
    const response=await saved;expect(response.status(),await response.text()).toBe(201);
    const repeated=await page.request.fetch(response.request());
    expect(repeated.status(),(await repeated.text()).slice(0,180)).toBe(response.status());
-   expect(response.request().postDataJSON().fabricUse).toEqual([{key:a!.key,quantity:'8'},{key:b!.key,quantity:'2'}]);
-   await page.reload();await page.getByText(/实用 8 米/).waitFor();await page.getByText(/实用 2 米/).waitFor();
-   const stored=(await f.db.query(`SELECT e.after_state->'fabricUse' AS lots FROM cutting_records c
+   const input=response.request().postDataJSON();
+   expect(input).toEqual({pieceCount:1,actualCutCount:10,attachmentIds:[expect.any(String)]});
+   await page.reload();
+   await page.getByRole('heading',{name:'实裁登记',exact:true}).waitFor();
+   expect(await page.getByText(/实裁用料|实裁批次与用量/).count()).toBe(0);
+   const stored=(await f.db.query(`SELECT e.after_state FROM cutting_records c
     JOIN operation_events e ON e.event_id=c.operation_event_id WHERE c.cutting_order_id=$1`,[id])).rows;
-   expect(stored).toEqual([{lots:[expect.objectContaining({reportId,used:'8'}),expect.objectContaining({reportId,used:'2'})]}]);
+   expect(stored).toHaveLength(1);
+   expect(stored[0].after_state).toMatchObject(input);
+   expect(stored[0].after_state).not.toHaveProperty('fabricUse');
+   expect(await issues()).toEqual(before);
    await page.goto(h.base+'/ui/cutting/orders/'+cuts[1].cutting_order_id);
-   await expect.poll(()=>page.getByLabel('TEST 主布 第 1 批实用量',{exact:true}).inputValue()).toBe('6');
+   await page.getByLabel(/士啤片/).first().waitFor();
+   expect(await page.getByLabel(/批实用量/).count()).toBe(0);
   }finally{await tab.close();}
  },120000);
  it('opens the assigned warehouse list by PO and sends one exact original accessory lot',async()=>{
@@ -2027,19 +2037,21 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
  it('shows the approved embroidery supplier without prices or an in-house printer on the warehouse order',async()=>{
   const f=h.f,warehouse=f.people.warehouse!,maker=f.people['pattern-room-worker']!;
   const craftSteps:CraftStepChoice[]=[{craftKind:'printing',sequence:1},{craftKind:'embroidery',sequence:2}];
-  const ready=await f.bulkReady('印绣花',undefined,1,f.sourcing,{craftSteps,orderPlan:{requiresColorMatching:false,productionPlanning:{craftSteps,preshrink:true}}});
-  const resource={kind:'order' as const,id:ready.id};
-  const quote=new DigitalQuotationService(f.db,true),approver=await bindFixtureCraftApprover(f);
-  const {rows}=await f.db.query<{assembly:QuotationAssembly}>('SELECT assembly FROM digital_quotation_documents WHERE production_order_id=$1',[ready.id]);
-  const embroidery=Object.entries(rows[0]!.assembly.rows).find(([,ref])=>ref.sourceRef==='craft:embroidery')![0];
-  const supplierId=await createCraftSupplier(f),service=new BulkPreparationService(f.db);
-  const current=await quote.readSecondaryCraft(maker,resource,embroidery);
-  expect(current.state).toBe('approved');
-  const submit=await quote.writeSecondaryCraft(maker,resource,embroidery,'submit',{mode:'outsourced',supplierId,expectedVersion:current.version,
-   applicableQuantity:null,unit:'件',unitPrice:'1',attachmentIds:[],note:'TEST external embroidery'},randomUUID());
+  const quote=new DigitalQuotationService(f.db,true),supplierId=await createCraftSupplier(f),service=new BulkPreparationService(f.db);
+  const ready=await f.bulkReady('印绣花',undefined,1,f.sourcing,{craftSteps,orderPlan:{requiresColorMatching:false,productionPlanning:{craftSteps,preshrink:true}},
+   beforeCostConfirmation:async id=>{
+    const resource={kind:'order' as const,id};
+    const {rows}=await f.db.query<{assembly:QuotationAssembly}>('SELECT assembly FROM digital_quotation_documents WHERE production_order_id=$1',[id]);
+    const embroidery=Object.entries(rows[0]!.assembly.rows).find(([,ref])=>ref.sourceRef==='craft:embroidery')![0];
+    const current=await quote.readSecondaryCraft(maker,resource,embroidery);
+    expect(current.state).toBe('approved');
+    const submit=await quote.writeSecondaryCraft(maker,resource,embroidery,'submit',{mode:'outsourced',supplierId,expectedVersion:current.version,
+     applicableQuantity:null,unit:'件',unitPrice:'1',attachmentIds:[],note:'TEST external embroidery'},randomUUID());
+    // No factory has been selected yet. The unapproved embroidery supplier must not appear.
+    expect(await warehouseFactories(f.db,id,null)).toEqual([]);
+    await quote.writeSecondaryCraft(await bindFixtureCraftApprover(f),resource,embroidery,'decision',{expectedVersion:submit.receipt.appliedVersion!,decision:'approved'},randomUUID());
+   }});
   const factories=async()=>(await service.read(warehouse,ready.id,undefined,true)).shipping!.factories;
-  expect((await factories()).map(r=>r.kind)).toEqual(['加工厂']);
-  await quote.writeSecondaryCraft(approver,resource,embroidery,'decision',{expectedVersion:submit.receipt.appliedVersion!,decision:'approved'},randomUUID());
   const visible=await factories();
   expect(visible).toEqual([{kind:'加工厂',name:expect.any(String)},{kind:'绣花',name:expect.stringMatching(/^TEST craft /)}]);
   const tab=await h.open(warehouse.actorId,1165,{},'/ui/digital-production?bulk='+ready.id+'&warehouseMaterials=1');

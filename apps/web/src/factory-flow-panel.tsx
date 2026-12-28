@@ -1,3 +1,4 @@
+import {WarehouseFormGuard} from './warehouse-form.js';
 import {BulkWashingPanel} from './bulk-washing-panel.js';
 import {useFactoryFlowRead} from './factory-flow-read.js';
 import {FactoryFlowOriginal,readFactoryOriginalSearch} from './factory-flow-original.js';
@@ -37,7 +38,7 @@ function CurrentFactoryFlowPanel({orderId,onClose,warehouseDispatchTask,embedded
  const base=`orders/${orderId}/factory-flow`,[error,setError]=useState(''),[working,setBusy]=useState(false);
  useEffect(()=>{onDispatchWriting?.(working);},[working,onDispatchWriting]);
  const inheritedGuards=useContext(DocumentGuardContext),ownGuards=useRef(new Set<()=>Promise<boolean>>()),guards=inheritedGuards??ownGuards.current;
- const [readEpoch,setReadEpoch]=useState(0);
+ const [readEpoch,setReadEpoch]=useState(0),[editedDispatch,setEditedDispatch]=useState<FactoryFlowSheet['revision']>();
  const guarded=async(action:()=>void|Promise<void>)=>{if(navigationWriting.current)return;for(const guard of guards)if(!await guard())return;if(!navigationWriting.current)await action();};
  const eventTime=useRef<{signature:string;value:string}|null>(null);
  const previewUrls=useRef(new Set<string>());
@@ -147,7 +148,8 @@ function CurrentFactoryFlowPanel({orderId,onClose,warehouseDispatchTask,embedded
    <Button disabled={busy} onClick={()=>void guarded(reload).catch(()=>undefined)}>刷新</Button>
   </div>{!embedded&&<h2>仓库实际发厂</h2>}{error&&<p role="alert">{error}</p>}{readError&&<p role="alert">原发厂资料暂不可读：{readError}</p>}
   {loading&&<p role="status">正在读取工厂资料…</p>}
-  {sheet&&<div inert={loading}>{!embedded&&<p>{sheet.tasks.find(task=>task.taskId===warehouseDispatchTask)?.identity?.designStyleNo??'原订单'} · 当前批准加工厂：{sheet.supplierName??'待批准'}</p>}
+  {embedded&&<WarehouseFormGuard dirty={Boolean(sheet&&sheet.revision===editedDispatch)} busy={working}/>}
+  {sheet&&<div inert={loading} onChangeCapture={embedded?()=>setEditedDispatch(sheet.revision):undefined}>{!embedded&&<p>{sheet.tasks.find(task=>task.taskId===warehouseDispatchTask)?.identity?.designStyleNo??'原订单'} · 当前批准加工厂：{sheet.supplierName??'待批准'}</p>}
    {sheet.reasons.map(reason=><p key={reason}>{reason}</p>)}
    {!sheet.canWarehouse&&<p role="status">当前岗位或派工已变化，只能查看原发厂事实。</p>}
    {wholeDispatch}

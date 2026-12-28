@@ -1,3 +1,4 @@
+import {checkCostInputs} from './final-cost-lock.js';
 import {validateSpecialCraftChoices} from './special-craft-library.js';
 import {developmentDocumentRow} from './development-round-repository.js';
 import {withoutDevelopmentPrices} from './development-commercial-fields.js';
@@ -24,7 +25,7 @@ export class DevelopmentAmendmentService{
  private forms(){return new DigitalDevelopmentService(this.database,this.enabled);}
  private async authorize(db:PoolClient,actor:TrustedActorContext,sourceId:string,taskId:string,write=false,requireActive=true){
   if(!this.enabled)digitalForbidden();
-  if(!await developmentAmendmentsAvailable(db))fail("同轮补正服务尚未就绪，请管理员核实前后端和数据库版本");
+  if(!await developmentAmendmentsAvailable(db))fail("暂时无法补正本轮资料，请联系管理员。");
   const sheet=await this.forms().read(actor,sourceId,db);
   const source=(await db.query("SELECT created_by FROM digital_production_sources WHERE source_id=$1",[sourceId])).rows[0]??digitalNotFound();
   const policy=new DigitalProductionAccessPolicy(db);
@@ -45,7 +46,7 @@ export class DevelopmentAmendmentService{
    const current=await this.authorize(db,actor,sourceId,taskId);this.current(current,current.task.route_version);
    const requirements=await developmentSupplyRequirements(db,sourceId,taskId),draft=(await db.query("SELECT * FROM digital_development_amendment_drafts WHERE source_id=$1 AND task_id=$2",[sourceId,taskId])).rows[0];
    const directSupplyMode=await developmentDirectSupplyMode(db,sourceId,taskId,requirements);
-   const result={sourceId,taskId,roundNumber:current.task.route_version,documentVersion:current.sheet.version,document:current.sheet.document!,
+   const result={sourceId,taskId,...(current.sheet.costLocked?{costLocked:true as const}:{}),roundNumber:current.task.route_version,documentVersion:current.sheet.version,document:current.sheet.document!,
     ...(current.sheet.materialForecastOnly?{materialForecastOnly:true}:{}),issues:requirements?.issues??[],directSupplyMode,note:requirements?.note??"旧退回记录未分项，请核对原缺项说明；补料后仍由文员复核，不会自动确认资料已补正",draft:draft?{version:draft.version,document:draft.document,reason:draft.reason}:null};
    await db.query("COMMIT");return result;
   }catch(error){await db.query("ROLLBACK");throw error;}finally{db.release();}
@@ -80,6 +81,7 @@ export class DevelopmentAmendmentService{
    await validateAuxiliaryReferences(db,input.document,draft?.document??current.sheet.document!);
    await validateDevelopmentMaterialSuppliers(db,input.document,draft?.document??current.sheet.document!,{catalog:Boolean(current.sheet.document!.materialSupplierCatalog)});
    const document=withDevelopmentMaterialLineTotals({...input.document,materialSupplierCatalog:current.sheet.document!.materialSupplierCatalog});
+   await checkCostInputs(db,actor,sourceId,current.sheet.document!,document);
    await this.forms().bindFiles(db,actor,sourceId,document);
    await db.query(`INSERT INTO digital_development_amendment_drafts(task_id,source_id,round_number,version,base_document_version,document,reason,updated_by)
     VALUES($1,$2,$3,1,$4,$5,$6,$7) ON CONFLICT(task_id) DO UPDATE SET version=digital_development_amendment_drafts.version+1,document=$5,reason=$6,updated_by=$7,updated_at=CURRENT_TIMESTAMP`,[input.taskId,sourceId,input.roundNumber,current.sheet.version,JSON.stringify(document),input.reason,actor.actorId]);
@@ -104,6 +106,7 @@ export class DevelopmentAmendmentService{
    }
    if(!draft.reason.trim())fail("请填写本次具体补正 / 澄清说明，再保存并提交");
    const before=current.sheet.document!,document=DevelopmentDocumentSchema.parse(draft.document);
+   await checkCostInputs(db,actor,sourceId,before,document);
    await validateDevelopmentMaterialSuppliers(db,document,before,{catalog:Boolean(before.materialSupplierCatalog),publish:true});
    if(current.sheet.materialForecastOnly)validateDevelopmentMaterialPlan(document,before);
    await validateSpecialCraftChoices(db,document.craftSteps??[],before.craftSteps??[],'development');
@@ -124,7 +127,7 @@ export class DevelopmentAmendmentService{
     WHERE a.source_id=$1 AND t.route_version=$2 AND a.task_kind NOT IN ('development_materials','development_material_recheck','development_material_supply')
      AND (t.state='completed' OR (t.entered_at IS NOT NULL AND a.task_kind<>'development_shipping')
       OR EXISTS(SELECT 1 FROM digital_development_route_facts f WHERE f.task_id=t.task_id)) LIMIT 1`,[sourceId,input.roundNumber])).rowCount;
-   if(changes.length&&started)fail("本轮后续工序已进入办理，补正不能改写已有制作依据、执行段或工资；请原有权人通过“实际修改 / 复版”处理影响范围");
+   if(changes.length&&started)fail("后续工序已开始，这里不能再改制作资料、执行记录或工资。请到“实际修改 / 复版”办理。");
    if(!changes.length&&requirements&&requirements.issues.every(issue=>developmentReturnNeed(issue)==="supply")){
     await db.query("DELETE FROM digital_development_amendment_drafts WHERE source_id=$1 AND task_id=$2",[sourceId,input.taskId]);
     const next=await submitDevelopmentSupply(db,this.database,actor,sourceId,input.taskId,key);

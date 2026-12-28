@@ -1,4 +1,4 @@
-import {WarehouseFormHeader} from './warehouse-form.js';
+import {WarehouseFormHeader,WarehouseFormGuard} from './warehouse-form.js';
 import {WarehouseShrinkFabrics} from './warehouse-fabric-lines.js';
 import {WarehouseShipping} from './warehouse-shipping.js';
 import {canLeaveInternalPage} from './internal-navigation.js';
@@ -62,6 +62,7 @@ export function BulkPreparationPanel({orderId,onClose,taskId,onChanged,readonly=
  </>}<details className="bulk-preparation-identifiers"><summary>订单标识与任务时间</summary><dl><dt>母单标识</dt><dd>{orderId}</dd></dl>{sheet.tasks.filter(task=>!taskId||task.taskId===taskId).map(task=><section key={task.taskId}><h4>{task.label}</h4><dl><dt>任务标识</dt><dd>{task.taskId}</dd><dt>进入办理</dt><dd>{task.enteredAt?new Date(task.enteredAt).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'}):'未记录'}</dd><dt>实际完成</dt><dd>{task.completedAt?new Date(task.completedAt).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'}):'未记录'}</dd></dl></section>)}</details><h3>本轮事实</h3>{sheet.facts.map(f=><p key={f.kind}>{f.kind} · {new Date(f.recordedAt).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'})}</p>)}</>}</Surface>;
  if(!shrinkTarget)return preparation;
  return <div ref={readRef}>
+  <WarehouseFormGuard busy={busy}/>
   <WarehouseFormHeader title="预缩" heading="仓库预缩办理" sheet={sheet} onClose={onClose}/>
   {error&&<p role="alert">{error}</p>}
   {sheet&&<WarehouseShrinkFabrics sheet={sheet}/>}

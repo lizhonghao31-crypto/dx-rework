@@ -30,6 +30,9 @@ export function contractReturnUploadFailure(file: File, phase: UploadPhase, erro
 
 export const CONTRACT_RETURN_MAX_FILES = 3;
 export const CONTRACT_RETURN_MAX_BYTES = 20 * 1024 * 1024;
+export function contractReturnAtLimit(count: number, bytes: number): boolean {
+  return count >= CONTRACT_RETURN_MAX_FILES || bytes >= CONTRACT_RETURN_MAX_BYTES;
+}
 const CONTRACT_RETURN_MIME_TYPES = ["application/pdf", "image/jpeg", "image/png"];
 
 // This particular rejection is issued after the server checks the original

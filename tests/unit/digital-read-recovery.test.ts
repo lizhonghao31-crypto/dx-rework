@@ -12,6 +12,6 @@ describe('safe read failures preserve original business reasons',()=>{
  });
  it('keeps aborted reads aborted and never repeats an unknown-result write',async()=>{
   const abort=new DOMException('aborted','AbortError');vi.stubGlobal('fetch',vi.fn().mockRejectedValue(abort));await expect(digitalRequest('sources/TEST/execution')).rejects.toBe(abort);
-  const fetch=vi.fn().mockRejectedValue(new TypeError('synthetic network'));vi.stubGlobal('fetch',fetch);await expect(digitalRequest('sources/TEST/execution/route','POST',{taskId:'TEST'},'TEST-key')).rejects.toThrow('未收到可确认的提交结果，请先核对原记录，避免重复提交');expect(fetch).toHaveBeenCalledTimes(1);
+  const fetch=vi.fn().mockRejectedValue(new TypeError('synthetic network'));vi.stubGlobal('fetch',fetch);await expect(digitalRequest('sources/TEST/execution/route','POST',{taskId:'TEST'},'TEST-key')).rejects.toThrow('提交结果待核对，请勿重复提交。');expect(fetch).toHaveBeenCalledTimes(1);
  });
 });

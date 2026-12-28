@@ -47,7 +47,7 @@ try{
    assert.equal(await page.getByRole('button',{name:'核对完成并提交',exact:true}).isDisabled(),true);
    await page.getByRole('button',{name:'核对原核料提交结果',exact:true}).click();
   }else if(failure==='reject'){
-   await page.getByText(/输入已保存，本次核料尚未取得完成回执/).waitFor();assert.doesNotMatch(page.url(),/arrangement=/);
+   await page.getByText(/输入已保存，核料是否完成还没确认/).waitFor();assert.doesNotMatch(page.url(),/arrangement=/);
    assert.equal(await page.evaluate(()=>window.unifiedDispatch.checks),0);assert.equal(await page.evaluate(()=>window.unifiedDispatch.saved.materialVerification.version),1);
    results.push({failure,checks:['saved draft survives definite check rejection','no navigation or formal fact']});await page.close();continue;
   }

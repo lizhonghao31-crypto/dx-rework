@@ -195,7 +195,11 @@ export function WarehouseReceiptBatchPanel({resource,onClose}:{resource:Preparat
    {simple?<ReceiptUpload disabled={disabled||evidence.length>=40} optional={!noteRequired||Boolean(evidence.length)} upload={upload}/>:<FileInput id="warehouse-delivery-note" label={prior?'补充收货单（选填）':evidence.length?'补充收货单':noteRequired?'收货单（必填）':'收货单（选填）'} placeholder="拍照或选图片、PDF"
     accept="image/jpeg,image/png,image/webp,application/pdf" isDisabled={disabled||evidence.length>=40}
     value={file} onChange={value=>void upload(Array.isArray(value)?value[0]??null:value)}/>}
-   {file&&(busy?<span role="status">正在上传收货单…</span>:<Button type="button" label="重试上传" isDisabled={disabled} onClick={()=>void upload(file)}/>)}
+   {file&&(busy?<span role="status">正在上传收货单…</span>:<div className="wh-receipt-file">
+    {simple&&<span>{file.name} · 未上传</span>}
+    <Button type="button" label="重试上传" isDisabled={disabled} onClick={()=>void upload(file)}/>
+    {simple&&<Button type="button" label="移除未上传文件" variant="secondary" isDisabled={disabled} onClick={()=>void upload(null)}/>}
+   </div>)}
    {!prior&&!legacy&&!file&&!evidence.length&&lastProof&&lastProof.item!==selected&&
     <Button type="button" variant="secondary" label="沿用上张收货单" isDisabled={disabled}
      onClick={()=>{setError('');setEvidence(lastProof.ids);}}/>}

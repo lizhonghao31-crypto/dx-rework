@@ -17,5 +17,5 @@ export function submissionFailure(error: unknown): { title: string; message: str
       message: error.message, uncertain: false, cancelled: false,
     };
   }
-  return { title: "提交结果待确认", message: "未收到可确认的提交结果。", uncertain: true, cancelled: false };
+  return { title: "提交结果待确认", message: "提交结果待核对，请勿重复提交。", uncertain: true, cancelled: false };
 }

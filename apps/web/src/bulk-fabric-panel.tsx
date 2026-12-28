@@ -1,3 +1,4 @@
+import {WarehouseFormGuard} from './warehouse-form.js';
 import {FabricRollEditor,openRollDraft,readRollDraft,type RollDraft} from './fabric-roll-report.js';
 import {FabricPrint} from './fabric-roll-print.js';
 import {useTodoContentRead} from "./todo-content-read.js";
@@ -78,6 +79,8 @@ export function BulkFabricPanel({sheet,busy,readonly,onSave,initiallyOpen=false}
  const status=mixed?'查看各面料结论':pending.length?'等待质量决定':fabric.usable?(fabric.decision?.allowUse?'已获准使用':'已合格'):
   failed.length?'待处理':qualification&&report&&!needsReport?'已验布':report?'待完成验布':qualification?.eligible?'已到仓，待验布':qualification?'暂不可验布':'未记录';
  return <details ref={readRef} open={expanded} onToggle={e=>setExpanded(e.currentTarget.open)} className={`bulk-fabric-panel${lots.length?' dx-designer-astryx':''}`}><summary>面料验布 · {status}</summary>
+ {initiallyOpen&&<WarehouseFormGuard busy={busy} dirty={Boolean(entry||Object.values(reasons).some(Boolean)||
+  material!==(report?.material??'')||arrival!==local(receipt?.occurredAt??report?.arrivedAt))}/>}
  {lots.length>0&&<style>{designerAstryxCss}</style>}
  {(fabric.materialReports?.length?fabric.materialReports:report?[report]:[]).map(row=><FabricPrint key={row.reportId} report={row}/>)}
  {fabric.materialReports?.map(row=><p key={row.reportId}>

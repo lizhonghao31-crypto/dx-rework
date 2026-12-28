@@ -4,7 +4,7 @@ import {Button} from '@astryxdesign/core/Button';
 import {Link} from '@astryxdesign/core/Link';
 import {TextInput} from '@astryxdesign/core/TextInput';
 import type {WarehouseOrderPage,WarehouseOrderItem} from '@dx-rework/contracts/production-readiness';
-import {useEffect,useState,type SVGProps} from 'react';
+import {useEffect,useLayoutEffect,useRef,useState,type ReactNode,type SVGProps} from 'react';
 import {createWebUrls} from '../url-contract.js';
 import {digitalChildDetailHref} from './digital-detail-route.js';
 import {digitalRequest} from './digital-production-api.js';
@@ -12,7 +12,9 @@ import {useForegroundWait} from './foreground-loading.js';
 import {ListPagination} from './list-pagination.js';
 import {OrderRushBadge} from './order-rush-badge.js';
 import {useInternalReturnScroll} from './use-internal-return-scroll.js';
-import type {WarehouseWorkbenchRoute} from './warehouse-workbench-route.js';
+import {warehouseWorkbenchPath,type WarehouseWorkbenchRoute} from './warehouse-workbench-route.js';
+import {registerSessionInvalidator} from './auth-session.js';
+import {WarehouseOrderContext} from './warehouse-form.js';
 import './warehouse-orders.css';
 
 const urls=createWebUrls(import.meta.env.BASE_URL);
@@ -58,14 +60,32 @@ function Actions({row,back}:{row:WarehouseOrderItem;back:string}){
  </section>;
 }
 
-export function WarehouseOrders({route,change,back}:{route:WarehouseWorkbenchRoute;change:(next:WarehouseWorkbenchRoute)=>void;back:string}){
+// Keep only the last list's scroll coordinates, never order data or drafts.
+let lastPosition:{path:string;list:number;mobile:number}|undefined;
+registerSessionInvalidator(()=>{lastPosition=undefined;});
+
+export function WarehouseOrders({route,change,children}:{route:WarehouseWorkbenchRoute;change:(next:WarehouseWorkbenchRoute)=>void;children?:ReactNode}){
  const [query,setQuery]=useState(route.search),[retry,reload]=useState(0);
  const [result,setResult]=useState<{key:string;data?:WarehouseOrderPage;error?:string}>();
  const path='warehouse/orders?'+new URLSearchParams({search:route.search,page:String(route.page),status:route.status});
  const key=path+':'+retry,exact=key===result?.key?result:null;
  const data=exact?.data,items=data?.items??[];
- useForegroundWait(exact?undefined:key);
- useInternalReturnScroll(Boolean(exact));
+ const list=useRef<HTMLElement>(null);
+ useForegroundWait(exact||children?undefined:key);
+ useInternalReturnScroll(Boolean(exact&&!children));
+ useLayoutEffect(()=>{
+  const element=list.current;
+  if(!element||!data||lastPosition?.path!==path)return;
+  if(window.matchMedia('(max-width:760px)').matches){
+   if(!children&&route.focus)window.scrollTo(0,lastPosition.mobile);
+  }else element.scrollTop=lastPosition.list;
+ },[data,path,children,route.focus]);
+ const remember=()=>{
+  if(!list.current)return;
+  const mobile=window.matchMedia('(max-width:760px)').matches;
+  if(mobile&&children)return;
+  lastPosition={path,list:mobile?0:list.current.scrollTop,mobile:mobile?window.scrollY:0};
+ };
  useEffect(()=>{
   const controller=new AbortController();
   void digitalRequest<WarehouseOrderPage>(path,'GET',undefined,undefined,{signal:controller.signal})
@@ -79,17 +99,21 @@ export function WarehouseOrders({route,change,back}:{route:WarehouseWorkbenchRou
   const timer=window.setTimeout(()=>change({...route,focus:undefined,search,page:1}),350);
   return ()=>window.clearTimeout(timer);
  },[change,query,route]);
- const selected=items.find(item=>item.resource.id===route.focus)??items[0];
+ const selected=items.find(item=>item.resource.id===route.focus)??(children?undefined:items[0]);
+ const back=warehouseWorkbenchPath({...route,focus:selected?.resource.id},urls.base);
+ // The right pane stays mounted even if a search returns zero results or fails.
+ const [opened,setOpened]=useState<WarehouseOrderItem>();
+ useEffect(()=>{if(children&&selected)setOpened(selected);},[children,selected]);
  return <>
   <form className="wh-search" onSubmit={e=>{e.preventDefault();change({...route,focus:undefined,search:query.trim(),page:1});reload(v=>v+1);}}>
    <TextInput type="search" enterKeyHint="search" label="搜索订单、PO 或物料" isLabelHidden placeholder="搜索订单号、款号、PO 或物料" value={query} onChange={setQuery}/>
    <Button type="submit" label="搜索" variant="ghost" isIconOnly icon={<Icon icon="search" size="lg"/>} isDisabled={query.trim().length>100}/>
   </form>
-  {exact?.error&&<p role="alert">{exact.error} <Button variant="secondary" label="重新读取" type="button" onClick={()=>reload(v=>v+1)}/></p>}
-  {data&&<div className="wh-orders">
-   <section className="wh-list" aria-label="仓库订单">
-    <div className="wh-between"><strong>{route.status==='open'?'进行中':'已完成'}的订单</strong><small>{data.total} 单</small></div>
-    {!selected&&<p>{data.total?'本页暂无订单，请返回前一页。':'没有符合条件的订单。'}</p>}
+  <div className="wh-orders" onClickCapture={remember}>
+   <section ref={list} className="wh-list" aria-label="仓库订单" onScroll={remember}>
+    {exact?.error&&<p role="alert">{exact.error} <Button variant="secondary" label="重新读取" type="button" onClick={()=>reload(v=>v+1)}/></p>}
+    {data&&<div className="wh-between"><strong>{route.status==='open'?'进行中':'已完成'}的订单</strong><small>{data.total} 单</small></div>}
+    {data&&!items.length&&<p>{data.total?'本页暂无订单，请返回前一页。':'没有符合条件的订单。'}</p>}
     {items.map(item=>{
      const expanded=route.focus===item.resource.id,chosen=selected===item;
      return <article key={item.resource.id} data-selected={chosen} data-expanded={expanded}>
@@ -101,11 +125,13 @@ export function WarehouseOrders({route,change,back}:{route:WarehouseWorkbenchRou
        {(item.held.length>0||item.receipts>0)&&<small className="wh-receipt">
         {item.held.length?'已留 '+item.held.join('、'):item.receipts+' 项物料'}</small>}
       </ClickableCard>
-      {expanded&&<div className="wh-inline"><Actions row={item} back={back}/></div>}
+      {!children&&expanded&&<div className="wh-inline"><Actions row={item} back={back}/></div>}
      </article>;
     })}
    </section>
-   {selected&&<section className="wh-side">
+   {children?<div className="wh-work">
+    <WarehouseOrderContext.Provider value={selected??(opened&&opened.resource.id===route.focus?opened:null)}>{children}</WarehouseOrderContext.Provider>
+   </div>:selected&&<section className="wh-side">
     <div className="wh-context"><h2>{selected.number}</h2><OrderLines item={selected}/></div>
     <Actions row={selected} back={back}/>
     <section className="wh-history" aria-label="最近记录">
@@ -114,7 +140,7 @@ export function WarehouseOrders({route,change,back}:{route:WarehouseWorkbenchRou
       <p key={index}>{batch.name}入库 {batch.quantity.quantity} {batch.quantity.unit}</p>):<small>暂无实收记录</small>}
     </section>
    </section>}
-  </div>}
+  </div>
   {(data?.total??0)>15||route.page>1?<ListPagination page={route.page} total={data?.total??null}
    totalPages={data?Math.max(1,Math.ceil(data.total/15)):null} busy={!exact} ariaLabel="仓库订单分页"
    onPageChange={page=>{change({...route,focus:undefined,page});}}/>:null}
