@@ -187,8 +187,8 @@ describe.skipIf(!url)('B5-B 库存跨单原入口',()=>{
    expect(ok.status(),await ok.text()).toBe(200);
    const row=(await orders[loser]!.state()).purchasePlan!.rows[1]!;
    expect(row).toMatchObject({remaining:'60',stock:{free:'0',held:'20'}});
-   await page.getByRole('button',{name:'填入全部余量'}).click();
-   expect(await page.getByLabel('TEST 滑扣 · 本次投量').inputValue()).toBe('60');
+   await page.getByRole('button',{name:'填入全部缺口'}).click();
+   expect(await page.getByLabel('TEST 滑扣 · 本次采购量').inputValue()).toBe('60');
    await page.getByRole('region',{name:'采购清单'}).screenshot({path:join(evidence,'after.png')});
    console.log('06-01/02/03/07',results,row.stock);
    await expect(service.recordWarehouseReceiptBatch(warehouse,first.target,{...spare.body,expectedReceiptVersion:2,
@@ -242,7 +242,7 @@ describe.skipIf(!url)('B5-B 库存跨单原入口',()=>{
     await pg.reload();
     await pg.getByRole('button',{name:'办理本单投面辅料',exact:true}).click();
     await pg.getByLabel('实际发生时间（北京时间）').fill(new Date(Date.now()+8*3600000).toISOString().slice(0,16));
-    await pg.getByLabel('TEST 滑扣 · 本次投量').fill('120');
+    await pg.getByLabel('TEST 滑扣 · 本次采购量').fill('120');
     await pg.getByText('超过余量，请核对',{exact:true}).waitFor();
     const [posted]=await Promise.all([pg.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/materials')),
       pg.getByRole('button',{name:'登记本次投料',exact:true}).click()]);
@@ -603,7 +603,7 @@ it('仓库首页共享预购转黑 PO 后仍可查原两批实收，不套入新
       expect(saved.status(),await saved.text()).toBe(200);
       await work.getByText('实收记录（'+n+'）',{exact:true}).waitFor();
      }
-     await work.getByRole('combobox',{name:/选择新增或订正原批次/}).click();
+     await work.getByRole('combobox',{name:/新增收料或订正批次/}).click();
      await page.getByRole('option',{name:/订正第 .*29 个/}).click();
      await work.getByRole('textbox',{name:'本次数量（个）',exact:true}).fill('30');
      await work.getByRole('textbox',{name:'订正原因'}).fill('TEST 实收订正，沿用原收货单');
@@ -859,7 +859,7 @@ import {ProductionReportingService} from '../../apps/api/src/sourcing/production
    expect(batches.find(x=>x.quantity.quantity==='95')?.evidenceIds).toEqual(proof);
    expect(batches.find(x=>x.quantity.quantity==='5')?.evidenceIds).toEqual([]);
    expect((await preparation.stockList(warehouse)).reduce((sum,x)=>sum+Number(x.onHand),0)).toBe(100);
-   await work.getByRole('combobox',{name:/选择新增或订正原批次/}).click();
+   await work.getByRole('combobox',{name:/新增收料或订正批次/}).click();
    await page.getByRole('option',{name:/订正第 .*95 个/}).click();
    const reason=work.getByRole('textbox',{name:'订正原因'});
    await amount.fill('94');

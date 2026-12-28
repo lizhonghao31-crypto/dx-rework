@@ -91,7 +91,7 @@ export function SourcingPriceReapplicationPanel({catalog=[],search,item,contract
             <button type="button" disabled={busy||processes.length===1} onClick={()=>editProcesses(processes.filter((_,j)=>j!==i))}>删除</button>
           </div>)}
           <button type="button" className="dx-button dx-button--secondary" disabled={busy||processes.length>=20} onClick={()=>editProcesses([...processes,""])}>＋ 新增承包工序</button>
-          <small>仅适用于指定 PO 的工序，请在工序中注明 PO。工序按这里的内容写入本厂合同。</small>
+          <small>工序会写进本厂合同。仅部分 PO 适用时，请注明 PO。</small>
         </div>
         <label className="sourcing-form-wide"><span>重新申请原因</span><input disabled={busy} maxLength={500} value={reason} onChange={event=>{setReason(event.target.value);requestKey.current=null;}}/></label>
         {changed?<p className="sourcing-form-wide" role="status">合同或价格基准已变化，请取消后重新打开申请。</p>:null}

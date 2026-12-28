@@ -2611,7 +2611,7 @@ export class SourcingService {
     } catch (error) {
       await client.query("ROLLBACK").catch(() => undefined);
       if (databaseCode(error) === "23514" || databaseCode(error) === "23505") {
-        fail("本次合同登记未通过系统校验；请订单跟单在本单合同办理页重新读取当前批准版本与合同记录，仍无法判断原因时交管理员核查", 409, "INVALID_STATE_TRANSITION");
+        fail("合同登记未通过检查。请跟单重新打开本单，核对批准版本和合同记录。", 409, "INVALID_STATE_TRANSITION");
       }
       throw error;
     } finally {
@@ -3800,7 +3800,7 @@ export class SourcingService {
     } catch (error) {
       await client.query("ROLLBACK").catch(() => undefined);
       if (databaseCode(error) === "23514" || databaseCode(error) === "23505") {
-        fail("本次财务核对未通过系统校验；请财务在本单对账页重新读取当前合同、工厂与已核对记录，避免重复对账；仍失败时提供订单链接给管理员", 409, "INVALID_STATE_TRANSITION");
+        fail("核账未通过检查。请先核对工厂、合同和核账记录，别重复核账。", 409, "INVALID_STATE_TRANSITION");
       }
       throw error;
     } finally {

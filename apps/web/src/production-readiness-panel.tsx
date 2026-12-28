@@ -224,7 +224,7 @@ export function ProductionReadinessPanel({resource,sourceDocumentVersion,product
  {standalone&&entry}
  {records(<>
  {!embeddedDesignHandover&&<summary>{designHandoverOnly?'原设计资料交接':investmentOnly?'本单投面辅料记录':'产前物料办理'} · {factCount}项已有记录</summary>}
- {!embeddedDesignHandover&&<Action variant="secondary" disabled={disabled} onClick={reload}>{designHandoverOnly?'刷新交接记录':'刷新物料记录'}</Action>}{showOtherActions&&<p>本页登记原物料和交接事实，复用已有凭证。部分备料不代表整单齐料；款号唛须为进裁床前的实物。</p>}
+ {!embeddedDesignHandover&&<Action variant="secondary" disabled={disabled} onClick={reload}>{designHandoverOnly?'刷新交接记录':'刷新物料记录'}</Action>}{showOtherActions&&<p>已备部分材料，不代表整单齐料。开裁前请备好实物款号唛。</p>}
  {!designHandoverOnly&&handover?.preorderApplicability?.quantityDemand&&<ul aria-label="有效需求变更与原实际投料">
   {Object.entries(handover.preorderApplicability.quantityDemand).map(([id,row])=><li key={id}>
    {handedMaterials.find(material=>material.materialId===id)?.name} · 现需 {row.requested} {row.unit} · 实投 {row.originallyRecorded} {row.unit} · 差额 {row.remaining} {row.unit}

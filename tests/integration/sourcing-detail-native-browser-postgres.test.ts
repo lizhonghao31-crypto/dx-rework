@@ -890,7 +890,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect(stored).toMatchObject({currentContractDocumentId:documentId,currentContractReturned:true,uploadedFileCount:1,
     versions:[{revision:1,signedContractDocumentId:documentId,attachments:[{filename:'TEST original X6 signing.png'}]}]});
    await panel.getByRole('button',{name:'返回跟单列表',exact:true}).click();
-   await list.getByText('没有符合当前授权及筛选的原跟单事项。',{exact:true}).waitFor();
+   await list.getByText('没有符合条件的事项。',{exact:true}).waitFor();
    await expect.poll(()=>page.evaluate(()=>document.activeElement?.textContent)).toBe('待我办理');
    expect(new URL(page.url()).searchParams.get('search')).toBe(style);
    await page.goto(base+`/ui/sourcing/orders/${id}?section=contract-return`);
@@ -1163,6 +1163,9 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await context.addCookies([{name:"dx_rework_session",value:ieToken,url:base}]);
    const page=await context.newPage();page.setDefaultTimeout(12000);
    await page.goto(base+"/ui/sourcing/pending");
+   // Wait for the authenticated order page before expanding the sidebar. The
+   // initial navigation shell is replaced when the signed route finishes loading.
+   await page.locator('.sourcing-search').getByLabel('关键词搜索',{exact:true}).waitFor();
    const desktop=page.getByLabel('桌面端主导航',{exact:true});
    const group=desktop.locator('details').filter({has:page.getByText('产品开发打板',{exact:true})});
    if(await group.getAttribute('open')===null)await group.locator('summary').click();

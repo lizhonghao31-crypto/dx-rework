@@ -216,8 +216,8 @@ describe.skipIf(!url)('B6 核价、采购与外发',()=>{
    const existing=await h.open(merch.actorId,1200,{},'/ui/digital-production?workspace=merchandiser&kind=preparation&search='+first.style);
    try{
      const {page}=existing;page.setDefaultTimeout(15000);
-     await page.getByRole('button',{name:'查找原授权订单'}).click();
-     const originalOrder=page.getByRole('link',{name:'打开原订单',exact:true});
+     await page.getByRole('button',{name:'查订单'}).click();
+     const originalOrder=page.getByRole('link',{name:'打开订单',exact:true});
      expect(await originalOrder.innerText()).toBe('打开订单');
      await originalOrder.click();
      await page.getByRole('link',{name:'核价与外发',exact:true}).first().click();
@@ -441,7 +441,7 @@ describe.skipIf(!url)('B6 核价、采购与外发',()=>{
     const page=retry.page;page.setDefaultTimeout(8000);
     await page.getByRole('link',{name:'修改订单资料',exact:true}).click();
     await page.getByRole('link',{name:'打开本单核价与外发'}).click();
-    await page.getByRole('link',{name:'回原外发单采用本次核价'}).click();
+    await page.getByRole('link',{name:'回外发单采用这版核价'}).click();
     await page.getByRole('checkbox',{name:'采用本单最新财务核价 v2'}).check();
     await page.getByLabel('修改说明（必填）',{exact:true}).fill('TEST 采用客户新确认，IE 未改动');
     await page.screenshot({path:join(evidence,'07-05.png'),fullPage:true});

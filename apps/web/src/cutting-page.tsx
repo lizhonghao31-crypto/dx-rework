@@ -783,7 +783,7 @@ export function CuttingDetailPage({ cuttingOrderId }: { cuttingOrderId: string }
               <>
                 {!item.formalStyleNo ? (
                   <p className="cutting-range-note is-warning">
-                    {item.productionGate?"正式款号待补；急单沿用稳定代用号办理，不重复创建裁单。":"正式款号尚未补齐。请沿用外发订单原有补号入口，补齐后再登记实裁。"}
+                    {item.productionGate?"急单先用原代用号办理，不用另建裁单。":"请先在外发订单补齐正式款号，再登记实裁。"}
                   </p>
                 ) : null}
                 <div className="cutting-record-grid">
@@ -808,7 +808,7 @@ export function CuttingDetailPage({ cuttingOrderId }: { cuttingOrderId: string }
                   <div className="cutting-sheet-upload__heading">
                     <div>
                       <h3>上传裁床单 <b>*</b></h3>
-                      <p>必须上传1张，最多3张；支持 JPEG / PNG / WebP。</p>
+                      <p>上传 1–3 张，支持 JPG、PNG、WebP。</p>
                     </div>
                     <StatusBadge tone={cuttingSheets.length ? "success" : "info"}>
                       {cuttingSheets.length}/{MAX_CUTTING_SHEET_ATTACHMENTS}

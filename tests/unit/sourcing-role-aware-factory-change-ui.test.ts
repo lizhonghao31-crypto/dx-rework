@@ -29,10 +29,12 @@ describe("sourcing role-aware transfer UI", () => {
 
   it("keeps finance read-only, owner decisions concise and future nodes unavailable", async () => {
     const page = await readFile("apps/web/src/sourcing-workspace-page.tsx", "utf8");
-    expect(page).toContain("财务在付款、对账时核对系统信息");
-    expect(page).toContain("核对不影响跟单派单和生产");
-    expect(page).toContain("加工厂、单价、数量及总额只读");
-    expect(page).toContain("财务不能在此页改写业务数据");
+    expect(page).toContain("按批准的加工厂、单价、数量和总额核对。");
+    expect(page).toContain("发现差异，请填写原因。");
+    const approved=page.split('aria-label="老板批准的选厂决定">')[1]?.split('</dl>')[0];
+    for(const field of ["批准加工厂","批准单价","批准数量","批准总额"])expect(approved).toContain("<dt>"+field+"</dt><dd>");
+    expect(approved).not.toMatch(/<(input|select|textarea)\b/);
+    expect(page).toContain("差异交供应链总监核实，财务不能在这里改价。");
     expect(page).toContain("sourcing-owner-decision__lead");
     expect(page).not.toContain('className="sourcing-owner-summary"');
     expect(page).toContain('state === "future"');

@@ -50,7 +50,7 @@ export function DigitalBudgetPanel({ order, onClose, initialVersion:requestedVer
       </div>}
       {sheet.sourcingBlockedReason&&!sheet.sourcingCaseId&&<p role="status">{sheet.sourcingBlockedReason}</p>}
       {!old&&sheet.canSubmitSourcing&&<a className="dx-button dx-button--primary" href={link(`create?budget=${id}&budgetVersion=${sheet.version}`)}>发起外发申请</a>}
-      {!old&&change&&<a className="dx-button dx-button--primary" href={link(`orders/${change.sourcingCaseId}?edit=correction&budgetVersion=${change.budgetVersion}&orderVersion=${change.orderVersion}&reviewId=${sheet.reviewId}`)}>回原外发单采用本次核价</a>}
+      {!old&&change&&<a className="dx-button dx-button--primary" href={link(`orders/${change.sourcingCaseId}?edit=correction&budgetVersion=${change.budgetVersion}&orderVersion=${change.orderVersion}&reviewId=${sheet.reviewId}`)}>回外发单采用这版核价</a>}
       {!old&&sheet.sourcingCaseId&&<a className="dx-button dx-button--secondary" href={link('orders/'+sheet.sourcingCaseId)}>查看外发订单</a>}
       {old&&sheet.document&&<>
         <dl className="archived-costs" aria-label="历史金额（元）">

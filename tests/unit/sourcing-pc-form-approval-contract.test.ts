@@ -34,7 +34,7 @@ describe("sourcing PC form and owner approval finish", () => {
     for (const text of [
       "工艺及承包范围",
       "＋ 新增工艺",
-      "按合同乙方负责的内容顺序登记",
+      "按工厂承包顺序填写",
       "最终审批",
       "生产管理建议由",
       "相对 IE 总额变化",

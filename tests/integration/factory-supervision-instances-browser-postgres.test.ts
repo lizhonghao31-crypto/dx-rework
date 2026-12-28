@@ -96,7 +96,7 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
    const listed=await originalList;expect(listed.status(),await listed.text()).toBe(200);
    expect(await listed.json()).toMatchObject({craftOnly:true,items:[{itemId:task.taskId,craftCommunication:{taskId:task.taskId,
     orderId:original.id,preparationId:sheet.preparationId,stepRef:task.stepRef??null}}]});
-   expect(await tab.page.getByRole('button',{name:'查找原授权订单',exact:true}).count()).toBe(0);
+   expect(await tab.page.getByRole('button',{name:'查订单',exact:true}).count()).toBe(0);
    await tab.page.getByRole('button',{name:'办理本项工艺沟通',exact:true}).click();
    const panel=tab.page.getByRole('region',{name:'本项工艺沟通',exact:true}),note='TEST only this exact physical craft scope';
    const input=panel.getByRole('textbox',{name:'本次沟通内容',exact:true});
@@ -1398,6 +1398,10 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
    await tab.page.goto(`${h.base}/ui/digital-production?factory=${ready.id}&factoryAction=dispatch`);
    await tab.page.getByText(/裁片已发 4 \/ 应发 10/).waitFor();
    expect((await f.db.query("SELECT count(*)::int AS total FROM digital_factory_facts WHERE preparation_id=$1 AND kind='仓库实际发厂'",[original.preparationId])).rows[0].total).toBe(1);
+   await tab.page.goto(`${h.base}/ui/digital-production?factory=${ready.id}`);
+   const details=tab.page.getByRole('region',{name:'工厂流程资料',exact:true});
+   await details.getByText(/已发 4 \/ 10 件/).waitFor({timeout:30000});
+   expect(await details.innerText()).not.toContain('尚未实际发厂');
    const orders=h.base+'/ui/digital-production?workspace=warehouse&search='+encodeURIComponent(style);
    await tab.page.goto(orders);
    const card=tab.page.getByRole('button',{name:/打开订单/});
@@ -1477,7 +1481,7 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
   const receiptTab=await h.open(warehouse.actorId,1165,{},'/ui/digital-production?'+new URLSearchParams({
    materialOrder:id,warehouseReceipt:'1',warehouseMaterial:line.materialId,warehouseLine:line.lineId!,warehouseKind:line.kind,warehouseScope:line.scopeRef}));
   try{
-   await receiptTab.page.getByText(/按生产需用还差实收：0 粒/).waitFor({timeout:8000});
+   await receiptTab.page.getByText(/按生产需求还差 0 粒未收/).waitFor({timeout:8000});
   }finally{await receiptTab.close();}
   const service=new ProductionInstructionService(f.db,true);
   const contract=async()=>(await f.db.query('SELECT sourcing_contract_document_id,sourcing_approval_snapshot_id FROM sourcing_contract_documents WHERE sourcing_case_id=$1',[ready.caseId])).rows;
@@ -1971,7 +1975,7 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
    const details=page.locator('details').filter({has:page.getByText(/^面辅料发出记录/)}).last();
    await details.locator('summary').first().click();
    await expect.poll(()=>details.getByRole('button',{name:'保存面辅料发出'}).isDisabled()).toBe(true);
-   expect(await details.getByText(/暂无可发明细/).isVisible()).toBe(true);
+   expect(await details.getByText(/暂无可发物料，请核对收料、验布和可发数量。/).isVisible()).toBe(true);
    expect((await originalLots()).map(row=>[row.recordId,row.version])).toEqual([[actual.recordId,actual.version]]);
   }finally{await tab.close();}
  });

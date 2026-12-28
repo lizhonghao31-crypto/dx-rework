@@ -13,9 +13,11 @@ describe("sourcing finance readonly confirmation", () => {
     expect(service).toContain("source.expected_unit_price");
     expect(service).toContain("source.expected_total_amount");
     expect(service).toContain('input.result === "difference"');
-    expect(page).toContain("财务在付款、对账时核对系统信息");
-    expect(page).toContain("核对不影响跟单派单和生产");
-    expect(page).toContain("加工厂、单价、数量及总额只读");
+    expect(page).toContain("按批准的加工厂、单价、数量和总额核对。");
+    expect(page).toContain("发现差异，请填写原因。");
+    const approved=page.split('aria-label="老板批准的选厂决定">')[1]?.split('</dl>')[0];
+    for(const field of ["批准加工厂","批准单价","批准数量","批准总额"])expect(approved).toContain("<dt>"+field+"</dt><dd>");
+    expect(approved).not.toMatch(/<(input|select|textarea)\b/);
     expect(page).toContain("确认与合同一致");
     expect(page).toContain("提交差异核实");
     expect(page).not.toContain("发起中途换厂");

@@ -151,7 +151,7 @@ function OriginalMerchandiserOrders({route,change}:{route:MerchandiserWorkbenchR
   void feedbackFetch(path,{method:'GET',credentials:'include',cache:'no-store',signal:abort.signal})
    .then(response=>feedbackJson(response,'GET',value=>MerchandiserOrderResponseSchema.parse(value),message=>new Error(message)))
    .then(value=>{if(!abort.signal.aborted)setResult({key,value});})
-   .catch(reason=>{if(!abort.signal.aborted)setIssue({key,message:reason instanceof Error?reason.message:'原授权订单读取失败'});});
+   .catch(reason=>{if(!abort.signal.aborted)setIssue({key,message:reason instanceof Error?reason.message:'订单加载失败'});});
   return()=>abort.abort();
  },[path,key]);
  const region=useOriginalReturnFocus(route.focus,Boolean(exact||error));
@@ -161,12 +161,12 @@ function OriginalMerchandiserOrders({route,change}:{route:MerchandiserWorkbenchR
  const orderActions=(row:MerchandiserOrderResponse['items'][number])=><div className="merch-order-actions">
   <Button label="订单单据" variant="ghost" size="sm" onClick={()=>change({...route,documentOrder:row.id})}/>
   <MerchandiserOriginalLink route={{...route,documentOrder:undefined}} rowId={row.id}
-   target={`/ui/digital-production?order=${row.id}`} label="打开原订单" text="打开订单"/>
+   target={`/ui/digital-production?order=${row.id}`} label="打开订单" text="打开订单"/>
  </div>;
- return <section className="merch-box merch-directory" ref={region} aria-label="原授权订单"><h2 className="merch-sr" tabIndex={-1}>原授权订单</h2>
+ return <section className="merch-box merch-directory" ref={region} aria-label="可查看的订单"><h2 className="merch-sr" tabIndex={-1}>可查看的订单</h2>
   <div className="merch-filters"><OrderSearch value={search} onChange={setSearch}/>{exact&&<small>共 {exact.total} 张订单</small>}</div>
   {error&&<p role="alert">{error} <Button label="重试读取" variant="secondary" onClick={()=>setRetry(value=>value+1)}/></p>}
-  {exact&&(exact.items.length===0?<p>没有符合当前搜索及授权范围的原订单。</p>:narrow?<div className="merch-cards">
+  {exact&&(exact.items.length===0?<p>没找到符合条件的订单。</p>:narrow?<div className="merch-cards">
    {exact.items.map(row=><article key={row.id}><OrderIdentity row={row}/>
     <div className="merch-po">{row.poNumbers.join(' · ')||'PO 待核'}</div>
     <div>{row.factories.join('、')||'加工厂待核'}</div>
@@ -178,7 +178,7 @@ function OriginalMerchandiserOrders({route,change}:{route:MerchandiserWorkbenchR
   ]}/></div>)}
   {route.page>1||!exact||exact.total>15?
    <ListPagination page={route.page} total={exact?.total??null} totalPages={exact?Math.max(1,Math.ceil(exact.total/15)):null} busy={busy}
-   ariaLabel="原授权订单分页" onPageChange={page=>change({...route,page,documentOrder:undefined})}/>:null}
+   ariaLabel="可查看的订单分页" onPageChange={page=>change({...route,page,documentOrder:undefined})}/>:null}
   {documents&&<Dialog isOpen className="dx-designer-astryx" onOpenChange={open=>{if(!open)closeDocuments();}}>
    <style>{designerAstryxCss}</style><DialogHeader title="订单单据" onOpenChange={open=>{if(!open)closeDocuments();}}/>
    <p>{documents.orderNumber??documents.styleNo}</p>
@@ -217,7 +217,7 @@ function CurrentMerchandiserActions({route,change}:{route:MerchandiserWorkbenchR
   void feedbackFetch(path,{method:'GET',credentials:'include',cache:'no-store',signal:abort.signal})
    .then(response=>feedbackJson(response,'GET',value=>MerchandiserWorkResponseSchema.parse(value),message=>new Error(message)))
    .then(value=>{if(!abort.signal.aborted)setData({key,value});})
-   .catch(reason=>{if(!abort.signal.aborted)setIssue({key,message:reason instanceof Error?reason.message:'原跟单任务读取失败'});});
+   .catch(reason=>{if(!abort.signal.aborted)setIssue({key,message:reason instanceof Error?reason.message:'任务加载失败'});});
   return()=>abort.abort();
  },[key,path]);
  const region=useOriginalReturnFocus(route.focus,Boolean(exact||error)&&!action);
@@ -233,7 +233,7 @@ function CurrentMerchandiserActions({route,change}:{route:MerchandiserWorkbenchR
     if(row.state==='waiting'||row.state==='completed'){
      if(workRoute.routeName!=='digital_production_task'||!DigitalIdSchema.safeParse(workRoute.entityId).success)return <span>原任务范围待核</span>;
      const original=`/ui/digital-production?task=${encodeURIComponent(workRoute.entityId)}&taskView=read`;
-     return <MerchandiserOriginalLink route={route} rowId={row.itemId} target={original} label="查看原任务"/>;
+     return <MerchandiserOriginalLink route={route} rowId={row.itemId} target={original} label="查看任务"/>;
     }
     const inlineContract=workRoute.routeName==='sourcing_detail'&&workRoute.tab==='contract_return';
     const inlineInvestment=workRoute.routeName==='digital_source_material_investment'||workRoute.routeName==='digital_order_material_investment';
@@ -244,11 +244,11 @@ function CurrentMerchandiserActions({route,change}:{route:MerchandiserWorkbenchR
      onClick={event=>open(event.currentTarget,{kind:'investment',row,resource:{kind:workRoute.routeName==='digital_source_material_investment'?'source':'order',id:workRoute.entityId}})}>去投料</Button>;
     if(row.craftCommunication)return <Button label="办理本项工艺沟通" size="sm" variant="primary"
       onClick={event=>open(event.currentTarget,{kind:'craft',scope:row.craftCommunication!,row})}>去沟通</Button>;
-    return <MerchandiserOriginalLink route={route} rowId={row.itemId} target={todoDestination(workRoute)} label="打开原办理" text={workRoute.routeName==="digital_production_instruction"?"去制单":"去办理"}/>;
+    return <MerchandiserOriginalLink route={route} rowId={row.itemId} target={todoDestination(workRoute)} label="去办理" text={workRoute.routeName==="digital_production_instruction"?"去制单":"去办理"}/>;
  };
  return <>
   {!action&&<div className="merch-title"><h1>跟单工作区</h1>
-   {exact&&!exact.craftOnly&&<Button label="查找原授权订单" variant="secondary" onClick={()=>change({...route,page:1,view:'orders'})}
+   {exact&&!exact.craftOnly&&<Button label="查订单" variant="secondary" onClick={()=>change({...route,page:1,view:'orders'})}
     icon={<Icon aria-hidden="true" icon={OrderIcon}/>}>我的订单</Button>}
   </div>}
   {action&&action.kind!=='investment'&&<><h1>跟单工作区</h1><OriginalWorkSummary key={action.row.itemId} action={action}/></>}
@@ -278,7 +278,7 @@ function CurrentMerchandiserActions({route,change}:{route:MerchandiserWorkbenchR
    {exact&&<small>共 {exact.total} 项</small>}
   </div>
   {error&&<p role="alert">{error} <Button label="重试读取" variant="secondary" onClick={()=>setRetry(value=>value+1)}/></p>}
-  {exact&&(exact.items.length===0?<p>没有符合当前授权及筛选的原跟单事项。</p>:narrow?<div className="merch-cards">{exact.items.map(row=>
+  {exact&&(exact.items.length===0?<p>没有符合条件的事项。</p>:narrow?<div className="merch-cards">{exact.items.map(row=>
    <article key={row.itemId}>
     <OrderIdentity row={row}/>
     <div className="merch-po">{row.poNumbers.join(' · ')||'PO 待核'} {row.factory&&<small>{row.factory}</small>}</div>

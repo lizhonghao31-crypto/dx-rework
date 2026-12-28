@@ -1287,8 +1287,8 @@ async function purchaseWorkflow(orderFirst:boolean,yards:boolean,sharedColor=fal
    if(sharedColor){
     await pp.getByRole('button',{name:'办理本单投面辅料',exact:true}).waitFor({timeout:42000});
     await visual('queue');
-    await pp.getByRole('button',{name:'查找原授权订单',exact:true}).click();
-    await pp.getByRole('link',{name:'打开原订单',exact:true}).first().waitFor();
+    await pp.getByRole('button',{name:'查订单',exact:true}).click();
+    await pp.getByRole('link',{name:'打开订单',exact:true}).first().waitFor();
     await visual('orders');
     await pp.getByRole('button',{name:'返回跟单事项',exact:true}).click();
     expect(new URL(pp.url()).searchParams.get('search')).toBe(style);
@@ -1311,19 +1311,19 @@ async function purchaseWorkflow(orderFirst:boolean,yards:boolean,sharedColor=fal
     expect(response.status(),await response.text()).toBe(200);
     return await response.json() as ProductionReadinessState;
    };
-   const qty=pp.getByLabel('TEST 斜纹棉 · 本次投量');
+   const qty=pp.getByLabel('TEST 斜纹棉 · 本次采购量');
    // Already shared across black and blue: the original API forbids mixing this
    // history with PO purchases. The other fabric has no prior purchases.
    const scope=pp.getByLabel('TEST 斜纹棉 · 采购范围');
    expect(await scope.count()).toBe(0);
-   expect(await panel.getByText('共享物料',{exact:true}).first().isVisible()).toBe(true);
+   expect(await panel.getByText('本单各 PO 共用',{exact:true}).first().isVisible()).toBe(true);
    if(perPo){
     const lines=after.lines;
     for(const [color,quantity] of [['黑','8'],['蓝','12']] as const){
      const line=lines.find(l=>l.color===color)!;
      await pp.getByLabel('TEST 里布 · 采购范围').selectOption(line.lineId);
-     await pp.getByRole('button',{name:'填入全部余量'}).click();
-     expect(await pp.getByLabel('TEST 里布 · 本次投量').inputValue()).toBe(quantity);
+     await pp.getByRole('button',{name:'填入全部缺口'}).click();
+     expect(await pp.getByLabel('TEST 里布 · 本次采购量').inputValue()).toBe(quantity);
      const saved=await invest();
      const approved=approvedPurchaseLineIds(after.purchasePlan,extra.materialId);
      expect(approved?.slice().sort()).toEqual(lines.map(l=>l.lineId).sort());
@@ -1368,9 +1368,9 @@ async function purchaseWorkflow(orderFirst:boolean,yards:boolean,sharedColor=fal
    if(yards){
     const other=pp.getByLabel('TEST 里布 · 采购范围');
     expect(await other.locator('option').count()).toBe(3);
-    await pp.getByRole('button',{name:'填入全部余量'}).click();
+    await pp.getByRole('button',{name:'填入全部缺口'}).click();
     expect(await qty.inputValue()).toBe('54');
-    expect(await pp.getByLabel('TEST 里布 · 本次投量').inputValue()).toBe('91.863518');
+    expect(await pp.getByLabel('TEST 里布 · 本次采购量').inputValue()).toBe('91.863518');
     const complete=await invest();
     expect(complete.purchasePlan?.rows[1]).toMatchObject({invested:'91.863518',remaining:'0',amount:'1175.85'});
     expect((await service.read(merch,target)).purchasePlan?.rows[1]).toMatchObject({remaining:'0',unit:'码'});
@@ -1378,11 +1378,11 @@ async function purchaseWorkflow(orderFirst:boolean,yards:boolean,sharedColor=fal
     expect((await service.warehouseReceiptWork(warehouse,target)).find(x=>x.materialId===extra.materialId)?.purchase.invested.quantity).toBe('91.863518');
     return;
    }
-   await pp.getByRole('button',{name:'填入全部余量'}).click();
+   await pp.getByRole('button',{name:'填入全部缺口'}).click();
    expect(await qty.inputValue()).toBe('54');
-   expect(await pp.getByLabel('TEST 里布 · 本次投量').inputValue()).toBe('8');
+   expect(await pp.getByLabel('TEST 里布 · 本次采购量').inputValue()).toBe('8');
    if(sharedColor){
-    await pp.getByLabel('TEST 里布 · 本次投量').fill('');
+    await pp.getByLabel('TEST 里布 · 本次采购量').fill('');
     for(const width of [1363,390]){
      await pp.setViewportSize({width,height:width===390?844:838});
      const file=pp.locator('.merch-entry .merch-file');
@@ -1399,8 +1399,8 @@ async function purchaseWorkflow(orderFirst:boolean,yards:boolean,sharedColor=fal
     await expect.poll(async()=>await panel.locator('.pp-flow tbody tr').first().locator('td[data-label="已采购"]').innerText()).toContain('84米');
     await pp.evaluate(()=>window.scrollTo(0,0));
     await pp.screenshot({path:join(evidence,'merch-saved-1363.png')});
-    await pp.getByRole('button',{name:'填入全部余量'}).click();
-    expect(await pp.getByLabel('TEST 里布 · 本次投量').inputValue()).toBe('8');
+    await pp.getByRole('button',{name:'填入全部缺口'}).click();
+    expect(await pp.getByLabel('TEST 里布 · 本次采购量').inputValue()).toBe('8');
     const complete=await invest();
     expect(complete.facts.find(x=>x.kind==='material_investment')?.state).toBe('ready');
     const receipt=await service.warehouseReceiptWork(warehouse,target);
@@ -1442,12 +1442,12 @@ async function purchaseWorkflow(orderFirst:boolean,yards:boolean,sharedColor=fal
     return;
    }
    await qty.fill('50');
-   await pp.getByLabel('TEST 里布 · 本次投量').fill('8');
+   await pp.getByLabel('TEST 里布 · 本次采购量').fill('8');
    const partial=await invest();
    expect(partial.purchasePlan?.rows).toMatchObject([{invested:'80',remaining:'4'},{invested:'8',remaining:'0'}]);
    expect(partial.facts.find(x=>x.kind==='material_investment')?.state).toBe('partial');
    expect(await tasks()).toBe(1);
-   await pp.getByRole('button',{name:'填入全部余量'}).click();
+   await pp.getByRole('button',{name:'填入全部缺口'}).click();
    expect(await qty.inputValue()).toBe('4');
    const complete=await invest();
    expect(complete.purchasePlan?.rows[0]).toMatchObject({invested:'84',remaining:'0'});

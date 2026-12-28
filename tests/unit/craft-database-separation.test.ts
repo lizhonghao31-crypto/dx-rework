@@ -69,7 +69,7 @@ describe("sourcing craft database separation", () => {
     expect(sourcingPage).toContain('list="sourcing-craft-options"');
     expect(sourcingPage).toContain('master-data/crafts?q=');
     expect(sourcingPage).toContain("activeCraftQuery");
-    expect(sourcingPage).toContain("确认后进入合同第二条");
+    expect(sourcingPage).toContain("将写入合同第二条");
 
     expect(masterDataPage).toContain('view === "crafts" ? "工艺数据库"');
     expect(masterDataPage).toContain('view === "processes" ? "工序数据库"');

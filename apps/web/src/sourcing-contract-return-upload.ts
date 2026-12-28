@@ -47,10 +47,12 @@ export function isContractReturnVersionConflict(error: unknown): boolean {
 export function isContractReturnSaveRejected(error: unknown): error is SubmissionRequestError {
   return error instanceof SubmissionRequestError && (
     error.status === 400 && error.code === "VALIDATION_ERROR"
-      && error.message === "当前合同版本回签须为 1 至 3 个 PDF/JPG/PNG 文件，累计不超过 20 MB，且文件必须属于当前上传人"
+      && ["当前合同版本回签须为 1 至 3 个 PDF/JPG/PNG 文件，累计不超过 20 MB，且文件必须属于当前上传人",
+       "每版合同共可传 1–3 份 PDF、JPG 或 PNG，合计不超过 20 MB。请选择本人上传的文件。"].includes(error.message)
     || error.status === 409 && error.code === "INVALID_STATE_TRANSITION" && [
       "当前转厂合同尚未生成完成，请生成后再回传签署文件",
       "旧版回签附件不能用于当前合同，请重新上传新版签署文件",
+      "这是旧版回签件，请上传当前版本的签署文件。",
       "当前合同版本回签文件累计最多 3 个，已保存文件和历史版本保留，不能再追加",
     ].includes(error.message)
   );
@@ -128,7 +130,7 @@ export async function confirmContractReturnSubmission<T extends {
     const current = await read();
     if (confirms(current)) return current;
   } catch { /* An incomplete response cannot prove rejection either. */ }
-  throw new Error("合同回签保存结果尚未确认，请使用原请求重试保存。");
+  throw new Error("回签保存结果待核对，请用原记录重试保存。");
 }
 
 export function contractReturnFileError(files: readonly Pick<File, "type" | "size">[], existingCount = 0, existingBytes = 0): string | null {

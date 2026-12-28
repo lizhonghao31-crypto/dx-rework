@@ -1103,7 +1103,7 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
 
 
    expect(publishedNew.linkedIeCorrection).toMatchObject({sourcingCaseId:created.sourcingCaseId,budgetVersion:publishedNew.version});
-   await correctedBudgetUi.page.getByRole('link',{name:'回原外发单采用本次核价',exact:true}).click({timeout:8000});
+   await correctedBudgetUi.page.getByRole('link',{name:'回外发单采用这版核价',exact:true}).click({timeout:8000});
    await correctedBudgetUi.page.getByRole('checkbox',{name:`采用本单最新财务核价 v${publishedNew.version}`,exact:true}).check({timeout:8000});
    expect(new URL(correctedBudgetUi.page.url()).pathname).toContain(created.sourcingCaseId);
    await correctedBudgetUi.page.getByLabel('修改说明（必填）',{exact:true}).fill('TEST 在原外发单明确采用新发布预算');
@@ -1256,7 +1256,7 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
 
 
    expect(publishedNew.linkedIeCorrection).toMatchObject({sourcingCaseId:created.sourcingCaseId,budgetVersion:publishedNew.version});
-   await correctedBudgetUi.page.getByRole('link',{name:'回原外发单采用本次核价',exact:true}).click({timeout:8000});
+   await correctedBudgetUi.page.getByRole('link',{name:'回外发单采用这版核价',exact:true}).click({timeout:8000});
    await correctedBudgetUi.page.getByRole('checkbox',{name:`采用本单最新财务核价 v${publishedNew.version}`,exact:true}).check({timeout:8000});
    expect(new URL(correctedBudgetUi.page.url()).pathname).toContain(created.sourcingCaseId);
    await correctedBudgetUi.page.getByLabel('修改说明（必填）',{exact:true}).fill('TEST 在原外发单明确采用新发布预算');
@@ -1527,7 +1527,7 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
   const correctedBudgetUi=await h.open(merch.actorId,1165,{},'/ui/digital-production?budget='+id);
   let readopt:Awaited<ReturnType<typeof sourcing.correctCase>>['value'];
   try{
-   await correctedBudgetUi.page.getByRole('link',{name:'回原外发单采用本次核价',exact:true}).click({timeout:8000});
+   await correctedBudgetUi.page.getByRole('link',{name:'回外发单采用这版核价',exact:true}).click({timeout:8000});
    await correctedBudgetUi.page.getByRole('checkbox',{name:`采用本单最新财务核价 v${publishedNew.version}`,exact:true}).check({timeout:8000});
    expect(new URL(correctedBudgetUi.page.url()).pathname).toContain(created.sourcingCaseId);
    await correctedBudgetUi.page.getByLabel('修改说明（必填）',{exact:true}).fill('TEST 在原外发单明确采用新发布预算');

@@ -88,7 +88,7 @@ export function MerchandiserContractReturn({caseId,requestedDocumentId,onClose,o
   <Button label="返回跟单列表" variant="secondary" isDisabled={busy||unknown} onClick={onClose}/></>}
   {read.error&&<p role="alert">{read.error.message} <Button label="重读本单合同" variant="secondary" isDisabled={busy||unknown} onClick={read.retry}/></p>}
   {error&&<p role="alert">{error}</p>}{saved&&<p role="status">{saved}</p>}
-  {read.value&&replaced?<p role="status">原待办合同已换版。请返回列表重新选择当前合同，先前文件不会改绑。</p>:
+  {read.value&&replaced?<p role="status">合同已换版，请返回列表选择新版。已传文件仍归原版。</p>:
    selected&&version?<ReturnCard doc={selected} version={version} close={onClose} embedded={embedded} orderLabel={orderLabel}
     choose={choose} disabled={busy||unknown} canChoose={canEdit}/>:
    contract&&version?<>
