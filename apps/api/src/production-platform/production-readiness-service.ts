@@ -829,9 +829,9 @@ export class ProductionReadinessService{
  async assign(actor:TrustedActorContext,resource:PreparationResource,raw:unknown,key:string){
   const input=PreparationResponsibilitySchema.parse(raw);return this.command(actor,resource,'assign',input,key,async(db,a)=>{
    if(!a.leader)digitalForbidden();if(a.responsibility.version!==input.expectedVersion)conflict('人员安排已更新，请刷新');
-   // The color-only form echoes a legacy receiver. Keep the original version
-   // for history, but do not reassign an inactive employee in the new one.
-   let warehouseWorkerId=input.warehouseWorkerId;
+   // Color-only edits omit the receiver. Preserve active assignments and
+   // accept older forms echoing a former receiver without reassigning them.
+   let warehouseWorkerId=input.warehouseWorkerId===undefined?a.responsibility.warehouseWorkerId:input.warehouseWorkerId;
    if(warehouseWorkerId&&!await a.policy.lockActiveRole(warehouseWorkerId,'warehouse_receiver')){
     if(warehouseWorkerId!==a.responsibility.warehouseWorkerId)conflict('收料人须为在职有效仓库岗位');
     warehouseWorkerId=null;

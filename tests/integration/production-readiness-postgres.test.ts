@@ -155,6 +155,8 @@ async function originalWarehouseReadiness(db:Pool){
   const active={expectedVersion:initial.version,warehouseWorkerId:legacy.actor.actorId,
    colorConfirmationWorkerId:null,colorConfirmationRole:null,reason:'TEST legacy assignment'};
   await service.assign(f.root,resource,active,randomUUID());
+  await service.assign(f.root,resource,{expectedVersion:initial.version+1,colorConfirmationWorkerId:color.actor.actorId,
+   colorConfirmationRole:'order_merchandiser',reason:'TEST color-only form retains active receiver'},randomUUID());
   const sheet=await current();
   expect(sheet.warehouseWorkerId).toBe(legacy.actor.actorId);
   await f.access.revokeRole({...f.root,requestId:randomUUID()},legacy.assignmentId,'TEST former warehouse worker');
