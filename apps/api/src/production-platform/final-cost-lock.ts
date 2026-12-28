@@ -1,3 +1,4 @@
+import {developmentDocumentSnapshot} from './development-document-snapshot.js';
 import type {AssembledQuotation} from './quotation-assembly.js';
 import {materialLineScope,productionLines,productionScope} from './production-change-scope.js';
 import {isDeepStrictEqual} from 'node:util';
@@ -40,22 +41,23 @@ export async function assertCostEditable(db:DB,actor:TrustedActorContext,sourceI
 export async function onlyFormalScope(db:DB,q:AssembledQuotation){
  const sheet=q.assembly?.costSheet;
  if(!q.source_id||!q.production_order_id||!sheet?.pieces||!await reviewSchema(db))return false;
- const record=(await db.query<{snapshot:CostSnapshot;confirmation_version:number;materials:DevelopmentDocument['materials']}>(`
-  SELECT r.snapshot,r.confirmation_version,m.document->'materials' AS materials
+ const record=(await db.query<{snapshot:CostSnapshot;confirmation_version:number}>(`
+  SELECT r.snapshot,r.confirmation_version
   FROM digital_cost_reviews r JOIN digital_cost_decisions d USING(review_id)
-  JOIN digital_development_documents m USING(source_id)
   JOIN digital_production_orders o USING(source_id)
   WHERE r.source_id=$1 AND r.quote_id=$2 AND o.production_order_id=$3 AND d.returned_row IS NULL
-   AND m.version=$4 ORDER BY r.revision DESC LIMIT 1`,
-  [q.source_id,q.quote_id,q.production_order_id,sheet.expectedDocumentVersion])).rows[0];
+  ORDER BY r.revision DESC LIMIT 1`,
+  [q.source_id,q.quote_id,q.production_order_id])).rows[0];
  if(!record||record.confirmation_version!==q.confirmed_version)return false;
  const approved=record.snapshot;
  if(approved.orderId!==null||approved.pieces!==null||approved.sourceId!==q.source_id||
     !isDeepStrictEqual({...approved.sheet,pieces:sheet.pieces},sheet))return false;
+ const publication=await developmentDocumentSnapshot(db,q.source_id,approved.sheet.roundNumber,approved.sheet.expectedDocumentVersion,true);
+ if(!publication)return false;
  const lines=await productionLines(db,q.production_order_id);
  if(lines.reduce((n,l)=>n+l.quantity,0)!==sheet.pieces)return false;
  const expected=approved.rows.map(row=>{
-  const material=record.materials.find(m=>m.materialId===row.rowId);
+  const material=publication.document.materials.find(m=>m.materialId===row.rowId);
   if(!material)return row;
   return {...row,...productionScope(lines,materialLineScope(lines,undefined,material.garmentColor))};
  });

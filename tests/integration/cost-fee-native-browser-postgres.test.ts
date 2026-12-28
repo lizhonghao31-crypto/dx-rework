@@ -944,7 +944,10 @@ import type {ProductionReadinessState} from '@dx-rework/contracts/production-rea
 (url?it:it.skip)('B5-A 033 纯开发已终审，转预下单再转正式只补原范围，不改价或换料',async()=>{
  await purchaseWorkflow(true,false,true,false,true);
 },420000);
-async function purchaseWorkflow(orderFirst:boolean,yards:boolean,sharedColor=false,perPo=false,reviewedFirst=false){
+(url?it:it.skip)('终审锁价：复版后首次确认正式订单按原轮次核价，不改变材料和已审金额',async()=>{
+ await purchaseWorkflow(true,false,true,false,true,true);
+},420000);
+async function purchaseWorkflow(orderFirst:boolean,yards:boolean,sharedColor=false,perPo=false,reviewedFirst=false,revised=false){
  const evidence=await mkdtemp(join(tmpdir(),'dx-b5-formal-'));
  const h=await supplychainSettingsBrowser(url!,evidence,{fullApp:true,orderTimeFlow:true,merchandiserWorkbench:true,workbenchNumberedCreation:sharedColor||perPo,accessCatalog:true});
  const {f,db}=h,designer=f.people['sample-designer']!,ie=f.people.ie!,paper=f.people['pattern-room-worker']!,merch=f.people.merchandiser!,warehouse=f.people.warehouse!;
@@ -986,6 +989,20 @@ async function purchaseWorkflow(orderFirst:boolean,yards:boolean,sharedColor=fal
   const usage=[{materialId:main.materialId,unit:'米',consumption:'0.84'},{materialId:extra.materialId,unit:'米',consumption:yards?'0.84':'0.20'}];
   await read();
   await publishedTechnicalFixture(db,f.root,sourceId,doc,published.version,paper.actorId,undefined,undefined,1,usage);
+  const delivery='2027-11-30';
+  const orderKey=randomUUID();
+  const create=()=>identity.createOrder(designer,DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',salesYear:2027,salesSeries:'P04',requiresColorMatching:false,
+   designStyleNo:style,orderDate:beijingCalendarDate(new Date()),primaryMerchandiserId:merch.actorId,productionPlanning:{craftSteps:[],preshrink:false},
+   lines:[{formalPoNo:style+'-1',color:'黑',customerDeliveryDate:delivery,sizes:[{size:'M',quantity:40}]},
+    {formalPoNo:style+'-2',color:'蓝',customerDeliveryDate:delivery,sizes:[{size:'M',quantity:60}]}]}),orderKey,sourceId);
+  if(revised){
+   const first=await forms.read(designer,sourceId);
+   await historicalBoardPublicationFixture(db,designer,sourceId,{basedOnRound:1,document:first.document!,
+    origin:'客户新增要求',customerComment:'',internalProblem:'',explanation:'',categories:['尺寸'],affectedNodes:['纸样','裁板','车板'],
+    outputKind:'整件样板',boardBrief:{basisVersion:first.version,note:'TEST 尺寸',references:[],uploads:[]}});
+   const second=await forms.read(designer,sourceId);
+   await publishedTechnicalFixture(db,f.root,sourceId,second.document!,second.version,paper.actorId,undefined,undefined,2,usage);
+  }
   const setIe=async()=>{
    const before=await read(),ieRow=before.rows.find(r=>r.assignment.priceRole==='ie_reviewer')!;
    await quotes.saveIePrice(ie,resource,ieRow.rowId,{expectedVersion:before.version,unitPrice:'15.50',finishingUnitPrice:'1.00'},randomUUID());
@@ -1023,6 +1040,26 @@ async function purchaseWorkflow(orderFirst:boolean,yards:boolean,sharedColor=fal
     await quotes.financeCosts.decide(await bindFixtureCraftApprover(f),id,{action:'approve'},true);
     expect((await read()).costReviews![0]).toMatchObject({status:'approved',id,net:'56',gross:'63.28',pieces:null});
     unitSnapshot=await readOriginal();
+    if(revised){
+     expect(JSON.parse(unitSnapshot).sheet.roundNumber).toBe(2);
+     const linked=await create();
+     const result=await quotes.read(designer,resource);
+     expect(result.canSendFormalCosts).toBe(true);
+     expect(result.document!.rows.find(row=>row.rowId===extra.materialId)?.productionScope?.lines.map(l=>l.quantity)).toEqual([40]);
+     await draft.page.reload();
+     if(!await draft.panel.evaluate(el=>(el as HTMLDetailsElement).open))await draft.panel.locator(':scope > summary').click();
+     const [sentAgain]=await Promise.all([draft.page.waitForResponse(r=>r.url().endsWith('/cost-review')),
+       draft.panel.getByRole('button',{name:'提交财务审核',exact:true}).click()]);
+     expect(sentAgain.status(),await sentAgain.text()).toBe(200);
+     const nextId=(await sentAgain.json()).costReviews[0].id;
+     await quotes.financeCosts.decide(f.root,nextId,{action:'approve'});
+     await quotes.financeCosts.decide(await bindFixtureCraftApprover(f),nextId,{action:'approve'},true);
+     expect((await read()).costReviews![0]).toMatchObject({status:'approved',net:'56',gross:'63.28',pieces:100});
+     expect(await readOriginal()).toBe(unitSnapshot);
+     expect((await identity.read(merch,linked.productionOrderId)).lines.map(l=>l.color)).toEqual(['黑','蓝']);
+     await expect(setIe()).rejects.toMatchObject({code:'COST_SHEET_LOCKED'});
+     return;
+    }
     const added={...doc.materials[0]!,materialId:randomUUID(),category:'配布' as const,label:'配布',name:'TEST 新增配布'};
     await expect(forms.convertToPreorder(designer,sourceId,{customerCode:'PD',expectedRound:1,expectedVersion:published.version,materials:[...doc.materials,added]},randomUUID())).rejects.toMatchObject({code:'COST_SHEET_LOCKED'});
     await draft.page.reload();
@@ -1083,12 +1120,6 @@ async function purchaseWorkflow(orderFirst:boolean,yards:boolean,sharedColor=fal
   };
   await receive('20');
   if(!reviewedFirst)await setIe();
-  const delivery='2027-11-30';
-  const orderKey=randomUUID();
-  const create=()=>identity.createOrder(designer,DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',salesYear:2027,salesSeries:'P04',requiresColorMatching:false,
-   designStyleNo:style,orderDate:beijingCalendarDate(new Date()),primaryMerchandiserId:merch.actorId,productionPlanning:{craftSteps:[],preshrink:false},
-   lines:[{formalPoNo:style+'-1',color:'黑',customerDeliveryDate:delivery,sizes:[{size:'M',quantity:40}]},
-    {formalPoNo:style+'-2',color:'蓝',customerDeliveryDate:delivery,sizes:[{size:'M',quantity:60}]}]}),orderKey,sourceId);
   const created=orderFirst?await create():null;
   const currentQuote=await quotes.read(designer,resource);
   if(orderFirst&&!yards&&!perPo)expect(currentQuote.document!.rows.find(r=>r.rowId===extra.materialId)?.productionScope?.lines.map(x=>x.quantity)).toEqual([40]);
