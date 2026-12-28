@@ -396,6 +396,7 @@ export type DevelopmentPrintDetails = {
 export type DevelopmentSheet = DevelopmentPrintDetails & {
   orderRush?:true;
   workbenchBasics?:DevelopmentWorkbenchBasics;
+  costLocked?:true;
   productionChange?:{inventory?:{materialId:string;unit:string;held:string;issued:string}[];blocked?:'paused'|'cancelled';craftRanges?:Record<string,{total:number;lines:ProductionLine[]}>;trials?:ProductionTrial[];preview?:string;purchases?:PriorPurchase[];hasCut?:boolean;hasApproval?:boolean;lines:ProductionLine[];scopes:Record<string,string[]>};
   workbenchBasicsEditable?:true;
   workbenchBasicsLocked?:true;

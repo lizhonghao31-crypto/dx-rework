@@ -40,6 +40,7 @@ import {warehouseOriginalIssueFixture} from '../helpers/warehouse-original-issue
 import {productionReadinessFixture,completeBulkRangeFixture} from '../helpers/production-readiness-fixture.js';
 import {DigitalQuotationService} from '../../apps/api/src/production-platform/quotation-service.js';
 import {MemberModuleBindingService} from '../../apps/api/src/access/member-module-binding-service.js';
+import {warehouseFactories} from '../../apps/api/src/production-platform/warehouse-shipping.js';
 import {readWarehouseCraftFactoryBasis} from '../../apps/api/src/production-platform/warehouse-craft-factory-basis.js';
 import {lockCraftProblemForOriginalRework,readCurrentCraftProblem} from '../../apps/api/src/production-platform/quality-craft-problem-scope.js';
 import {DigitalProductionTaskService} from '../../apps/api/src/production-platform/task-service.js';
@@ -464,8 +465,10 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
   const supplier=await f.access.createSupplier(f.root,CreateSupplierSchema.parse({supplierCode:`TEST-WH-${randomUUID().slice(0,8).toUpperCase()}`,supplierType:'embroidery_washing',supplierName:'TEST second craft factory',address:'TEST',contractEntityName:'TEST',partyBRepresentative:'TEST',payeeName:'TEST',bankAccount:'TEST0002',bankName:'TEST',changeReason:'TEST warehouse native scoped factory'}));
   const cutQuantity=440,firstReturn=400,sameFactoryReturn=40,oldOccupied=20,secondSend=380,firstSecondReturn=80,problemReturn=300,
    problemPieces=20,outsidePieces=10,returnPortion=5,inspectedPieces=290,passedPieces=270,heldPieces=30;
-  const ready=await f.bulkReady('特殊工艺',undefined,1,f.sourcing,{quantity:cutQuantity,craftSteps});
-  const craftApprover=await bindFixtureCraftApprover(f);
+  const factories=[await createCraftSupplier(f),supplier.supplierId];
+  const craftOffers=Object.fromEntries(craftSteps.map((step,index)=>['craft:'+craftStepIdentity(step),
+   {supplierId:factories[index]!,quantity:String(cutQuantity),unitPrice:'2'}]));
+  const ready=await f.bulkReady('特殊工艺',undefined,1,f.sourcing,{quantity:cutQuantity,craftSteps,craftOffers});
   const resource={kind:'order' as const,id:ready.id},quoteService=new DigitalQuotationService(f.db,true);
   // Publication already assembled the two exact bulk rows. Inventing new IDs here
   // would address rows that do not survive quotation synchronization on submit.
@@ -476,10 +479,11 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
    expect(matching).toHaveLength(1);
    return matching[0]![0];
   });
-  const factories=[await createCraftSupplier(f),supplier.supplierId];
   for(const [index,rowId] of rowIds.entries()){
-   await quoteService.writeSecondaryCraft(maker,resource,rowId,'submit',{mode:'outsourced',supplierId:factories[index]!,expectedVersion:0,applicableQuantity:String(cutQuantity),unit:'件',unitPrice:'2',attachmentIds:[],note:'TEST authoritative supplier'},randomUUID());
-   await expect(quoteService.writeSecondaryCraft(craftApprover,resource,rowId,'decision',{expectedVersion:1,decision:'approved'},randomUUID())).resolves.toMatchObject({state:'approved'});
+   const detail=await quoteService.readSecondaryCraft(maker,resource,rowId);
+   expect(detail).toMatchObject({state:'approved',canEdit:false,supplier:{supplierId:factories[index]}});
+   await expect(quoteService.writeSecondaryCraft(maker,resource,rowId,'submit',{mode:'outsourced',supplierId:factories[index]!,expectedVersion:detail.version,
+    applicableQuantity:String(cutQuantity),unit:'件',unitPrice:'3',attachmentIds:[],note:'TEST postapproval'},randomUUID())).rejects.toMatchObject({code:'COST_SHEET_LOCKED'});
   }
   const cut=(await f.db.query('SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1',[ready.caseId])).rows[0];
   const cutter={...f.people['cutting-worker']!,authorizationCapability:'cutting:records:create',authorizationCapabilities:['cutting:records:create']};
@@ -1093,16 +1097,16 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
   const standard={minutes:120,calendar:'continuous' as const,reminder:{enabled:false,percent:70}};
   const specialCraft=await new SpecialCraftLibraryService(f.db).save(f.root,{id:null,expectedVersion:0,
    definition:{name:'TEST same PO separate releases',enabled:true,development:standard,bulk:standard}},randomUUID());
-  const step={craftKind:'special' as const,sequence:1,specialCraft},ready=await f.bulkReady('特殊工艺',undefined,1,f.sourcing,{quantity:20,craftSteps:[step]});
+  const step={craftKind:'special' as const,sequence:1,specialCraft},craftSupplierId=await createCraftSupplier(f);
+  const ready=await f.bulkReady('特殊工艺',undefined,1,f.sourcing,{quantity:20,craftSteps:[step],
+   craftOffers:{['craft:'+craftStepIdentity(step)]:{supplierId:craftSupplierId,quantity:'20',unitPrice:'2'}}});
   const quotes=new DigitalQuotationService(f.db,true),resource={kind:'order' as const,id:ready.id};
   const quote=(await f.db.query<{assembly:QuotationAssembly}>('SELECT assembly FROM digital_quotation_documents WHERE production_order_id=$1',[ready.id])).rows[0]!;
   const matching=Object.entries(quote.assembly.rows).filter(([,ref])=>ref.kind==='craft'&&ref.stage==='bulk'&&
    ref.sourceRef==='craft:bulk:'+craftStepIdentity(step)&&ref.craftRef?.libraryVersion===specialCraft.version);
   expect(matching).toHaveLength(1);
   const rowId=matching[0]![0];
-  const craftSupplierId=await createCraftSupplier(f);
-  await quotes.writeSecondaryCraft(maker,resource,rowId,'submit',{mode:'outsourced',supplierId:craftSupplierId,expectedVersion:0,applicableQuantity:'20',unit:'件',unitPrice:'2',attachmentIds:[],note:'TEST approved factory'},randomUUID());
-  await quotes.writeSecondaryCraft({...owner,actorId:approver.id},resource,rowId,'decision',{expectedVersion:1,decision:'approved'},randomUUID());
+  await expect(quotes.readSecondaryCraft(maker,resource,rowId)).resolves.toMatchObject({state:'approved',canEdit:false,supplier:{supplierId:craftSupplierId}});
   const cutter={...f.people['cutting-worker']!,authorizationCapability:'cutting:records:create',authorizationCapabilities:['cutting:records:create']};
   const cutting=(await f.db.query('SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1',[ready.caseId])).rows[0]!;
   await ready.cutting.record(cutter,cutting.cutting_order_id,{pieceCount:1,actualCutCount:20,attachmentIds:[await f.image(cutter)]},randomUUID());
@@ -1189,7 +1193,7 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
 
  const splitFixture=async()=>{
   const f=h.f,cutter={...f.people['cutting-worker']!,authorizationCapability:'cutting:records:create',authorizationCapabilities:['cutting:records:create']};
-  const ready=await f.bulkReady('印绣花',undefined,2,f.sourcing,{poQuantities:[40,60],poColors:['黑','蓝'],
+  const ready=await f.bulkReady('印绣花',undefined,2,f.sourcing,{legacyCaseBeforeCostReview:true,poQuantities:[40,60],poColors:['黑','蓝'],
    craftSteps:[{craftKind:'printing',sequence:1},{craftKind:'embroidery',sequence:2}]});
   const cuts=(await f.db.query('SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1 ORDER BY sourcing_line_position',[ready.caseId])).rows;
   for(const [index,cut] of cuts.entries())
@@ -2029,19 +2033,21 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
  it('shows the approved embroidery supplier without prices or an in-house printer on the warehouse order',async()=>{
   const f=h.f,warehouse=f.people.warehouse!,maker=f.people['pattern-room-worker']!;
   const craftSteps:CraftStepChoice[]=[{craftKind:'printing',sequence:1},{craftKind:'embroidery',sequence:2}];
-  const ready=await f.bulkReady('印绣花',undefined,1,f.sourcing,{craftSteps,orderPlan:{requiresColorMatching:false,productionPlanning:{craftSteps,preshrink:true}}});
-  const resource={kind:'order' as const,id:ready.id};
-  const quote=new DigitalQuotationService(f.db,true),approver=await bindFixtureCraftApprover(f);
-  const {rows}=await f.db.query<{assembly:QuotationAssembly}>('SELECT assembly FROM digital_quotation_documents WHERE production_order_id=$1',[ready.id]);
-  const embroidery=Object.entries(rows[0]!.assembly.rows).find(([,ref])=>ref.sourceRef==='craft:embroidery')![0];
-  const supplierId=await createCraftSupplier(f),service=new BulkPreparationService(f.db);
-  const current=await quote.readSecondaryCraft(maker,resource,embroidery);
-  expect(current.state).toBe('approved');
-  const submit=await quote.writeSecondaryCraft(maker,resource,embroidery,'submit',{mode:'outsourced',supplierId,expectedVersion:current.version,
-   applicableQuantity:null,unit:'件',unitPrice:'1',attachmentIds:[],note:'TEST external embroidery'},randomUUID());
+  const quote=new DigitalQuotationService(f.db,true),supplierId=await createCraftSupplier(f),service=new BulkPreparationService(f.db);
+  const ready=await f.bulkReady('印绣花',undefined,1,f.sourcing,{craftSteps,orderPlan:{requiresColorMatching:false,productionPlanning:{craftSteps,preshrink:true}},
+   beforeCostConfirmation:async id=>{
+    const resource={kind:'order' as const,id};
+    const {rows}=await f.db.query<{assembly:QuotationAssembly}>('SELECT assembly FROM digital_quotation_documents WHERE production_order_id=$1',[id]);
+    const embroidery=Object.entries(rows[0]!.assembly.rows).find(([,ref])=>ref.sourceRef==='craft:embroidery')![0];
+    const current=await quote.readSecondaryCraft(maker,resource,embroidery);
+    expect(current.state).toBe('approved');
+    const submit=await quote.writeSecondaryCraft(maker,resource,embroidery,'submit',{mode:'outsourced',supplierId,expectedVersion:current.version,
+     applicableQuantity:null,unit:'件',unitPrice:'1',attachmentIds:[],note:'TEST external embroidery'},randomUUID());
+    // No factory has been selected yet. The unapproved embroidery supplier must not appear.
+    expect(await warehouseFactories(f.db,id,null)).toEqual([]);
+    await quote.writeSecondaryCraft(await bindFixtureCraftApprover(f),resource,embroidery,'decision',{expectedVersion:submit.receipt.appliedVersion!,decision:'approved'},randomUUID());
+   }});
   const factories=async()=>(await service.read(warehouse,ready.id,undefined,true)).shipping!.factories;
-  expect((await factories()).map(r=>r.kind)).toEqual(['加工厂']);
-  await quote.writeSecondaryCraft(approver,resource,embroidery,'decision',{expectedVersion:submit.receipt.appliedVersion!,decision:'approved'},randomUUID());
   const visible=await factories();
   expect(visible).toEqual([{kind:'加工厂',name:expect.any(String)},{kind:'绣花',name:expect.stringMatching(/^TEST craft /)}]);
   const tab=await h.open(warehouse.actorId,1165,{},'/ui/digital-production?bulk='+ready.id+'&warehouseMaterials=1');

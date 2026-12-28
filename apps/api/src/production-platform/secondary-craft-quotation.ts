@@ -1,3 +1,4 @@
+import {assertCostEditable,lockedCostSources} from './final-cost-lock.js';
 import {bondingPriceKey} from '@dx-rework/contracts/digital-quotation';
 import {isDeepStrictEqual} from 'node:util';
 import {washingPriceLines,matchesWashingPrices,verifyPoRates} from './quotation-po-prices.js';
@@ -496,6 +497,7 @@ export async function secondaryCraftDirectory(db:Pick<PoolClient,'query'>,actor:
        WHERE n.quote_id=r.quote_id AND n.row_id=r.row_id AND n.revision>r.revision))))
   ORDER BY q.updated_at DESC,q.quote_id`,[actor.actorId,makerRoles,approver]);
  const items:SecondaryCraftList['items']=[];
+ const locked=await lockedCostSources(db,isRootActor(actor)?[]:rows.flatMap(row=>row.source_id??[]));
  const action=new Map<SecondaryCraftList['items'][number],string>();
  for(const quote of rows){
   const resource:QuotationResource=quote.production_order_id?{kind:'order',id:quote.production_order_id}:{kind:'source',id:quote.source_id!};
@@ -511,10 +513,11 @@ export async function secondaryCraftDirectory(db:Pick<PoolClient,'query'>,actor:
    const version=revision?.revision??0;
    const inherited=adopted?.get(target.rowId),maker=roles.has(target.role);
    const work=reworks.get(target.rowId),kept=maker?await keptDevelopmentCraftRecord(db,quote,work):null;
-   const item=(maker?currentReworkQuotation(target,work,revision,true,[]):null)??(kept
+   const visible=(maker?currentReworkQuotation(target,work,revision,true,[]):null)??(kept
     ?inheritedCraftDetail(target,kept,version,[],true,false):maker&&inherited&&!current(target,revision)
      ?inheritedCraftDetail(target,inherited,version,[],true,false):detailFor(actor,roles,approver,target,revision));
-   if(!item)continue;
+   if(!visible)continue;
+   const item=quote.source_id&&locked.has(quote.source_id)?{...visible,canEdit:false,canDecide:false}:visible;
    const entry={resource,styleNo:quote.style_no,customerCode:quote.customer_code,
     ...(resource.kind==='order'?{formalPoNos:quote.formal_po_nos}:{}),rowId:target.rowId,label:target.label,round:target.round,stage:target.stage,
     sourceVersion:target.sourceVersion,version:item.version,state:item.state,authorName:revision?quote.people?.[revision.author_id]??null:null,
@@ -540,6 +543,7 @@ export async function saveSecondaryCraft(db:PoolClient,actor:TrustedActorContext
  const work=(await activeCraftReworkPricing(db,quote.quote_id,true)).get(rowId);
  const target=(await targets(db,quote,true)).find(item=>item.rowId===rowId)??digitalNotFound();
  if(!roles.has(target.role))digitalForbidden();
+ if(quote.source_id)await assertCostEditable(db,actor,quote.source_id);
  const row=(await latest(db,quote.quote_id)).get(rowId);
  if(input.expectedVersion!==(row?.revision??0))conflict('工艺报价版本已变，请重新核对');
  if(input.poPrices?.some(line=>(submit||line.unitPrice!=='')&&!quotationPriceValid(line.unitPrice)))conflict('请逐项核对 PO 工艺报价');
@@ -575,6 +579,7 @@ export async function decideSecondaryCraft(db:PoolClient,actor:TrustedActorConte
  if(!await secondaryCraftReady(db))conflict('联合报价流程尚未就绪');
  const approver=await approvalAuthority(db,actor,roles,true);
  if(!approver)digitalForbidden();
+ if(quote.source_id)await assertCostEditable(db,actor,quote.source_id);
  const work=(await activeCraftReworkPricing(db,quote.quote_id,true)).get(rowId);
  const target=(await targets(db,quote,true)).find(item=>item.rowId===rowId)??digitalNotFound();
  const row=(await latest(db,quote.quote_id)).get(rowId);
