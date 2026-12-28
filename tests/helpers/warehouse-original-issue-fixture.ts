@@ -27,7 +27,7 @@ import type {NativeTestFabricFixture} from './production-readiness-fixture.js';
 /** Actual publishes, assignment, approval and original investment. Caller
  * chooses when to exercise the warehouse's first real incoming batch. */
 export async function warehouseReceiptSetup(f:Awaited<ReturnType<typeof businessAnchorFixture>>,options?:{roleOnly?:boolean;accessoryPreorder?:boolean;legacyPoHandover?:boolean;splitPrint?:boolean;singlePo?:boolean;fabricPurchase?:boolean;receiptBeforeFormal?:boolean;
- splitFactory?:boolean;sharedStock?:boolean|'pattern';laterPattern?:boolean;accessoryQuantity?:number;expense?:'车缝辅料'|'尾部辅料';secondFabric?:boolean;investmentAt?:string;fabricPurchaseQuantity?:number;firstFabricReceipt?:string;exerciseFabric?:NativeTestFabricFixture;
+ splitFactory?:boolean;sharedStock?:boolean|'pattern';accessoryName?:string;laterPattern?:boolean;accessoryQuantity?:number;expense?:'车缝辅料'|'尾部辅料';secondFabric?:boolean;investmentAt?:string;fabricPurchaseQuantity?:number;firstFabricReceipt?:string;exerciseFabric?:NativeTestFabricFixture;
  beforeFormalization?:(fixture:{source:PreparationResource;preparation:ProductionReadinessService;
   warehouse:TrustedActorContext;item:WarehouseReceiptWorkItem;now:string})=>Promise<void>}){
  await prepareRewashSettings(f);
@@ -62,7 +62,7 @@ export async function warehouseReceiptSetup(f:Awaited<ReturnType<typeof business
    const expense=options.expense??'车缝辅料';
    const unit=options.splitFactory?'粒':'个',units={purchase:unit,stock:unit,usage:unit};
    const catalog=new AuxiliaryCatalogService(f.db,new RootAuthority(f.db,'anchor-test','uat-root'));
-   const entry=await catalog.create(root,{name:'TEST 滑扣',specification:'12mm',auxiliaryKind:'普通辅料',
+   const entry=await catalog.create(root,{name:options.accessoryName??'TEST 滑扣',specification:'12mm',auxiliaryKind:'普通辅料',
     profile:{kind:'辅料',expense,color:'白',units,preferred:supplier.supplierId,offers:[{supplierId:supplier.supplierId,version:supplier.version,name:supplierName,price:'0.35',units}]}
    },randomUUID());
    Object.assign(accessory,{name:entry.name,label:'辅料',quantity:'100',quantityUnit:unit,pricingUnit:unit,color:'白',unitPrice:'0.35',specification:'12mm',

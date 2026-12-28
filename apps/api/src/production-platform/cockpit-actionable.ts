@@ -305,7 +305,7 @@ export async function readCockpitInstructionActions(database:Pool,db:PoolClient,
     ?(await currentSizedPattern(client,readiness.context.sourceId,row.sourceRound))?.artifact.body.baseSizeTable:undefined;
    if(!table){unavailable.add(row.motherId);return;}
    if(!instructionMatchesTechnicalSizes(row.document,{lines:row.lines},table))return;
-   expectedReadinessRevision=readiness.revision;
+   expectedReadinessRevision=readiness.instructionRevision;
   }
   if(row.document.craftSteps?.some(step=>step.craftKind==='special')){
    const source=row.sourceId?(await developmentDocumentRow(client,row.sourceId,row.sourceRound??undefined)):null;

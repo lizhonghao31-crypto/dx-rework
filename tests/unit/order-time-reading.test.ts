@@ -83,7 +83,7 @@ describe('R5 exact frozen order-time reading and independent visible endpoints',
   const read=orderTimeReadingBasis(changed,resource,view,{}, {...evidence(),policies},null),current=evaluateFixedJourneyBasis(read,at(12),false);
   expect(read.scopes[0]!.work.find(work=>work.id==='a')!.end).toBe(at(10));
   expect(current.scopes[0]!.nodes.find(work=>work.id==='a')!.goalDelta).toMatchObject({targetAt:at(6),signedValue:60});
-  expect(current.framework?.scopes[0]?.milestones).toHaveLength(8);
+  expect(current.framework?.scopes[0]?.milestones).toHaveLength(7);
   expect(fixedScheduleBasisSnapshot(read).framework).toEqual(read.framework);
   const result=orderTimeCompletionTarget(original.input.work[0]!,original.input.scopes[0]!,point(7),policies,null);
   expect(result).toMatchObject({end:at(6),targetRevision:'TEST plan:1',targetPrecision:'instant',targetDate:null});

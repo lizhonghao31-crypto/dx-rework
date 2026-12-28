@@ -25,7 +25,7 @@ describe('fixed native craft identity and strict framework choices',()=>{
  it('calculates the real settings graph with two distinct special choices and complete customer dates',()=>{
   const result=orderTimeSettingsCalculation({values:values(),startAt:'2026-12-01T00:00:00Z',frameworkRoute:'B',lines:[{id:'TEST PO',customerDate:'2027-04-16'}],
    development:{enabled:true,craftSteps:choices,washing:'免洗',accessories:false},bulk:{craftSteps:choices,preshrink:false}});
-  expect(result.lines[0]!.milestones).toHaveLength(8);
+  expect(result.lines[0]!.milestones).toHaveLength(7);
   const specialRows=result.lines[0]!.rows.filter(r=>r.parameterKey.includes('_special_'));
   expect(specialRows).toHaveLength(4);expect(new Set(specialRows.map(r=>r.id)).size).toBe(4);
  });

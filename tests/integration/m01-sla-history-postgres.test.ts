@@ -3,7 +3,6 @@ import {ProductionReportingService} from '../../apps/api/src/sourcing/production
 import {OrderClosureService} from '../../apps/api/src/production-platform/order-closure-service.js';
 import {ProductionClosureService} from '../../apps/api/src/sourcing/production-closure-service.js';
 import {ReceivingService} from '../../apps/api/src/receiving/receiving-service.js';
-import {physicalCuttingLabelsFixture} from '../helpers/production-readiness-fixture.js';
 import {randomUUID} from 'node:crypto';
 import {beforeAll,afterAll,describe,it,expect,vi} from 'vitest';
 import {businessAnchorFixture} from '../helpers/business-anchor-fixture.js';
@@ -65,7 +64,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
  });
  it('excludes a genuinely completed order using original receipt, quality and unfinished-work rules and rejects a direct application',async()=>{
   const made=await f.bulkReady('无'),cuts=(await f.db.query('SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1',[made.caseId])).rows,cutter={...f.people['cutting-worker']!,authorizationCapability:'cutting:records:create',authorizationCapabilities:['cutting:records:create']};
-  for(const cut of cuts){await physicalCuttingLabelsFixture(f.db,f.root,cut.cutting_order_id,10);await made.cutting.record(cutter,cut.cutting_order_id,{pieceCount:1,actualCutCount:10,attachmentIds:[await f.image(cutter)]},randomUUID());}
+  for(const cut of cuts){await made.cutting.record(cutter,cut.cutting_order_id,{pieceCount:1,actualCutCount:10,attachmentIds:[await f.image(cutter)]},randomUUID());}
   const flow=new FactoryFlowService(f.db),before=await flow.read(f.root,made.id);await flow.dispatch(f.people.warehouse!,made.id,{expectedRevision:before.revision,occurredAt:businessNow().toISOString(),supplierId:f.supplierId,note:'TEST history candidate native dispatch'},randomUUID());
   const dispatched=await flow.read(f.root,made.id);await flow.productionQc(f.root,made.id,{expectedRevision:dispatched.revision,factoryDecisionId:null,occurredAt:businessNow().toISOString(),checks:dispatched.productionChecks!.map(row=>({lineId:row.lineId,result:'合格' as const,problem:''})),note:'TEST complete real current factory checks'},randomUUID());
   const productionId=(await f.db.query('SELECT production_order_id FROM sourcing_production_orders WHERE sourcing_case_id=$1',[made.caseId])).rows[0].production_order_id,reports=new ProductionReportingService(f.db),day=beijingCalendarDate(businessNow());await reports.report(f.root,productionId,{position:1,businessDate:day,quantity:10},randomUUID());await reports.execute(f.root,productionId,'complete',{businessDate:day,confirmed:true},randomUUID());await reports.execute(f.root,productionId,'ship',{businessDate:day,confirmed:true},randomUUID());

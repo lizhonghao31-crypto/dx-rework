@@ -4,7 +4,6 @@ import type {DevelopmentMaterial} from '@dx-rework/contracts/digital-development
 import {warehouseDemands,withPreorderReferences} from './warehouse-cost-demand.js';
 import {deriveWarehouseReceiptWork} from './warehouse-receipt-projection.js';
 import {randomUUID} from 'node:crypto';
-import {readStyleLabelReadiness} from './style-label-readiness.js';
 import type {PreparationWindow} from '@dx-rework/contracts/production-readiness';
 import {businessNow} from '../acceptance-clock/business-time.js';
 import {bulkFabricFacts} from './bulk-fabric-facts.js';
@@ -36,24 +35,22 @@ export async function productionReadiness(db:PreparationDB,orderId:string){
  if(!technical||technical.state!=='effective')finalReasons.push('请核对客户最终批复、本轮纸样和有效尺寸表');
  if(!repeat&&tail?.kind!=='尾查通过')finalReasons.push('本轮尾查未通过；已有首版的复版须提供原首版和客户面料确认依据');
  const scopedInspection=fabric.warehouseInspection;
- if(!scopedInspection&&receipt&&(!receipt.valid||receipt.state!=='ready'))finalReasons.push('当前主料到仓记录尚未有效备齐');
- if(scopedInspection?.writePaused)finalReasons.push(scopedInspection.writePaused);
- if(!fabric.usable)finalReasons.push('主料未通过验布或尚无有效允许使用决定');
  const receiptAt=scopedInspection?scopedInspection.firstReceiptAt:receipt&&['ready','partial'].includes(receipt.state)&&receipt.valid?receipt.occurredAt:!receipt?fabric.report?.arrivedAt??null:null;
- if(scopedInspection?!scopedInspection.firstReceiptAt:!receiptAt&&!receipt&&!fabric.report?.arrivedAt)finalReasons.push('尚未登记主料实际到仓');
  const timeRows=technical?.finalCommentRef?(await db.query(`SELECT c.recorded_at,r.reviewed_at FROM digital_development_final_comments c
   LEFT JOIN digital_development_size_review_requests q ON q.final_comment_id=c.comment_id
   LEFT JOIN digital_development_size_review_results r USING(review_id) WHERE c.comment_id=$1`,[technical.finalCommentRef.id])).rows[0]:null;
  // For confirmed_repeat, created_at is the designer's explicit native confirmation at businessNow,
  // not an attachment upload or a warehouse/audit timestamp. It is itself a prerequisite.
- const times=[fabric.usableAt,preparationIso(timeRows?.recorded_at),...(timeRows?.reviewed_at?[preparationIso(timeRows.reviewed_at)]:[]),...(repeat?[preparationIso(basis?.created_at)]:[preparationIso(tail?.task_id?tail.completed_at:tail?.payload?.actualCompletedAt)])];
+ const times=[preparationIso(timeRows?.recorded_at),...(timeRows?.reviewed_at?[preparationIso(timeRows.reviewed_at)]:[]),...(repeat?[preparationIso(basis?.created_at)]:[preparationIso(tail?.task_id?tail.completed_at:tail?.payload?.actualCompletedAt)])];
  const readyAt=!finalReasons.length&&times.every(Boolean)?new Date(Math.max(...times.map(t=>Date.parse(t!)))).toISOString():null;
  const receipts=materialHistory.filter(f=>f.kind==='accessories_ready'&&f.warehouseReceipt);
- const revision=preparationHash({adoption:adoption?.adoption_id??null,source:document?[document.round_number,document.version]:null,
-  technical:technical?.revision??null,tail:tail??null,repeat,basis:basis?[basis.version,basis.sample_evidence_ids,basis.customer_fabric_evidence_ids]:null,
-  materials:materials.map(f=>[f.recordId,f.version,f.valid]),fabric,
+ // A warehouse receipt, correction or report cannot invalidate a production
+ // instruction. Keep the broader revision for warehouse and cutting writes.
+ const instructionRevision=preparationHash({adoption:adoption?.adoption_id??null,source:document?[document.round_number,document.version]:null,
+  technical:technical?.revision??null,tail:tail??null,repeat,basis:basis?[basis.version,basis.sample_evidence_ids,basis.customer_fabric_evidence_ids]:null});
+ const revision=preparationHash({instructionRevision,materials:materials.map(f=>[f.recordId,f.version,f.valid]),fabric,
   ...(receipts.length?{accessoryReceipts:receipts.map(f=>[f.recordId,f.version,f.valid])}:{})});
- return {context,adoption,document,technical,materials,materialHistory,receipt,fabric,receiptAt,finalReasons,readyAt,revision};
+ return {context,adoption,document,technical,materials,materialHistory,receipt,fabric,receiptAt,finalReasons,readyAt,instructionRevision,revision};
 }
 
 // Whole-order preparation needs receipts against adopted consumption, not
@@ -88,8 +85,6 @@ export async function accessoriesReady(db:PreparationDB,state:Awaited<ReturnType
 
 export async function refreshPreparationWindows(db:PreparationDB,orderId:string,mode:'both'|'draft-only'='both'){
  if(!await preparationAvailable(db))return;
- const receiptExists=(await db.query(`SELECT 1 FROM digital_preparation_material_versions m JOIN digital_production_orders o ON o.production_order_id=$1 WHERE m.kind='fabric_receipt' AND ((m.resource_kind='order' AND m.resource_id=o.production_order_id) OR (m.resource_kind='source' AND m.resource_id=o.source_id)) UNION ALL SELECT 1 FROM digital_production_task_events WHERE resource_kind='order' AND resource_id=$1 AND event_kind='bulk_fabric_report' LIMIT 1`,[orderId])).rowCount;
- if(!receiptExists)return;
  const state=await productionReadiness(db,orderId);if(!state.adoption)return;
  const managed=(await db.query("SELECT to_jsonb(o)->>'order_time_managed' AS managed FROM digital_production_orders o WHERE production_order_id=$1",[orderId])).rows[0]?.managed==='true';
  for(const [kind,at,minutes] of [['draft',state.receiptAt,state.adoption.standards.draftMinutes],['final',!state.finalReasons.length?state.readyAt:null,state.adoption.standards.finalMinutes]] as const){
@@ -97,10 +92,11 @@ export async function refreshPreparationWindows(db:PreparationDB,orderId:string,
   const chosen=managed?await orderTimePolicyAt(db,{kind:'order',id:orderId},at):null,rule=chosen?orderTimeRule(chosen.plan,'production_sheet')?.rule:null;
   const quota=chosen?rule?.kind==='work'?rule.minutes:null:minutes,calendar=chosen?rule?.calendar??null:'continuous';
   if(quota===null||!calendar)continue;
-  const dueAt=shiftFixedTimeline(at,quota,calendar),basis={readinessRevision:state.revision,technicalRevision:state.technical?.revision??null,receipt:state.fabric.warehouseInspection?.firstReceiptRef?
+  const dueAt=shiftFixedTimeline(at,quota,calendar),basis={readinessRevision:kind==='draft'?state.revision:state.instructionRevision,
+   technicalRevision:state.technical?.revision??null,...(kind==='draft'?{receipt:state.fabric.warehouseInspection?.firstReceiptRef?
    [state.fabric.warehouseInspection.firstReceiptRef.recordId,state.fabric.warehouseInspection.firstReceiptRef.version]:
    state.receipt?[state.receipt.recordId,state.receipt.version]:null,
-   ...(state.fabric.warehouseInspection?.basisRevision?{warehouseReceiptRevision:state.fabric.warehouseInspection.basisRevision}:{}),
+   ...(state.fabric.warehouseInspection?.basisRevision?{warehouseReceiptRevision:state.fabric.warehouseInspection.basisRevision}:{})}:{}),
    ...(chosen?{orderTimePlanRef:chosen.id,calendarRef:calendar,warningPercent:rule!.reminder.percent,notificationEnabled:rule!.reminder.enabled}:{})};
   await db.query(`INSERT INTO digital_preparation_windows(window_id,production_order_id,kind,epoch,adoption_id,started_at,due_at,minutes,basis_json)
    VALUES($1,$2,$3,1,$4,$5,$6,$7,$8) ON CONFLICT(production_order_id,kind,epoch) DO NOTHING`,
@@ -134,11 +130,4 @@ export async function instructionTechnicalCurrent(db:PreparationDB,orderId:strin
  if(adoption.standards.retainedInstructionVersion>=instructionVersion&&(adoption.standards.retainedTechnicalRevision===technicalRevision||technicalRevision===null&&adoption.standards.retainedTechnicalRevision?.startsWith('legacy:')))return true;
  const basis=(await db.query('SELECT technical_revision FROM digital_instruction_preparation_bases WHERE production_order_id=$1 AND instruction_version=$2',[orderId,instructionVersion])).rows[0];
  return Boolean(basis&&technicalRevision&&basis.technical_revision===technicalRevision);
-}
-/** Physical labels belong to the concrete cutting range, not the global preparation/production gate. */
-export async function styleLabelCuttingReason(db:PreparationDB,orderId:string,lineIds:string[],requiredQuantity?:number){
- if(!await preparationAdoption(db,{kind:'order',id:orderId}))return null;
- if(!lineIds.length)return '开裁款色关联不完整，请从原裁床单核对，不推断款号唛已齐';
- const {result}=await readStyleLabelReadiness(db,orderId,lineIds.map(lineId=>({kind:'actual_cut',lineId,...(requiredQuantity!==undefined?{requiredQuantity}:{})})),{adopted:true});
- return result.every(row=>row&&'status' in row&&row.status==='sufficient')?null:'本次开裁款色的款号唛实物尚未有效备齐，请指定仓管核实物料；不影响无关纸样唛架准备';
 }

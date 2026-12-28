@@ -262,11 +262,11 @@ export class ProductionReadinessService{
    await db.query('COMMIT');return {handover,receipt};
   }catch(error){await db.query('ROLLBACK');throw error;}finally{db.release();}
  }
- async read(actor:TrustedActorContext,resource:PreparationResource,db:PreparationDB=this.database):Promise<ProductionReadinessState>{
+ async read(actor:TrustedActorContext,resource:PreparationResource,db:PreparationDB=this.database,purpose:'preparation'|'instruction'='preparation'):Promise<ProductionReadinessState>{
   const a=await this.access(db,actor,resource),orderId=a.context.orderId;
   const readiness=orderId?await productionReadiness(db,orderId):null;
   const adoption=await preparationAdoption(db,resource),enrolled=Boolean(orderId?readiness?.adoption:adoption);
-  const revision=readiness?.revision??preparationHash({source:resource.id,facts:a.facts.map(f=>[f.recordId,f.version,f.valid]),responsibility:a.responsibility});
+  const revision=(purpose==='instruction'?readiness?.instructionRevision:readiness?.revision)??preparationHash({source:resource.id,facts:a.facts.map(f=>[f.recordId,f.version,f.valid]),responsibility:a.responsibility});
   const writable=!await this.preparationWriteBlock(db,a.context);
   const canRecord:PreparationMaterialKind[]=[];
   const originalHandover=a.facts.find(f=>f.kind==='design_handover'&&f.scopeRef==='whole');
@@ -276,7 +276,7 @@ export class ProductionReadinessService{
   if(writable){
    if(canRecordInstructionHandover||!instructionHandover&&(root||a.designer))canRecord.push('design_handover');
    if(a.merch||root)canRecord.push('material_investment');
-   if(a.warehouse||root)canRecord.push('fabric_receipt','accessories_ready','style_label_ready');
+   if(a.warehouse||root)canRecord.push('fabric_receipt','accessories_ready');
    if(a.color||root)canRecord.push('color_confirmation');
   }
   const acknowledged=orderId&&await preparationAvailable(db)?Boolean((await db.query('SELECT 1 FROM digital_preparation_adoption_acknowledgements WHERE production_order_id=$1 AND basis_revision=$2',[orderId,revision])).rowCount):false;
@@ -374,7 +374,7 @@ export class ProductionReadinessService{
      const {kind}=record;
      if(kind==='design_handover'&&a.designer&&!instructionHandover)required='sample_designer';
      else if(kind==='material_investment'&&a.merch)required='order_merchandiser';
-     else if(['fabric_receipt','accessories_ready','style_label_ready'].includes(kind)&&a.warehouse)required=actor.actorRoles.includes('warehouse_supervisor')?'warehouse_supervisor':'warehouse_receiver';
+     else if(['fabric_receipt','accessories_ready'].includes(kind)&&a.warehouse)required=actor.actorRoles.includes('warehouse_supervisor')?'warehouse_supervisor':'warehouse_receiver';
      else if(kind==='color_confirmation'&&a.color)required=a.responsibility.colorConfirmationRole;
     }else if(action==='confirm_preorder_material'){if(a.originalPreorderMerch)required='order_merchandiser';}
     else if(action==='use_stock'||action==='advance_purchase'||action==='acknowledge'||action==='close_material_investment_reminder'){if(a.merch)required='order_merchandiser';}

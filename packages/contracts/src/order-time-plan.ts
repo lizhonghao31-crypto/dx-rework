@@ -18,7 +18,12 @@ export const OrderTimeRuleSchema=z.discriminatedUnion('kind',[
  z.object({kind:z.literal('supervision'),minutes:minutes.nullable(),...common}).strict(),
 ]);
 export type OrderTimeRule=z.infer<typeof OrderTimeRuleSchema>;
-const rules=z.record(z.string().regex(/^[a-z][a-z0-9_]{0,99}$/),OrderTimeRuleSchema);
+const rules=z.record(z.string().regex(/^[a-z][a-z0-9_]{0,99}$/),OrderTimeRuleSchema).transform(parsed=>{
+ // Older standards include a standalone physical label date. Keep the
+ // stored standard untouched while removing this obsolete work from use.
+ delete parsed.style_label_ready;
+ return parsed;
+});
 export const OrderTimeFrameworkConfigurationSchema=z.object({
  version:z.literal('time-framework-company-v1'),milestoneOffsets:SeriesMilestoneOffsetsSchema,
 }).strict();
@@ -51,6 +56,11 @@ export const FrozenOrderTimePlanSchema=z.object({
  if(normal?.kind==='supervision'&&urgent?.kind==='supervision'&&normal.minutes!==null&&urgent.minutes!==null&&urgent.minutes>normal.minutes)context.addIssue({code:'custom',path:['overrides','development_cycle_urgent'],message:'加急开发周期不能长于普通开发周期'});
 });
 export type FrozenOrderTimePlan=z.infer<typeof FrozenOrderTimePlanSchema>;
+export function hasRetiredStyleLabel(plan:FrozenOrderTimePlan){
+ const offsets=plan.company.framework?.milestoneOffsets;
+ return !!(plan.company.nodes.style_label_ready||plan.overrides.style_label_ready||
+  offsets&&('style_label_ready' in offsets.A||'style_label_ready' in offsets.B));
+}
 export type OrderTimeRuleSource={rule:OrderTimeRule;source:'company'|'order';reference:string;revision:number};
 
 export function orderTimeRule(plan:FrozenOrderTimePlan,key:string):OrderTimeRuleSource|null{

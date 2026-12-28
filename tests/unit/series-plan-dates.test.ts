@@ -7,7 +7,7 @@ import {minimumInitialCustomerDate} from '../../packages/contracts/src/digital-p
 describe('one plan anchor and natural-day AB template',()=>{
  it('reproduces the approved nonleap example and the expected leap-year shift',()=>{
   const dates=(p:string,r:'A'|'B')=>Object.fromEntries(seriesMilestones(p,r).map(m=>[m.key,m.targetDate]));
-  expect(dates('2027-03-15','A')).toMatchObject({design_handover:'2026-12-10',material_investment:'2026-12-10',fabric_receipt:'2027-01-20',client_sample_approval:'2027-01-30',color_confirmation:'2027-02-01',accessories_ready:'2027-02-10',style_label_ready:'2027-02-10',processing_dispatch:'2027-02-15'});
+  expect(dates('2027-03-15','A')).toMatchObject({design_handover:'2026-12-10',material_investment:'2026-12-10',fabric_receipt:'2027-01-20',client_sample_approval:'2027-01-30',color_confirmation:'2027-02-01',accessories_ready:'2027-02-10',processing_dispatch:'2027-02-15'});
   expect(dates('2027-03-15','B')).toMatchObject({design_handover:'2027-01-10',material_investment:'2027-01-10',fabric_receipt:'2027-02-10'});
   expect(dates('2027-03-15','B').color_confirmation).toBeUndefined();
   expect(dates('2028-03-15','A')).toMatchObject({design_handover:'2027-12-11',fabric_receipt:'2028-01-21',client_sample_approval:'2028-01-31',color_confirmation:'2028-02-02',processing_dispatch:'2028-02-16'});
@@ -49,9 +49,9 @@ describe('one plan anchor and natural-day AB template',()=>{
  });
  it('takes max at parallel merges, preserves batch independence and detects the five-day/default-eight-day conflict',()=>{
   const p=evaluatePlanningDependencies([
-   {id:'label:b1',label:'款号唛备齐',scopeRef:'b1',anchorDate:'2027-02-10',durationMinutes:0,dependsOn:[],basis:'confirmed'},
+   {id:'accessories:b1',label:'辅料备齐',scopeRef:'b1',anchorDate:'2027-02-10',durationMinutes:0,dependsOn:[],basis:'confirmed'},
    {id:'paper',label:'已安排技术准备',scopeRef:'whole',anchorDate:'2027-02-01',durationMinutes:2880,dependsOn:[],basis:'estimate'},
-   {id:'cut:b1',label:'本批开裁',scopeRef:'b1',anchorDate:null,durationMinutes:1440,dependsOn:['label:b1','paper'],basis:'estimate'},
+   {id:'cut:b1',label:'本批开裁',scopeRef:'b1',anchorDate:null,durationMinutes:1440,dependsOn:['accessories:b1','paper'],basis:'estimate'},
    {id:'craft:b1',label:'本批印花',scopeRef:'b1',anchorDate:null,durationMinutes:5760,dependsOn:['cut:b1'],basis:'estimate'},
    {id:'check:b1',label:'裁后总查',scopeRef:'b1',anchorDate:null,durationMinutes:2880,dependsOn:['craft:b1'],basis:'estimate'},
    {id:'send:b1',label:'本批发加工',scopeRef:'b1',anchorDate:null,durationMinutes:1440,dependsOn:['check:b1'],targetDate:'2027-02-15',basis:'estimate'},

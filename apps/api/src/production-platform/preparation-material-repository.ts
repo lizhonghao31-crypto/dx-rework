@@ -13,7 +13,6 @@ import {businessNow,acceptanceBusinessContext} from '../acceptance-clock/busines
 import {digitalNotFound} from './access-policy.js';
 import {productionMaterialScopes} from "./production-change-scope.js";
 import {currentDevelopmentMaterialRow} from './development-current-materials.js';
-import {deriveStyleLabelOccurrences} from './style-label-evidence.js';
 import {originalPreorderDemandBalance,PREORDER_APPLICABILITY_EVENT,projectPreorderInvestmentApplicability,readPreorderApplicabilityProofs} from './preorder-investment-evidence.js';
 import type {DevelopmentDocument} from '@dx-rework/contracts/digital-development';
 
@@ -384,7 +383,9 @@ export function currentPreparationMaterials(history:PreparationMaterialFact[],or
  for(const row of history){
   // Physical receipt batches have their own exact stream in this original
   // evidence table. They are not whole-order QA or preparation clearance.
-  if(row.warehouseReceipt)continue;
+  // Historical label registrations remain in history only. They are not
+  // purchases, inventory, receipts or current preparation requirements.
+  if(row.warehouseReceipt||row.kind==='style_label_ready')continue;
   const key=`${row.kind}:${row.scopeRef}`,prior=heads.get(key);
   if(!prior||row.resource.kind==='order'&&row.resource.id===orderId&&prior.resource.kind!=='order'||row.recordId===prior.recordId&&row.version>prior.version)heads.set(key,row);
  }
@@ -656,11 +657,8 @@ export async function appendPreparationMaterial(db:PreparationDB,context:Awaited
  delete snapshot.investmentQuantityCorrection;
  // Retain the validated handover reference only for explicit additions.
  // It distinguishes a continuous purchase from an absolute correction.
- const labels=input.kind==='style_label_ready'&&context.orderId?deriveStyleLabelOccurrences(context.orderId,
-  context.lines.map(row=>({lineId:String(row.line_id),quantity:Number(row.order_quantity)})),
-  {...input,recordId,version,resource:target,valid:true},prior):null;
  await db.query(`INSERT INTO digital_preparation_material_versions(record_id,version,resource_kind,resource_id,kind,scope_ref,state,occurred_at,body,actor_id,recorded_at)
-  VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,CURRENT_TIMESTAMP)`,[recordId,version,target.kind,target.id,input.kind,input.scopeRef,input.state,input.occurredAt,JSON.stringify({...snapshot,...(warehouse?{warehouseReceipt:warehouse.evidence}:{materialBasis:await preparationMaterialBasis(db,context,input.kind)}),...labels,...(handoverMaterials?{handoverMaterials}:{}),...(scopeBasis?{investmentScopeBasis:scopeBasis}:{}),...(investmentMaterialOccurrences?{investmentMaterialOccurrences}:{}),...(investmentQuantityOccurrences?{investmentQuantityOccurrences}:{}),...(preorderApplicabilityAnchorVersion?{preorderApplicabilityAnchorVersion}:{})}),actorId]);
+  VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,CURRENT_TIMESTAMP)`,[recordId,version,target.kind,target.id,input.kind,input.scopeRef,input.state,input.occurredAt,JSON.stringify({...snapshot,...(warehouse?{warehouseReceipt:warehouse.evidence}:{materialBasis:await preparationMaterialBasis(db,context,input.kind)}),...(handoverMaterials?{handoverMaterials}:{}),...(scopeBasis?{investmentScopeBasis:scopeBasis}:{}),...(investmentMaterialOccurrences?{investmentMaterialOccurrences}:{}),...(investmentQuantityOccurrences?{investmentQuantityOccurrences}:{}),...(preorderApplicabilityAnchorVersion?{preorderApplicabilityAnchorVersion}:{})}),actorId]);
  return {recordId,version};
 }
 

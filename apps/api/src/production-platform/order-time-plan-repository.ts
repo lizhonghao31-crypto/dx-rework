@@ -10,7 +10,7 @@ import type {PoolClient} from 'pg';
 import {validateBusinessTime,type BusinessTime,type BusinessTimeScope} from '@dx-rework/domain/business-clock';
 import type {SlaAnchor} from '@dx-rework/domain/digital-sla-plan';
 import {FrozenOrderTimePlanSchema,type FrozenOrderTimePlan,type OrderTimeRule} from '@dx-rework/contracts/order-time-plan';
-import {orderTimeRule} from '@dx-rework/contracts/order-time-plan';
+import {hasRetiredStyleLabel,orderTimeRule} from '@dx-rework/contracts/order-time-plan';
 import {fixedTimelineIdentity} from './fixed-timeline-identity.js';
 import {SlaVersionConflict,SlaIdempotencyConflict} from './sla-configuration-repository.js';
 import {evaluateOrderTimeScenario,type OrderTimeScope,type OrderTimeWork} from './order-time-schedule.js';
@@ -60,9 +60,36 @@ export function assertOrderTimeRewashInput(input:OrderTimeInput,resource:Busines
   }
  }
 }
+// Project previously frozen work only after checking its original identity.
+// Dates, native clocks and historical snapshots are never regenerated.
+export function activePreparationWork(original:OrderTimeInput){
+ const retired='style_label_ready';
+ if(!original.work.some(row=>row.parameterKey===retired||row.parameterKey==='production_sheet'&&row.dependsOn.includes('fabric_inspection'))&&
+  !hasRetiredStyleLabel(original.plan))return original;
+ const input=structuredClone(original);
+ input.plan=FrozenOrderTimePlanSchema.parse(input.plan);
+ const clean=<T extends {id:string;parameterKey:string;dependsOn:readonly string[]}>(work:T[])=>work.filter(row=>row.parameterKey!==retired).map(row=>({
+  ...row,dependsOn:row.dependsOn.filter(id=>id!==retired&&!(row.parameterKey==='production_sheet'&&id==='fabric_inspection'))
+ }));
+ input.work=clean(input.work);
+ if(input.frameworkContext)delete input.frameworkContext.notBefore[retired];
+ for(const plan of Object.values(input.frameworkPlans??{})){
+  plan.input.work=clean(plan.input.work);
+  plan.input.plan=FrozenOrderTimePlanSchema.parse(plan.input.plan);
+  delete (plan.input.milestoneStandard.offsets as Record<string,unknown>)[retired];
+  delete plan.input.notBefore[retired];
+  delete plan.retained[retired];
+  plan.input.bindings=plan.input.bindings.filter(row=>String(row.key)!==retired);
+  plan.milestones=plan.milestones.filter(row=>String(row.key)!==retired);
+  plan.arranged=plan.arranged.filter(row=>row.id!==retired);
+ }
+ return input;
+}
+
 function saved(row:Row):StoredOrderTimePlan{
- const input=row.input_snapshot,targets=row.fixed_targets;
- if(!['order-time-input-v1','order-time-input-rewash-v1'].includes(input.version)||identity(input,targets)!==row.identity_hash)throw Error('本单时间方案版本或校验不受当前程序支持');
+ const original=row.input_snapshot,targets=row.fixed_targets;
+ if(!['order-time-input-v1','order-time-input-rewash-v1'].includes(original.version)||identity(original,targets)!==row.identity_hash)throw Error('本单时间方案版本或校验不受当前程序支持');
+ const input=activePreparationWork(original);
  FrozenOrderTimePlanSchema.parse(input.plan);
  assertOrderTimeRewashInput(input,{kind:row.resource_kind,id:(row.production_order_id??row.source_id)!},true);
  for(const plan of Object.values(input.frameworkPlans??{}))FrozenTimeFrameworkSchema.parse(plan);
@@ -115,7 +142,7 @@ export class OrderTimePlanRepository{
  private async append(input:{resource:BusinessTimeScope;expectedRevision:number;value:OrderTimeInput;actorId:string;eventRef:string;time:BusinessTime;requestKey:string},kind:'arrangement'|'customer_date_change',changedScopes:ReadonlySet<string>=new Set()):Promise<StoredOrderTimePlan>{
   if(!await this.available())throw Error('本单时间方案迁移尚未完成');
   if(!Number.isSafeInteger(input.expectedRevision)||input.expectedRevision<0||!input.eventRef.trim()||!input.requestKey.trim()||input.requestKey.length>200)throw Error('本单时间方案身份或版本无效');
-  const time=validateBusinessTime(input.time),value=structuredClone(input.value);
+  const time=validateBusinessTime(input.time),value=activePreparationWork(structuredClone(input.value));
   delete value.carriedFormalInputs;
   if(!['order-time-input-v1','order-time-input-rewash-v1'].includes(value.version))throw Error('本单时间输入版本不受支持');
   FrozenOrderTimePlanSchema.parse(value.plan);

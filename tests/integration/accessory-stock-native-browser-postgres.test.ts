@@ -280,16 +280,21 @@ import {quotationExact} from '@dx-rework/contracts/digital-quotation';
 import {stockUsage,stockLots,move,receiveLot} from '../../apps/api/src/production-platform/accessory-stock.js';
 import {warehouseOriginalIssueFixture,warehouseReceiptSetup} from '../helpers/warehouse-original-issue-fixture.js';
 import {configureTimelineAdoption} from '../../apps/api/src/production-platform/fixed-timeline-mode.js';
-(url?it:it.skip)('原发料页发30、原设计取消只释放50、原记录实收可用退回10',async()=>{
+(url?it:it.skip)('款号唛沿普通辅料采购和收料，原发料页发30、原设计取消只释放50、原记录实收可用退回10',async()=>{
  const evidence=await mkdtemp(join(tmpdir(),'dx-stock-issue-'));
  const h=await supplychainSettingsBrowser(url!,evidence,{fullApp:true,orderTimeFlow:true,cutting:true,workbenchNumberedCreation:true,originalCraftRework:true,merchandiserWorkbench:true});
  const f=h.f;
  configureTimelineAdoption(f.db,'fixed_v2');
  try{
   console.log(evidence);
-  const prepared=await warehouseOriginalIssueFixture(f,{sharedStock:true,singlePo:true,roleOnly:true});
+  const prepared=await warehouseOriginalIssueFixture(f,{sharedStock:true,singlePo:true,roleOnly:true,accessoryName:'TEST 款号唛'});
   const {id,warehouse,resource,batch,preparation,scope,bulk,now,sourceId}=prepared;
   await f.runtime.run(prepared.scene,f.root,()=>preparation.recordWarehouseReceiptBatch(warehouse,resource,{...batch,quantity:'100'},randomUUID()));
+  expect(prepared.accessory).toMatchObject({category:'辅料',expense:'车缝辅料',name:'TEST 款号唛',designerUsage:'1'});
+  const received=await f.runtime.run(prepared.scene,f.root,()=>preparation.read(warehouse,resource));
+  expect(received.history.filter(row=>row.warehouseReceipt?.materialId===prepared.accessory.materialId)).toHaveLength(1);
+  expect(received.history.some(row=>row.kind==='style_label_ready')).toBe(false);
+  expect(received.canRecord).not.toContain('style_label_ready');
   const check=async(held:string,free:string,issued:string)=>{
    const [row]=await preparation.stockList(warehouse);
    console.log('原批余额',row);expect(row).toMatchObject({held,free,issued,onHand:String(100-Number(issued))});
@@ -679,7 +684,7 @@ it('仓库首页共享预购转黑 PO 后仍可查原两批实收，不套入新
 },260000);
 });
 
-import {completeBulkRangeFixture,physicalCuttingLabelsFixture} from '../helpers/production-readiness-fixture.js';
+import {completeBulkRangeFixture} from '../helpers/production-readiness-fixture.js';
 import {FactoryFlowService} from '../../apps/api/src/production-platform/factory-flow-service.js';
 import {ProductionReportingService} from '../../apps/api/src/sourcing/production-reporting-service.js';
 
@@ -713,7 +718,6 @@ import {ProductionReportingService} from '../../apps/api/src/sourcing/production
    expect((await bulk.read(warehouse,id)).tasks.find(t=>t.taskKind==='warehouse_preshrink')).toMatchObject({state:'completed'});
    const cut=(await f.db.query('SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1',[ready.caseId])).rows[0];
    const cutter={...f.people['cutting-worker']!,authorizationCapability:'cutting:records:create',authorizationCapabilities:['cutting:records:create']};
-   await physicalCuttingLabelsFixture(f.db,f.root,cut.cutting_order_id,100);
    await ready.cutting.record(cutter,cut.cutting_order_id,{pieceCount:1,actualCutCount:100,attachmentIds:[await f.image(cutter)]},randomUUID());
    const flow=new FactoryFlowService(f.db),state=await flow.read(warehouse,id);
    const sent=await flow.dispatch(warehouse,id,{expectedRevision:state.revision,occurredAt:now,supplierId:f.supplierId,note:'TEST 仓库实际发厂'},randomUUID());

@@ -82,16 +82,16 @@ export class SeriesPlanService{
   graph.push({id:'fabric',label:'面料到仓周期',scopeRef:'whole',dependsOn:['investment'],anchorDate:null,durationMinutes:(route==='A'?41:31)*1440,basis:route?'confirmed':'unknown',targetDate:date('fabric_receipt')});
   anchor('approval','客户最终批复计划','client_sample_approval');
   if(route==='A')graph.push({id:'color',label:'对色周期',scopeRef:'whole',dependsOn:['fabric'],anchorDate:null,durationMinutes:12*1440,basis:'confirmed',targetDate:date('color_confirmation')});
-  anchor('accessories','辅料实物备齐计划','accessories_ready',route==='A'?['color']:[]);anchor('label','款号唛实物备齐计划','style_label_ready');
+  anchor('accessories','辅料实物备齐计划','accessories_ready',route==='A'?['color']:[]);
   const task=(key:keyof SeriesPreviewInput['plannedDurations'],label:string,deps:string[],target:string|null=null,scope='whole')=>{const id=scope==='whole'?key:`${key}:${scope}`;graph.push({id,label,scopeRef:scope,dependsOn:deps,anchorDate:null,durationMinutes:input.plannedDurations[key]??estimates[key]??null,basis:input.plannedDurations[key]!==undefined?'confirmed':'estimate',targetDate:target});return id;};
   task('fabric_inspection','验布质量核验',['fabric']);
   graph.push({id:'instruction_draft',label:'到仓后制单草稿协同目标',scopeRef:'whole',dependsOn:['fabric'],anchorDate:null,durationMinutes:1440,basis:'confirmed'});
-  task('instruction','前提齐备后跟单正式制单',['fabric_inspection','approval']);task('pattern_marker','纸样及唛架',['instruction']);
+  task('instruction','前提齐备后跟单正式制单',['approval']);task('pattern_marker','纸样及唛架',['instruction']);
   // Missing auxiliaries do not stop unaffected paper work. Physical labels and auxiliaries precede cutting.
   const effectivePreshrink=await readBulkPreshrinkRequirement(db,instructionRecord?.preparation_id?instructionRecord:null,instruction),preshrink=effectivePreshrink.requirement,needsPreshrink=preshrink==='需要预缩';
   if(needsPreshrink)task('fabric_preshrink','适用面料预缩',['fabric_inspection']);
   for(const line of lines){const scope=`po:${line.line_id}`,label=line.po_number??line.color;
-   const cut=task('cutting',`${label} 开裁及实裁`,['pattern_marker','accessories','label',needsPreshrink?'fabric_preshrink':'fabric_inspection'],null,scope);
+   const cut=task('cutting',`${label} 开裁及实裁`,['pattern_marker','accessories',needsPreshrink?'fabric_preshrink':'fabric_inspection'],null,scope);
    const craftTask=task('post_cut_craft',`${label} 适用裁后工艺`,[cut],null,scope),qc=task('post_cut_check',`${label} 裁后总查`,[craftTask],null,scope);
    const dispatch=task('dispatch',`${label} 仓库发加工`,[qc],date('processing_dispatch'),scope);
    const production=task('factory_production',`${label} 工厂生产（未填工期则不推定产能）`,[dispatch],line.factory_date??null,scope);

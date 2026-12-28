@@ -5,7 +5,7 @@ import type {FixedScheduleBasis} from './fixed-schedule-basis.js';
 const events:Record<string,{label:string;role:string}>={
  design_handover:{label:'设计资料交接',role:'设计'},material_investment:{label:'投面辅料',role:'订单跟单'},
  fabric_receipt:{label:'面料实际到仓',role:'仓管'},
- color_confirmation:{label:'对色完成',role:'订单跟单'},style_label_ready:{label:'款号唛实物备齐',role:'仓管'},
+ color_confirmation:{label:'对色完成',role:'订单跟单'},
  warehouse_accessories:{label:'辅料实物备齐',role:'仓管'},
 };
 /** Already authorized, same-snapshot facts. These are references to the existing
@@ -19,7 +19,7 @@ export function attachFrameworkEvents(item:OrderJourney,basis:FixedScheduleBasis
  for(const scope of basis.scopes)for(const work of scope.work){
   const key=work.id.split(':')[0]!,definition=events[key],fact=scope.facts[work.id],target=progress.scopes.find(row=>row.scopeRef===scope.scopeRef)?.nodes.find(row=>row.id===work.id);
   if(!definition||!fact||!target)continue;
-  const identity=JSON.stringify([work.canonicalWorkRef,fact.businessCompleted,fact.completed,fact.evidenceRefs,...(key==='style_label_ready'?[scope.scopeRef]:[])]);
+  const identity=JSON.stringify([work.canonicalWorkRef,fact.businessCompleted,fact.completed,fact.evidenceRefs]);
   const existing=shared.get(identity);
   if(existing){existing.fixedTargets!.push({scopeRef:scope.scopeRef,lineId:scope.lineId,progress:target});existing.subject='整款共用';for(const record of existing.records)record.lineId=null;if(target.goalDelta.kind==='late'&&!existing.risks.includes('overdue'))existing.risks.push('overdue');continue;}
   const at=Date.parse(progress.asOf),material=key==='material_investment'&&!fact.businessCompleted&&!basis.termination?basis.materialInvestmentTiming:undefined;

@@ -48,20 +48,19 @@ export function fixedOrderWork(initial:FixedWorkInputs,orderId:string,sourceId:s
    add('fabric_receipt',frameworkRoute==='A'?'fabric_receipt_a':'fabric_receipt_b',['material_investment'],{stage:3});
    if(frameworkRoute==='A')add('color_confirmation','color_confirmation',materialHandover?.keepLegacyGraph?['fabric_receipt']:[],{stage:3});
    add('client_sample_approval','client_sample_approval',sourceEnd?[sourceEnd]:[],{stage:2,accountingRole:'event'});
-   add('style_label_ready','style_label_ready',[],{stage:3,accountingRole:'event'});
   }
   // A new direct formal order has no independent development route. Do not
   // invent a legacy confirmation node and make every real successor unknown.
   add('customer_confirmation','customer_confirmation',[],{minutes:0,calendar:null,accountingRole:'event'});
   add('budget','budget',['customer_confirmation'],{accountingRole:'event',minutes:0,calendar:null});
-  add('production_sheet','production_sheet',['customer_confirmation',...(framework?['client_sample_approval','fabric_inspection']:sourceEnd?[sourceEnd]:[])]);
+  add('production_sheet','production_sheet',['customer_confirmation',...(framework?['client_sample_approval']:sourceEnd?[sourceEnd]:[])]);
   add('bulk_pattern','bulk_pattern',['production_sheet']);
   add('sourcing_ie','sourcing_ie',['budget',...(framework&&!materialHandover?.priorSourcing?['material_investment']:[])],
    {accountingRole:'event',minutes:0,calendar:null,responsibilitySlaRef:null,planningParameterRef:null});
   add('sourcing_selection','sourcing_selection',['sourcing_ie']);add('sourcing_approval','sourcing_approval',['sourcing_selection']);
   add('fabric_inspection','fabric_inspection',framework?['fabric_receipt']:[]);
   if(preshrink==='需要预缩')add('warehouse_preshrink','warehouse_preshrink',['fabric_inspection']);
-  add('bulk_cutting','bulk_cutting',['bulk_pattern',preshrink==='需要预缩'?'warehouse_preshrink':'fabric_inspection','sourcing_approval',...(framework?['style_label_ready']:[])]);
+  add('bulk_cutting','bulk_cutting',['bulk_pattern',preshrink==='需要预缩'?'warehouse_preshrink':'fabric_inspection','sourcing_approval']);
   let previous='bulk_cutting';
   for(const step of craftSteps){
    const key=craftParameterKey(step,'bulk'),node=add(initial.data.orderTimePlan?`${key}:${step.stepId}`:key,key,[previous],{...frozenCraftDefinition(initial,step,'bulk',dual),...(step.craftKind==='special'?{stage:5,craftStep:frozenCraftChoice(step)}:{}),...(initial.data.orderTimePlan?{canonicalWorkRef:`order:${orderId}:step:${step.stepId}:work`}:{})});

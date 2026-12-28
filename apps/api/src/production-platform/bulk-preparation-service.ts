@@ -16,7 +16,7 @@ import {bridgePreparationMaterials} from './preparation-series-bridge.js';
 import {ProductionReadinessService} from './production-readiness-service.js';
 import {publishedProductionBasis} from './production-document-basis.js';
 import {preparationAdoption,preparationContext,preparationResponsibility,currentPreparationMaterial,appendPreparationMaterial} from './preparation-material-repository.js';
-import {accessoriesReady,refreshPreparationWindows,instructionTechnicalCurrent,styleLabelCuttingReason,productionReadiness} from './production-readiness-repository.js';
+import {accessoriesReady,refreshPreparationWindows,instructionTechnicalCurrent,productionReadiness} from './production-readiness-repository.js';
 import {technicalEnrollment,effectiveTechnicalEvidence} from './development-technical-repository.js';
 import {businessNow,ContextBusinessClock} from '../acceptance-clock/business-time.js';
 import {captureOrderTimeline} from './fixed-order-adoption.js';
@@ -241,7 +241,7 @@ export class BulkPreparationService {
   const materials={...(returns.length?{returns}:{}),canDispatch:materialCanDispatch,supplierId:g.approval?.supplier_id??null,supplierName:g.approval?.supplier_name_snapshot??null,instructionVersion:g.instruction?.version??null,items:[...fabricItems,...currentAccessories.map(m=>({id:m.id,name:m.name,specification:m.specification,materialColor:m.materialColor,group:m.group,
    ...(readiness?{issueOptions:displayOptions(m.id)}:{}),
   }))],history:materialHistory.map(e=>({eventId:e.event_id,occurredAt:new Date(e.occurred_at).toISOString(),operatorName:e.display_name,...materialIssueSummary(e.payload)}))};
-  const uncutLines=cuttingRows.filter(r=>r.actualCutCount===null).map(r=>r.lineId as string);const physicalCuttingReasons=uncutLines.length?[...(g.fabric?.warehouseInspection?.writePaused?[g.fabric.warehouseInspection.writePaused]:[]),...(await styleLabelCuttingReason(db,id,uncutLines)?[await styleLabelCuttingReason(db,id,uncutLines) as string]:[])]:[];
+  const physicalCuttingReasons=cuttingRows.some(r=>r.actualCutCount===null)&&g.fabric?.warehouseInspection?.writePaused?[g.fabric.warehouseInspection.writePaused]:[];
   return {...(shipping?{shipping}:{}),publishedBasis,physicalCuttingReasons,...(readiness?{readiness}:{}),materials,...(g.fabric?{fabric:g.fabric}:{}),canReportFabric,canDecideFabric,reference,cutting:{mode:g.approval?.cutting_process??null,completed:cutComplete,lines:cuttingRows.map(r=>({...r,actualCutCount:r.actualCutCount===null?null:Number(r.actualCutCount),pieceCount:r.pieceCount===null?null:Number(r.pieceCount)})) as BulkPreparationSheet['cutting']['lines']},orderId:id,instructionVersion:g.instruction?.version??null,sourceRound:g.source?.round_number??null,adoptedRound:g.instruction?.source_round??null,customerConfirmed:g.customerConfirmed,ownerApproved:g.ownerApproved,instructionValid:g.instructionValid,reasons:g.reasons,preparationId:prep?.preparation_id??null,preshrink:(await readBulkPreshrinkRequirement(db,prep,g.instruction?.document)).requirement,
    dispatch:{version:row?.version??0,patternWorkerId:dispatchPerson(row?.pattern_worker_id),warehouseWorkerId:dispatchPerson(row?.warehouse_worker_id),cuttingWorkerId:dispatchPerson(row?.cutting_worker_id)},canDispatchPattern,canDispatchWarehouse,
    facts:prep?(await db.query('SELECT kind,recorded_at AS "recordedAt" FROM digital_bulk_preparation_facts WHERE preparation_id=$1 ORDER BY recorded_at',[prep.preparation_id])).rows:[],tasks};
@@ -566,17 +566,15 @@ export async function syncBulkSourcing(db:PoolClient,pool:Pool,actor:TrustedActo
  if(!row||row.workflow_generation!=='digital_production_v1')return;
  const id=await resolveDigitalChild(db,'sourcing',caseId,row.workflow_generation);await new BulkPreparationService(pool).sync(db,actor,id!);
 }
-export async function digitalCuttingGate(db:DB,pool:Pool,cuttingId:string,requiredQuantity?:number){
+export async function digitalCuttingGate(db:DB,pool:Pool,cuttingId:string){
  const row=(await db.query("SELECT c.sourcing_case_id,to_jsonb(s)->>'workflow_generation' AS generation FROM cutting_orders c JOIN sourcing_cases s USING(sourcing_case_id) WHERE c.cutting_order_id=$1",[cuttingId])).rows[0];
  if(!row)return null;
  if(row.generation!=='digital_production_v1'){if((await db.query("SELECT to_regclass('digital_production_child_links') AS relation")).rows[0]?.relation)await resolveDigitalChild(db,'sourcing',row.sourcing_case_id,'legacy');return null;}
  const id=await resolveDigitalChild(db,'sourcing',row.sourcing_case_id,'digital_production_v1');
  const g=await new BulkPreparationService(pool).gates(db,id!);
  const authority={orderId:id!,external:g.approval?.cutting_process==='outsourced',primaryMerchandiserId:g.order.primary_merchandiser_id as string|null};
- const labelLines=(await db.query("SELECT line_id FROM digital_production_child_lines WHERE module='cutting' AND child_id=$1 AND production_order_id=$2",[cuttingId,id])).rows.map(r=>r.line_id as string);
  const alreadyCut=Boolean((await db.query('SELECT 1 FROM cutting_records WHERE cutting_order_id=$1',[cuttingId])).rowCount);
  if(!alreadyCut&&g.fabric?.warehouseInspection?.writePaused)return {...authority,ready:false,reason:g.fabric.warehouseInspection.writePaused};
- const labelReason=alreadyCut?null:await styleLabelCuttingReason(db,id!,labelLines,requiredQuantity);if(labelReason)return {...authority,ready:false,reason:labelReason};
  if(g.reasons.length)return {...authority,ready:false,reason:g.reasons.join('；')};
  const task=(await db.query(`SELECT t.state,t.task_id,a.assignee_id,p.preparation_id FROM digital_bulk_preparations p JOIN digital_production_tasks t ON t.route_instance_id=p.preparation_id JOIN digital_production_task_access a USING(task_id)
   WHERE p.production_order_id=$1 AND p.instruction_version=$2 AND p.source_round=$3 AND a.task_kind IN ('bulk_cutting','bulk_cutting_external')`,[id,g.instruction.version,g.source!.round_number])).rows[0];

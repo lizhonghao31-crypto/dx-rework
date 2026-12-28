@@ -1,12 +1,9 @@
 import {z} from 'zod';
 
 export const PREPARATION_RULE_VERSION='production-readiness-20261101';
-export const PREPARATION_MATERIAL_KINDS=['design_handover','material_investment','fabric_receipt','color_confirmation','accessories_ready','style_label_ready'] as const;
-export type PreparationMaterialKind=typeof PREPARATION_MATERIAL_KINDS[number];
-export const preparationMaterialLabels:Record<PreparationMaterialKind,string>={design_handover:'设计交资料',material_investment:'投面辅料',fabric_receipt:'面料实际到仓',color_confirmation:'对色完成',accessories_ready:'辅料实物备齐',style_label_ready:'款号唛实物备齐'};
-// These are discrete pieces only; packages/boxes have no implicit conversion.
-export const isStyleLabelPieceUnit=(unit:string)=>['枚','个','件'].includes(unit.trim());
-export const normalizeStyleLabelUnit=(unit:string)=>isStyleLabelPieceUnit(unit)?'枚':null;
+export const PREPARATION_MATERIAL_KINDS=['design_handover','material_investment','fabric_receipt','color_confirmation','accessories_ready'] as const;
+export type PreparationMaterialKind=typeof PREPARATION_MATERIAL_KINDS[number]|'style_label_ready'; // prior versions are read-only
+export const preparationMaterialLabels:Record<PreparationMaterialKind,string>={design_handover:'设计交资料',material_investment:'投面辅料',fabric_receipt:'面料实际到仓',color_confirmation:'对色完成',accessories_ready:'辅料实物备齐',style_label_ready:'款号唛（历史记录）'};
 const quantity=z.object({lineId:z.uuid().nullable(),materialId:z.uuid().nullable(),name:z.string().trim().min(1).max(200),quantity:z.number().positive().max(10000000),unit:z.string().trim().min(1).max(20)}).strict();
 export const PreparationMaterialRecordSchema=z.object({
  kind:z.enum(PREPARATION_MATERIAL_KINDS),scopeRef:z.string().trim().min(1).max(150).default('whole'),
@@ -20,7 +17,7 @@ export const PreparationMaterialRecordSchema=z.object({
  purchaseBasis:z.string().regex(/^[a-f0-9]{64}$/).optional(),
  investmentAddition:z.object({recordId:z.uuid(),version:z.number().int().positive()}).strict().optional(),
  investmentQuantityCorrection:z.object({index:z.number().int().nonnegative(),previous:quantity}).strict().optional(),
-}).strict().transform(x=>({...x,quantities:x.quantities.map(q=>({...q,unit:x.kind==='style_label_ready'?(normalizeStyleLabelUnit(q.unit)??q.unit):q.unit}))})).superRefine((x,c)=>{
+}).strict().superRefine((x,c)=>{
  if(x.orderInstructionVersion!==undefined&&(x.kind!=='design_handover'||x.sourceDocumentVersion!==null))
   c.addIssue({code:'custom',path:['orderInstructionVersion'],message:'正式制单版本仅用于制单交接，不能同时引用开发资料版本'});
  if(x.investmentAddition&&(x.kind!=='material_investment'||!['ready','partial'].includes(x.state)||x.investmentQuantityCorrection||!x.quantities.length))
@@ -31,9 +28,7 @@ export const PreparationMaterialRecordSchema=z.object({
   c.addIssue({code:'custom',path:['investmentMaterialId'],message:'须选择本次实际登记的投面辅料'});
  if(['ready','partial'].includes(x.state)&&!x.occurredAt)c.addIssue({code:'custom',path:['occurredAt'],message:'实际办理须填写真实发生时间'});
  if(['unknown','withdrawn'].includes(x.state)&&x.occurredAt)c.addIssue({code:'custom',path:['occurredAt'],message:'未知或撤回不填写完成时间'});
- if(x.kind==='style_label_ready'&&x.quantities.some(q=>!isStyleLabelPieceUnit(q.unit)))c.addIssue({code:'custom',path:['quantities'],message:'款号唛须按枚、个或件计数；箱、包和长度单位不能自动折算'});
- if(x.kind==='style_label_ready'&&x.quantities.some(q=>!Number.isSafeInteger(q.quantity)))c.addIssue({code:'custom',path:['quantities'],message:'款号唛实物数量须为整数'});
- if(x.state==='ready'&&['material_investment','accessories_ready','style_label_ready'].includes(x.kind)&&!x.quantities.length)c.addIssue({code:'custom',path:['quantities'],message:'请记录本次物料及实际数量'});
+ if(x.state==='ready'&&['material_investment','accessories_ready'].includes(x.kind)&&!x.quantities.length)c.addIssue({code:'custom',path:['quantities'],message:'请记录本次物料及实际数量'});
  if(new Set(x.quantities.map(q=>JSON.stringify([q.lineId,q.materialId,q.name,q.unit]))).size!==x.quantities.length)c.addIssue({code:'custom',path:['quantities'],message:'同一款色物料及单位不能重复，请合并实际数量'});
  if(new Set(x.evidenceIds).size!==x.evidenceIds.length)c.addIssue({code:'custom',path:['evidenceIds'],message:'凭证不可重复'});
 });
@@ -182,7 +177,7 @@ export type MaterialInvestmentScopeBasis={
  export type StyleLabelRecordRef={recordId:string;version:number;resource:PreparationResource;scopeRef:string;occurredAt:string|null};
  export type StyleLabelOccurrence={ruleVersion:number;orderId:string;lineId:string;requiredQuantity:number;requirementFingerprint:string;quantityFingerprint:string;
    record:StyleLabelRecordRef;completedAt:string|null;precision:'instant'|'unknown';source:StyleLabelRecordRef|null;reason:string|null};
- export type PreparationMaterialFact=Omit<PreparationMaterialRecord,'investmentQuantityCorrection'>&{stockMaterialIds?:string[];retiredStockIds?:string[];warehouseReceipt?:WarehouseReceiptBatchEvidence;styleLabelOccurrences?:Record<string,StyleLabelOccurrence>;styleLabelRequirementsBasis?:{orderId:string;fingerprint:string};investmentScopeBasis?:MaterialInvestmentScopeBasis;investmentMaterialOccurrences?:Record<string,InvestmentOccurrence>;investmentQuantityOccurrences?:Record<string,InvestmentOccurrence>;preorderApplicability?:PreorderInvestmentApplicability;preorderApplicabilityAnchorVersion?:number;preorderApplicabilityConfirmation?:PreorderMaterialApplicabilityConfirmation;handoverMaterials?:Array<{name:string;quantity:string;color:string;specification:string;materialId?:string;category?:'主布'|'配布'|'辅料';supplier?:string;supplierId?:string;width?:string;weight?:string;composition?:string;quantityUnit?:string;garmentColor?:string;productionLineIds?:string[]}>;recordId:string;version:number;resource:PreparationResource;recordedAt:string;recordedBy:string;operatorName:string;valid:boolean;invalidReasons:string[]};
+ export type PreparationMaterialFact=Omit<PreparationMaterialRecord,'investmentQuantityCorrection'|'kind'>&{kind:PreparationMaterialKind;stockMaterialIds?:string[];retiredStockIds?:string[];warehouseReceipt?:WarehouseReceiptBatchEvidence;styleLabelOccurrences?:Record<string,StyleLabelOccurrence>;styleLabelRequirementsBasis?:{orderId:string;fingerprint:string};investmentScopeBasis?:MaterialInvestmentScopeBasis;investmentMaterialOccurrences?:Record<string,InvestmentOccurrence>;investmentQuantityOccurrences?:Record<string,InvestmentOccurrence>;preorderApplicability?:PreorderInvestmentApplicability;preorderApplicabilityAnchorVersion?:number;preorderApplicabilityConfirmation?:PreorderMaterialApplicabilityConfirmation;handoverMaterials?:Array<{name:string;quantity:string;color:string;specification:string;materialId?:string;category?:'主布'|'配布'|'辅料';supplier?:string;supplierId?:string;width?:string;weight?:string;composition?:string;quantityUnit?:string;garmentColor?:string;productionLineIds?:string[]}>;recordId:string;version:number;resource:PreparationResource;recordedAt:string;recordedBy:string;operatorName:string;valid:boolean;invalidReasons:string[]};
 export const PreparationResponsibilitySchema=z.object({expectedVersion:z.number().int().nonnegative(),warehouseWorkerId:z.uuid().nullable().optional(),colorConfirmationWorkerId:z.uuid().nullable(),colorConfirmationRole:z.string().trim().min(1).max(100).nullable(),reason:z.string().trim().min(1).max(1000)}).strict().refine(x=>Boolean(x.colorConfirmationWorkerId)===Boolean(x.colorConfirmationRole),'对色确认人和现有岗位须同时选择');
 export type PreparationResponsibility=z.infer<typeof PreparationResponsibilitySchema>;
 export const PreparationAdoptionSchema=z.object({previewRevision:z.string().min(1),reason:z.string().trim().min(1).max(1000)}).strict();

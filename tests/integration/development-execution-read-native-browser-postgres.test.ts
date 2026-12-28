@@ -75,7 +75,6 @@ import {arrangementInput,arrangeTestRound} from "../helpers/development-arrangem
 import {businessAnchorFixture} from "../helpers/business-anchor-fixture.js";
 import {failedFrameworkWashingFixture,prepareRewashSettings} from '../helpers/order-time-rewash-fixture.js';
 import {createHistoricalPatternFixture} from '../helpers/historical-pattern-fixture.js';
-import {physicalCuttingLabelsFixture} from '../helpers/production-readiness-fixture.js';
 import {completeInspectionReport} from '../inspection-report-fixture.js';
 import {initialDevelopmentDocument} from '../../apps/web/src/digital-development-editing.js';
 import {DEVELOPMENT_PRINT_BASIS_CHANGED} from '../../apps/web/src/development-print-sheet-workspace.js';
@@ -3003,7 +3002,6 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   await cutting.record(cutter,order.cuttingOrderId,{pieceCount:3,actualCutCount:10,attachmentIds:[originalPhoto]},randomUUID());
   const qcReady=await f.bulkReady('无'),[qcCut]=await cutting.listSources({...f.root,authorizationCapability:'cutting:orders:view'}).then(result=>result.items.filter(item=>item.sourcingCaseId===qcReady.caseId));
   if(!qcCut)throw Error('TEST QC shipment requires the original cutting order');
-  await physicalCuttingLabelsFixture(f.db,f.root,qcCut.cuttingOrderId,10);
   await cutting.record(cutter,qcCut.cuttingOrderId,{pieceCount:1,actualCutCount:10,attachmentIds:[await f.image(cutter)]},randomUUID());
   const flow=new FactoryFlowService(f.db),warehouse=f.people.warehouse!,beforeDispatch=await flow.read(warehouse,qcReady.id);
   await flow.dispatch(warehouse,qcReady.id,{expectedRevision:beforeDispatch.revision,supplierId:f.supplierId,occurredAt:businessNow().toISOString(),note:'TEST original warehouse dispatch'},randomUUID());

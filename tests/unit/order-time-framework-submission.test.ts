@@ -72,8 +72,8 @@ describe('PR06 submission decision using merged PR01 only, no business writer en
   expect(result.candidates[0]!.arranged.find(row=>row.id==='b')!.start.at).toBe('2026-11-08T00:00:00.000Z');
   expect(result.candidates[0]!.input.plan.revision).toBe(1);expect(result.action).toBe('confirm_gap');
  });
- it('keeps A9/B8 route membership and never adds color confirmation to B',()=>{
-  const result=evaluate([scope('A','A'),scope('B','B')]);expect(result.candidates.map(row=>row.milestones.length)).toEqual([9,8]);
+ it('keeps A8/B7 route membership and never adds color confirmation to B',()=>{
+  const result=evaluate([scope('A','A'),scope('B','B')]);expect(result.candidates.map(row=>row.milestones.length)).toEqual([8,7]);
  });
  it('rejects empty or duplicate scope input instead of adopting an empty order',()=>{
   expect(()=>evaluate([])).toThrow('缺少');expect(()=>evaluate([scope(),scope()])).toThrow('重复');

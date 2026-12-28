@@ -159,12 +159,12 @@ describe('three-layer time foundation, no live adoption',()=>{
   const snapshot=freezeTimeFrameworkCandidate(result,version);
   expect(readTimeFrameworkPlan(snapshot)).toMatchObject({kind:'framework',plan:{retained:{fabric:{target:{end:{at:iso(5)}},actualCompletion:{at:iso(6)}}}}});
  });
- it('reuses original A9/B8 offsets including shipment without conflating factory and customer dates',()=>{
+ it('reuses original A8/B7 offsets including shipment without conflating factory and customer dates',()=>{
   const a=initialFrameworkMilestoneStandard('A','TEST A',1),b=initialFrameworkMilestoneStandard('B','TEST B',1);
-  expect(a.offsets).toEqual({design_handover:95,material_investment:95,fabric_receipt:54,color_confirmation:42,client_sample_approval:44,accessories_ready:33,style_label_ready:33,processing_dispatch:28,planned_shipment:0});
+  expect(a.offsets).toEqual({design_handover:95,material_investment:95,fabric_receipt:54,color_confirmation:42,client_sample_approval:44,accessories_ready:33,processing_dispatch:28,planned_shipment:0});
   expect(b.offsets).toEqual({...a.offsets,design_handover:64,material_investment:64,fabric_receipt:33,color_confirmation:null});
-  expect(Object.values(a.offsets).filter(value=>value!==null)).toHaveLength(9);
-  expect(Object.values(b.offsets).filter(value=>value!==null)).toHaveLength(8);
+  expect(Object.values(a.offsets).filter(value=>value!==null)).toHaveLength(8);
+  expect(Object.values(b.offsets).filter(value=>value!==null)).toHaveLength(7);
  });
  it('plans before ready, detects a late intermediate milestone even though delivery still fits',()=>{
   const result=evaluateTimeFrameworkCandidate(fixture(),context());
