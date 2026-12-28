@@ -1,11 +1,16 @@
 import { describe, expect, it, vi } from "vitest";
 import { SourcingContractReturnUploadSchema } from "../../packages/contracts/src/sourcing.js";
-import { CONTRACT_RETURN_MAX_BYTES, confirmedContractReturnFiles, confirmedContractReturnVersionFiles, confirmContractReturnSubmission, contractReturnFileError, contractReturnSelectionError, contractReturnUploadFailure, isContractReturnSaveRejected, uploadContractReturnBatch, formatContractReturnSize, isContractReturnVersionConflict } from "../../apps/web/src/sourcing-contract-return-upload.js";
+import { CONTRACT_RETURN_MAX_BYTES, contractReturnAtLimit, confirmedContractReturnFiles, confirmedContractReturnVersionFiles, confirmContractReturnSubmission, contractReturnFileError, contractReturnSelectionError, contractReturnUploadFailure, isContractReturnSaveRejected, uploadContractReturnBatch, formatContractReturnSize, isContractReturnVersionConflict } from "../../apps/web/src/sourcing-contract-return-upload.js";
 import { SubmissionRequestError } from "../../apps/web/src/submission-validation.js";
 
 describe("contract return three-file upload", () => {
   const ids = [1, 2, 3, 4].map(n => `00000000-0000-4000-8000-00000000000${n}`);
   const pdf = () => new File(["pdf"], "合同.pdf", { type: "application/pdf" });
+  it("distinguishes a read-only view from a full document by file count and exact bytes", () => {
+    expect(contractReturnAtLimit(2,CONTRACT_RETURN_MAX_BYTES - 1)).toBe(false);
+    expect(contractReturnAtLimit(2,CONTRACT_RETURN_MAX_BYTES)).toBe(true);
+    expect(contractReturnAtLimit(3,1500)).toBe(true);
+  });
   it("accepts one to three files and rejects zero, four, duplicate IDs, wrong type and excess combined size", () => {
     for (const count of [0, 1, 2, 3, 4]) {
       expect(SourcingContractReturnUploadSchema.safeParse({ attachmentIds: ids.slice(0, count) }).success).toBe(count >= 1 && count <= 3);

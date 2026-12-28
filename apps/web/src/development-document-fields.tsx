@@ -30,11 +30,11 @@ type FileKind = DevelopmentDocument["files"][number]["kind"];
 type Props = {
  styleProvided?:boolean;
  singleMaterial?:boolean;
- fixedCraft?:boolean;materialFactsReadonly?:boolean;boardRevision?:boolean;boardMakingFromRows?:boolean;document:DevelopmentDocument;edit:(patch:Partial<DevelopmentDocument>)=>void;readonly:boolean;busy:boolean;
+ costLocked?:boolean;fixedCraft?:boolean;materialFactsReadonly?:boolean;boardRevision?:boolean;boardMakingFromRows?:boolean;document:DevelopmentDocument;edit:(patch:Partial<DevelopmentDocument>)=>void;readonly:boolean;busy:boolean;
  sizeQuantityInputs:string[];setSizeQuantityInputs:(values:string[])=>void;sectionStart?:number;basicDetailsExternal?:boolean;
  locatingField?:{id:string}|null;
  creationView?:"sheet"|"requirements"|"preorder"|undefined;
- investmentOnly?:{existingIds:ReadonlySet<string>};
+ investmentOnly?:{existingIds:ReadonlySet<string>;locked?:boolean};
  showPreorderFabricWidth?:boolean|undefined;
  materialSupplierCatalog?:boolean;customerCode?:string;
  designerInput?:boolean;craftControls?:ReactNode;craftReadOnly?:boolean;legacyRevisionCraft?:{pending:LegacyCraftPending;onPending:(value:LegacyCraftPending)=>void}|undefined;separateCraftBoards?:boolean;
@@ -49,7 +49,7 @@ const material=createDevelopmentMaterial;
 const fileKinds=["款图","局部图","菲林","工艺开发板"] as const;
 const originalFileLabels:Record<FileKind,string>={款图:"主款图",局部图:"局部图",菲林:"菲林图",工艺开发板:"工艺开发板"};
 const labels = {interlining:"朴号",placketInterlining:"门筒朴",sewingThread:"车缝线",buttonholeThread:"纽门线",stitchDensity:"针距",washingMethod:"洗水方法",ironing:"整烫方法",packaging:"包装方法",formalSizes:"正装尺码",casualSizes:"休闲尺码",mainLabelMethod:"主唛车法",instructions:"制作说明"} as const;
-export function DevelopmentDocumentFields({customerCode,styleProvided=false,singleMaterial=false,fixedCraft=false,materialFactsReadonly=false,boardRevision=false,boardMakingFromRows=false,document,edit,readonly,busy,writing,quantityInput,setQuantityInput,measurementIds,successfulUploads,imageUrl,upload,fileKind:storedFileKind,setFileKind,issue,patternSection,uploadHelp,templateResetKey,attachmentPageSize,fileIdentity,metadataPath,downloadFile,legacyFileLabels=false,sizeQuantityInputs,setSizeQuantityInputs,sectionStart=1,basicDetailsExternal=false,creationView,investmentOnly,showPreorderFabricWidth=false,materialSupplierCatalog=false,designerInput=false,craftControls,craftReadOnly=false,legacyRevisionCraft,separateCraftBoards=false,locatingField}:Props){
+export function DevelopmentDocumentFields({customerCode,styleProvided=false,singleMaterial=false,costLocked=false,fixedCraft=false,materialFactsReadonly=false,boardRevision=false,boardMakingFromRows=false,document,edit,readonly,busy,writing,quantityInput,setQuantityInput,measurementIds,successfulUploads,imageUrl,upload,fileKind:storedFileKind,setFileKind,issue,patternSection,uploadHelp,templateResetKey,attachmentPageSize,fileIdentity,metadataPath,downloadFile,legacyFileLabels=false,sizeQuantityInputs,setSizeQuantityInputs,sectionStart=1,basicDetailsExternal=false,creationView,investmentOnly,showPreorderFabricWidth=false,materialSupplierCatalog=false,designerInput=false,craftControls,craftReadOnly=false,legacyRevisionCraft,separateCraftBoards=false,locatingField}:Props){
   const [materialDialog,setMaterialDialog]=useState(false),[showAllPictures,setShowAllPictures]=useState(false);
   const [largePicture,setLargePicture]=useState<string|null>(null);
   const [requestedFocus,setRequestedFocus]=useState<{id:string}|null>(null);
@@ -313,7 +313,7 @@ export function DevelopmentDocumentFields({customerCode,styleProvided=false,sing
     .filter(({item})=>!onlyAuxiliary||item.category==='辅料');
   const inlineMaterialFields=(onlyAuxiliary=false,onlyFabric=false)=><div className="development-materials-inline" data-select-material={creationView&&!singleMaterial&&!investmentOnly||undefined}>
     <div className="material-entry-actions">
-    {!singleMaterial&&!readonly&&<div className="development-actions">
+    {!singleMaterial&&!readonly&&!investmentOnly?.locked&&<div className="development-actions">
       {(onlyAuxiliary?['辅料'] as const:onlyFabric?['主布','配布'] as const:['主布','配布','辅料'] as const).map(category=><DevelopmentEntryAction
         key={category} type="button" className="dx-doc-add-row budget-controls" disabled={busy||document.materials.length>=100}
         onClick={()=>{const next=material(category,category);edit({materials:[...document.materials,next]});
@@ -349,7 +349,7 @@ export function DevelopmentDocumentFields({customerCode,styleProvided=false,sing
       return <section key={item.materialId} className="development-material-inline-row" aria-label={`${label} ${index+1}`}>
         <header><h3>{creationView?[label,item.name].filter(Boolean).join(' '):`${item.category} · ${item.name||index+1}`}</h3>
          {creationView&&!singleMaterial&&!investmentOnly&&<small>{auxiliary?'用途 · '+(item.samplePurpose??'车缝'):'单件用量由纸样师填写'}</small>}
-         {!singleMaterial&&!readonly&&<DevelopmentEntryAction type="button" disabled={busy} onClick={async()=>{
+         {!singleMaterial&&!readonly&&!investmentOnly?.locked&&<DevelopmentEntryAction type="button" disabled={busy} onClick={async()=>{
           if(await confirmInApp(`删除${item.name||label}？`)&&!writing.current)edit({materials:document.materials.filter(row=>row.materialId!==item.materialId)});
         }}>删除</DevelopmentEntryAction>}</header>
         {!readonly&&!retained&&<div className="development-auxiliary-selection">
@@ -475,6 +475,9 @@ export function DevelopmentDocumentFields({customerCode,styleProvided=false,sing
 {!requirements&&!light&&<DocumentSectionGroup chapters={creationView==="sheet"?["development-materials"]:["development-sizes","development-materials"]} title={creationView==="sheet"?"面辅料":currentInput?"面辅料与尺寸表":`${sectionStart+1} · 面辅料与尺寸表`}>
 {!creationView&&dimensions}
 <DocumentSection id="development-materials" title="面辅料" detail={`技术材料 · 共 ${document.materials.length} 行`}>
+            {costLocked?<fieldset disabled><legend>成本核价已终审通过，面辅料与工艺仅可查看</legend>
+              {inlineMaterials?inlineMaterialFields():materialTable(document.materials.length)}
+            </fieldset>:<>
             {!inlineMaterials&&compact&&<div className="development-material-overview">
               <p>共 {document.materials.length} 行 · 已填 {document.materials.filter(row=>!isDevelopmentMaterialPlaceholder(row)||hasDevelopmentMaterialPricing(row)).length} 行 · 待核 {document.materials.filter(row=>developmentMaterialPriceIdentityIssue(row)||materialIssueFields.some(field=>issue(`development-${row.materialId}-${field}`))).length} 行</p>
               <Button type="button" onClick={()=>setMaterialDialog(true)}>查看全部 / 继续添加面辅料</Button>
@@ -484,7 +487,7 @@ export function DevelopmentDocumentFields({customerCode,styleProvided=false,sing
                 <DialogHeader title="全部面辅料" onOpenChange={setMaterialDialog}/>
                 {materialTable(document.materials.length)}
                 <footer><Button type="button" onClick={()=>setMaterialDialog(false)}>返回版单</Button></footer>
-              </Dialog>:materialTable(compact?materialPreviewCount:document.materials.length)}
+              </Dialog>:materialTable(compact?materialPreviewCount:document.materials.length)}</>}
           </DocumentSection>
 </DocumentSectionGroup>}
 {workbench&&!creationView&&labelSection}

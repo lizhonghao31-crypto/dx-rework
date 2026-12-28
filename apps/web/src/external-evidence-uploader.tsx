@@ -115,7 +115,7 @@ export function ExternalEvidenceUploader({
       onMessage(`${formatBusinessDecimal(nextIds.length)} 份证据附件已就绪，提交动作后将锁定到该台账。`);
     } catch (error: unknown) {
       if(context!==generation.current)return;setFailedFile(activeFileName);
-      onMessage(`${error instanceof Error ? error.message : "附件上传失败"}。已完成文件保留；请重试未完成附件，文件就绪后仍需提交台账。`);
+      onMessage(`${error instanceof Error ? error.message : "附件上传失败"}。只需重试未上传的附件，传完后请提交。`);
     } finally {
       if(context===generation.current){inFlight.current=false;setUploading(false);
       onUploadingChange?.(false);
@@ -146,7 +146,7 @@ export function ExternalEvidenceUploader({
           />
         </span>
       </label>
-      <small>支持 JPG、PNG、WebP 和 PDF；文件就绪后仍须提交原台账动作才保存引用；无需填写附件 ID。</small>
+      <small>支持 JPG、PNG、WebP、PDF。上传后请提交保存。</small>
       {uploading && stage && <StatusBadge tone="warning">{stageLabel[stage]}</StatusBadge>}
       {!uploading && failedFile && (
         <small className="external-upload-error" role="alert">

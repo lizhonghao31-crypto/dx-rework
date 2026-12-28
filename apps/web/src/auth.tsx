@@ -194,12 +194,12 @@ export function AuthGate({
     });
     return () => { mounted = false;unsubscribe(); };
   }, [sessionReadAttempt]);
-  if(sessionReadFailed)return <StatePage tone="warning" title="当前身份尚未读取" detail="登录状态读取未完成，不能据此判断账号无权限。请重新读取；仍失败时请管理员核查登录服务。"><Button onClick={()=>invalidateSession()}>重新读取登录状态</Button></StatePage>;
+  if(sessionReadFailed)return <StatePage tone="warning" title="当前身份尚未读取" detail="暂时查不到登录状态，请重试。仍打不开，请联系管理员。"><Button onClick={()=>invalidateSession()}>重新读取登录状态</Button></StatePage>;
   if (state === "loading") return <StatePage tone="info" title="正在确认身份" detail="正在确认钉钉组织与账号状态，请稍候。" />;
   if (state === "denied") return <LoginPage />;
-  if (state.status === "no_role") return <StatePage tone="warning" title="尚未分配业务角色" detail="您的达兴组织身份已验证，但暂时不能读取业务数据。请联系管理员分配业务角色。"><LogoutButton /></StatePage>;
+  if (state.status === "no_role") return <StatePage tone="warning" title="尚未分配业务角色" detail="已验证组织身份。请联系管理员分配岗位。"><LogoutButton /></StatePage>;
   if(!canOpenAuthorizedPage(state.user,{requiredRole,requiredCapability,requiredAnyOf})){
-    return <StatePage tone="warning" title="无权访问此页面" detail="当前业务角色或权限不包含此页面；如需操作，请联系管理员核对岗位权限。" />;
+    return <StatePage tone="warning" title="无权访问此页面" detail="你没有此页面的权限。如需办理，请联系管理员。" />;
   }
   return children;
 }
@@ -429,7 +429,7 @@ function QrLoginChallenge({ explicitLoginMarker }: { explicitLoginMarker: string
         setMessage("二维码过期时请点击下方按钮重新生成");
         window.requestAnimationFrame(() => renderDingQr(body));
       } catch {
-        if (!cancelled) setMessage("二维码生成失败，请点击重新生成；仍失败请联系管理员确认钉钉应用配置。");
+        if (!cancelled) setMessage("二维码生成失败，请重新生成。");
       } finally {
         if (!cancelled) {
           challengeBusy.current = false;

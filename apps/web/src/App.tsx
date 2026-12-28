@@ -242,14 +242,14 @@ function HomeLanding() {
         }
         if (body.status === "no_role") {
           setEntry("blocked");
-          setMessage("当前账号尚未分配业务角色，请联系管理员。");
+          setMessage("还没分配岗位，请联系管理员。");
           return;
         }
 
         const target = platformLandingTarget(body.user);
         if (!target) {
           setEntry("blocked");
-          setMessage("当前角色暂时没有可进入的业务模块，请联系管理员核对岗位权限。");
+          setMessage("没有可用的工作区，请联系管理员核对岗位权限。");
           return;
         }
         window.location.replace(pageUrl(target));

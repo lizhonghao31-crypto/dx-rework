@@ -16,7 +16,7 @@ const fail=(message:string):never=>{throw new ApplicationError("DEVELOPMENT_SUPP
 export function validateDevelopmentReturn(document:DevelopmentDocument,input:DevelopmentCheck,retainedIssues:DevelopmentReturnIssue[]=[]){
  const issues=input.returnIssues??[];
  if(input.result==="通过"){if(issues.length)fail("仍有退回问题，请先核实并清除已解决的问题后提交通过");return;}
- if(!issues.length)fail("请指出具体材料 / 资料区域、问题字段和原因，再退回设计师补正 / 补料");
+ if(!issues.length)fail("请选出有问题的材料或资料项，写明原因，再退回设计师。");
  for(const issue of issues){
   if(!issue.materialId)continue;
   if(!document.materials.some(m=>m.materialId===issue.materialId))fail("退回的问题材料不属于本轮资料，请重新读取核料页");

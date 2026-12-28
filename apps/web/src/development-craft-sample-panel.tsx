@@ -7,7 +7,7 @@ import {DigitalRequestError,digitalRequest} from './digital-production-api.js';
 import {createWebUrls} from '../url-contract.js';
 import {useDigitalDetailNavigationGuard} from './use-digital-detail-navigation-guard.js';
 
-type View={sheet:{sourceId:string;version:number};tasks:Pick<DigitalTask,'taskId'|'paused'|'sourceId'|'stepRef'>[];craftCurrent?:DevelopmentCraftCurrent[]};
+type View={sheet:{sourceId:string;version:number;costLocked?:true};tasks:Pick<DigitalTask,'taskId'|'paused'|'sourceId'|'stepRef'>[];craftCurrent?:DevelopmentCraftCurrent[]};
 type KeepPrice={stepId:string;reworkId:string;version:number};
 const status={review:'待设计确认',handover:'待文员实收',received:'已实际接收',returned:'退回重做',recorded:'原回样记录'} as const;
 const tones={review:'pending',handover:'pending',received:'success',returned:'error',recorded:'neutral'} as const;
@@ -113,7 +113,7 @@ export function DevelopmentCraftSamplePanel({sourceId,documentVersion,mode,selec
      <label>本道需要重做的问题<textarea required maxLength={1000} value={form.problem} disabled={disabled} onChange={event=>setForm({...form,problem:event.target.value})}/></label>
      <fieldset disabled={disabled}><legend>本次报价</legend>
       <label><input type="radio" name={`price-${item.stepId}`} checked={form.priceChoice==='keep'} onChange={()=>setForm({...form,priceChoice:'keep'})}/>不需要改价格</label>
-      <label><input type="radio" name={`price-${item.stepId}`} checked={form.priceChoice==='requote'} onChange={()=>setForm({...form,priceChoice:'requote'})}/>需要重新报价</label>
+      <label><input type="radio" name={`price-${item.stepId}`} disabled={view?.sheet.costLocked} checked={form.priceChoice==='requote'} onChange={()=>setForm({...form,priceChoice:'requote'})}/>需要重新报价</label>
      </fieldset>
      <Button type="submit" label="确认本道重做" isDisabled={disabled||!form.problem.trim()}/><Button label="取消" isDisabled={disabled} onClick={()=>setForm(null)}/>
     </form>}
@@ -146,7 +146,7 @@ export function DevelopmentCraftSamplePanel({sourceId,documentVersion,mode,selec
     {eligible.map(item=><label key={item.stepId}><input type="checkbox" checked={batch.selected.includes(item.stepId)} onChange={event=>setBatch({...batch,selected:event.target.checked?[...batch.selected,item.stepId]:batch.selected.filter(step=>step!==item.stepId)})}/>{item.label}</label>)}
     <label>重做问题<textarea required maxLength={1000} value={batch.problem} onChange={event=>setBatch({...batch,problem:event.target.value})}/></label>
     <label><input type="radio" name="batch-craft-price" checked={batch.priceChoice==='keep'} onChange={()=>setBatch({...batch,priceChoice:'keep'})}/>不需要改价格</label>
-    <label><input type="radio" name="batch-craft-price" checked={batch.priceChoice==='requote'} onChange={()=>setBatch({...batch,priceChoice:'requote'})}/>需要重新报价</label>
+    <label><input type="radio" name="batch-craft-price" disabled={view?.sheet.costLocked} checked={batch.priceChoice==='requote'} onChange={()=>setBatch({...batch,priceChoice:'requote'})}/>需要重新报价</label>
     <Button type="submit" label="确认所选工艺重做" isDisabled={actionsDisabled||batch.selected.length<2||!batch.problem.trim()}/>
     <Button label="取消" onClick={()=>setBatch(null)}/>
    </fieldset>

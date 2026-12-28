@@ -194,7 +194,7 @@ export function MyTodosPage() {
         headers: { accept: "application/json" },
         ...(signal ? { signal } : {}),
       });
-      if (!response.ok) throw new Error(`待办加载失败（${response.status}）`);
+      if (!response.ok) throw new Error('待办加载失败');
       const result = TodoListResponseSchema.parse(await response.json());
       if (version !== loadVersion.current || signal?.aborted) return;
       window.history.replaceState({...window.history.state,dxTodoQueryUser:queryOwner},"",pageUrl(todoQueryPath({q:query,module:result.activeModule,page:result.page})));
@@ -289,7 +289,6 @@ export function MyTodosPage() {
   const page = state.kind === "ready" ? state.page : requestedPage;
   const pageSize = state.kind === "ready" ? state.pageSize : 15;
   const totalPages = state.kind === "ready" ? state.totalPages : 0;
-  const totalActionable = moduleCounts.rework + moduleCounts.sourcing + (moduleCounts.production ?? 0) + (moduleCounts.samples ?? 0) + (moduleCounts.pattern_room ?? 0) + (moduleCounts.suppliers ?? 0) + (moduleCounts.digital_production ?? 0);
   const visibleTodoModules = accessibleTodoModules === null
     ? []
     : todoModules.filter((module) => module.id === "digital_production" ? moduleCounts.digital_production !== undefined : accessibleTodoModules.has(module.id));
@@ -340,10 +339,8 @@ export function MyTodosPage() {
       {todos.length === 0 && (
         <div className="my-todos-state my-todos-module-empty">
           <p>{displayedQuery
-            ? "未找到匹配的待办，请检查款号、供应商、跟单或事项名称。"
-            : totalActionable === 0
-              ? "您当前的任务已全部完成。有新的事项轮到你处理时，会出现在这里。"
-              : "该模块当前没有待处理事项。"}</p>
+            ? "没找到待办，试试款号、供应商、跟单或事项名称。"
+            : "暂无待办"}</p>
         </div>
       )}
       {todos.length > 0 && (
@@ -370,7 +367,7 @@ export function MyTodosPage() {
                     <div className="my-todo-primary">
                       <StatusBadge tone="danger">需要转交</StatusBadge>
                       {todo.orderRush ? <div className="my-todo-title"><h2>{taskTitle(todo)}</h2><OrderRushBadge value={todo.orderRush}/></div> : <h2>{taskTitle(todo)}</h2>}
-                      <p>{todo.blockedReason ?? "当前任务需要由管理人员转交。"}</p>
+                      <p>{todo.blockedReason ?? "请联系管理人员转交这项任务。"}</p>
                       {todo.entityType==="digital_task"&&todo.category==="digital_assignment"&&order?.styleNo&&<><p>{orderSummary}</p><a href={withTodoReturn(taskHref(todo),{q:displayedQuery,module:activeModule,page})}>查看任务与人员安排</a></>}
                     </div>
                   </div>

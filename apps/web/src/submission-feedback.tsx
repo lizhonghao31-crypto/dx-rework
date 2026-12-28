@@ -55,14 +55,14 @@ export function useSubmissionFeedback(setBusy: (busy: boolean) => void) {
       if (!mounted.current) return;
       if (outcome.kind === "needs-recovery" || outcome.kind === "expired") {
         await alertInApp(outcome.kind === "expired"
-          ? "上次提交已超过安全重试时限，请联系管理员核查原单；不要重新提交。"
-          : "上次提交结果尚未确认。请先点击“核对上次提交结果”，不要重新创建或重复办理。", { title: "提交结果待确认" });
+          ? "已超过重试期限，请联系管理员核对原单。不要重新提交。"
+          : "提交结果待核对，请勿重复提交。", { title: "提交结果待确认" });
       } else if (outcome.kind === "success") setUncertain(false);
       else if (outcome.kind === "failure") {
         const { failure, uncertain: unknown, confirmed } = outcome;
         setUncertain(unknown);
-        const message = confirmed ? "提交已成功，但页面更新未完成，请刷新查看原单，不要重复办理。" : unknown
-          ? `${failure.message}\n提交可能已经成功。已保留原请求，请核对上次提交结果；不要刷新、离开或新建重复订单。`
+        const message = confirmed ? "已提交。刷新查看结果，请勿重复提交。" : unknown
+          ? `${failure.message}\n请留在本页核对上次提交，勿刷新或重复提交。`
           : failure.message;
         setNotice(message);
         if (!failure.cancelled) await alertInApp(message, { title: unknown ? "提交结果待确认" : failure.title });

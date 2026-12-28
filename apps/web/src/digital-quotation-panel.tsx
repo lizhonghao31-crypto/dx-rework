@@ -343,7 +343,7 @@ export function DigitalQuotationPanel({resource,onChanged,originalSnapshot,desig
    <strong>{needsPrice?'待客户确认报价':sheet.costReviews[0]?('核价 v'+sheet.costReviews[0].revision+' · '+({pending:sheet.costReviews[0].financeApprovedAt?'财务初审通过，待伍云峰终审':'待财务审核',approved:sheet.costReviews[0].financeApprovedAt?'终审通过':'财务已通过',returned:sheet.costReviews[0].financeApprovedAt?'终审已退回':'财务已退回'})[sheet.costReviews[0].status]):'客户已确认报价 · 待送财务'}</strong>
    {sheet.costReviews[0]?.reason&&<span className="cr-reason">{sheet.costReviews[0].rowName} · {sheet.costReviews[0].reason}</span>}
    {sheet.costReviews[0]&&sheet.costReviews[0].version!==sheet.version&&<span>明细已改，上次审核只对上一份送审记录有效。</span>}
-   {sheet.canEditCosts&&!needsPrice&&sheet.costReviews[0]?.status!=='pending'&&!(sheet.costReviews[0]?.status==='approved'&&
+   {(sheet.canEditCosts||sheet.canSendFormalCosts)&&!needsPrice&&sheet.costReviews[0]?.status!=='pending'&&!(sheet.costReviews[0]?.status==='approved'&&
     sheet.costReviews[0].version===sheet.version&&sheet.costReviews[0].confirmationVersion===sheet.confirmedVersion&&sheet.costReviews[0].pieces===native.pieces)&&
     <button type="button" disabled={busy||uncertain||dirty||confirmationDirty||!!costEdit||!!sheet.pendingPatternRound||!sameRound||sheet.workbenchReadiness?.canConfirm===false}
      onClick={()=>void mutate(base+'/cost-review','POST',{expectedVersion:sheet.version,confirmationVersion:sheet.confirmedVersion,

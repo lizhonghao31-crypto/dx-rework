@@ -300,7 +300,7 @@ export function DevelopmentCreateForm({intent, source, customers, onCancel, onCr
   useEffect(() => {
     const guard = async () => {
       if (writing.current) return false;
-      if(pendingSubmission.current)return await confirmInApp('原提交结果尚未确定；离开会丢失本页原命令核对入口，仍要离开？')&&!writing.current;
+      if(pendingSubmission.current)return await confirmInApp('上次提交结果还没确认。离开后无法在这里继续核对，确定离开？')&&!writing.current;
       if (completed.current || !dirty.current) return true;
       return await confirmInApp("有未保存开发资料或订购信息，确定离开？") && !writing.current;
     };
@@ -714,7 +714,7 @@ export function DevelopmentCreateForm({intent, source, customers, onCancel, onCr
   const rowTotals = form.lines.map(row => developmentQuantityTotal(row.sizes));
   const totalQuantity = rowTotals.some(total => total === null) ? null : rowTotals.reduce<number>((sum, total) => sum + (total ?? 0), 0);
   const returnToList = async () => {
-    if(pendingSubmission.current){if(!writing.current&&await confirmInApp('原提交结果尚未确定；离开会丢失本页原命令核对入口，仍要离开？'))onCancel();return;}
+    if(pendingSubmission.current){if(!writing.current&&await confirmInApp('上次提交结果还没确认。离开后无法在这里继续核对，确定离开？'))onCancel();return;}
     if ((!dirty.current || await confirmInApp("有未保存开发资料或订购信息，确定离开？")) && !writing.current) onCancel(!dirty.current&&loadedVersion.current!==null&&!pendingCraft);
   };
   const changeCraft=(craft:DevelopmentDocument["craft"],craftSteps?:DevelopmentDocument["craftSteps"],orderConfirmed=false)=>{
@@ -838,7 +838,7 @@ export function DevelopmentCreateForm({intent, source, customers, onCancel, onCr
     {!busy&&!published&&!submissionUnknown&&savedDraft === currentSnapshot && <p role="status">开发资料与订购草稿已保存，可返回列表后继续填写；发布和确认订单分别办理。</p>}
     {createdSource&&error&&<p role="status">{failedPhase==='confirm_check'?"本单时效检查未完成，本次客户订单确认尚未发送；资料仍保留，请重新检查。":failedPhase==='publish_check'?"本单时效检查未完成，本次开发发布尚未发送；草稿仍保留，请重新检查。":submissionUnknown||failedPhase==='confirm'||failedPhase==='publish'?developmentPublished?withOrder?"开发单已发布；本次客户订单确认未取得成功回执，请先核对原档案，再继续确认。":"开发单已发布，请打开原档案核对。":savedDraft===currentSnapshot?"当前草稿已保存；发布尚未取得成功回执，请先核对原档案再继续。":"当前填写尚未取得保存成功回执，输入仍保留；重试会沿用此档案。":developmentPublished?"开发资料已发布；本次办理尚未完成，请按上方原因处理。":"本次办理尚未完成；已保存内容在原档案，当前输入仍保留。"} <a className="dx-button dx-button--secondary" href={createWebUrls(import.meta.env.BASE_URL).pageUrl(`ui/digital-production?development=${createdSource}`)}>打开原开发档案</a></p>}
     {boundOrder&&<p role="status">订购草稿已随开发资料发布；确认与重试沿用已发布的 PO、数量和日期。</p>}
-    {submissionUnknown&&<section aria-label="原提交结果待核对"><p role="status">{pendingSubmission.current?.operation==='publish_preorder'?'预下单发布结果尚未确定，不能据此继续交接或确认下单。':pendingSubmission.current?.operation==='publish'?'开发发布结果尚未确定，不能据此继续确认下单。':'正式确认结果尚未确定，尚不能显示已下单。'}原资料和操作标识已保留；先只读核对回执，查不到仍保持待核。</p><FormAction disabled={busy} onClick={()=>void recoverSubmission()}>只读核对原提交结果</FormAction><FormAction disabled={busy} onClick={()=>void recoverSubmission(true)}>沿原命令继续核对</FormAction></section>}
+    {submissionUnknown&&<section aria-label="原提交结果待核对"><p role="status">{pendingSubmission.current?.operation==='publish_preorder'?'预下单发布结果尚未确定，不能据此继续交接或确认下单。':pendingSubmission.current?.operation==='publish'?'开发发布结果尚未确定，不能据此继续确认下单。':'正式确认结果尚未确定，尚不能显示已下单。'}提交结果还没确认，填写的内容已保留。请先查询。</p><FormAction disabled={busy} onClick={()=>void recoverSubmission()}>查上次结果</FormAction><FormAction disabled={busy} onClick={()=>void recoverSubmission(true)}>重试上次提交</FormAction></section>}
     {correctionSourceId&&conversionVersion>0&&<DevelopmentDesignerCorrection key={`${correctionSourceId}:${conversionVersion}`}
       sourceId={correctionSourceId} round={existingDraft?.roundNumber??1} version={conversionVersion} document={document} notes={conversionNotes} disabled={busy||!calendarReady||submissionUnknown}
       onRead={sheet=>{setDocument(sheet.document!);setConversionVersion(sheet.version);loadedVersion.current=sheet.version;}}

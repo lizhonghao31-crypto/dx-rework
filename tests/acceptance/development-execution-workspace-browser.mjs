@@ -28,7 +28,7 @@ try{
    await page.getByLabel('原工人应得部分（元，无实际制作填0）',{exact:true}).fill('0');await page.getByRole('textbox',{name:/^操作说明（必填）/}).fill('TEST原工人未制作');
    await page.getByRole('button',{name:'原单换人',exact:true}).click();await page.getByText('换人结果待核对，请勿重复换人。',{exact:false}).waitFor();
    assert.equal(await page.getByRole('button',{name:'原单换人',exact:true}).isDisabled(),true);assert.equal(await page.getByRole('textbox',{name:/^操作说明（必填）/}).isDisabled(),true);
-   await page.getByRole('button',{name:mode==='retry'?'沿原标识重试换人':'核对原换人回执',exact:true}).click();await page.waitForFunction(()=>window.executionWorkspaceFixture.changed===1);
+   await page.getByRole('button',{name:mode==='retry'?'重试换人':'查换人结果',exact:true}).click();await page.waitForFunction(()=>window.executionWorkspaceFixture.changed===1);
    const state=await page.evaluate(()=>window.executionWorkspaceFixture),writes=state.requests.filter(r=>r.method==='POST');assert.equal(state.commits,1);assert.equal(state.receiptReads,1);assert.equal(writes.length,mode==='retry'?2:1);
    assert.equal(writes[0].body.expectedArrangementVersion,4);assert.equal(writes[0].body.roundNumber,2);assert.ok(writes[0].key);
    if(mode==='retry'){assert.equal(writes[0].key,writes[1].key);assert.deepEqual(writes[0].body,writes[1].body);}if(mode==='later')await page.getByText('本次换人已有回执，之后又有新的办理；当前显示最新人员和执行段。',{exact:true}).waitFor();

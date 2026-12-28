@@ -1,3 +1,4 @@
+import {assertCostEditable} from './final-cost-lock.js';
 import {craftDocumentForRework,originalDevelopmentCraftStep} from './development-board-craft-continuity.js';
 import {randomUUID} from 'node:crypto';
 import type {Pool,PoolClient} from 'pg';
@@ -52,6 +53,7 @@ export async function startIndependentCraftRework(db:PoolClient,database:Pool,ac
   if(source.created_by!==actor.actorId&&!reviewAccess)return digitalForbidden();
   if(currentReview?.state!=='completed'||handover&&!handover.receipt_at)return conflict('当前回样尚未完成原确认或实收，请从本道待办理退回');
  }
+ if(input.priceChoice==='requote')await assertCostEditable(db,actor,sourceId);
  const history=(await db.query<{next:number;duplicate:boolean;active_id:string|null}>(`SELECT coalesce(max(attempt),0)+1 AS next,
   coalesce(bool_or(original_sample_fact_id=$3),false) AS duplicate,
   (array_agg(rework_id) FILTER(WHERE closed_at IS NULL))[1] AS active_id

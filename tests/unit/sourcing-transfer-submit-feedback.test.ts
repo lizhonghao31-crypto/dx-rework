@@ -67,7 +67,7 @@ describe("actual transfer submission and refresh feedback",()=>{
  it("retains confirmed success when the following GET fails without a second POST",async()=>{
   const fetchMock=await setup(false),before=fetchMock.mock.calls.length;
   await act(async()=>button("提交转厂").click());
-  await act(async()=>{await vi.waitFor(()=>expect(host.textContent).toContain("提交已成功，但页面更新未完成"));});
+  await act(async()=>{await vi.waitFor(()=>expect(host.textContent).toContain("已提交。刷新查看结果，请勿重复提交。"));});
   expect(host.textContent).toContain("老板发起的转厂已直接生效");expect(host.textContent).toContain("TEST-订单页面刷新失败");
   expect(fetchMock.mock.calls.filter(([,init])=>init?.method==="POST")).toHaveLength(1);
   expect(fetchMock.mock.calls.slice(before+1).map(([path])=>path.split(`/cases/${item.sourcingCaseId}`).at(-1)).sort())
@@ -88,7 +88,7 @@ describe("actual transfer submission and refresh feedback",()=>{
   const input=[...host.querySelectorAll("label")].find(node=>node.querySelector("span")?.textContent==="新加工单价")!.querySelector("input")!;
   expect(input.disabled).toBe(true);const first=fetchMock.mock.calls.find(([,init])=>init?.method==="POST")![1]!;
   await act(async()=>button("核对上次提交结果").click());
-  await act(async()=>{await vi.waitFor(()=>expect(host.textContent).toContain("提交已成功，但页面更新未完成"));});
+  await act(async()=>{await vi.waitFor(()=>expect(host.textContent).toContain("已提交。刷新查看结果，请勿重复提交。"));});
   const posts=fetchMock.mock.calls.filter(([,init])=>init?.method==="POST");expect(posts).toHaveLength(2);expect(posts[1]![1]?.body).toBe(first.body);expect(posts[1]![1]?.headers).toEqual(first.headers);
  });
 });

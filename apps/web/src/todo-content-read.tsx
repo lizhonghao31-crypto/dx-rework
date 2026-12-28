@@ -48,7 +48,7 @@ function PersonalTodoReader({children}:{children:ReactNode}){
    const epoch=sessionCacheVersion();version.current=epoch;
    const response=await fetch(urls.apiUrl(`todos/mine/${encodeURIComponent(todoId)}`),{credentials:'include',cache:'no-store',signal:abort.signal});
    const body=await response.json().catch(()=>null);if(!live||epoch!==sessionCacheVersion())return;if(!response.ok){if(response.status===403||response.status===404){setError(requestFailureMessage(response.status,body?.error?.message,"GET"));setPhase('bypass');return;}throw Error(requestFailureMessage(response.status,body?.error?.message,"GET"));}
-   const parsed=TodoResponseSchema.safeParse(body);if(!parsed.success)throw Error("本人事项资料不完整或格式无效，请重试；仍失败请管理员核对事项接口响应");const todo=parsed.data;if(!live||epoch!==sessionCacheVersion())return;
+   const parsed=TodoResponseSchema.safeParse(body);if(!parsed.success)throw Error("待办内容没加载完整，请重试。");const todo=parsed.data;if(!live||epoch!==sessionCacheVersion())return;
    if(todo.recipientUserId!==session.user.id)throw Error('事项不属于当前账号，本次不记录已读。');
    setMetadata(todo);setPhase('ready');
   })().catch(reason=>{if(live&&!abort.signal.aborted){setError(reason instanceof Error?reason.message:'本人事项暂未核对成功');setPhase('error');}});
@@ -74,14 +74,14 @@ function PersonalTodoReader({children}:{children:ReactNode}){
    const parsed=TodoReadReceiptSchema.safeParse(body);if(!parsed.success)throw Error('未收到有效阅读回执，结果尚未确认');const receipt=parsed.data;if(receipt.contentToken!==metadata.contentToken)throw Error('事项阅读回执不匹配，请保留当前内容后重新核对');
    if(version.current!==sessionCacheVersion()||activeActor()!==metadata.recipientUserId)return;
    completed.current=metadata.contentToken;publishTodoRead(metadata.recipientUserId);
-  }catch(reason){if(alive.current&&version.current===sessionCacheVersion()&&activeActor()===metadata.recipientUserId){if(reason instanceof RejectedTodoRead){readyScope.current=null;completed.current='';setMetadata(null);setSyncError('');setError(`${reason.message} 本次阅读记录被拒绝，事项内容、归属或权限可能已变化；请重新核对事项并读取当前内容。`);setPhase('error');}else setSyncError(`阅读状态尚未确认：${reason instanceof Error?reason.message:'服务暂未响应'}。可仅重试当前内容的已读同步；这不代表资料仍是最新版本。`);}}
+  }catch(reason){if(alive.current&&version.current===sessionCacheVersion()&&activeActor()===metadata.recipientUserId){if(reason instanceof RejectedTodoRead){readyScope.current=null;completed.current='';setMetadata(null);setSyncError('');setError(`${reason.message} 已读标记未保存，请重新打开待办核对。`);setPhase('error');}else setSyncError('已读状态待核对。');}}
   finally{writing.current=false;if(alive.current)setSyncing(false);}
  },[metadata]);
  const contentRead=useCallback((scope:TodoContentScope)=>{if(!metadata?.contentToken||!matches(metadata,scope))return false;void mark(scope);return true;},[mark,metadata]);
  if(!todoId)return <>{children}</>;
  if(phase==='loading')return <p role="status">正在核对本人事项…</p>;
- if(phase==='error')return <section><p role="alert">{error} 尚未记录已读。</p><button type="button" onClick={()=>setAttempt(x=>x+1)}>重试核对事项</button><button type="button" onClick={()=>setPhase('bypass')}>继续查看，本次不记录已读</button></section>;
- return <ReadContext.Provider value={phase==='ready'?contentRead:null}>{phase==='bypass'&&error&&<p role="status">{error} 本次不记录已读；资料仍按原查看权限读取。</p>}{children}{syncError&&<p role="status">{syncError}<button type="button" disabled={syncing} onClick={()=>{if(readyScope.current)void mark(readyScope.current);}}>仅重试已读同步</button></p>}</ReadContext.Provider>;
+ if(phase==='error')return <section><p role="alert">{error}</p><button type="button" onClick={()=>setAttempt(x=>x+1)}>重试核对事项</button><button type="button" onClick={()=>setPhase('bypass')}>继续查看，本次不记录已读</button></section>;
+ return <ReadContext.Provider value={phase==='ready'?contentRead:null}>{phase==='bypass'&&error&&<p role="status">{error} 本次不记录已读。</p>}{children}{syncError&&<p role="status">{syncError}<button type="button" disabled={syncing} onClick={()=>{if(readyScope.current)void mark(readyScope.current);}}>重试标记已读</button></p>}</ReadContext.Provider>;
 }
 
 /** Call only after the corresponding business body has successfully rendered. */

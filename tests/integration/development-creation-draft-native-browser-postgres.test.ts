@@ -405,7 +405,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
      await route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:{code:'TEST_UI01_LOST_NUMBER_ACK',message:'TEST 已预留，回执丢失'}})});
     });
     await page.getByRole('button',{name:'保存预下单备料资料',exact:true}).click();
-    await page.getByRole('alert').filter({hasText:'未收到可确认的提交结果'}).waitFor();
+    await page.getByRole('alert').filter({hasText:'提交结果待核对'}).waitFor();
     await page.reload();
     await page.getByRole('heading',{name:'原创建提交结果待核对',exact:true}).waitFor();
     expect(created).toBeTruthy();expect(key).toBeTruthy();
@@ -426,7 +426,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     expect(await box.getByRole('button',{name:`删除草稿 ${temporary}`,exact:true}).count()).toBe(0);
     await page.getByRole('region',{name:'原提交结果待核对',exact:true}).getByRole('button',{name:'核对原创建提交结果',exact:true}).click();
     const receipt=page.waitForResponse(r=>r.url().endsWith(path+'/receipt')&&r.ok());
-    await page.getByRole('button',{name:'只读核对原提交结果',exact:true}).click();
+    await page.getByRole('button',{name:'查上次结果',exact:true}).click();
     expect(await (await receipt).json()).toMatchObject({sourceId:created});
     const alternate=page.getByRole('textbox',{name:'代用款号（选填）',exact:true});
     await alternate.waitFor();expect(await alternate.inputValue()).toBe(temporary);
@@ -605,7 +605,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     expect(published[0]!.document.materials.find((item:{category:string})=>item.category==='辅料')).toMatchObject({designerHasMaterial:false,available:false,expectedDate:'2027-01-06'});
     await page.reload();await page.getByRole('heading',{name:'原创建提交结果待核对',exact:true}).waitFor();
     const receipt=page.waitForResponse(r=>r.ok()&&r.url().includes('/submission-receipt?operation=publish_preorder'));
-    await page.getByRole('button',{name:'只读核对原提交结果',exact:true}).click();
+    await page.getByRole('button',{name:'查上次结果',exact:true}).click();
     expect(await (await receipt).json()).toMatchObject({status:'completed',operation:'publish_preorder',sourceId,documentVersion:published[0]!.document_version});
     await page.waitForURL(u=>u.searchParams.get('development')===sourceId);
     expect(attempts).toHaveLength(1);
@@ -5540,7 +5540,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     await route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:{code:'TEST_ACK_LOST',message:'TEST 原回执不可用'}})});
    });
    await page.getByRole('button',{name:'保存开发资料草稿',exact:true}).click();
-   await page.getByRole('alert').filter({hasText:'未收到可确认的提交结果'}).waitFor();
+   await page.getByRole('alert').filter({hasText:'提交结果待核对'}).waitFor();
    const paused=new DigitalProductionIdentityService(h.db,false);
    expect(await paused.developmentDraftReceipt(actor,originalKey)).toEqual({sourceId});
    const designer=h.f.people['sample-designer']!;
@@ -5561,7 +5561,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
    });
    await page.reload();
    await page.getByRole('heading',{name:'原创建提交结果待核对',exact:true}).waitFor();
-   const checkReceipt=page.getByRole('button',{name:'只读核对原提交结果',exact:true});
+   const checkReceipt=page.getByRole('button',{name:'查上次结果',exact:true});
    expect(await checkReceipt.evaluate(button=>{
     const scope=button.closest('.dx-designer-astryx');
     return Boolean(scope?.querySelector('style[data-designer-style="astryx-v0.7.16"]')&&
@@ -5582,13 +5582,13 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
   try{
    const page=tab.page;page.on('dialog',dialog=>void dialog.accept());await openNewWizard(page);await page.getByRole('textbox',{name:'设计款号',exact:true}).fill(style);
    await page.route('**/api/digital-production/sources/drafts',async route=>{if(route.request().method()!=='POST'){await route.continue();return;}attempts++;const response=await route.fetch();expect(response.status(),await response.text()).toBe(200);await route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:{code:'TEST_CREATE_ACK_LOST',message:'TEST 已创建但原回执丢失'}})});});
-   await page.getByRole('button',{name:'保存开发资料草稿',exact:true}).click();await page.getByRole('alert').filter({hasText:'未收到可确认的提交结果'}).waitFor();
+   await page.getByRole('button',{name:'保存开发资料草稿',exact:true}).click();await page.getByRole('alert').filter({hasText:'提交结果待核对'}).waitFor();
    const prior=await page.evaluate(()=>Object.entries(sessionStorage).filter(([key])=>key.startsWith('dx:development-creation:')).map(([,value])=>JSON.parse(value)));expect(prior[0]).toMatchObject({phase:'pending',sourceId:null,original:{path:'sources/drafts',method:'POST'}});expect(prior[0].original.key).toBeTruthy();
    await page.reload();await page.getByRole('heading',{name:'原创建提交结果待核对',exact:true}).waitFor();await page.waitForTimeout(2700);
    expect(await page.getByRole('textbox',{name:'设计款号',exact:true}).count()).toBe(0);
    const next=await page.evaluate(()=>Object.entries(sessionStorage).filter(([key])=>key.startsWith('dx:development-creation:')).map(([,value])=>JSON.parse(value)));
    expect(next[0].original).toEqual(prior[0].original);expect(attempts).toBe(1);
-   await page.getByRole('button',{name:'只读核对原提交结果',exact:true}).click();
+   await page.getByRole('button',{name:'查上次结果',exact:true}).click();
    const restored=page.getByRole('textbox',{name:'设计款号',exact:true});await restored.waitFor();expect(await restored.inputValue()).toBe(style);
    const receipt=h.requests.filter(row=>row.session===tab.session&&row.method==='GET'&&row.path==='/api/digital-production/sources/drafts/receipt');
    expect(receipt).toHaveLength(1);expect(receipt[0]!.key).toBe(prior[0].original.key);
@@ -5599,7 +5599,8 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
  it.each(['publish','confirm'] as const)('restores native original %s after actual reload and confirms it by one original-key GET with no command replay',async operation=>{
   const actor=h.f.root,style='TEST-CREATION-'+operation+'-'+randomUUID(),source=await new DigitalProductionIdentityService(h.db,true).createSource(actor,{developmentType:'头版',designStyleNo:style,temporaryStyleNo:null,customerCode:operation==='confirm'?'PD':null},randomUUID());
   const forms=new DigitalDevelopmentService(h.db,true,h.patternOrders),category=(await h.db.query("SELECT price_id FROM pattern_room_prices WHERE kind='category' AND enabled ORDER BY price_id LIMIT 1")).rows[0]!,price=await new PatternRoomPriceService(h.db).quote(actor,'category',category.price_id);
-  const order=operation==='confirm'?InitialCustomerOrderDraftSchema.parse({customerCode:'PD',productGroup:'男装',designStyleNo:style,temporaryStyleNo:null,primaryMerchandiserId:h.f.people.merchandiser!.actorId,orderDate:'2026-11-17',contractDeliveryDate:null,requiresColorMatching:false,salesYear:2027,salesSeries:'P03',lines:[{formalPoNo:style+'-PO',color:'黑',deliveryDate:null,customerDeliveryDate:'2027-03-01',sizes:[{size:'M',quantity:'2'}]}]}):null;
+  const now=new Date();
+  const order=operation==='confirm'?InitialCustomerOrderDraftSchema.parse({customerCode:'PD',productGroup:'男装',designStyleNo:style,temporaryStyleNo:null,primaryMerchandiserId:h.f.people.merchandiser!.actorId,orderDate:beijingCalendarDate(now),contractDeliveryDate:null,requiresColorMatching:false,salesYear:2027,salesSeries:'P03',lines:[{formalPoNo:style+'-PO',color:'黑',deliveryDate:null,customerDeliveryDate:beijingCalendarDate(new Date(now.getTime()+180*86400000)),sizes:[{size:'M',quantity:'2'}]}]}):null;
   let sheet=await forms.save(actor,source.sourceId,{expectedVersion:0,document:{...initialDevelopmentDocument(),templateConfirmed:true,sizeTableInitialized:true,quantity:1,files:[{attachmentId:await h.f.image(actor),kind:'款图'}],patternCategoryId:category.price_id,...(order?{productionPlanning:{craftSteps:[],preshrink:false},customerOrderDraft:{withOrder:true,stage:'formal',order}}:{})}},randomUUID());
   if(operation==='confirm')sheet=await forms.publish(actor,source.sourceId,sheet.version,randomUUID(),{categoryId:category.price_id,priceVersion:price.version});
   const tab=await h.open(actor.actorId,1165,{},'/ui/digital-production?workspace=designer&section=create');
@@ -5628,7 +5629,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
    await page.getByRole('button',{name:operation==='publish'?'提交开发单':'提交并确认订单',exact:true}).click();await page.getByRole('region',{name:'原提交结果待核对',exact:true}).waitFor();expect(attempts).toHaveLength(1);
    const pending=await page.evaluate(()=>Object.entries(sessionStorage).filter(([key])=>key.startsWith('dx:development-creation:')).map(([,value])=>JSON.parse(value)));expect(pending[0]).toMatchObject({phase:'pending',sourceId:source.sourceId,native:{operation,sourceId:source.sourceId,key:attempts[0]!.key}});
    await page.reload();await page.getByRole('heading',{name:'原创建提交结果待核对',exact:true}).waitFor();await page.waitForTimeout(2700);expect(attempts).toHaveLength(1);
-   await page.getByRole('button',{name:'只读核对原提交结果',exact:true}).click();await page.locator('.dx-doc-toolbar .dx-doc-status').filter({hasText:/^已发布 ·/}).waitFor();
+   await page.getByRole('button',{name:'查上次结果',exact:true}).click();await page.locator('.dx-doc-toolbar .dx-doc-status').filter({hasText:/^已发布 ·/}).waitFor();
    const lookups=h.requests.filter(row=>row.session===tab.session&&row.method==='GET'&&row.path.includes('/development/submission-receipt?'));expect(lookups).toHaveLength(1);expect(new URL(lookups[0]!.path,h.base).searchParams.get('key')).toBe(attempts[0]!.key);expect(new URL(lookups[0]!.path,h.base).searchParams.get('operation')).toBe(operation);expect(attempts).toHaveLength(1);
    expect((await forms.read(actor,source.sourceId)).status).toBe('published');expect((await h.db.query('SELECT 1 FROM digital_production_orders WHERE source_id=$1',[source.sourceId])).rowCount).toBe(operation==='confirm'?1:0);expect((await h.db.query("SELECT 1 FROM audit_events WHERE entity_id=$1 AND action='development_publish'",[source.sourceId])).rowCount).toBe(1);
    expect(await page.evaluate(()=>Object.keys(sessionStorage).filter(key=>key.startsWith('dx:development-creation:')))).toEqual([]);

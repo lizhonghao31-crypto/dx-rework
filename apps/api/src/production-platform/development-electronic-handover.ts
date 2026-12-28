@@ -1,3 +1,5 @@
+import type {QuotationConfirmation} from '@dx-rework/contracts/digital-quotation';
+import {sameCustomerOffer,type PriceDraft} from './quotation-offer.js';
 import {randomUUID} from 'node:crypto';
 import type {DevelopmentDocument} from '@dx-rework/contracts/digital-development';
 import type {DevelopmentElectronicHandoverItem,DevelopmentSampleHandoverReceipt} from '@dx-rework/contracts/digital-development-workspace';
@@ -63,15 +65,37 @@ export function designElectronicBasesFromFacts(sourceId:string,document:{version
  return bases;
 }
 
+// Single order and workbench list deliver the same confirmed version. The
+// designer's draft is neither a receipt nor an authorized handover price.
+export async function electronicQuotes(db:PreparationDB,orders:readonly {orderId:string;sourceId:string;customer?:string}[]){
+ if(!orders.length||!await hasQuotationSchema(db))return [];
+ type Row=ElectronicQuoteRow&{orderId:string;current:number;cost:boolean;confirmation:QuotationConfirmation;
+  draft:PriceDraft|null;pricing:{grossUnitPrice?:string|null}|null};
+ const {rows}=await db.query<Row>(`SELECT pair."orderId",d.quote_id,v.version,d.version AS current,
+    d.assembly->'costSheet' IS NOT NULL AS cost,v.confirmation,v.workbench_pricing AS pricing,p.pricing AS draft
+   FROM jsonb_to_recordset($1::jsonb) AS pair("orderId" uuid,"sourceId" uuid,customer text)
+   JOIN digital_production_orders o ON o.production_order_id=pair."orderId" AND o.source_id=pair."sourceId"
+    AND (pair.customer IS NULL OR pair.customer=o.customer_code)
+   JOIN digital_production_sources s ON s.source_id=o.source_id
+   JOIN digital_quotation_documents d ON d.production_order_id=o.production_order_id AND (d.source_id=o.source_id OR d.source_id IS NULL)
+   JOIN digital_quotation_versions v ON v.quote_id=d.quote_id AND v.version=d.confirmed_version AND v.customer_code=o.customer_code
+   LEFT JOIN digital_quotation_pricing_drafts p ON p.quote_id=d.quote_id AND p.actor_id=s.created_by AND p.quote_version>v.version`,
+   [JSON.stringify(orders)]);
+ return rows.filter(({version,current,cost,confirmation,pricing,draft})=>{
+  if(current===version&&!draft)return true;
+  if(!cost||current<version||!pricing||confirmation?.amountScope!=='per_piece')return false;
+  const net=confirmation.netUnitPrice,tax=confirmation.workbenchPricing?.tax;
+  return !!net&&!!tax&&tax.basis===confirmation.taxBasis&&sameCustomerOffer(draft,net,tax,pricing.grossUnitPrice);
+ }).map(({orderId,quote_id,version})=>({orderId,quote_id,version}));
+}
+
 export async function designElectronicBases(db:PreparationDB,sourceId:string,document:{version:number;document:DevelopmentDocument},
  order:{id:string;version:number;customer:string}|null):Promise<Basis[]>{
  if(!order)return designElectronicBasesFromFacts(sourceId,document,null,[],[]);
  const rows=(await db.query<ElectronicQuantityRow>(`SELECT p.line_id,p.po_number,p.color,s.size,s.quantity
   FROM digital_production_po_lines p LEFT JOIN digital_production_po_sizes s USING(line_id)
   WHERE p.production_order_id=$1 ORDER BY p.line_id,s.size COLLATE "C"`,[order.id])).rows;
- const quotes=await hasQuotationSchema(db)?(await db.query<ElectronicQuoteRow>(`SELECT d.quote_id,v.version FROM digital_quotation_documents d
-   JOIN digital_quotation_versions v ON v.quote_id=d.quote_id AND v.version=d.confirmed_version AND v.customer_code=$3
-   WHERE d.production_order_id=$1 AND d.version=d.confirmed_version AND (d.source_id=$2 OR d.source_id IS NULL)`,[order.id,sourceId,order.customer])).rows:[];
+ const quotes=await electronicQuotes(db,[{orderId:order.id,sourceId,customer:order.customer}]);
  return designElectronicBasesFromFacts(sourceId,document,order,rows,quotes);
 }
 
