@@ -1193,7 +1193,7 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
 
  const splitFixture=async()=>{
   const f=h.f,cutter={...f.people['cutting-worker']!,authorizationCapability:'cutting:records:create',authorizationCapabilities:['cutting:records:create']};
-  const ready=await f.bulkReady('印绣花',undefined,2,f.sourcing,{poQuantities:[40,60],poColors:['黑','蓝'],
+  const ready=await f.bulkReady('印绣花',undefined,2,f.sourcing,{legacyCaseBeforeCostReview:true,poQuantities:[40,60],poColors:['黑','蓝'],
    craftSteps:[{craftKind:'printing',sequence:1},{craftKind:'embroidery',sequence:2}]});
   const cuts=(await f.db.query('SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1 ORDER BY sourcing_line_position',[ready.caseId])).rows;
   for(const [index,cut] of cuts.entries())

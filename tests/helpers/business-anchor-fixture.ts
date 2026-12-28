@@ -133,7 +133,7 @@ export async function businessAnchorFixture(url:string,options?:{throughVersion?
    }catch(error){await client.query('ROLLBACK');throw error;}finally{client.release();}
   };
   const advance=async(id:string,at:string)=>runtime.run(id,root,async()=>{const row=await runtime.repository.row(id);await runtime.repository.change(id,root.actorId,{expectedVersion:row.version,requestKey:randomUUID(),at});});
-  type ReadyOptions={craftOffers?:Record<string,{supplierId:string;quantity:string;unitPrice:string}>;beforeCostConfirmation?:(orderId:string)=>Promise<void>;legacyExemption?:boolean;preshrink?:'需要预缩'|'无需预缩';budgetRows?:BudgetRow[];stopBeforeCompletion?:boolean;cuttingProcess?:'in_house'|'outsourced';accessory?:boolean;quantity?:number;orderPlan?:Required<Pick<DigitalOrderInput,'requiresColorMatching'|'productionPlanning'>>;poQuantities?:readonly number[];poColors?:readonly string[];primaryActor?:TrustedActorContext;designerActor?:TrustedActorContext;stylePrefix?:string;developmentReturnDate?:string;craftSteps?:CraftStepChoice[];existingOrder?:{orderId:string;sourceId:string;nativeCosts?:true};adoptSourceMaterials?:boolean;beforeInstructionPublish?:(orderId:string)=>Promise<void>;beforeSelection?:(orderId:string,caseId:string)=>Promise<void>;nativeFabric?:Parameters<typeof productionReadinessFixture>[5];imageCount?:number;washingPrices?:string[];fabricType?:"针织"|"梭织"};
+  type ReadyOptions={legacyCaseBeforeCostReview?:true;craftOffers?:Record<string,{supplierId:string;quantity:string;unitPrice:string}>;beforeCostConfirmation?:(orderId:string)=>Promise<void>;legacyExemption?:boolean;preshrink?:'需要预缩'|'无需预缩';budgetRows?:BudgetRow[];stopBeforeCompletion?:boolean;cuttingProcess?:'in_house'|'outsourced';accessory?:boolean;quantity?:number;orderPlan?:Required<Pick<DigitalOrderInput,'requiresColorMatching'|'productionPlanning'>>;poQuantities?:readonly number[];poColors?:readonly string[];primaryActor?:TrustedActorContext;designerActor?:TrustedActorContext;stylePrefix?:string;developmentReturnDate?:string;craftSteps?:CraftStepChoice[];existingOrder?:{orderId:string;sourceId:string;nativeCosts?:true};adoptSourceMaterials?:boolean;beforeInstructionPublish?:(orderId:string)=>Promise<void>;beforeSelection?:(orderId:string,caseId:string)=>Promise<void>;nativeFabric?:Parameters<typeof productionReadinessFixture>[5];imageCount?:number;washingPrices?:string[];fabricType?:"针织"|"梭织"};
   const costReady=async(secondaryCraft:'无'|'印花'|'绣花'|'印绣花'|'特殊工艺',poCount=1,options?:ReadyOptions)=>{
    const designer=options?.designerActor??people['sample-designer']!,primary=options?.primaryActor??people.merchandiser!,manager=people['production-management']!,owner=people.owner!,ie=people.ie!;
    const identity=new DigitalProductionIdentityService(db,true),forms=new DigitalDevelopmentService(db,true),bulk=new BulkPreparationService(db),instruction=new ProductionInstructionService(db,true),budget=new DigitalBudgetService(db,true);
@@ -208,6 +208,15 @@ export async function businessAnchorFixture(url:string,options?:{throughVersion?
      sourceKind:'explicit_customer_confirmation',sourceField:'customerConfirmedTotal',templateVersion:'online-quotation-v1',evidenceNote:'TEST 业务链客户报价',
      workbenchPricing:{field:'customerUnitPrice',value:'100',tax:{basis:'excludes_tax',rate:'13'}},confirmedAt:businessNow().toISOString()},randomUUID());
    const sent=await quotes.sendCosts(designer,resource,{expectedVersion:confirmed.version,confirmationVersion:confirmed.version,round:1,documentVersion:technical.version,previousReview:null},randomUUID());
+   // Legacy S09 orders already had a factory case before the cost-review
+   // cutover. Keep a real returned review for the historical editing checks.
+   // Never remove an approval or run with a role elevated for this fixture.
+   if(options?.legacyCaseBeforeCostReview){
+    const returned=await quotes.financeCosts.decide(root,sent.costReviews![0]!.id,
+     {action:'return',rowId:processing.rowId,reason:'TEST 旧外发单，原成本退回，未终审'});
+    if(returned.status!=='returned')throw Error('TEST expected pre-cutover return');
+    return {id,primary,designer,manager,owner,ie,identity,bulk,instruction,budget,photo,photos,source,order,nativeCosts:false};
+   }
    await approvedFixtureCost({db,root,people,access},quotes,sent.costReviews![0]!.id,craftApproverId);
    const read=()=>service.read(primary,target);
    if(!(await read()).facts.some(row=>row.kind==='design_handover')){
