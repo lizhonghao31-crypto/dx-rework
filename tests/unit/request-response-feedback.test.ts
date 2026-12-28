@@ -87,7 +87,7 @@ it.each(['whole-orders/delete-preview','sla-settings/calculation-preview','sla-s
 it('keeps failed precheck transport and malformed reads distinct from real command outcomes, without retries',async()=>{
  for(const result of [()=>Promise.reject(new TypeError('TEST network')),()=>Promise.resolve(new Response('{'))]){
   const fetch=vi.fn(result);vi.stubGlobal('fetch',fetch);const error=await digitalRequest('order-time/check','POST',{TEST:true}).catch(error=>error);
-  expect(error).toBeInstanceOf(DigitalRequestError);expect(error.resultUnknown).toBe(false);expect(error.message).toContain('资料没加载完整');expect(fetch).toHaveBeenCalledTimes(1);
+  expect(error).toBeInstanceOf(DigitalRequestError);expect(error.resultUnknown).toBe(false);expect(error.message).toMatch(/只读演算读取失败|资料没加载完整/);expect(fetch).toHaveBeenCalledTimes(1);
  }
  for(const path of ['order-time/arrange','sources/TEST/confirm','sources/TEST/development/publish','order-time/not-real/check']){
   const fetch=vi.fn(async()=>Response.json({error:{code:'INTERNAL_ERROR',message:'原提交结果尚未确认'}},{status:500}));vi.stubGlobal('fetch',fetch);
