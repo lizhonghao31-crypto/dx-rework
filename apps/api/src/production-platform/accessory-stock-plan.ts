@@ -4,7 +4,8 @@ import type {DevelopmentMaterial} from '@dx-rework/contracts/digital-development
 import type {PreparationMaterialFact,PurchaseLine,PurchasePlan,StockUse,WarehouseReceiptBatchEvidence,WarehouseReceiptWorkItem} from '@dx-rework/contracts/production-readiness';
 import type {PreparationDB} from './preparation-material-repository.js';
 import {currentDevelopmentMaterialRow} from './development-current-materials.js';
-import {demandForWarehouseReceipt,readWarehouseInstructionDemands,type ActiveWarehouseInstructionDemand} from './warehouse-instruction-demand.js';
+import {demandForWarehouseReceipt,type ActiveWarehouseInstructionDemand} from './warehouse-instruction-demand.js';
+import {warehouseDemands} from './warehouse-cost-demand.js';
 import {productionLines,productionMaterialScopes} from './production-change-scope.js';
 import {asPurchase,belongs,free,lotCost,minimum,move,stockMoney,positive,receiveLot,stockConflict,stockLots,stockProduct,stockSchema,stockUnits,
  type StockLot,type StockProduct,type ReceiptRef} from './accessory-stock.js';
@@ -125,13 +126,13 @@ export async function recordStockReceipt(db:PreparationDB,actor:string,source:st
  let need:Need[]=[];
  if(applies){
   const lines=await productionLines(db,order);
-  if(m.designerUsage){
+  const active=order?(await warehouseDemands(db,[order],'receipt')).get(order):undefined;
+  if(m.designerUsage&&!active?.reviewed){
    const scope=(await productionMaterialScopes(db,source,order))[m.materialId];
    need=stockNeed(m,lines.filter(l=>!scope||scope.includes(l.lineId)));
   }else{
-   // Old paper-only accessory usage is valid only when adopted by the
-   // published instruction for this receipt and the same PO quantities.
-   const active=order?(await readWarehouseInstructionDemands(db,[order])).get(order):undefined;
+   // Approved PO use caps the hold. Only legacy paper-only orders still
+   // need the original published instruction to establish that quantity.
    const rows=active?.demand.rows.filter(r=>r.sourceMaterialId===m.materialId);
    const row=rows?.length===1?rows[0]:undefined;
    // Usage controls the reservation, never whether the goods arrived.

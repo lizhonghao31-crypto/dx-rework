@@ -103,7 +103,7 @@ export function handoverMaterialFingerprint(row:ReturnType<typeof preparationInv
  * accessory in the current instruction. Source batches keep that origin when
  * carried into the formal order. Actual changes to that same material still
  * exclude the old batch from the current scope. */
-export function warehouseReceiptMaterialCurrent(kind:PreparationResource['kind'],evidence:WarehouseReceiptBatchEvidence,
+export function warehouseReceiptMaterialCurrent(kind:PreparationResource['kind'],evidence:Pick<WarehouseReceiptBatchEvidence,'materialId'|'supplierId'|'materialFingerprint'>,
  source:readonly InvestmentMaterial[]|null,instruction:InstructionDocument|null){
  const rows=(kind==='source'?source:instruction?instructionInvestmentMaterials(instruction):null)?.filter(row=>row.materialId===evidence.materialId);
  if(rows?.length!==1)return false;
@@ -168,6 +168,29 @@ function designHandoverVersionReasons(body:PreparationMaterialRecord,resourceKin
  return [];
 }
 
+// Read-only, never serialized or stored as a new handover. A later addition
+// must not suspend an unchanged purchase or its original inspection evidence.
+const sameReceiptLines=Symbol('sameReceiptLines');
+export function canUseOriginalReceipt(handover:PreparationMaterialFact,materialId:string){
+ return (handover as PreparationMaterialFact&{[sameReceiptLines]?:Set<string>})[sameReceiptLines]?.has(materialId)===true;
+}
+
+function projectOriginalReceiptLines(handover:PreparationMaterialFact,materials:readonly InvestmentMaterial[]){
+ const ids=new Set<string>();
+ for(const held of handover.handoverMaterials??[]){
+  const materialId=held.materialId;
+  const materialFingerprint=materialId&&handover.investmentScopeBasis?.materialFingerprints[materialId];
+  if(!materialId||!materialFingerprint)continue;
+  const current=materials.find(m=>m.materialId===materialId);
+  // Replacement creates a new ID. Compare colour, unit and supplier ID as
+  // well, since the legacy fingerprint only retained the supplier label.
+  if(!current||(held.garmentColor??'')!==(current.garmentColor??'')||
+    (held.quantityUnit??'')!==(current.quantityUnit??''))continue;
+  if(warehouseReceiptMaterialCurrent('source',{materialId,materialFingerprint,supplierId:held.supplierId??null},materials,null))ids.add(materialId);
+ }
+ return {...handover,[sameReceiptLines]:ids};
+}
+
 export async function attachCurrentPreorderApplicability(db:PreparationDB,history:PreparationMaterialFact[],
  sourceId:string|null,document:{document:Pick<DevelopmentDocument,'materials'>;version:number;round_number:number;convertedPreorder?:boolean}|null|undefined,
  preloadedProofs?:Awaited<ReturnType<typeof readPreorderApplicabilityProofs>>){
@@ -187,6 +210,11 @@ export async function attachCurrentPreorderApplicability(db:PreparationDB,histor
  const handovers=history.filter(fact=>fact.kind==='design_handover'&&fact.scopeRef==='whole'&&fact.resource.kind==='source'&&fact.resource.id===sourceId);
  const initial=handovers[0],purchaseBasis=investment?.investmentScopeBasis;
  const origin=purchaseBasis&&handovers.find(fact=>fact.recordId===purchaseBasis.handoverRecordId&&fact.version===purchaseBasis.handoverVersion);
+ if(initial&&origin&&initial.recordId===origin.recordId&&!initial.valid&&initial.state==='ready'&&
+  initial.invalidReasons.length===1&&initial.invalidReasons[0]===sourceHandoverChanged&&
+  !initial.investmentScopeBasis?.preorder&&!origin.investmentScopeBasis?.preorder&&!document.convertedPreorder){
+  return history.map(f=>f===initial?projectOriginalReceiptLines(f,document.document.materials):f);
+ }
  const choices=[...new Set([initial,origin])].filter((handover):handover is PreparationMaterialFact=>
   Boolean(handover?.investmentScopeBasis&&(handover.investmentScopeBasis.preorder&&handover.sourceDocumentVersion!==document.version||
    document.convertedPreorder&&handover===origin&&origin!==initial)&&handover.state==='ready'&&

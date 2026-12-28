@@ -272,6 +272,24 @@ describe.skipIf(!url)('B6 核价、采购与外发',()=>{
    await service.record(merch,o.target,{kind:'material_investment',scopeRef:'whole',expectedVersion:0,state:'ready',
     occurredAt:new Date().toISOString(),note:'TEST 在途',quantities:[{materialId:o.main.materialId,lineId:null,name:o.main.name,quantity:84,unit:'米'},{materialId:o.lining.materialId,lineId:o.lineId,name:o.lining.name,quantity:8,unit:'米'}],
     evidenceIds:[],sourceDocumentVersion:null,recipientId:null,purchaseBasis:sheet.purchasePlan!.basis,investmentAddition:{recordId:hand.recordId,version:hand.version}},randomUUID());
+   // The warehouse can receive the approved rows before an instruction exists.
+   const earlyReceipt=await h.open(warehouse.actorId,1363,{},'/ui/digital-production?workspace=warehouse&search='+encodeURIComponent(o.style));
+   try{
+    const {page}=earlyReceipt;
+    page.setDefaultTimeout(12000);
+    await page.getByRole('button',{name:/打开订单/}).press('Enter');
+    await page.getByRole('link',{name:'收料',exact:true}).click();
+    const work=page.getByRole('region',{name:'仓库实际收料'});
+    await work.locator('.wh-receipt-form').waitFor();
+    const rows=await service.warehouseReceiptWork(warehouse,o.target);
+    const required=rows.map(r=>[r.name,r.lineId,r.productionRequired?.quantity,r.productionRequired?.unit]);
+    console.log('制单前按批准核价需用',required);
+    expect(required).toHaveLength(2);
+    expect(required).toEqual(expect.arrayContaining([[o.main.name,null,'84','米'],[o.lining.name,o.lineId,'8','米']]));
+    expect(await work.locator('.wh-receipt-form').innerText()).toMatch(/生产需用：[ ]?(84|8) 米/);
+    expect(await work.innerText()).not.toContain('12.8');
+    await page.screenshot({path:join(evidence,'warehouse-cost-before-print.png')});
+   }finally{await earlyReceipt.close();}
    const ready=await costs.read(merch,id);
    console.log('after',ready.canSubmitSourcing,ready.sourcingBlockedReason,await tasks());
    expect(ready.canSubmitSourcing).toBe(true);expect(await tasks()).toHaveLength(1);
