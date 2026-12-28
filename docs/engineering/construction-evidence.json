@@ -1,104 +1,32 @@
 {
   "version": 1,
   "base": "31ac9dd9d0c146e1dc675632b5b653a2143d3f3b",
-  "sourceFingerprint": "c8520b454626aec2acbf4f50221d31ccfb9e3f46f3d564c1d1776dc8a25cc71d",
+  "sourceFingerprint": "c8484f2054f143d374e2f3e913760ccaef248fb1e8f0b50b96377109c72204d2",
   "risk": "full",
   "checks": [
     {
-      "id": "split",
+      "id": "calendar",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/factory-supervision-instances-browser-postgres.test.ts -t 025\\ requires\\ each\\ actual --testTimeout=240000 --hookTimeout=220000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-warehouse257/cutonly/proof/split.json",
-      "testedHead": "389d8d283e81784b3a3adfcc31b74d02858d2bda",
-      "sourceFingerprint": "c8520b454626aec2acbf4f50221d31ccfb9e3f46f3d564c1d1776dc8a25cc71d",
-      "cwd": "/tmp/dx-warehouse257/cutonly/w",
-      "startedAt": "2026-12-27T17:22:49Z",
-      "endedAt": "2026-12-27T17:25:10Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/factory-supervision-instances-browser-postgres.test.ts -t limits\\ the\\ warehouse\\ supervisor\\|shows\\ the\\ approved\\ embroidery\\ supplier\\|ships\\ cut\\ pieces\\ inside\\ the\\ warehouse\\ order\\|retains\\ 0240\\ first\\ packing --testTimeout=420000 --hookTimeout=250000 --reporter=verbose --reporter=json --outputFile.json=/tmp/continue/cutonly/proof/calendar.json",
+      "testedHead": "e52cdff2ab2b3a9a4ae1e7d046ab9c802a80d61a",
+      "sourceFingerprint": "c8484f2054f143d374e2f3e913760ccaef248fb1e8f0b50b96377109c72204d2",
+      "cwd": "/tmp/continue/repo",
+      "startedAt": "2026-12-28T00:17:41Z",
+      "endedAt": "2026-12-28T00:19:23Z",
       "exitCode": 0,
-      "passed": 1,
+      "passed": 4,
       "failed": 0,
-      "skipped": 22,
-      "log": "/tmp/dx-warehouse257/cutonly/proof/split.json",
-      "logSha256": "7ad6108ad3175bb6f5d25d3ea2cc382267958ae2d2eab9dc60171cc7b73858bb",
+      "skipped": 19,
+      "log": "/tmp/continue/cutonly/proof/calendar.json",
+      "logSha256": "dddc55d071378f60643f278358fcad622e583b16b70de837aafbaacdc88813fe",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "7ad6108ad3175bb6f5d25d3ea2cc382267958ae2d2eab9dc60171cc7b73858bb"
+          "sha256": "dddc55d071378f60643f278358fcad622e583b16b70de837aafbaacdc88813fe"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。实际浏览器和 PostgreSQL 原入口分 PO 实办及下游核验。1 项通过。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-warehouse257/cutonly/proof/split.log SHA256 40312a63bed8a05289b81d1c2e1c05921b6b4c168e1d4bbc46c2b22de74c67ca。"
-    },
-    {
-      "id": "stock",
-      "kind": "tests",
-      "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/business-anchors-clock-postgres.test.ts -t S07\\ invalidates\\ a\\ stale\\ workbook\\|S07\\ checks\\ the\\ assigned\\ worker --testTimeout=170000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-warehouse257/cutonly/proof/stock.json",
-      "testedHead": "389d8d283e81784b3a3adfcc31b74d02858d2bda",
-      "sourceFingerprint": "c8520b454626aec2acbf4f50221d31ccfb9e3f46f3d564c1d1776dc8a25cc71d",
-      "cwd": "/tmp/dx-warehouse257/cutonly/w",
-      "startedAt": "2026-12-27T16:57:28Z",
-      "endedAt": "2026-12-27T17:00:09Z",
-      "exitCode": 0,
-      "passed": 2,
-      "failed": 0,
-      "skipped": 31,
-      "log": "/tmp/dx-warehouse257/cutonly/proof/stock.json",
-      "logSha256": "6d97be2ae21ef6bd6faba18251e4a22532a8bc01396b54afd2dd02103735fbe4",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "6d97be2ae21ef6bd6faba18251e4a22532a8bc01396b54afd2dd02103735fbe4"
-        }
-      ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原指派、备料变化及旧单保护，隔离 PostgreSQL。2 项通过。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-warehouse257/cutonly/proof/stock.log SHA256 a579807b0c0bfc23a06829d2c5bc98d2d078ab25bc39c912f0ee6bea1ccfc841。"
-    },
-    {
-      "id": "gates",
-      "kind": "tests",
-      "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/production-readiness-postgres.test.ts -t P01\\ records\\ each\\ PO\\ cutting\\ gate\\ only --testTimeout=160000 --hookTimeout=180000 --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-warehouse257/cutonly/proof/gates.json",
-      "testedHead": "389d8d283e81784b3a3adfcc31b74d02858d2bda",
-      "sourceFingerprint": "c8520b454626aec2acbf4f50221d31ccfb9e3f46f3d564c1d1776dc8a25cc71d",
-      "cwd": "/tmp/dx-warehouse257/cutonly/w",
-      "startedAt": "2026-12-27T17:00:10Z",
-      "endedAt": "2026-12-27T17:02:43Z",
-      "exitCode": 0,
-      "passed": 2,
-      "failed": 0,
-      "skipped": 79,
-      "log": "/tmp/dx-warehouse257/cutonly/proof/gates.json",
-      "logSha256": "f89f8722b548bb43d0bd5ccb2b010dbeafdc3a5578c86da9434bdc455b96a904",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "f89f8722b548bb43d0bd5ccb2b010dbeafdc3a5578c86da9434bdc455b96a904"
-        }
-      ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。分 PO 放行条件定向验证。2 项通过。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-warehouse257/cutonly/proof/gates.log SHA256 1af912b411c3f69877daa4bb12b472840bbe0ee1ddcd911854abbe9f774986e7。"
-    },
-    {
-      "id": "contract",
-      "kind": "tests",
-      "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.config.ts tests/unit/cutting-quantity.test.ts tests/unit/cutting-ui-contract.test.ts tests/unit/cutting-access.test.ts tests/unit/cutting-source-contract.test.ts tests/unit/order-board-cutting-facts.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-warehouse257/cutonly/proof/contract.json",
-      "testedHead": "389d8d283e81784b3a3adfcc31b74d02858d2bda",
-      "sourceFingerprint": "c8520b454626aec2acbf4f50221d31ccfb9e3f46f3d564c1d1776dc8a25cc71d",
-      "cwd": "/tmp/dx-warehouse257/cutonly/w",
-      "startedAt": "2026-12-27T16:57:19Z",
-      "endedAt": "2026-12-27T16:57:28Z",
-      "exitCode": 0,
-      "passed": 20,
-      "failed": 0,
-      "skipped": 0,
-      "log": "/tmp/dx-warehouse257/cutonly/proof/contract.json",
-      "logSha256": "2168089cb5c0e9528c05210deefb593f532bca3d3a3a381cb1206901810ace01",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "2168089cb5c0e9528c05210deefb593f532bca3d3a3a381cb1206901810ace01"
-        }
-      ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。裁床权限、数量、界面、看板及输入契约。20 项通过。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/dx-warehouse257/cutonly/proof/contract.log SHA256 87613681bb58ca9a6a5a4d5da70a1ff78c2327e41e72f9de65dc0a79981256df。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原裁床按件数保存后在原仓库发厂及复核装箱权限。Full 52145113640 的四个运行日样本原在建单时被固定交期拦截，定向补齐正常交期，保留原改期和权限规则。4 项通过。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/continue/cutonly/proof/calendar.log SHA256 ccd94c9ddcdd4014b5b6ffb0710c021ac24dc611458bcf43979740418c3485f4。"
     }
   ],
   "rules": [
@@ -116,26 +44,25 @@
         "tests/integration/production-readiness-postgres.test.ts",
         "tests/unit/cutting-source-contract.test.ts"
       ],
-      "initialization": "隔离 PostgreSQL 16 与真实浏览器，保留原仓库领用和裁床实际登记。",
+      "initialization": "隔离 PostgreSQL 16 与真实 Chromium。保留原仓库领用和实裁登记，历史固定时钟样本不变。前一提交 ce8529c 的 025 双 PO、放行与契约证据单列，新提交只改上述四个样本的日期。",
       "dateAndPermission": "原岗位权限、业务时点、旧记录及实裁件数规则均保留。",
-      "expectation": "原裁床岗位登记双 PO 无需选择领料批次、无需填写米数。原角色、放行、单据及后续发厂记录不变。",
+      "expectation": "原裁床岗位登记双 PO 无需选择领料批次或填写米数。角色、放行、单据及后续发厂记录不变。",
       "writes": [
         "apps/api/src/cutting/cutting-fabric-history.ts",
         "apps/api/src/cutting/cutting-fabric-use.ts",
         "apps/api/src/cutting/cutting-source-service.ts",
         "apps/web/src/cutting-page.tsx",
         "packages/contracts/src/cutting.ts",
+        "tests/helpers/business-anchor-fixture.ts",
         "tests/integration/business-anchors-clock-postgres.test.ts",
         "tests/integration/factory-supervision-instances-browser-postgres.test.ts",
         "tests/unit/cutting-source-contract.test.ts"
       ],
       "checks": [
-        "split",
-        "stock",
-        "gates",
-        "contract"
+        "calendar"
       ],
       "newTests": [
+        "tests/helpers/business-anchor-fixture.ts",
         "tests/integration/business-anchors-clock-postgres.test.ts",
         "tests/integration/factory-supervision-instances-browser-postgres.test.ts",
         "tests/unit/cutting-source-contract.test.ts"
