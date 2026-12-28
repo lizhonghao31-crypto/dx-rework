@@ -69,7 +69,7 @@ describe("v1 prelaunch frontline minimal tasks and mobile density", () => {
     expect(landing).toContain("ui/frontline/tasks?kind=tail_inspection");
     expect(app).toContain('path === "/ui/frontline/tasks"');
     expect(page).toContain("items.length === 1 ? items[0] : null");
-    expect(page).toContain("只显示分配给本人且尚未报数的当前任务");
+    expect(page).toContain("我的待报数任务");
     expect(page).toContain("款号");
     expect(page).toContain("返工单");
     expect(page).not.toContain("订单号未填写");
