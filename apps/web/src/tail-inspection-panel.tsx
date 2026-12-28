@@ -171,7 +171,7 @@ export function TailInspectionPanel({
         <h1>历史整查报数</h1>
         <StatusBadge tone="warning">历史流程</StatusBadge>
       </div>
-      <p>仅用于旧订单兼容；新订单的整查已作为特殊返工工序并入 N04「返工执行报数」。</p>
+      <p>这里办理旧单整查。新单请到“返工执行报数”。</p>
     </div>
 
     {message ? <p className="tail-inspection-feedback" role="status">{message}</p> : null}
@@ -196,7 +196,7 @@ export function TailInspectionPanel({
       <div className="section-title">
         <div>
           <h2>{isRoot ? `代 ${actionableAssignment.tailInspectorName} 填写本次清点` : "填写本次清点"}</h2>
-          <p>先填返件总数。每个工序默认同步该总数，避免逐项重复输入；按实际分布修改后再提交。</p>
+          <p>填返件总数后，各工序会自动带入。数量不同的再改。</p>
         </div>
         {actionableAssignment.boxScope ? <StatusBadge tone="info">{actionableAssignment.boxScope}</StatusBadge> : null}
       </div>

@@ -62,6 +62,6 @@ describe("legacy tail inspection parallel flow", () => {
     expect(panel).toContain("返件总数（件）");
     expect(panel).toContain('isRoot ? "可代报"');
     expect(panel).toContain("确认代 ${assignment.tailInspectorName} 提交整查报数");
-    expect(panel).toContain("每个工序默认同步该总数");
+    expect(panel).toContain("各工序会自动带入");
   });
 });

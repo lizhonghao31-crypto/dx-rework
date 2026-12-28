@@ -55,6 +55,6 @@ describe("N04-N05 quantity information hierarchy", () => {
     expect(reviewCss).toContain("color: var(--color-success, #176b45)");
     expect(reviewCss).toContain(".quantity-price-decision__button.is-reject");
     expect(reviewCss).toContain("color: var(--color-danger, #a12b2b)");
-    expect(review).toContain("原价格不变并保留本版审计记录");
+    expect(review).toContain("退回保留原价和审核记录");
   });
 });

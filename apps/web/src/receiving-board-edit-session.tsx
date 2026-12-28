@@ -7,6 +7,7 @@ import {createClientRequestId} from "./client-request-id.js";
 import {createReceivingBoardMutation} from "./receiving-board-request.js";
 import type {BoardRow,ReceivingHistoryItem,DifferenceResolution} from "./receiving-board-types.js";
 import type {PackingTimeInput} from '@dx-rework/contracts';
+const unresolvedReceiptMessage = "请先核对上次收货结果，再开始新的修改。";
 const {apiUrl}=createWebUrls(import.meta.env.BASE_URL);
 const uploadReplacementImage = async (source: File): Promise<string> => {
   const upload=async(file:File):Promise<string>=>(await uploadAttachmentWithRecovery(file,`receiving-replacement:${localFileScope(source)}`,toolsAttachmentApi,undefined,undefined,source)).attachmentId;
@@ -117,7 +118,7 @@ export function useReceivingBoardEditSession(setRefreshToken:Dispatch<SetStateAc
   };
 
   const openPacking = (row: BoardRow) => {
-    if(boardMutation.current.hasUnknown()){setMutationMessage("原提交结果尚未确认，请先核对原提交或仅重新读取记录；不能开始另一笔修改");return;}
+    if(boardMutation.current.hasUnknown()){setMutationMessage(unresolvedReceiptMessage);return;}
     setDifferenceEditing(null);
     setPackingEditing(row);
     setPackingQuantity(row.packingQuantity === null ? "" : String(row.packingQuantity));
@@ -173,7 +174,7 @@ export function useReceivingBoardEditSession(setRefreshToken:Dispatch<SetStateAc
   };
 
   const openDifference = (row: BoardRow, type: "receiving" | "packing") => {
-    if(boardMutation.current.hasUnknown()){setMutationMessage("原提交结果尚未确认，请先核对原提交或仅重新读取记录；不能开始另一笔修改");return;}
+    if(boardMutation.current.hasUnknown()){setMutationMessage(unresolvedReceiptMessage);return;}
     const resolution = type === "receiving"
       ? row.receivingDifferenceResolution
       : row.packingDifferenceResolution;
@@ -236,7 +237,7 @@ export function useReceivingBoardEditSession(setRefreshToken:Dispatch<SetStateAc
   };
 
   const openEdit = (row: BoardRow) => {
-    if(boardMutation.current.hasUnknown()){setMutationMessage("原提交结果尚未确认，请先核对原提交或仅重新读取记录；不能开始另一笔修改");return;}
+    if(boardMutation.current.hasUnknown()){setMutationMessage(unresolvedReceiptMessage);return;}
     setDeleting(null);
     setEditing(row);
     setEditStyleNo(row.styleNo);
@@ -248,7 +249,7 @@ export function useReceivingBoardEditSession(setRefreshToken:Dispatch<SetStateAc
   };
 
   const openReceiptCorrection = (item: ReceivingHistoryItem) => {
-    if(boardMutation.current.hasUnknown()){setMutationMessage("原提交结果尚未确认，请先核对原提交或仅重新读取记录；不能开始另一笔修改");return;}
+    if(boardMutation.current.hasUnknown()){setMutationMessage(unresolvedReceiptMessage);return;}
     setEditing(null);
     setDeleting(null);
     setCorrectingReceipt(item);

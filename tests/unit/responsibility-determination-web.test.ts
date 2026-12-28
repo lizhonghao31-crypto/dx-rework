@@ -46,9 +46,9 @@ describe("responsibility determination web integration", () => {
     expect(source).toContain("addAllocation");
     expect(source).toContain("removeAllocation");
     expect(source).toContain("+ 添加责任方");
-    expect(source).toContain("比例合计必须为 100%");
+    expect(source).toContain("比例合计须为 100%");
     expect(source).toContain("共同责任记录 / 修改说明（可选）");
-    expect(source).toContain("每道工序可添加多个责任方");
+    expect(source).toContain("每道工序可分给多方");
     expect(source).toContain("扣款倍率（最低 1.2）");
   });
 
@@ -78,7 +78,7 @@ describe("responsibility determination web integration", () => {
     expect(source).toContain("生产主管复核");
     expect(source).toContain("修改承担方");
     expect(source).toContain("历史系统默认（非质检判断）");
-    expect(source).toContain("历史订单未记录质检判断");
+    expect(source).toContain("旧单没有质检判断，请生产主管核对预填结果。");
     expect(source).toContain('response.tailInspectionCostBearerSource === "legacy_default"');
     expect(source).not.toContain("<legend>谁承担整查费用？</legend>");
   });

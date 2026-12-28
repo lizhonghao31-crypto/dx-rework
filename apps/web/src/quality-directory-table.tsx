@@ -44,7 +44,7 @@ export function QualityDirectoryTable({route,update}:{route:QualityWorkbenchRout
     onChange={value=>update({...route,status:value==='completed'?'completed':'open',page:1})}/>
   </form>
   {error&&<p role="alert">{error} <Button label="重试读取" variant="secondary" onClick={()=>setRetry(value=>value+1)}/></p>}
-  {exact&&(exact.items.length===0?<p>没有符合当前授权和筛选的检查。</p>:<div className="development-table-scroll"><Table data={exact.items} idKey="id" density="balanced" columns={[
+  {exact&&(exact.items.length===0?<p>没有符合条件的检查记录。</p>:<div className="development-table-scroll"><Table data={exact.items} idKey="id" density="balanced" columns={[
    {key:'designStyleNo',header:'订单ID / 客户',renderCell:row=><>{row.designStyleNo??'待核'}<small>{row.customerCode??'客户待核'}</small></>},
    {key:'poNumber',header:'PO / 加工厂',renderCell:row=><>{row.poNumber??'待核'}<small>{row.supplierName??'加工厂待核'}</small></>},
    {key:'quantity',header:'本批数量 / 有效合格',renderCell:row=>{const unit=row.source.kind==='craft'?'片':'件';

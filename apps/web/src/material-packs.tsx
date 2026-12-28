@@ -56,7 +56,7 @@ export function MaterialPacks({customerCode,prepare}:{customerCode?:string;prepa
    <Button type="button" label="新建辅料包" variant="primary" isDisabled={!customer||!!edit||!data} onClick={()=>begin()}/></div>}
   {!prepare&&notice&&<p role="status">{notice}</p>}{issue&&<p role="alert">{issue}</p>}
   {prepare&&!data&&!issue&&<small role="status">正在读取辅料包…</small>}
-  {prepare&&<small>只带入本单缺少的辅料，已修改的用量、供应商和单价保持不变。</small>}
+  {prepare&&<small>只补缺少的辅料，已改的用量、供应商和单价不变。</small>}
   {customer&&data&&!edit&&data.packs.map(pack=>{
    const addition=prepare&&preview(pack);
    return <section key={pack.id} className={prepare?'material-pack-choice':undefined}>

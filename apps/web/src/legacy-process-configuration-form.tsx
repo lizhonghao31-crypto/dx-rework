@@ -224,7 +224,7 @@ export function LegacyProcessConfigurationForm({ reworkOrderId: providedReworkOr
       await alertInApp(issue, { title: "审核暂不能驳回", confirmLabel: "知道了" });
       return;
     }
-    if (!(await confirmInApp(decision === "approved" ? "确认审核通过并使工序生效？" : "确认驳回并退回尾部主管修改？"))) return;
+    if (!(await confirmInApp(decision === "approved" ? "确认审核通过并使工序生效？" : "退回尾部主管修改？"))) return;
     setBusy(true);
     const path = "rework-orders/" + response.reworkOrderId + "/process-configuration/review";
     const body = { expectedOrderVersion: response.orderVersion, expectedConfigurationVersion: configuration.configurationVersion, decision, reason: reviewReason.trim() || undefined };

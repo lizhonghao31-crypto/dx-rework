@@ -86,7 +86,7 @@ export function FactoryBatchPanel({sheet,busy,paused,shipping,action,save,photos
    if(row.uninspectedQuantity!==undefined){
     if(!inspected&&!qualified&&!problem&&!attachmentIds.length)continue;
     const quantityScope=readCountedFactoryCheck(inspected,qualified,problem,countedRemaining(row));
-    if(!quantityScope){setQcMessage({key:qcKey,text:`${label(id)}：请按本批实际可检片数填写检查和合格片数；有问题片须说明问题。`});return;}
+    if(!quantityScope){setQcMessage({key:qcKey,text:`${label(id)} 请填写本批检查和合格片数。有问题请说明。`});return;}
     checks.push({...common,result:quantityScope.problemQuantity?'需处理':'合格',quantityScope});
    }else{
     const result=value('result',id);

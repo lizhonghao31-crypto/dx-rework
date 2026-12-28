@@ -1169,7 +1169,7 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
    const total=qcGroup.getByRole('textbox',{name:'本次实际检查片数',exact:true}),qualified=qcGroup.getByRole('textbox',{name:'本次实际合格片数',exact:true});
    await total.fill('8');await qualified.fill('8');
    const button=qcGroup.getByRole('button',{name:'保存本批检查',exact:true});
-   await button.click();await qcGroup.getByRole('alert').getByText(/按本批实际可检片数/).waitFor();
+   await button.click();await qcGroup.getByRole('alert').getByText(/请填写本批检查和合格片数。有问题请说明。/).waitFor();
    await total.fill('7');await qualified.fill('7');
    const [approved]=await Promise.all([quality.page.waitForResponse(r=>r.url()===api+'/qc'&&r.request().method()==='POST'),button.click()]);
    expect(approved.status(),await approved.text()).toBe(200);

@@ -704,7 +704,7 @@ export class ReceivingService {
        FOR UPDATE`,
       [attachmentIds],
     );
-    if (candidates.rows.length !== attachmentIds.length) fail("送货单图片不存在或不可用；请收货登记人在本页核对每张图片的上传状态及归属，保留已成功上传且可用的图片");
+    if (candidates.rows.length !== attachmentIds.length) fail("有送货单图片不可用。请逐张核对上传状态和上传人，已传好的图片请保留。");
     for (const row of candidates.rows) {
       if (row.status !== "ready") fail("送货单图片尚未上传完成");
       if (row.uploaded_by !== actor.actorId) fail("只能使用本人上传的送货单图片", 403, "FORBIDDEN");
@@ -1374,7 +1374,7 @@ export class ReceivingService {
        FOR UPDATE`,
       [attachmentIds],
     );
-    if (candidates.rows.length !== attachmentIds.length) fail("送货单图片不存在或不可用；请收货登记人在本页核对每张图片的上传状态及归属，保留已成功上传且可用的图片");
+    if (candidates.rows.length !== attachmentIds.length) fail("有送货单图片不可用。请逐张核对上传状态和上传人，已传好的图片请保留。");
 
     let newBindings = 0;
     for (const row of candidates.rows) {
