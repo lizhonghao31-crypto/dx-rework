@@ -939,7 +939,10 @@ import type {ProductionReadinessState} from '@dx-rework/contracts/production-rea
   await purchaseWorkflow(true,false,false,true);
  },240000);
 });
-async function purchaseWorkflow(orderFirst:boolean,yards:boolean,sharedColor=false,perPo=false){
+(url?it:it.skip)('B5-A 033 纯开发已终审，转预下单再转正式只补原范围，不改价或换料',async()=>{
+ await purchaseWorkflow(true,false,true,false,true);
+},420000);
+async function purchaseWorkflow(orderFirst:boolean,yards:boolean,sharedColor=false,perPo=false,reviewedFirst=false){
  const evidence=await mkdtemp(join(tmpdir(),'dx-b5-formal-'));
  const h=await supplychainSettingsBrowser(url!,evidence,{fullApp:true,orderTimeFlow:true,merchandiserWorkbench:true,workbenchNumberedCreation:sharedColor||perPo,accessCatalog:true});
  const {f,db}=h,designer=f.people['sample-designer']!,ie=f.people.ie!,paper=f.people['pattern-room-worker']!,merch=f.people.merchandiser!,warehouse=f.people.warehouse!;
@@ -981,11 +984,58 @@ async function purchaseWorkflow(orderFirst:boolean,yards:boolean,sharedColor=fal
   const usage=[{materialId:main.materialId,unit:'米',consumption:'0.84'},{materialId:extra.materialId,unit:'米',consumption:yards?'0.84':'0.20'}];
   await read();
   await publishedTechnicalFixture(db,f.root,sourceId,doc,published.version,paper.actorId,undefined,undefined,1,usage);
-  if(sharedColor){
-   const added={...doc.materials[0]!,materialId:randomUUID(),category:'配布' as const,label:'配布',name:'TEST 新增配布',available:false,fabricType:undefined};
-   await expect(forms.convertToPreorder(designer,sourceId,{customerCode:'PD',expectedRound:1,expectedVersion:published.version,materials:[...doc.materials,added]},randomUUID())).rejects.toThrow('请选择面料类型');
+  const setIe=async()=>{
+   const before=await read(),ieRow=before.rows.find(r=>r.assignment.priceRole==='ie_reviewer')!;
+   await quotes.saveIePrice(ie,resource,ieRow.rowId,{expectedVersion:before.version,unitPrice:'15.50',finishingUnitPrice:'1.00'},randomUUID());
+  };
+  const openPricing=async()=>{
+   const tab=await h.open(designer.actorId,1240,{},'/ui/digital-production?workspace=designer&section=workspace&development='+sourceId);
+   const page=tab.page;page.setDefaultTimeout(18000);
+   const panel=page.getByRole('region',{name:'对客户报价表',exact:true});
+   await panel.locator(':scope > summary').click();
+   return {page,panel,close:()=>tab.close()};
+  };
+  const confirmPrice=async({page,panel}:Awaited<ReturnType<typeof openPricing>>)=>{
+   await panel.getByLabel('不含税价（元/件）',{exact:true}).fill('56',{timeout:30000});
+   await panel.getByLabel('税率（%）',{exact:true}).fill('13');
+   await panel.getByLabel('客户确认时间',{exact:true}).fill('2026-10-20T09:00');
+   await panel.getByLabel('确认依据',{exact:true}).fill('TEST B5 原始确认');
+   const quoted=page.waitForResponse(r=>r.url().endsWith('/quotation/confirm'));
+   await panel.getByRole('button',{name:'客户确认报价',exact:true}).click();
+   const price=await quoted;expect(price.status(),await price.text()).toBe(200);
+  };
+  let unitReview:string|undefined;
+  if(reviewedFirst){
+   await setIe();
+   const draft=await openPricing();
+   try{
+    await confirmPrice(draft);
+    const [sent]=await Promise.all([draft.page.waitForResponse(r=>r.url().endsWith('/cost-review')),
+     draft.panel.getByRole('button',{name:'提交财务审核',exact:true}).click()]);
+    expect(sent.status(),await sent.text()).toBe(200);
+    const id:string=(await sent.json()).costReviews[0].id;
+    unitReview=id;
+    await quotes.financeCosts.decide(f.root,id,{action:'approve'});
+    await quotes.financeCosts.decide(await bindFixtureCraftApprover(f),id,{action:'approve'},true);
+    expect((await read()).costReviews![0]).toMatchObject({status:'approved',id,net:'56',gross:'63.28',pieces:null});
+    const added={...doc.materials[0]!,materialId:randomUUID(),category:'配布' as const,label:'配布',name:'TEST 新增配布'};
+    await expect(forms.convertToPreorder(designer,sourceId,{customerCode:'PD',expectedRound:1,expectedVersion:published.version,materials:[...doc.materials,added]},randomUUID())).rejects.toMatchObject({code:'COST_SHEET_LOCKED'});
+    await draft.page.reload();
+    await draft.page.getByRole('button',{name:'先投料，转预下单',exact:true}).click();
+    const convert=draft.page.getByRole('region',{name:'先投料，转预下单',exact:true});
+    expect(await convert.getByRole('button',{name:'删除',exact:true}).count()).toBe(0);
+    const [pre]=await Promise.all([draft.page.waitForResponse(r=>r.url().endsWith('/convert-to-preorder')),
+     convert.getByRole('button',{name:'确认转预下单',exact:true}).click()]);
+    expect(pre.status(),await pre.text()).toBe(200);
+    console.log('Approved per-piece price 56, converted with original fabrics',sourceId,id);
+   }finally{await draft.close();}
+  }else{
+   if(sharedColor){
+    const added={...doc.materials[0]!,materialId:randomUUID(),category:'配布' as const,label:'配布',name:'TEST 新增配布',available:false,fabricType:undefined};
+    await expect(forms.convertToPreorder(designer,sourceId,{customerCode:'PD',expectedRound:1,expectedVersion:published.version,materials:[...doc.materials,added]},randomUUID())).rejects.toThrow('请选择面料类型');
+   }
+   await forms.convertToPreorder(designer,sourceId,{customerCode:'PD',expectedRound:1,expectedVersion:published.version,materials:doc.materials},randomUUID());
   }
-  await forms.convertToPreorder(designer,sourceId,{customerCode:'PD',expectedRound:1,expectedVersion:published.version,materials:doc.materials},randomUUID());
   const state=()=>service.read(merch,resource);
   const plan=(await state()).purchasePlan!;
   expect(plan.rows.map(x=>x.name)).toEqual([main.name,extra.name]);
@@ -1027,8 +1077,7 @@ async function purchaseWorkflow(orderFirst:boolean,yards:boolean,sharedColor=fal
     note:'TEST 实收',evidenceIds:[await f.image(warehouse)]},randomUUID());
   };
   await receive('20');
-  const before=await read(),ieRow=before.rows.find(r=>r.assignment.priceRole==='ie_reviewer')!;
-  await quotes.saveIePrice(ie,resource,ieRow.rowId,{expectedVersion:before.version,unitPrice:'15.50',finishingUnitPrice:'1.00'},randomUUID());
+  if(!reviewedFirst)await setIe();
   const delivery='2027-11-30';
   const orderKey=randomUUID();
   const create=()=>identity.createOrder(designer,DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',salesYear:2027,salesSeries:'P04',requiresColorMatching:false,
@@ -1038,18 +1087,17 @@ async function purchaseWorkflow(orderFirst:boolean,yards:boolean,sharedColor=fal
   const created=orderFirst?await create():null;
   const currentQuote=await quotes.read(designer,resource);
   if(orderFirst&&!yards&&!perPo)expect(currentQuote.document!.rows.find(r=>r.rowId===extra.materialId)?.productionScope?.lines.map(x=>x.quantity)).toEqual([40]);
-  const tab=await h.open(designer.actorId,1240,{},'/ui/digital-production?workspace=designer&section=workspace&development='+sourceId);
-  const page=tab.page;page.setDefaultTimeout(9000);
+  const tab=await openPricing();
+  const {page,panel}=tab;
   try{
-   const panel=page.getByRole('region',{name:'对客户报价表',exact:true});
-   await panel.locator(':scope > summary').click();
-   await panel.getByLabel('不含税价（元/件）',{exact:true}).fill('56',{timeout:30000});
-   await panel.getByLabel('税率（%）',{exact:true}).fill('13');
-   await panel.getByLabel('客户确认时间',{exact:true}).fill('2026-10-20T09:00');
-   await panel.getByLabel('确认依据',{exact:true}).fill('TEST B5 原始确认');
-   const quoted=page.waitForResponse(r=>r.url().endsWith('/quotation/confirm'));
-   await panel.getByRole('button',{name:'客户确认报价',exact:true}).click();
-   const price=await quoted;expect(price.status(),await price.text()).toBe(200);
+   if(!reviewedFirst)await confirmPrice(tab);
+   else{
+    expect(currentQuote.costReviews![0]).toMatchObject({status:'approved',id:unitReview,net:'56',pieces:null});
+    expect(currentQuote.canEditCosts).not.toBe(true);
+    expect(currentQuote.canRevisePrice).not.toBe(true);
+    await panel.locator('.cr-design').waitFor();
+    expect(await panel.getByRole('button',{name:'修改报价',exact:true}).count()).toBe(0);
+   }
    const [sent]=await Promise.all([page.waitForResponse(r=>r.url().endsWith('/cost-review')),
     panel.getByRole('button',{name:'提交财务审核',exact:true}).click()]);
    expect(sent.status(),await sent.text()).toBe(200);
@@ -1065,6 +1113,15 @@ async function purchaseWorkflow(orderFirst:boolean,yards:boolean,sharedColor=fal
    expect((await db.query('SELECT 1 FROM digital_cost_decisions WHERE review_id=$1',[id])).rowCount).toBe(1);
   }catch(error){console.log('designer',(await page.locator('body').innerText()).slice(-950),h.errors);throw error;}
   finally{await tab.close();}
+  if(reviewedFirst){
+   const q=await read();
+   expect(q.costReviews).toHaveLength(2);
+   expect(q.costReviews![0]).toMatchObject({revision:2,status:'approved',pieces:100,net:'56',gross:'63.28',confirmationVersion:q.confirmedVersion});
+   expect(q.costReviews![1]).toMatchObject({id:unitReview,status:'approved',pieces:null,net:'56',gross:'63.28',confirmationVersion:q.confirmedVersion});
+   expect(q.canEditCosts).not.toBe(true);
+   expect(q.canRevisePrice).not.toBe(true);
+   console.log('Original unit approval retained; formal 40+60 allocation approved',q.costReviews![0].id);
+  }
   const order=created??await create();
   expect((await create()).productionOrderId).toBe(order.productionOrderId);
   await expect(post(pre,10)).rejects.toMatchObject({statusCode:409});

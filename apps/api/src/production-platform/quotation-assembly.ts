@@ -1,4 +1,4 @@
-import {lockedCostSources,rejectLockedCost,sameCostInputs} from './final-cost-lock.js';
+import {lockedCostSources,onlyFormalScope,rejectLockedCost,sameCostInputs} from './final-cost-lock.js';
 import {workbenchBoardBrief} from './development-workbench-board-brief.js';
 import {boardOnlyContinuity} from './development-board-craft-continuity.js';
 import {costFeeLabels,costItemKey,type DesignCosts,type DesignCostSheet} from '@dx-rework/contracts/digital-quotation';
@@ -374,7 +374,7 @@ export async function planQuotationBasis(db:PoolClient,sourceId:string,appliedVe
 
 /** Apply only within the transaction that calculated the plan. No snapshots or
  * frozen budget versions are written by either branch. */
-export async function applyQuotationBasis(db:PoolClient,change:QuotationBasisChange,actorId:string):Promise<AssembledQuotation>{
+export async function applyQuotationBasis(db:PoolClient,change:QuotationBasisChange,actorId:string,firstOrderId?:string):Promise<AssembledQuotation>{
  const quote=change.quote;
  if(change.kind==='unchanged')return quote;
  if(change.kind==='source_pointer'){
@@ -390,6 +390,7 @@ export async function applyQuotationBasis(db:PoolClient,change:QuotationBasisCha
  // Defensive check for indirect rebuilds (including a stale task or
  // instruction). No commercial revision may supersede a final approval.
  if(quote.source_id&&(await lockedCostSources(db,[quote.source_id])).has(quote.source_id)&&
+  !(firstOrderId&&quote.production_order_id===firstOrderId&&await onlyFormalScope(db,quote))&&
   !(await db.query('SELECT access_is_root_actor($1) AS allowed',[actorId])).rows[0]?.allowed)rejectLockedCost();
  const result=await db.query(`INSERT INTO digital_quotation_documents(quote_id,source_id,production_order_id,version,document,assignments,consumption_sources,price_sources,assembly,updated_by)
   VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT(quote_id) DO UPDATE SET version=EXCLUDED.version,document=EXCLUDED.document,assignments=EXCLUDED.assignments,

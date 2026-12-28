@@ -1,4 +1,4 @@
-import {costLocked,assertCostEditable} from './final-cost-lock.js';
+import {costLocked,assertCostEditable,onlyFormalScope} from './final-cost-lock.js';
 import {costPriceBasis} from './cost-snapshot.js';
 import type {CostSubmissionSchema} from '@dx-rework/contracts/digital-quotation';
 import {FinanceCostReviews,designerReviews,submitCostReview} from './cost-review.js';
@@ -391,7 +391,8 @@ export class DigitalQuotationService{
    ...(presentation?{presentation}:{}),
    ...(defaultCostFees?{defaultCostFees}:{}),
    ...(c.full&&assembly?.costSheet&&(!snapshot||snapshot.assembly?.costSheet)?{costSheet:{...assembly.costSheet,...(impact?{impact}:{})},
-    ...(editableCost&&!locked?{canEditCosts:true as const}:{})}:{}),
+    ...(editableCost&&!locked?{canEditCosts:true as const}:{}),
+    ...(editableCost&&locked&&q&&reviews?.[0]?.status!=='pending'&&await onlyFormalScope(db,q)?{canSendFormalCosts:true as const}:{})}:{}),
    version:version??q?.version??0,status:(version!==undefined||Boolean(q)&&q?.version===q?.confirmed_version)?'confirmed':'draft',confirmedVersion:q?.confirmed_version??null,
    versions:c.full&&q?(await db.query('SELECT version FROM digital_quotation_versions WHERE quote_id=$1 ORDER BY version DESC',[q.quote_id])).rows.map(x=>x.version):[],
    document:c.full?doc??null:null,rows:rows.map(row=>unitMismatches.has(row.rowId)&&!matchingUnits.has(row.rowId)?{...row,technicalConsumptionIssue:'unit_mismatch' as const}:row),assignments:c.full?assignments:rows.map(r=>r.assignment),confirmation:c.full?confirmation:null,...(confirmedBy?{confirmedBy}:{}),...(craftApprovalState?{craftApprovalState}:{}),...(requiresWorkbenchPricing?{requiresWorkbenchPricing:true as const}:{}),
@@ -475,7 +476,8 @@ export class DigitalQuotationService{
      if(!isRootActor(actor)&&c.quote?.assembly?.costSheet&&approvedCost(await designerReviews(db,c.quote.quote_id)))
       conflict('本版核价已由财务审核通过，不能修改，请重新读取。');
     }
-    if(c.sourceId)await assertCostEditable(db,actor,c.sourceId);
+    if(c.sourceId&&!(action==='cost-review'&&c.quote&&await onlyFormalScope(db,c.quote)))
+     await assertCostEditable(db,actor,c.sourceId);
     // These commands address their own row/review revision, not an incoming
     // quotation version. Keep their existing synchronization and checks.
     const craftRow=action.startsWith('secondary-craft:')?action.split(':')[1]:undefined;
