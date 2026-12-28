@@ -945,9 +945,12 @@ import type {ProductionReadinessState} from '@dx-rework/contracts/production-rea
  await purchaseWorkflow(true,false,true,false,true);
 },420000);
 (url?it:it.skip)('终审锁价：复版后首次确认正式订单按原轮次核价，不改变材料和已审金额',async()=>{
- await purchaseWorkflow(true,false,true,false,true,true);
+ await purchaseWorkflow(true,false,true,false,true,'before');
 },420000);
-async function purchaseWorkflow(orderFirst:boolean,yards:boolean,sharedColor=false,perPo=false,reviewedFirst=false,revised=false){
+(url?it:it.skip)('终审锁价：终审后同材料同用量复版，第一次正式下单只增加 PO 范围',async()=>{
+ await purchaseWorkflow(true,false,true,false,true,'after');
+},420000);
+async function purchaseWorkflow(orderFirst:boolean,yards:boolean,sharedColor=false,perPo=false,reviewedFirst=false,revised?:'before'|'after'){
  const evidence=await mkdtemp(join(tmpdir(),'dx-b5-formal-'));
  const h=await supplychainSettingsBrowser(url!,evidence,{fullApp:true,orderTimeFlow:true,merchandiserWorkbench:true,workbenchNumberedCreation:sharedColor||perPo,accessCatalog:true});
  const {f,db}=h,designer=f.people['sample-designer']!,ie=f.people.ie!,paper=f.people['pattern-room-worker']!,merch=f.people.merchandiser!,warehouse=f.people.warehouse!;
@@ -995,14 +998,15 @@ async function purchaseWorkflow(orderFirst:boolean,yards:boolean,sharedColor=fal
    designStyleNo:style,orderDate:beijingCalendarDate(new Date()),primaryMerchandiserId:merch.actorId,productionPlanning:{craftSteps:[],preshrink:false},
    lines:[{formalPoNo:style+'-1',color:'黑',customerDeliveryDate:delivery,sizes:[{size:'M',quantity:40}]},
     {formalPoNo:style+'-2',color:'蓝',customerDeliveryDate:delivery,sizes:[{size:'M',quantity:60}]}]}),orderKey,sourceId);
-  if(revised){
+  const revise=async()=>{
    const first=await forms.read(designer,sourceId);
    await historicalBoardPublicationFixture(db,designer,sourceId,{basedOnRound:1,document:first.document!,
     origin:'客户新增要求',customerComment:'',internalProblem:'',explanation:'',categories:['尺寸'],affectedNodes:['纸样','裁板','车板'],
     outputKind:'整件样板',boardBrief:{basisVersion:first.version,note:'TEST 尺寸',references:[],uploads:[]}});
    const second=await forms.read(designer,sourceId);
    await publishedTechnicalFixture(db,f.root,sourceId,second.document!,second.version,paper.actorId,undefined,undefined,2,usage);
-  }
+  };
+  if(revised==='before')await revise();
   const setIe=async()=>{
    const before=await read(),ieRow=before.rows.find(r=>r.assignment.priceRole==='ie_reviewer')!;
    await quotes.saveIePrice(ie,resource,ieRow.rowId,{expectedVersion:before.version,unitPrice:'15.50',finishingUnitPrice:'1.00'},randomUUID());
@@ -1041,10 +1045,17 @@ async function purchaseWorkflow(orderFirst:boolean,yards:boolean,sharedColor=fal
     expect((await read()).costReviews![0]).toMatchObject({status:'approved',id,net:'56',gross:'63.28',pieces:null});
     unitSnapshot=await readOriginal();
     if(revised){
-     expect(JSON.parse(unitSnapshot).sheet.roundNumber).toBe(2);
+     expect(JSON.parse(unitSnapshot).sheet.roundNumber).toBe(revised==='before'?2:1);
+     if(revised==='after')await revise();
      const linked=await create();
      const result=await quotes.read(designer,resource);
      expect(result.canSendFormalCosts).toBe(true);
+     const live=(await db.query<AssembledQuotation>('SELECT * FROM digital_quotation_documents WHERE source_id=$1',[sourceId])).rows[0]!;
+     const sheet=live.assembly!.costSheet!;
+     expect(sheet.roundNumber).toBe(2);
+     expect(await onlyFormalScope(db,{...live,assembly:{...live.assembly!,costSheet:{...sheet,loss:'0.59'}}})).toBe(false);
+     expect(await onlyFormalScope(db,{...live,document:{...live.document,rows:live.document.rows.map(row=>
+      row.rowId===extra.materialId?{...row,consumption:'0.25'}:row)}})).toBe(false);
      expect(result.document!.rows.find(row=>row.rowId===extra.materialId)?.productionScope?.lines.map(l=>l.quantity)).toEqual([40]);
      await draft.page.reload();
      if(!await draft.panel.evaluate(el=>(el as HTMLDetailsElement).open))await draft.panel.locator(':scope > summary').click();

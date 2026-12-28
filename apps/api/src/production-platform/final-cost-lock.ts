@@ -51,9 +51,18 @@ export async function onlyFormalScope(db:DB,q:AssembledQuotation){
  if(!record||record.confirmation_version!==q.confirmed_version)return false;
  const approved=record.snapshot;
  if(approved.orderId!==null||approved.pieces!==null||approved.sourceId!==q.source_id||
-    !isDeepStrictEqual({...approved.sheet,pieces:sheet.pieces},sheet))return false;
+    q.assembly?.sourceVersion!==sheet.expectedDocumentVersion||q.assembly.roundNumber!==sheet.roundNumber||
+    !isDeepStrictEqual({...approved.sheet,pieces:sheet.pieces,roundNumber:sheet.roundNumber,
+     expectedDocumentVersion:sheet.expectedDocumentVersion},sheet))return false;
  const publication=await developmentDocumentSnapshot(db,q.source_id,approved.sheet.roundNumber,approved.sheet.expectedDocumentVersion,true);
  if(!publication)return false;
+ // An unchanged reissue can move the technical publication without replacing
+ // the financial decision. Require both published versions and the same basis.
+ if(sheet.roundNumber!==approved.sheet.roundNumber||sheet.expectedDocumentVersion!==approved.sheet.expectedDocumentVersion){
+  if(sheet.roundNumber<approved.sheet.roundNumber||sheet.expectedDocumentVersion<=approved.sheet.expectedDocumentVersion)return false;
+  const current=await developmentDocumentSnapshot(db,q.source_id,sheet.roundNumber,sheet.expectedDocumentVersion,true);
+  if(!current||!sameCostInputs(publication.document,current.document))return false;
+ }
  const lines=await productionLines(db,q.production_order_id);
  if(lines.reduce((n,l)=>n+l.quantity,0)!==sheet.pieces)return false;
  const expected=approved.rows.map(row=>{
