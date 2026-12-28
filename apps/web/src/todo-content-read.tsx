@@ -81,7 +81,7 @@ function PersonalTodoReader({children}:{children:ReactNode}){
  if(!todoId)return <>{children}</>;
  if(phase==='loading')return <p role="status">正在核对本人事项…</p>;
  if(phase==='error')return <section><p role="alert">{error}</p><button type="button" onClick={()=>setAttempt(x=>x+1)}>重试核对事项</button><button type="button" onClick={()=>setPhase('bypass')}>继续查看，本次不记录已读</button></section>;
- return <ReadContext.Provider value={phase==='ready'?contentRead:null}>{phase==='bypass'&&error&&<p role="status">{error} 本次不标记已读。</p>}{children}{syncError&&<p role="status">{syncError}<button type="button" disabled={syncing} onClick={()=>{if(readyScope.current)void mark(readyScope.current);}}>重试标记已读</button></p>}</ReadContext.Provider>;
+ return <ReadContext.Provider value={phase==='ready'?contentRead:null}>{phase==='bypass'&&error&&<p role="status">{error} 本次不记录已读。</p>}{children}{syncError&&<p role="status">{syncError}<button type="button" disabled={syncing} onClick={()=>{if(readyScope.current)void mark(readyScope.current);}}>重试标记已读</button></p>}</ReadContext.Provider>;
 }
 
 /** Call only after the corresponding business body has successfully rendered. */
