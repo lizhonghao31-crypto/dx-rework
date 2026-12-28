@@ -178,7 +178,7 @@ export function AuxiliaryCatalogDialog({catalogKind='辅料',onSelect,onClose,di
  };
  const supplier=(item:AuxiliaryItem)=>item.profile?.offers.find(o=>o.supplierId===item.profile?.preferred)?.name;
  const columns=[
-  {key:'name',header:'名称',renderCell:(item:AuxiliaryItem)=><>{item.profile?.thumbnail&&<img alt="物料图片" width={36} src={item.profile.thumbnail}/>}{item.name}</>},
+  {key:'name',header:'名称',renderCell:(item:AuxiliaryItem)=><span className="auxiliary-catalog-name">{item.profile?.thumbnail&&<img alt="物料图片" width={36} src={item.profile.thumbnail}/>}{item.name}</span>},
   {key:'auxiliaryKind',header:'种类',renderCell:(item:AuxiliaryItem)=>item.profile?.expense??item.profile?.kind??item.auxiliaryKind},
   {key:'specification',header:'规格',renderCell:(item:AuxiliaryItem)=>item.specification||'未填写'},
   ...(canReadReferencePricing?[{key:'profile',header:'默认供应商',renderCell:(item:AuxiliaryItem)=>supplier(item)||'—'},
