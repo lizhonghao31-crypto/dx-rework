@@ -824,12 +824,17 @@ import {ProductionReportingService} from '../../apps/api/src/sourcing/production
     await search.fill(query);
     await page.getByRole('button',{name:'搜索',exact:true}).click();
    };
+   const heading=page.locator('.wh-working .wh-head');
+   const originalWidth=(await heading.boundingBox())!.width;
    await filter('TEST-no-such-order');
    await list.getByText('没有符合条件的订单。').waitFor();
    expect(await amount.inputValue()).toBe('5');
    await filter(otherPo);
-   const otherOrder=list.getByRole('button',{name:/打开订单/});
+   // Click the visible card like the warehouse operator. The button inside
+   // ClickableCard is a screen-reader target under the text.
+   const otherOrder=list.locator('article .wh-order strong').filter({hasText:otherPo});
    await otherOrder.waitFor();
+   expect((await heading.boundingBox())!.width).toBe(originalWidth);
    expect(await list.locator('article[data-selected=true]').count()).toBe(0);
    await otherOrder.click();
    await page.getByRole('button',{name:'取消',exact:true}).click();

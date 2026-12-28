@@ -121,6 +121,7 @@
 .wh-center .material-stock :is(h2,p) {padding:6px 14px;font-size:16px}
 
 /* The same right-hand form is used at all widths, including during a resize. */
+.wh-center.wh-working {width:100%;box-sizing:border-box}
 .wh-center .wh-work {min-width:0}
 .wh-center .wh-work>.wh-form-sheet {margin:0 auto}
 .wh-center .wh-work .wh-receipt-file {flex-wrap:wrap;overflow-wrap:anywhere}
