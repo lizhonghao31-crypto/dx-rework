@@ -10,7 +10,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createHash,randomUUID} from 'node:crypto';
 import {afterAll,beforeAll,describe,expect,it,vi} from 'vitest';
-import {DigitalOrderCreateSchema,InitialCustomerOrderDraftSchema} from '@dx-rework/contracts/digital-production';
+import {beijingCalendarDate,DigitalOrderCreateSchema,InitialCustomerOrderDraftSchema} from '@dx-rework/contracts/digital-production';
 import {initialInstruction} from '@dx-rework/contracts/production-instruction';
 import {CreateSupplierSchema} from '@dx-rework/contracts';
 import type {ProductionReadinessState} from '@dx-rework/contracts/production-readiness';
@@ -34,11 +34,13 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
  afterAll(async()=>{if(h){await h.writeEvidence();await h.dispose();}});
  it('finds an assigned original order without a todo and returns to the same search and order',async()=>{
   const f=h.f,merch=f.people.merchandiser!,viewer=await h.dedicated('order_merchandiser','TEST unrelated workbench merchandiser');
+  // This signed order runs on the live test clock, not a pinned historical scene.
+  const now=new Date(),delivery=beijingCalendarDate(new Date(now.getTime()+180*86_400_000));
   const search='TEST-X6-FACT-ONLY-'+randomUUID(),designer=f.people['sample-designer']!;
   const order=await new DigitalProductionIdentityService(f.db,true).createOrder(designer,DigitalOrderCreateSchema.parse({
-   customerCode:'PD',productGroup:'男装',designStyleNo:search,orderDate:'2026-11-25',requiresColorMatching:false,
+   customerCode:'PD',productGroup:'男装',designStyleNo:search,orderDate:beijingCalendarDate(now),requiresColorMatching:false,
    primaryMerchandiserId:merch.actorId,productionPlanning:{craftSteps:[],preshrink:false},
-   lines:[{formalPoNo:search,color:'黑',customerDeliveryDate:'2027-03-01',sizes:[{size:'M',quantity:1}]}],
+   lines:[{formalPoNo:search,color:'黑',customerDeliveryDate:delivery,sizes:[{size:'M',quantity:1}]}],
   }),randomUUID());
   const original={id:order.productionOrderId};
   await new ShipSampleService(f.db).record(merch,original.id,{occurredAt:new Date().toISOString(),trackingNumber:'TEST-X6-ORIGINAL',note:'TEST completes the native pending task before original order lookup'},randomUUID());

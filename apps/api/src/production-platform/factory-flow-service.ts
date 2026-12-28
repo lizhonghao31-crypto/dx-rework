@@ -558,7 +558,7 @@ export class FactoryFlowService{
     const line=s.latest.find(item=>item.line.line_id===row.lineId)?.line;
     return `PO ${line?.po_number??row.lineId}／${line?.color??''}：${row.result==='需处理'?'问题待处理及复查':'尚未检查'}`;
    }).join('；');
-   fail(`${blocked||'其他未发批次'}还没通过工艺质检，暂不能整款发厂。可先发已放行批次。`);
+   fail(`${blocked||'其他批次还没通过工艺质检'}，暂不能整款发厂。请QC处理，仓库可先发已放行批次。`);
   }
   const limits=direct?s.direct:batch?this.dispatchLimits(s,batch):s.batch!.totals;
   const lines=this.scope(input.lines,limits);
