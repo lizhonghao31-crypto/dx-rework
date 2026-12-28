@@ -476,7 +476,9 @@ export class DigitalQuotationService{
      if(!isRootActor(actor)&&c.quote?.assembly?.costSheet&&approvedCost(await designerReviews(db,c.quote.quote_id)))
       conflict('本版核价已由财务审核通过，不能修改，请重新读取。');
     }
-    if(c.sourceId&&!(action==='cost-review'&&c.quote&&await onlyFormalScope(db,c.quote)))
+    // The original craft commands check the exact row and role themselves
+    // before reporting a lock, so an unrelated reader still receives 403.
+    if(!trialId&&c.sourceId&&!(action==='cost-review'&&c.quote&&await onlyFormalScope(db,c.quote)))
      await assertCostEditable(db,actor,c.sourceId);
     // These commands address their own row/review revision, not an incoming
     // quotation version. Keep their existing synchronization and checks.

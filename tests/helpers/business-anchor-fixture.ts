@@ -133,7 +133,7 @@ export async function businessAnchorFixture(url:string,options?:{throughVersion?
    }catch(error){await client.query('ROLLBACK');throw error;}finally{client.release();}
   };
   const advance=async(id:string,at:string)=>runtime.run(id,root,async()=>{const row=await runtime.repository.row(id);await runtime.repository.change(id,root.actorId,{expectedVersion:row.version,requestKey:randomUUID(),at});});
-  type ReadyOptions={legacyExemption?:boolean;preshrink?:'需要预缩'|'无需预缩';budgetRows?:BudgetRow[];stopBeforeCompletion?:boolean;cuttingProcess?:'in_house'|'outsourced';accessory?:boolean;quantity?:number;orderPlan?:Required<Pick<DigitalOrderInput,'requiresColorMatching'|'productionPlanning'>>;poQuantities?:readonly number[];poColors?:readonly string[];primaryActor?:TrustedActorContext;designerActor?:TrustedActorContext;stylePrefix?:string;developmentReturnDate?:string;craftSteps?:CraftStepChoice[];existingOrder?:{orderId:string;sourceId:string;nativeCosts?:true};adoptSourceMaterials?:boolean;beforeInstructionPublish?:(orderId:string)=>Promise<void>;beforeSelection?:(orderId:string,caseId:string)=>Promise<void>;nativeFabric?:Parameters<typeof productionReadinessFixture>[5];imageCount?:number;washingPrices?:string[];fabricType?:"针织"|"梭织"};
+  type ReadyOptions={beforeCostConfirmation?:(orderId:string)=>Promise<void>;legacyExemption?:boolean;preshrink?:'需要预缩'|'无需预缩';budgetRows?:BudgetRow[];stopBeforeCompletion?:boolean;cuttingProcess?:'in_house'|'outsourced';accessory?:boolean;quantity?:number;orderPlan?:Required<Pick<DigitalOrderInput,'requiresColorMatching'|'productionPlanning'>>;poQuantities?:readonly number[];poColors?:readonly string[];primaryActor?:TrustedActorContext;designerActor?:TrustedActorContext;stylePrefix?:string;developmentReturnDate?:string;craftSteps?:CraftStepChoice[];existingOrder?:{orderId:string;sourceId:string;nativeCosts?:true};adoptSourceMaterials?:boolean;beforeInstructionPublish?:(orderId:string)=>Promise<void>;beforeSelection?:(orderId:string,caseId:string)=>Promise<void>;nativeFabric?:Parameters<typeof productionReadinessFixture>[5];imageCount?:number;washingPrices?:string[];fabricType?:"针织"|"梭织"};
   const costReady=async(secondaryCraft:'无'|'印花'|'绣花'|'印绣花'|'特殊工艺',poCount=1,options?:ReadyOptions)=>{
    const designer=options?.designerActor??people['sample-designer']!,primary=options?.primaryActor??people.merchandiser!,manager=people['production-management']!,owner=people.owner!,ie=people.ie!;
    const identity=new DigitalProductionIdentityService(db,true),forms=new DigitalDevelopmentService(db,true),bulk=new BulkPreparationService(db),instruction=new ProductionInstructionService(db,true),budget=new DigitalBudgetService(db,true);
@@ -190,6 +190,7 @@ export async function businessAnchorFixture(url:string,options?:{throughVersion?
      await approveFixtureCraftPrice(quotes,people['pattern-room-worker']!,approver,resource,row.rowId,'1');
     }
    }
+   await options?.beforeCostConfirmation?.(id);
    basis=await quotes.read(designer,resource);
    const confirmed=await quotes.confirm(designer,resource,{expectedVersion:basis.version,customerCode:'PD',customerConfirmedTotal:'100',
      amountScope:'per_piece',quantity:null,quantityUnit:'件',currency:'人民币',taxBasis:'excludes_tax',

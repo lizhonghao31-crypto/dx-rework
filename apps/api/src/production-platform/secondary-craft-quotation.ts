@@ -1,4 +1,4 @@
-import {lockedCostSources} from './final-cost-lock.js';
+import {assertCostEditable,lockedCostSources} from './final-cost-lock.js';
 import {bondingPriceKey} from '@dx-rework/contracts/digital-quotation';
 import {isDeepStrictEqual} from 'node:util';
 import {washingPriceLines,matchesWashingPrices,verifyPoRates} from './quotation-po-prices.js';
@@ -543,6 +543,7 @@ export async function saveSecondaryCraft(db:PoolClient,actor:TrustedActorContext
  const work=(await activeCraftReworkPricing(db,quote.quote_id,true)).get(rowId);
  const target=(await targets(db,quote,true)).find(item=>item.rowId===rowId)??digitalNotFound();
  if(!roles.has(target.role))digitalForbidden();
+ if(quote.source_id)await assertCostEditable(db,actor,quote.source_id);
  const row=(await latest(db,quote.quote_id)).get(rowId);
  if(input.expectedVersion!==(row?.revision??0))conflict('工艺报价版本已变，请重新核对');
  if(input.poPrices?.some(line=>(submit||line.unitPrice!=='')&&!quotationPriceValid(line.unitPrice)))conflict('请逐项核对 PO 工艺报价');
@@ -578,6 +579,7 @@ export async function decideSecondaryCraft(db:PoolClient,actor:TrustedActorConte
  if(!await secondaryCraftReady(db))conflict('联合报价流程尚未就绪');
  const approver=await approvalAuthority(db,actor,roles,true);
  if(!approver)digitalForbidden();
+ if(quote.source_id)await assertCostEditable(db,actor,quote.source_id);
  const work=(await activeCraftReworkPricing(db,quote.quote_id,true)).get(rowId);
  const target=(await targets(db,quote,true)).find(item=>item.rowId===rowId)??digitalNotFound();
  const row=(await latest(db,quote.quote_id)).get(rowId);
