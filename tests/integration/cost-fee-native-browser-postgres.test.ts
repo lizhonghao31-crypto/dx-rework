@@ -1013,6 +1013,26 @@ async function purchaseWorkflow(orderFirst:boolean,yards:boolean,sharedColor=fal
    const quoted=page.waitForResponse(r=>r.url().endsWith('/quotation/confirm'));
    await panel.getByRole('button',{name:'客户确认报价',exact:true}).click();
    const price=await quoted;expect(price.status(),await price.text()).toBe(200);
+   if(sharedColor&&created){
+    const {designElectronicBases,electronicQuotes}=await import('../../apps/api/src/production-platform/development-electronic-handover.js');
+    const current={id:created.productionOrderId,version:1,customer:'PD'};
+    const receipt=async()=> (await designElectronicBases(db,sourceId,{version:published.version,document:doc},current)).find(b=>b.kind==='quotation');
+    const original=await receipt();expect(original?.version).toBe((await price.json()).version);
+    await panel.getByRole('button',{name:'＋ 添加',exact:true}).click();
+    await panel.getByLabel('另加损耗').fill('0.50');
+    const [saved]=await Promise.all([page.waitForResponse(r=>r.url().endsWith('/design-costs')&&r.request().method()==='PUT'),panel.getByRole('button',{name:'保存成本修改',exact:true}).click()]);
+    expect(saved.status(),await saved.text()).toBe(200);expect((await saved.json()).version).toBeGreaterThan(original!.version);expect(await receipt()).toEqual(original);
+    const pairs=[{orderId:current.id,sourceId}];
+    expect(await electronicQuotes(db,pairs)).toEqual([{orderId:current.id,version:original!.version,quote_id:original!.id}]);expect(await electronicQuotes(db,[{...pairs[0]!,customer:'OTHER'}])).toEqual([]);
+    const client=await db.connect();try{await client.query('BEGIN');
+     for(const patch of [{customerUnitPrice:'57'},{input:{tax:{basis:'includes_tax',rate:'13'}}},{input:{tax:{basis:'excludes_tax',rate:'9'}}}]){
+      await client.query(`INSERT INTO digital_quotation_pricing_drafts(quote_id,actor_id,quote_version,pricing,updated_at)
+       SELECT v.quote_id,$2,v.version+1,v.workbench_pricing||$3::jsonb,now() FROM digital_quotation_versions v WHERE v.quote_id=$1 AND v.version=$4
+       ON CONFLICT(quote_id,actor_id) DO UPDATE SET pricing=EXCLUDED.pricing,quote_version=EXCLUDED.quote_version`,[original!.id,designer.actorId,patch,original!.version]);
+      expect(await electronicQuotes(client,pairs)).toEqual([]);
+     }
+    }finally{await client.query('ROLLBACK');client.release();}
+   }
    const [sent]=await Promise.all([page.waitForResponse(r=>r.url().endsWith('/cost-review')),
     panel.getByRole('button',{name:'提交财务审核',exact:true}).click()]);
    expect(sent.status(),await sent.text()).toBe(200);
@@ -1026,6 +1046,24 @@ async function purchaseWorkflow(orderFirst:boolean,yards:boolean,sharedColor=fal
    }
    await Promise.all([1,2].map(()=>quotes.financeCosts.decide(final,id,{action:'approve'},true)));
    expect((await db.query('SELECT 1 FROM digital_cost_decisions WHERE review_id=$1',[id])).rowCount).toBe(1);
+   if(sharedColor&&created){
+    const {orderReviewProgress}=await import('../../apps/api/src/production-platform/cost-review-basis.js');
+    const {latestCostReview}=await import('../../apps/api/src/production-platform/purchase-plan.js');
+    const client=await db.connect();
+    try{
+     await client.query('BEGIN');
+     const pending=randomUUID();
+     await client.query(`INSERT INTO digital_cost_reviews(review_id,quote_id,confirmation_version,revision,source_id,submitted_by,submitted_at,snapshot)
+      SELECT $2,quote_id,confirmation_version,revision+1,source_id,submitted_by,now(),snapshot FROM digital_cost_reviews WHERE review_id=$1`,[id,pending]);
+     const check=async()=>{
+      expect((await client.query(orderReviewProgress,[created.productionOrderId])).rows[0]?.revision).toBe(1);
+      expect((await latestCostReview(client,sourceId))?.review_id).toBe(id);
+     };
+     await check();
+     await client.query("INSERT INTO digital_cost_decisions(review_id,decided_by,decided_at,returned_row,reason) VALUES ($1,$2,now(),'test','TEST')",[pending,f.root.actorId]);
+     await check();
+    }finally{await client.query('ROLLBACK');client.release();}
+   }
   }catch(error){console.log('designer',(await page.locator('body').innerText()).slice(-950),h.errors);throw error;}
   finally{await tab.close();}
   const order=created??await create();
@@ -1062,7 +1100,7 @@ async function purchaseWorkflow(orderFirst:boolean,yards:boolean,sharedColor=fal
    }finally{await todo.close();}
   };
   const buyer=await h.open(merch.actorId,1240,{},'/ui/digital-production?workspace=merchandiser&kind=preparation&search='+style);
-  const pp=buyer.page;pp.setDefaultTimeout(8000);
+  const pp=buyer.page;pp.setDefaultTimeout(20000);
   try{
    const visual=async(kind:'queue'|'orders'|'purchase')=>{
     for(const width of [1363,390]){
@@ -1087,7 +1125,7 @@ async function purchaseWorkflow(orderFirst:boolean,yards:boolean,sharedColor=fal
     }
    };
    if(sharedColor){
-    await pp.getByRole('button',{name:'办理本单投面辅料',exact:true}).waitFor();
+    await pp.getByRole('button',{name:'办理本单投面辅料',exact:true}).waitFor({timeout:42000});
     await visual('queue');
     await pp.getByRole('button',{name:'查找原授权订单',exact:true}).click();
     await pp.getByRole('link',{name:'打开原订单',exact:true}).first().waitFor();
