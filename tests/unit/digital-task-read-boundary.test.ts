@@ -6,6 +6,7 @@ import { DigitalProductionAccessPolicy } from "../../apps/api/src/production-pla
 import { DigitalProductionTaskService } from "../../apps/api/src/production-platform/task-service.js";
 import { BulkPreparationService } from "../../apps/api/src/production-platform/bulk-preparation-service.js";
 import { FactoryFlowService } from "../../apps/api/src/production-platform/factory-flow-service.js";
+import { initialInstruction } from "@dx-rework/contracts/production-instruction";
 import { ProductionInstructionService } from "../../apps/api/src/production-platform/production-instruction-service.js";
 import { registerInstructionRoutes } from "../../apps/api/src/production-platform/production-instruction-routes.js";
 import { ApplicationError } from "../../apps/api/src/platform/errors.js";
@@ -288,7 +289,7 @@ describe("task metadata is authorized independently from necessary order documen
     const f = fixture(), imageId = randomUUID(), unpublishedImageId = randomUUID(), foreignOrderId = randomUUID();
     const reader = role === "pattern_room_worker" ? f.actor() : f.actor(f.warehouseId, [role]);
     Object.assign(f.order, { created_at: "2026-10-12T04:00:00Z", order_date: "2026-10-12", version: 2, product_group: "TEST" });
-    const version = { version: 2, source_round: 2, document: { images: [{ attachmentId: imageId, kind: "款图" }] }, order_snapshot: { productionOrderId: f.orderId, lines: [] } };
+    const version = { version: 2, source_round: 2, document: { ...initialInstruction(), images: [{ attachmentId: imageId, kind: "款图" }] }, order_snapshot: { productionOrderId: f.orderId, lines: [] } };
     const originalQuery = f.query.getMockImplementation()!;
     const query = vi.fn(async (sql: string, args: unknown[] = []) => {
       let rows: object[];
