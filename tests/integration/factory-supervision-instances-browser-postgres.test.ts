@@ -225,7 +225,7 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
    expect(await tab.page.getByRole('button',{name:/返工/}).count()).toBe(0);
    expect((await f.db.query('SELECT count(*)::int AS count FROM rework_orders')).rows[0].count).toBe(beforePlant);
    await tab.page.getByRole('button',{name:'返回来源',exact:true}).click();
-   await plant.getByText('没有符合当前授权和筛选的检查。',{exact:true}).waitFor();
+   await plant.getByText('没有符合条件的检查记录。',{exact:true}).waitFor();
    expect(new URL(tab.page.url()).searchParams.get('search')).toBe(style);
    await tab.page.goto(h.base+pagePath.replace('kind=factory','kind=garment'));
    const queue=tab.page.getByRole('region',{name:'成衣到仓检查清单',exact:true}),row=queue.getByRole('row').filter({hasText:'280 件 / 待核'});
