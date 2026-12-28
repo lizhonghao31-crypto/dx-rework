@@ -4539,7 +4539,15 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
      const current=inputs.find(trace=>trace.sql.includes('current_documents AS'));
      expect(JSON.parse(current?.values?.[0] as string)).toEqual(expect.arrayContaining(selected.map(({sourceId,orderId})=>({sourceId,orderId}))));
      expect(JSON.parse(current?.values?.[0] as string)).toHaveLength(size);
-     const batches=inputs.filter(trace=>trace.sql.includes('"originalVersion" integer'));
+     // Quantity, event and document reads bind the original document version.
+     // The shared quotation reader binds the order and source, then checks the customer in SQL.
+     const documentBatches=inputs.filter(trace=>trace.sql.includes('"originalVersion" integer'));
+     const quotationBatches=inputs.filter(trace=>trace.sql.includes('JOIN digital_quotation_versions')&&trace.sql.includes('jsonb_to_recordset'));
+     expect(documentBatches).toHaveLength(3);
+     expect(quotationBatches).toHaveLength(1);
+     const quoteScope=JSON.parse(quotationBatches[0]!.values?.[0] as string) as {orderId:string;sourceId:string}[];
+     expect(quoteScope).toEqual(expect.arrayContaining(selected.map(({orderId,sourceId})=>({orderId,sourceId}))));
+     const batches=[...documentBatches,...quotationBatches];
      expect(batches).toHaveLength(4);
      for(const {values} of batches){
       const bindings=JSON.parse(values?.[0] as string) as {orderId:string}[];
