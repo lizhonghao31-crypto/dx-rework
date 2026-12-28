@@ -1,71 +1,240 @@
 {
   "version": 1,
-  "base": "31ac9dd9d0c146e1dc675632b5b653a2143d3f3b",
-  "sourceFingerprint": "c8484f2054f143d374e2f3e913760ccaef248fb1e8f0b50b96377109c72204d2",
+  "base": "5d73d36cc5d67b3c91fc2b70f8d4afe5c0779b55",
+  "sourceFingerprint": "fa201234669c1e200a23cd52162004baada3dbd6fac9667599b9cf6cfa96b1fb",
   "risk": "full",
   "checks": [
     {
-      "id": "calendar",
+      "id": "green-native",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/factory-supervision-instances-browser-postgres.test.ts -t limits\\ the\\ warehouse\\ supervisor\\|shows\\ the\\ approved\\ embroidery\\ supplier\\|ships\\ cut\\ pieces\\ inside\\ the\\ warehouse\\ order\\|retains\\ 0240\\ first\\ packing --testTimeout=420000 --hookTimeout=250000 --reporter=verbose --reporter=json --outputFile.json=/tmp/continue/cutonly/proof/calendar.json",
-      "testedHead": "e52cdff2ab2b3a9a4ae1e7d046ab9c802a80d61a",
-      "sourceFingerprint": "c8484f2054f143d374e2f3e913760ccaef248fb1e8f0b50b96377109c72204d2",
-      "cwd": "/tmp/continue/repo",
-      "startedAt": "2026-12-28T00:17:41Z",
-      "endedAt": "2026-12-28T00:19:23Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/sourcing-detail-native-browser-postgres.test.ts -t 02\\ changes\\ only\\|10-A\\ selected\\|10-E\\ \\|uses\\ the\\ original\\ versioned --reporter=verbose --reporter=json --outputFile.json=/tmp/continue/returns/proof/green-native.json",
+      "testedHead": "46fad9e7b2bc479c0d1021bdbbc82d7096c277e4",
+      "sourceFingerprint": "292f513a0742b6dd5cf54dfe6f3af6adbf7740a57a1ed63b59f1d15a9c5b71dd",
+      "cwd": "/tmp/continue/returns/w",
+      "startedAt": "2026-12-28T00:18:49Z",
+      "endedAt": "2026-12-28T00:20:46Z",
       "exitCode": 0,
-      "passed": 4,
+      "passed": 5,
       "failed": 0,
-      "skipped": 19,
-      "log": "/tmp/continue/cutonly/proof/calendar.json",
-      "logSha256": "dddc55d071378f60643f278358fcad622e583b16b70de837aafbaacdc88813fe",
+      "skipped": 17,
+      "log": "/tmp/continue/returns/proof/green-native.json",
+      "logSha256": "2430f13a18f25af8ad446cf32b3771a928dbbbce6c246eb02cc9282d1d8843d8",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "dddc55d071378f60643f278358fcad622e583b16b70de837aafbaacdc88813fe"
+          "sha256": "2430f13a18f25af8ad446cf32b3771a928dbbbce6c246eb02cc9282d1d8843d8"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原裁床按件数保存后在原仓库发厂及复核装箱权限。Full 52145113640 的四个运行日样本原在建单时被固定交期拦截，定向补齐正常交期，保留原改期和权限规则。4 项通过。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/continue/cutonly/proof/calendar.log SHA256 ccd94c9ddcdd4014b5b6ffb0710c021ac24dc611458bcf43979740418c3485f4。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。真实浏览器与 PostgreSQL 原岗位实办，分厂回传、下载、财务只读、改期、改款换版、合同内容、权限和失败处理。5 项通过。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/continue/returns/proof/green-native.log SHA256 91e307f0ba55eb9604b5e5370d4d3244a63e6a6d58c14cab3e579db7cd951671。该项在并行分支实测，合入前序后按原提交和文件范围复核。",
+      "inputFingerprint": "e6baecef485584da76b5e2bacf40e1f372bc098fa9e0fc3ec02da6aec647055e",
+      "inputPaths": [
+        "apps/api/src/sourcing/sourcing-case-read.ts",
+        "apps/api/src/sourcing/sourcing-contract-return-service.ts",
+        "apps/web/src/merchandiser-contract-return.tsx",
+        "apps/web/src/sourcing-contract-return-presentation.ts",
+        "apps/web/src/sourcing-contract-return-upload.ts",
+        "apps/web/src/sourcing-return-cards.tsx",
+        "apps/web/src/sourcing-workspace-page.tsx",
+        "package-lock.json",
+        "package.json",
+        "packages/contracts/src/sourcing.ts",
+        "scripts/test-database-safety.mjs",
+        "tests/integration/contract-return-clock-postgres.test.ts",
+        "tests/integration/sourcing-detail-native-browser-postgres.test.ts",
+        "tests/unit/sourcing-additional-merchandiser.test.ts",
+        "tests/unit/sourcing-contract-return-list-query.test.ts",
+        "tests/unit/sourcing-contract-return-state.test.ts",
+        "tests/unit/sourcing-contract-return-upload.test.ts",
+        "tests/unit/sourcing-transfer-submit-feedback.test.ts"
+      ]
+    },
+    {
+      "id": "green-pg",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/contract-return-clock-postgres.test.ts -t freezes\\ the\\ first\\ effective\\ endpoint --reporter=verbose --reporter=json --outputFile.json=/tmp/continue/returns/proof/green-pg.json",
+      "testedHead": "46fad9e7b2bc479c0d1021bdbbc82d7096c277e4",
+      "sourceFingerprint": "292f513a0742b6dd5cf54dfe6f3af6adbf7740a57a1ed63b59f1d15a9c5b71dd",
+      "cwd": "/tmp/continue/returns/w",
+      "startedAt": "2026-12-28T00:20:46Z",
+      "endedAt": "2026-12-28T00:21:13Z",
+      "exitCode": 0,
+      "passed": 1,
+      "failed": 0,
+      "skipped": 20,
+      "log": "/tmp/continue/returns/proof/green-pg.json",
+      "logSha256": "5474b492b7320c0a352c74d96507bccb56d8d76a2274346ca23aae4862573897",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "5474b492b7320c0a352c74d96507bccb56d8d76a2274346ca23aae4862573897"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原时效 PostgreSQL 用例保留并发幂等，第三份成功、第四份拒绝，首签时效与实际三条事实不变。1 项通过。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/continue/returns/proof/green-pg.log SHA256 69ca27b991bfd598f2e01cb0f210047b55c8db6c0f72da12d547fadb8dcc4f2f。该项在并行分支实测，合入前序后按原提交和文件范围复核。",
+      "inputFingerprint": "e6baecef485584da76b5e2bacf40e1f372bc098fa9e0fc3ec02da6aec647055e",
+      "inputPaths": [
+        "apps/api/src/sourcing/sourcing-case-read.ts",
+        "apps/api/src/sourcing/sourcing-contract-return-service.ts",
+        "apps/web/src/merchandiser-contract-return.tsx",
+        "apps/web/src/sourcing-contract-return-presentation.ts",
+        "apps/web/src/sourcing-contract-return-upload.ts",
+        "apps/web/src/sourcing-return-cards.tsx",
+        "apps/web/src/sourcing-workspace-page.tsx",
+        "package-lock.json",
+        "package.json",
+        "packages/contracts/src/sourcing.ts",
+        "scripts/test-database-safety.mjs",
+        "tests/integration/contract-return-clock-postgres.test.ts",
+        "tests/integration/sourcing-detail-native-browser-postgres.test.ts",
+        "tests/unit/sourcing-additional-merchandiser.test.ts",
+        "tests/unit/sourcing-contract-return-list-query.test.ts",
+        "tests/unit/sourcing-contract-return-state.test.ts",
+        "tests/unit/sourcing-contract-return-upload.test.ts",
+        "tests/unit/sourcing-transfer-submit-feedback.test.ts"
+      ]
+    },
+    {
+      "id": "quota-native",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/sourcing-detail-native-browser-postgres.test.ts -t releases\\ a\\ confirmed\\ quota --reporter=verbose --reporter=json --outputFile.json=/tmp/continue/returns/proof/quota-native.json",
+      "testedHead": "46fad9e7b2bc479c0d1021bdbbc82d7096c277e4",
+      "sourceFingerprint": "292f513a0742b6dd5cf54dfe6f3af6adbf7740a57a1ed63b59f1d15a9c5b71dd",
+      "cwd": "/tmp/continue/returns/w",
+      "startedAt": "2026-12-28T00:24:28Z",
+      "endedAt": "2026-12-28T00:25:11Z",
+      "exitCode": 0,
+      "passed": 1,
+      "failed": 0,
+      "skipped": 21,
+      "log": "/tmp/continue/returns/proof/quota-native.json",
+      "logSha256": "b77062e5fa0b3be0242e16be8d514866af4f15fc61ced05cfc64eafc7c760cb4",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "b77062e5fa0b3be0242e16be8d514866af4f15fc61ced05cfc64eafc7c760cb4"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。跟单原入口真实浏览器以两个旧页上传，第二次累计超 20 MB 被拒，重选小文件后成功，原签件仍在。1 项通过。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/continue/returns/proof/quota-native.log SHA256 5c38a2aff03b2fdc3b6247e82dcb0a63750b548d968f50a245f79a1b330b2cc5。该项在并行分支实测，合入前序后按原提交和文件范围复核。",
+      "inputFingerprint": "e6baecef485584da76b5e2bacf40e1f372bc098fa9e0fc3ec02da6aec647055e",
+      "inputPaths": [
+        "apps/api/src/sourcing/sourcing-case-read.ts",
+        "apps/api/src/sourcing/sourcing-contract-return-service.ts",
+        "apps/web/src/merchandiser-contract-return.tsx",
+        "apps/web/src/sourcing-contract-return-presentation.ts",
+        "apps/web/src/sourcing-contract-return-upload.ts",
+        "apps/web/src/sourcing-return-cards.tsx",
+        "apps/web/src/sourcing-workspace-page.tsx",
+        "package-lock.json",
+        "package.json",
+        "packages/contracts/src/sourcing.ts",
+        "scripts/test-database-safety.mjs",
+        "tests/integration/contract-return-clock-postgres.test.ts",
+        "tests/integration/sourcing-detail-native-browser-postgres.test.ts",
+        "tests/unit/sourcing-additional-merchandiser.test.ts",
+        "tests/unit/sourcing-contract-return-list-query.test.ts",
+        "tests/unit/sourcing-contract-return-state.test.ts",
+        "tests/unit/sourcing-contract-return-upload.test.ts",
+        "tests/unit/sourcing-transfer-submit-feedback.test.ts"
+      ]
+    },
+    {
+      "id": "green-unit",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.config.ts tests/unit/sourcing-contract-return-state.test.ts tests/unit/sourcing-contract-return-list-query.test.ts tests/unit/sourcing-contract-return-upload.test.ts tests/unit/sourcing-additional-merchandiser.test.ts tests/unit/sourcing-transfer-submit-feedback.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/continue/returns/proof/green-unit.json",
+      "testedHead": "46fad9e7b2bc479c0d1021bdbbc82d7096c277e4",
+      "sourceFingerprint": "292f513a0742b6dd5cf54dfe6f3af6adbf7740a57a1ed63b59f1d15a9c5b71dd",
+      "cwd": "/tmp/continue/returns/w",
+      "startedAt": "2026-12-28T00:18:58Z",
+      "endedAt": "2026-12-28T00:19:13Z",
+      "exitCode": 0,
+      "passed": 29,
+      "failed": 0,
+      "skipped": 0,
+      "log": "/tmp/continue/returns/proof/green-unit.json",
+      "logSha256": "b38b01673dba8c302068d82fb6b5b28aa66025c106af6318c0087b037c812b3c",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "b38b01673dba8c302068d82fb6b5b28aa66025c106af6318c0087b037c812b3c"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。列表、时钟、回签配额与失败处理、跟单范围和提交反馈。29 项通过。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/continue/returns/proof/green-unit.log SHA256 7b0f2846c5998bd2e398e8878c40887ade8e7e35d55b6f084f94e519efbfda9b。该项在并行分支实测，合入前序后按原提交和文件范围复核。",
+      "inputFingerprint": "e6baecef485584da76b5e2bacf40e1f372bc098fa9e0fc3ec02da6aec647055e",
+      "inputPaths": [
+        "apps/api/src/sourcing/sourcing-case-read.ts",
+        "apps/api/src/sourcing/sourcing-contract-return-service.ts",
+        "apps/web/src/merchandiser-contract-return.tsx",
+        "apps/web/src/sourcing-contract-return-presentation.ts",
+        "apps/web/src/sourcing-contract-return-upload.ts",
+        "apps/web/src/sourcing-return-cards.tsx",
+        "apps/web/src/sourcing-workspace-page.tsx",
+        "package-lock.json",
+        "package.json",
+        "packages/contracts/src/sourcing.ts",
+        "scripts/test-database-safety.mjs",
+        "tests/integration/contract-return-clock-postgres.test.ts",
+        "tests/integration/sourcing-detail-native-browser-postgres.test.ts",
+        "tests/unit/sourcing-additional-merchandiser.test.ts",
+        "tests/unit/sourcing-contract-return-list-query.test.ts",
+        "tests/unit/sourcing-contract-return-state.test.ts",
+        "tests/unit/sourcing-contract-return-upload.test.ts",
+        "tests/unit/sourcing-transfer-submit-feedback.test.ts"
+      ]
     }
   ],
   "rules": [
     {
-      "rule": "裁床保留士啤片、实裁件数、裁床单和原放行条件。移除用布量登记、写入及必填拦截，历史原记录只读，库存继续按仓库真实收发。",
-      "source": "Eric 明确要求彻底删除裁床实裁用布量登记，按本轮确认方案第 01 张单独处理。",
+      "rule": "外发列表与详情分列当前版本签件和本轮时效。只读签件满三份或累计满 20 MB 才提示已满。保留原厂与新厂的回传、改期、改款号、合同内容和核账锁。037 现场缺首次失败响应，隔离验证未复现同一错误，上传交易和改期条件保持不变。",
+      "source": "Eric 确认的现场整改方案第 02 张，037 分厂回签与改期、033 改款换版后的回签状态，以及只读两份误报上限。",
       "reads": [
-        "apps/api/src/cutting/cutting-source-service.ts",
-        "apps/web/src/cutting-page.tsx",
-        "packages/contracts/src/cutting.ts"
+        "apps/api/src/sourcing/sourcing-contract-return-service.ts",
+        "apps/api/src/sourcing/sourcing-case-read.ts",
+        "apps/web/src/sourcing-workspace-page.tsx",
+        "apps/web/src/merchandiser-contract-return.tsx",
+        "apps/web/src/sourcing-return-cards.tsx",
+        "apps/web/src/sourcing-contract-return-presentation.ts",
+        "apps/web/src/sourcing-contract-return-upload.ts",
+        "packages/contracts/src/sourcing.ts"
       ],
       "oldTests": [
-        "tests/integration/factory-supervision-instances-browser-postgres.test.ts",
-        "tests/integration/business-anchors-clock-postgres.test.ts",
-        "tests/integration/production-readiness-postgres.test.ts",
-        "tests/unit/cutting-source-contract.test.ts"
+        "tests/integration/sourcing-detail-native-browser-postgres.test.ts",
+        "tests/integration/contract-return-clock-postgres.test.ts",
+        "tests/unit/sourcing-contract-return-state.test.ts",
+        "tests/unit/sourcing-contract-return-list-query.test.ts",
+        "tests/unit/sourcing-contract-return-upload.test.ts",
+        "tests/unit/sourcing-additional-merchandiser.test.ts",
+        "tests/unit/sourcing-transfer-submit-feedback.test.ts"
       ],
-      "initialization": "隔离 PostgreSQL 16 与真实 Chromium。保留原仓库领用和实裁登记，历史固定时钟样本不变。前一提交 ce8529c 的 025 双 PO、放行与契约证据单列，新提交只改上述四个样本的日期。",
-      "dateAndPermission": "原岗位权限、业务时点、旧记录及实裁件数规则均保留。",
-      "expectation": "原裁床岗位登记双 PO 无需选择领料批次或填写米数。角色、放行、单据及后续发厂记录不变。",
+      "initialization": "隔离 PostgreSQL、原角色真实浏览器、私有 AcceptanceObjectStorage 本地签名表单传输与合成图片。",
+      "dateAndPermission": "原角色、版本绑定、改期条件、首次时效与核账锁保留。未改动共享测试数据。",
+      "expectation": "当前 V3 无签件时不沿用 V2 的签件状态。两份未足 20 MB 的只读记录不报满。原合同时间、历史、金额、税别和下载授权不变。",
       "writes": [
-        "apps/api/src/cutting/cutting-fabric-history.ts",
-        "apps/api/src/cutting/cutting-fabric-use.ts",
-        "apps/api/src/cutting/cutting-source-service.ts",
-        "apps/web/src/cutting-page.tsx",
-        "packages/contracts/src/cutting.ts",
-        "tests/helpers/business-anchor-fixture.ts",
-        "tests/integration/business-anchors-clock-postgres.test.ts",
-        "tests/integration/factory-supervision-instances-browser-postgres.test.ts",
-        "tests/unit/cutting-source-contract.test.ts"
+        "apps/api/src/sourcing/sourcing-case-read.ts",
+        "apps/web/src/merchandiser-contract-return.tsx",
+        "apps/web/src/sourcing-contract-return-presentation.ts",
+        "apps/web/src/sourcing-contract-return-upload.ts",
+        "apps/web/src/sourcing-return-cards.tsx",
+        "apps/web/src/sourcing-workspace-page.tsx",
+        "packages/contracts/src/sourcing.ts",
+        "tests/integration/contract-return-clock-postgres.test.ts",
+        "tests/integration/sourcing-detail-native-browser-postgres.test.ts",
+        "tests/unit/sourcing-contract-return-state.test.ts",
+        "tests/unit/sourcing-contract-return-upload.test.ts"
       ],
       "checks": [
-        "calendar"
+        "green-native",
+        "green-pg",
+        "quota-native",
+        "green-unit"
       ],
       "newTests": [
-        "tests/helpers/business-anchor-fixture.ts",
-        "tests/integration/business-anchors-clock-postgres.test.ts",
-        "tests/integration/factory-supervision-instances-browser-postgres.test.ts",
-        "tests/unit/cutting-source-contract.test.ts"
+        "tests/integration/contract-return-clock-postgres.test.ts",
+        "tests/integration/sourcing-detail-native-browser-postgres.test.ts",
+        "tests/unit/sourcing-contract-return-state.test.ts",
+        "tests/unit/sourcing-contract-return-upload.test.ts"
       ]
     }
   ]
