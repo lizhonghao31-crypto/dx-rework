@@ -223,13 +223,14 @@ export class ProductionInstructionService {
     const sourceRevision=draftAccess&&!selectedVersion?createHash('sha256').update(JSON.stringify([
       await instructionExecutionRevision(db,order),order.sourceId,latestSourceRound,latestSource?.version,technicalTable,annex,order.lines.map(line=>[line.lineId,line.color,line.poNumber,line.customerDeliveryDate,line.factoryDeliveryDate,line.sizes])
     ])).digest('hex'):undefined;
-    const adoption=!original&&await preparationAdoption(db,{kind:'order',id});
+    const preparation=await preparationAdoption(db,{kind:'order',id});
+    const adoption=!original&&preparation;
     const fixedVersion=selectedVersion??(row?.version===published?published:null);
     const lineMap:Record<string,string[]>=!order.sourceId?{}:fixedVersion
-      ?adoption?await publishedFabricLines(db,id,order.sourceId,fixedVersion):{}
+      ?preparation?await publishedFabricLines(db,id,order.sourceId,fixedVersion):{}
       :Object.fromEntries(Object.entries(await productionMaterialScopes(db,order.sourceId,id))
           .map(([key,ids])=>[sourcedInstructionMaterialId(id,order.sourceId!,key),ids]));
-    const fabricLineIds=Object.fromEntries(seeded.document.fabrics.flatMap(r=>lineMap[r.id]?.length?[[r.id,lineMap[r.id]!]]:[]));
+    const fabricLineIds=Object.fromEntries(seeded.document.fabrics.flatMap((r:InstructionDocument['fabrics'][number])=>lineMap[r.id]?.length?[[r.id,lineMap[r.id]!]]:[]));
     return { ...(Object.keys(fabricLineIds).length?{fabricLineIds}:{}), ...(executionLines?{executionLines}:{}), ...(release?.format==='workbook'?{factoryWorkbook:true as const}:{}), ...(factoryAnnex?{factoryAnnex}:{}), ...(sourceRevision?{sourceRevision}:{}), ...(selectedVersion&&!original?{originalOrder:row.order_snapshot as DigitalOrder}:{}), ...(factorySource?{factorySource}:{}), orderTimeEnabled:await acceptsNewOrderTime(db),...(await readInitialTimelineInput(db,{kind:'order',id})?{timelineSchemaVersion:2 as const}:{}),...(technicalTable?{technicalSizeTable:technicalTable}:{}),...(adoption?{readiness:await new ProductionReadinessService(this.database).read(actor,{kind:'order',id},db)}:{}), metadata:await documentMetadata(db,row), order: original&&selectedVersion?row.order_snapshot:selectedVersion ? {...row.order_snapshot,lines:(row.order_snapshot as DigitalOrder).lines.map(line=>{const current=order.lines.find(l=>l.lineId===line.lineId);return current?{...line,poNumber:current.poNumber,formalStyleNo:current.formalStyleNo,temporaryStyleNo:current.temporaryStyleNo}:line;})} : order, currentOrderVersion:order.version,currentDeliveryDate:order.contractDeliveryDate, document: seeded.document,...(seeded.patternRevision!==undefined?{patternRevision:seeded.patternRevision}:{}), version: row?.version ?? 0,
       publishedVersion: selectedVersion ?? published, isPublishedSnapshot:Boolean(selectedVersion), sourceRound: seeded.sourceRound, latestSourceRound,...(basis?{developmentBasis:basis}:{}), ...(sourceComparison?{sourceComparison}:{}),...(sourceReview?{sourceReview}:{}),
       versions: (await db.query("SELECT version FROM digital_instruction_versions WHERE production_order_id=$1 ORDER BY version DESC", [id])).rows.map(r => r.version),

@@ -449,6 +449,29 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     await nav.locator('[aria-current]').filter({hasText:'主单'}).waitFor();
    }
    await page.setViewportSize({width:1363,height:960});
+   // Real print engine with repeated rows, using the same table, stylesheet and page margins.
+   const multi=await context.newPage();
+   try{
+    const css=await frame.locator('style').first().textContent();
+    const fabrics=Array.from({length:60},(_,i)=>({...lining,id:randomUUID(),name:'MATERIAL-'+String(i).padStart(3,'0')}));
+    const extended=renderToStaticMarkup(createElement(FactorySheets,{
+      sheet:{...sheet,document:{...sheet.document,fabrics}},selection:'面料',official:true,url:()=>''}));
+    await multi.setContent('<!doctype html><style>'+css+'</style>'+extended);
+    const bytes=await multi.pdf({preferCSSPageSize:true,path:join(h.evidence,'long-fabric.pdf')});
+    const pdf=await import('pdfjs-dist/legacy/build/pdf.mjs');
+    const job=pdf.getDocument({data:new Uint8Array(bytes)});
+    try{
+     const result=await job.promise;expect(result.numPages).toBeGreaterThan(1);
+     let all='';
+     for(let i=1;i<=result.numPages;i++){
+      const page=await result.getPage(i),text=await page.getTextContent();
+      const content=text.items.map(item=>'str' in item?item.str:'').join('');
+      expect(content).toContain('PO');all+=content;
+     }
+     expect(all.replace(/\s/g,'').match(/MATERIAL-\d{3}/g)).toHaveLength(120);
+     console.log('工厂面料长表',result.numPages,'页');
+    }finally{await job.destroy();}
+   }finally{await multi.close();}
    await save('external');
    const choose=dialog.getByRole('combobox',{name:'打印范围'});
    await choose.selectOption('尺寸');
