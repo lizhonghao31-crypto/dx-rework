@@ -81,7 +81,11 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const second=await service.submit(uploader(),p.caseId,[await f.image(uploader())],randomUUID());expect(second.contractReturnedAt).toBe(at);
   expect((await f.db.query('SELECT count(*)::int AS n FROM sourcing_contract_return_business_facts WHERE sourcing_case_id=$1',[p.caseId])).rows[0].n).toBe(2);
   expect((await f.db.query('SELECT count(*)::int AS n FROM sourcing_contract_return_submissions WHERE sourcing_case_id=$1',[p.caseId])).rows[0].n).toBe(2);
+  const third=await service.submit(uploader(),p.caseId,[await f.image(uploader())],randomUUID());
+  expect(third).toMatchObject({uploadedFileCount:3,canUpload:false,contractReturnedAt:at,contractReturnDueAt:retry.contractReturnDueAt,contractReturnStatus:'returned_on_time'});
   await expect(service.submit(uploader(),p.caseId,[await f.image(uploader())],randomUUID())).rejects.toMatchObject({statusCode:409});
+  expect((await f.db.query('SELECT count(*)::int AS n FROM sourcing_contract_return_business_facts WHERE sourcing_case_id=$1',[p.caseId])).rows[0].n).toBe(3);
+  expect((await f.db.query('SELECT count(*)::int AS n FROM sourcing_contract_return_submissions WHERE sourcing_case_id=$1',[p.caseId])).rows[0].n).toBe(3);
  },testExecutionConfig.correctnessTimeoutMs);
  for(const [start,due] of [
   ['2026-11-06T02:00:00.000Z','2026-11-09T02:00:00.000Z'],
