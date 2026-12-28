@@ -7,7 +7,7 @@ import type {TodoResponse} from '@dx-rework/contracts';
 import type {TrustedActorContext} from '../tools/repositories.js';
 import {acceptanceBusinessContext,acceptanceIncludesNative,businessNow,ContextBusinessClock} from '../acceptance-clock/business-time.js';
 import {DigitalProductionAccessPolicy} from './access-policy.js';
-import {preparationAvailable,preparationIso,preparationResponsibility,preparationHandoverCurrent,purchaseCovered,investedMaterialsSql,instructionInvestmentMaterials} from './preparation-material-repository.js';
+import {preparationAvailable,preparationIso,preparationHandoverCurrent,purchaseCovered,investedMaterialsSql,instructionInvestmentMaterials} from './preparation-material-repository.js';
 import type {InstructionDocument} from '@dx-rework/contracts/production-instruction';
 import type {DevelopmentMaterial} from '@dx-rework/contracts/digital-development';
 import {preparationMaterialLabels,type PreparationMaterialFact} from '@dx-rework/contracts/production-readiness';
@@ -54,7 +54,6 @@ export async function preparationMaterialsTodos(db:DB,actor:TrustedActorContext,
   WHERE ($1::uuid IS NULL OR p.preparation_id=$1) AND a.task_kind='bulk_pattern' AND t.state NOT IN ('completed','cancelled') AND EXISTS(SELECT 1 FROM digital_bulk_work_ranges r WHERE r.task_id=t.task_id AND NOT r.complete)`,[projection?.todoId??null])).rows;
  const result:TodoResponse[]=[];
  for(const t of tasks){if(!await acceptanceIncludesNative(db,t.production_order_id))continue;const s=await preparationSupplement(db,t.task_id);if(!s||s.ready)continue;
-  if((await preparationResponsibility(db,s.context)).warehouseWorkerId!==actor.actorId)continue;
   if((await db.query("SELECT 1 FROM digital_production_resource_lifecycle WHERE ((resource_kind='order' AND resource_id=$1) OR (resource_kind='source' AND resource_id=$2)) AND state<>'active' UNION ALL SELECT 1 FROM digital_order_closures WHERE production_order_id=$1",[t.production_order_id,s.context.sourceId])).rowCount)continue;
   const at=preparationIso(s.ranges.at(-1)!.occurred_at)!;
   const selectionKey:TodoSelectionKey={todoId:t.preparation_id,contentToken:todoContentToken(['preparation-materials',t.preparation_id,s.version]),taskTitle:'纸样唛架局部已做：核实并补齐待补辅料',todoType:'business_action',category:'digital_preparation_materials',sourceAction:'bulk_work_range',recipientUserId:actor.actorId,route:{routeName:'digital_bulk_preparation',entityId:t.production_order_id,todoId:t.preparation_id},dueAt:null,status:'pending',orderContext:{reworkNo:null,orderNo:null,styleNo:s.context.order.design_style_no,supplierName:null,status:'技术已标记待补料',updatedAt:at},unread:true,createdAt:at};

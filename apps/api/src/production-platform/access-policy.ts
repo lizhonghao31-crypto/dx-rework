@@ -1,3 +1,4 @@
+import {warehouseRoles,warehouseTask,warehouseWork} from './warehouse-role.js';
 import {publishedInstructionRoundSql} from './development-board-published-basis.js';
 import {wholeOrderActiveSql,wholeOrderSnapshotActive} from './whole-order-visibility.js';
 import {acceptanceBusinessContext} from '../acceptance-clock/business-time.js';
@@ -42,6 +43,7 @@ export class DigitalProductionAccessPolicy {
       if (!task) return false;
       if (isRootActor(actor)) return true;
       if (purpose === "budget") return false;
+      if (warehouseTask(task)&&warehouseRoles(actor)&&await this.activeRole(actor.actorId,'warehouse_receiver')) return true;
       if (purpose === "execute") return await this.activeRole(actor.actorId, task.required_role)
         && task.assignee_id === actor.actorId;
       return isDigitalManagementReader(actor) || isDigitalTechnicalManager(actor) || (actor.actorRoles.includes("development_clerk") && task.task_kind.startsWith("development_")) || (task.assignee_id === actor.actorId && await this.activeRole(actor.actorId, task.required_role))
@@ -66,6 +68,8 @@ export class DigitalProductionAccessPolicy {
     // Early preparation participation grants only scoped technical documents, never budget or other task metadata.
     if(purpose==='technical'&&includeTaskParticipation&&(await this.database.query("SELECT to_regclass('digital_preparation_responsibilities') AS relation")).rows[0]?.relation){
       const sourceId=kind==='source'?id:row.source_id??null,orderId=kind==='order'?id:null;
+      if(orderId&&warehouseRoles(actor)&&await this.activeRole(actor.actorId,'warehouse_receiver')
+       &&(await warehouseWork(this.database,actor.actorId,{kind:'order',id:orderId})).length)return true;
       if(orderId&&(await this.database.query('SELECT 1 FROM digital_bulk_dispatch WHERE production_order_id=$1 AND warehouse_worker_id=$2',[orderId,actor.actorId])).rowCount&&await this.activeRole(actor.actorId,'warehouse_receiver'))return true;
       const assigned=(await this.database.query(`SELECT * FROM digital_preparation_responsibilities WHERE (resource_kind='order' AND resource_id=$1) OR (resource_kind='source' AND resource_id=$2) ORDER BY (resource_kind='order') DESC,version DESC LIMIT 1`,[orderId,sourceId])).rows[0];
       if(assigned?.warehouse_worker_id===actor.actorId&&await this.activeRole(actor.actorId,'warehouse_receiver'))return true;

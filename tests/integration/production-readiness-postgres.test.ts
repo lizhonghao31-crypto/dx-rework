@@ -414,7 +414,7 @@ async function originalWarehouseReadiness(db:Pool){
   expect((await f.db.query('SELECT 1 FROM digital_development_preorder_publications WHERE source_id=$1',[sourceId])).rowCount).toBe(0);
   expect((await f.db.query("SELECT 1 FROM audit_events WHERE entity_id=$1 AND action='digital_development_preorder_published'",[sourceId])).rowCount).toBe(0);
  });
- it('X3 reads work for an effectively published and assigned X2 preorder only after its real scoped investment, without a formal SLA',async()=>{
+ it('X3 reads work for an unassigned published X2 preorder only after its real scoped investment, without a formal SLA',async()=>{
   const {f,identity,service,preorderFabricSupplier,forms}=await historicalPreorder();
   const designer=f.people['sample-designer']!,primary=f.people.merchandiser!,warehouse=f.people.warehouse!;
   const settings=await identity.orderNumberSettings(f.root);
@@ -436,9 +436,7 @@ async function originalWarehouseReadiness(db:Pool){
   const orderNumber=(await forms.read(designer,sourceId)).designStyleNo;
   expect(await orderTimeCreated(f.db,resource)).toBeNull();
   expect((await f.db.query('SELECT 1 FROM digital_production_orders WHERE source_id=$1',[sourceId])).rowCount).toBe(0);
-  await service.assign(f.root,resource,{expectedVersion:0,warehouseWorkerId:warehouse.actorId,colorConfirmationWorkerId:null,colorConfirmationRole:null,
-   reason:'TEST original warehouse assigned after real X2 publication'},randomUUID());
-  expect(await service.warehouseReceiptWork(warehouse,resource)).toEqual([]);
+  await expect(service.warehouseReceiptWork(warehouse,resource)).rejects.toMatchObject({statusCode:403});
   const actual=businessNow().toISOString();
   const deposited=await service.record(primary,resource,{kind:'material_investment',scopeRef:'whole',expectedVersion:0,state:'partial',
     occurredAt:actual,note:'TEST real partial purchase, warehouse work originates here',quantities:[{lineId:null,materialId:material.materialId,name:material.name,quantity:20,unit:'米'}],
@@ -488,9 +486,12 @@ async function originalWarehouseReadiness(db:Pool){
   expect(await service.warehouseReceipts(warehouse,{...filter,page:2})).toEqual({total:1,page:2,items:[]});
   expect(await service.warehouseReceipts(warehouse,{page:1,search:'TEST-NOT-OUR-WAREHOUSE-ORDER'})).toEqual({total:0,page:1,items:[]});
   await expect(service.warehouseReceipts(primary,filter)).rejects.toMatchObject({statusCode:403});
-  const next={...incoming,expectedReceiptVersion:3,quantity:'1',note:'TEST concurrent next physical receipt'};
+  const second=(await r5RoleFixture(f.db,f.access,f.root,'warehouse_receiver')).actor;
+  expect(await service.canDownload(second,resource,command.evidenceIds[0]!)).toBe(true);
+  expect(await service.warehouseReceipts(second,filter)).toMatchObject({total:1,items:[{resource,received:{quantity:'15'}}]});
+  const next={...incoming,evidenceIds:[],expectedReceiptVersion:3,quantity:'1',note:'TEST concurrent next physical receipt'};
   const race=await Promise.allSettled([service.recordWarehouseReceiptBatch(warehouse,resource,next,randomUUID()),
-   service.recordWarehouseReceiptBatch(warehouse,resource,{...next,note:'TEST simultaneous different receipt'},randomUUID())]);
+   service.recordWarehouseReceiptBatch(second,resource,{...next,note:'TEST simultaneous different receipt'},randomUUID())]);
   expect(race.filter(row=>row.status==='fulfilled')).toHaveLength(1);
   const rejected=race.find(row=>row.status==='rejected');
   expect(rejected&&rejected.reason).toMatchObject({statusCode:409});
@@ -499,7 +500,7 @@ async function originalWarehouseReadiness(db:Pool){
   expect(await orderTimeCreated(f.db,resource)).toBeNull();
 
  });
- it('X3 native warehouse list candidates follow the original active assignment, not a role or an old source assignment',async()=>{
+ it('X3 preserves an active legacy assignment before purchase and drops stale source links',async()=>{
   const p=await setup();
   expect(await assignedWarehousePreparationResources(f.db,p.warehouse)).toContainEqual(p.resource);
   await expect(assignedWarehousePreparationResources(f.db,p.primary)).rejects.toMatchObject({statusCode:403});
@@ -512,7 +513,7 @@ async function originalWarehouseReadiness(db:Pool){
   expect(await assignedWarehousePreparationResources(f.db,p.warehouse)).not.toContainEqual(formal);
   expect(await assignedWarehousePreparationResources(f.db,p.warehouse)).not.toContainEqual(p.resource);
  });
- it('X3 pages and searches the exact assigned original warehouse preshrink task before paging',async()=>{
+ it('X3 shares a historical preshrink task by warehouse role and retains one task on completion',async()=>{
   const ready=await f.bulkReady('无',undefined,1,f.sourcing,{stopBeforeCompletion:true}),warehouse=f.people.warehouse!;
   const orders=await identity.read(f.root,ready.id),task=(await bulk.read(warehouse,ready.id)).tasks.find(item=>item.taskKind==='warehouse_preshrink')!;
   expect(task).toBeDefined();expect(task.assigneeId).toBe(warehouse.actorId);
@@ -524,6 +525,15 @@ async function originalWarehouseReadiness(db:Pool){
   expect(await originalTasks.list(warehouse,2,{...query,page:2})).toMatchObject({total:1,page:2,items:[]});
   expect(await originalTasks.list(warehouse,1,{...query,search:'TEST-not-this-source'})).toMatchObject({total:0,items:[]});
   expect(await originalTasks.list(warehouse,1,{...query,status:'completed'})).toMatchObject({total:0,items:[]});
+  const peer=(await r5RoleFixture(f.db,f.access,f.root,'warehouse_supervisor')).actor;
+  expect(await originalTasks.list(peer,1,query)).toMatchObject({total:1,items:[{taskId:task.taskId}]});
+  const todos=new DigitalProductionNotificationService(f.db);
+  expect(await todos.todo(peer,task.taskId)).toMatchObject({todoId:task.taskId});
+  await completeBulkRangeFixture(f.db,peer,ready.id,ready.preparationId,'预缩完成');
+  expect(await todos.todo(warehouse,task.taskId)).toBeNull();
+  expect(await todos.todo(peer,task.taskId)).toBeNull();
+  expect(await originalTasks.list(warehouse,1,query)).toMatchObject({total:0});
+  expect(await originalTasks.list(peer,1,{...query,status:'completed'})).toMatchObject({total:1,items:[{taskId:task.taskId}]});
  });
  for(const external of [false,true])it(`P01 records each PO cutting gate only after its actual labels and retains earlier PO readiness (${external?'external':'internal'})`,async()=>{
   const scene=await f.scene('2026-11-09T08:00:00.000Z'),run=<T,>(action:()=>Promise<T>)=>f.runtime.run(scene,f.root,action);

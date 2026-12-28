@@ -230,11 +230,11 @@ export async function readCockpitMaterialSupplements(db:PoolClient,candidates:re
   const range=supplement.ranges.find(range=>Date.parse(range.occurred_at)<=Date.parse(observation.get(row.id)!));
   if(!range)return;
   const {warehouseWorkerId}=await preparationResponsibility(client,supplement.context);
-  if(!warehouseWorkerId||!await new DigitalProductionAccessPolicy(client).activeRole(warehouseWorkerId,'warehouse_receiver'))return;
+  const handlerId=warehouseWorkerId&&await new DigitalProductionAccessPolicy(client).activeRole(warehouseWorkerId,'warehouse_receiver')?warehouseWorkerId:null;
   const current=items.get(row.id)??[];
   if(!current.some(item=>item.evidenceId===range.range_id))current.push({
    orderId:row.id,category:'preparation_material',evidenceId:range.range_id,missingObject:'待补辅料',
-   handlerRole:'warehouse_receiver',handlerId:warehouseWorkerId,
+   handlerRole:'warehouse_receiver',handlerId,
    originalRoute:`/ui/digital-production?bulk=${row.orderId}&materialKind=accessories_ready`,
    reason:'原纸样唛架局部已做，技术明确列出待补辅料',asOf:observation.get(row.id)!
   });

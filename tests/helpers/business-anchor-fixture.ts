@@ -247,7 +247,7 @@ export async function businessAnchorFixture(url:string,options?:{throughVersion?
    await historicalSheet(options?.legacyExemption===true,async()=>{
    await instruction.save(primary,id,{expectedVersion:0,orderVersion:current.version,sourceRound:1,document:{...original,styleName:'TEST产前',category:'上衣',date:beijingCalendarDate(businessNow()),preshrink:options?.preshrink??'需要预缩',images:[{attachmentId:photo,kind:'款图',description:'TEST'}]}},randomUUID());const readyBasis=await productionReadinessFixture(db,root,id,people['pattern-room-worker']!.actorId,people.warehouse!,sourceMaterials||options?.nativeFabric?{...(sourceMaterials?{leaveAccessoriesForReceipt:true}:{}),...options?.nativeFabric}:undefined);await options?.beforeInstructionPublish?.(id);await instruction.publish(primary,id,{expectedVersion:1,orderVersion:current.version,expectedReadinessRevision:readyBasis.revision},randomUUID());
    });
-   await bulk.dispatch(manager,id,{expectedVersion:0,patternWorkerId:people['pattern-room-worker']!.actorId,warehouseWorkerId:people.warehouse!.actorId,cuttingWorkerId:people['cutting-worker']!.actorId,deliverPattern:false},randomUUID());
+   await bulk.dispatch(manager,id,{expectedVersion:0,patternWorkerId:people['pattern-room-worker']!.actorId,warehouseWorkerId:options?.nativeFabric?.roleOnly?null:people.warehouse!.actorId,cuttingWorkerId:people['cutting-worker']!.actorId,deliverPattern:false},randomUUID());
    // Orders brought forward with real pre-cutover receipts already have a
    // material history. Carry over their linked factory case before the first IE price.
    const input=await (async()=>{

@@ -1,3 +1,4 @@
+import {warehouseRoles,warehouseTask,warehouseWork} from './warehouse-role.js';
 import {publishedInstructionRoundSql} from './development-board-published-basis.js';
 import type {WarehouseNativeTaskQuery} from '@dx-rework/contracts/production-readiness';
 import {digitalForbidden} from './access-policy.js';
@@ -61,6 +62,8 @@ export async function readJourneySelectionAccess(db:PoolClient,actor:TrustedActo
   ${relations.qc?`LEFT JOIN LATERAL (SELECT q.quality_lead_id FROM digital_qc_supervision_settings q WHERE r.kind='order' AND q.production_order_id=r.id ORDER BY q.version DESC LIMIT 1) qc ON true`:''}`,
  [resources.map(scope=>scope.kind),resources.map(scope=>scope.id),actor.actorId])).rows;
  const management=isDigitalManagementReader(actor),technicalManager=isDigitalTechnicalManager(actor),has=(role:string)=>actor.actorRoles.includes(role);
+ const warehouseOrders=relations.preparation&&warehouseRoles(actor)&&active('warehouse_receiver')
+  ?new Set((await warehouseWork(db,actor.actorId)).filter(r=>r.kind==='order').map(r=>r.id)):null;
  const timingAuthority=isRootActor(actor)||['production_management','owner_group','pmc','pattern_room_supervisor','development_clerk'].some(role=>has(role)&&active(role));
  for(const row of rows){
   const own=has('sample_designer')&&row.created_by===actor.actorId;
@@ -74,7 +77,7 @@ export async function readJourneySelectionAccess(db:PoolClient,actor:TrustedActo
   // Scoped participation can authorize a parent's documents without granting
   // permission over a sibling's task. Expose both existing policy decisions.
   const taskParentTechnical=management||technicalManager||own||primary||sourcePrimary||clerk;
-  const technical=taskParentTechnical||preparation||handover||quality||row.bulk_roles.some(active);
+  const technical=taskParentTechnical||(row.kind==='order'&&warehouseOrders?.has(row.id)===true)||preparation||handover||quality||row.bulk_roles.some(active);
   const fullOrder=row.kind==='order'&&technical&&(management||technicalManager||own||has('order_merchandiser')&&row.primary_merchandiser_id===actor.actorId||has('development_clerk'));
   result.set(businessScopeKey(row),{technical,taskParentTechnical,fullOrder,
    timing:timingAuthority||own&&active('sample_designer')||primary,
@@ -110,7 +113,7 @@ async function authorizeTaskBatch(db:PoolClient,actor:TrustedActorContext,taskId
  const root=isRootActor(actor),global=isDigitalManagementReader(actor)||isDigitalTechnicalManager(actor),clerk=actor.actorRoles.includes('development_clerk');
  for(const row of rows){
   const scope=parent(row),policy=scope?resources.get(businessScopeKey(scope)):undefined;
-  const assigned=row.assignee_id===actor.actorId&&activeRole(liveRoles,row.required_role);
+  const assigned=(row.assignee_id===actor.actorId||warehouseTask(row)&&warehouseRoles(actor))&&activeRole(liveRoles,row.required_role);
   const technical=global||clerk&&row.task_kind.startsWith('development_')||assigned||policy?.taskParentTechnical===true;
   result.set(row.task_id,{technical,execute:root||assigned,parentTechnical:policy?.technical??false});
  }
@@ -130,7 +133,10 @@ export async function readTechnicalTaskListPage(db:PoolClient,actor:TrustedActor
  if(warehouse&&!isRootActor(actor)&&!activeRole(liveRoles,'warehouse_receiver'))return digitalForbidden();
  const scene=warehouse?acceptanceBusinessContext()?.scenarioId:null;
  const orders=warehouse==='orders';
- const filter=warehouse?`AND a.task_kind=ANY($9::text[]) AND ($10 OR a.assignee_id=$2)
+ // The craft tab still uses the original assigned logistics worker.
+ const shared=warehouseRoles(actor)&&activeRole(liveRoles,'warehouse_receiver')&&(!warehouse||orders||warehouse.kind!=='craft');
+ const own=shared?"(a.assignee_id=$2 OR a.required_role='warehouse_receiver' AND a.task_kind IN ('warehouse_preshrink','warehouse_dispatch'))":'a.assignee_id=$2';
+ const filter=warehouse?`AND a.task_kind=ANY($9::text[]) AND ($10 OR ${own})
     ${!orders&&warehouse.kind==='craft'?`AND EXISTS(SELECT 1 FROM digital_factory_routes route
      WHERE route.production_order_id=o.production_order_id AND route.preparation_id=t.route_instance_id
       AND route.route_schema_version=2 AND route.secondary_craft<>'无')`:''}
@@ -151,10 +157,10 @@ export async function readTechnicalTaskListPage(db:PoolClient,actor:TrustedActor
     LEFT JOIN digital_production_orders o ON o.production_order_id=a.production_order_id
     LEFT JOIN digital_production_sources s ON s.source_id=a.source_id
     WHERE ${activeTask} AND t.node_key<>'factory_material_count' AND (a.task_kind<>'development_size_review' OR t.state IN ('completed','cancelled')) AND NOT(t.task_id=ANY($8::uuid[])) ${filter}
-      AND ($1 OR a.assignee_id=$2 OR ($3 AND (o.created_by=$2 OR s.created_by=$2))
+      AND ($1 OR ${own} OR ($3 AND (o.created_by=$2 OR s.created_by=$2))
         OR ($4 AND o.primary_merchandiser_id=$2) OR ($5 AND a.task_kind LIKE 'development_%'))
       AND ($1 OR ($5 AND starts_with(a.task_kind,'development_'))
-        OR (a.assignee_id=$2 AND (a.required_role=ANY($6::text[])
+        OR (${own} AND (a.required_role=ANY($6::text[])
           OR a.required_role='warehouse_receiver' AND 'warehouse_supervisor'=ANY($6::text[])))
         OR (o.production_order_id IS NOT NULL AND ${activeOrder}
           AND ($3 AND o.created_by=$2 OR $4 AND o.primary_merchandiser_id=$2 AND 'order_merchandiser'=ANY($6::text[])

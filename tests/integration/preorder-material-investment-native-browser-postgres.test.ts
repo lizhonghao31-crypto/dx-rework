@@ -222,7 +222,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    const panel=work.page.getByRole('region',{name:'本单投面辅料',exact:true});
    const form=panel.getByRole('group',{name:'投面辅料',exact:true});await form.waitFor();
    expect(new URL(work.page.url()).searchParams.get('workspace')).toBe('merchandiser');
-   expect(await panel.getByText('指定仓管和对色确认人',{exact:true}).count()).toBe(0);
+   expect(await panel.getByText('指定对色确认人',{exact:true}).count()).toBe(0);
    await form.getByRole('combobox',{name:/^办理状态/}).selectOption('partial');
    await form.getByLabel('本次交接物料').selectOption(diagnosis.materialId);
    await form.getByLabel('实际发生时间（北京时间）').fill(localTime);

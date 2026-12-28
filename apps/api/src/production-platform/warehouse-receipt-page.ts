@@ -61,7 +61,7 @@ export async function warehouseReceiptScopes(db:PoolClient,actor:TrustedActorCon
     SELECT k.kind,k.id,o.production_order_id AS order_id,s.source_id,COALESCE(o.design_style_no,s.design_style_no) AS order_number,
      s.design_style_no AS source_style_no,(to_jsonb(s)->>'workbench_generated_number')::boolean AS workbench_generated_number,
      to_jsonb(s)->>'workbench_number_root_id' AS workbench_number_root_id,
-     COALESCE(o.customer_code,p_conversion.document#>>'{customerOrderDraft,order,customerCode}',s.customer_code) AS customer_code,worker.display_name AS assignee_name,
+     COALESCE(o.customer_code,p_conversion.document#>>'{customerOrderDraft,order,customerCode}',s.customer_code) AS customer_code,'仓管'::text AS assignee_name,
      COALESCE(round.document_version,d.version) AS development_version,
      jsonb_set(COALESCE(round.document,d.document),'{materials}',
       ${currentDevelopmentMaterialsSql('COALESCE(round.document,d.document)','p_conversion.document')}) AS development,
@@ -78,9 +78,8 @@ export async function warehouseReceiptScopes(db:PoolClient,actor:TrustedActorCon
     LEFT JOIN LATERAL(SELECT r.round_number,r.document_version,r.document FROM ${views.rounds} r WHERE r.source_id=s.source_id ORDER BY r.round_number DESC LIMIT 1) round ON true
     ${conversionJoin}
     LEFT JOIN digital_instruction_documents instruction ON instruction.production_order_id=o.production_order_id
-    JOIN app_users worker ON worker.id=$2
     WHERE o.production_order_id IS NOT NULL OR d.status='published' OR
-      EXISTS(SELECT 1 FROM digital_development_preorder_publications x WHERE x.source_id=s.source_id)`,[JSON.stringify(keys),actor.actorId])).rows;
+      EXISTS(SELECT 1 FROM digital_development_preorder_publications x WHERE x.source_id=s.source_id)`,[JSON.stringify(keys)])).rows;
    const nativeKeys=new Map<string,PreparationResource>();
    for(const target of context){
     if(target.order_id)nativeKeys.set('order:'+target.order_id,{kind:'order',id:target.order_id});
