@@ -1,80 +1,109 @@
 {
   "version": 1,
-  "base": "71b18c96082976feb5689a922276f35a002dcf7b",
-  "sourceFingerprint": "3c523d977bdf49392a0268a195fc37a939b85f9cf1935dba962e4fb22052d994",
+  "base": "bb8cce9779a5c6386157ab0c764f4930d6348d06",
+  "sourceFingerprint": "a809c3c67e8d68c1ce825714d0ea7ec569f35b9a05d5813bfd63b7b8230c3528",
   "risk": "full",
   "checks": [
     {
-      "id": "center",
+      "id": "pages",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/accessory-stock-native-browser-postgres.test.ts -t 仓库中心原单四项 --testTimeout=610000 --hookTimeout=390000 --reporter=verbose --reporter=json --outputFile.json=/tmp/continue/whsurface/proof/center.json",
-      "testedHead": "c9d281f35b3dc1926b8fd3fd73b21a793216ecdf",
-      "sourceFingerprint": "3c523d977bdf49392a0268a195fc37a939b85f9cf1935dba962e4fb22052d994",
-      "cwd": "/tmp/continue/whsurface/w",
-      "startedAt": "2026-12-28T03:30:04Z",
-      "endedAt": "2026-12-28T03:30:46Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/instruction-recovery-native-browser-postgres.test.ts -t 09-G3\\ prints\\ the\\ saved\\ workbook --testTimeout=420000 --hookTimeout=270000 --reporter=verbose --reporter=json --outputFile.json=/tmp/continue/a4form/proof/pages.json",
+      "testedHead": "7cc517a407c869faccbbf3b386a679436e3bdfe7",
+      "sourceFingerprint": "9e423e191c99335f591313832ea7ff183e8c3a2b5358f197729509cd222ac38b",
+      "cwd": "/tmp/continue/a4form/w",
+      "startedAt": "2026-12-28T00:38:40Z",
+      "endedAt": "2026-12-28T00:39:35Z",
       "exitCode": 0,
       "passed": 1,
       "failed": 0,
-      "skipped": 7,
-      "log": "/tmp/continue/whsurface/proof/center.json",
-      "logSha256": "c23aaae07dce29b3c3a751ca26ba0dad636321410d2526e8a044db3c21902890",
+      "skipped": 17,
+      "log": "/tmp/continue/a4form/proof/pages.json",
+      "logSha256": "af8e00a4300347a54c49d3222e029170f32e406a6df06c4bbf089e9bd00e7bbc",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "c23aaae07dce29b3c3a751ca26ba0dad636321410d2526e8a044db3c21902890"
+          "sha256": "af8e00a4300347a54c49d3222e029170f32e406a6df06c4bbf089e9bd00e7bbc"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。普通仓管真实浏览器与 PostgreSQL 定向实办，从原仓库中心办理收料至库存读回，交叉检查寄料、验布、预缩及未提交切单。1 项通过。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/continue/whsurface/proof/center.log SHA256 a852ea5adf21461bb7cf8f48246f0d4b86da0e9834f8dde9730f0fd24b632b64。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原跟单登录、选择发布版、电脑和手机宽度切换工厂版、图片解码、打印原文档。逐页解析整套、尺寸表及内部附表 PDF。另用合成黑蓝分色及长表检查跨页表头和内容。1 项通过。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/continue/a4form/proof/pages.log SHA256 a75c4d07530953ce275fcf6264c09ec46946c81c4ebd71334c83b476dcac129f。该项在并行分支实测，合入前序后按原提交和文件范围复核。",
+      "inputFingerprint": "3392b52a122ad893f0be5cb482ce4f3aa1453a0f497d2f487b65cffd08a3e80f",
+      "inputPaths": [
+        "apps/api/src/production-platform/production-change-scope.ts",
+        "apps/api/src/production-platform/warehouse-instruction-demand.ts",
+        "apps/web/src/factory-instruction-preview.css",
+        "apps/web/src/factory-instruction-preview.tsx",
+        "apps/web/src/factory-preview-reader.tsx",
+        "package-lock.json",
+        "package.json",
+        "packages/contracts/src/production-instruction.ts",
+        "scripts/test-database-safety.mjs",
+        "tests/integration/instruction-recovery-native-browser-postgres.test.ts",
+        "tests/integration/production-readiness-postgres.test.ts"
+      ]
+    },
+    {
+      "id": "scoped",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/cost-handoff-native-browser-postgres.test.ts -t 财务核价直接接外发 --testTimeout=540000 --hookTimeout=290000 --reporter=verbose --reporter=json --outputFile.json=/tmp/continue/a4form/proof/scoped.json",
+      "testedHead": "24f814481f6ba4f09d595e478ece13930e81ed6e",
+      "sourceFingerprint": "a809c3c67e8d68c1ce825714d0ea7ec569f35b9a05d5813bfd63b7b8230c3528",
+      "cwd": "/tmp/continue/a4form/w",
+      "startedAt": "2026-12-28T03:55:21Z",
+      "endedAt": "2026-12-28T03:57:03Z",
+      "exitCode": 0,
+      "passed": 1,
+      "failed": 0,
+      "skipped": 0,
+      "log": "/tmp/continue/a4form/proof/scoped.json",
+      "logSha256": "4f62133a00e454638fd62ae951799bdc7ad7620ba13aa139c249a661bf873f4c",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "4f62133a00e454638fd62ae951799bdc7ad7620ba13aa139c249a661bf873f4c"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。真实交接和仓库读回，正式制单发布版及同版历史只列黑色适用配布。1 项通过。本次完整机器日志为同一命令的 Vitest JSON 原件。另存 verbose 终端日志 /tmp/continue/a4form/proof/scoped.log SHA256 3635f2cea35fe2b00173e60fbb36993a9739349d9ca13d6da073e1522892c04e。"
     }
   ],
   "rules": [
     {
-      "rule": "电脑在原仓库订单旁办理收料、寄料、验布、预缩，手机单张展开。保留原查询、页码、选中和滚动，切单使用原未保存保护。移除未上传凭证保留已就绪附件、时间、数量、说明及首批必传规则。",
-      "source": "Eric 批准原方案 09 仓库办理与附件，调整顺序后为第 05 张。对照原仓库效果图及原角色操作，保留既有功能按钮。",
+      "rule": "工厂预览、整套、单表和单独内部附表改为横向 A4。已发布制单取该版冻结的面料适用 PO，草稿读取原明确范围，不凭空白色值推断。",
+      "source": "Eric 批准的工厂版效果图及 037 分色问题，按原稿第 10 项。不变更独立财务核价和验布打印。",
       "reads": [
-        "apps/web/src/App.tsx",
-        "apps/web/src/warehouse-workbench-route.ts",
-        "apps/web/src/use-digital-detail-navigation-guard.ts",
-        "apps/web/src/warehouse-shipping.tsx",
-        "apps/web/src/production-readiness-panel.tsx",
-        "apps/api/src/production-platform/production-readiness-service.ts",
-        "apps/api/src/production-platform/warehouse-receipt-projection.ts",
-        "apps/api/src/production-platform/bulk-preparation-service.ts"
+        "apps/web/src/factory-instruction-preview.tsx",
+        "apps/web/src/factory-preview-reader.tsx",
+        "apps/web/src/factory-instruction-preview.css",
+        "packages/contracts/src/production-instruction.ts",
+        "apps/api/src/production-platform/warehouse-instruction-demand.ts",
+        "apps/api/src/production-platform/production-instruction-service.ts",
+        "apps/api/src/production-platform/production-change-scope.ts"
       ],
       "oldTests": [
-        "tests/integration/accessory-stock-native-browser-postgres.test.ts",
-        "tests/integration/factory-supervision-instances-browser-postgres.test.ts",
-        "tests/unit/warehouse-order-page.test.ts",
-        "tests/unit/warehouse-receipt-status.test.ts",
-        "tests/unit/warehouse-supervisor-access.test.ts",
-        "tests/unit/warehouse-issue-allocation.test.ts",
-        "tests/unit/warehouse-shipping-reference.test.ts",
-        "tests/unit/internal-navigation-guard.test.ts",
-        "tests/unit/digital-detail-route.test.ts"
+        "tests/integration/instruction-recovery-native-browser-postgres.test.ts",
+        "tests/integration/production-readiness-postgres.test.ts"
       ],
-      "initialization": "隔离 PostgreSQL 和真实 Chromium，普通仓管从原仓库中心进入。合成数据与原签名上传测试存储。手机宽度由浏览器模拟，真机和软键盘待现场。",
-      "dateAndPermission": "按原仓管与仓库主管权限以及各单的实际分派读取和写入。保留预派、对色、款号唛、工艺、原裁床、验布、预缩、库存及业务时间。",
-      "expectation": "普通仓管原入口左选右办，搜索切单不串单，补收与订正单独撤下失败文件后继续保存，原首批凭证与真实结存按原规则读回。",
+      "initialization": "隔离 PostgreSQL、原角色 Chromium，打印预览和 PDF 文件实测。长表为合成对照。",
+      "dateAndPermission": "取历史版本本身的物料依据，保留客户日期隔离、原打印按钮和权限。不改原制单、仓库数量或已生成文件。",
+      "expectation": "黑色专用配布不在蓝色行显示名称和规格。保留原工厂交期、客户交期隔离、图片、页码、内部与对外分离，无范围的历史制单沿用已有记录。",
       "writes": [
-        "apps/web/src/bulk-fabric-panel.tsx",
-        "apps/web/src/bulk-materials-panel.tsx",
-        "apps/web/src/bulk-preparation-panel.tsx",
-        "apps/web/src/digital-production-page.tsx",
-        "apps/web/src/factory-flow-panel.tsx",
-        "apps/web/src/warehouse-center.tsx",
-        "apps/web/src/warehouse-form.tsx",
-        "apps/web/src/warehouse-orders.css",
-        "apps/web/src/warehouse-orders.tsx",
-        "apps/web/src/warehouse-receipt-batch-panel.tsx",
-        "tests/integration/accessory-stock-native-browser-postgres.test.ts"
+        "apps/api/src/production-platform/production-instruction-service.ts",
+        "apps/api/src/production-platform/warehouse-instruction-demand.ts",
+        "apps/web/src/factory-instruction-preview.css",
+        "apps/web/src/factory-instruction-preview.tsx",
+        "apps/web/src/factory-preview-reader.tsx",
+        "packages/contracts/src/production-instruction.ts",
+        "tests/integration/cost-handoff-native-browser-postgres.test.ts",
+        "tests/integration/instruction-recovery-native-browser-postgres.test.ts"
       ],
       "checks": [
-        "center"
+        "pages",
+        "scoped"
       ],
       "newTests": [
-        "tests/integration/accessory-stock-native-browser-postgres.test.ts"
+        "tests/integration/cost-handoff-native-browser-postgres.test.ts",
+        "tests/integration/instruction-recovery-native-browser-postgres.test.ts"
       ]
     }
   ]
