@@ -851,7 +851,7 @@ import {ProductionReportingService} from '../../apps/api/src/sourcing/production
    expect(saved.status(),await saved.text()).toBe(200);
    expect(saved.request().postDataJSON()).toMatchObject({quantity:'5',evidenceIds:[],note:'TEST 原批补送'});
    await work.getByText(/已实收：100 个/).waitFor();
-   const rows=await preparation.warehouseReceiptWork(warehouse,resource);
+   const rows=(await preparation.warehouseOrderReceipts(warehouse,resource)).items;
    const batches=rows.find(x=>x.materialId===batch.materialId)!.activeBatches;
    expect(batches).toHaveLength(2);
    expect(batches.find(x=>x.quantity.quantity==='95')?.evidenceIds).toEqual(proof);
@@ -878,7 +878,7 @@ import {ProductionReportingService} from '../../apps/api/src/sourcing/production
    await work.getByText(/已实收：99 个/).waitFor();
    const original=await preparation.warehouseOrderReceipts(warehouse,resource);
    expect(original.items.find(x=>x.materialId===batch.materialId)!.received?.quantity).toBe('99');
-   const correctedBatches=(await preparation.warehouseReceiptWork(warehouse,resource)).find(x=>x.materialId===batch.materialId)!.activeBatches;
+   const correctedBatches=original.items.find(x=>x.materialId===batch.materialId)!.activeBatches;
    expect(correctedBatches.find(x=>x.quantity.quantity==='94')?.evidenceIds).toEqual(proof);
    expect(correctedBatches.find(x=>x.quantity.quantity==='5')?.evidenceIds).toEqual([]);
    expect((await preparation.stockList(warehouse)).reduce((sum,x)=>sum+Number(x.onHand),0)).toBe(99);
