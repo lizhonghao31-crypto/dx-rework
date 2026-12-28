@@ -887,7 +887,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     }
     for(const qty of [10,20]){
      await page.getByLabel("实际发生时间（北京时间）").fill("2026-11-19T12:00");
-     await page.getByLabel('TEST 原布补规格 · 本次投量').fill(String(qty));
+     await page.getByLabel('TEST 原布补规格 · 本次采购量').fill(String(qty));
      const result=await post('materials','登记本次投料');
      expect(result.purchasePlan?.rows[0]).toMatchObject({requested:'30',remaining:qty===10?'20':'0',invested:qty===10?'10':'30'});
     }

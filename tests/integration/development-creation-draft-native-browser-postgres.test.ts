@@ -635,7 +635,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
       await task.click();await procurement.page.waitForURL(address=>address.searchParams.get('materialSource')===sourceId);
       const form=procurement.page.getByRole('group',{name:'投面辅料',exact:true});
       await form.getByLabel('实际发生时间（北京时间）').fill(purchaseTime.local);
-      await form.getByLabel(material.name+' · 本次投量',{exact:true}).fill('500');
+      await form.getByLabel(material.name+' · 本次采购量',{exact:true}).fill('500');
       await form.getByLabel('本次情况 / 订正原因').fill('TEST 由原跟单入口实际投料500米');
       const receipt=procurement.page.waitForResponse(response=>response.request().method()==='POST'&&new URL(response.url()).pathname.endsWith(`/sources/${sourceId}/production-readiness/materials`));
       await form.getByRole('button',{name:'登记本次投料'}).click();
@@ -950,7 +950,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
       await task.click();await proc.page.waitForURL(address=>address.searchParams.get('materialSource')===sourceId);
       const form=proc.page.getByRole('group',{name:'投面辅料',exact:true});
       await form.getByLabel('实际发生时间（北京时间）').fill(purchaseTime.local);
-      await form.getByLabel(material.name+' · 本次投量',{exact:true}).fill(n);
+      await form.getByLabel(material.name+' · 本次采购量',{exact:true}).fill(n);
       await form.getByLabel('本次情况 / 订正原因').fill('TEST 由原跟单入口分次实际投料');
       const receipt=proc.page.waitForResponse(response=>response.request().method()==='POST'&&new URL(response.url()).pathname.endsWith(`/sources/${sourceId}/production-readiness/materials`));
       await form.getByRole('button',{name:'登记本次投料'}).click();
@@ -1166,7 +1166,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     try{
      await pp.getByRole('button',{name:'办理本单投面辅料',exact:true}).click();
      await pp.getByRole('button',{name:'填入全部缺口'}).click();
-     expect(await pp.getByLabel(material.name+' · 本次投量').inputValue()).toBe('54');
+     expect(await pp.getByLabel(material.name+' · 本次采购量').inputValue()).toBe('54');
      await pp.getByLabel('本次情况 / 订正原因').fill('TEST 原预购抵扣后补投54米');
      await pp.screenshot({path:join(evidence,'purchase.png'),fullPage:true});
      const [r]=await Promise.all([pp.waitForResponse(x=>x.url().endsWith('/materials')&&x.request().method()==='POST'),
