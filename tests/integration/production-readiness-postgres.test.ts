@@ -146,6 +146,28 @@ async function originalWarehouseReadiness(db:Pool){
   return service.record(kind==='material_investment'?p.primary:p.warehouse,resource,{kind,scopeRef:'whole',expectedVersion:prior?.version??0,state,occurredAt:state==='unknown'?null:businessNow().toISOString(),note:'TEST actual native material record',quantities:kind==='material_investment'?[{lineId:null,materialId:p.document.materials[0]!.materialId,name:'TEST棉布',quantity:100,unit:'米'}]:[],evidenceIds:[],sourceDocumentVersion:null,recipientId:null},randomUUID());
  };
  const order=async(p:Awaited<ReturnType<typeof setup>>)=>identity.createOrder(p.designer,DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',...(p.document.materialUsageSource?{salesYear:2027,salesSeries:'P09',requiresColorMatching:false}:{}),designStyleNo:p.style,orderDate:beijingCalendarDate(businessNow()),primaryMerchandiserId:p.primary.actorId,lines:[{formalPoNo:`TEST-${randomUUID()}`,color:'黑',customerDeliveryDate:'2027-08-15',sizes:[{size:'M',quantity:p.document.materialUsageSource?4:10}]},...(p.document.materialUsageSource?[{formalPoNo:`TEST-${randomUUID()}`,color:'白',customerDeliveryDate:'2027-08-15',sizes:[{size:'M',quantity:6}]}]:[])]}),randomUUID(),p.sourceId);
+ it('saves color confirmation after the original warehouse role expires without assigning an inactive worker',async()=>{
+  const {resource}=await setup();
+  const legacy=await r5RoleFixture(f.db,f.access,f.root,'warehouse_receiver');
+  const color=await r5RoleFixture(f.db,f.access,f.root,'order_merchandiser');
+  const current=async()=>(await service.read(f.root,resource)).responsibility;
+  const initial=await current();
+  const active={expectedVersion:initial.version,warehouseWorkerId:legacy.actor.actorId,
+   colorConfirmationWorkerId:null,colorConfirmationRole:null,reason:'TEST legacy assignment'};
+  await service.assign(f.root,resource,active,randomUUID());
+  const sheet=await current();
+  expect(sheet.warehouseWorkerId).toBe(legacy.actor.actorId);
+  await f.access.revokeRole({...f.root,requestId:randomUUID()},legacy.assignmentId,'TEST former warehouse worker');
+  const update={expectedVersion:sheet.version,warehouseWorkerId:sheet.warehouseWorkerId,
+   colorConfirmationWorkerId:color.actor.actorId,colorConfirmationRole:'order_merchandiser',reason:'TEST change color assignment only'};
+  await service.assign(f.root,resource,update,randomUUID());
+  const after=await current();
+  expect(after).toMatchObject({version:sheet.version+1,warehouseWorkerId:null,colorConfirmationWorkerId:color.actor.actorId});
+  await expect(service.assign(f.root,resource,{...update,expectedVersion:after.version},randomUUID())).rejects.toMatchObject({statusCode:409});
+  await expect(service.assign(f.root,resource,{...update,expectedVersion:after.version,warehouseWorkerId:null,
+   colorConfirmationWorkerId:legacy.actor.actorId,colorConfirmationRole:'warehouse_receiver'},randomUUID())).rejects.toMatchObject({statusCode:409});
+  expect(await current()).toEqual(after);
+ },testExecutionConfig.correctnessTimeoutMs);
  it.each([false,true])('uses the published zipper consumption with prior instruction draft %s',async(priorDraft)=>{
   const p=await setup(true),created=await order(p),id=created.productionOrderId;
   await record(p,{kind:'order',id},'fabric_receipt');

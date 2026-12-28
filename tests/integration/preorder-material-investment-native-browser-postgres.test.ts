@@ -32,6 +32,35 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
  let h:Awaited<ReturnType<typeof supplychainSettingsBrowser>>;
  beforeAll(async()=>{h=await supplychainSettingsBrowser(url!,await mkdtemp(join(tmpdir(),'dx-preorder-investment-')),{fullApp:true,orderTimeFlow:true,orderTimeModel:true,merchandiserWorkbench:true});await prepareRewashSettings(h.f);});
  afterAll(async()=>{if(h){await h.writeEvidence();await h.dispose();}});
+ it('saves the color assignment on an old order after its receiver has left',async()=>{
+  const f=h.f,merch=f.people.merchandiser!,leader=f.people['production-management']!;
+  const legacy=await h.dedicated('warehouse_receiver','TEST 历史收料人');
+  const style='TEST-COLOR-'+randomUUID(),now=new Date();
+  const order=await new DigitalProductionIdentityService(f.db,true).createOrder(f.people['sample-designer']!,DigitalOrderCreateSchema.parse({
+   customerCode:'PD',productGroup:'男装',designStyleNo:style,orderDate:beijingCalendarDate(now),requiresColorMatching:true,
+   primaryMerchandiserId:merch.actorId,productionPlanning:{craftSteps:[],preshrink:false},
+   lines:[{formalPoNo:style,color:'黑',customerDeliveryDate:beijingCalendarDate(new Date(now.getTime()+180*86_400_000)),sizes:[{size:'M',quantity:1}]}],
+  }),randomUUID());
+  const target={kind:'order' as const,id:order.productionOrderId},service=new ProductionReadinessService(h.db);
+  await service.assign(f.root,target,{expectedVersion:0,warehouseWorkerId:legacy.id,
+   colorConfirmationWorkerId:null,colorConfirmationRole:null,reason:'TEST 历史收料人'},randomUUID());
+  await f.access.revokeRole(h.admin,legacy.assignmentId,'TEST 历史仓管已调离');
+  const tab=await h.open(leader.actorId,1165,{},'/ui/digital-production?materialOrder='+target.id);
+  try{
+   const {page}=tab;page.setDefaultTimeout(12000);
+   await page.getByText('指定对色确认人',{exact:true}).click();
+   expect(await page.getByLabel('本单收料仓管',{exact:true}).count()).toBe(0);
+   await page.locator('select[aria-label="对色确认人"]').selectOption(merch.actorId);
+   await page.getByLabel('其现有岗位').selectOption('order_merchandiser');
+   await page.getByLabel('安排原因',{exact:true}).fill('TEST 正常安排对色');
+   const [response]=await Promise.all([page.waitForResponse(r=>r.request().method()==='PUT'&&r.url().endsWith('/production-readiness/responsibility')),
+    page.getByRole('button',{name:'保存人员安排',exact:true}).click()]);
+   expect(response.status(),await response.text()).toBe(200);
+   const read=await service.read(merch,target);
+   expect(read.responsibility).toMatchObject({version:2,warehouseWorkerId:null,colorConfirmationWorkerId:merch.actorId});
+   expect(read.canRecord).toContain('color_confirmation');
+  }finally{await tab.close();}
+ });
  it('finds an assigned original order without a todo and returns to the same search and order',async()=>{
   const f=h.f,merch=f.people.merchandiser!,viewer=await h.dedicated('order_merchandiser','TEST unrelated workbench merchandiser');
   // This signed order runs on the live test clock, not a pinned historical scene.
