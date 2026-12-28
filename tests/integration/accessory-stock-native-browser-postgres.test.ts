@@ -744,7 +744,8 @@ import {ProductionReportingService} from '../../apps/api/src/sourcing/production
   const second=await send(old,40,/TEST anchor factory/);expect(second.ok(),await second.text()).toBe(true);
   await old.close();
   expect(await balances()).toEqual([['160','160','0'],['240','80','160']]);
-  const tabs=await Promise.all([open(),open()]);
+  // Each session needs a distinct single-use login code. Race the shipments below.
+  const tabs=[await open(),await open()];
   const result=await Promise.all(tabs.map(t=>send(t,160,/接厂/)));
   expect(result.filter(r=>r.ok())).toHaveLength(1);
   await Promise.all(tabs.map(t=>t.close()));

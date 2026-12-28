@@ -1,4 +1,4 @@
-import {createCraftSupplier} from '../helpers/secondary-craft-approval-fixture.js';
+import {bindFixtureCraftApprover,createCraftSupplier} from '../helpers/secondary-craft-approval-fixture.js';
 import {createHash,randomUUID} from 'node:crypto';
 import {mkdtemp} from 'node:fs/promises';
 import {join} from 'node:path';
@@ -15,7 +15,6 @@ import {ProductionClosureService} from '../../apps/api/src/sourcing/production-c
 import {OrderClosureService} from '../../apps/api/src/production-platform/order-closure-service.js';
 import {SpecialCraftLibraryService} from '../../apps/api/src/production-platform/special-craft-library.js';
 import {DigitalQuotationService} from '../../apps/api/src/production-platform/quotation-service.js';
-import {MemberModuleBindingService} from '../../apps/api/src/access/member-module-binding-service.js';
 import {readQualityWarehouseCraftOccupation} from '../../apps/api/src/production-platform/quality-warehouse-craft-occupation.js';
 import {ReceivingService} from '../../apps/api/src/receiving/receiving-service.js';
 import {businessNow} from '../../apps/api/src/acceptance-clock/business-time.js';
@@ -167,10 +166,8 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   }finally{configureTimelineAdoption(f.db,'fixed_v2');}
  });
  it('opens original craft rework and keeps the exact physical QC scope and admission on normal startup',async()=>{
-  const f=h.f,warehouse=f.people.warehouse!,qc=f.people.qc!,maker=f.people['pattern-room-worker']!,owner=f.people.owner!,quantity=100;
-  const approver=await h.dedicated('owner_group','TEST exact craft approver');
-  await f.access.ensureOrganizationPolicy();
-  await new MemberModuleBindingService(f.db).run(f.root.actorId,{li_zhonghao:owner.actorId,wu_yunfeng:approver.id,li_junyue:f.root.actorId},true);
+  const f=h.f,warehouse=f.people.warehouse!,qc=f.people.qc!,maker=f.people['pattern-room-worker']!,quantity=100;
+  await bindFixtureCraftApprover(f);
   const name='TEST original craft routing',rule={minutes:120,calendar:'continuous' as const,reminder:{enabled:false,percent:70}};
   const special=await new SpecialCraftLibraryService(f.db).save(f.root,{id:null,expectedVersion:0,definition:{name,enabled:true,development:rule,bulk:rule}},randomUUID());
   const craftStep={craftKind:'special' as const,sequence:1,specialCraft:special},craftSupplierId=await createCraftSupplier(f);

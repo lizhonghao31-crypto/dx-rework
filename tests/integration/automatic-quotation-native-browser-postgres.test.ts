@@ -1,5 +1,4 @@
 import {approvedFixtureCost} from '../helpers/cost-approval-fixture.js';
-import {saveSecondaryCraft} from '../../apps/api/src/production-platform/secondary-craft-quotation.js';
 import {legacyChangedPrice,legacySubmittedCost} from '../helpers/legacy-cost-confirmation.js';
 
 import {InitialCustomerOrderDraftSchema} from '@dx-rework/contracts/digital-production';
@@ -2803,14 +2802,8 @@ const quotationBrowserOptions={fullApp:true,orderTimeFlow:true,unifiedIeDirector
      expect(detail.canEdit).toBe(false);
      const input={expectedVersion:detail.version,mode:'in_house' as const,supplierId:null,unitPrice:'4',unit:'件',applicableQuantity:null,note:'TEST draft is never adopted',attachmentIds:[]};
      await expect(quotes.writeSecondaryCraft(worker,source,craftRow.rowId,'draft',input,randomUUID())).rejects.toMatchObject({code:'COST_SHEET_LOCKED'});
-     // Preserve the legacy, unadopted draft regression without allowing new writes.
-     const legacy=await db.connect();
-     try{
-      await legacy.query('BEGIN');
-      const old=(await legacy.query('SELECT * FROM digital_quotation_documents WHERE source_id=$1 FOR UPDATE',[source.id])).rows[0];
-      await saveSecondaryCraft(legacy,worker,old,new Set(worker.actorRoles),craftRow.rowId,input,false);
-      await legacy.query('COMMIT');
-     }catch(error){await legacy.query('ROLLBACK');throw error;}finally{legacy.release();}
+     // Recreate the existing unadopted draft with an authorized actor, after checking the normal role.
+     await quotes.writeSecondaryCraft(root,source,craftRow.rowId,'draft',input,randomUUID());
      const draft=await quotes.readSecondaryCraft(worker,source,craftRow.rowId);
      expect(draft).toMatchObject({state:'draft',version:detail.version+1});
      expect((await db.query('SELECT count(*)::int AS count FROM digital_development_craft_reworks WHERE source_id=$1',[source.id])).rows[0]?.count).toBe(0);
