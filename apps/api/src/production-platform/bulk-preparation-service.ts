@@ -38,7 +38,7 @@ import { isRootActor } from "../access/business-authority.js";
 import {journeyTaskSummaries} from './journey-task-summary.js';
 import {readJourneySelectionAccess} from './journey-selection-access.js';
 import {readJourneyCandidateCohort} from './journey-snapshot-reads.js';
-import {readWarehouseInstructionDemands} from './warehouse-instruction-demand.js';
+import {warehouseDemands,withPreorderReferences} from './warehouse-cost-demand.js';
 import {materialIssueSummary,materialIssueOptions,freezeMaterialIssueBasis,originalMaterialIssueHistory,readMaterialIssueDestination} from './warehouse-material-issue.js';
 import {warehouseIssueFits} from './warehouse-issue-allocation.js';
 import {readWarehouseFabricInspection,warehouseFabricReportLots,validInspectionSelection} from './warehouse-fabric-report-lots.js';
@@ -208,7 +208,7 @@ export class BulkPreparationService {
   const scopedFabric=g.fabric?.warehouseInspection?.lots??g.fabric?.report?.receiptBatches as BulkFabricReport['receiptBatches'];
   const currentFabric=(!cutComplete&&scopedFabric?g.instruction?.document.fabrics??[]:[]) as InstructionDocument['fabrics'];
   const availableFabric=usableFabricReceipts(g.fabric);
-  const active=readiness&&materialCanDispatch&&(currentAccessories.length||currentFabric.length)?(await readWarehouseInstructionDemands(db,[id])).get(id):undefined;
+  const active=readiness&&materialCanDispatch&&(currentAccessories.length||currentFabric.length)?withPreorderReferences((await warehouseDemands(db,[id],'issue')).get(id),readiness.facts):undefined;
   const destination=active&&readiness&&g.ownerApproved?await readMaterialIssueDestination(db,id,g.approval,readiness.lines.map(line=>line.lineId)):undefined;
   const options=active&&readiness&&destination?materialIssueOptions(readiness,active,materialHistory,businessNow().toISOString(),
    destination,
@@ -390,8 +390,8 @@ export class BulkPreparationService {
    if(Date.parse(input.occurredAt)>businessNow().getTime()||Date.parse(input.occurredAt)<new Date(g.instruction.published_at).getTime())fail('实际发出时间不能在未来或早于本版制单发布');
    if(new Set(input.items.map(i=>i.materialId)).size!==input.items.length)fail('本次辅料不可重复');
    const adopted=await preparationAdoption(db,{kind:'order',id});
-   const active=adopted?(await readWarehouseInstructionDemands(db,[id])).get(id):undefined;
-   const hasScopedItems=input.items.some(item=>active?.demand.tracked.includes(item.materialId));
+   const demand=adopted?(await warehouseDemands(db,[id],'issue')).get(id):undefined;
+   const hasScopedItems=input.items.some(item=>demand?.demand.tracked.includes(item.materialId));
    if(hasScopedItems&&!g.ownerApproved)fail('当前加工厂审批已失效，请核对');
    if(input.items.some(item=>g.instruction.document.fabrics.some((fabric:InstructionDocument['fabrics'][number])=>fabric.id===item.materialId))){
     // Cutting and issuing share the lifecycle lock. A stale page cannot issue
@@ -399,7 +399,8 @@ export class BulkPreparationService {
     if(allCut(await readCuttingRows(db,id)))fail('本单已裁完，请刷新后按裁片寄出');
     if(g.fabric?.warehouseInspection?.writePaused)fail(g.fabric.warehouseInspection.writePaused);
    }
-   const scopedState=hasScopedItems&&active?await new ProductionReadinessService(this.database).read(actor,{kind:'order',id},db):null;
+   const scopedState=hasScopedItems&&demand?await new ProductionReadinessService(this.database).read(actor,{kind:'order',id},db):null;
+   const active=withPreorderReferences(demand,scopedState?.facts??[]);
    const availableFabric=usableFabricReceipts(g.fabric);
    const history=active&&scopedState?await originalMaterialIssueHistory(db,id):[];
    const destination=active&&scopedState?await readMaterialIssueDestination(db,id,g.approval,scopedState.lines.map(line=>line.lineId)):undefined;

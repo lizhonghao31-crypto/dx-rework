@@ -98,7 +98,7 @@ export function captureWarehouseInstructionDemand({order,round,document,inherite
  return {sourceId:order.sourceId,lines,tracked,rows};
 }
 
-export type ActiveWarehouseInstructionDemand={version:number;demand:z.infer<typeof demandSchema>};
+export type ActiveWarehouseInstructionDemand={version:number;reviewed?:{sourceVersion:number;round:number;receipt:boolean};demand:z.infer<typeof demandSchema>};
 
 /** The caller supplies the already authorized order IDs. Reads only original
  * published rows, never falls forward to newer technical or draft versions. */
@@ -124,8 +124,9 @@ export function demandForWarehouseReceipt(active:ActiveWarehouseInstructionDeman
  const row=rows[0]!;
  const allowed=row.lineIds;
  const selected=allowed?demand.lines.filter(line=>allowed.includes(line.lineId)):demand.lines;
- // A partial material must never be issued as a shared purchase, even via a stale request.
- if(allowed&&(allowed.length!==selected.length||(!basis.lineId&&selected.length!==demand.lines.length)))return null;
+ // A shared pre-purchase can show the approved subset on receipt. It never
+ // authorizes issuing that subset as a whole-order PO allocation.
+ if(allowed&&(allowed.length!==selected.length||(!basis.lineId&&!active.reviewed?.receipt&&selected.length!==demand.lines.length)))return null;
  if(row.unitBasis&&(row.unit!==row.unitBasis.usage||basis.unit!==row.unitBasis.purchase))return null;
  const demandInUseUnits=warehouseAdoptedDemand({capturedInstructionVersion:version,activeInstructionVersion:version,instructionMaterialId:row.instructionMaterialId,
   boundInstructionMaterialId:row.instructionMaterialId,sourceMaterialId:row.sourceMaterialId,artifactMaterialId:row.sourceMaterialId,

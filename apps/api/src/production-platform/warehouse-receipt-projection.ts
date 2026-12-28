@@ -1,5 +1,5 @@
 import type {PreparationMaterialFact,ProductionReadinessState,WarehouseReceiptOrderView,WarehouseReceiptWorkItem} from '@dx-rework/contracts/production-readiness';
-import {materialBasisChanged,sourceHandoverChanged} from './preparation-material-repository.js';
+import {canUseOriginalReceipt,materialBasisChanged,sourceHandoverChanged} from './preparation-material-repository.js';
 import {businessNow} from '../acceptance-clock/business-time.js';
 import {demandForWarehouseReceipt} from './warehouse-instruction-demand.js';
 import {productionReceiptGap,scopedWarehouseReceiptQuantity,warehouseMaterialBalance,warehouseReceiptTaskBasis,
@@ -110,15 +110,25 @@ export function deriveWarehouseReceiptWork(original:Pick<ProductionReadinessStat
    original.history.find(fact=>matches(fact)&&(fact.preorderApplicability||carried&&originalVersion(fact)));
   return investment.quantities.flatMap(row=>{
    const former=!!row.materialId&&investment.retiredStockIds?.includes(row.materialId);
-   const handover=currentHandover??(former?original.history.find(f=>matches(f)&&originalVersion(f)):undefined);
+   const unchanged=!!row.materialId&&canUseOriginalReceipt(current,row.materialId);
+   const handover=currentHandover??(former||unchanged?original.history.find(f=>matches(f)&&originalVersion(f)):undefined);
    if(!handover)return [];
    if(!row.materialId||row.lineId&&!original.lines.some(line=>line.lineId===row.lineId)||
     !former&&handover.preorderApplicability&&handover.preorderApplicability.originalFingerprints[row.materialId]!==scope.materialFingerprints[row.materialId])return [];
    const materials=handover.handoverMaterials?.filter(material=>material.materialId===row.materialId)??[];
    if(materials.length!==1||!materials[0]?.category)return [];
    const material=materials[0];
+   if(unchanged&&!former){
+    // A stale handover may carry only the actual purchase scope. Never
+    // distribute shared receipts or substitute another line of the same colour.
+    const range=material.productionLineIds??scope.approvedPoLineIds?.[row.materialId];
+    if(range){
+     const selected=original.lines.filter(line=>range.includes(line.lineId));
+     if(selected.length!==range.length||(row.lineId?!range.includes(row.lineId):selected.length!==original.lines.length))return [];
+    }else if(row.lineId&&material.garmentColor&&!original.lines.some(line=>line.lineId===row.lineId&&line.color===material.garmentColor))return [];
+   }
    if(!former&&current.version!==handover.version&&!handover.preorderApplicability){
-    if(!carried||current.investmentScopeBasis?.materialFingerprints[row.materialId]!==scope.materialFingerprints[row.materialId])return [];
+    if((!carried&&!unchanged)||current.investmentScopeBasis?.materialFingerprints[row.materialId]!==scope.materialFingerprints[row.materialId])return [];
     const next=current.handoverMaterials?.find(item=>item.materialId===row.materialId);
     if(!next||next.supplierId!==material.supplierId||next.garmentColor!==material.garmentColor||next.quantityUnit!==material.quantityUnit)return [];
    }
