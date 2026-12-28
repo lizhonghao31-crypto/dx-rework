@@ -21,6 +21,8 @@ import {initialDevelopmentDocument} from '../../apps/web/src/digital-development
 import {supplychainSettingsBrowser} from '../acceptance/supplychain-settings-browser.js';
 import {DigitalProductionIdentityService} from '../../apps/api/src/production-platform/identity-service.js';
 import {DigitalDevelopmentService} from '../../apps/api/src/production-platform/development-service.js';
+import {onlyFormalScope} from '../../apps/api/src/production-platform/final-cost-lock.js';
+import type {AssembledQuotation} from '../../apps/api/src/production-platform/quotation-assembly.js';
 import {DigitalQuotationService} from '../../apps/api/src/production-platform/quotation-service.js';
 import {bindFixtureCraftApprover} from '../helpers/secondary-craft-approval-fixture.js';
 import {confirmedIeBudgetBasis} from '../../apps/api/src/production-platform/quotation-ie-budget-basis.js';
@@ -1004,7 +1006,8 @@ async function purchaseWorkflow(orderFirst:boolean,yards:boolean,sharedColor=fal
    await panel.getByRole('button',{name:'客户确认报价',exact:true}).click();
    const price=await quoted;expect(price.status(),await price.text()).toBe(200);
   };
-  let unitReview:string|undefined;
+  let unitReview:string|undefined,unitSnapshot:string|undefined;
+  const readOriginal=async()=>(await db.query<{saved:string}>('SELECT snapshot::text AS saved FROM digital_cost_reviews WHERE review_id=$1',[unitReview])).rows[0]!.saved;
   if(reviewedFirst){
    await setIe();
    const draft=await openPricing();
@@ -1018,6 +1021,7 @@ async function purchaseWorkflow(orderFirst:boolean,yards:boolean,sharedColor=fal
     await quotes.financeCosts.decide(f.root,id,{action:'approve'});
     await quotes.financeCosts.decide(await bindFixtureCraftApprover(f),id,{action:'approve'},true);
     expect((await read()).costReviews![0]).toMatchObject({status:'approved',id,net:'56',gross:'63.28',pieces:null});
+    unitSnapshot=await readOriginal();
     const added={...doc.materials[0]!,materialId:randomUUID(),category:'配布' as const,label:'配布',name:'TEST 新增配布'};
     await expect(forms.convertToPreorder(designer,sourceId,{customerCode:'PD',expectedRound:1,expectedVersion:published.version,materials:[...doc.materials,added]},randomUUID())).rejects.toMatchObject({code:'COST_SHEET_LOCKED'});
     await draft.page.reload();
@@ -1093,6 +1097,17 @@ async function purchaseWorkflow(orderFirst:boolean,yards:boolean,sharedColor=fal
    if(!reviewedFirst)await confirmPrice(tab);
    else{
     expect(currentQuote.costReviews![0]).toMatchObject({status:'approved',id:unitReview,net:'56',pieces:null});
+    expect(currentQuote.canSendFormalCosts).toBe(true);
+    const stored=(await db.query<AssembledQuotation>('SELECT * FROM digital_quotation_documents WHERE source_id=$1',[sourceId])).rows[0]!;
+    expect(await onlyFormalScope(db,stored)).toBe(true);
+    // Reject another unit basis even when PO IDs and the declared version match.
+    for(const change of [{unitPrice:'5.10'},{supplier:'TEST 新供应商'},{consumption:'0.21'},{productionScope:undefined}]){
+     const rows=stored.document.rows.map(row=>row.rowId===extra.materialId?{...row,...change}:row);
+     expect(await onlyFormalScope(db,{...stored,document:{...stored.document,rows}})).toBe(false);
+    }
+    expect(await onlyFormalScope(db,{...stored,confirmed_version:stored.confirmed_version!+1})).toBe(false);
+    expect(await onlyFormalScope(db,{...stored,version:stored.version+1})).toBe(false);
+    await expect(setIe()).rejects.toMatchObject({code:'COST_SHEET_LOCKED'});
     expect(currentQuote.canEditCosts).not.toBe(true);
     expect(currentQuote.canRevisePrice).not.toBe(true);
     await panel.locator('.cr-design').waitFor();
@@ -1120,6 +1135,8 @@ async function purchaseWorkflow(orderFirst:boolean,yards:boolean,sharedColor=fal
    expect(q.costReviews![1]).toMatchObject({id:unitReview,status:'approved',pieces:null,net:'56',gross:'63.28',confirmationVersion:q.confirmedVersion});
    expect(q.canEditCosts).not.toBe(true);
    expect(q.canRevisePrice).not.toBe(true);
+   expect(q.canSendFormalCosts).not.toBe(true);
+   expect(await readOriginal()).toBe(unitSnapshot);
    console.log('Original unit approval retained; formal 40+60 allocation approved',q.costReviews![0].id);
   }
   const order=created??await create();
