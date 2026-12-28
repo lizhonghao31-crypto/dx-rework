@@ -127,7 +127,7 @@ export class DevelopmentAmendmentService{
     WHERE a.source_id=$1 AND t.route_version=$2 AND a.task_kind NOT IN ('development_materials','development_material_recheck','development_material_supply')
      AND (t.state='completed' OR (t.entered_at IS NOT NULL AND a.task_kind<>'development_shipping')
       OR EXISTS(SELECT 1 FROM digital_development_route_facts f WHERE f.task_id=t.task_id)) LIMIT 1`,[sourceId,input.roundNumber])).rowCount;
-   if(changes.length&&started)fail("本轮后续工序已进入办理，补正不能改写已有制作依据、执行段或工资；请原有权人通过“实际修改 / 复版”处理影响范围");
+   if(changes.length&&started)fail("后续工序已开始，这里不能再改制作资料、执行记录或工资。请到“实际修改 / 复版”办理。");
    if(!changes.length&&requirements&&requirements.issues.every(issue=>developmentReturnNeed(issue)==="supply")){
     await db.query("DELETE FROM digital_development_amendment_drafts WHERE source_id=$1 AND task_id=$2",[sourceId,input.taskId]);
     const next=await submitDevelopmentSupply(db,this.database,actor,sourceId,input.taskId,key);

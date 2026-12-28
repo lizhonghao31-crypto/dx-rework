@@ -26,7 +26,7 @@ try{
   }else{
    await page.getByRole('button',{name:'原单换人',exact:true}).click();await page.getByRole('combobox',{name:'接手师傅',exact:true}).click();await page.getByRole('option',{name:'TEST接手师傅',exact:true}).click();
    await page.getByLabel('原工人应得部分（元，无实际制作填0）',{exact:true}).fill('0');await page.getByRole('textbox',{name:/^操作说明（必填）/}).fill('TEST原工人未制作');
-   await page.getByRole('button',{name:'原单换人',exact:true}).click();await page.getByText('尚未确认换人是否成功。',{exact:false}).waitFor();
+   await page.getByRole('button',{name:'原单换人',exact:true}).click();await page.getByText('换人结果待核对，请勿重复换人。',{exact:false}).waitFor();
    assert.equal(await page.getByRole('button',{name:'原单换人',exact:true}).isDisabled(),true);assert.equal(await page.getByRole('textbox',{name:/^操作说明（必填）/}).isDisabled(),true);
    await page.getByRole('button',{name:mode==='retry'?'重试换人':'查换人结果',exact:true}).click();await page.waitForFunction(()=>window.executionWorkspaceFixture.changed===1);
    const state=await page.evaluate(()=>window.executionWorkspaceFixture),writes=state.requests.filter(r=>r.method==='POST');assert.equal(state.commits,1);assert.equal(state.receiptReads,1);assert.equal(writes.length,mode==='retry'?2:1);

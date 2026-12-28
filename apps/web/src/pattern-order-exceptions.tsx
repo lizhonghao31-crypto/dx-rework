@@ -29,7 +29,7 @@ export function PatternOrderExceptions({ order, active, onActive, busy, onBusy, 
   const [uncertainTransfer,setUncertainTransfer]=useState(false),writing=useRef(false);
   const pendingUploads=useRef<File[]>([]),uploadingGuard=useRef(false),uploadContext=useRef(0);
   const disabled = busy || uploading||uncertainTransfer;
-  useDigitalDetailNavigationGuard(uncertainTransfer||pendingUploads.current.length>0,busy||uploading,writing,uncertainTransfer?'原换人提交结果尚未确认，离开不会撤销已发出的操作，且会丢失本页重试记录。仍要离开？':'还有附件未就绪，离开会丢失本页剩余文件；原上传请求不会撤销。仍要离开？');
+  useDigitalDetailNavigationGuard(uncertainTransfer||pendingUploads.current.length>0,busy||uploading,writing,uncertainTransfer?'换人结果还没确认。离开会丢失重试记录，已发出的操作不会撤销。仍要离开？':'还有附件未就绪，离开会丢失本页剩余文件；原上传请求不会撤销。仍要离开？');
   const [developmentNodes,setDevelopmentNodes]=useState<DevelopmentRevision["affectedNodes"]>([]),[developmentProblems,setDevelopmentProblems]=useState<DevelopmentRevision["categories"]>([]);
   const [retained, setRetained] = useState<PatternMaterial[]>([]);
   const attempt = useRef<{ body: string; action: string; key: string } | null>(null), search = useDebouncedValue(searchText.trim(), 250);
@@ -82,7 +82,7 @@ export function PatternOrderExceptions({ order, active, onActive, busy, onBusy, 
     const body=JSON.stringify(parsed.data);if(attempt.current?.body!==body||attempt.current.action!=='transfer')attempt.current={body,action:'transfer',key:createClientRequestId()};
     writing.current=true;onBusy(true);setError('');
     try{const result=PatternOrderDetailSchema.parse(await digitalRequest(`sources/${developmentContext.sourceId}/execution/transfer-execution`,'POST',parsed.data,attempt.current.key));onSaved(result);onActive(null);}
-    catch(reason){const unknown=!(reason instanceof DigitalRequestError)||reason.resultUnknown;setUncertainTransfer(unknown);setError(unknown?`${reason instanceof Error?reason.message+'；':''}尚未确认换人是否成功。本页已保留原请求和操作标识，请先核对回执；不会把未知结果当成未换人。`:reason.message);}
+    catch(reason){const unknown=!(reason instanceof DigitalRequestError)||reason.resultUnknown;setUncertainTransfer(unknown);setError(unknown?`${reason instanceof Error?reason.message+'；':''}换人结果待核对，请勿重复换人。`:reason.message);}
     finally{writing.current=false;onBusy(false);}
   };
   const submit = async (event: FormEvent) => {

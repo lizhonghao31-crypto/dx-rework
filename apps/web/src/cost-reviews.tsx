@@ -53,19 +53,19 @@ function ReviewBody({data,select,selected}:{data:CostReview;select:((id:string)=
  return <>
   <section aria-label="送审金额" className="cr-overview">
    <header><strong>核价 v{data.revision} · {stage(data)}</strong>
-    <span>客户确认 · {tax?'含税':'不含税'} ¥{tax?s.gross?money(s.gross):'—':money(s.net)} / 件 · 税率 {s.rate?s.rate+'%':'—'}</span></header>
-   <dl><div><dt>不含税售价</dt><dd>¥{money(s.net)}</dd><small>含税价 {s.gross?'¥'+money(s.gross):'—'}</small></div>
+    <span>税率 {s.rate?s.rate+'%':'—'}</span></header>
+   <dl><div><dt>不含税售价（元/件）{!tax&&' · 客户已确认'}</dt><dd>¥{money(s.net)}</dd><small>含税价 {s.gross?'¥'+money(s.gross):'—'} / 件{tax&&' · 客户已确认'}</small></div>
     <div><dt>单件成本</dt><dd>¥{money(s.cost)}</dd><small>{s.sheet.loss?'含另加损耗 ¥'+money(s.sheet.loss):'未另加损耗'}</small></div>
     <div><dt>单件利润</dt><dd>¥{money(s.profit)}</dd><small>成本利润率 {s.profitRate?money(s.profitRate)+'%':'—'}</small></div>
     <div><dt>整单成本</dt><dd>{s.orderCost?'¥'+money(s.orderCost):'—'}</dd>
      <small>{s.pieces?s.pieces+' 件 · '+s.lines.map(l=>l.color+' '+l.quantity).join(' / '):'未下单 · 按单件核价'}</small></div>
    </dl>
-   <div className="cr-basis"><span>{withinPrice&&<b>未超过客户未税价</b>}原料 ¥{money(raw)} · 其他费用 ¥{money(other)}</span>
+   <div className="cr-basis"><span>{withinPrice&&<b>成本未超客户未税价</b>}原料 ¥{money(raw)} · 其他费用 ¥{money(other)}</span>
     <details><summary>客户确认报价 v{data.confirmationVersion} 依据</summary>
      <p>报价倍率 {s.multiplier?money(s.multiplier)+'%':'—'} · {new Date(s.confirmedAt).toLocaleString('zh-CN')} · {s.evidence}</p></details>
    </div>
   </section>
-  {data.financeApprovedAt&&<p>财务初审通过 · {new Date(data.financeApprovedAt).toLocaleString('zh-CN')} · {data.status==='pending'?'等待伍云峰终审':data.status==='returned'?'终审退回':'终审通过'}</p>}
+  {data.financeApprovedAt&&<p>财务初审通过 · {new Date(data.financeApprovedAt).toLocaleString('zh-CN')}{data.status!=='pending'&&(data.status==='returned'?' · 终审退回':' · 终审通过')}</p>}
   {data.previous&&<p>上版 v{data.previous.revision} · {state[data.previous.status]}
    {data.previous.reason&&' · '+data.previous.rowName+' · '+data.previous.reason}
    {'　'}成本 {money(data.previous.cost)} → {money(data.cost)} 元/件 · 未税价 {money(data.previous.net)} → {money(data.net)} 元/件</p>}
@@ -136,7 +136,7 @@ function Detail({data,refresh}:{data:CostReview;refresh:(r:CostReview)=>void}){
    {financeView()&&<><a download href={endpoint(data.id,'excel')}>导出 Excel</a>
    <Button variant="secondary" label="打印内部 A4" isDisabled={!image} onClick={()=>setPrint(true)}/></>}
   </header>
-  {image===false&&<p role="alert">本版款图读取失败，请重新读取。</p>}
+  {image===false&&<p role="alert">款图没加载出来，请重试。</p>}
   <ReviewBody data={data} selected={selected} select={pending?choose:undefined}/>
   {data.status==='pending'&&!data.active&&<p>原单已暂停或取消，仅可查看。</p>}
   {pending&&<fieldset disabled={busy} className="cr-action">
@@ -162,7 +162,7 @@ function AdvanceDetail({data,refresh}:{data:Contact;refresh:(r:Contact)=>void}){
   try{
    const result=await digitalRequest<Contact>(base+'/advances/'+data.id+'/decision','POST',action==='return'?{action,reason}:{action},createClientRequestId());
    refresh(result);
-   if(result.status!==(action==='approve'?'approved':'returned'))setError('已显示其他财务先办理的结果');
+   if(result.status!==(action==='approve'?'approved':'returned'))setError('其他财务人员已处理，已显示最新结果。');
   }catch(e){setError(message(e));}finally{setBusy(false);}
  };
  return <article className="cr-detail pp" ref={read}>

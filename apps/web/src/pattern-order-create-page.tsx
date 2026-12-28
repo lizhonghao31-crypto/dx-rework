@@ -17,6 +17,6 @@ export function PatternOrderCreatePage(){
   setAllowed(misc);if(!misc)setError('当前账号没有新增杂事权限');
  }).catch(()=>{if(live)setError('读取创建权限失败，请刷新重试');});return()=>{live=false;};},[]);
  return <div className="pattern-orders pattern-create" data-dx-ui="governed"><Header title="新增杂事" badge="板房管理台" badgePlacement="subtitle" backHref={returnPath}/>
-  {oldPattern?<Surface><p role="alert">已停止无来源独立打板新建；请从开发单发布生成打板执行单。</p></Surface>:error?<Surface><p role="alert">{error}</p></Surface>:allowed===null?<p role="status">正在读取…</p>:allowed&&<PatternOrderForm kind="misc" onCancel={()=>{void navigateInternalPage(patternUrls.pageUrl(returnPath));}} onSaved={order=>{void navigateInternalPage(`${patternUrls.pageUrl(`ui/pattern-room/orders/${order.orderId}`)}?${new URLSearchParams({returnTo:returnPath})}`,{replace:true});}}/>}
+  {oldPattern?<Surface><p role="alert">请从开发单发布打板任务。</p></Surface>:error?<Surface><p role="alert">{error}</p></Surface>:allowed===null?<p role="status">正在读取…</p>:allowed&&<PatternOrderForm kind="misc" onCancel={()=>{void navigateInternalPage(patternUrls.pageUrl(returnPath));}} onSaved={order=>{void navigateInternalPage(`${patternUrls.pageUrl(`ui/pattern-room/orders/${order.orderId}`)}?${new URLSearchParams({returnTo:returnPath})}`,{replace:true});}}/>}
  </div>;
 }

@@ -38,7 +38,8 @@
 .catalog-picker-list{min-width:0;overflow-wrap:anywhere}
 .catalog-picker-list article{display:grid;gap:4px;padding:12px 0;border-top:1px solid var(--dx-border,#ccd3db);font-size:14px}
 .catalog-picker-main,.catalog-picker-spec,.catalog-picker-meta,.catalog-picker-tools{display:flex;gap:8px;align-items:center;justify-content:space-between}
-.catalog-picker-main strong{min-width:0;font-size:16px}
+.catalog-picker-main strong{min-width:0;font-size:16px;line-height:1.5}
+.auxiliary-catalog-name{display:block;overflow-wrap:anywhere;white-space:normal;line-height:1.5}
 .catalog-picker-main img{vertical-align:middle;margin-inline-end:8px}
 .catalog-picker-main button{flex:none;min-height:36px}
 .catalog-picker-spec,.catalog-picker-meta,.catalog-picker-tools{flex-wrap:wrap}

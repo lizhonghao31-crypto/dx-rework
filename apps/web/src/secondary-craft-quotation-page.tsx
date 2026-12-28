@@ -174,7 +174,7 @@ function CraftDetail({resource,rowId,initialVersion,browse}:{resource:QuotationR
     {work?<SecondaryCraftCompletionRegion key={work.taskId??work.stepId} {...work} canShowAction={Boolean(stable&&!stable.historical&&!version)}
      compositionReadPending={read.waiting||Boolean(read.error)} completionPriceBlocked={stable?.display?.completionPriceBlocked===true}
      onRecheckPrice={read.refreshSilently}/>
-     :<p>{visible?.historical?'所选报价历史版只读，当前工艺可从原办理记录查看。':visible?'本道原任务未对应独立的开发工艺步骤，请按原流程办理。':read.error?'报价资料读取失败，未能核对本道任务。':'正在核对本道完工资料…'}</p>}
+     :<p>{visible?.historical?'这是历史报价，只能查看。当前工艺请看办理记录。':visible?'本道原任务未对应独立的开发工艺步骤，请按原流程办理。':read.error?'报价资料读取失败，未能核对本道任务。':'正在核对本道完工资料…'}</p>}
    </section>}
   </div>
  </Surface>;
@@ -262,7 +262,7 @@ function CraftForm({original,path,readPending,onBlocked,onSaved}:{original:Secon
     if(value==='in_house'||value==='outsourced')edit({mode:value,supplierId:null});
    }}/>
    {current.mode==='outsourced'&&<>
-    {item.requiresCraftSupplier&&!current.supplierId&&<p>原厂类型不符、已停用或资料已变，新报价请重新选择印绣花 / 洗水厂。</p>}
+    {item.requiresCraftSupplier&&!current.supplierId&&<p>原厂已停用、类型不符或资料有变，请重选印绣花厂或洗水厂。</p>}
     <TextInput label="搜索工艺厂" value={search} onChange={setSearch} isDisabled={disabled}/>
     <Selector label="工艺厂" value={current.supplierId??''} isDisabled={disabled||factories.waiting}
      options={[...initialSupplier,...values].map(value=>({value:value.supplierId,label:`${value.name} · ${value.code}`}))}
@@ -310,7 +310,7 @@ function CraftForm({original,path,readPending,onBlocked,onSaved}:{original:Secon
    {item.state==='approved'&&item.draft?.unit!==item.target.pricingUnit&&<p>本版已批准，缺少客户报价所用单位的换算依据。</p>}
    {makerForm&&(item.state==='approved'?<details><summary>当前工艺报价 · 开新版</summary>{makerForm}</details>:makerForm)}
   {item.canDecide&&!item.historical&&<div className="secondary-craft-fields">
-   {item.requiresCraftSupplier&&<p>原厂类型不符、已停用或资料已变，请退回报价，由本岗人员重新选择印绣花 / 洗水厂。</p>}
+   {item.requiresCraftSupplier&&<p>原厂已停用、类型不符或资料有变。请退回报价，由原岗位重选对应工厂。</p>}
    <TextInput label="退回原因" value={reason} onChange={setReason} isDisabled={disabled}/>
    <div className="secondary-craft-actions">
    <Button label="退回本版工艺报价" variant="secondary" isDisabled={disabled} onClick={()=>submit('decision','returned')}/>

@@ -139,7 +139,7 @@ function ProcessingPriceDetail({selection,back}:{selection:z.infer<typeof entryI
  const price=draft??row?.unitPrice??'';
  const tailPrice=tail??row?.finishingUnitPrice??'';
  const changed=receipt===null&&(draft!==null&&draft!==(row?.unitPrice??'')||tail!==null&&tail!==(row?.finishingUnitPrice??''));
- useDigitalDetailNavigationGuard(changed||feedback.uncertain,busy,saving,'本行报价仍有未保存内容或待核回执，确定离开？');
+ useDigitalDetailNavigationGuard(changed||feedback.uncertain,busy,saving,'报价未保存或结果待核对，仍要离开？');
  const save=()=>{
   if(saving.current||feedback.uncertain||!sheet||!canEdit||read.waiting||!changed)return;
   if(price.trim()&&(!quotationPriceValid(price.trim())||Number(price.trim())===0)){setFieldError("IE 加工报价必须大于 0，最多两位小数");return;}
@@ -305,7 +305,7 @@ function ReworkDirectory({query}:{query:ReworkQuery}){
    ?[<Link key={status} href={reworkHref({...query,page:1,queue:status as ReworkQuery['queue'],focus:undefined})}
      hasUnderline={status===queue} aria-current={status===queue?'page':undefined}>{reworkQueues[status as ReworkQuery['queue']]} · {totalCount}</Link>]:[])}</Stack></nav>}
   {read.error&&<p role="alert">{read.error.message} <Button label="重新读取返工队列" onClick={read.retry}/></p>}
-  {read.value&&!active&&<p>所选返工队列无权读取，请选择有权查看的队列。</p>}
+  {read.value&&!active&&<p>你无权查看这组返工单，请切换列表。</p>}
   {active?.items.length?<div className="development-table-scroll"><Table columns={columns} data={active.items} idKey="reworkOrderId" density="compact"/></div>:null}
   {active&&!active.items.length&&<p>{active.totalCount?'本页没有返工单，请回到有效页。':'暂无该条件下的返工办理。'}</p>}
   {active&&<AstryxPageControls page={page} total={active.totalCount} pageSize={active.pageSize} label="返工核价分页" onPageChange={value=>change({...query,page:value})}/>}
@@ -358,7 +358,7 @@ function UnifiedIeDirectory({location,readDirectory}:{location:UnifiedIeLocation
  const key=unifiedIeHref(unifiedPaths.directory,query);
  const load=useCallback(async(signal:AbortSignal)=>{
   const result=UnifiedIeDirectoryPageSchema.parse(await readDirectory({kind,page,search,state},signal));
-  if(result.page!==page||result.items.some(row=>kind!=='all'&&row.kind!==kind||state!=='all'&&row.state!==state))throw Error('读取的 IE 报价目录与当前选择不一致。');
+  if(result.page!==page||result.items.some(row=>kind!=='all'&&row.kind!==kind||state!=='all'&&row.state!==state))throw Error('显示的报价与所选目录不符，请重新加载。');
   return result;
  },[kind,page,search,state,readDirectory]);
  const read=useForegroundRead('unified-ie',key,load);
