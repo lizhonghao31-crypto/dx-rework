@@ -792,6 +792,7 @@ async function splitStock(withReturns:boolean){
    FROM sourcing_approval_snapshots a JOIN sourcing_approval_snapshot_lines l USING(sourcing_approval_snapshot_id)
    WHERE a.sourcing_case_id=$1 ORDER BY a.decision_version,l.position`,[ready.caseId])).rows;
   const approved=withReturns?await prices():[];
+  if(withReturns)await verifySplitIssues(h,prepared,incoming.supplierId,true);
   const first=await send(tab,80,/接厂/);expect(first.ok(),await first.text()).toBe(true);
   await tab.close();
   expect(await balances()).toEqual([['160','120','40'],['240','80','160']]);

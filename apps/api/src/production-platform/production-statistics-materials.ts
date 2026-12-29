@@ -29,8 +29,9 @@ export async function productionMaterialFacts(db:PoolClient,orderId:string,gates
  const materials=new Map<string,StatisticsMaterialRequirement>();
  const issued=instruction?(await productionMaterialIssues(db,orderId)).filter(i=>i.instructionVersion===instruction.version):[];
  const byEvent=new Map(issued.map(i=>[i.id,i]));
- const active=issued.some(i=>i.lineId)?(await warehouseDemands(db,[orderId],'issue')).get(orderId):undefined;
  const document:InstructionDocument|undefined=instruction?.document;
+ const active=(document?.accessories.length||issued.some(i=>i.lineId))?(await warehouseDemands(db,[orderId],'issue')).get(orderId):undefined;
+ const bindings=active&&active.version===instruction?.version?active.demand.rows:[];
  for(const issue of issued){
   const {materialId,unit,lineId,factoryId,scopeVersion,type,id,time,sourceRefs,effectiveQuantity,grossQuantity,returnedQuantity}=issue;
   const material=type==='accessory'?document?.accessories.find(row=>row.id===materialId):type==='fabric'?document?.fabrics.find(row=>row.id===materialId):null;
@@ -51,29 +52,56 @@ export async function productionMaterialFacts(db:PoolClient,orderId:string,gates
   group.events.push({id,scopeVersion,time,sourceRefs,effectiveQuantity,grossQuantity,returnedQuantity});
  }
  const whole=[...materials.values()].filter(item=>!item.lineId);
- // Keep unsent original requirements visible, without guessing a quantity
- // from a free-text consumption or copying a shared receipt to every PO.
- for(const material of document?.accessories??[]){
-  if(issued.some(issue=>issue.materialId===material.id))continue;
-  whole.push({requirementId:`accessory:${orderId}:${material.id}:unmapped`,scopeVersion:'instruction:'+instruction.version,
+ // Derive the outstanding scopes from the published requirements, not
+ // the list of destinations that have already received a shipment.
+ const accessories=(document?.accessories??[]).map(material=>{
+  const sends=issued.filter(issue=>issue.materialId===material.id);
+  const targets=bindings.filter(row=>row.instructionMaterialId===material.id);
+  const unknown:StatisticsMaterialRequirement={requirementId:`accessory:${orderId}:${material.id}:unmapped`,scopeVersion:'instruction:'+instruction.version,
    lineId:null,factoryId:null,kind:'辅料：'+material.name,unit:'单位待核',required:null,applicability:'unknown',
-   eventsComplete:true,events:[],sourceRefs:[`instruction:${orderId}:v${instruction.version}:accessory:${material.id}`]});
- }
+   eventsComplete:true,events:[],sourceRefs:[`instruction:${orderId}:v${instruction.version}:accessory:${material.id}`]};
+  if(!sends.length&&!targets.length)whole.push(unknown);
+  return {sends,targets,unknown};
+ });
  return {
   whole,
   forPo(lineId:string,demand:number|null,allocations:StatisticsAllocation[]):StatisticsMaterialRequirement[]{
    const current=allocations.filter(scope=>scope.current&&scope.quantity>0),cut=cutting.find(row=>row.line_id===lineId);
+   const complete=current.length>0&&current.reduce((n,s)=>n+s.quantity,0)===demand;
    const result=[...materials.values()].filter(item=>item.lineId===lineId).map(item=>{
     const issue=item.events.length?byEvent.get(item.events[0]!.id):undefined;
-    if(!issue?.decisionId||!active||active.version!==instruction.version)return item;
+    if(!issue?.decisionId)return item;
     const scope=current.filter(s=>s.factoryId===issue.factoryId&&s.version===issue.decisionId);
-    const rows=active.demand.rows.filter(r=>r.instructionMaterialId===issue.materialId&&(!r.lineIds||r.lineIds.includes(lineId)));
-    if(scope.length!==1||rows.length!==1||current.reduce((total,s)=>total+s.quantity,0)!==demand)return item;
+    const rows=bindings.filter(r=>r.instructionMaterialId===issue.materialId&&(!r.lineIds||r.lineIds.includes(lineId)));
+    if(scope.length!==1||rows.length!==1||!complete)return item;
     const row=rows[0]!,units=row.unitBasis??{purchase:row.unit,stock:row.unit,usage:row.unit};
     const target=materialRequirement(units,row.perPiece,String(scope[0]!.quantity),'0');
     const required=item.unit===units.stock?target.stock:item.unit===units.purchase?target.purchase:null;
     return required===null?item:{...item,required:Number(required),applicability:'required' as const};
    });
+   for(const {sends,targets,unknown} of accessories){
+    // Unallocated historic sends stay on the order. Splitting them here
+    // would pretend that the individual POs have sent nothing.
+    if(sends.some(s=>!s.lineId)||!sends.length&&!targets.length)continue;
+    const matches=targets.filter(r=>!r.lineIds||r.lineIds.includes(lineId));
+    if(targets.length&&!matches.length)continue;
+    const sent=sends.filter(s=>s.lineId===lineId);
+    const key=unknown.requirementId+':'+lineId;
+    if(matches.length!==1||!complete){
+     if(!sent.length)result.push({...unknown,lineId,requirementId:key});
+     continue;
+    }
+    if(sent.some(s=>!s.decisionId))continue;
+    const row=matches[0]!,units=row.unitBasis??{purchase:row.unit,stock:row.unit,usage:row.unit};
+    for(const scope of current){
+     if(sent.some(s=>s.factoryId===scope.factoryId&&s.decisionId===scope.version))continue;
+     const required=materialRequirement(units,row.perPiece,String(scope.quantity),'0').stock;
+     result.push({...unknown,requirementId:key+':'+scope.scopeId,lineId,factoryId:scope.factoryId,factoryName:scope.factoryName,
+      scopeVersion:unknown.scopeVersion+':approval:'+scope.version,unit:units.stock,
+      required:required===null?null:Number(required),applicability:required===null?'unknown':'required',
+      sourceRefs:[...unknown.sourceRefs,...scope.sourceRefs]});
+    }
+   }
    if(!current.length){result.push({requirementId:`cut-pieces:${orderId}:${lineId}:unmapped`,scopeVersion:cut?`${cut.cutting_record_id}:v${cut.version}`:'missing-cutting-scope',lineId,factoryId:null,kind:'裁片',unit:'件',required:null,applicability:'unknown',eventsComplete:false,events:[],sourceRefs:[`PO:${lineId}:cutting-requirement-missing`]});return result;}
    for(const scope of current){
     const relevant=issues.filter(issue=>issue.payload.supplierId===scope.factoryId&&issue.sourcing_decision_id===scope.version&&issue.instruction_version===instruction?.version),version=`cut:${cut?.cutting_record_id??'missing'}:v${cut?.version??'missing'}:allocation:${scope.version}`;

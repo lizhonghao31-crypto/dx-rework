@@ -28,17 +28,19 @@ export async function receiveFinishedBatch(f:Browser['f'],prepared:Prepared,cutt
   quantityVersion:basis.quantityVersion,timeMode:'now',qualifiedQuantity:20,problem:''},randomUUID());
 }
 
-export async function verifySplitIssues(h:Browser,prepared:Prepared,incoming:string){
+export async function verifySplitIssues(h:Browser,prepared:Prepared,incoming:string,beforeIncoming=false){
  const {f}=h,{scene,now,id,sourceId,accessory,scope}=prepared;
  const {rows}=await f.db.query(`SELECT payload->>'supplierId' header,payload->'items'->0->'warehouseDestination' dest,
   payload->'items'->0->'scope'->>'lineId' AS line,payload->'items'->0->'quantity' qty
   FROM digital_production_task_events WHERE resource_id=$1 AND event_kind='bulk_materials_dispatched' AND payload->'items'->0->>'materialId'=$2 ORDER BY recorded_at,event_id`,[id,scope.id]);
  const lineId=rows[0]!.line;
- expect(rows.map(r=>[r.header,r.dest.supplierId,r.line,r.qty])).toEqual([
-  [f.supplierId,f.supplierId,lineId,120],[incoming,incoming,lineId,80],[incoming,f.supplierId,lineId,37]]);
- const impact=await f.runtime.run(scene,f.root,()=>productionImpact(f.db,sourceId,id));
- const purchase=impact.purchases?.find(p=>p.materialId===accessory.materialId);
- expect(purchase).toMatchObject({unit:'粒',received:'400',issued:'230',unissued:'170'});
+ if(!beforeIncoming){
+  expect(rows.map(r=>[r.header,r.dest.supplierId,r.line,r.qty])).toEqual([
+   [f.supplierId,f.supplierId,lineId,120],[incoming,incoming,lineId,80],[incoming,f.supplierId,lineId,37]]);
+  const impact=await f.runtime.run(scene,f.root,()=>productionImpact(f.db,sourceId,id));
+  const purchase=impact.purchases?.find(p=>p.materialId===accessory.materialId);
+  expect(purchase).toMatchObject({unit:'粒',received:'400',issued:'230',unissued:'170'});
+ }
  const day=beijingCalendarDate(new Date(now));
  const report=async(factoryId?:string)=>{
   const path='/ui/digital-analysis?'+new URLSearchParams({view:'production',from:day,to:day,lineId,drillMetric:'all',
@@ -53,7 +55,7 @@ export async function verifySplitIssues(h:Browser,prepared:Prepared,incoming:str
    expect(result.status()).toBe(200);
    const value=await result.json() as ProductionStatisticsResponse;
    const [download]=await Promise.all([page.waitForEvent('download'),link.click()]);
-   const label=factoryId?'period-'+(factoryId===incoming?'incoming':'original'):'current';
+   const label=beforeIncoming?'before-incoming':factoryId?'period-'+(factoryId===incoming?'incoming':'original'):'current';
    const file=join(h.evidence,label+'.xlsx');
    await download.saveAs(file);
    const book=unzipSync(await readFile(file));
@@ -62,6 +64,15 @@ export async function verifySplitIssues(h:Browser,prepared:Prepared,incoming:str
     await page.getByRole('button',{name:'PO与原记录',exact:true}).click();
     const body=page.getByRole('dialog').locator('tbody tr').filter({hasText:'TEST 滑扣'});
     const lines=value.result.materials.filter(x=>x.requirement.kind.startsWith('辅料'));
+    if(beforeIncoming){
+     expect(lines.map(x=>[x.requirement.factoryId,x.requirement.lineId,x.requirement.required,x.effectiveQuantity]).sort())
+      .toEqual([[f.supplierId,lineId,160,120],[incoming,lineId,240,0]].sort());
+     expect(lines.find(x=>x.requirement.factoryId===incoming)).toMatchObject({state:'not-sent',requirement:{events:[]}});
+     expect(await body.allTextContents()).toEqual(expect.arrayContaining([expect.stringMatching(/接厂.*240/)]));
+     expect(sheet(5)).toMatch(/接厂.*?<v>240<\/v>.*?<v>0<\/v>/);
+     await page.screenshot({path:join(h.evidence,'before-incoming.png'),fullPage:true});
+     return;
+    }
     expect(lines.map(x=>[x.requirement.factoryId,x.requirement.lineId,x.requirement.required,x.grossQuantity,x.returnedQuantity,x.effectiveQuantity]).sort())
      .toEqual([[f.supplierId,lineId,160,157,7,150],[incoming,lineId,240,80,0,80]].sort());
     expect(value.result.materials.find(x=>x.requirement.kind==='面料：TEST棉布')).toMatchObject({effectiveQuantity:3,
@@ -99,6 +110,7 @@ export async function verifySplitIssues(h:Browser,prepared:Prepared,incoming:str
   }finally{await tab.close();}
  };
  await report();
+ if(beforeIncoming)return;
  await report(f.supplierId);
  await report(incoming);
 }
