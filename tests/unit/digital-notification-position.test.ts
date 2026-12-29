@@ -1,7 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { notificationActionLift } from "../../apps/web/src/digital-notification-position.js";
+import { JSDOM } from 'jsdom';
+import { notificationActionLift, notificationActions } from "../../apps/web/src/digital-notification-position.js";
 
 describe("desktop notification action avoidance", () => {
+  it("protects submit actions independently of their visual variant and ignores the reminder itself", () => {
+    const { document } = new JSDOM(`
+      <form><button type="submit" class="dx-button dx-button--secondary">保存进度</button>
+        <input type="submit" value="保存照片"><button>提交</button>
+        <button type="button">选照片</button><button type="submit" disabled>未就绪</button>
+      </form>
+      <section><button class="dx-button--primary">前往办理</button></section>
+    `).window;
+    const notice = document.querySelector("section")!;
+    expect(notificationActions(notice)).toEqual([...document.querySelectorAll("form > :nth-child(-n+3)")]);
+  });
   const corner={left:849,right:1149,top:613,bottom:731};
   it("stays in the default corner unless a business action overlaps", () => {
     expect(notificationActionLift(corner,[])).toBe(0);

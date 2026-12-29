@@ -3,7 +3,7 @@ import { Button } from "@dx-rework/ui";
 import { DigitalNotificationClaimSchema, type DigitalNotification } from "@dx-rework/contracts/digital-production-notifications";
 import { createWebUrls } from "../url-contract.js";
 import { todoRouteHref } from "./todo-route-link.js";
-import { notificationActionLift } from "./digital-notification-position.js";
+import { notificationActionLift, notificationActions } from "./digital-notification-position.js";
 import "./digital-notification-toast.css";
 const {apiUrl}=createWebUrls(import.meta.env.BASE_URL);
 export function DigitalNotificationToast({userId}:{userId:string}) {
@@ -20,8 +20,8 @@ export function DigitalNotificationToast({userId}:{userId:string}) {
       frame=0;
       const rect=element.getBoundingClientRect();
       const prior=Number.parseFloat(element.style.getPropertyValue("--digital-notification-lift"))||0;
-      const actions=Array.from(document.querySelectorAll<HTMLElement>("button.dx-button--primary:not(:disabled), .mobile-actions button:not(:disabled), .responsibility-actions button:not(:disabled), .process-worker-actions button:not(:disabled), .cr-review .cr-action, .mobile-primary-navigation"))
-        .filter(button=>!element.contains(button)&&getComputedStyle(button).visibility!=="hidden")
+      const actions=notificationActions(element)
+        .filter(button=>getComputedStyle(button).visibility!=="hidden")
         .map(button=>button.getBoundingClientRect())
         .filter(box=>box.width>0&&box.height>0&&box.bottom>72&&box.top<window.innerHeight&&box.right>0&&box.left<window.innerWidth);
       const lift=notificationActionLift({left:rect.left,right:rect.right,top:rect.top+prior,bottom:rect.bottom+prior},actions);
@@ -29,7 +29,7 @@ export function DigitalNotificationToast({userId}:{userId:string}) {
     };
     const schedule=()=>{if(!frame)frame=requestAnimationFrame(measure);};
     const resize=new ResizeObserver(schedule);resize.observe(element);resize.observe(document.body);
-    const changes=new MutationObserver(schedule);changes.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:["class","disabled"]});
+    const changes=new MutationObserver(schedule);changes.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:["class","disabled","type","hidden"]});
     window.addEventListener("scroll",schedule,true);window.addEventListener("resize",schedule);schedule();
     return()=>{resize.disconnect();changes.disconnect();window.removeEventListener("scroll",schedule,true);window.removeEventListener("resize",schedule);cancelAnimationFrame(frame);};
   },[notice?.eventId]);
