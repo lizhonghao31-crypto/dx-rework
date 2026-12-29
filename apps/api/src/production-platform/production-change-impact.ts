@@ -17,7 +17,8 @@ export async function productionImpact(db:PreparationDB,sourceId:string,orderId:
  const handover=current.find(row=>row.kind==='design_handover'&&row.scopeRef==='whole');
  const asOf=businessNow().toISOString();
  const receipts=handover?await readPurchaseReceipts(db,context,current,history,asOf):[];
- const purchases=handover?await readPriorPurchases(db,orderId,history,handover,asOf,receipts):[];
+ const lots=await stockLots(db,{source:sourceId});
+ const purchases=handover?await readPriorPurchases(db,orderId,history,handover,asOf,receipts,lots):[];
  const basis=await instructionExecutionRevision(db,{productionOrderId:orderId,sourceId});
  const cut=(await db.query(`SELECT c.cutting_order_id,c.actual_cut_count::int AS quantity FROM current_cutting_records c
   JOIN digital_production_child_lines l ON l.child_id=c.cutting_order_id
@@ -25,7 +26,6 @@ export async function productionImpact(db:PreparationDB,sourceId:string,orderId:
  const investments=current.filter(f=>f.kind==='design_handover'||f.kind==='material_investment').map(f=>[f.recordId,f.version]).sort();
  const movements=(await db.query(`SELECT f.fact_id FROM digital_factory_facts f JOIN digital_factory_routes r USING(preparation_id)
    WHERE r.production_order_id=$1 AND f.kind IN ('工艺发出','工艺回仓','仓库实际发厂') ORDER BY f.fact_id`,[orderId])).rows;
- const lots=await stockLots(db,{source:sourceId});
  const stock=lots.flatMap(l=>l.events.filter(e=>e.position.sourceId===sourceId).map(e=>e.id)).sort();
  const inventory=stockUsage(lots,sourceId).map(({materialId,unit,held,issued})=>({materialId,unit,held,issued}));
  const preview=createHash('sha256').update(JSON.stringify([basis,cut,investments,purchases,movements,...stock])).digest('hex');
