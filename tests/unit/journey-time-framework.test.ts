@@ -129,6 +129,7 @@ it('keeps a future exclusive event bound uncertain after an upstream overrun, wi
  // All hours UTC; deadline16Z is Beijing March2 00:00 exclusive.
  for(const hour of [4,10,16-1/3600000]){
   const {result,milestone}=read(hour);expect(result.nodes[1]).toMatchObject({estimateKind:'lower_bound',availabilityBound:{earliest:at(16),latest:at(16),exclusive:true},goalDelta:{kind:'on_target'}});
+  expect(result.completionEstimate).toMatchObject({earliest:at(16),exclusive:true});
   expect(milestone).toMatchObject({forecast:{kind:'lower_bound',earliest:at(16),latest:null},feasibility:'unknown',lateMinutes:null,delta:{kind:'on_target'}});
  }
  for(const hour of [16,16+1/3600000,17]){

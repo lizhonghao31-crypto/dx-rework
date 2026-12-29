@@ -2,7 +2,7 @@ import {useState} from 'react';
 import {z} from 'zod';
 import type {OrderJourney,JourneyNode} from '@dx-rework/contracts/digital-production-journey';
 import type {ScheduleCompletionEstimate,ScheduleScopeProgress} from '@dx-rework/contracts';
-import {cockpitDuration,cockpitScopeProgress,CockpitScopeForecast} from './cockpit-fixed-schedule.js';
+import {forecastEndDay,cockpitDuration,cockpitScopeProgress,CockpitScopeForecast} from './cockpit-fixed-schedule.js';
 import './po-forecast.css';
 
 import {digitalPoKey} from '@dx-rework/contracts/digital-production';
@@ -11,13 +11,13 @@ const dayMs=86400000;
 const stamp=z.iso.datetime({offset:true});
 function day(value:string|null|undefined,exclusive=false){
  if(!value||!stamp.safeParse(value).success||!Number.isFinite(Date.parse(value)))return null;
- return new Date(Date.parse(value)+8*3600000-(exclusive?1:0)).toISOString().slice(0,10);
+ return forecastEndDay(value,exclusive)??new Date(Date.parse(value)+8*3600000).toISOString().slice(0,10);
 }
 function short(date:string,year?:string){return date.slice(0,4)===year?date.slice(5):date;}
 /** PO dates are Beijing calendar days. A lower bound proves lateness, never punctuality. */
-export function deliveryOutlook(value:ScheduleCompletionEstimate|undefined,goal:string|null,exclusive=false){
+export function deliveryOutlook(value:ScheduleCompletionEstimate|undefined,goal:string|null,exclusive=value?.exclusive===true){
  const lower=value?.kind==='lower_bound',actual=value?.kind==='actual';
- const first=day(value?.earliest,exclusive&&!actual),last=lower?null:day(value?.latest,exclusive&&!actual);
+ const first=day(value?.earliest,exclusive&&!actual),last=lower?null:day(value?.latest,(value?.latestExclusive??exclusive)&&!actual);
  const empty={date:'待核',risk:'待核',tone:'muted',reason:'缺少这条 PO 的排期依据'};
  if(value?.kind==='terminated')return {...empty,date:'—',risk:'已终止',reason:'已停止计时'};
  if(!first||!value||value.kind==='unknown'||(!lower&&(!last||Date.parse(value.latest!)<Date.parse(value.earliest!))))return empty;
@@ -46,21 +46,29 @@ function poView(order:OrderJourney,line:Line){
  const delayed=records.filter(({item})=>!item.businessCompleted&&item.ownSla.state==='overdue')
   .sort((a,b)=>(b.item.ownSla.overdueMinutes?.minimum??0)-(a.item.ownSla.overdueMinutes?.minimum??0))[0];
  const projected=scope?.completionEstimate;
- const bound=projected?.earliest;
- const exclusive=!!bound&&!!milestone?.workIds.length&&milestone.workIds.every(id=>{
-  const edge=scope?.nodes.find(n=>n.id===id)?.availabilityBound;
-  return edge&&(edge.earliest<bound||edge.earliest===bound&&edge.exclusive);
- });
- const result=deliveryOutlook(projected,customer,exclusive);
+ const result=deliveryOutlook(projected,customer);
  const delay=delayed?.item.ownSla.overdueMinutes?.minimum;
- const reason=delayed&&scope?.state!=='terminated'?delayed.node.label+'已超时'+(delay?' '+cockpitDuration(delay):''):
-  result.date==='待核'?(milestone?.coverage[0]??scope?.coverage[0]??result.reason):result.reason;
+ const missing=result.date==='待核'&&records.find(({item})=>!item.availabilityBound&&item.coverage.length&&item.coverage[0]!=='必要前序可交时间待核');
+ const reason=missing?missing.node.label+'：'+missing.item.coverage[0]
+  :result.date==='待核'?(milestone?.coverage[0]??scope?.coverage[0]??result.reason)
+  :delayed&&scope?.state!=='terminated'?delayed.node.label+'已超时'+(delay?' '+cockpitDuration(delay):''):result.reason;
  const status=delayed&&result.tone!=='late'&&scope?.state!=='terminated'?{risk:delayed.node.label+'超时',tone:'warn'}:result;
  return {line,scope,records,dates,customer,delayed,changes:plan?.adjustments??[],...result,...status,why:reason};
 }
 
-function timeLabel(at:string|null|undefined){
+function timeLabel(at:string|null|undefined,exclusive=false){
+ const end=at&&forecastEndDay(at,exclusive);if(end)return end+' 当日结束前';
  return day(at)?new Date(Date.parse(at!)+28800000).toISOString().slice(0,16).replace('T',' '):'未记录';
+}
+function workStatus(record:ReturnType<typeof poView>['records'][number],records:ReturnType<typeof poView>['records']){
+ const {item,node}=record;
+ const delay=item.ownSla.state==='overdue'?'超时 '+cockpitDuration(item.ownSla.overdueMinutes?.minimum):'';
+ if(item.businessCompleted){
+  const inspection=item.id.replace(/^(bulk_(?:return|factory)_washing):/,'$1_inspection:');
+  const inspecting=inspection!==item.id&&records.some(r=>r.item.id===inspection&&!r.item.businessCompleted&&r.node.nativeWindows?.some(w=>!w.complete));
+  return (inspecting?'已洗回，待检查':'已完成')+(delay?' · 曾'+delay:'');
+ }
+ return delay||(node.enteredAt?'进行中':'未开始');
 }
 function ForecastDetail({scope}:{scope:ScheduleScopeProgress|undefined}){
  if(!scope)return null;
@@ -110,8 +118,8 @@ export function PoForecast({order,lines,onNode}:{order:OrderJourney;lines:Line[]
    {timing&&current.records.map(({item,node})=><div className="po11-row" key={item.id}>
     {onNode?<button type="button" onClick={()=>onNode(node)}>{node.label}</button>:<b>{node.label}</b>}
     <span>开始 {timeLabel(node.enteredAt)}</span>
-     <span>{item.businessCompleted?'完成 '+(item.goalDelta.actual.precision==='date'?item.goalDelta.actual.date:timeLabel(item.goalDelta.actual.precision==='instant'?item.goalDelta.actual.at:null)):'预计 '+timeLabel(item.availabilityBound?.earliest)}</span>
-     <span>{item.ownSla.state==='overdue'?'超时 '+cockpitDuration(item.ownSla.overdueMinutes?.minimum):item.businessCompleted?'已完成':node.enteredAt?'进行中':'未开始'}</span>
+     <span>{item.businessCompleted?'完成 '+(item.goalDelta.actual.precision==='date'?item.goalDelta.actual.date:timeLabel(item.goalDelta.actual.precision==='instant'?item.goalDelta.actual.at:null)):'预计 '+timeLabel(item.availabilityBound?.earliest,item.availabilityBound?.exclusive)}</span>
+     <span>{workStatus({item,node},current.records)}</span>
    </div>)}
    {!timing&&changes.map(({change,node})=><div className="po11-row" key={change.revision+'-'+change.workId}>
     <b>{node.label}</b><span>调整于 {timeLabel(change.effectiveAt)}</span>

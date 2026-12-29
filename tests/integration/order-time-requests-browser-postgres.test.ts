@@ -515,6 +515,66 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect((await h.db.query('SELECT result_late_minutes FROM digital_order_time_requests WHERE request_id=$1',[row.requestId])).rows[0].result_late_minutes).toBe('240');
   }finally{await tab.context.close();}
  });
+ it('adjusts a missing factory duration after a development window expires and actually confirms both original POs',async()=>{
+  const previous=scene,settings=new OrderTimeSettingsService(h.db,true,true),old=await settings.read(h.f.root);
+  const values=prepareTimeFrameworkConfiguration(r5OneHourConfiguration());
+  values.nodes.factory_production_work={kind:'forecast',minutes:null,calendar:'continuous',reminder:{enabled:false,percent:70}};
+  await settings.save(h.f.root,{expectedVersion:old.version,values},randomUUID());
+  scene=await h.f.scene('2027-01-07T15:00:00.000Z');h.setCollectionScene(scene);
+  try{
+   const original=await source('elapsed',null,'PD'),forms=new DigitalDevelopmentService(h.db,true,h.patternOrders);
+   await h.f.runtime.run(scene,original.actor,async()=>{
+    const current=await forms.read(original.actor,original.sourceId),document={...current.document!,productionPlanning:{craftSteps:[],preshrink:false},customerOrderDraft:{withOrder:false,stage:'formal' as const,order:{customerCode:'PD',productGroup:'男装',designStyleNo:original.designStyleNo,temporaryStyleNo:null,primaryMerchandiserId:h.f.people.merchandiser!.actorId,orderDate:'2027-01-07',contractDeliveryDate:null,requiresColorMatching:false,lines:['黑','白'].map((color,i)=>({formalPoNo:original.designStyleNo+'-PO'+i,poNumber:null,formalStyleNo:null,temporaryStyleNo:null,color,colorForeign:null,deliveryDate:null,customerDeliveryDate:'2027-04-01',sizes:[{size:'M',quantity:i?'60':'40'}]}))}}};
+    const saved=await forms.save(original.actor,original.sourceId,{expectedVersion:current.version,document:DevelopmentDocumentSchema.parse(document)},randomUUID()),price=await new PatternRoomPriceService(h.db).quote(h.f.root,'category',original.category.price_id);
+    await forms.publish(original.actor,original.sourceId,saved.version,randomUUID(),{categoryId:original.category.price_id,priceVersion:price.version});
+   });
+   await h.f.advance(scene,'2027-01-09T01:00:00.000Z');
+   const path='/ui/digital-production?workspace=designer&section=workspace&area=customer&development='+original.sourceId;
+   const creator=await h.open(original.actor.actorId,1363,{},path);
+   let requestId:string;
+   try{
+    const p=creator.page,customer=p.getByRole('region',{name:'客户评语',exact:true});
+    await customer.getByRole('button',{name:'客户确认下单',exact:true}).click();
+    await customer.getByRole('button',{name:'确认下单',exact:true}).click();
+    const application=p.getByRole('region',{name:'本单时效申请'});
+    await application.getByLabel('本单时效申请说明',{exact:true}).fill('TEST 原有工序超期，补齐工厂时间');
+    const opened=p.waitForURL(url=>Boolean(url.searchParams.get('timeRequest')));
+    await application.getByRole('button',{name:'提交时效调整申请',exact:true}).click();await opened;
+    requestId=new URL(p.url()).searchParams.get('timeRequest')!;
+   }finally{await creator.close();}
+   const tab=await h.open(h.f.people.owner!.actorId,1363,{},'/ui/digital-production?timeRequest='+requestId);
+   try{
+    const p=tab.page;await applyPage(p);
+    const panel=p.locator('.r5-time-request'),submit=panel.getByRole('button',{name:'提交',exact:true});
+    expect(await panel.locator('.r5-time-risk').innerText()).toContain('工厂生产');
+    expect(await submit.isEnabled()).toBe(false);
+    await panel.getByRole('navigation',{name:'本单时效阶段'}).getByRole('button',{name:/工厂生产/}).click();
+    await p.getByLabel('工厂生产用时单位',{exact:true}).selectOption('days');
+    const value=p.getByLabel('工厂生产本次用时',{exact:true});
+    const preview=p.waitForResponse(res=>res.url().endsWith(requestId+'/preview')&&res.request().postDataJSON()?.overrides.factory_production_work?.minutes===7200);
+    await value.fill('5');await value.blur();
+    await panel.locator('.r5-time-risk').filter({hasText:'仍有延误风险'}).waitFor();
+    const proposed=await (await preview).json();
+    expect(proposed.check).toMatchObject({feasibility:'rolling',forecastQuality:'lower_bound',coverage:[]});
+    await p.screenshot({path:join(h.evidence,'expired-source-rolling-1363.png')});
+    const posted=p.waitForResponse(res=>res.url().endsWith('/apply')&&res.request().method()==='POST');
+    await submit.click();
+    const response=await posted;
+    expect(response.status()).toBe(200);
+    await p.getByText('本单安排已生效，设计师无需再次确认。',{exact:true}).waitFor();
+    const saved=await p.request.get(h.base+'/api/digital-production/order-time/requests/'+requestId);
+    expect(await saved.json()).toMatchObject({state:'applied',check:{feasibility:'rolling',forecastQuality:'lower_bound',
+     expectedEnd:proposed.check.expectedEnd,plan:{overrides:{factory_production_work:{minutes:7200}}}}});
+    await p.screenshot({path:join(h.evidence,'expired-source-confirmed-1363.png')});
+    const {rows}=await h.db.query(`SELECT l.color,s.quantity,l.customer_delivery_date::text AS day FROM digital_production_po_lines l JOIN digital_production_orders o USING(production_order_id) JOIN digital_production_po_sizes s USING(line_id) WHERE o.source_id=$1 ORDER BY l.position`,[original.sourceId]);
+    expect(rows).toEqual([{color:'黑',quantity:40,day:'2027-04-01'},{color:'白',quantity:60,day:'2027-04-01'}]);
+   }finally{await tab.close();}
+  }finally{
+   scene=previous;h.setCollectionScene(scene);
+   const current=await settings.read(h.f.root);
+   await new OrderTimeSettingsService(h.db,true,false).save(h.f.root,{expectedVersion:current.version,values:r5OneHourConfiguration()},randomUUID());
+  }
+ });
  it('requires explicit acceptance for a genuine legacy application with zero delay at the exclusive cutoff',async()=>{
   const previous=scene;
   scene=await h.f.scene('2027-01-07T11:00:00.000Z');h.setCollectionScene(scene);

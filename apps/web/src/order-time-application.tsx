@@ -19,7 +19,7 @@ export function useOrderTimeApplication(onRequested?:()=>void){
   if(!enabled)return true;
   const turn=++generation.current,check=await readCheck(operation);
   if(!live.current||turn!==generation.current)return false;
-  if(check.feasibility==='sufficient'||check.feasibility==='not_applicable'||check.publicationMayProceedWithUnconfirmedFabric)return true;
+  if(check.feasibility==='sufficient'||check.feasibility==='rolling'||check.feasibility==='not_applicable'||check.publicationMayProceedWithUnconfirmedFabric)return true;
   await offer(operation,check);
   return false;
  };

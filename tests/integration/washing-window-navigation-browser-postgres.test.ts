@@ -20,11 +20,11 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
  let h:Awaited<ReturnType<typeof supplychainSettingsBrowser>>;
  beforeAll(async()=>{h=await supplychainSettingsBrowser(url!,await mkdtemp(join(tmpdir(),'dx-window-navigation-')),{fullApp:true,orderTimeFlow:true,orderTimeModel:true});await prepareRewashSettings(h.f);});
  afterAll(async()=>{if(h){await h.writeEvidence();await h.dispose();}});
- const prepare=async(mode:'factory'|'after_receipt',complete=true,options:{failedFirst?:boolean}={})=>{
+ const prepare=async(mode:'factory'|'after_receipt',complete=true,options:{failedFirst?:boolean;minutes?:number;inspectionMinutes?:number}={})=>{
   const f=h.f,fixture=await admittedFrameworkProductionFixture(f);
   return f.runtime.run(fixture.scene,f.root,async()=>{
-   const {orderId,lineId,requests,resource,ready,washing}=fixture,duration={minutes:60,calendar:'continuous' as const,reminder:{enabled:true,percent:70}};
-   const document:BulkWashingAdoption={arrangement:{mode,reference:'TEST original four windows',revision:1,accounting:mode==='factory'?'included_in_factory':'additional',washing:duration,inspection:duration},staff:{logisticsId:f.people['embroidery-washing-merchandiser']!.actorId,inspectorId:f.people.qc!.actorId},fee:{kind:'pending'},sourceRef:'TEST existing authorized manager arrangement'};
+   const {orderId,lineId,requests,resource,ready,washing}=fixture,duration={minutes:options.minutes??60,calendar:'continuous' as const,reminder:{enabled:true,percent:70}};
+   const document:BulkWashingAdoption={arrangement:{mode,reference:'TEST original four windows',revision:1,accounting:mode==='factory'?'included_in_factory':'additional',washing:duration,inspection:{...duration,minutes:options.inspectionMinutes??duration.minutes}},staff:{logisticsId:f.people['embroidery-washing-merchandiser']!.actorId,inspectorId:f.people.qc!.actorId},fee:{kind:'pending'},sourceRef:'TEST existing authorized manager arrangement'};
    const washingChanges=[{lineId,expectedVersion:0,document}],preview=await requests.check(f.root,{kind:'arrangement',resource:resource()},{},washingChanges);
    await requests.arrange(f.root,{resource:resource(),fingerprint:preview.fingerprint,overrides:{},washing:washingChanges,acceptLate:true},randomUUID());
    const cut=(await f.db.query('SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1',[ready.caseId])).rows[0].cutting_order_id;
@@ -53,6 +53,63 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    return {...fixture,sheet};
   });
  };
+ it('preserves approved factory-inclusive washing minutes when reading the production plan',async()=>{
+  const f=h.f,fixture=await prepare('factory',false,{minutes:5,inspectionMinutes:2});
+  const {orderId,lineId,scene}=fixture;
+  await f.runtime.run(scene,f.root,async()=>{
+   const {DigitalJourneyQuery}=await import('../../apps/api/src/production-platform/journey-query.js');
+   const now=(await f.runtime.repository.view(scene)).now,db=await f.db.connect();
+   try{
+    const schedule=(await new DigitalJourneyQuery(f.db).orderTimeProgressWithClient(db,{kind:'order',id:orderId},now)).fixedSchedule!;
+    const scope=schedule.scopes.find(s=>s.lineId===lineId)!;
+    const minutes=['factory_work','bulk_factory_washing','bulk_factory_washing_inspection'].map(key=>scope.work.find(w=>w.id.split(':')[0]===key)?.minutes);
+    expect(minutes).toEqual([233,5,2]);
+   }finally{db.release();}
+  });
+ });
+ it('shows the rolling PO date during a late wash and separates returned, inspected and historical delay',async()=>{
+  const f=h.f,fixture=await prepare('after_receipt',false,{minutes:3});h.setCollectionScene(fixture.scene);
+  const {orderId,lineId,scene,washing,sourceId}=fixture;
+  const at=(minute:string)=>'2026-11-17T08:'+minute+':00.000Z';
+  type Action={kind:'send'}|{kind:'return';sendId:string}|{kind:'inspection';completionId:string;qualifiedQuantity:number};
+  const post=async(index:number,body:Action,minute:string)=>f.runtime.run(scene,f.root,async()=>{
+   const scope=(await washing.read(f.root,orderId)).scopes.find(s=>s.scopeId===fixture.sheet.scopes[index]!.scopeId)!;
+   return washing.record(body.kind==='inspection'?f.people.qc!:f.people['embroidery-washing-merchandiser']!,orderId,
+    {planId:scope.planId,scopeId:scope.scopeId,quantityVersion:scope.quantityVersion,expectedRevision:scope.revision,occurredAt:at(minute),note:'TEST 原洗水批次',quantity:1,...body},randomUUID());
+  });
+  const verify=async(phase:'late'|'back'|'inspected')=>{
+   const tab=await h.open(f.root.actorId,1363,{},'/ui/digital-cockpit?selected='+sourceId);
+   try{
+    const page=tab.page,display=page.locator('.po11');await display.waitFor();
+    const response=await page.request.get(h.base+'/api/digital-production/journeys/'+sourceId+'?view=cockpit');
+    const model=await response.json() as OrderJourney;
+    const scope=model.fixedSchedule!.scopes.find(s=>s.lineId===lineId)!;
+    expect(scope.completionEstimate?.kind).toBe(phase==='late'?'lower_bound':'conditional');
+    const expectedDate=scope.completionEstimate!.earliest!;
+    const plan=model.fixedSchedule!.framework!.scopes.find(s=>s.lineId===lineId)!;
+    expect(plan.milestones.find(row=>row.key==='planned_shipment')?.forecast.earliest).toBe(expectedDate);
+    expect(await display.locator('.po11-line b').first().innerText()).toContain('2026-11-18');
+    if(phase==='late'){
+     // Early batches do not move the adopted inspection and packing floors.
+     expect(expectedDate).toBe('2026-11-17T20:06:00.000Z');
+     expect(await display.innerText()).toContain('已超时 2分钟');
+     expect(scope.nodes.find(n=>n.id.startsWith('bulk_return_washing_inspection:'))!.availabilityBound?.earliest).toBe('2026-11-17T19:06:00.000Z');
+    }else expect(await display.innerText()).not.toContain('另送洗已超时');
+    await display.getByRole('button',{name:'各工序用时',exact:true}).click();
+    const rows=display.locator('.po11-row'),wash=rows.filter({hasText:'回货后另送洗'});
+    expect(await wash.innerText()).toContain(phase==='late'?'超时 2分钟':phase==='back'?'已洗回，待检查 · 曾超时 2分钟':'已完成 · 曾超时 2分钟');
+    if(phase==='inspected')expect(await rows.filter({hasText:'另送洗洗后检查'}).innerText()).toContain('已完成');
+   }finally{await tab.close();}
+  };
+  const batches=[0,1],ids:string[]=[],received:string[]=[];
+  for(const index of batches)ids.push((await post(index,{kind:'send'},'00')).eventId);
+  await f.advance(scene,at('05'));await verify('late');
+  for(const index of batches)received.push((await post(index,{kind:'return',sendId:ids[index]!},'05')).eventId);
+  await verify('back');
+  await f.advance(scene,at('06'));
+  for(const index of batches)await post(index,{kind:'inspection',completionId:received[index]!,qualifiedQuantity:1},'06');
+  await verify('inspected');
+ });
  it.each([['factory',390],['after_receipt',1165]] as const)('clicks every %s window, follows its original records and restores the selected window at width%s',async(mode,width)=>{
   const f=h.f,fixture=await prepare(mode);h.setCollectionScene(fixture.scene);
   if(mode==='factory')await f.runtime.run(fixture.scene,f.root,async()=>{

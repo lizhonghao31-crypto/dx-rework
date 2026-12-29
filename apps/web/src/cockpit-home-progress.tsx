@@ -1,5 +1,5 @@
 import {naturalTimeRatio} from '@dx-rework/domain';
-import {useScheduleObservation} from './cockpit-fixed-schedule.js';
+import {forecastEndDay,useScheduleObservation} from './cockpit-fixed-schedule.js';
 import type {JourneyBusinessDate,CockpitHomeOrder} from '@dx-rework/contracts/digital-production-journey';
 import {CockpitDate} from './cockpit-date.js';
 
@@ -15,10 +15,15 @@ export function CockpitCompletionEstimate({order}:{order:CockpitHomeOrder}){
  if(!scopes.length)return <span>—</span>;
  const estimates=scopes.map(scope=>scope.completionEstimate);
  if(estimates.some(value=>!value||['unknown','terminated'].includes(value.kind)||!value.earliest))return <span>—</span>;
- const earliest=estimates.map(value=>value!.earliest!).sort().at(-1)!;
- const bounded=estimates.some(value=>value!.kind==='lower_bound'||!value!.latest);
- const latest=bounded?null:estimates.map(value=>value!.latest!).sort().at(-1)!;
- return <span>{bounded&&'不早于'}<CockpitDate value={earliest} precision="instant" short/>{latest&&latest!==earliest&&<>～<CockpitDate value={latest} precision="instant" short/></>}</span>;
+ const last=(key:'earliest'|'latest')=>{
+  const at=estimates.map(value=>value![key]!).sort().at(-1)!;
+  const exclusive=estimates.every(value=>value![key]!==at||value!.kind!=='actual'&&(key==='latest'?value!.latestExclusive??value!.exclusive:value!.exclusive));
+  return forecastEndDay(at,exclusive)??at;
+ };
+ const earliest=last('earliest'),bounded=estimates.some(value=>value!.kind==='lower_bound'||!value!.latest);
+ const latest=bounded?null:last('latest');
+ const display=(at:string)=><CockpitDate value={at} precision={at.length===10?'date':'instant'} short/>;
+ return <span>{bounded&&'不早于'}{display(earliest)}{latest&&latest!==earliest&&<>～{display(latest)}</>}</span>;
 }
 
 /** Quantity remains a separate native fact, never a progress percentage. */

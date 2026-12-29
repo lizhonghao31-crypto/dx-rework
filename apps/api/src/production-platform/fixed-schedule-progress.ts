@@ -95,6 +95,10 @@ export function evaluateFixedScheduleScope(input:ScheduleScopeInput,asOf:string,
   const fact=input.facts[id],coverage:string[]=[],added=work.accountingRole==='added_work',budget=added?0:work.minutes,eventPosition=work.eventTarget&&!fact?.businessCompleted?work.eventTarget.end:undefined,start=timestamp(eventPosition??(added?work.originalHandoffAt:work.start)),end=timestamp(work.eventTarget?.end??(added?work.originalHandoffAt:work.end)),calendar=work.calendar??(budget===0?'continuous':null);
   const completed=fact?.businessCompleted===true,actual=completedBounds(fact,asOf);
   const terminated=!completed&&Boolean(termination||fact?.terminated);
+  // Keep every physical batch for history, but only open washing windows can
+  // delay the current handoff. A closed late batch must not time a new one.
+  const pendingWash=!completed&&!terminated&&fact?.ownWindows?.length&&fact.ownWindows.every(w=>w.nativeWashingWindow)
+   ?fact.ownWindows.filter(w=>!w.complete):undefined;
   // No timestamp is needed to release a dependency already fulfilled by a
   // client approval. Keep the undated milestone itself unknown. A reserve
   // still needs its real starting time, even when the approval exists.
@@ -136,7 +140,11 @@ export function evaluateFixedScheduleScope(input:ScheduleScopeInput,asOf:string,
       const impact=timestamp(fact?.impactStartedAt),active=impact!==null&&impact<=now;
       available.push(active?Math.max(join,now):join);credit.push(active?Math.max(joinCredit,now):joinCredit);lowerBound ||= active;
      }else{
-      const quota=shift(position,budget!,calendar),bound=ready?Math.max(quota,now):quota;
+      const due=pendingWash?.map(window=>timestamp(window.deadline));
+      const quota=due?.length&&due.every((at):at is number=>at!==null)
+       ?Math.max(join,...due):shift(position,budget!,calendar);
+      const bound=ready?Math.max(quota,now):quota;
+      lowerBound ||= due?.some(at=>at!==null&&now>=at)===true;
       available.push(bound);credit.push(carryCredit(end,end,bound,calendar));lowerBound ||= Boolean(ready&&now>=quota)||Boolean(input.plannedReadiness&&!ready&&now>start);
      }
     }
@@ -162,7 +170,9 @@ export function evaluateFixedScheduleScope(input:ScheduleScopeInput,asOf:string,
   const ownState=!work.responsibilitySlaRef?'not_adopted':!own?'unknown':terminated?'terminated':own.minimum>0?'overdue':own.maximum===0?'within':'unknown';
   const warningAt=!ownKnown?null:work.responsibilityWarningAt!==undefined?work.responsibilityWarningAt:ownStart![0]===ownStart![1]&&work.responsibilityReminderPercent!==null&&work.responsibilityReminderPercent!==undefined?iso(shift(ownStart![0],work.responsibilityMinutes!*work.responsibilityReminderPercent/100,ownCalendar!)):null;
   const deadlineAt=work.responsibilitySlaRef&&work.responsibilityMinutes!==null&&work.responsibilityMinutes!==undefined&&ownCalendar&&ownStart&&ownStart[0]===ownStart[1]?iso(shift(ownStart[0],work.responsibilityMinutes,ownCalendar)):null;
-  const ownSla:ScheduleNodeProgress['ownSla']=fact?.ownWindows?.length?nativeOwnWindows(fact.ownWindows,asOf,stop,terminated):{state:ownState,deadlineAt,overdueMinutes:own,sourceRef:work.responsibilitySlaRef,...(work.responsibilityWarningAt!==undefined||work.responsibilityReminderPercent!==undefined?{warningAt,warning:!completed&&!terminated&&ownState==='within'&&warningAt!==null&&now>=Date.parse(warningAt)}:{})};
+  const windows=pendingWash??fact?.ownWindows;
+  const ownSla:ScheduleNodeProgress['ownSla']=windows?.length?nativeOwnWindows(windows,asOf,stop,terminated)
+   :pendingWash?{state:'not_adopted',sourceRef:null,deadlineAt:null,overdueMinutes:null}:{state:ownState,deadlineAt,overdueMinutes:own,sourceRef:work.responsibilitySlaRef,...(work.responsibilityWarningAt!==undefined||work.responsibilityReminderPercent!==undefined?{warningAt,warning:!completed&&!terminated&&ownState==='within'&&warningAt!==null&&now>=Date.parse(warningAt)}:{})};
   if(completed&&actual&&fact?.completed.precision==='date')coverage.push('实际完成仅有日期，不推定精确时刻');
   if(completed&&actual&&ownSla.state==='unknown')coverage.push('实际完成已取得，责任起点或期限依据待核');
   results.set(id,{id,scopeRef:input.scopeRef,targetRevision:work.targetRevision??input.targetRevision,canonicalWorkRef:work.canonicalWorkRef,state:terminated?'terminated':state(lag),lagMinutes:lag,businessCompleted:completed,...(input.plannedReadiness?{estimateKind:terminated?'terminated' as const:boundary?.estimate??'unknown' as const}:{}),availabilityBound:boundary?{earliest:iso(boundary.available[0]),latest:iso(boundary.available[1]),...(boundary.exclusive?{exclusive:true}:{})}:null,creditLimit:boundary?{earliest:iso(boundary.credit[0]),latest:iso(boundary.credit[1])}:null,goalDelta,...(work.approvedCurrentTarget?{currentTarget:{...work.approvedCurrentTarget,revision:work.targetRevision??input.targetRevision}}:work.completionTarget!==undefined?{currentTarget:{at:work.eventTarget?work.eventTarget.end:work.end,date:work.eventTarget?work.eventTarget.targetDate:work.targetDate??null,precision:work.eventTarget?.targetPrecision??work.targetPrecision??'instant',revision:work.targetRevision??input.targetRevision}}:{}),ownSla,coverage});
@@ -174,10 +184,17 @@ export function evaluateFixedScheduleScope(input:ScheduleScopeInput,asOf:string,
  const provedLate=terminals.some(node=>node!.state==='late');
  const due=timestamp(input.customerGoal),delivered=terminals.length>0&&terminals.every(node=>node!.businessCompleted);
  const ends=input.terminalIds.map(id=>boundaries.get(id));
+ // At a tie, one inclusive or actual terminal makes the boundary inclusive.
+ const bound=(side:0|1)=>{
+  const at=Math.max(...ends.map(end=>end?.available[side]??-Infinity));
+  return {at,exclusive:ends.every(end=>end&&(end.available[side]<at||end.exclusive===true))};
+ };
+ const first=bound(0),last=bound(1),lower=ends.some(end=>end?.estimate==='lower_bound');
  const completionEstimate=!delivered&&termination?{kind:'terminated' as const,earliest:null,latest:null}
   :!ends.length||ends.some(end=>!end)?{kind:'unknown' as const,earliest:null,latest:null}
-  :{kind:ends.every(end=>end!.completed)?'actual' as const:ends.some(end=>end!.estimate==='lower_bound')?'lower_bound' as const:'conditional' as const,
-    earliest:iso(Math.max(...ends.map(end=>end!.available[0]))),latest:ends.some(end=>end!.estimate==='lower_bound')?null:iso(Math.max(...ends.map(end=>end!.available[1])))};
+  :{kind:delivered?'actual' as const:lower?'lower_bound' as const:'conditional' as const,
+    earliest:iso(first.at),latest:lower?null:iso(last.at),...(first.exclusive?{exclusive:true}:{}),
+    ...(!lower&&last.exclusive!==first.exclusive?{latestExclusive:last.exclusive}:{})};
  return {scopeRef:input.scopeRef,lineId:input.lineId,targetRevision:input.targetRevision,state:termination&&!delivered?'terminated':provedLate?'late':state(lag),lagMinutes:lag,customerDuePassed:due===null?null:!delivered&&!termination&&now>=due,nodes:input.work.map(work=>results.get(work.id)!),coverage:[...new Set([...results.values()].flatMap(node=>node.coverage))],completionEstimate};
 }
 

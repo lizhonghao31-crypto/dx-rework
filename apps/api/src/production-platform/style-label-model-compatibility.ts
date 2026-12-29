@@ -1,7 +1,7 @@
 import type {PoolClient} from 'pg';
 
 type Db=Pick<PoolClient,'query'>;
-const priorCalculations=['journey-facts-material-investment-v19','journey-facts-style-label-readiness-v20'];
+const priorCalculations=['journey-facts-material-investment-v19','journey-facts-style-label-readiness-v20','journey-facts-ordinary-accessory-v21'];
 const installed=new WeakSet<Db>();
 
 async function canProvePriorSource(db:Db){

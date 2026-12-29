@@ -13,7 +13,7 @@ import {evaluateFrameworkSubmission} from './order-time-framework-submission.js'
 import {hasBothBuiltinCrafts} from '@dx-rework/contracts/digital-craft';
 import type {Pool,PoolClient} from 'pg';
 import type {BusinessTime,BusinessTimeScope} from '@dx-rework/domain/business-clock';
-import type {SlaAnchor,SlaTime} from '@dx-rework/domain/digital-sla-plan';
+import type {SlaAnchor} from '@dx-rework/domain/digital-sla-plan';
 import {FrozenOrderTimePlanSchema,orderTimeRule,type OrderTimeRule} from '@dx-rework/contracts/order-time-plan';
 import {CraftStepChoicesSchema,craftStepIdentity,type CraftStepChoice} from '@dx-rework/contracts/digital-craft';
 import {instructionConfirmedGaps,OrderTimeOperationSchema,type OrderTimeOperation,type OrderTimeProductionRoute,type OrderTimeWashingChanges} from '@dx-rework/contracts/order-time-requests';
@@ -361,22 +361,22 @@ export async function loadOrderTimeOperation(database:Pool,db:DB,actor:TrustedAc
  if(rewashing)sourceVersion.rewashing=rewashing.sourceVersion;
  sourceVersion.customerDates=dates;sourceVersion.workFacts=[...progress];sourceVersion.materialBounds=notBefore;
  const datedScopes=value.scopes.filter(scope=>scope.customerGoal.precision==='date');
- let formalEnds:Record<string,SlaTime[]>|undefined;
+ let formal:ReturnType<typeof formalRemainingSchedule>|undefined;
  // Publication also reloads an adopted route using an arrangement-shaped
  // read. Only an actual arrangement command approves a new remaining plan.
  if(purpose==='command'&&operation.kind==='arrangement'&&saved&&!(plan.company.framework&&frameworkRoute&&datedScopes.length)){
   const pending=[...pendingWork].sort();
   sourceVersion.formalPendingWork=pending;
   value.formalInputs={version:'approved-remaining-v1',progress:Object.fromEntries(progress),notBefore,pendingWork:pending};
-  formalEnds=formalRemainingSchedule(value,value.formalInputs,saved,time,'本次拟采用安排').terminalEnds;
+  formal=formalRemainingSchedule(value,value.formalInputs,saved,time,'本次拟采用安排');
  }
  // A missing customer promise belongs to that PO only. Never remove a
  // shared route/material gap to get comparable legacy evidence.
  const compareLegacyInstructionScopes=operation.kind==='instruction_publish'&&!plan.company.framework
   &&value.scopes.length>1&&!missing.length&&!unconfirmedFabric.length;
- const check=orderTimeCheck({value,time,progress,sourceVersion,resource:resource??{kind:'proposal',id:null},styleNo,customerDates:dates,canRequest:Boolean(designer),canApply:Boolean(manager),notBefore,extraSettings,optionalDevelopmentGoal,compareLegacyInstructionScopes,...(formalEnds?{formalEnds}:{})});
+ const check=orderTimeCheck({value,time,progress,sourceVersion,resource:resource??{kind:'proposal',id:null},styleNo,customerDates:dates,canRequest:Boolean(designer),canApply:Boolean(manager),notBefore,extraSettings,optionalDevelopmentGoal,compareLegacyInstructionScopes,...(formal?{formalEnds:formal.terminalEnds,formalLowerBound:formal.lowerBound}:{})});
  if(plan.company.framework&&frameworkRoute&&datedScopes.length){
-  const unresolvedNativeRemainder=check.forecastQuality==='lower_bound'&&check.feasibility==='unknown';
+  const rolling=check.forecastQuality==='lower_bound';
   const prospective=operation.kind==='confirm_order'&&Boolean(lifecycle?.first_event_id||preorderPublication)||operation.kind==='development_publish'&&lifecycle?.is_draft;
   const created=resource&&!prospective?await orderTimeCreated(db,resource):null;
   const acceptedAt:SlaAnchor=created?{precision:'instant',value:created.at,source:created.evidence}:resource&&!prospective
@@ -419,12 +419,14 @@ export async function loadOrderTimeOperation(database:Pool,db:DB,actor:TrustedAc
   check.factoryCommitments=orderTimeFactoryCommitments(outstandingFactoryCommitments(factoryCommitments,deliveries),result.candidates);
   check.framework={milestones:result.candidates.flatMap(candidate=>candidate.milestones.map(row=>({...row,scopeRef:candidate.input.scopeRef}))),riskAccepted:false};
   check.coverage=[...new Set([...check.coverage,...result.missing.flatMap(row=>row.reasons)])];
-  check.feasibility=unresolvedNativeRemainder||!value.route.complete||result.action==='complete_inputs'?'unknown':result.gaps.length||check.factoryCommitments.some(row=>row.status==='insufficient')?'insufficient':'sufficient';
+  check.feasibility=!value.route.complete||result.action==='complete_inputs'?'unknown'
+   :result.gaps.length||check.factoryCommitments.some(row=>row.status==='insufficient')?'insufficient'
+   :rolling?'rolling':'sufficient';
   check.lateMinutes=result.delivery.every(row=>row.lateMinutes!==null)?Math.max(...result.delivery.map(row=>row.lateMinutes!)):null;
   const ends=result.candidates.map(candidate=>candidate.milestones.find(row=>row.key==='planned_shipment')!.planned.at);
   check.expectedEnd=ends.length&&ends.every((at):at is string=>Boolean(at))?new Date(Math.max(...ends.map(at=>Date.parse(at!)))).toISOString():null;
   check.requiredMinutes=check.expectedEnd?Math.max(0,(Date.parse(check.expectedEnd)-Date.parse(time.now))/60000):null;
-  check.forecastQuality=unresolvedNativeRemainder?'lower_bound':check.expectedEnd?'conditional':'unknown';
+  check.forecastQuality=!check.expectedEnd?'unknown':rolling?'lower_bound':'conditional';
  }
  // Formal orders precede procurement. Keep the computed deadline result,
  // including real gaps, approval requirements and any known material dates.
@@ -433,7 +435,7 @@ export async function loadOrderTimeOperation(database:Pool,db:DB,actor:TrustedAc
   check.coverage.push(`${unconfirmedFabric.join('、')}的实际到料待跟单核实，板房核配仍以原文员确认实物为准`);
   if(check.expectedEnd)check.forecastQuality='lower_bound';
   const developmentOnly=operation.kind==='development_publish'&&!includesProduction;
-  if(check.feasibility==='sufficient'||check.feasibility==='not_applicable'){
+  if(check.feasibility==='sufficient'||check.feasibility==='rolling'||check.feasibility==='not_applicable'){
    if(developmentOnly)check.publicationMayProceedWithUnconfirmedFabric=true;
    check.feasibility='unknown';
    check.lateMinutes=null;
