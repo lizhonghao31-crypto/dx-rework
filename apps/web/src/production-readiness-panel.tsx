@@ -165,7 +165,8 @@ export function ProductionReadinessPanel({resource,sourceDocumentVersion,product
   entityId:resource.id},Boolean(expanded&&requestedKind==='material_investment'&&sheet?.resource.id===resource.id&&sheet.canRecord.includes('material_investment')));
  if(!sheet)return <section className="preparation-readiness">{investmentSummary?.()}{error?<p role="alert">{error}</p>:<p role="status">正在读取产前物料…</p>}<Action disabled={busy} onClick={reload}>重新读取</Action></section>;
  const disabled=busy||pending||changedProduction;
- const shownKinds:readonly PreparationMaterialKind[]=designHandoverOnly?['design_handover']:investmentOnly?['material_investment']:PREPARATION_MATERIAL_KINDS;
+ const shownKinds:readonly PreparationMaterialKind[]=designHandoverOnly?['design_handover']:investmentOnly?['material_investment']:
+  PREPARATION_MATERIAL_KINDS.filter(k=>k!=='color_confirmation'||sheet.requiresColorMatching!==false);
  const shownHistory=showOtherActions?sheet.history:sheet.history.filter(f=>shownKinds.includes(f.kind));
  const factCount=sheet.facts.filter(f=>shownKinds.includes(f.kind)&&['ready','partial'].includes(f.state)&&f.valid).length;
  const selectedFact=sheet.facts.find(f=>f.kind===(investmentOnly?'material_investment':kind)&&f.scopeRef==='whole');

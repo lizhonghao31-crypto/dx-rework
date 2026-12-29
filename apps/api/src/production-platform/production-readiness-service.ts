@@ -268,6 +268,7 @@ export class ProductionReadinessService{
   const adoption=await preparationAdoption(db,resource),enrolled=Boolean(orderId?readiness?.adoption:adoption);
   const revision=(purpose==='instruction'?readiness?.instructionRevision:readiness?.revision)??preparationHash({source:resource.id,facts:a.facts.map(f=>[f.recordId,f.version,f.valid]),responsibility:a.responsibility});
   const writable=!await this.preparationWriteBlock(db,a.context);
+  const requiresColorMatching:boolean|null=a.context.order?.requires_color_matching??null;
   const canRecord:PreparationMaterialKind[]=[];
   const originalHandover=a.facts.find(f=>f.kind==='design_handover'&&f.scopeRef==='whole');
   const instructionHandover=usesInstructionHandover(a.context,originalHandover,a.history);
@@ -277,7 +278,7 @@ export class ProductionReadinessService{
    if(canRecordInstructionHandover||!instructionHandover&&(root||a.designer))canRecord.push('design_handover');
    if(a.merch||root)canRecord.push('material_investment');
    if(a.warehouse||root)canRecord.push('fabric_receipt','accessories_ready');
-   if(a.color||root)canRecord.push('color_confirmation');
+   if(requiresColorMatching!==false&&(a.color||root))canRecord.push('color_confirmation');
   }
   const acknowledged=orderId&&await preparationAvailable(db)?Boolean((await db.query('SELECT 1 FROM digital_preparation_adoption_acknowledgements WHERE production_order_id=$1 AND basis_revision=$2',[orderId,revision])).rowCount):false;
   const deliveries=orderId&&await preparationAvailable(db)?(await db.query('SELECT * FROM digital_instruction_deliveries WHERE production_order_id=$1 ORDER BY recorded_at,event_id',[orderId])).rows:[];
@@ -325,7 +326,8 @@ export class ProductionReadinessService{
   const plan=a.merch||root?await purchasePlan(db,a.context,a.facts,false,progress):undefined;
   return {...(plan?{purchasePlan:plan}:{}),...(received?{sampleReceipt:{round:received.round,documentVersion:received.documentVersion,
    occurredAt:received.occurredAt,confirmedByName:received.confirmedByName}}:{}),...(progress.length?{purchaseProgress:progress}:{}),...(prior.length?{priorPurchases:prior}:{}),...(warehouseFacts?{warehouseReceiptFacts:warehouseFacts}:{}),...(cutover?{warehouseReceiptCutover:{mode:cutover.mode,generation:cutover.generation}}:{}),...(candidates.length?{preorderApplicabilityCandidates:candidates}:{}),...(reminder?{materialInvestmentReminder:{...reminder,canClose:writable&&!reminder.termination&&reminder.enabled
-   &&reminder.status!=='waiting'&&(a.merch||root)}}:{}),...(canRecordInstructionHandover?{orderInstructionVersion:orderInstruction?.version??null}:{}),sourceIsPreorderDraft:sourceIsPreorderDraft===true,sourceDocumentVersion:sourceDocument?.version??null,lines:a.context.lines.map(l=>({lineId:l.line_id,color:l.color,poNumber:l.po_number,orderQuantity:l.order_quantity})),resource,orderId,sourceId:a.context.sourceId,enrolled,ruleVersion:enrolled?PREPARATION_RULE_VERSION:null,revision,facts:a.facts,history:a.history,canRecord,responsibility:a.responsibility,canAssign:writable&&a.leader,
+   &&reminder.status!=='waiting'&&(a.merch||root)}}:{}),...(canRecordInstructionHandover?{orderInstructionVersion:orderInstruction?.version??null}:{}),sourceIsPreorderDraft:sourceIsPreorderDraft===true,sourceDocumentVersion:sourceDocument?.version??null,lines:a.context.lines.map(l=>({lineId:l.line_id,color:l.color,poNumber:l.po_number,orderQuantity:l.order_quantity})),resource,orderId,sourceId:a.context.sourceId,enrolled,ruleVersion:enrolled?PREPARATION_RULE_VERSION:null,revision,facts:a.facts,history:a.history,canRecord,responsibility:a.responsibility,
+   requiresColorMatching,canAssign:writable&&a.leader&&requiresColorMatching!==false,
    canDeliverInstruction:false,canAcknowledgeAdoption:writable&&!enrolled&&Boolean(orderId)&&(a.merch||root),canAdopt:writable&&!enrolled&&Boolean(orderId)&&a.leader&&acknowledged,adoptionAcknowledged:acknowledged,
    adoptionReason:enrolled?null:'历史单未自动套用；主跟单核对预览后由供应链总监、老板或 Root 明确采用，完成实绩不重算',finalReasons:readiness?.finalReasons??[],technicalRevision:readiness?.technical?.revision??null,
    draftWindow:orderId?await preparationWindow(db,orderId,'draft'): {startedAt:null,dueAt:null,completedAt:null,minutes:null,reason:'正式单形成前保留真实投料及到仓记录',status:'waiting'},
@@ -388,7 +390,9 @@ export class ProductionReadinessService{
    if(prior){
     const original=prior.response as ProductionReadinessState,scope=a.preorderRecipient;
     const subject=a.context.orderId?{kind:'order' as const,id:a.context.orderId}:resource;
-    const response=original.purchasePlan||record?.kind==='fabric_receipt'&&await readWarehouseCutover(db,subject,a.context.sourceId)
+    // A replay must not restore an obsolete color action after a route change.
+    const colorChanged=(original.requiresColorMatching===false)!==(a.context.order?.requires_color_matching===false);
+    const response=colorChanged||original.purchasePlan||record?.kind==='fabric_receipt'&&await readWarehouseCutover(db,subject,a.context.sourceId)
      ?await this.read(actor,resource,db):original;
     const scoped=(rows:PreparationMaterialFact[])=>scopedApplicabilityConfirmations(rows,actor.actorId,a.leader,a.originalPreorderMerch);
     if(!this.transactionClient)await db.query('COMMIT');
@@ -654,6 +658,7 @@ export class ProductionReadinessService{
   const input=PreparationMaterialRecordSchema.parse(raw);
   if(input.scopeRef.startsWith(warehouseReceiptScopePrefix))conflict('请从原收料批次办理入口登记或订正');
   return this.command(actor,resource,'record',input,key,async(db,a)=>{
+   if(input.kind==='color_confirmation'&&a.context.order?.requires_color_matching===false)conflict('设计已选择无需对色，不重复建立确认步骤');
    const state=await this.read(actor,resource,db);if(!state.canRecord.includes(input.kind))digitalForbidden();
    if(input.occurredAt&&Date.parse(input.occurredAt)>businessNow().getTime())conflict('实际时间不能在未来');
    if(input.kind==='fabric_receipt'){
@@ -691,7 +696,6 @@ export class ProductionReadinessService{
      }
     }
    }
-   if(input.kind==='color_confirmation'&&a.context.order?.requires_color_matching===false)conflict('设计已选择无需对色，不重复建立确认步骤');
    for(const q of input.quantities){
     if(q.lineId&&!a.context.lines.some(l=>l.line_id===q.lineId))conflict('物料款色不属于本单');
     if(q.materialId){const d=a.context.sourceId?await currentDevelopmentMaterialRow(db,a.context.sourceId):null;const instruction=a.context.orderId?(await db.query('SELECT document FROM digital_instruction_documents WHERE production_order_id=$1',[a.context.orderId])).rows[0]:null;
@@ -829,6 +833,8 @@ export class ProductionReadinessService{
  async assign(actor:TrustedActorContext,resource:PreparationResource,raw:unknown,key:string){
   const input=PreparationResponsibilitySchema.parse(raw);return this.command(actor,resource,'assign',input,key,async(db,a)=>{
    if(!a.leader)digitalForbidden();if(a.responsibility.version!==input.expectedVersion)conflict('人员安排已更新，请刷新');
+   if(a.context.order?.requires_color_matching===false&&(input.colorConfirmationWorkerId||input.warehouseWorkerId===undefined))
+    conflict('设计已选择无需对色，不安排对色确认人');
    // Color-only edits omit the receiver. Preserve active assignments and
    // accept older forms echoing a former receiver without reassigning them.
    let warehouseWorkerId=input.warehouseWorkerId===undefined?a.responsibility.warehouseWorkerId:input.warehouseWorkerId;
