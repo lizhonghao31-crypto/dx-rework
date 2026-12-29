@@ -69,10 +69,14 @@ export function evaluateTimeFrameworkCandidate(value:TimeFrameworkInput,context:
  const work=input.work.map(row=>({id:row.id,parameterKey:row.parameterKey,stage:row.stage,dependsOn:row.dependsOn,
   ...(row.includedIn?{includedIn:row.includedIn}:{}),...(row.includedPosition?{includedPosition:row.includedPosition}:{}),
   ...(row.canonicalWorkRef?{canonicalWorkRef:row.canonicalWorkRef}:{}),...(row.craftStep?{craftStep:row.craftStep}:{}),...(row.nativeDuration?{nativeDuration:row.nativeDuration}:{})}));
- // A historical client approval without a date is still an approval.
- // Its own milestone stays undated. Only new work scheduled from this
- // observation can proceed without inventing an approval timestamp.
- const settledByStart=new Set(work.filter(row=>row.parameterKey==='client_sample_approval'&&retained[row.id]?.actualCompletion?.at===null).map(row=>row.id));
+ // A completed stock allocation may have no physical receipt timestamp
+ // for this order. Keep the adopted target and the unknown actual time.
+ // Only new work may use the observation as its scheduling lower bound.
+ const settledByStart=new Set(work.filter(row=>{
+  const prior=retained[row.id];
+  return prior?.actualCompletion?.at===null&&(row.parameterKey==='client_sample_approval'||
+   row.parameterKey==='warehouse_accessories'&&prior.target.end.at!==null);
+ }).map(row=>row.id));
  const arranged=fixedTimelineForward(buildOrderTimeWork(input.plan,work),input.acceptedAt,input.notBefore,
   {...(context.purpose==='order_proposal'?{settledByStart,minimumStart:{precision:'instant' as const,value:observedAt,source:'本次提交观察时刻'}}:{}),retained:Object.fromEntries(Object.entries(retained).map(([id,row])=>[id,row.target])),completions:Object.fromEntries(Object.entries(retained).flatMap(([id,row])=>row.actualCompletion?[[id,row.actualCompletion]]:[]))});
  const byId=new Map(arranged.map(row=>[row.id,row]));
