@@ -26,7 +26,9 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const library=new SpecialCraftLibraryService(f.db),definition={name:'TEST legitimate future C '+randomUUID(),enabled:true,development:{minutes:2160,calendar:'continuous' as const,reminder:{enabled:true,percent:70}},bulk:{minutes:2160,calendar:'continuous' as const,reminder:{enabled:true,percent:70}}};
   const special=await library.save(f.root,{id:null,expectedVersion:0,definition},randomUUID()),unused=await library.save(f.root,{id:null,expectedVersion:0,definition:{...definition,name:'TEST library-only C '+randomUUID()}},randomUUID()),parameterKey='bulk_special_'+special.id.replaceAll('-','');
   const prepare=async(label:string)=>{
-   const fixture=await admittedProductionFixture(f,framework);
+   // The framework projects fabric arrival after the default Dec 10 commitment.
+   // Keep that risk on the control; give the independent positive case enough time.
+   const fixture=await admittedProductionFixture(f,framework,framework&&label==='adjust24'?{factoryDeliveryDate:'2026-12-23'}:undefined);
    return f.runtime.run(fixture.scene,f.root,async()=>{
     const instructions=new ProductionInstructionService(f.db,true),before=await instructions.read(f.root,fixture.orderId),sourceBefore=(await fixture.repo.current({kind:'source',id:fixture.sourceId}))!,planBefore=(await fixture.repo.current(fixture.resource()))!;
     const draft=await instructions.save(f.root,fixture.orderId,{expectedVersion:before.version,orderVersion:before.currentOrderVersion,sourceRound:before.sourceRound,document:{...before.document,secondaryCraft:'特殊工艺',craftSteps:[{craftKind:'special',sequence:1,specialCraft:special}]}},randomUUID());
@@ -41,6 +43,10 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   // Separate legitimate drafts/requests with the same standards and native
   // preparation. A successful request is never reset or retried as pending.
   const control=await prepare('default36'),controlRead=await f.runtime.run(control.scene,f.root,()=>control.requests.read(f.root,control.pending.requestId));
+  if(framework){
+   expect(controlRead.check.factoryCommitments).toMatchObject([{date:'2026-12-10',status:'insufficient'}]);
+   expect(controlRead.check.feasibility).toBe('insufficient');
+  }
   const controlResult=await f.runtime.run(control.scene,f.root,()=>control.requests.apply(f.root,control.pending.requestId,{expectedVersion:controlRead.version,fingerprint:controlRead.check.fingerprint,overrides:{},acceptLate:true},randomUUID()));
   expect(controlResult.state).toBe('applied');
   await f.runtime.run(control.scene,f.root,async()=>{
@@ -51,6 +57,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const controlPlanId=(await control.repo.current(control.resource()))!.id;
   const target=await prepare('adjust24'),overrides={[parameterKey]:{...target.work.rule!,kind:'work' as const,minutes:1440}},preview=await f.runtime.run(target.scene,f.root,()=>target.requests.read(f.root,target.pending.requestId,overrides));
   expect(preview.check.rows.find(row=>row.id===target.work.id)).toMatchObject({begun:false,rule:{minutes:1440,calendar:'continuous'}});
+  if(framework)expect(preview.check.factoryCommitments).toMatchObject([{date:'2026-12-23',status:'sufficient'}]);
   expect(preview.check.feasibility).toBe('sufficient');
   let body=OrderTimeApplySchema.parse({expectedVersion:preview.version,fingerprint:preview.check.fingerprint,overrides,acceptLate:true}),key=randomUUID();
   if(framework){
