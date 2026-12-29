@@ -1794,11 +1794,13 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
   let state=await flow.read(f.root,id);
   await tasks.reassign(f.root,state.tasks.find(t=>t.taskKind==='process_logistics')!.taskId,logistics.actorId,randomUUID());
   state=await flow.read(f.root,id);
-  const motion={stepRef:state.craftSteps![0]!.stepId,occurredAt:businessNow().toISOString(),supplier:'TEST 印花',note:'',lines:[{lineId:original.order.lines[1]!.lineId,quantity:10}]};
+  const motion={stepRef:state.craftSteps![0]!.stepId,supplier:'TEST 印花',note:'',lines:[{lineId:original.order.lines[1]!.lineId,quantity:10}]};
   state=await flow.logistics(logistics,id,{...motion,expectedRevision:state.revision,kind:'工艺发出'},randomUUID());
   const inFlight=await service.read(ready.primary,id);
   expect(inFlight.executionLines).toMatchObject([{cut:40,processes:[{sent:0,remaining:40}]},{cut:60,processes:[{sent:10,remaining:50}]}]);
-  await flow.logistics(logistics,id,{...motion,sendFactId:state.facts.at(-1)!.factId,expectedRevision:state.revision,kind:'工艺回仓'},randomUUID());
+  const sent=state.facts.at(-1)!,returnStart=businessNow().getTime();
+  const returned=await flow.logistics(logistics,id,{...motion,sendFactId:sent.factId,expectedRevision:state.revision,kind:'工艺回仓'},randomUUID());
+  expect(Date.parse(returned.facts.at(-1)!.occurredAt!)).toBeGreaterThanOrEqual(Math.max(returnStart,Date.parse(sent.occurredAt!)));
   const done=await service.read(ready.primary,id);
   expect(done.executionLines).toEqual(inFlight.executionLines);
   await workbook(true);
