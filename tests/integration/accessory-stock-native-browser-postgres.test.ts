@@ -611,7 +611,7 @@ it('仓库首页共享预购转黑 PO 后仍可查原两批实收，不套入新
  try{
   const {warehouse,preparation,accessory,order,style,sourceId,scene,design,designer,patternOrder}=await warehouseReceiptSetup(f,{
    sharedStock:true,singlePo:true,accessoryQuantity:60,accessoryPreorder:true,
-   beforeFormalization:async({warehouse})=>{
+   onPreorderPage:async warehouse=>{
     const tab=await h.open(warehouse.actorId,1363,{},'/ui/digital-production?workspace=warehouse&tab=receive');
     try{
      const page=tab.page;
