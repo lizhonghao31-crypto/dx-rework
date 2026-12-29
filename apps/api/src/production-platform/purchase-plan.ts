@@ -188,7 +188,6 @@ export async function purchasePlan(db:PurchaseDB,context:PurchaseContext,facts:P
     x.basis.unit===info.unit&&x.basis.adoptedRef===scope.materialFingerprints[id]&&
     x.purchase.original.recordId===purchases?.recordId&&x.purchase.original.version===purchases.version&&
     bought.some(b=>b.lineId===x.lineId)&&(x.lineId?selected.some(l=>l.lineId===x.lineId):selected.length===lines.length));
-   for(const x of current)receiptVersions.push([id,x.lineId,x.receiptVersion,x.received,x.reconciliation?.basisRevision,x.cutover]);
    const received=m.category==='辅料'?undefined:current.flatMap(x=>x.kind==='fabric_receipt'&&x.received?.unit===info.unit
     ?[{lineId:x.lineId,quantity:x.received.quantity}]:[]);
    const row:PurchaseLine={...info,...materialDemand(r,selected,bought,received)};
@@ -196,6 +195,13 @@ export async function purchasePlan(db:PurchaseDB,context:PurchaseContext,facts:P
    if(product){
     const stock=stockCoverage(lots,product,sourceId,id,stockNeed(m,selected,r.consumption),bought);
     attachStock(row,originalReceiptBalance(stock,lots,product,sourceId,id,current),product);
+   }
+   // A receipt against an open shortfall invalidates that suggestion.
+   // A fully covered PO merely converting transit into the same amount
+   // on hand must not invalidate the unchanged balance of another PO.
+   for(const x of current){
+    const gap=x.lineId?row.lines.find(line=>line.lineId===x.lineId)?.remaining:row.remaining;
+    if(gap&&gap!=='0')receiptVersions.push([id,x.lineId,x.receiptVersion,x.received,x.reconciliation?.basisRevision,x.cutover]);
    }
    rows.push(row);
   }else{
