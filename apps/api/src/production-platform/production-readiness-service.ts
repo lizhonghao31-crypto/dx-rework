@@ -33,7 +33,7 @@ import {preorderApplicabilityProofMatches} from './preorder-investment-applicabi
 import {bridgePreparationMaterials} from './preparation-series-bridge.js';
 import {randomUUID} from 'node:crypto';
 import type {Pool,PoolClient} from 'pg';
-import {CloseMaterialInvestmentReminderSchema,PreparationMaterialSubmissionSchema,PreparationResponsibilitySchema,PreparationAdoptionSchema,PREPARATION_RULE_VERSION,type PreparationMaterialFact,type PreparationMaterialKind,type PreparationMaterialSubmission,type PreparationMaterialRecord,type PreparationResource,type ProductionReadinessState} from '@dx-rework/contracts/production-readiness';
+import {preparationInvestmentRowKey,CloseMaterialInvestmentReminderSchema,PreparationMaterialSubmissionSchema,PreparationResponsibilitySchema,PreparationAdoptionSchema,PREPARATION_RULE_VERSION,type PreparationMaterialFact,type PreparationMaterialKind,type PreparationMaterialSubmission,type PreparationMaterialRecord,type PreparationResource,type ProductionReadinessState} from '@dx-rework/contracts/production-readiness';
 import type {ConfirmDevelopmentSampleHandover,ConfirmDevelopmentSampleHandoverResult,DevelopmentSampleHandover,DevelopmentSampleHandoverReceipt} from '@dx-rework/contracts/digital-development-workspace';
 import type {TrustedActorContext} from '../tools/repositories.js';
 import {isRootActor} from '../access/business-authority.js';
@@ -722,6 +722,15 @@ export class ProductionReadinessService{
    if(input.kind==='material_investment'&&['ready','partial'].includes(input.state)){
     const handover=a.facts.find(row=>row.kind==='design_handover'&&row.scopeRef===input.scopeRef&&row.state==='ready'&&row.valid);
     const materialIds=handover?.investmentScopeBasis?.materialIds;
+    // Before per-line purchase evidence, the whole entry had one clock. A correction
+    // identifies the original row by version and index (validated again on append).
+    if(prior?.valid&&prior.state===input.state&&!prior.investmentScopeBasis&&!handover?.investmentScopeBasis&&!input.investmentAddition){
+     const correction=input.investmentQuantityCorrection;
+     const samePurchase=correction
+      ?preparationInvestmentRowKey(correction.previous)===preparationInvestmentRowKey(input.quantities[0]!)
+      :isDeepStrictEqual(prior.quantities,input.quantities);
+     if(samePurchase)input.occurredAt=prior.occurredAt;
+    }
     const scoped=a.facts.find(row=>row.kind==='design_handover'&&row.scopeRef==='whole'&&row.investmentScopeBasis);
     if(scoped&&input.scopeRef!=='whole'&&!handover?.investmentScopeBasis)
      conflict('请从本单有效交接选择实际投料范围');

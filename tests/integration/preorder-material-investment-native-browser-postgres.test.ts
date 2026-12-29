@@ -476,6 +476,52 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   }catch(error){await writeFile(join(h.evidence,'legacy-preorder-conversion-failure.txt'),await tab.page.locator('body').innerText());throw error;}
   finally{try{await tab.close();}finally{h.setCollectionScene(undefined);}}
  });
+ it('keeps the original legacy purchase clock for a corrected row and starts a new clock for another purchase',async()=>{
+  const f=h.f,merch=f.people.merchandiser!;
+  const style='TEST-LEGACY-PURCHASE-'+randomUUID(),now=new Date();
+  const order=await new DigitalProductionIdentityService(f.db,true).createOrder(f.people['sample-designer']!,DigitalOrderCreateSchema.parse({
+   customerCode:'PD',productGroup:'男装',designStyleNo:style,orderDate:beijingCalendarDate(now),requiresColorMatching:false,
+   primaryMerchandiserId:merch.actorId,productionPlanning:{craftSteps:[],preshrink:false},
+   lines:[{formalPoNo:style,color:'黑',customerDeliveryDate:beijingCalendarDate(new Date(now.getTime()+180*86_400_000)),sizes:[{size:'M',quantity:1}]}],
+  }),randomUUID());
+  const target={kind:'order' as const,id:order.productionOrderId},service=new ProductionReadinessService(h.db);
+  await service.record(f.root,target,{kind:'design_handover',scopeRef:'whole',expectedVersion:0,state:'ready',
+   note:'TEST 原无制单明细交接',quantities:[],evidenceIds:[],sourceDocumentVersion:null,recipientId:merch.actorId},randomUUID());
+  const tab=await h.open(merch.actorId,1165,{},'/ui/digital-production?materialOrder='+target.id+'&materialKind=material_investment');
+  try{
+   const {page}=tab;page.setDefaultTimeout(10000);
+   const form=page.getByRole('group',{name:'投面辅料',exact:true});
+   const submit=async(name:string,quantity:string,note:string)=>{
+    await form.getByLabel('办理状态').selectOption('ready');
+    await form.getByLabel('物料名称').fill(name);
+    await form.getByLabel('实际数量').fill(quantity);
+    await form.getByLabel('单位',{exact:true}).fill('米');
+    await form.getByLabel('本次情况 / 订正原因').fill(note);
+    const [res]=await Promise.all([page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/production-readiness/materials')),
+     form.getByRole('button',{name:'保存本项记录',exact:true}).click()]);
+    expect(res.status(),await res.text()).toBe(200);
+    expect(res.request().postDataJSON()).not.toHaveProperty('occurredAt');
+    await page.getByText('已保存原业务记录',{exact:true}).waitFor();
+    const fact=(await service.read(merch,target)).facts.find(x=>x.kind==='material_investment')!;
+    expect(fact.investmentScopeBasis).toBeUndefined();
+    return fact;
+   };
+   const first=await submit('TEST 原布','10','TEST 旧单实际投料');
+   expect(first.occurredAt).toBeTruthy();
+   const picker=form.getByLabel('本次修改的物料明细');
+   await picker.selectOption('0');
+   const note=await submit('TEST 原布','10','TEST 仅订正说明');
+   expect(note.occurredAt).toBe(first.occurredAt);
+   await picker.selectOption('0');
+   const corrected=await submit('TEST 原布','11','TEST 订正错记数量');
+   expect(corrected).toMatchObject({occurredAt:first.occurredAt,quantities:[{quantity:11}]});
+   await picker.selectOption('0');
+   const other=await submit('TEST 改用其他布','11','TEST 改为另一物料');
+   expect(Date.parse(other.occurredAt!)).toBeGreaterThan(Date.parse(first.occurredAt!));
+   const events=await h.db.query("SELECT occurred_at FROM digital_series_source_events WHERE production_order_id=$1 AND node_key='material_investment' AND source_record_id=$2 ORDER BY source_version",[target.id,first.recordId]);
+   expect(events.rows.map(row=>new Date(row.occurred_at).toISOString())).toEqual([first.occurredAt,first.occurredAt,first.occurredAt,other.occurredAt]);
+  }finally{await tab.context.close();}
+ });
  it('renews an instruction-backed handover from the original signed panel after linking a historical source',async()=>{
   const {root}=h.f,designer=h.f.people['sample-designer']!,merch=h.f.people.merchandiser!,style='TEST-ORDER-HANDOVER-'+randomUUID();
   const at='2026-11-19T04:00:00.000Z',renewedAt='2026-11-19T05:00:00.000Z',scene=await h.f.scene(at),requests=h.orderTimeRequests!;
