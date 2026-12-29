@@ -4,7 +4,7 @@ import {useFactoryFlowRead} from './factory-flow-read.js';
 import {FactoryFlowOriginal,readFactoryOriginalSearch} from './factory-flow-original.js';
 import {factoryFlowProductionHref} from './factory-flow-navigation.js';
 import {QcProductionProgressPanel} from './qc-production-progress-panel.js';
-import {DocumentGuardContext} from './use-digital-detail-navigation-guard.js';
+import {DocumentGuardContext,useDigitalDetailNavigationGuard} from './use-digital-detail-navigation-guard.js';
 import {FactoryDispatchTimeInput,factoryDispatchTime} from './factory-dispatch-time-input.js';
 import {acceptanceInputNow} from './acceptance-business-time.js';
 import {FactoryProductionQcPanel} from './factory-production-qc-panel.js';
@@ -53,7 +53,14 @@ function CurrentFactoryFlowPanel({orderId,onClose,inspection,warehouseDispatchTa
  // A selection change may leave an upload running in its original batch. The
  // existing page-leave guard still protects that write without disabling batch switching.
  const navigationWriting=useMemo(()=>({get current(){return writing.current||currentUploads.current.size>0;}}),[]);
- const save=async(path:string,body:Record<string,unknown>,outside=false)=>{if(writing.current||loading||disableDispatch||!sheet)return;writing.current=true;setBusy(true);setError('');const data=outside?body:{...body,expectedRevision:sheet.revision};const payload=JSON.stringify([path,data]);if(pending.current?.payload!==payload)pending.current={payload,key:createClientRequestId()};try{const response=await digitalRequest<FactoryFlowSheet>(outside?path:base+path,'POST',data,pending.current.key);if(outside)await reload();else setSheet(response);pending.current=null;eventTime.current=null;if(path==='/qc'){
+ const [inspectionDraft,setInspectionDraft]=useState<string[]>([]);
+ useDigitalDetailNavigationGuard(inspectionDraft.length>0,Boolean(inspection&&working),writing,'成衣检查尚未保存，离开会丢弃本次填写，确定离开？');
+ const save=async(path:string,body:Record<string,unknown>,outside=false)=>{if(writing.current||loading||disableDispatch||!sheet)return;writing.current=true;setBusy(true);setError('');const data=outside?body:{...body,expectedRevision:sheet.revision};const payload=JSON.stringify([path,data]);if(pending.current?.payload!==payload)pending.current={payload,key:createClientRequestId()};try{const response=await digitalRequest<FactoryFlowSheet>(outside?path:base+path,'POST',data,pending.current.key);if(outside)await reload();else setSheet(response);pending.current=null;eventTime.current=null;
+ if(inspection&&path==='/production-qc'){
+  const saved=new Set(['at',...(body.checks as {lineId:string}[]).flatMap(c=>['result:'+c.lineId,'problem:'+c.lineId])]);
+  setInspectionDraft(current=>current.filter(name=>!saved.has(name)));
+ }
+ if(path==='/qc'){
  const acknowledged=new Set((body.checks as Array<{attachmentIds?:string[]}>).flatMap(check=>check.attachmentIds??[]));
  setImages(current=>Object.fromEntries(Object.entries(current).map(([scope,ids])=>[scope,ids.filter(id=>!acknowledged.has(id))])));
  setPreviews(current=>Object.fromEntries(Object.entries(current).map(([scope,photos])=>[scope,photos.filter(photo=>{
@@ -124,7 +131,13 @@ function CurrentFactoryFlowPanel({orderId,onClose,inspection,warehouseDispatchTa
  const closeQuality=()=>{if(!navigationWriting.current)onClose();};
  if(inspection){
   const matches=(r:{productionId?:string;factoryDecisionId:string|null})=>r.productionId===inspection.productionId&&r.factoryDecisionId===inspection.factoryDecisionId;
-  return <DocumentGuardContext.Provider value={guards}><div className="factory-flow qc11-inspection">
+  return <DocumentGuardContext.Provider value={guards}><div className="factory-flow qc11-inspection" onChange={event=>{
+    const field=event.target;
+    if(!(field instanceof HTMLInputElement||field instanceof HTMLSelectElement))return;
+    const {name,value}=field;
+    if(name==='at'||name.startsWith('result:')||name.startsWith('problem:'))
+     setInspectionDraft(current=>value?[...new Set([...current,name])]:current.filter(key=>key!==name));
+   }}>
    {error&&<p role="alert">{error}</p>}{readError&&<p role="alert">{readError}</p>}
    {loading&&<p role="status">正在读取本厂记录…</p>}
    {sheet&&<FactoryProductionQcPanel sheet={{...sheet,productionChecks:(sheet.productionChecks??[]).filter(matches),

@@ -184,6 +184,12 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
    const at=new Date(businessNow().getTime()+8*3600000).toISOString().slice(0,19);
    await plant.locator('input[name="at"]').fill(at);
    await plant.getByLabel('本次结论').first().selectOption('合格');
+   await nav.getByText('历史记录').click();
+   const unsaved=page.locator('[data-system-dialog-kind="confirm"]');
+   await unsaved.getByText(/成衣检查尚未保存/).waitFor({timeout:6000});
+   await unsaved.getByRole('button',{name:'取消',exact:true}).click();
+   expect(await plant.getByLabel('本次结论').first().inputValue()).toBe('合格');
+   expect(await plant.locator('input[name="at"]').inputValue()).toContain(at.slice(0,16));
    await page.screenshot({path:join(h.evidence,'assigned-inspection.png'),fullPage:true});
    const [outcome]=await Promise.all([page.waitForResponse(r=>r.url().endsWith('/production-qc')&&r.request().method()==='POST'),
     plant.getByRole('button',{name:'保存工厂检查'}).click()]);
