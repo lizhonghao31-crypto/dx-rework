@@ -102,8 +102,8 @@ export function ProductionChangePanel({sheet,changed,savedRows}:{sheet:Developme
        {resolved&&!!lines.length&&!!applicable.length&&<small>{applicable.reduce((n,l)=>n+l.quantity,0)} 件</small>}</div>
       <div>{usage?'每件 '+usage+unit:'—'} × {price?'¥ '+price:'—'}
        {m.pricingUnit&&<small>计价单位 · {m.pricingUnit}</small>}</div>
-      <div>{receipts.length?receipts.map(r=><small key={r.recordId+'/'+r.lineId}>实收 {r.received??'待核'} {r.unit} · 已投 {r.invested} {r.unit}</small>):
-       <small>{m.quantity?'原填 '+[m.quantity,m.quantityUnit].filter(Boolean).join(' '):'暂无采购记录'}</small>}</div>
+      <div>{receipts.length?receipts.map(r=><small key={r.recordId+'/'+r.lineId}>{r.lineId?(lines.find(l=>l.lineId===r.lineId)?.poNumber??'原 PO')+' · ':''}实收 {r.received??'待核'} {r.unit} · 已投 {r.invested} {r.unit}</small>):
+       <small>暂无采购记录</small>}</div>
       <div className="amend-controls">
        {locked?'仅查看':<>{m.category==='辅料'&&<Button type="button" onClick={()=>start('补每件用量',m)}>补每件用量</Button>}
        <Button type="button" onClick={()=>start('更换',m)}>更换</Button>

@@ -1,3 +1,6 @@
+import {businessNow} from '../acceptance-clock/business-time.js';
+import {historicalFabricReceipts,purchaseIssues} from './preparation-prior-purchases.js';
+import {projectWarehouseIssueAllocation} from './warehouse-issue-allocation.js';
 import type {Pool,PoolClient} from 'pg';
 import type {WarehouseFabricStock,WarehouseOrderItem,WarehouseOrderPage,WarehouseReceiptPageQuery} from '@dx-rework/contracts/production-readiness';
 import {quotationAmount} from '@dx-rework/contracts/digital-quotation';
@@ -163,9 +166,18 @@ export function warehouseFabricStock(pool:Pool,actor:TrustedActorContext){
    const list=events.get(event.resource_id)??[];
    list.push(event);events.set(event.resource_id,list);
   }
-  const result:WarehouseFabricStock[]=[];
+  const result:WarehouseFabricStock[]=[],asOf=businessNow().toISOString();
   for(const group of groups){
    const {scope,items,history}=group;
+   for(const {basis,name,supplier,movements} of historicalFabricReceipts(history,items,asOf)){
+    if(!scope.development||scope.development.materials.some(m=>m.materialId===basis.materialId))continue;
+    const issues=scope.order_id&&scope.source_id?purchaseIssues(events.get(scope.order_id)??[],basis,
+     sourcedInstructionMaterialId(scope.order_id,scope.source_id,basis.materialId)):[];
+    const ledger=projectWarehouseIssueAllocation(basis.unit,movements,issues);
+    if(ledger&&ledger.available.quantity!=='0')result.push({order:orderLabel(group),material:name,supplier,
+     po:scope.lines.find(line=>line.lineId===basis.lineId)?.poNumber??null,
+     remaining:ledger.available.quantity,unit:ledger.available.unit});
+   }
    for(const item of items){
     if(item.kind!=='fabric_receipt'||!item.received)continue;
     const issues=scope.order_id&&scope.source_id?materialIssuesOnScope(events.get(scope.order_id)??[],
