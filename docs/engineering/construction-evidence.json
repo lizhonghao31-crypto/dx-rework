@@ -243,6 +243,30 @@
         }
       ],
       "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。无新版逐行采购依据的老单，跟单原入口连续登记、修订备注和数量，再更换物料，逐版核对原采购记录及真实排程时点。"
+    },
+    {
+      "id": "legacytask",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts -t converts\\ the\\ original\\ preorder\\ in\\ the\\ wizard\\|lets\\ the\\ actual\\ merchandiser\\ enter\\ from\\ My\\ Tasks --reporter=verbose --reporter=json --outputFile.json=/tmp/tclock/wh/legacytask.json",
+      "testedHead": "8cb40dd06a253334cf4291834da512ae138353dd",
+      "sourceFingerprint": "acf6599e50b7cc22ca8771c53d45a008e195634b7e89a396f76fed6bfb2a2ca0",
+      "cwd": "/tmp/tclock/wh/src",
+      "startedAt": "2026-12-29T13:18:44Z",
+      "endedAt": "2026-12-29T13:19:39Z",
+      "exitCode": 0,
+      "passed": 2,
+      "failed": 0,
+      "skipped": 8,
+      "log": "/tmp/tclock/wh/legacytask.json",
+      "logSha256": "8afb7a74d6072e189de3732492f1c44408588217e094a2831a09ce1ca6a3cdae",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "8afb7a74d6072e189de3732492f1c44408588217e094a2831a09ce1ca6a3cdae"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。核实受影响的原跟单待办投料及向导转正式两条浏览器路径，检查草稿状态、采购量、原交资料、时间及凭证不变。"
     }
   ],
   "rules": [
@@ -321,7 +345,8 @@
         "refresh",
         "rewash",
         "colorclock",
-        "legacyclock"
+        "legacyclock",
+        "legacytask"
       ],
       "newTests": [
         "tests/acceptance/bulk-materials-ui-browser.mjs",
