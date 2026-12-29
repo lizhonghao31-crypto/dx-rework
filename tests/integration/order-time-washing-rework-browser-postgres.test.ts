@@ -34,14 +34,30 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await quantity.fill('2');await page.getByRole('alert').filter({hasText:'有效的本轮返洗计划数量'}).waitFor();
    expect(await page.getByRole('button',{name:'提交',exact:true}).isDisabled()).toBe(true);
    const preview=page.waitForResponse(response=>response.url().endsWith('/order-time/preview')&&response.request().method()==='POST');
-   await quantity.fill('1');expect((await preview).status()).toBe(200);
+   await quantity.fill('1');const responsePreview=await preview;expect(responsePreview.status()).toBe(200);
+   const proposal=await responsePreview.json();
+   // The verified inspection starts the original preshrink window. A rewash adds
+   // work without moving the adopted return target or acknowledging a risk for the manager.
+   if(mode==='factory'){
+    const returnWork=before!.input.work.find(work=>work.parameterKey==='return_logistics')!;
+    const planned=Object.values(before!.input.frameworkPlans!)[0]!.arranged.find(target=>target.id===returnWork.id)!.end.at;
+    expect(proposal).toMatchObject({feasibility:'insufficient',factoryCommitments:[{status:'insufficient',plannedReceipt:planned}]});
+    expect(proposal.factoryCommitments[0].lateMinutes).toBeGreaterThan(0);
+   }else expect(proposal.feasibility).toBe('sufficient');
    await expect.poll(()=>page.getByRole('button',{name:'提交',exact:true}).isEnabled()).toBe(true);
    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
    await page.screenshot({path:join(h.evidence,`rewash-arrange-${mode}-${width}.png`),fullPage:true});
    const arranged=page.waitForResponse(response=>response.url().endsWith('/order-time/arrange')&&response.request().method()==='POST');
    await page.getByRole('button',{name:'提交',exact:true}).scrollIntoViewIfNeeded();
    await page.getByRole('button',{name:'提交',exact:true}).click();
+   if(mode==='factory'){
+    const risk=page.getByRole('dialog',{name:'提交本单时效',exact:true});await risk.waitFor();
+    expect(await risk.innerText()).toContain('工厂交货晚');
+    expect(h.requests.some(call=>call.session===manager.session&&call.method==='POST'&&call.path.endsWith('/order-time/arrange'))).toBe(false);
+    await risk.getByRole('button',{name:'确认',exact:true}).click();
+   }
    const response=await arranged;expect(response.status()).toBe(200);
+   expect(response.request().postDataJSON()).toMatchObject({fingerprint:proposal.fingerprint,acceptLate:mode==='factory'});
    await page.getByText('本单新安排已生效。',{exact:true}).waitFor();
    const saved=await h.f.runtime.run(scene,h.f.root,()=>repo.current(resource()));
    expect(saved!.revision).toBe(before!.revision+1);expect(saved!.input.rewashing).toHaveLength(1);
