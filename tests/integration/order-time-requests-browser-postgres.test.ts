@@ -480,7 +480,8 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     await tab.page.screenshot({path:join(h.evidence,'r507-adjust-'+width+'.png'),fullPage:true});
    }
    await tab.page.getByRole('button',{name:'提交',exact:true}).click();await tab.page.getByRole('button',{name:'核对上次提交结果',exact:true}).click();await tab.page.getByText('本单安排已生效，设计师无需再次确认。',{exact:true}).waitFor();
-   const calls=h.requests.filter(call=>call.session===tab.session&&call.path===path);expect(calls).toHaveLength(2);expect(new Set(calls.map(call=>call.key)).size).toBe(1);expect(new Set(calls.map(call=>call.bodyHash)).size).toBe(1);
+   const calls=h.requests.filter(call=>call.session===tab.session&&call.path===path);expect(calls).toHaveLength(1);
+   expect(h.requests.filter(call=>call.session===tab.session&&call.method==='GET'&&call.path.startsWith('/api/digital-production/order-time/receipt'))).toHaveLength(1);
    expect((await h.db.query('SELECT 1 FROM digital_development_pattern_links WHERE source_id=$1',[row.sourceId])).rowCount).toBe(1);
    const policy=await new OrderTimePlanRepository(h.db).current({kind:'source',id:row.sourceId});expect(policy?.time.now).toBe('2027-01-07T15:00:00.000Z');
    await h.f.runtime.run(scene,h.f.root,async()=>{expect((await orderTimeTodos(h.db,h.f.root)).some(todo=>todo.todoId===row.requestId)).toBe(false);});
@@ -530,7 +531,8 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    });
    await h.f.advance(scene,'2027-01-09T01:00:00.000Z');
    const path='/ui/digital-production?workspace=designer&section=workspace&area=customer&development='+original.sourceId;
-   const creator=await h.open(original.actor.actorId,1363,{},path);
+   const submitPath='/api/digital-production/order-time/requests';
+   const creator=await h.open(original.actor.actorId,1363,{losePath:submitPath},path);
    let requestId:string;
    try{
     const p=creator.page,customer=p.getByRole('region',{name:'客户评语',exact:true});
@@ -539,7 +541,10 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     const application=p.getByRole('region',{name:'本单时效申请'});
     await application.getByLabel('本单时效申请说明',{exact:true}).fill('TEST 原有工序超期，补齐工厂时间');
     const opened=p.waitForURL(url=>Boolean(url.searchParams.get('timeRequest')));
-    await application.getByRole('button',{name:'提交时效调整申请',exact:true}).click();await opened;
+    await application.getByRole('button',{name:'提交时效调整申请',exact:true}).click();
+    await application.getByRole('button',{name:'核对上次申请结果',exact:true}).click();await opened;
+    expect(h.requests.filter(r=>r.session===creator.session&&r.method==='POST'&&r.path===submitPath)).toHaveLength(1);
+    expect(h.requests.filter(r=>r.session===creator.session&&r.method==='GET'&&r.path.startsWith('/api/digital-production/order-time/receipt'))).toHaveLength(1);
     requestId=new URL(p.url()).searchParams.get('timeRequest')!;
    }finally{await creator.close();}
    const tab=await h.open(h.f.people.owner!.actorId,1363,{},'/ui/digital-production?timeRequest='+requestId);

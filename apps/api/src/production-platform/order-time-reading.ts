@@ -1,3 +1,4 @@
+import {commercialConfirmation} from './order-time-approval-facts.js';
 import {cancelledTaskHistory,cancelledWorkTaskKind,linkedSourceTaskCancellation,sourceTaskCancellationEventsSql,type SourceTaskCancelEvent} from './cancelled-task-history.js';
 import {preparedStoredRewash} from './order-time-washing-rework.js';
 import {journeyWashingReworkFact,journeyUnplannedWashingRework} from './journey-washing-rework-facts.js';
@@ -369,10 +370,8 @@ export async function readOrderTimeBasis(db:DB,resource:BusinessTimeScope,item:O
     scopeFingerprint:handover.investmentScopeBasis.fingerprint},new Date(asOf),saved);
    if(timing)evidence.materialInvestmentTiming={dueAt:timing.dueAt,warningAt:timing.warningAt,exclusive:timing.exclusive};
   }
-  const commercial=(await db.query(`SELECT q.quote_id,q.confirmed_version,v.confirmation->>'confirmedAt' AS confirmed_at
-   FROM digital_quotation_documents q JOIN digital_quotation_versions v ON v.quote_id=q.quote_id AND v.version=q.confirmed_version
-   WHERE q.production_order_id=$1`,[resource.id])).rows[0];
-  evidence.commercial={completed:Boolean(commercial),at:commercial?.confirmed_at&&Date.parse(commercial.confirmed_at)<=Date.parse(asOf)?commercial.confirmed_at:null,evidence:commercial?`quotation:${commercial.quote_id}:v${commercial.confirmed_version}`:`quotation:${resource.id}:unconfirmed`};
+  const commercial=await commercialConfirmation(db,resource.id,item.sourceId,order.customer_code,asOf);
+  evidence.commercial={completed:Boolean(commercial),at:commercial?.at??null,evidence:commercial?`quotation:${commercial.id}:v${commercial.version}`:`quotation:${resource.id}:unconfirmed`};
   const work=saved.input.work.filter(w=>/^bulk_(factory|return)_washing/.test(w.parameterKey));
   if(work.length){
    const sheet=await readBulkWashing(db,resource.id,null,asOf),plans=await washingPlans(db,resource.id);

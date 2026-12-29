@@ -34,7 +34,19 @@ export const OrderTimeApplySchema=z.object({expectedVersion:z.number().int().pos
 export const OrderTimeArrangementSchema=OrderTimeApplySchema.omit({expectedVersion:true}).extend({resource:z.object({kind:z.enum(['source','order']),id:z.string().uuid()}).strict()}).strict();
 export const OrderTimeReturnSchema=z.object({expectedVersion:z.number().int().positive(),reason:z.string().trim().min(1).max(2000)}).strict();
 export const OrderTimeWithdrawSchema=z.object({expectedVersion:z.number().int().positive()}).strict();
-export const OrderTimeRowsSchema=z.array(z.object({id:z.string(),parameterKey:z.string(),label:z.string(),stage:z.number().int().min(1).max(7),rule:OrderTimeRuleSchema.nullable(),originalRule:OrderTimeRuleSchema.nullable(),begun:z.boolean(),preserveBegun:z.boolean().optional(),includedIn:z.string().nullable()}).strict());
+// The original idempotency key travels in the header. Lookup cannot execute a command.
+export const OrderTimeReceiptQuerySchema=z.discriminatedUnion('action',[
+ z.object({action:z.literal('request')}).strict(),
+ z.object({action:z.literal('arrange'),kind:z.enum(['source','order']),id:z.uuid()}).strict(),
+ z.object({action:z.enum(['apply','resubmit','returned','withdrawn']),id:z.uuid()}).strict(),
+]);
+export type OrderTimeReceiptQuery=z.infer<typeof OrderTimeReceiptQuerySchema>;
+export const OrderTimeReceiptStateSchema=z.discriminatedUnion('state',[
+ z.object({state:z.enum(['processing','unconfirmed'])}).strict(),
+ z.object({state:z.literal('recorded'),requestId:z.uuid(),version:z.number().int().positive()}).strict(),
+ z.object({state:z.literal('arranged'),planRevision:z.number().int().positive()}).strict(),
+]);
+export const OrderTimeRowsSchema=z.array(z.object({id:z.string(),parameterKey:z.string(),label:z.string(),stage:z.number().int().min(1).max(7),rule:OrderTimeRuleSchema.nullable(),originalRule:OrderTimeRuleSchema.nullable(),begun:z.boolean(),preserveBegun:z.boolean().optional(),inherited:z.literal(true).optional(),includedIn:z.string().nullable()}).strict());
 export const OrderTimeCheckResultSchema=z.object({
  enabled:z.boolean(),fingerprint:z.string().length(64),resource:z.object({kind:z.enum(['source','order','proposal']),id:z.string().uuid().nullable()}).strict(),
  styleNo:z.string(),customerDates:z.array(z.object({po:z.string(),date:z.iso.date().nullable()}).strict()),
@@ -45,7 +57,7 @@ export const OrderTimeCheckResultSchema=z.object({
  factoryCommitments:z.array(z.object({lineId:z.string(),label:z.string(),date:z.string(),version:z.number().int().nonnegative(),source:z.string(),plannedReceipt:z.string().nullable(),lateMinutes:z.number().nonnegative().nullable(),status:z.enum(['sufficient','insufficient','unknown'])}).strict()).optional(),
  washing:z.array(z.object({lineId:z.uuid(),label:z.string(),version:z.number().int().nonnegative(),document:BulkWashingAdoptionSchema.nullable()}).strict()).optional(),
  rewashing:z.array(OrderTimeWashingReworkChoiceSchema).optional(),
- framework:z.object({milestones:z.array(FrameworkMilestoneResultSchema.extend({scopeRef:z.string()})),riskAccepted:z.boolean()}).strict().optional(),
+ framework:z.object({milestones:z.array(FrameworkMilestoneResultSchema.extend({scopeRef:z.string(),po:z.string().optional()})),riskAccepted:z.boolean()}).strict().optional(),
  canRequest:z.boolean(),canApply:z.boolean(),sourceVersion:z.record(z.string(),z.unknown()),
 }).strict();
 export type OrderTimeCheckResult=z.infer<typeof OrderTimeCheckResultSchema>;
@@ -74,7 +86,7 @@ export function orderTimeGapText(check:Pick<OrderTimeCheckResult,'framework'|'la
  const factoryGaps=(check.factoryCommitments??[]).filter(row=>row.status==='insufficient');
  const gap=(label:string,minutes:number|null)=>minutes===null?`${label}缺口尚待核实`:minutes===0?`${label}时间不足`:`${label}晚${days(minutes)}天`;
  if(!gaps.length&&!factoryGaps.length)return check.lateMinutes===null?'完成时间尚待核实':check.lateMinutes===0?'本单时间不足，是否继续？':`按目前安排预计晚交${days(check.lateMinutes)}天，是否继续？`;
- const detail=[...factoryGaps.map(row=>gap(`${row.label}工厂交货`,row.lateMinutes)),...gaps.map(row=>gap(SERIES_MILESTONES.find(item=>item.key===row.key)!.label,row.lateMinutes))].join('、');
+ const detail=[...factoryGaps.map(row=>gap(`${row.label}工厂交货`,row.lateMinutes)),...gaps.map(row=>gap((row.po?row.po+' ':'')+SERIES_MILESTONES.find(item=>item.key===row.key)!.label,row.lateMinutes))].join('、');
  const shipmentGap=gaps.some(row=>row.key==='planned_shipment');
  const final=check.lateMinutes!==null&&check.lateMinutes>0?gap('最终交期',check.lateMinutes):shipmentGap?'最终交期时间不足':check.lateMinutes===null?'最终交期尚待核实':'最终交期仍可满足';
  return `${detail}；${final}，是否继续？`;

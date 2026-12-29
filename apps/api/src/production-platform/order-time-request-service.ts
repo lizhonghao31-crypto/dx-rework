@@ -2,7 +2,7 @@ import type {OrderTimeWashingReworkChanges} from '@dx-rework/contracts/order-tim
 import {randomUUID} from 'node:crypto';
 import type {Pool,PoolClient} from 'pg';
 import type {BusinessTime} from '@dx-rework/domain/business-clock';
-import {orderTimeGapText,OrderTimeOperationSchema,OrderTimeRequestSchema,OrderTimeApplySchema,OrderTimeArrangementSchema,OrderTimeReturnSchema,OrderTimeWithdrawSchema,type OrderTimeOperation,type OrderTimeRequestRead,type OrderTimeWashingChanges} from '@dx-rework/contracts/order-time-requests';
+import {orderTimeGapText,OrderTimeOperationSchema,OrderTimeRequestSchema,OrderTimeApplySchema,OrderTimeArrangementSchema,OrderTimeReturnSchema,OrderTimeWithdrawSchema,type OrderTimeReceiptQuery,type OrderTimeOperation,type OrderTimeRequestRead,type OrderTimeWashingChanges} from '@dx-rework/contracts/order-time-requests';
 import type {OrderTimeRule} from '@dx-rework/contracts/order-time-plan';
 import type {TrustedActorContext} from '../tools/repositories.js';
 import {ApplicationError} from '../platform/errors.js';
@@ -79,6 +79,21 @@ export class OrderTimeRequestService{
    ORDER BY r.updated_at DESC,r.request_id DESC LIMIT 15 OFFSET $8`,[...values,(page-1)*15]);
   return {sourceId,items:selected.rows,page,pageSize:15 as const,total:count.rows[0]!.total};
  });}
+ receipt(actor:TrustedActorContext,query:OrderTimeReceiptQuery,key:string){
+  return this.transaction(false,async db=>{
+   if(query.action==='arrange'){
+    await assertSlaSettingsActor(db,actor);
+    await new DigitalProductionAccessPolicy(db).assert(actor,query.kind,query.id,'technical');
+   }else if(query.action!=='request'){
+    await this.visible(db,actor,query.id);
+    if(query.action==='apply'||query.action==='returned')await assertSlaSettingsActor(db,actor);
+   }
+   const action=query.action==='arrange'?'arrange:'+query.kind+':'+query.id:query.action==='request'?'request':query.action+':'+query.id;
+   const receipt=await new OrderTimeRequestRepository(db).lookup(actor.actorId,action,key);
+   if(receipt.state==='recorded')await this.visible(db,actor,receipt.requestId);
+   return receipt;
+  });
+ }
  arrange(actor:TrustedActorContext,raw:unknown,key:string){const input=OrderTimeArrangementSchema.parse(raw);return this.transaction(true,async db=>{
   await assertSlaSettingsActor(db,actor,true);const repo=new OrderTimeRequestRepository(db);
   return repo.receipt(actor.actorId,'arrange:'+input.resource.kind+':'+input.resource.id,key,input,async()=>{

@@ -27,17 +27,33 @@ export const receiptId=(ref:BulkFabricBatchRef)=>JSON.stringify([ref.materialId,
 
 /** Procurement and adoption are independent. A cutover enables shared
  * receipt evidence, never preparation authority, quality or publication. */
-export async function readWarehouseFabricInspection(db:PreparationDB,orderId:string,inspectionAt:string,asOf:string):Promise<{evidence:NonNullable<NonNullable<BulkPreparationSheet['fabric']>['warehouseInspection']>;applicableLines:Record<string,string[]>;scopes:Set<string>;cutover:WarehouseCutover|null;coverage:(ref:BulkFabricBatchRef,at:string)=>BulkFabricBatchRef[]}|null>{
+export function readWarehouseFabricInspection(db:PreparationDB,orderId:string,inspectionAt:string,asOf:string){
+ return fabricInspection(db,{kind:'order',id:orderId},inspectionAt,asOf);
+}
+
+// Preview only. Keep the source receipt identity and resolve the same material
+// eligibility against proposed colours without creating or reassigning any PO.
+export async function preorderFabricArrivals(db:PreparationDB,sourceId:string,asOf:string,lines:{lineId:string;color:string}[]){
+ const inspection=await fabricInspection(db,{kind:'source',id:sourceId},asOf,asOf,lines);
+ if(!inspection)return [];
+ const {fabricArrivals}=await import('./warehouse-plan-facts.js');
+ return fabricArrivals(inspection.evidence,lines.map(line=>({line_id:line.lineId})),inspection.applicableLines);
+}
+
+async function fabricInspection(db:PreparationDB,resource:PreparationResource,inspectionAt:string,asOf:string,proposed?:{lineId:string;color:string}[]):Promise<{evidence:NonNullable<NonNullable<BulkPreparationSheet['fabric']>['warehouseInspection']>;applicableLines:Record<string,string[]>;scopes:Set<string>;cutover:WarehouseCutover|null;coverage:(ref:BulkFabricBatchRef,at:string)=>BulkFabricBatchRef[]}|null>{
  const cutoff=Date.parse(inspectionAt),now=Date.parse(asOf);
  const point=Number.isFinite(cutoff)&&Number.isFinite(now)?new Date(Math.min(cutoff,now)).toISOString():asOf;
- const {ctx,lines,facts,work,cutover,scopesCurrent,history}=await readWarehouseFabricReceiptBasis(db,{kind:'order',id:orderId},asOf,false,point);
+ const basis=await readWarehouseFabricReceiptBasis(db,resource,asOf,false,point);
+ const {ctx,facts,work,cutover,scopesCurrent,history}=basis;
+ if(proposed&&ctx.orderId)return null;
+ const lines=proposed??basis.lines;
  const handover=facts.find(fact=>fact.kind==='design_handover'&&fact.scopeRef==='whole');
  if(!cutover&&!ctx.source?.workbench_generated_number&&!handover?.investmentScopeBasis?.preorder)return null;
  const document=ctx.sourceId?await currentDevelopmentMaterialRow(db,ctx.sourceId):null;
  const sourceMaterials=(document?.document.materials??[]) as DevelopmentMaterial[];
  const materials=cutover&&(!sourceMaterials.length||handover?.orderInstructionVersion!=null)
   ?(handover?.handoverMaterials??[]):sourceMaterials;
- const ranges=ctx.sourceId?await productionMaterialScopes(db,ctx.sourceId,orderId):{};
+ const ranges=ctx.sourceId?await productionMaterialScopes(db,ctx.sourceId,ctx.orderId):{};
  const investment=facts.find(f=>f.kind==='material_investment'&&f.scopeRef==='whole'&&f.valid);
  const approved=investment?.investmentScopeBasis?.approvedPoLineIds;
  const required=materials.flatMap(material=>material.materialId&&material.category!=='辅料'&&material.name.trim()?[{

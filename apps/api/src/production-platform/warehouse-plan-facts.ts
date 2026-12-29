@@ -15,7 +15,7 @@ type Inspection=Awaited<ReturnType<typeof bulkFabricFacts>>['warehouseInspection
 
 // Arrival starts preparation. It is neither a quality decision nor a declaration
 // that all cloth has arrived. A scoped first lot cannot date a sibling PO.
-export function fabricArrivals(inspection:Inspection,lines:Context['lines'],
+export function fabricArrivals(inspection:Inspection,lines:readonly {line_id:unknown}[],
  applicableLines:Readonly<Record<string,readonly string[]>>={}):SeriesObservedFact[]{
  if(!inspection?.firstReceiptAt||!inspection.lots?.length)return [];
  const lots=[...inspection.lots].sort((a,b)=>Date.parse(a.occurredAt)-Date.parse(b.occurredAt));
