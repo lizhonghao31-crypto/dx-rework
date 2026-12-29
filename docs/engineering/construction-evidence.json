@@ -34,10 +34,16 @@
         "apps/web/src/cockpit-detail.tsx",
         "apps/web/src/cockpit-fixed-schedule.tsx",
         "apps/web/src/cockpit-home-progress.tsx",
-        "tests/unit",
-        "tests/integration"
+        "tests/integration",
+        "tests/unit/cockpit-fixed-schedule.test.ts",
+        "tests/unit/cockpit-home.test.ts",
+        "tests/unit/customer-comment-time.test.ts",
+        "tests/unit/fixed-schedule-progress.test.ts",
+        "tests/unit/journey-time-framework.test.ts",
+        "tests/unit/order-time-framework.test.ts",
+        "tests/unit/order-time-requests.test.ts"
       ],
-      "inputFingerprint": "0d7230af88f16aed6cab970ffacc7ee02f91623ca9b0619a202114107f85f942"
+      "inputFingerprint": "50ab8c0dc490148c179587a244eda462f13e3e0871963f78b41245e0668294f7"
     },
     {
       "id": "browser",
@@ -69,10 +75,9 @@
         "apps/web/src/cockpit-detail.tsx",
         "apps/web/src/cockpit-fixed-schedule.tsx",
         "apps/web/src/cockpit-home-progress.tsx",
-        "tests/unit",
         "tests/integration"
       ],
-      "inputFingerprint": "0d7230af88f16aed6cab970ffacc7ee02f91623ca9b0619a202114107f85f942"
+      "inputFingerprint": "ba64df10fb8ccb411b9146edf5c3489bff36171dd4b265c06ff604a0f2beb084"
     },
     {
       "id": "outlook",
