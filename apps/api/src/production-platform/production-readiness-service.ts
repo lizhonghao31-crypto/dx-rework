@@ -1,3 +1,4 @@
+import {isDeepStrictEqual} from 'node:util';
 import {warehouseWork} from './warehouse-role.js';
 import {syncCostHandoff} from './cost-handoff.js';
 import type {StockUse} from '@dx-rework/contracts/production-readiness';
@@ -679,6 +680,10 @@ export class ProductionReadinessService{
     }
    }
    if((prior?.version??0)!==input.expectedVersion)conflict('本项资料已更新，请刷新后追加订正');
+   // A note or evidence revision is not a new completion. Receipt batches and investment lines have their own clocks.
+   if(prior?.valid&&prior.state===input.state&&(input.state==='ready'||input.state==='partial')&&
+    (input.kind==='color_confirmation'||input.kind==='accessories_ready'||input.kind==='fabric_receipt')&&
+    isDeepStrictEqual(prior.quantities,input.quantities))input.occurredAt=prior.occurredAt;
    let handoverAt:string|undefined;
    if(input.kind==='design_handover'){
     const useInstruction=usesInstructionHandover(a.context,prior,a.history);
