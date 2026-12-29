@@ -1,3 +1,4 @@
+import {readPurchaseReceipts} from './purchase-receipts.js';
 import {randomUUID} from 'node:crypto';
 import type {Pool,PoolClient} from 'pg';
 import type {TrustedActorContext} from '../tools/repositories.js';
@@ -47,7 +48,7 @@ export async function costHandoff(db:DB,orderId:string,write?:PoolClient){
  const history=await preparationMaterialHistory(db,context),facts=currentPreparationMaterials(history,orderId);
  const handover=facts.find(f=>f.kind==='design_handover'&&f.scopeRef==='whole');
  if(!handover?.valid||handover.state!=='ready')return blocked('本单设计资料尚未有效交接',linked,review);
- const plan=await purchasePlan(db,context,facts,!!write);
+ const plan=await purchasePlan(db,context,facts,!!write,await readPurchaseReceipts(db,context,facts,history));
  if(!plan||plan.mode!=='formal'||plan.review!==review.revision)
   return blocked(plan?.warning||'正式采购清单与当前财务核价尚未一致',linked,review);
  if(!plan.rows.length)return blocked('请核对本单的物料需求',linked,review);

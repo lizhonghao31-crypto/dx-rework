@@ -1,6 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import {describe,it,expect} from 'vitest';
-import {businessAnchorFixture,beforeAdvancePurchases,upgradeAdvancePurchases} from '../helpers/business-anchor-fixture.js';
+import {businessAnchorFixture,beforeAdvancePurchases,upgradeAdvancePurchases,installContractForms} from '../helpers/business-anchor-fixture.js';
 import {quotationExact as q} from '@dx-rework/contracts/digital-quotation';
 import {FactoryFlowService} from '../../apps/api/src/production-platform/factory-flow-service.js';
 import {OrderClosureService} from '../../apps/api/src/production-platform/order-closure-service.js';
@@ -150,6 +150,9 @@ it.skipIf(!url)('06-19 0253 实收50已发10，升级后原批剩40和库存30�
  const f=await businessAnchorFixture(url!,{throughVersion:beforeAdvancePurchases});
  try{
   await upgradeAdvancePurchases(f.db);
+  // Use today's contract forms for the real factory approval while the
+  // receipt ledger remains at 0253 until the first issue below.
+  await installContractForms(f.db);
   const {scene,id,sourceId,warehouse,bulk,preparation,scope,resource,batch,accessory,now,instructionVersion}=await warehouseOriginalIssueFixture(f,{singlePo:true,sharedStock:true});
   await f.runtime.run(scene,f.root,async()=>{
    const options=async()=>(await bulk.read(warehouse,id)).materials!.items.find(row=>row.id===scope.id)!.issueOptions!;
