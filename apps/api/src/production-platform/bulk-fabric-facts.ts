@@ -15,7 +15,8 @@ export async function bulkFabricFacts(db:Pick<PoolClient,'query'>,orderId:string
  const prepared=Boolean((await db.query("SELECT to_regclass('digital_preparation_material_versions') AS relation")).rows[0]?.relation);
  const now=businessNow().toISOString();
  const inspection=prepared?await readWarehouseFabricInspection(db,orderId,now,now):null;
- const inspectionBasis=inspection?{warehouseInspection:inspection.evidence,
+ const inspectionBasis:{warehouseInspection?:NonNullable<BulkPreparationSheet['fabric']>['warehouseInspection'];
+  arrivalScopes?:Record<string,string[]>}=inspection?{warehouseInspection:inspection.evidence,
   ...(includeArrivalScopes?{arrivalScopes:inspection.applicableLines}:{})}:{};
  if(!report)return {report:null,decision:null,usable:false,usableAt:null as string|null,usableQuality:"缺失",...inspectionBasis};
  const decisions=(await db.query(`SELECT DISTINCT ON (payload->>'reportId') event_id,payload,occurred_at,actor_id,time_quality FROM digital_production_task_events
