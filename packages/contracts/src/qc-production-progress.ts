@@ -2,6 +2,7 @@ import {z} from 'zod';
 
 /** Rolling observation windows, independent of the old Shanghai calendar-day metric. */
 export const QC_PROGRESS_CAPABILITY='qc-production-progress';
+export const QC_PROGRESS_PHOTOS=30;
 export const QC_PROGRESS_HOURS=Object.freeze({remind:48,escalate:72});
 export const QcStageObservationSchema=z.object({
  lineId:z.string().uuid(),
@@ -22,7 +23,7 @@ export const SubmitQcProgressSchema=z.object({
  kind:z.enum(['progress','photos']),relatedProgressRecordId:z.string().uuid().nullable().default(null),collectedAt:z.iso.datetime({offset:true}).nullable(),
  observations:z.array(QcStageObservationSchema).max(100),
  criticalEvents:z.array(z.enum(['cut_start','first_piece'])).max(2).default([]),
- attachmentIds:z.array(z.string().uuid()).max(10).default([]),note:z.string().trim().max(2000).default(''),
+ attachmentIds:z.array(z.string().uuid()).max(QC_PROGRESS_PHOTOS).default([]),note:z.string().trim().max(2000).default(''),
 }).strict().superRefine((v,c)=>{
  if(v.kind==='progress'&&v.relatedProgressRecordId!==null)c.addIssue({code:'custom',message:'新进度不能冒充另一条原记录'});
  if(v.kind==='progress'&&(!v.collectedAt||!v.observations.length))c.addIssue({code:'custom',message:'生产进度须有真实采集时间和本次观察范围'});

@@ -24,7 +24,7 @@ export const ProductionReportingDetailSchema = z.object({
   // Old successful idempotency receipts lack both; a new GET supplies the trusted date controls.
   businessToday:DateOnly.optional(),asOf:z.string().datetime().optional(),
   qcProgressOrderId:Id.optional(),
-  canReport: z.boolean(), canCorrect: z.boolean(),
+  canReport: z.boolean(), canExecute: z.boolean().optional(), canCorrect: z.boolean(),
   history: z.array(ProductionReportHistorySchema),
   transitions: z.array(z.object({status:z.string(), businessDate:DateOnly, actorName:z.string(), createdAt:z.string().datetime()}).strict()),
   shipment: z.object({firstStyleNo:z.string(), shippedOn:DateOnly, recordedQuantity:z.number().int().nonnegative()}).strict().nullable(),

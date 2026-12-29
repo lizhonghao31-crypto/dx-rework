@@ -1,167 +1,243 @@
 {
   "version": 1,
   "base": "e5ed628280b4c67c027596b8658c565f21c4efec",
-  "sourceFingerprint": "69c330989575f6c223ca88ab880cb22f5d50f4e72244c689d6349e267169f516",
+  "sourceFingerprint": "5f60467a712af4c59288e9eeff2e2c8e7155ae502a7c4b9a11ac9210f7dd18ba",
   "risk": "full",
   "checks": [
     {
       "id": "units",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/bulk-washing-actions.test.ts tests/unit/bulk-washing-ledger.test.ts tests/unit/bulk-washing-rework-planning.test.ts tests/unit/bulk-washing-rework-source.test.ts tests/unit/bulk-washing-windows.test.ts tests/unit/bulk-washing-work.test.ts tests/unit/cutting-access.test.ts tests/unit/cutting-quantity.test.ts tests/unit/cutting-source-contract.test.ts tests/unit/cutting-ui-contract.test.ts tests/unit/factory-batch-ledger.test.ts tests/unit/factory-flow-navigation.test.ts tests/unit/factory-flow-read.test.ts tests/unit/merchandiser-work-candidates.test.ts tests/unit/production-readiness-contract.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/d11/b/units.json",
-      "testedHead": "1b1cb19c84f155b4bd13ba39e492fd8f510de3f3",
-      "sourceFingerprint": "69c330989575f6c223ca88ab880cb22f5d50f4e72244c689d6349e267169f516",
-      "cwd": "/tmp/d11/bw",
-      "startedAt": "2026-12-29T05:29:41Z",
-      "endedAt": "2026-12-29T05:29:54Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/production-dashboard-motion.test.ts tests/unit/production-dashboard-query.test.ts tests/unit/production-dashboard.test.ts tests/unit/production-reporting-clock-contract.test.ts tests/unit/production-reporting-link.test.ts tests/unit/production-reporting.test.ts tests/unit/qc-progress-reminders.test.ts tests/unit/current-migration-manifest-checksum.test.ts tests/unit/acceptance-maintenance-generator.test.ts tests/unit/sourcing-production-contract.test.ts tests/unit/todo-qc-lazy-clock.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/d11/a/units.json",
+      "testedHead": "2aa8a46b336ea8179ab77d14ba7a1f90db6ee5bd",
+      "sourceFingerprint": "9b7529917aa22fa42eb13db9ecf24a05a4f092bd5c69b17099821b8fd9d63251",
+      "cwd": "/tmp/d11/aw",
+      "startedAt": "2026-12-29T05:15:47Z",
+      "endedAt": "2026-12-29T05:15:57Z",
       "exitCode": 0,
-      "passed": 81,
+      "passed": 95,
       "failed": 0,
       "skipped": 0,
-      "log": "/tmp/d11/b/units.json",
-      "logSha256": "79ef25d725868b35d1d7e2fa561063c7428599fd166d009a3b1e47b4372aa311",
+      "log": "/tmp/d11/a/units.json",
+      "logSha256": "7f2cda0b27484b80423efe0b848b33e2544531e848376f6e6ce7a0cc81e5deb5",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "79ef25d725868b35d1d7e2fa561063c7428599fd166d009a3b1e47b4372aa311"
+          "sha256": "7f2cda0b27484b80423efe0b848b33e2544531e848376f6e6ce7a0cc81e5deb5"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。大货洗水、裁床数量与档案、工艺批次、原跟单待办、订单入口及放行权限回归。",
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。生产角色权限、时钟、路由与实时看板旧行为、数据库迁移清单核对。",
       "inputPaths": [
-        "apps/api/src/production-platform/merchandiser-work-candidates.ts",
-        "apps/web/src/bulk-pattern-workspace.tsx",
-        "apps/web/src/bulk-preparation-panel.tsx",
-        "apps/web/src/bulk-washing-panel.tsx",
-        "apps/web/src/cutting-page.tsx",
-        "apps/web/src/factory-batch-panel.tsx",
-        "apps/web/src/production-readiness-range-action.tsx",
-        "packages/contracts/src/todos.ts"
+        "apps/api/migrations/0261_assigned_qc_execution.sql",
+        "apps/api/src/platform/migration-manifest.json",
+        "apps/api/src/production-platform/factory-flow-service.ts",
+        "apps/api/src/production-platform/qc-production-progress-service.ts",
+        "apps/api/src/sourcing/production-reporting-service.ts",
+        "apps/web/src/components.tsx",
+        "apps/web/src/factory-production-qc-panel.tsx",
+        "apps/web/src/factory-reports.css",
+        "apps/web/src/production-dashboard-page.css",
+        "apps/web/src/production-dashboard-page.tsx",
+        "apps/web/src/qc-production-progress-panel.tsx",
+        "apps/web/src/workflow-shell.css",
+        "packages/contracts/src/factory-flow.ts",
+        "packages/contracts/src/production-reporting.ts",
+        "packages/contracts/src/qc-production-progress.ts",
+        "scripts/deploy/acceptance-migration-requirements.json",
+        "scripts/deploy/main-maintenance-plans.json",
+        "tests/acceptance/supplychain-settings-browser.ts",
+        "tests/integration/qc-progress-retirement-postgres.test.ts"
       ],
-      "inputFingerprint": "c0d1166b2029d59425d8d8ab37c23c42616a396e486bd74c08bb4bc92efb4890"
+      "inputFingerprint": "618827450ca36d22f2dd0dd540db35cdeb81ac0c71c8e6dc5bc81da2026fe033"
     },
     {
-      "id": "factory",
+      "id": "orders",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/factory-supervision-instances-browser-postgres.test.ts -t opens\\ the\\ original\\ ship\\ sample\\|025\\ requires\\|scopes\\ original\\ logistics\\|S09\\ actual\\ logistics --reporter=verbose --reporter=json --outputFile.json=/tmp/d11/b/factory.json",
-      "testedHead": "1b1cb19c84f155b4bd13ba39e492fd8f510de3f3",
-      "sourceFingerprint": "69c330989575f6c223ca88ab880cb22f5d50f4e72244c689d6349e267169f516",
-      "cwd": "/tmp/d11/bw",
-      "startedAt": "2026-12-29T05:34:42Z",
-      "endedAt": "2026-12-29T05:36:25Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/qc-progress-retirement-postgres.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/d11/a/orders.json",
+      "testedHead": "2aa8a46b336ea8179ab77d14ba7a1f90db6ee5bd",
+      "sourceFingerprint": "9b7529917aa22fa42eb13db9ecf24a05a4f092bd5c69b17099821b8fd9d63251",
+      "cwd": "/tmp/d11/aw",
+      "startedAt": "2026-12-29T05:15:47Z",
+      "endedAt": "2026-12-29T05:17:18Z",
       "exitCode": 0,
-      "passed": 4,
+      "passed": 10,
       "failed": 0,
-      "skipped": 20,
-      "log": "/tmp/d11/b/factory.json",
-      "logSha256": "c1d1c36f19430bdd86ba0a53997cd85a550ab2f6f07f77edd8c39833779d263d",
+      "skipped": 0,
+      "log": "/tmp/d11/a/orders.json",
+      "logSha256": "78efa508c0a2975e010d8be3a2d1dc24f78c7aadf65623f168342cb7c08ec7ef",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "c1d1c36f19430bdd86ba0a53997cd85a550ab2f6f07f77edd8c39833779d263d"
+          "sha256": "78efa508c0a2975e010d8be3a2d1dc24f78c7aadf65623f168342cb7c08ec7ef"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。真实 Chromium 与 PostgreSQL。原跟单待办直接寄出船样，取消离开保留输入并一次实际保存。核对本单任务、纸样与唛架两项、双 PO 实裁、工艺前后道、工艺回仓及异岗拒绝。测试对象存储使用隔离替身。",
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。隔离 PostgreSQL。驻厂 QC 同单跨厂隔离、撤权、跨单拒绝、事件幂等、进度和照片、时间及提醒。",
       "inputPaths": [
-        "apps/api/src/production-platform/merchandiser-work-candidates.ts",
-        "apps/web/src/bulk-pattern-workspace.tsx",
-        "apps/web/src/bulk-preparation-panel.tsx",
-        "apps/web/src/bulk-washing-panel.tsx",
-        "apps/web/src/cutting-page.tsx",
-        "apps/web/src/factory-batch-panel.tsx",
-        "apps/web/src/factory-flow-panel.tsx",
-        "apps/web/src/factory-handoffs.css",
-        "apps/web/src/merchandiser-workbench.tsx",
-        "apps/web/src/production-readiness-range-action.tsx",
-        "packages/contracts/src/todos.ts",
-        "tests/integration/bulk-washing-browser-postgres.test.ts",
-        "tests/integration/factory-supervision-instances-browser-postgres.test.ts"
+        "apps/api/migrations/0261_assigned_qc_execution.sql",
+        "apps/api/src/platform/migration-manifest.json",
+        "apps/api/src/production-platform/factory-flow-service.ts",
+        "apps/api/src/production-platform/qc-production-progress-service.ts",
+        "apps/api/src/sourcing/production-reporting-service.ts",
+        "apps/web/src/components.tsx",
+        "apps/web/src/factory-production-qc-panel.tsx",
+        "apps/web/src/factory-reports.css",
+        "apps/web/src/production-dashboard-page.css",
+        "apps/web/src/production-dashboard-page.tsx",
+        "apps/web/src/qc-production-progress-panel.tsx",
+        "apps/web/src/workflow-shell.css",
+        "packages/contracts/src/factory-flow.ts",
+        "packages/contracts/src/production-reporting.ts",
+        "packages/contracts/src/qc-production-progress.ts",
+        "scripts/deploy/acceptance-migration-requirements.json",
+        "scripts/deploy/main-maintenance-plans.json",
+        "tests/acceptance/supplychain-settings-browser.ts",
+        "tests/integration/qc-progress-retirement-postgres.test.ts"
       ],
-      "inputFingerprint": "351eec7cdb47f36dc4937c6572d18a65b98882f923fc88fe99926c1b732cacc4"
+      "inputFingerprint": "618827450ca36d22f2dd0dd540db35cdeb81ac0c71c8e6dc5bc81da2026fe033"
     },
     {
-      "id": "washes",
+      "id": "clocks",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/bulk-washing-browser-postgres.test.ts -t assigned\\ logistics\\ records30\\|preserves\\ unsaved\\ logistics\\|keeps\\ factory\\ denial\\|genuine\\ failed-piece\\ rewash\\|ends\\ factory\\ transport\\ failure\\|preserves\\ both\\ module --reporter=verbose --reporter=json --outputFile.json=/tmp/d11/b/washes.json",
-      "testedHead": "1b1cb19c84f155b4bd13ba39e492fd8f510de3f3",
-      "sourceFingerprint": "69c330989575f6c223ca88ab880cb22f5d50f4e72244c689d6349e267169f516",
-      "cwd": "/tmp/d11/bw",
-      "startedAt": "2026-12-29T05:36:25Z",
-      "endedAt": "2026-12-29T05:37:44Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/production-reporting-clock-postgres.test.ts tests/integration/production-dashboard-foreground-native-browser-postgres.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/d11/a/clocks.json",
+      "testedHead": "2aa8a46b336ea8179ab77d14ba7a1f90db6ee5bd",
+      "sourceFingerprint": "9b7529917aa22fa42eb13db9ecf24a05a4f092bd5c69b17099821b8fd9d63251",
+      "cwd": "/tmp/d11/aw",
+      "startedAt": "2026-12-29T05:18:01Z",
+      "endedAt": "2026-12-29T05:20:43Z",
       "exitCode": 0,
-      "passed": 7,
+      "passed": 25,
       "failed": 0,
-      "skipped": 1,
-      "log": "/tmp/d11/b/washes.json",
-      "logSha256": "4affe0e7d2c4a21714234d71954f7144ab6de0b628330b7c4f746d4665bc19c2",
+      "skipped": 0,
+      "log": "/tmp/d11/a/clocks.json",
+      "logSha256": "33841c15198e3b736c08c6e40da709ee6ba2e2dcb1d6f36ced3083a3024fc03d",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "4affe0e7d2c4a21714234d71954f7144ab6de0b628330b7c4f746d4665bc19c2"
+          "sha256": "33841c15198e3b736c08c6e40da709ee6ba2e2dcb1d6f36ced3083a3024fc03d"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。真实洗水物流和质检、退回返洗、两种模式、原表刷新、旧表数据、越权与异常恢复。",
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原业务日期边界、跨日修正和回滚、分厂权限，生产看板和上下游页面真实 Chromium 前台读取与切换。",
       "inputPaths": [
-        "apps/api/src/production-platform/merchandiser-work-candidates.ts",
-        "apps/web/src/bulk-pattern-workspace.tsx",
-        "apps/web/src/bulk-preparation-panel.tsx",
-        "apps/web/src/bulk-washing-panel.tsx",
-        "apps/web/src/cutting-page.tsx",
-        "apps/web/src/factory-batch-panel.tsx",
-        "apps/web/src/factory-flow-panel.tsx",
-        "apps/web/src/factory-handoffs.css",
-        "apps/web/src/merchandiser-workbench.tsx",
-        "apps/web/src/production-readiness-range-action.tsx",
-        "packages/contracts/src/todos.ts",
-        "tests/integration/bulk-washing-browser-postgres.test.ts",
-        "tests/integration/factory-supervision-instances-browser-postgres.test.ts"
+        "apps/api/migrations/0261_assigned_qc_execution.sql",
+        "apps/api/src/platform/migration-manifest.json",
+        "apps/api/src/production-platform/factory-flow-service.ts",
+        "apps/api/src/production-platform/qc-production-progress-service.ts",
+        "apps/api/src/sourcing/production-reporting-service.ts",
+        "apps/web/src/components.tsx",
+        "apps/web/src/factory-production-qc-panel.tsx",
+        "apps/web/src/factory-reports.css",
+        "apps/web/src/production-dashboard-page.css",
+        "apps/web/src/production-dashboard-page.tsx",
+        "apps/web/src/qc-production-progress-panel.tsx",
+        "apps/web/src/workflow-shell.css",
+        "packages/contracts/src/factory-flow.ts",
+        "packages/contracts/src/production-reporting.ts",
+        "packages/contracts/src/qc-production-progress.ts",
+        "scripts/deploy/acceptance-migration-requirements.json",
+        "scripts/deploy/main-maintenance-plans.json",
+        "tests/acceptance/supplychain-settings-browser.ts",
+        "tests/integration/qc-progress-retirement-postgres.test.ts"
       ],
-      "inputFingerprint": "351eec7cdb47f36dc4937c6572d18a65b98882f923fc88fe99926c1b732cacc4"
+      "inputFingerprint": "618827450ca36d22f2dd0dd540db35cdeb81ac0c71c8e6dc5bc81da2026fe033"
+    },
+    {
+      "id": "leave",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/factory-supervision-instances-browser-postgres.test.ts -t uses\\ one\\ assigned\\ QC --reporter=verbose --reporter=json --outputFile.json=/tmp/d11/a/leave.json",
+      "testedHead": "61222fd5b7dfe1e7e09ee6cdd45974943c34e332",
+      "sourceFingerprint": "5f60467a712af4c59288e9eeff2e2c8e7155ae502a7c4b9a11ac9210f7dd18ba",
+      "cwd": "/tmp/d11/aw",
+      "startedAt": "2026-12-29T05:32:21Z",
+      "endedAt": "2026-12-29T05:33:06Z",
+      "exitCode": 0,
+      "passed": 1,
+      "failed": 0,
+      "skipped": 23,
+      "log": "/tmp/d11/a/leave.json",
+      "logSha256": "7460b04d4c440b5d3aebd821f9d933d30b24081a1c519fead31adc652716a504",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "7460b04d4c440b5d3aebd821f9d933d30b24081a1c519fead31adc652716a504"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。真实 Chromium 和 PostgreSQL，普通驻厂 QC 办理报量、上传三十张测试图、补图、检查、完工及发货，核对原生产记录与手机看板。对象存储为测试替身。 检查结论尚未保存切换栏目确认，取消保留，再实际提交进入完工。 复验页面刷新、切换标签和等待期间切换原单的保护。"
     }
   ],
   "rules": [
     {
-      "source": "Eric 批准 PR11 三张统一验收。保留原开发寄样和生产船样分工，原跟单岗位一键打开船样。按已确认的电脑与手机布局整理大货岗位页面。",
-      "rule": "只识别原有船样任务并提交原单范围，不新增任务或寄样业务。保持原纸样、唛架、实裁、工艺办理及洗水记录和权限。",
-      "initialization": "使用原订单、纸样任务和有效仓库实收建立可办订单。按工艺、跟单、裁床、纸样与质检身份从原入口操作。",
-      "dateAndPermission": "沿用北京时间、各 PO 客户交期、原业务范围和服务端校验。未派给本人或已过期任务保持原有权限。",
-      "expectation": "原工作区直接寄船样，任一 PO 不重复。保留原裁床单和实裁数量，工艺按步骤和批次交接，洗回和质检释放不超实数，越权拒绝。",
+      "source": "Eric 批准 PR11 三张统一验收，由驻厂 QC 负责加工厂生产填报，进度取实际件数，现场照片上限三十张。",
+      "rule": "沿用现有厂单、审批、分厂、检查记录和库存回货。按有效订单分派与工厂校验驻厂 QC 的完工和发货，保留原授权用户，普通 QC 不得修正历史日报。",
+      "initialization": "通过原实裁及仓库发厂建立生产实例，指派普通 QC，原登录入口进入生产填报，按厂和 PO 核对。",
+      "dateAndPermission": "沿用业务时钟、授权快照与数据库事件审计。只让负责该厂单的有效 QC 用原权限执行这两项生产动作。",
+      "expectation": "40 件中报 6 件为 15%，照片 30 可提交、31 被拦，补图不重复报量，工厂检查单独保存，完工与发货回到同一厂单，未负责厂单写入被拒。",
       "reads": [
-        "apps/api/src/production-platform/merchandiser-work-candidates.ts",
-        "apps/web/src/factory-flow-panel.tsx",
-        "apps/web/src/bulk-washing-panel.tsx",
-        "apps/web/src/bulk-preparation-panel.tsx"
+        "apps/api/src/production-platform/qc-production-progress-service.ts",
+        "apps/web/src/production-reporting-page.tsx",
+        "apps/web/src/production-dashboard-page.tsx"
       ],
       "oldTests": [
-        "tests/unit/cutting-access.test.ts",
-        "tests/unit/bulk-washing-ledger.test.ts",
-        "tests/unit/merchandiser-work-candidates.test.ts"
+        "tests/integration/qc-progress-retirement-postgres.test.ts",
+        "tests/unit/production-reporting.test.ts",
+        "tests/unit/production-dashboard.test.ts"
       ],
       "writes": [
-        "apps/api/src/production-platform/merchandiser-work-candidates.ts",
-        "apps/web/src/bulk-pattern-workspace.tsx",
-        "apps/web/src/bulk-preparation-panel.tsx",
-        "apps/web/src/bulk-washing-panel.tsx",
-        "apps/web/src/cutting-page.tsx",
-        "apps/web/src/factory-batch-panel.tsx",
+        "apps/api/migrations/0261_assigned_qc_execution.sql",
+        "apps/api/src/platform/migration-manifest.json",
+        "apps/api/src/sourcing/production-reporting-service.ts",
+        "apps/web/src/components.tsx",
         "apps/web/src/factory-flow-panel.tsx",
-        "apps/web/src/factory-handoffs.css",
-        "apps/web/src/merchandiser-workbench.tsx",
-        "apps/web/src/production-readiness-range-action.tsx",
-        "packages/contracts/src/todos.ts",
-        "tests/integration/bulk-washing-browser-postgres.test.ts",
-        "tests/integration/factory-supervision-instances-browser-postgres.test.ts"
+        "apps/web/src/factory-production-qc-panel.tsx",
+        "apps/web/src/factory-reports.css",
+        "apps/web/src/production-dashboard-page.css",
+        "apps/web/src/production-dashboard-page.tsx",
+        "apps/web/src/production-reporting-page.tsx",
+        "apps/web/src/qc-production-progress-panel.tsx",
+        "apps/web/src/workflow-shell.css",
+        "packages/contracts/src/production-reporting.ts",
+        "packages/contracts/src/qc-production-progress.ts",
+        "scripts/deploy/acceptance-migration-requirements.json",
+        "scripts/deploy/main-maintenance-plans.json",
+        "tests/acceptance/supplychain-settings-browser.ts",
+        "tests/integration/factory-supervision-instances-browser-postgres.test.ts",
+        "tests/integration/qc-progress-retirement-postgres.test.ts",
+        "apps/api/migrations/0261_assigned_qc_execution.sql#guard_sourcing_production_execution",
+        "apps/api/src/platform/migration-manifest.json#0261_assigned_qc_execution"
       ],
       "checks": [
         "units",
-        "factory",
-        "washes"
+        "orders",
+        "clocks",
+        "leave"
       ],
       "newTests": [
-        "tests/integration/bulk-washing-browser-postgres.test.ts",
-        "tests/integration/factory-supervision-instances-browser-postgres.test.ts"
+        "tests/acceptance/supplychain-settings-browser.ts",
+        "tests/integration/factory-supervision-instances-browser-postgres.test.ts",
+        "tests/integration/qc-progress-retirement-postgres.test.ts"
       ]
+    }
+  ],
+  "authorizationScope": [
+    {
+      "path": "apps/api/migrations/0261_assigned_qc_execution.sql",
+      "action": "added",
+      "kind": "migration",
+      "symbols": [
+        "guard_sourcing_production_execution"
+      ],
+      "behavior": "按有效驻厂 QC 本厂本订单的现有授权，核验生产完成与发货事件。保留原角色、日期和审计校验，不写旧记录。"
+    },
+    {
+      "path": "apps/api/src/platform/migration-manifest.json",
+      "action": "modified",
+      "kind": "migration",
+      "symbols": [
+        "0261_assigned_qc_execution"
+      ],
+      "behavior": "仅登记此次驻厂 QC 完工、发货触发器迁移的版本与实际校验值，旧迁移保持不变。"
     }
   ]
 }

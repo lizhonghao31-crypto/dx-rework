@@ -62,7 +62,7 @@ export function FactoryProductionQcPanel({sheet,busy,paused,open,save,focus}:{sh
     });
     if(checks.reduce((total,row)=>total+(row.attachmentIds?.length??0),0)>10){setError('每次检查最多10张图片，请按实际 PO 分次办理。');return;}
     void save('/production-qc',{factoryDecisionId:factory,occurredAt:new Date(`${String(fields.get('at'))}+08:00`).toISOString(),checks,note:''});
-   }}><fieldset disabled={busy||paused}><legend>本次检查</legend><label>检查完成时间（北京时间）<input name="at" type="datetime-local" required/></label>
+   }}><fieldset disabled={busy||paused}><legend>本次检查</legend><label>检查完成时间（北京时间）<input name="at" type="datetime-local" step="1" required/></label>
     {lines.map(row=><section key={scopeKey(row)} className="factory-batch-qc"><h4>{row.poNumber??'待补PO'} · {row.color} · 原生产范围 {row.quantity} 件 · {row.result??'未检查'}</h4><label>本次结论<select name={`result:${row.lineId}`} defaultValue=""><option value="">本次不登记</option><option>合格</option><option>需处理</option></select></label><label>质量问题／处理说明<input name={`problem:${row.lineId}`} maxLength={2000}/></label>{row.problem&&<p>{row.problem}</p>}
      <FactoryQcPhotoDraft orderId={sheet.orderId} row={row} savedPhotos={savedPhotos} register={register.current} saving={busy}/>
     </section>)}<Button type="submit">保存工厂检查</Button></fieldset></form>:lines.map(row=><p key={scopeKey(row)}>{row.poNumber??'待补PO'} · {row.color} · {row.inspected?'已检查':'未检查'} · {row.result??'—'} {row.problem}</p>)}</section>;

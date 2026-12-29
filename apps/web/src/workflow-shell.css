@@ -406,3 +406,25 @@ html[data-session-suspended="true"] #root { visibility: hidden; }
 .frontline-session-exit{display:flex;justify-content:flex-end;margin-bottom:8px}
 
 @media(max-width:800px) { .session-logout--mobile { min-height:44px; font-size:13px; } }
+@media (max-width: 800px) {
+  .mobile-supply-chain-navigation > summary {
+    display: grid;
+    place-items: center;
+    padding: 4px;
+    font-size: 12px;
+    border-radius: 9px;
+    cursor: pointer;
+  }
+  .mobile-supply-chain-navigation[data-active] > summary { background: var(--dx-v2-color-primary); }
+  .mobile-supply-chain-navigation[open] > .primary-navigation {
+    position: absolute;
+    bottom: 100%;
+    left: 12px;
+    right: 12px;
+    background: var(--dx-v2-color-control);
+    padding: 12px;
+    border-radius: 12px;
+    max-height: 65dvh;
+    overflow-y: auto;
+  }
+}

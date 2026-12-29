@@ -24,3 +24,11 @@
  .production-dashboard__changed, .production-dashboard__refreshing { animation: none; }
  .production-dashboard__progress progress::-webkit-progress-value { transition: none; }
 }
+
+.production-board .board11-lines{grid-column:1/-1;min-width:0;color:#142943;font-size:14px}
+.production-board .board11-po{display:grid;grid-template-columns:minmax(110px,1.2fr) repeat(2,minmax(100px,1fr)) 1fr 1.45fr 1.45fr;align-items:center;gap:14px;padding:14px 0;border-top:1px solid #e2e9f3;overflow-wrap:anywhere}
+.board11-po>span,.board11-po>div span{font-size:12px;color:#526986}
+.board11-po>span b,.board11-po>div span{display:block}.board11-po b{font-size:14px;color:#142943;font-variant-numeric:tabular-nums}
+.board11-po progress{height:10px;width:55%;accent-color:#1464dc;margin-right:8px}.board11-po>div+div progress{accent-color:#788baf}
+@media(max-width:1100px){.production-board .board11-po{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:700px){.production-board .board11-po{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:12px;background:#f5f8fd;border-radius:12px}.board11-po+ .board11-po{margin-top:9px}.board11-po progress{width:45%}}

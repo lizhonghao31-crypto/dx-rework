@@ -64,8 +64,11 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect(await service.submit(qc,ready.id,body)).toEqual(first);expect((await service.read(qc,ready.id)).executions[0]!.records).toHaveLength(1);
    const native=new ProductionReportingService(f.db),detail=await native.detail(qc,e.productionId,undefined,e.factoryDecisionId);expect(detail.order.completedQuantity).toBe(3);expect(detail.order.lines.filter(l=>l.completedQuantity===3)).toHaveLength(1);
    expect((await factoryProductionFacts(f.db,ready.id)).complete).toBe(false);
-   await expect(native.execute(qc,e.productionId,'complete',{businessDate:beijingCalendarDate(businessNow()),confirmed:true},randomUUID())).rejects.toMatchObject({statusCode:403});
-   await expect(native.execute(qc,e.productionId,'ship',{businessDate:beijingCalendarDate(businessNow()),confirmed:true},randomUUID())).rejects.toMatchObject({statusCode:403});
+   await expect(native.execute({...qc,authorizationCapabilities:[]},e.productionId,'complete',{businessDate:beijingCalendarDate(businessNow()),confirmed:true},randomUUID())).rejects.toMatchObject({statusCode:403});
+   await expect(native.execute({...qc,authorizationCapabilities:[]},e.productionId,'ship',{businessDate:beijingCalendarDate(businessNow()),confirmed:true},randomUUID())).rejects.toMatchObject({statusCode:403});
+   expect(detail.canExecute).toBe(true);
+   expect(detail.canReport).toBe(false);
+   await expect(native.report(qc,e.productionId,{position:1,quantity:1,businessDate:beijingCalendarDate(businessNow())},randomUUID())).rejects.toMatchObject({statusCode:403});
    await expect(native.correct(qc,e.productionId,first.reportIds[0]!,{expectedReportId:first.reportIds[0]!,businessDate:beijingCalendarDate(businessNow()),quantity:4,reason:'TEST no QC correction',factoryDecisionId:e.factoryDecisionId},randomUUID())).rejects.toMatchObject({statusCode:403});
    await native.correct(f.root,e.productionId,first.reportIds[0]!,{expectedReportId:first.reportIds[0]!,businessDate:beijingCalendarDate(businessNow()),quantity:4,reason:'TEST original Root correction',factoryDecisionId:e.factoryDecisionId},randomUUID());expect((await native.detail(qc,e.productionId,undefined,e.factoryDecisionId)).order.completedQuantity).toBe(4);
    const current=(await service.read(qc,ready.id)).executions[0]!;await expect(service.submit(qc,ready.id,input(current,7))).rejects.toMatchObject({statusCode:400});
@@ -142,6 +145,9 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   await f.access.assignRole(f.root,{userId:otherQcId,roleCode:'quality_control',reason:'TEST valid second QC for exact order-scope reassignment'});
   await tasks.reassign(f.root,other.taskId,otherQcId,randomUUID());
   const native=new ProductionReportingService(f.db),own=(await service.read(qc,ready.id)).executions[0]!,outside=(await service.read(f.root,other.id)).executions[0]!;
+  expect((await native.detail(qc,own.productionId)).canExecute).toBe(true);
+  for(const action of ['complete','ship'] as const)await expect(native.execute(qc,outside.productionId,action,
+   {businessDate:beijingCalendarDate(businessNow()),confirmed:true},randomUUID())).rejects.toMatchObject({statusCode:403});
   const assignment=await f.access.assignRole(f.root,{userId:qc.actorId,roleCode:'production_reporter',reason:'TEST real reporter grant followed by revocation'});
   await native.setScope(f.root,{userId:qc.actorId,scopeType:'supplier',scopeId:f.supplierId,active:true},randomUUID());
   const reporter={...qc,actorRoles:[...qc.actorRoles,'production_reporter'],authorizationCapabilities:[...qc.authorizationCapabilities!,'production-reporting']};

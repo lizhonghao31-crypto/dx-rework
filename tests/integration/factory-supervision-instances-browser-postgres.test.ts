@@ -1,3 +1,4 @@
+import {canLeaveProductionPanel} from '../../apps/web/src/production-reporting-page.js';
 import {ProductionReadinessService} from '../../apps/api/src/production-platform/production-readiness-service.js';
 import type {QuotationAssembly} from '@dx-rework/contracts/digital-quotation';
 import {beforeAdvancePurchases} from '../helpers/business-anchor-fixture.js';
@@ -79,7 +80,7 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
 }
 (url?describe.sequential:describe.skip)('frozen double-special factory supervision through original App',()=>{
  let h:Awaited<ReturnType<typeof supplychainSettingsBrowser>>;
- beforeAll(async()=>{h=await supplychainSettingsBrowser(url!,await mkdtemp(join(tmpdir(),'dx-factory-supervision-app-')),{fullApp:true,cutting:true,workbenchNumberedCreation:true,originalCraftRework:true,merchandiserWorkbench:true});configureTimelineAdoption(h.f.db,'fixed_v2');});
+ beforeAll(async()=>{h=await supplychainSettingsBrowser(url!,await mkdtemp(join(tmpdir(),'dx-factory-supervision-app-')),{fullApp:true,factoryReporting:true,cutting:true,workbenchNumberedCreation:true,originalCraftRework:true,merchandiserWorkbench:true});configureTimelineAdoption(h.f.db,'fixed_v2');});
  afterAll(async()=>{if(h){configureTimelineAdoption(h.f.db,'legacy');await h.writeEvidence();await h.dispose();}});
  it('opens the original ship sample task directly in the merchandiser workbench and hands off its actual PO once',async()=>{
   const f=h.f,original=await f.bulkReady('无'),flow=new FactoryFlowService(f.db);
@@ -172,6 +173,90 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
    });
    expect(denied.status()).toBe(403);
   }finally{await ordinary.close();}
+ });
+ it('uses one assigned QC to report production, inspect, read the board and complete and ship with 30 site photos',async()=>{
+  const f=h.f,original=await f.bulkReady('无',undefined,1,f.sourcing,{quantity:40}),qc=f.people.qc!,warehouse=f.people.warehouse!,flow=new FactoryFlowService(f.db);
+  const cut=(await f.db.query('SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1',[original.caseId])).rows[0].cutting_order_id;
+  const cutter={...f.people['cutting-worker']!,authorizationCapability:'cutting:records:create',authorizationCapabilities:['cutting:records:create']};
+  await original.cutting.record(cutter,cut,{pieceCount:1,actualCutCount:40,attachmentIds:[await f.image(cutter)]},randomUUID());
+  const before=await flow.read(f.root,original.id),occurredAt=businessNow().toISOString();
+  await flow.dispatch(warehouse,original.id,{expectedRevision:before.revision,supplierId:f.supplierId,occurredAt,note:'TEST original factory dispatch'},randomUUID());
+  const current=await flow.read(f.root,original.id),task=current.tasks.find(row=>row.taskKind==='factory_production_qc')!;
+  await new DigitalProductionTaskService(f.db).reassign(f.root,task.taskId,qc.actorId,randomUUID());
+  const id=current.productionId!,reports=new ProductionReportingService(f.db);
+  const tab=await h.open(qc.actorId,1363,{},'/ui/production-reporting/'+id);
+  const page=tab.page;
+  try{
+   page.setDefaultTimeout(12000);
+   const editor=page.locator('.qc-progress-editor');
+   await editor.waitFor();
+   await routeIsolatedQualityPhotos(tab.context,f.storage);
+   await editor.getByLabel('本次记录这项PO').first().check();
+   await editor.getByLabel('本次新增成品量（选填）').fill('6');
+   expect(await editor.locator('input[max="100"]').count()).toBe(0);
+   await editor.getByRole('checkbox',{name:/首件事件/}).check();
+   const files=await Promise.all(Array.from({length:31},async(_,i)=>({name:'TEST-'+i+'.png',mimeType:'image/png',buffer:await sharp({create:{width:35,height:35,channels:3,background:{r:i*7,g:24,b:122}}}).png().toBuffer()})));
+   const upload=editor.getByLabel('本次现场照片',{exact:true});
+   await upload.setInputFiles(files);await editor.getByText('每次最多30张照片').waitFor();
+   await upload.setInputFiles(files.slice(0,30));
+   await expect.poll(()=>editor.locator('.qc-progress-photos figure').count(),{timeout:50000}).toBe(30);
+   await page.screenshot({path:join(h.evidence,'assigned-qc.png'),fullPage:true});
+   const save=editor.getByRole('button',{name:'保存本次进度与照片'});
+   const posted=page.waitForResponse(r=>r.url().endsWith('/qc-progress')&&r.request().method()==='POST');
+   await save.click();const res=await posted;expect(res.ok(),await res.text()).toBe(true);
+   expect((await reports.detail(f.root,id)).order.completedQuantity).toBe(6);
+   await editor.getByText('15%',{exact:true}).waitFor();
+   await editor.getByLabel('办理内容').selectOption('photos');
+   await editor.getByLabel('关联原进度').selectOption({index:1});
+   await upload.setInputFiles(files[30]!);await expect.poll(()=>editor.locator('.qc-progress-photos figure').count()).toBe(1);
+   const done=page.waitForResponse(r=>r.url().endsWith('/qc-progress')&&r.request().method()==='POST');
+   await save.click();expect((await done).ok()).toBe(true);
+   expect((await reports.detail(f.root,id)).order.completedQuantity).toBe(6);
+   await expect.poll(()=>editor.getByLabel('办理内容').inputValue()).toBe('progress');
+   const nav=page.getByRole('navigation',{name:'生产填报'});
+   await page.setViewportSize({width:390,height:844});
+   await page.screenshot({path:join(h.evidence,'assigned-mobile.png'),fullPage:true});
+   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+   await nav.getByText('成衣检查').click();
+   await page.locator('.factory-production-qc').waitFor();
+   const plant=page.getByRole('group',{name:'本次检查',exact:true});
+   const at=new Date(businessNow().getTime()+8*3600000).toISOString().slice(0,19);
+   await plant.locator('input[name="at"]').fill(at);
+   await plant.getByLabel('本次结论').first().selectOption('合格');
+   let activeOrder:string|null=id;
+   const changedOrder=async()=>{activeOrder=null;return true;};
+   expect(await canLeaveProductionPanel(new Set([changedOrder]),()=>activeOrder===id)).toBe(false);
+   await page.getByRole('button',{name:'刷新',exact:true}).first().click();
+   await page.locator('[data-system-dialog-kind="confirm"]').getByRole('button',{name:'取消',exact:true}).click();
+   await nav.getByText('历史记录').click();
+   const unsaved=page.locator('[data-system-dialog-kind="confirm"]');
+   await unsaved.getByText(/成衣检查尚未保存/).waitFor({timeout:6000});
+   await unsaved.getByRole('button',{name:'取消',exact:true}).click();
+   expect(await plant.getByLabel('本次结论').first().inputValue()).toBe('合格');
+   expect(await plant.locator('input[name="at"]').inputValue()).toContain(at.slice(0,16));
+   await page.screenshot({path:join(h.evidence,'assigned-inspection.png'),fullPage:true});
+   const [outcome]=await Promise.all([page.waitForResponse(r=>r.url().endsWith('/production-qc')&&r.request().method()==='POST'),
+    plant.getByRole('button',{name:'保存工厂检查'}).click()]);
+   expect(outcome.status(),(await outcome.text()).slice(0,200)).toBeLessThan(300);
+   await expect.poll(async()=>(await flow.read(qc,original.id)).productionChecks?.[0]?.result).toBe('合格');
+   await nav.getByText('完工与发货').click();
+   await page.screenshot({path:join(h.evidence,'assigned-completion.png'),fullPage:true});
+   for(const [name,confirm,status] of [['生产完成','确认生产完成','production_completed'],['登记发货','确认已发货','shipped']] as const){
+    await page.getByRole('button',{name,exact:true}).click();
+    await page.getByRole('button',{name:confirm,exact:true}).click();
+    await expect.poll(async()=>(await reports.detail(f.root,id)).order.status).toBe(status);
+   }
+   await nav.getByText('历史记录').click();
+   await page.getByText(/生产历史（1 条）/).waitFor();
+   await page.setViewportSize({width:390,height:844});
+   await page.goto(new URL('/ui/production-dashboard',page.url()).href);
+   const row=page.locator('.board-row').filter({has:page.locator('a[href*="'+id+'"]')}).first();
+   await row.waitFor();expect(await row.locator('.board11-po').first().innerText()).toContain('15%');
+   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+   await page.screenshot({path:join(h.evidence,'assigned-board.png'),fullPage:true});
+  }catch(e){
+   throw new Error(String(e)+' '+(await page.locator('body').innerText()).slice(-850)+' '+JSON.stringify(h.requests.filter(r=>r.status>=400).slice(-3)));
+  }finally{await tab.close();}
  });
  it('uses the original assigned quality form for an exact plant and receipt, and refuses a superseded receipt quantity',async()=>{
   const f=h.f,original=await f.bulkReady('无',undefined,1,f.sourcing,{quantity:500}),qc=f.people.qc!,warehouse=f.people.warehouse!,flow=new FactoryFlowService(f.db);
