@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "db5da0c6c3ce057d906a10a65289e25ae7d1413c",
-  "sourceFingerprint": "82cc695cb9d8d43d621a26fb36be5247e3d46a8041c2a91af2c7250949b388cb",
+  "sourceFingerprint": "b393223a437abd1de3d1f49f813aa7b0e84e06ee588b24d2667351102e4f2a11",
   "risk": "full",
   "checks": [
     {
@@ -28,8 +28,6 @@
       ],
       "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。逐 PO 余量、历史客户批复、工作日历、固定排期、交期审批及主页，覆盖旧流程。",
       "inputPaths": [
-        "apps/api",
-        "packages",
         "apps/web/src/po-delivery-dates.tsx",
         "apps/web/src/cockpit-detail.tsx",
         "apps/web/src/cockpit-fixed-schedule.tsx",
@@ -39,11 +37,14 @@
         "tests/unit/cockpit-home.test.ts",
         "tests/unit/customer-comment-time.test.ts",
         "tests/unit/fixed-schedule-progress.test.ts",
-        "tests/unit/journey-time-framework.test.ts",
         "tests/unit/order-time-framework.test.ts",
-        "tests/unit/order-time-requests.test.ts"
+        "tests/unit/order-time-requests.test.ts",
+        "packages/domain",
+        "apps/api/src/production-platform/fixed-schedule-progress.ts",
+        "apps/api/src/production-platform/fixed-timeline-targets.ts",
+        "apps/api/src/production-platform/order-time-framework.ts"
       ],
-      "inputFingerprint": "50ab8c0dc490148c179587a244eda462f13e3e0871963f78b41245e0668294f7"
+      "inputFingerprint": "0bd84119a2965752d2c6f7880b0479f93d7cc3041931f7035c98d838a9b9be7c"
     },
     {
       "id": "browser",
@@ -69,39 +70,65 @@
       ],
       "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。PostgreSQL 与 Chromium。原制单发布、手工调整资料过期后的真正重算及设计师接手、旧单双 PO 缺批复时间，真实驾驶舱两路线与窄屏。有限区间显示采用已有接口字段夹具。",
       "inputPaths": [
-        "apps/api",
-        "packages",
         "apps/web/src/po-delivery-dates.tsx",
         "apps/web/src/cockpit-detail.tsx",
         "apps/web/src/cockpit-fixed-schedule.tsx",
         "apps/web/src/cockpit-home-progress.tsx",
-        "tests/integration"
+        "tests/integration",
+        "packages/domain",
+        "apps/api/src/production-platform/fixed-schedule-progress.ts",
+        "apps/api/src/production-platform/fixed-timeline-targets.ts",
+        "apps/api/src/production-platform/order-time-framework.ts"
       ],
-      "inputFingerprint": "ba64df10fb8ccb411b9146edf5c3489bff36171dd4b265c06ff604a0f2beb084"
+      "inputFingerprint": "b9f2d5d41ee8ebba503bc17a946c975d3c7372336489707739aa91d1497d4d13"
     },
     {
-      "id": "outlook",
+      "id": "revised",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/po-forecast.test.ts tests/unit/cockpit-detail.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/d11/s/outlook.json",
-      "testedHead": "f53f7f76e9fbb78dff05f1cdd225bc19217e0bd7",
-      "sourceFingerprint": "82cc695cb9d8d43d621a26fb36be5247e3d46a8041c2a91af2c7250949b388cb",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/po-forecast.test.ts tests/unit/journey-time-framework.test.ts tests/unit/cockpit-detail.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/d11/s/revised.json",
+      "testedHead": "8d2e4d9362d18065d5aa2d30978680e252da4315",
+      "sourceFingerprint": "b393223a437abd1de3d1f49f813aa7b0e84e06ee588b24d2667351102e4f2a11",
       "cwd": "/tmp/verifyFC",
-      "startedAt": "2026-12-29T04:58:28Z",
-      "endedAt": "2026-12-29T04:58:34Z",
+      "startedAt": "2026-12-29T05:03:01Z",
+      "endedAt": "2026-12-29T05:03:10Z",
       "exitCode": 0,
-      "passed": 33,
+      "passed": 50,
       "failed": 0,
       "skipped": 0,
-      "log": "/tmp/d11/s/outlook.json",
-      "logSha256": "ca8bccca16100228e0eda303be9413f6eae901ef3fc2bffdc0cff73825c39d9f",
+      "log": "/tmp/d11/s/revised.json",
+      "logSha256": "59ab633a6da167349f1957dc0eef8250b7e542fc4cbe5f6eaa5403566c3d21e1",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "ca8bccca16100228e0eda303be9413f6eae901ef3fc2bffdc0cff73825c39d9f"
+          "sha256": "59ab633a6da167349f1957dc0eef8250b7e542fc4cbe5f6eaa5403566c3d21e1"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。北京时间跨年下界、恢复、终止、异常记录，与原驾驶舱详情回归。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。按保存版本读取未完工的安排历史，无权工序和不同 PO 隔离。排他零点边界、跨年下界与恢复。"
+    },
+    {
+      "id": "finalui",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/time-framework-cockpit-native-browser-postgres.test.ts -t uses\\ A\\ milestones --reporter=verbose --reporter=json --outputFile.json=/tmp/d11/s/finalui.json",
+      "testedHead": "8d2e4d9362d18065d5aa2d30978680e252da4315",
+      "sourceFingerprint": "b393223a437abd1de3d1f49f813aa7b0e84e06ee588b24d2667351102e4f2a11",
+      "cwd": "/tmp/verifyFC",
+      "startedAt": "2026-12-29T05:03:09Z",
+      "endedAt": "2026-12-29T05:03:45Z",
+      "exitCode": 0,
+      "passed": 1,
+      "failed": 0,
+      "skipped": 7,
+      "log": "/tmp/d11/s/finalui.json",
+      "logSha256": "39970b27f4d6b0dad4d4f4e6edb1acd80d03febc5233d6a988c587a60d940982",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "39970b27f4d6b0dad4d4f4e6edb1acd80d03febc5233d6a988c587a60d940982"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。审查修订后仅复验受影响的原驾驶舱 A 路线和移动端交互。"
     }
   ],
   "rules": [
@@ -125,28 +152,33 @@
       "writes": [
         "apps/api/src/production-platform/fixed-schedule-progress.ts",
         "apps/api/src/production-platform/fixed-timeline-targets.ts",
+        "apps/api/src/production-platform/journey-time-framework.ts",
         "apps/api/src/production-platform/order-time-framework.ts",
         "apps/web/src/cockpit-detail.tsx",
         "apps/web/src/cockpit-home-progress.tsx",
         "apps/web/src/po-delivery-dates.tsx",
         "apps/web/src/po-forecast.css",
         "apps/web/src/po-forecast.tsx",
+        "packages/contracts/src/time-framework-journey.ts",
         "tests/integration/instruction-forecast-native-browser-postgres.test.ts",
         "tests/integration/time-framework-cockpit-native-browser-postgres.test.ts",
         "tests/unit/cockpit-home.test.ts",
         "tests/unit/fixed-schedule-progress.test.ts",
+        "tests/unit/journey-time-framework.test.ts",
         "tests/unit/po-forecast.test.ts"
       ],
       "checks": [
         "unit",
         "browser",
-        "outlook"
+        "revised",
+        "finalui"
       ],
       "newTests": [
         "tests/integration/instruction-forecast-native-browser-postgres.test.ts",
         "tests/integration/time-framework-cockpit-native-browser-postgres.test.ts",
         "tests/unit/cockpit-home.test.ts",
         "tests/unit/fixed-schedule-progress.test.ts",
+        "tests/unit/journey-time-framework.test.ts",
         "tests/unit/po-forecast.test.ts"
       ]
     }
