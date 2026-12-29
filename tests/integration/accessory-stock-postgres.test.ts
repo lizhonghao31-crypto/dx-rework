@@ -1,3 +1,7 @@
+import {warehouseDemands} from '../../apps/api/src/production-platform/warehouse-cost-demand.js';
+import {productionMaterialIssues} from '../../apps/api/src/production-platform/production-material-issues.js';
+import {productionMaterialFacts} from '../../apps/api/src/production-platform/production-statistics-materials.js';
+import {materialStatistics} from '../../packages/domain/src/production-statistics.js';
 import {randomUUID} from 'node:crypto';
 import {describe,it,expect} from 'vitest';
 import {businessAnchorFixture,beforeAdvancePurchases,upgradeAdvancePurchases,installContractForms} from '../helpers/business-anchor-fixture.js';
@@ -314,3 +318,51 @@ it.skipIf(!url)('0257 原单已取消只补有效订正批次，回退与重复�
   });
  }finally{await f.dispose();}
 },300000);
+
+
+describe.skipIf(!url)('寄料统计的实际审核范围',()=>{
+ it('同厂同 PO 原批 1 包加库存 80 粒按原包装合计 160 粒，只覆盖一次需求',async()=>{
+  const f=await businessAnchorFixture(url!,{throughVersion:beforeAdvancePurchases});
+  try{
+   await upgradeAdvancePurchases(f.db);
+   await installContractForms(f.db);
+   const o=await warehouseOriginalIssueFixture(f,{singlePo:true,sharedStock:true,pack80:true,accessoryQuantity:1});
+   const {scene,id,sourceId,warehouse,bulk,preparation,scope,resource,batch,accessory,now,instructionVersion}=o;
+   await f.runtime.run(scene,f.root,async()=>{
+    const options=async()=>(await bulk.read(warehouse,id)).materials!.items.find(r=>r.id===scope.id)!.issueOptions!;
+    const send=async(unit:string,quantity:number)=>{
+     const selection=(await options()).find(x=>x.unit===unit)!;
+     expect(selection).toBeDefined();
+     await bulk.dispatchMaterials(warehouse,id,{supplierId:f.supplierId,instructionVersion,occurredAt:now,note:'TEST 跨版本发料',
+      items:[{materialId:scope.id,quantity,unit,scope:{scopeRef:selection.scopeRef,lineId:selection.lineId,allocations:[
+       {receipt:selection.lots[0]!.receipt,quantity:String(quantity)}]}}]},randomUUID());
+    };
+    await preparation.recordWarehouseReceiptBatch(warehouse,resource,{...batch,quantity:'1'},randomUUID());
+    await send('包',1);
+    const v='0254_accessory_stock',sql=await readFile(new URL('../../apps/api/migrations/'+v+'.sql',import.meta.url),'utf8');
+    await f.db.query(sql);
+    await f.db.query('INSERT INTO schema_migrations(version,checksum) VALUES($1,$2)',[v,createHash('sha256').update(sql).digest('hex')]);
+    const lineId=(await productionReadiness(f.db,id)).context.lines[0]!.line_id;
+    const position={sourceId,materialId:accessory.materialId,lineId};
+    const product=stockProduct(accessory as DevelopmentMaterial)!;
+    const lotId=await receiveLot(f.db,warehouse.actorId,{...position,materialId:randomUUID()},
+     {...product,at:now,proof:[],recordId:randomUUID(),version:1,fingerprint:'other'},'1');
+    await move(f.db,f.root.actorId,(await stockLots(f.db,{lot:lotId}))[0]!,position,'hold',q('80'),{});
+    await send('粒',80);
+    const db=await f.db.connect();
+    try{
+     const gates=await bulk.gates(db,id),facts=await productionMaterialFacts(db,id,gates);
+     const approval=gates.approval!;
+     const rows=await productionMaterialIssues(db,id),basis=(await warehouseDemands(db,[id],'issue')).get(id)!;
+     expect(basis.demand.rows.find(r=>r.instructionMaterialId===scope.id)?.unitBasis).toMatchObject({purchase:'包',stock:'粒',stockPerPurchase:'80'});
+     expect(rows.map(r=>[r.unit,r.grossQuantity])).toEqual([['包',1],['粒',80]]);
+     const list=facts.forPo(lineId,80,[{scopeId:'test',factoryId:f.supplierId,factoryName:'TEST 原厂',version:approval.sourcing_decision_id,
+      current:true,quantity:80,sourceRefs:[]}]).filter(row=>row.kind.startsWith('辅料'));
+     expect(list.map(materialStatistics)).toMatchObject([{requirement:{required:160,unit:'粒'},state:'complete',effectiveQuantity:160}]);
+     expect(list[0]!.events).toHaveLength(2);
+     expect(list[0]!.events[0]).toMatchObject({originalUnit:'包',originalQuantity:1,effectiveQuantity:80});
+    }finally{db.release();}
+   });
+  }finally{await f.dispose();}
+ },300000);
+});

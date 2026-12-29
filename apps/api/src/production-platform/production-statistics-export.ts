@@ -23,8 +23,8 @@ export function productionEvidenceSheets(snapshot:ProductionStatisticsResponse):
   {name:'发料原业务时间',rows:[
    ['需求范围','发出依据','原适用范围版本','原有效发出量','原单位','原业务发生','时间状态','当前适用范围版本','原始发出','实退','原始依据'],
    ...materials.flatMap(material=>material.requirement.events.map(event=>[
-    material.requirement.requirementId,event.id,event.scopeVersion,event.effectiveQuantity,material.requirement.unit,timeValue(event.time),timeState(event.time),material.requirement.scopeVersion,
-    event.grossQuantity??'',event.returnedQuantity??'',event.sourceRefs.join('；'),
+    material.requirement.requirementId,event.id,event.originalScopeVersion??event.scopeVersion,event.originalQuantity??event.effectiveQuantity,event.originalUnit??material.requirement.unit,timeValue(event.time),timeState(event.time),material.requirement.scopeVersion,
+    event.originalQuantity??event.grossQuantity??'',event.returnedQuantity??'',event.sourceRefs.join('；'),
    ])),
   ]},
   {name:'责任窗口',rows:[

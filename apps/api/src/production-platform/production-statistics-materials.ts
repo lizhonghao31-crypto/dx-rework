@@ -1,4 +1,7 @@
-import {materialRequirement} from '@dx-rework/contracts/auxiliary-catalog';
+import {stockUnits} from './accessory-stock.js';
+import {readMaterialIssueDestination} from './warehouse-material-issue.js';
+import {quotationAmount} from '@dx-rework/contracts/digital-quotation';
+import {fixedRatio,materialRequirement} from '@dx-rework/contracts/auxiliary-catalog';
 import type {InstructionDocument} from '@dx-rework/contracts/production-instruction';
 import {productionMaterialIssues} from './production-material-issues.js';
 import {warehouseDemands} from './warehouse-cost-demand.js';
@@ -27,11 +30,32 @@ export async function productionMaterialFacts(db:PoolClient,orderId:string,gates
   WHERE approval.sourcing_approval_snapshot_id=ANY($1::uuid[])`,[issues.map(issue=>issue.approval_snapshot_id)])).rows:[];
  const instruction=gates.instructionValid?gates.instruction:null;
  const materials=new Map<string,StatisticsMaterialRequirement>();
- const issued=instruction?(await productionMaterialIssues(db,orderId)).filter(i=>i.instructionVersion===instruction.version):[];
- const byEvent=new Map(issued.map(i=>[i.id,i]));
+ const original=instruction?(await productionMaterialIssues(db,orderId)).filter(i=>i.instructionVersion===instruction.version):[];
  const document:InstructionDocument|undefined=instruction?.document;
- const active=(document?.accessories.length||issued.some(i=>i.lineId))?(await warehouseDemands(db,[orderId],'issue')).get(orderId):undefined;
+ const active=(document?.accessories.length||original.some(i=>i.lineId))?(await warehouseDemands(db,[orderId],'issue')).get(orderId):undefined;
  const bindings=active&&active.version===instruction?.version?active.demand.rows:[];
+ // Price-only approvals can refer to a single execution. Use the same
+ // allocation as the warehouse and keep each original approval on the event.
+ const destination=active&&gates.ownerApproved&&original.length
+  ?await readMaterialIssueDestination(db,orderId,gates.approval,active.demand.lines.map(l=>l.lineId)):undefined;
+ // A single production factory has no split allocation. Its approval
+ // still resolves to the original production assignment after repricing.
+ const assignments=new Map(original.map(i=>[i.decisionId,i.executionId]));
+ const execution=(id:string)=>destination?.allocation?.executionByDecision.get(id)??assignments.get(id)??id;
+ const issued=original.map(issue=>{
+  const decisionId=issue.decisionId?execution(issue.decisionId):null;
+  const scopeVersion=decisionId?'instruction:'+issue.instructionVersion+':execution:'+decisionId:issue.scopeVersion;
+  const matches=bindings.filter(r=>r.instructionMaterialId===issue.materialId&&(!r.lineIds||issue.lineId&&r.lineIds.includes(issue.lineId)));
+  const units=matches.length===1?matches[0]!.unitBasis:undefined;
+  const factor=units&&issue.type==='accessory'&&issue.unit===units.purchase&&units.purchase!==units.stock?
+   units.stockPerPurchase??fixedRatio(units.purchase,units.stock):undefined;
+  const toStock=(value:number)=>Number(quotationAmount(stockUnits(String(value),{factor:factor!})));
+  const converted=units&&factor?{unit:units.stock,grossQuantity:toStock(issue.grossQuantity),
+   effectiveQuantity:issue.effectiveQuantity===null?null:toStock(issue.effectiveQuantity),
+   returnedQuantity:issue.returnedQuantity===null?null:toStock(issue.returnedQuantity)}:{};
+  return {...issue,...converted,decisionId,scopeVersion,original:issue};
+ });
+ const byEvent=new Map(issued.map(i=>[i.id,i]));
  for(const issue of issued){
   const {materialId,unit,lineId,factoryId,scopeVersion,type,id,time,sourceRefs,effectiveQuantity,grossQuantity,returnedQuantity}=issue;
   const material=type==='accessory'?document?.accessories.find(row=>row.id===materialId):type==='fabric'?document?.fabrics.find(row=>row.id===materialId):null;
@@ -49,7 +73,9 @@ export async function productionMaterialFacts(db:PoolClient,orderId:string,gates
    group.missingReason='原寄料批次与库存寄退记录未核齐';
    continue;
   }
-  group.events.push({id,scopeVersion,time,sourceRefs,effectiveQuantity,grossQuantity,returnedQuantity});
+  group.events.push({id,scopeVersion,time,sourceRefs,effectiveQuantity,grossQuantity,returnedQuantity,
+   originalScopeVersion:issue.original.scopeVersion,
+   ...(unit!==issue.original.unit?{originalUnit:issue.original.unit,originalQuantity:issue.original.grossQuantity}:{})});
  }
  const whole=[...materials.values()].filter(item=>!item.lineId);
  // Derive the outstanding scopes from the published requirements, not
@@ -71,7 +97,7 @@ export async function productionMaterialFacts(db:PoolClient,orderId:string,gates
    const result=[...materials.values()].filter(item=>item.lineId===lineId).map(item=>{
     const issue=item.events.length?byEvent.get(item.events[0]!.id):undefined;
     if(!issue?.decisionId)return item;
-    const scope=current.filter(s=>s.factoryId===issue.factoryId&&s.version===issue.decisionId);
+    const scope=current.filter(s=>s.factoryId===issue.factoryId&&execution(s.version)===issue.decisionId);
     const rows=bindings.filter(r=>r.instructionMaterialId===issue.materialId&&(!r.lineIds||r.lineIds.includes(lineId)));
     if(scope.length!==1||rows.length!==1||!complete)return item;
     const row=rows[0]!,units=row.unitBasis??{purchase:row.unit,stock:row.unit,usage:row.unit};
@@ -94,7 +120,7 @@ export async function productionMaterialFacts(db:PoolClient,orderId:string,gates
     if(sent.some(s=>!s.decisionId))continue;
     const row=matches[0]!,units=row.unitBasis??{purchase:row.unit,stock:row.unit,usage:row.unit};
     for(const scope of current){
-     if(sent.some(s=>s.factoryId===scope.factoryId&&s.decisionId===scope.version))continue;
+     if(sent.some(s=>s.factoryId===scope.factoryId&&s.decisionId===execution(scope.version)))continue;
      const required=materialRequirement(units,row.perPiece,String(scope.quantity),'0').stock;
      result.push({...unknown,requirementId:key+':'+scope.scopeId,lineId,factoryId:scope.factoryId,factoryName:scope.factoryName,
       scopeVersion:unknown.scopeVersion+':approval:'+scope.version,unit:units.stock,

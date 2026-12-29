@@ -1,3 +1,5 @@
+import {productionMaterialFacts} from '../../apps/api/src/production-platform/production-statistics-materials.js';
+import {factoryProductionScopes} from '../../apps/api/src/production-platform/factory-production-facts.js';
 import {receiveFinishedBatch,verifySplitIssues} from '../helpers/production-issue-statistics.js';
 import {priorPurchaseBalance} from '../../apps/api/src/production-platform/preparation-prior-purchases.js';
 import {originalMaterialIssueHistory} from '../../apps/api/src/production-platform/warehouse-material-issue.js';
@@ -700,7 +702,28 @@ import {ProductionReportingService} from '../../apps/api/src/sourcing/production
 
 (url?it:it.skip)('10-C 同一 PO 分厂按实做份额发同一库存批次，旧页面和最后两页不能超发',()=>splitStock(false),200000);
 (url?it:it.skip)('分厂补寄 37 退 7，按原 PO、工厂及批次核对净寄、生产统计与原版导出',()=>splitStock(true),300000);
-async function splitStock(withReturns:boolean){
+describe.skipIf(!url)('原发料与同厂改价',()=>{
+ it('同厂改价前后仓库各寄一笔，保留两次批准且同一执行范围不重复计需求',async()=>{
+  await splitStock(true,async({bulk,scene,id},h)=>{
+   const {f}=h;
+   const db=await f.db.connect();
+   try{
+    await f.runtime.run(scene,f.root,async()=>{
+     const gates=await bulk.gates(db,id);
+     const [allocation]=await factoryProductionScopes(db,id);
+     expect(gates.approval!.sourcing_decision_id).not.toBe(allocation!.sourcing_decision_id);
+     const data=await productionMaterialFacts(db,id,gates);
+     const items=data.forPo(allocation!.line_id!,100,[{factoryId:f.supplierId,factoryName:'TEST 原厂',quantity:100,current:true,
+      version:allocation!.sourcing_decision_id,scopeId:'original',sourceRefs:[]}]).filter(item=>item.kind.startsWith('辅料'));
+     expect(items.map(row=>[row.required,row.events.map(x=>x.effectiveQuantity)])).toEqual([[400,[120,40]]]);
+     expect(new Set(items[0]!.events.flatMap(e=>e.sourceRefs.filter(x=>x.startsWith('approval:')))).size).toBe(2);
+    });
+   }finally{db.release();}
+  });
+ },300000);
+});
+async function splitStock(withReturns:boolean,checkRevision?:(prepared:Awaited<ReturnType<typeof warehouseOriginalIssueFixture>>,
+ h:Awaited<ReturnType<typeof supplychainSettingsBrowser>>)=>Promise<void>){
  const evidence=process.env.M01_SETTINGS_NATIVE_EVIDENCE??await mkdtemp(join(tmpdir(),'dx-stock-split-'));
  const h=await supplychainSettingsBrowser(url!,evidence,{productionStatistics:withReturns,fullApp:true,orderTimeFlow:true,cutting:true,workbenchNumberedCreation:true,originalCraftRework:true,merchandiserWorkbench:true});
  const f=h.f;
@@ -772,6 +795,23 @@ async function splitStock(withReturns:boolean){
   const initial=await open();
   const res=await send(initial,120);expect(res.ok(),await res.text()).toBe(true);
   await initial.close();
+  if(checkRevision){
+   await f.runtime.run(prepared.scene,f.root,async()=>{
+    const contract=(await f.contracts.getCurrent(f.root,ready.caseId)).item!;
+    const prior=(await bulk.gates(f.db,id)).approval.sourcing_decision_id;
+    await f.sourcing.requestPriceReapplication(f.people['production-management']!,ready.caseId,
+     {unitPrice:'8.90',changeReason:'TEST 寄后同厂改价',expectedDecisionId:prior,expectedContractDocumentId:contract.sourcingContractDocumentId},randomUUID());
+    const request=(await f.sourcing.getCurrentPriceReapplication({...f.root,authorizationCapability:'sourcing:view'},ready.caseId)).item!;
+    if(request.status==='pending')await f.sourcing.decidePriceReapplication(f.people.owner!,ready.caseId,request.priceRequestId,
+     {decision:'approved',verificationReason:'TEST 原厂续寄'},randomUUID());
+   });
+   const revised=await open();
+   try{
+    const after=await send(revised,40);expect(after.ok(),await after.text()).toBe(true);
+   }finally{await revised.close();}
+   await checkRevision(prepared,h);
+   return;
+  }
   const stale=await open();
   await stale.page.getByRole("textbox",{name:/本次寄出（粒）/}).waitFor();
   const incoming=await f.access.createSupplier(f.root,CreateSupplierSchema.parse({supplierCode:'TEST-B-'+randomUUID().slice(0,8).toUpperCase(),supplierType:'factory',supplierName:'TEST 接厂',address:'TEST',contractEntityName:'TEST 新厂',partyBRepresentative:'TEST',payeeName:'TEST',bankAccount:'TEST01',bankName:'TEST',changeReason:'TEST 本单分厂'}));

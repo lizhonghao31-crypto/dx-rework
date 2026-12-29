@@ -7,7 +7,7 @@ import type {FactoryShare} from './warehouse-factory-shares.js';
 import {sourcedInstructionMaterialId} from './warehouse-instruction-demand.js';
 
 type Destination=FactoryShare['destination'];
-type Approval=Destination&{lineIds:string[];approvedAt:Date;name:string};
+type Approval=Destination&{executionId?:string|null;lineIds:string[];approvedAt:Date;name:string};
 type Item=BulkMaterialsDispatch['items'][number]&{stock?:boolean;name:string;warehouseDestination?:Destination};
 type Dispatch={event_id:string;source_id:string|null;occurred_at:Date|null;recorded_at:Date;time_quality:string;
  payload:{supplierId:string;instructionVersion:number;items:Item[]};document:Pick<InstructionDocument,'accessories'|'fabrics'|'category'>|null};
@@ -75,6 +75,7 @@ export async function productionMaterialIssues(db:PoolClient,orderId:string){
  if(!rows.length)return [];
  const approvals=(await db.query<Approval>(`SELECT a.sourcing_case_id AS "sourcingCaseId",a.sourcing_decision_id AS "sourcingDecisionId",
   a.sourcing_approval_snapshot_id AS "approvalSnapshotId",a.supplier_id AS "supplierId",a.supplier_name_snapshot AS name,a.approved_at AS "approvedAt",
+  sourcing_factory_execution_basis(a.sourcing_case_id,a.sourcing_decision_id) AS "executionId",
   array_agg(m.line_id) AS "lineIds"
   FROM digital_production_child_lines m JOIN sourcing_approval_snapshots a ON a.sourcing_case_id=m.child_id
   JOIN sourcing_approval_snapshot_lines l ON l.sourcing_approval_snapshot_id=a.sourcing_approval_snapshot_id AND m.child_line_key=l.position::text
@@ -83,8 +84,11 @@ export async function productionMaterialIssues(db:PoolClient,orderId:string){
  const stock=sourceId&&stockIds.length?await allocations(db,sourceId,stockIds):[];
  const bound=stock.map(row=>({...row,instructionId:sourcedInstructionMaterialId(orderId,sourceId!,row.materialId)}));
  return rows.flatMap(event=>event.payload.items.map(item=>{
-  const {materialId,unit}=item,{instructionVersion}=event.payload,lineId=item.scope?.lineId??null;
+  const {materialId,unit}=item,{instructionVersion}=event.payload;
   const approval=issueApproval(approvals,item,event.payload.supplierId,event.recorded_at);
+  // A pooled receipt has no PO key. Only the unique PO of its own
+  // immutable approval can disambiguate it, never a current assignment.
+  const lineId=item.scope?.lineId??(approval?.lineIds.length===1?approval.lineIds[0]!:null);
   const fabric=event.document?.fabrics?.find(r=>r.id===materialId);
   const accessory=event.document?.accessories?.find(r=>r.id===materialId);
   const type=fabric&&!accessory?'fabric':accessory&&!fabric?'accessory':'material';
@@ -95,7 +99,7 @@ export async function productionMaterialIssues(db:PoolClient,orderId:string){
    {at:null,date:null,precision:'unknown',quality:'unknown',sourceRefs:[ref]};
   const amounts=issueAmounts(item,bound.filter(row=>row.eventId===event.event_id&&row.lineId===lineId&&row.instructionId===materialId),sourceRefs);
   return {id:event.event_id+':'+materialId,instructionVersion,materialId,lineId,unit,type,name:item.name,category:event.document?.category??null,
-   factoryId:approval?.supplierId??null,factoryName:approval?.name,decisionId:approval?.sourcingDecisionId,
+   factoryId:approval?.supplierId??null,factoryName:approval?.name,decisionId:approval?.sourcingDecisionId,executionId:approval?.executionId,
    scopeVersion:'instruction:'+instructionVersion+':approval:'+(approval?.approvalSnapshotId??'unmapped'),
    time,recordedAt:event.recorded_at.toISOString(),sourceRefs,...amounts};
  }));

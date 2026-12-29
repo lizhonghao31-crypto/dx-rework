@@ -27,7 +27,7 @@ import type {NativeTestFabricFixture} from './production-readiness-fixture.js';
 /** Actual publishes, assignment, approval and original investment. Caller
  * chooses when to exercise the warehouse's first real incoming batch. */
 export async function warehouseReceiptSetup(f:Awaited<ReturnType<typeof businessAnchorFixture>>,options?:{roleOnly?:boolean;accessoryPreorder?:boolean;legacyPoHandover?:boolean;splitPrint?:boolean;singlePo?:boolean;fabricPurchase?:boolean;receiptBeforeFormal?:boolean;
- splitFactory?:boolean;sharedStock?:boolean|'pattern';accessoryName?:string;laterPattern?:boolean;accessoryQuantity?:number;expense?:'车缝辅料'|'尾部辅料';secondFabric?:boolean;investmentAt?:string;fabricPurchaseQuantity?:number;firstFabricReceipt?:string;exerciseFabric?:NativeTestFabricFixture;
+ splitFactory?:boolean;pack80?:boolean;sharedStock?:boolean|'pattern';accessoryName?:string;laterPattern?:boolean;accessoryQuantity?:number;expense?:'车缝辅料'|'尾部辅料';secondFabric?:boolean;investmentAt?:string;fabricPurchaseQuantity?:number;firstFabricReceipt?:string;exerciseFabric?:NativeTestFabricFixture;
  beforeFormalization?:(fixture:{source:PreparationResource;preparation:ProductionReadinessService;
   warehouse:TrustedActorContext;item:WarehouseReceiptWorkItem;now:string})=>Promise<void>}){
  await prepareRewashSettings(f);
@@ -60,13 +60,15 @@ export async function warehouseReceiptSetup(f:Awaited<ReturnType<typeof business
   const accessory={...material,materialId:randomUUID(),category:'辅料' as const,label:'腰部用绳',name:'TEST 腰绳',...(options?.sharedStock==='pattern'?{}:{designerUsage:'1'}),quantity:'520',quantityUnit:'米',expectedDate:'2026-11-20',requiredThisRound:true};
   if(options?.sharedStock){
    const expense=options.expense??'车缝辅料';
-   const unit=options.splitFactory?'粒':'个',units={purchase:unit,stock:unit,usage:unit};
+   const unit=options.splitFactory||options.pack80?'粒':'个',units=options.pack80?
+    {purchase:'包',stock:unit,usage:unit,stockPerPurchase:'80'}:{purchase:unit,stock:unit,usage:unit};
    const catalog=new AuxiliaryCatalogService(f.db,new RootAuthority(f.db,'anchor-test','uat-root'));
    const entry=await catalog.create(root,{name:options.accessoryName??'TEST 滑扣',specification:'12mm',auxiliaryKind:'普通辅料',
-    profile:{kind:'辅料',expense,color:'白',units,preferred:supplier.supplierId,offers:[{supplierId:supplier.supplierId,version:supplier.version,name:supplierName,price:'0.35',units}]}
+    profile:{kind:'辅料',expense,color:'白',units,preferred:supplier.supplierId,offers:[{supplierId:supplier.supplierId,version:supplier.version,name:supplierName,price:options.pack80?'28':'0.35',units}]}
    },randomUUID());
    Object.assign(accessory,{name:entry.name,label:'辅料',quantity:'100',quantityUnit:unit,pricingUnit:unit,color:'白',unitPrice:'0.35',specification:'12mm',
     unitBasis:units,expense,auxiliaryKind:'普通辅料',auxiliaryCatalog:{id:entry.id,version:1,usageUnit:unit}});
+   if(options.pack80)Object.assign(accessory,{quantityUnit:'包',pricingUnit:'包',unitPrice:'28',designerUsage:'2',quantity:'1',consumption:'2'});
    if(options.splitFactory)Object.assign(accessory,{designerUsage:'4',quantity:'400',consumption:'4'});
   }
   const split=options?.splitPrint,steps=split?[{craftKind:'printing' as const,sequence:1}]:[];
