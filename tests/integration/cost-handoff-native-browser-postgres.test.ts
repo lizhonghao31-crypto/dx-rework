@@ -695,7 +695,7 @@ it.skipIf(!url)('采购缺口：原跟单旧页、仓库超收与订正、跨单
     evidenceIds:[],note:'TEST 不能减去已占用部分',expectedReceiptVersion:1},randomUUID())).rejects.toThrow('原批已发 0、留用 80粒');
    const stale=await o.state();
    expect((await readSeriesPlanFacts(db,id,o.sourceId,'PD')).facts).toContainEqual(
-    expect.objectContaining({key:'accessories_ready',scopeRef:'whole',completed:true}));
+    expect.objectContaining({key:'accessories_ready',scopeRef:'whole',completed:true,occurredAt:null,precision:'unknown'}));
    expect(stale.purchasePlan!.rows.find(r=>r.stock)).toMatchObject({remaining:'0',invested:'1',stock:{held:'160',transit:'0',free:'0'}});
    expect(stale.purchasePlan!.remainingCost).toBe('255.04');
    await pg.getByRole('button',{name:'填入全部缺口'}).click();
