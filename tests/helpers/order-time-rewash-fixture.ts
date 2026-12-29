@@ -23,6 +23,7 @@ import {DevelopmentDocumentSchema} from '@dx-rework/contracts/digital-developmen
 import {beijingCalendarDate,InitialCustomerOrderDraftSchema} from '@dx-rework/contracts/digital-production';
 import {prepareTimeFrameworkConfiguration} from '@dx-rework/contracts/order-time-settings';
 import {r5OneHourConfiguration} from './r5-order-time-fixture.js';
+import type {CreateSourcingCase} from '@dx-rework/contracts';
 import type {BulkWashingAdoption} from '@dx-rework/contracts/bulk-washing';
 
 /** Real original admission and failed washing, shared only by these rewash regressions. */
@@ -33,7 +34,7 @@ export async function prepareRewashSettings(f:Awaited<ReturnType<typeof business
   await settings.save(f.root,{expectedVersion:current.version,values:prepareTimeFrameworkConfiguration(values)},randomUUID());
 
 }
-type NativeProductionOptions={workbookLayout?:boolean;poCount?:number;commonCustomerDate?:string;cuttingProcess?:'in_house'|'outsourced';preshrink?:'需要预缩'|'无需预缩'};
+type NativeProductionOptions={factoryDeliveryDate?:string;workbookLayout?:boolean;poCount?:number;commonCustomerDate?:string;cuttingProcess?:'in_house'|'outsourced';preshrink?:'需要预缩'|'无需预缩'};
 export async function admittedFrameworkProductionFixture(f:Awaited<ReturnType<typeof businessAnchorFixture>>,options?:NativeProductionOptions){
  return admittedProductionFixture(f,true,options);
 }
@@ -42,7 +43,11 @@ export async function admittedProductionFixture(f:Awaited<ReturnType<typeof busi
  const admitted=await admittedOrderFixture(f,options),{scene,orderId,sourceId,resource,repo}=admitted;
  return f.runtime.run(scene,f.root,async()=>{
    expect(Boolean((await repo.current(resource()))!.input.frameworkPlans)).toBe(framework);
-   const originalQuote=async()=>{
+   const originalQuote=async(input:CreateSourcingCase)=>{
+    if(options?.factoryDeliveryDate){
+     input.deliveryDate=options.factoryDeliveryDate;
+     for(const line of input.lineItems)line.factoryDeliveryDate=options.factoryDeliveryDate;
+    }
     // Keep the original customer confirmation before factory approval in the historical clock sample.
     const original=await customerQuotationFixture(f.db,f.root,orderId,undefined,f.root);
     // The linked pre-cutover order had a published version 2 at the original
