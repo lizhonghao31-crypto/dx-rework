@@ -1541,8 +1541,10 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
   const state=await flow.read(warehouse,ready.id);
   expect(state.tasks.filter(t=>t.taskKind==='warehouse_dispatch')).toHaveLength(1);
   if(craft!=='无'){
-   expect(state.tasks.filter(t=>t.taskKind==='process_logistics')).toHaveLength(1);
-   expect(state.tasks.filter(t=>t.taskKind==='bulk_qc')).toHaveLength(1);
+   // Warehouse permissions intentionally exclude the handoffs to other roles.
+   const tasks=await f.db.query(`SELECT task_kind FROM digital_production_task_access
+    WHERE production_order_id=$1 AND task_kind IN ('process_logistics','bulk_qc') ORDER BY task_kind`,[ready.id]);
+   expect(tasks.rows).toEqual([{task_kind:'bulk_qc'},{task_kind:'process_logistics'}]);
    expect(state.canPartialDispatch).toBe(false);
    return;
   }
