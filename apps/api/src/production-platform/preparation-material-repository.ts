@@ -656,11 +656,15 @@ export async function appendPreparationMaterial(db:PreparationDB,context:Awaited
    const occurredAt=complete?scopeBasis.materialIds.map(id=>investmentMaterialOccurrences![id]!.occurredAt)
     .reduce((last,actual)=>Date.parse(actual)>Date.parse(last)?actual:last):input.occurredAt;
    input={...input,quantities,occurredAt,state:input.state==='ready'&&!complete?'partial':input.state};
-  }else if(corrected){
+  }else if(corrected&&correction){
    const {rowOccurrences,materialOccurrences}=investmentQuantitiesWithEvidence(input,prior,undefined,corrected);
    investmentQuantityOccurrences=rowOccurrences;
    investmentMaterialOccurrences=materialOccurrences;
-   input={...input,quantities:corrected};
+   // A converted preorder can be corrected while its formal handover is pending.
+   // Only the original, validated purchase line can supply its occurrence.
+   const key=investmentRowKey(correction.previous);
+   const originalAt=key===investmentRowKey(input.quantities[0]!)?rowOccurrences[key]?.occurredAt:undefined;
+   input={...input,quantities:corrected,occurredAt:originalAt??input.occurredAt};
   }
  }
  const tracked=plan&&context.sourceId&&input.kind==='material_investment'&&['ready','partial'].includes(input.state)

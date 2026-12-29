@@ -907,7 +907,10 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     expect(submission.status(),await submission.text()).toBe(200);
     expect(submission.request().postDataJSON()).not.toHaveProperty('occurredAt');
     const corrected=await submission.json() as ProductionReadinessState;
-    expect(corrected.facts.find(row=>row.recordId===purchase.recordId)).toMatchObject({version:3,occurredAt:at});
+    const currentPurchase=corrected.facts.find(row=>row.recordId===purchase.recordId)!;
+    expect(currentPurchase).toMatchObject({version:3,occurredAt:at});
+    expect(currentPurchase.quantities).toEqual([{...purchase.quantities[0],quantity:521},purchase.quantities[1]]);
+    expect(Object.values(currentPurchase.investmentQuantityOccurrences!).map(row=>row.occurredAt)).toEqual([at,at]);
     expect(corrected.history.find(row=>row.recordId===purchase.recordId&&row.version===1)).toMatchObject({
      evidenceIds:purchase.evidenceIds,quantities:purchase.quantities,occurredAt:at});
     const scoped=await original.open(warehouse.actorId,1165,{},'/ui/my-tasks');
