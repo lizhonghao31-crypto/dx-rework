@@ -125,5 +125,14 @@
         "tests/integration/order-time-requests-postgres.test.ts"
       ]
     }
+  ],
+  "authorizationScope": [
+    {
+      "path": "apps/api/src/production-platform/order-time-approval-facts.ts",
+      "action": "added",
+      "kind": "read-only",
+      "symbols": [],
+      "behavior": "原申请及订单时效读取有效客户批样和商业确认版本、预投仓库原实收，不发起或改变审批、财务、采购、仓库数据及权限。"
+    }
   ]
 }
