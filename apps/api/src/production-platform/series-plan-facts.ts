@@ -1,3 +1,4 @@
+import {accessoryProgress,fabricArrivals} from './warehouse-plan-facts.js';
 import {commentTimeColumns} from './development-comment-time.js';
 import {preparationAvailable,preparationContext,preparationMaterialHistory,currentPreparationMaterials} from './preparation-material-repository.js';
 import type {PoolClient} from 'pg';
@@ -23,7 +24,20 @@ export async function readSeriesPlanFacts(db:DB,orderId:string,sourceId:string|n
  for(const e of events)if(!e.voided&&e.node_key!=='style_label_ready'){const native=nativeMaterials.find(f=>f.recordId===e.source_record_id&&f.version===e.source_version);facts.push({key:e.node_key,scopeRef:e.scope_ref,sourceDomain:e.source_domain,sourceRecordId:e.source_record_id,sourceVersion:e.source_version,
   completed:e.business_completed!==false&&(!native||native.valid&&(native.kind!=='material_investment'||native.state==='ready')),started:true,occurredAt:iso(e.occurred_at),occurredDate:e.occurred_date?String(e.occurred_date).slice(0,10):null,precision:e.precision,reason:native&&!native.valid?native.invalidReasons.join('；'):e.reason});}
  const fabric=await bulkFabricFacts(db,orderId);revisions.fabric=fabric;
- if(fabric.report&&!instrumented.has('fabric_receipt:whole')){const at=iso(fabricOrderArrival(fabric.report));facts.push({key:'fabric_receipt',scopeRef:'whole',sourceDomain:'bulk-preparation',sourceRecordId:fabric.report.reportId,sourceVersion:1,
+ const received=fabricArrivals(fabric.warehouseInspection,preparation?.lines??[]);
+ const accessories=preparation&&materialHistory.length?await accessoryProgress(db,preparation,nativeMaterials,materialHistory):undefined;
+ if(accessories)revisions.accessoryMovements=accessories.revision;
+ // Never count an older event or its report in place of corrected warehouse evidence.
+ const typedFabric=!!fabric.warehouseInspection&&materialHistory.some(m=>m.kind==='fabric_receipt'&&m.warehouseReceipt);
+ if(typedFabric||accessories){
+  for(let i=facts.length-1;i>=0;i--){
+   const f=facts[i]!;
+   if(f.sourceDomain==='bulk-preparation'&&(typedFabric&&f.key==='fabric_receipt'||accessories&&f.key==='accessories_ready'))facts.splice(i,1);
+  }
+ }
+ if(accessories?.fact)facts.push(accessories.fact);
+ if(typedFabric)facts.push(...received);
+ else if(fabric.report&&!instrumented.has('fabric_receipt:whole')){const at=iso(fabricOrderArrival(fabric.report));facts.push({key:'fabric_receipt',scopeRef:'whole',sourceDomain:'bulk-preparation',sourceRecordId:fabric.report.reportId,sourceVersion:1,
   completed:Boolean(at),started:Boolean(at),occurredAt:at,occurredDate:null,precision:at?'instant':'unknown',reason:at?'来自原验布到仓记录':'原验布记录未提供可信到仓时间'});}
  let document:Awaited<ReturnType<typeof developmentDocumentRow>>|null=null;
  if(sourceId){
