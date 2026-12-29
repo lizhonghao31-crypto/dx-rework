@@ -14,3 +14,9 @@ it('distinguishes recovery, finite ranges, missing commitments, bad facts and te
  expect(deliveryOutlook({kind:'conditional',earliest:latest,latest:earliest},goal).risk).toBe('待核');
  expect(deliveryOutlook({kind:'terminated',earliest,latest},goal).risk).toBe('已终止');
 });
+it('keeps the exclusive Beijing midnight on its intended day without moving inclusive or actual events',()=>{
+ const earliest='2027-03-01T16:00:00Z',goal='2027-03-01',forecast={kind:'conditional' as const,earliest,latest:earliest};
+ expect(deliveryOutlook(forecast,goal,true)).toMatchObject({date:'03-01',risk:'预计按期'});
+ expect(deliveryOutlook(forecast,goal,false)).toMatchObject({date:'03-02',risk:'预计晚 1 天'});
+ expect(deliveryOutlook({...forecast,kind:'actual'},goal,true).risk).toBe('晚 1 天');
+});

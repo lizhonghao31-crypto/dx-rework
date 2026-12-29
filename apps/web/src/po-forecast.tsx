@@ -9,15 +9,15 @@ import {digitalPoKey} from '@dx-rework/contracts/digital-production';
 
 const dayMs=86400000;
 const stamp=z.iso.datetime({offset:true});
-function day(value:string|null|undefined){
+function day(value:string|null|undefined,exclusive=false){
  if(!value||!stamp.safeParse(value).success||!Number.isFinite(Date.parse(value)))return null;
- return new Date(Date.parse(value)+8*3600000).toISOString().slice(0,10);
+ return new Date(Date.parse(value)+8*3600000-(exclusive?1:0)).toISOString().slice(0,10);
 }
 function short(date:string,year?:string){return date.slice(0,4)===year?date.slice(5):date;}
 /** PO dates are Beijing calendar days. A lower bound proves lateness, never punctuality. */
 export function deliveryOutlook(value:ScheduleCompletionEstimate|undefined,goal:string|null,exclusive=false){
  const lower=value?.kind==='lower_bound',actual=value?.kind==='actual';
- const first=day(value?.earliest),last=lower?null:day(value?.latest);
+ const first=day(value?.earliest,exclusive&&!actual),last=lower?null:day(value?.latest,exclusive&&!actual);
  const empty={date:'待核',risk:'待核',tone:'muted',reason:'缺少这条 PO 的排期依据'};
  if(value?.kind==='terminated')return {...empty,date:'—',risk:'已终止',reason:'已停止计时'};
  if(!first||!value||value.kind==='unknown'||(!lower&&(!last||Date.parse(value.latest!)<Date.parse(value.earliest!))))return empty;
@@ -25,8 +25,7 @@ export function deliveryOutlook(value:ScheduleCompletionEstimate|undefined,goal:
  const date=(actual?'已完成 ':'')+short(first,year)+(lower?' 起':last&&last!==first?' 至 '+short(last,year):'');
  if(!goal||!z.iso.date().safeParse(goal).success)return {...empty,date,reason:'客户交期未登记'};
  const delta=(Date.parse(first)-Date.parse(goal))/dayMs;
- const earlierBoundary=exclusive&&value.earliest&&Date.parse(value.earliest)===Date.parse(goal+'T00:00:00+08:00')+dayMs;
- if(delta>0&&!earlierBoundary)return {date,risk:(actual?'晚 ':lower?'至少晚 ':'预计晚 ')+delta+' 天',tone:'late',reason:actual?'按实际完成日计算':'已超过客户交期'};
+ if(delta>0)return {date,risk:(actual?'晚 ':lower?'至少晚 ':'预计晚 ')+delta+' 天',tone:'late',reason:actual?'按实际完成日计算':'已超过客户交期'};
  if(!last||last>goal)return {date,risk:lower?'跟进中':'有风险',tone:'warn',reason:lower?'按当前进度顺延，完成后自动更新':'预计时间可能超出客户交期'};
  return {date,risk:actual?'按期完成':'预计按期',tone:'ok',reason:actual?'已完成':'预计能赶上客户交期'};
 }
@@ -57,7 +56,7 @@ function poView(order:OrderJourney,line:Line){
  const reason=delayed&&scope?.state!=='terminated'?delayed.node.label+'已超时'+(delay?' '+cockpitDuration(delay):''):
   result.date==='待核'?(milestone?.coverage[0]??scope?.coverage[0]??result.reason):result.reason;
  const status=delayed&&result.tone!=='late'&&scope?.state!=='terminated'?{risk:delayed.node.label+'超时',tone:'warn'}:result;
- return {line,scope,records,dates,customer,delayed,...result,...status,why:reason};
+ return {line,scope,records,dates,customer,delayed,changes:plan?.adjustments??[],...result,...status,why:reason};
 }
 
 function timeLabel(at:string|null|undefined){
@@ -76,7 +75,11 @@ export function PoForecast({order,lines,onNode}:{order:OrderJourney;lines:Line[]
  const current=rows.find(r=>r.line.id===selected)??rows.find(r=>r.delayed)??rows[0];
  if(!current)return null;
 
- const visible=current.records.filter(({item})=>tab==='各工序用时'||(item.currentTarget&&(item.currentTarget.date??item.currentTarget.at)!==(item.goalDelta.targetDate??item.goalDelta.targetAt)));
+ const changes=current.changes.flatMap(change=>{
+  const found=current.records.find(({item})=>item.id===change.workId);
+  return found?[{...found,change}]:[];
+ });
+ const timing=tab==='各工序用时';
  return <section className="po11" aria-label="交期预测">
   <div className="po11-heading"><b>{order.designStyleNo} {order.styleName}</b><small>{timeLabel(order.fixedSchedule?.asOf)} 更新 · 共 {rows.length} 个 PO</small></div>
   <nav aria-label="本单时效">{['交期预测','各工序用时','时效调整记录'].map(key=><button type="button" key={key} aria-pressed={tab===key} onClick={()=>change(key)}>{key}</button>)}</nav>
@@ -103,13 +106,16 @@ export function PoForecast({order,lines,onNode}:{order:OrderJourney;lines:Line[]
    </div>
   </>:<div className="po11-note">
    <select aria-label="查看 PO" value={current.line.id} onChange={e=>setSelected(e.currentTarget.value)}>{lines.map(line=><option key={line.id} value={line.id}>{line.po} · {line.color}</option>)}</select>
-   {!visible.length&&<p>{tab==='各工序用时'?'暂无可查看的工序记录':'暂无可查看的时效调整'}</p>}
-   {visible.map(({item,node})=><div className="po11-row" key={item.id}>
+   {!(timing?current.records:changes).length&&<p>{tab==='各工序用时'?'暂无可查看的工序记录':'暂无可查看的时效调整'}</p>}
+   {timing&&current.records.map(({item,node})=><div className="po11-row" key={item.id}>
     {onNode?<button type="button" onClick={()=>onNode(node)}>{node.label}</button>:<b>{node.label}</b>}
-    {tab==='各工序用时'?<><span>开始 {timeLabel(node.enteredAt)}</span>
+    <span>开始 {timeLabel(node.enteredAt)}</span>
      <span>{item.businessCompleted?'完成 '+(item.goalDelta.actual.precision==='date'?item.goalDelta.actual.date:timeLabel(item.goalDelta.actual.precision==='instant'?item.goalDelta.actual.at:null)):'预计 '+timeLabel(item.availabilityBound?.earliest)}</span>
-     <span>{item.ownSla.state==='overdue'?'超时 '+cockpitDuration(item.ownSla.overdueMinutes?.minimum):item.businessCompleted?'已完成':node.enteredAt?'进行中':'未开始'}</span></>:
-    <><span>原目标 {item.goalDelta.targetDate??timeLabel(item.goalDelta.targetAt)}</span><span>当前目标 {item.currentTarget?.date??timeLabel(item.currentTarget?.at)}</span></>}
+     <span>{item.ownSla.state==='overdue'?'超时 '+cockpitDuration(item.ownSla.overdueMinutes?.minimum):item.businessCompleted?'已完成':node.enteredAt?'进行中':'未开始'}</span>
+   </div>)}
+   {!timing&&changes.map(({change,node})=><div className="po11-row" key={change.revision+'-'+change.workId}>
+    <b>{node.label}</b><span>调整于 {timeLabel(change.effectiveAt)}</span>
+    <span>原目标 {timeLabel(change.before)}</span><span>调整后 {timeLabel(change.after)}</span>
    </div>)}
   </div>}
  </section>;

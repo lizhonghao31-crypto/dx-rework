@@ -153,3 +153,17 @@ it('applies adopted dependency reserves before deciding whether a future event e
  expect(result.nodes[1]!.availabilityBound).toEqual({earliest:at(16),latest:at(16)});
  expect(evaluateJourneyFramework(basis(s),[s],[result],at(0),null).scopes[0]!.milestones[0]).toMatchObject({feasibility:'insufficient',lateMinutes:1/60000});
 });
+
+it('reads unfinished work from consecutive saved arrangements without crossing PO or scenario',async()=>{
+ const {journeyArrangementChanges}=await import('../../apps/api/src/production-platform/journey-time-framework.js');
+ const s=scope();
+ const version=(revision:number,end:number,lineId=s.lineId,scenarioId='same')=>({
+  revision,time:{scenarioId,now:at(revision)},input:{scopes:[{scopeRef:s.scopeRef,lineId}],frameworkPlans:{
+   [s.scopeRef]:{arranged:[{id:'a',end:{at:at(end)}},{id:'hidden',end:{at:at(end)}}]}}}
+ });
+ const apply=(previous:ReturnType<typeof version>[])=>journeyArrangementChanges(version(3,12) as never,s,
+  previous.map(history=>({history})) as never,at(8));
+ expect(apply([version(2,10),version(1,10)])).toEqual([{revision:3,effectiveAt:at(3),workId:'a',before:at(10),after:at(12)}]);
+ expect(apply([version(2,10,'blue')])).toEqual([]);
+ expect(apply([version(2,10,s.lineId,'other')])).toEqual([]);
+});
