@@ -20,7 +20,7 @@ export function DigitalNotificationToast({userId}:{userId:string}) {
       frame=0;
       const rect=element.getBoundingClientRect();
       const prior=Number.parseFloat(element.style.getPropertyValue("--digital-notification-lift"))||0;
-      const actions=Array.from(document.querySelectorAll<HTMLElement>("button.dx-button--primary:not(:disabled), .mobile-actions button:not(:disabled), .responsibility-actions button:not(:disabled), .process-worker-actions button:not(:disabled), .mobile-primary-navigation"))
+      const actions=Array.from(document.querySelectorAll<HTMLElement>("button.dx-button--primary:not(:disabled), .mobile-actions button:not(:disabled), .responsibility-actions button:not(:disabled), .process-worker-actions button:not(:disabled), .cr-review .cr-action, .mobile-primary-navigation"))
         .filter(button=>!element.contains(button)&&getComputedStyle(button).visibility!=="hidden")
         .map(button=>button.getBoundingClientRect())
         .filter(box=>box.width>0&&box.height>0&&box.bottom>72&&box.top<window.innerHeight&&box.right>0&&box.left<window.innerWidth);

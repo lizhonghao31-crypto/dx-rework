@@ -1,3 +1,4 @@
+import {accessoryProgress,fabricArrivals} from './warehouse-plan-facts.js';
 import {createHash} from 'node:crypto';
 import type {Pool,PoolClient} from 'pg';
 import type {NodeMaterial,NodeMaterials,JourneyNode,JourneyRecord,OrderJourney} from '@dx-rework/contracts/digital-production-journey';
@@ -46,16 +47,21 @@ export async function readNodeMaterials(pool:Pool,db:PoolClient,actor:TrustedAct
    const readiness=await new ProductionReadinessService(pool).read(actor,resource,db);
    const url=order.orderId?`/ui/digital-production?bulk=${order.orderId}`:`/ui/digital-production?development=${order.sourceId}`;
    const wanted:PreparationMaterialKind[]=key in preparationMaterialLabels?[key as PreparationMaterialKind]:key==='production_instruction'?[]:['bulk_pattern','bulk_marker'].includes(key)?['fabric_receipt','accessories_ready']:key==='warehouse_preshrink'?['fabric_receipt']:['fabric_receipt','accessories_ready'];
+   const basis=productionBasis=order.orderId?await productionReadiness(db,order.orderId):null;
+   const accessories=basis&&wanted.includes('accessories_ready')?
+    await accessoryProgress(db,basis.context,basis.materials,basis.materialHistory):undefined;
+   const arrival=basis?fabricArrivals(basis.fabric.warehouseInspection,basis.context.lines).find(f=>f.scopeRef==='whole'):undefined;
    for(const kind of wanted){
     const fact=readiness.facts.find(f=>f.kind===kind&&f.scopeRef==='whole'),warehouse=['fabric_receipt','accessories_ready'].includes(kind);
     const ownerId=warehouse?readiness.responsibility.warehouseWorkerId:kind==='color_confirmation'?readiness.responsibility.colorConfirmationWorkerId:kind==='material_investment'?order.merchandisers[0]?.id??null:null;
-    add({id:'material-'+kind,label:preparationMaterialLabels[kind],purpose:'input',applicability:readiness.enrolled?'required':'optional',state:!readiness.enrolled&&!fact?'unknown':!fact?'missing':!fact.valid?'stale':fact.state==='ready'?'effective':fact.state==='partial'?'partial':'unknown',
-     reason:fact?fact.invalidReasons.length?fact.invalidReasons.join('；'):['unknown','withdrawn'].includes(fact.state)?'当前记录已改为未知或撤回；旧凭证仍可在历史中查看。':fact.state==='partial'?'本次只部分具备；可先做的范围仍沿原办理规则。':fact.note:readiness.enrolled?'尚无本节点范围的实际记录。':'历史单未自动采用新资料规则，现有依据待核。',
+    const detail=kind==='fabric_receipt'?arrival:kind==='accessories_ready'?accessories?.fact:undefined;
+    add({id:'material-'+kind,label:preparationMaterialLabels[kind],purpose:'input',applicability:readiness.enrolled?'required':'optional',state:detail?detail.completed?'effective':'partial':!readiness.enrolled&&!fact?'unknown':!fact?'missing':!fact.valid?'stale':fact.state==='ready'?'effective':fact.state==='partial'?'partial':'unknown',
+     reason:detail?.reason??(fact?fact.invalidReasons.length?fact.invalidReasons.join('；'):['unknown','withdrawn'].includes(fact.state)?'当前记录已改为未知或撤回；旧凭证仍可在历史中查看。':fact.state==='partial'?'本次只部分具备；可先做的范围仍沿原办理规则。':fact.note:readiness.enrolled?'尚无本节点范围的实际记录。':'历史单未自动采用新资料规则，现有依据待核。'),
      expectedAt:order.stages.flatMap(s=>s.nodes).find(n=>n.current&&n.key==='series_'+kind)?.expectedAt??null,expectedPrecision:order.stages.flatMap(s=>s.nodes).find(n=>n.current&&n.key==='series_'+kind)?.expectedPrecision??'missing',role:warehouse?'仓管':kind==='design_handover'?'设计师':kind==='material_investment'?'订单跟单':node.responsibilityRole??'对色确认岗位',owner:ownerId?{id:ownerId,name:node.owner?.id===ownerId?node.owner.name:null}:kind==='design_handover'?node.owner:null,
-     versionLabel:fact?`物料记录 v${fact.version}`:null,records:[record('preparation',resource.id,url+`&materialKind=${kind}`,fact?.version??null)]});
+     versionLabel:!detail&&fact?`物料记录 v${fact.version}`:null,records:[record('preparation',resource.id,url+`&materialKind=${kind}`,detail?null:fact?.version??null)]});
    }
-   if(order.orderId){
-    const current=productionBasis=await productionReadiness(db,order.orderId);
+   if(order.orderId&&basis){
+    const current=basis;
     if(['warehouse_preshrink','cutting_gate','bulk_cutting'].includes(key))add({id:'fabric-quality',label:'验布及有效使用依据',purpose:'input',applicability:readiness.enrolled?'required':'optional',state:current.fabric.usable?'effective':current.fabric.report?'present':'unknown',reason:current.fabric.usable?'沿原验布/使用决定核验；不合格仍继续计时。':'尚无有效允许使用依据；历史报告存在不等于当前主料可用。',role:'仓管（验布资料）',owner:readiness.responsibility.warehouseWorkerId?{id:readiness.responsibility.warehouseWorkerId,name:null}:null,expectedAt:null,expectedPrecision:'missing',records:[record('preparation',order.orderId,url)]});
     if(key==='production_instruction'){
      const sheet=await new ProductionInstructionService(pool,false).read(actor,order.orderId,db);

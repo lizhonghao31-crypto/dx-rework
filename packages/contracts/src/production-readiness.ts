@@ -224,6 +224,7 @@ export type PurchaseLine=PurchaseItem&{stock?:StockCoverage;purchaseScope?:'shar
 export type PurchasePlan={basis:string;priorStock?:{materialId:string;name:string;unit:string;held:string;issued:string;cost:string}[];mode:'advance'|'formal'|'blocked';warning?:string;review:number|null;
  rows:PurchaseLine[];total:string;remainingCost:string;requests:AdvanceRequest[]};
 export type ProductionReadinessState={
+ requiresColorMatching?:boolean|null;
  purchasePlan?:PurchasePlan;
  purchaseProgress?:Array<Pick<WarehouseReceiptWorkItem,'kind'|'materialId'|'lineId'|'name'|'received'>&
   {invested:WarehouseQuantity;pending:string|null}>;

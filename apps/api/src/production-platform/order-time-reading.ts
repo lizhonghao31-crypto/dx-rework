@@ -13,7 +13,8 @@ import {readSeriesPlanFacts} from './series-plan-facts.js';
 import {frameworkJourneyBasis} from './journey-time-framework.js';
 import {orderTimeCompletionTarget,inheritedSourcePolicyAt,isInheritedSourceWork,type InheritedOrderTimeHistory} from './order-time-completion-target.js';
 import {materialInvestmentReminder} from './material-investment-reminder.js';
-import {currentPreparationMaterial} from './preparation-material-repository.js';
+import {currentPreparationMaterials,preparationContext,preparationMaterialHistory} from './preparation-material-repository.js';
+import {accessoryProgress} from './warehouse-plan-facts.js';
 import {createHash} from 'node:crypto';
 import type {PoolClient} from 'pg';
 import type {BusinessTime,BusinessTimeScope} from '@dx-rework/domain/business-clock';
@@ -344,9 +345,15 @@ export async function readOrderTimeBasis(db:DB,resource:BusinessTimeScope,item:O
  // and RR client. Accessory receipt has no digital human task: use its own
  // current valid material record, never the registration time or another PO.
  if(resource.kind==='order'&&saved.input.work.some(work=>work.parameterKey==='warehouse_accessories')){
-  const material=await currentPreparationMaterial(db,resource.id,'accessories_ready');
+  const context=await preparationContext(db,resource),history=await preparationMaterialHistory(db,context);
+  const facts=currentPreparationMaterials(history,resource.id);
+  const progress=history.length&&!saved.input.frameworkPlans?await accessoryProgress(db,context,facts,history):undefined;
+  const material=progress?undefined:facts.find(f=>f.kind==='accessories_ready'&&f.scopeRef==='whole');
   const known=material?.valid&&material.state==='ready'&&material.occurredAt&&Date.parse(material.occurredAt)<=Date.parse(asOf);
-  currentNative.warehouse_accessories={evidence:material?`preparation-material:${material.recordId}:v${material.version}`:`preparation-material:${resource.id}:missing`,businessCompleted:Boolean(known),...(known?{completedAt:material.occurredAt!}:{})};
+  const actual=progress?.fact;
+  currentNative.warehouse_accessories=actual?{evidence:'warehouse:'+actual.sourceRecordId+':v'+actual.sourceVersion,
+   businessCompleted:actual.completed&&(!actual.occurredAt||Date.parse(actual.occurredAt)<=Date.parse(asOf)),
+   ...(actual.occurredAt&&Date.parse(actual.occurredAt)<=Date.parse(asOf)?{completedAt:actual.occurredAt}:{})}:{evidence:material?`preparation-material:${material.recordId}:v${material.version}`:`preparation-material:${resource.id}:missing`,businessCompleted:Boolean(known),...(known?{completedAt:material.occurredAt!}:{})};
  }
  if(resource.kind==='order'&&saved.input.frameworkPlans){
   const order=(await db.query('SELECT customer_code FROM digital_production_orders WHERE production_order_id=$1',[resource.id])).rows[0];
