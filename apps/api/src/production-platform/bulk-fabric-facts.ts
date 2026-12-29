@@ -7,7 +7,7 @@ import {receiptId,readWarehouseFabricInspection,warehouseFabricReportLots} from 
 export function fabricOrderArrival(report:{orderFirstReceiptAt?:string|null;arrivedAt:string|null}){
  return report.orderFirstReceiptAt??report.arrivedAt;
 }
-export async function bulkFabricFacts(db:Pick<PoolClient,'query'>,orderId:string){
+export async function bulkFabricFacts(db:Pick<PoolClient,'query'>,orderId:string,includeArrivalScopes=false){
  const reports=(await db.query(`SELECT event_id,payload,occurred_at,actor_id,recorded_at,time_quality FROM digital_production_task_events
    WHERE resource_kind='order' AND resource_id=$1 AND event_kind='bulk_fabric_report'
    ORDER BY recorded_at DESC,event_id DESC`,[orderId])).rows;
@@ -15,7 +15,8 @@ export async function bulkFabricFacts(db:Pick<PoolClient,'query'>,orderId:string
  const prepared=Boolean((await db.query("SELECT to_regclass('digital_preparation_material_versions') AS relation")).rows[0]?.relation);
  const now=businessNow().toISOString();
  const inspection=prepared?await readWarehouseFabricInspection(db,orderId,now,now):null;
- const inspectionBasis=inspection?{warehouseInspection:inspection.evidence}:{};
+ const inspectionBasis=inspection?{warehouseInspection:inspection.evidence,
+  ...(includeArrivalScopes?{arrivalScopes:inspection.applicableLines}:{})}:{};
  if(!report)return {report:null,decision:null,usable:false,usableAt:null as string|null,usableQuality:"缺失",...inspectionBasis};
  const decisions=(await db.query(`SELECT DISTINCT ON (payload->>'reportId') event_id,payload,occurred_at,actor_id,time_quality FROM digital_production_task_events
    WHERE resource_kind='order' AND resource_id=$1 AND event_kind='bulk_fabric_decision'
