@@ -70,6 +70,16 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
  it('shows the rolling PO date during a late wash and separates returned, inspected and historical delay',async()=>{
   const f=h.f,fixture=await prepare('after_receipt',false,{minutes:3});h.setCollectionScene(fixture.scene);
   const {orderId,lineId,scene,washing,sourceId}=fixture;
+  // The verified inspection made preshrink ready before the wash was arranged.
+  // Keep the already adopted floor separate from actual early completion and R.
+  const frozen=await f.runtime.run(scene,f.root,()=>fixture.repo.current(fixture.resource()));
+  const plan=Object.values(frozen!.input.frameworkPlans!)[0]!;
+  const end=(key:string)=>plan.arranged.find(row=>row.id.split(':')[0]===key)!.end.at;
+  expect(plan.retained.warehouse_preshrink?.actualCompletion?.at).toBe('2026-11-17T08:00:00.000Z');
+  expect(end('warehouse_preshrink')).toBe('2026-12-18T12:00:00.000Z');
+  expect(end('garment_inspection')).toBe('2026-12-18T20:00:00.000Z');
+  expect(end('bulk_return_washing_inspection')).toBe('2026-12-18T20:06:00.000Z');
+  expect(end('garment_packing')).toBe('2026-12-18T21:06:00.000Z');
   const at=(minute:string)=>'2026-11-17T08:'+minute+':00.000Z';
   type Action={kind:'send'}|{kind:'return';sendId:string}|{kind:'inspection';completionId:string;qualifiedQuantity:number};
   const post=async(index:number,body:Action,minute:string)=>f.runtime.run(scene,f.root,async()=>{
@@ -86,14 +96,14 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     const scope=model.fixedSchedule!.scopes.find(s=>s.lineId===lineId)!;
     expect(scope.completionEstimate?.kind).toBe(phase==='late'?'lower_bound':'conditional');
     const expectedDate=scope.completionEstimate!.earliest!;
-    const plan=model.fixedSchedule!.framework!.scopes.find(s=>s.lineId===lineId)!;
-    expect(plan.milestones.find(row=>row.key==='planned_shipment')?.forecast.earliest).toBe(expectedDate);
-    expect(await display.locator('.po11-line b').first().innerText()).toContain('2026-11-18');
+    const framework=model.fixedSchedule!.framework!.scopes.find(s=>s.lineId===lineId)!;
+    expect(framework.milestones.find(row=>row.key==='planned_shipment')?.forecast.earliest).toBe(expectedDate);
+    expect(expectedDate).toBe(end('garment_packing'));
+    expect(await display.locator('.po11-line b').first().innerText()).toContain('2026-12-19');
     if(phase==='late'){
      // Early batches do not move the adopted inspection and packing floors.
-     expect(expectedDate).toBe('2026-11-17T20:06:00.000Z');
      expect(await display.innerText()).toContain('已超时 2分钟');
-     expect(scope.nodes.find(n=>n.id.startsWith('bulk_return_washing_inspection:'))!.availabilityBound?.earliest).toBe('2026-11-17T19:06:00.000Z');
+     expect(scope.nodes.find(n=>n.id.startsWith('bulk_return_washing_inspection:'))!.availabilityBound?.earliest).toBe(end('bulk_return_washing_inspection'));
     }else expect(await display.innerText()).not.toContain('另送洗已超时');
     await display.getByRole('button',{name:'各工序用时',exact:true}).click();
     const rows=display.locator('.po11-row'),wash=rows.filter({hasText:'回货后另送洗'});
@@ -160,6 +170,10 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     await expect.poll(()=>page.evaluate(()=>document.activeElement?.getAttribute('data-washing-window'))).toBe(target);
     expect(await selected.evaluate(node=>{const box=node.getBoundingClientRect();return box.left>=0&&box.right<=innerWidth+1;})).toBe(true);
     expect(new URL(page.url()).searchParams.get('washingWindow')).toBe(target);expect(await selected.locator('summary').innerText()).toBe('本窗口原记录');
+    if(width===390)await expect.poll(()=>selected.locator('summary').evaluate(node=>{
+     const box=node.getBoundingClientRect(),nav=document.querySelector('.mobile-primary-navigation');
+     return box.top>=0&&box.bottom<=(nav?.getBoundingClientRect().top??innerHeight)&&node.contains(document.elementFromPoint(box.x+box.width/2,box.y+box.height/2));
+    })).toBe(true);
     await selected.locator('summary').click();const expectedNotes=scope.facts.filter(fact=>fact.kind==='inspection'?fact.completionId===native.id.replace(/:qc$/,''):fact.id===native.id);
     expect(expectedNotes.length).toBeGreaterThan(0);for(const fact of expectedNotes)expect(await selected.innerText()).toContain(fact.note);
     expect(await page.locator('#factory-washing').getByRole('button',{name:'保存',exact:true}).count()).toBe(0);expect(await article.count()).toBeGreaterThanOrEqual(2);
