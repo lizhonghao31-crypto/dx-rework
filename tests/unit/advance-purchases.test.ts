@@ -38,6 +38,26 @@ describe('B5-A 预投料和正式采购共用原采购事实',()=>{
   expect(materialDemand(fabric,lines,[]).purchaseScope).toBeUndefined();
   expect(materialDemand({...fabric,unitPrice:'5',consumption:'0.2'},lines.slice(0,1),[])).toMatchObject({amount:'40',requested:'8'});
  });
+ it('实收与真实在途合并抵用，共享只算一次，少投多收不改采购金额',()=>{
+  const actual=[row(67.2)];
+  const coverage=(quantity:string)=>materialDemand(fabric,lines,actual,[{lineId:null,quantity}]);
+  expect(coverage('60')).toMatchObject({remaining:'16.8',lines:[{remaining:'0'},{remaining:'16.8'}]});
+  expect(coverage('70')).toMatchObject({remaining:'14'});
+  const sufficient=coverage('84');
+  expect(sufficient).toMatchObject({remaining:'0',requested:'84',amount:'1075.2',invested:'67.2'});
+  const formal:PurchasePlan={...approval,mode:'formal',rows:[{...item,...sufficient}]};
+  expect(verifyPurchase(formal,[],actual,actual)).toBe(true);
+  expect(verifyPurchase(formal,[],[],actual)).toBe(false);
+  expect(materialDemand(fabric,lines,[],[{lineId:null,quantity:'84'}]).remaining).toBe('84');
+ });
+ it('同料黑 PO 超收不抵蓝 PO，按蓝 PO 原缺口实投后原范围齐备',()=>{
+  const initial=[row(20,'black'),row(10,'blue')];
+  const demand=materialDemand(fabric,lines,initial,[{lineId:'black',quantity:'60'},{lineId:'blue',quantity:'8'}]);
+  expect(demand).toMatchObject({remaining:'40.4',invested:'30',lines:[{remaining:'0'},{remaining:'40.4'}]});
+  const formal:PurchasePlan={...approval,mode:'formal',rows:[{...item,...demand}]};
+  expect(verifyPurchase(formal,[],initial,initial)).toBe(false);
+  expect(verifyPurchase(formal,[row(40.4,'blue')],[initial[0]!,row(50.4,'blue')],initial)).toBe(true);
+ });
  it('05-10 按米核价按码买，填余量可直接登记，补齐后不留尾差',()=>{
   const yards={...fabric,unit:'码',unitBasis:{purchase:'码',stock:'米',usage:'米'}};
   const plan=materialDemand(yards,lines,[]);

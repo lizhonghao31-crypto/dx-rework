@@ -1627,7 +1627,8 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
   const receiptTab=await h.open(warehouse.actorId,1165,{},'/ui/digital-production?'+new URLSearchParams({
    materialOrder:id,warehouseReceipt:'1',warehouseMaterial:line.materialId,warehouseLine:line.lineId!,warehouseKind:line.kind,warehouseScope:line.scopeRef}));
   try{
-   await receiptTab.page.getByText(/按生产需求还差 0 粒未收/).waitFor({timeout:8000});
+   await receiptTab.page.getByText('生产需用：'+line.productionRequired!.quantity+' 粒',{exact:true}).waitFor({timeout:8000});
+   expect(await receiptTab.page.getByText(/按生产需求还差|生产欠料|生产缺量/).count()).toBe(0);
   }finally{await receiptTab.close();}
   const service=new ProductionInstructionService(f.db,true);
   const contract=async()=>(await f.db.query('SELECT sourcing_contract_document_id,sourcing_approval_snapshot_id FROM sourcing_contract_documents WHERE sourcing_case_id=$1',[ready.caseId])).rows;

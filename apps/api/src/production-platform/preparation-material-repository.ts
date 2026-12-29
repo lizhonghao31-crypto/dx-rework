@@ -1,3 +1,4 @@
+import {readPurchaseReceipts} from './purchase-receipts.js';
 import {freezeStockPurchases} from './accessory-stock-plan.js';
 import type {PurchasePlan} from '@dx-rework/contracts/production-readiness';
 import {approvedPurchaseLineIds,verifyPurchase,purchasePlan,purchaseSchema} from './purchase-plan.js';
@@ -246,7 +247,7 @@ export async function attachCurrentPreorderApplicability(db:PreparationDB,histor
  });
 }
 
-export async function preparationMaterialHistory(db:PreparationDB,context:Awaited<ReturnType<typeof preparationContext>>):Promise<PreparationMaterialFact[]>{
+async function preparationEvidence(db:PreparationDB,context:Awaited<ReturnType<typeof preparationContext>>):Promise<PreparationMaterialFact[]>{
  if(!await preparationAvailable(db))return [];
  const rows=(await db.query(`SELECT m.*,u.display_name,proof.after_state AS applicability_confirmation
   FROM digital_preparation_material_versions m LEFT JOIN app_users u ON u.id=m.actor_id
@@ -277,34 +278,37 @@ export async function preparationMaterialHistory(db:PreparationDB,context:Awaite
   result.push({...row.body,kind:row.kind,scopeRef:row.scope_ref,state:row.state,recordId:row.record_id,version:row.version,resource:{kind:row.resource_kind,id:row.resource_id},occurredAt:preparationIso(row.occurred_at),recordedAt:preparationIso(row.recorded_at)!,recordedBy:row.actor_id,operatorName:row.display_name??'',valid:!missing.length,invalidReasons:missing,
    ...(proof?{preorderApplicabilityConfirmation:{confirmedAt:proof.confirmedAt,evidenceIds:proof.sameMaterialEvidenceIds}}:{})});
  }
- const history=await attachCurrentPreorderApplicability(db,result,context.sourceId,receiptSource);
+ return attachCurrentPreorderApplicability(db,result,context.sourceId,receiptSource);
+}
+
+export async function preparationMaterialHistory(db:PreparationDB,context:Awaited<ReturnType<typeof preparationContext>>):Promise<PreparationMaterialFact[]>{
+ const history=await preparationEvidence(db,context);
  const heads=currentPreparationMaterials(history,context.orderId);
  const handover=heads.find(f=>f.kind==='design_handover'&&f.scopeRef==='whole');
  const investment=heads.find(f=>f.kind==='material_investment'&&f.scopeRef==='whole');
- if(handover&&investment&&await purchaseOutstanding(db,context.sourceId,handover,investment,context)){
-  // A read-only projection on the current handover. Never change an investment
-  // version or the historic quantities used by warehouse receipt reconciliation.
-  return history.map(f=>f===handover?{...f,purchaseOutstanding:true}:f);
- }
- return history;
+ if(!handover?.investmentScopeBasis?.purchasePlan||!investment?.valid||!['partial','ready'].includes(investment.state))return history;
+ const covered=await purchaseCovered(db,context.sourceId,handover,withOriginalMaterials(investment,history),{context,history});
+ // Only project completion onto the current handover. Preserve every raw
+ // investment version and amount referenced by the warehouse or finance.
+ if(covered===(investment.state==='ready'))return history;
+ return history.map(f=>f===handover?{...f,purchaseOutstanding:!covered}:f);
 }
 
 // A stock-only PO has no artificial investment record. Both the work list and
 // the management board resolve completion from this same live basis.
-export async function purchaseCovered(db:PreparationDB,sourceId:string|null,h:PreparationMaterialFact,i?:PreparationMaterialFact){
+export async function purchaseCovered(db:PreparationDB,sourceId:string|null,h:PreparationMaterialFact,i?:PreparationMaterialFact,
+ loaded?:{context:Awaited<ReturnType<typeof preparationContext>>;history:PreparationMaterialFact[]}){
  if(!h.investmentScopeBasis?.purchasePlan||!sourceId)return preparationInvestmentComplete(h,i);
- const plan=await purchasePlan(db,await preparationContext(db,{kind:'source',id:sourceId}),[
-  {...h,kind:'design_handover',scopeRef:'whole'},...(i?[{...i,kind:'material_investment' as const,scopeRef:'whole'}]:[])]);
- if(plan?.mode==='formal'&&plan.rows.some(r=>r.stock))
-  return plan.rows.every(r=>!r.issue&&r.remaining==='0'&&r.requested!=='0');
- return preparationInvestmentComplete(h,i)&&!!plan&&plan.mode!=='blocked'&&plan.rows.every(r=>r.remaining==='0'&&r.requested!=='0');
-}
-export async function purchaseOutstanding(db:PreparationDB,sourceId:string|null,h:PreparationMaterialFact,
- investment:PreparationMaterialFact|undefined,context?:Awaited<ReturnType<typeof preparationContext>>){
- if(!sourceId||!h.investmentScopeBasis?.purchasePlan||investment?.state!=='ready'||!investment.valid)return false;
- const ctx=context??await preparationContext(db,{kind:'source',id:sourceId});
- const plan=await purchasePlan(db,ctx,[{...h,kind:'design_handover',scopeRef:'whole'},{...investment,kind:'material_investment',scopeRef:'whole'}]);
- return !plan||plan.mode==='blocked'||plan.rows.some(row=>row.remaining!=='0'||row.requested==='0');
+ const ctx=loaded?.context??await preparationContext(db,{kind:'source',id:sourceId});
+ const history=loaded?.history??(i?await preparationEvidence(db,ctx):[]);
+ const facts:PreparationMaterialFact[]=[{...h,kind:'design_handover',scopeRef:'whole'},
+  ...(i?[{...i,kind:'material_investment' as const,scopeRef:'whole'}]:[])];
+ const plan=await purchasePlan(db,ctx,facts,false,await readPurchaseReceipts(db,ctx,currentPreparationMaterials(history,ctx.orderId),history));
+ if(!plan||plan.mode==='blocked'||!plan.rows.length||plan.rows.some(r=>r.issue||r.remaining!=='0'||r.requested==='0'))return false;
+ if(plan.mode==='formal'&&plan.rows.some(r=>r.stock))return true;
+ // A later receipt can close a previously partial, genuine purchase.
+ return preparationInvestmentComplete(h,plan.mode==='formal'&&i?.state==='partial'&&plan.rows.some(r=>r.fabricReceipts)
+  ?{...i,state:'ready'}:i);
 }
 
 type FormalPreparationPair={orderId:string;sourceId:string;version:number;round_number:number;document:Pick<DevelopmentDocument,'materials'>;convertedPreorder?:boolean};
@@ -390,11 +394,12 @@ export function currentPreparationMaterials(history:PreparationMaterialFact[],or
   if(!prior||row.resource.kind==='order'&&row.resource.id===orderId&&prior.resource.kind!=='order'||row.recordId===prior.recordId&&row.version>prior.version)heads.set(key,row);
  }
  return [...heads.values()].map(row=>{
-  if(row.kind!=='material_investment'||row.state!=='ready')return row;
+  if(row.kind!=='material_investment')return row;
   const handover=heads.get('design_handover:'+row.scopeRef);
-  if(!row.investmentScopeBasis&&!handover?.investmentScopeBasis)return row;
-  return handover?.state==='ready'&&handover.valid&&preparationInvestmentComplete(handover,withOriginalMaterials(row,history))
-   ?row:{...row,state:'partial' as const};
+  const effective=row.state==='partial'&&handover&&'purchaseOutstanding' in handover&&handover.purchaseOutstanding===false?{...row,state:'ready' as const}:row;
+  if(effective.state!=='ready'||!row.investmentScopeBasis&&!handover?.investmentScopeBasis)return row;
+  return handover?.state==='ready'&&handover.valid&&preparationInvestmentComplete(handover,withOriginalMaterials(effective,history))
+   ?effective:{...row,state:'partial' as const};
  });
 }
 export async function currentPreparationMaterial(db:PreparationDB,orderId:string,kind:PreparationMaterialKind,scopeRef='whole'){

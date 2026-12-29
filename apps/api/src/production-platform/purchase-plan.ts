@@ -12,7 +12,7 @@ import type {PoolClient} from 'pg';
 import {materialRequirement,purchaseQuantity} from '@dx-rework/contracts/auxiliary-catalog';
 import type {DevelopmentMaterial} from '@dx-rework/contracts/digital-development';
 import {quotationAmount,quotationExact,type CostSnapshot} from '@dx-rework/contracts/digital-quotation';
-import type {AdvanceRequest,PreparationMaterialFact,PurchaseItem,PurchaseLine,PurchasePlan} from '@dx-rework/contracts/production-readiness';
+import type {AdvanceRequest,PreparationMaterialFact,PurchaseItem,PurchaseLine,PurchasePlan,WarehouseReceiptWorkItem} from '@dx-rework/contracts/production-readiness';
 import {currentDevelopmentMaterialRow} from './development-current-materials.js';
 import {ApplicationError} from '../platform/errors.js';
 import type {preparationContext} from './preparation-material-repository.js';
@@ -57,27 +57,36 @@ export function purchaseItem(m:DevelopmentMaterial,valid:boolean):PurchaseItem{
 
 type Line={lineId:string;quantity:number;color:string};
 type ReviewRow=CostSnapshot['rows'][number];
+// The gross amount already received belongs to the order, including fabric
+// since dispatched. Only the unreceived part of a real purchase is in transit.
+function fabricCoverage(actual:Actual[],receipts:PurchaseLine['fabricReceipts'],lineId:string|null){
+ const purchased=sum(actual.filter(x=>x.lineId===lineId).map(x=>String(x.quantity)));
+ if(purchased===0n)return 0n;
+ const received=quotationExact(receipts?.find(r=>r.lineId===lineId)?.quantity??'0');
+ return received+positive(purchased-received);
+}
 // Shared purchases consume the aggregate once. A PO-specific purchase cannot
 // fill a different PO, even if the material names and prices match.
-export function materialDemand(row:Pick<ReviewRow,'unitBasis'|'unit'|'consumption'|'unitPrice'>,lines:Line[],actual:Actual[]){
+export function materialDemand(row:Pick<ReviewRow,'unitBasis'|'unit'|'consumption'|'unitPrice'>,lines:Line[],actual:Actual[],fabricReceipts?:PurchaseLine['fabricReceipts']){
  const units=row.unitBasis??{purchase:row.unit,stock:row.unit,usage:row.unit};
  const amount=(pieces:number)=>materialRequirement(units,row.consumption,String(pieces),row.unitPrice);
  const need=amount(lines.reduce((n,l)=>n+l.quantity,0));
  const invested=sum(actual.map(x=>String(x.quantity)));
  const shared=actual.every(x=>x.lineId===null);
  const requested=quotationExact(purchaseQuantity(need.purchase));
- let available=shared?invested:0n;
+ const coverage=shared?fabricCoverage(actual,fabricReceipts,null):0n;
+ let available=coverage;
  let outstanding=0n;
  const detail=lines.map(line=>{
   const quantity=purchaseQuantity(amount(line.quantity).purchase);
-  const used=shared?available:sum(actual.filter(x=>x.lineId===line.lineId).map(x=>String(x.quantity)));
-  const remaining=shared&&invested>=requested?0n:positive(quotationExact(quantity)-used);
+  const used=shared?available:fabricCoverage(actual,fabricReceipts,line.lineId);
+  const remaining=shared&&coverage>=requested?0n:positive(quotationExact(quantity)-used);
   if(shared)available=positive(available-quotationExact(quantity));
   outstanding+=remaining;
   return {lineId:line.lineId,quantity,remaining:qty(remaining)};
  });
  return {...(actual.length?{purchaseScope:shared?'shared' as const:'po' as const}:{}),lines:detail,invested:qty(invested),requested:qty(requested),amount:need.cost,
-  remaining:qty(shared?positive(requested-invested):outstanding)};
+  ...(fabricReceipts?.length?{fabricReceipts}:{}),remaining:qty(shared?positive(requested-coverage):outstanding)};
 }
 type Approved={review_id:string;revision:number;snapshot:CostSnapshot;version:number;confirmed_version:number;confirmation_version:number;
  decided_at:Date|null;returned_row:string|null;draft:boolean;current_rows:ReviewRow[]};
@@ -130,7 +139,7 @@ export function reviewedLines(sheet:CostSnapshot,orderId:string,r:ReviewRow,line
     explicit&&(!r.productionScope||!isDeepStrictEqual([...explicit].sort(),selected.map(l=>l.lineId).sort())))return;
  return selected;
 }
-export async function purchasePlan(db:PurchaseDB,context:PurchaseContext,facts:PreparationMaterialFact[],lock=false,receipts:Parameters<typeof originalReceiptBalance>[5]=[]):Promise<PurchasePlan|undefined>{
+export async function purchasePlan(db:PurchaseDB,context:PurchaseContext,facts:PreparationMaterialFact[],lock=false,receipts:readonly WarehouseReceiptWorkItem[]=[]):Promise<PurchasePlan|undefined>{
  const handover=facts.find(f=>f.kind==='design_handover'&&f.scopeRef==='whole'),scope=handover?.investmentScopeBasis;
  const {sourceId,orderId}=context;
  if(!sourceId||!scope?.purchasePlan||!handover||!await purchaseSchema(db))return;
@@ -154,6 +163,7 @@ export async function purchasePlan(db:PurchaseDB,context:PurchaseContext,facts:P
  let warning=handover.state!=='ready'||!handover.valid||scope.materialIds.length!==materials.length?'请先核对有效物料交接':
   review?.waiting_owner?'核价待伍云峰终审':review&&!formal?'正式核价依据已变化或待财务审核，请核对最新版本':undefined;
  const rows:PurchaseLine[]=[];
+ const receiptVersions:unknown[]=[];
  const skus=materials.flatMap(m=>stockProduct(m)?.sku??[]);
  const stocked=!!orderId&&await stockSchema(db);
  const lots=stocked?await stockLots(db,{sku:formal?skus:[],source:sourceId},lock):[];
@@ -172,11 +182,20 @@ export async function purchasePlan(db:PurchaseDB,context:PurchaseContext,facts:P
    if(!r){warning='物料或价格已变化，请核对本次财务核价';continue;}
    const selected=reviewedLines(review.snapshot,orderId,r,lines,m,held?.productionLineIds);
    if(!selected){warning='请核对当前 PO 范围';continue;}
-   const row:PurchaseLine={...info,...materialDemand(r,selected,bought)};
+   // The warehouse projection may also contain retired rows. Match this
+   // purchase version and physical source, including null for a shared PO.
+   const current=receipts.filter(x=>x.materialId===id&&x.scopeRef==='whole'&&x.basis.supplierId===info.supplierId&&
+    x.basis.unit===info.unit&&x.basis.adoptedRef===scope.materialFingerprints[id]&&
+    x.purchase.original.recordId===purchases?.recordId&&x.purchase.original.version===purchases.version&&
+    bought.some(b=>b.lineId===x.lineId)&&(x.lineId?selected.some(l=>l.lineId===x.lineId):selected.length===lines.length));
+   for(const x of current)receiptVersions.push([id,x.lineId,x.receiptVersion,x.received,x.reconciliation?.basisRevision,x.cutover]);
+   const received=m.category==='辅料'?undefined:current.flatMap(x=>x.kind==='fabric_receipt'&&x.received?.unit===info.unit
+    ?[{lineId:x.lineId,quantity:x.received.quantity}]:[]);
+   const row:PurchaseLine={...info,...materialDemand(r,selected,bought,received)};
    const product=stocked&&stockProduct(m);
    if(product){
     const stock=stockCoverage(lots,product,sourceId,id,stockNeed(m,selected,r.consumption),bought);
-    attachStock(row,originalReceiptBalance(stock,lots,product,sourceId,id,receipts),product);
+    attachStock(row,originalReceiptBalance(stock,lots,product,sourceId,id,current),product);
    }
    rows.push(row);
   }else{
@@ -188,8 +207,14 @@ export async function purchasePlan(db:PurchaseDB,context:PurchaseContext,facts:P
   }
  }
  if(formal&&review&&Object.keys(review.snapshot.sheet.materials).length!==rows.length)warning??='请核对完整物料与核价版本';
+ // Lock the movements behind this order's allocation, even if a return
+ // followed by a new hold leaves the aggregate quantity unchanged. Another
+ // order's balance alone is checked separately when reserving shared stock.
+ const allocated=new Set(rows.flatMap(r=>r.stock?[r.materialId]:[]));
+ const movements=lots.flatMap(l=>l.events.filter(e=>e.position.sourceId===sourceId&&allocated.has(e.position.materialId)).map(e=>e.id));
  const basis=hash([sourceId,orderId,scope.handoverRecordId,scope.handoverVersion,handover.recipientId,source.version,
-  purchases?.version,requests.map(r=>[r.id,r.status]),review?.review_id,formal,rows.map(r=>[r.identity,r.requested,r.remaining,r.issue,r.lines,...(r.stock?[r.stock.held,r.stock.issued,r.stock.gap]:[])])]);
+  purchases?.version,requests.map(r=>[r.id,r.status]),review?.review_id,formal,receiptVersions,movements,
+  rows.map(r=>[r.identity,r.requested,r.remaining,r.issue,r.lines,...(r.stock?[r.stock.lines,r.stock.transit]:[])])]);
  const retired=stockUsage(lots,sourceId).filter(x=>!rows.some(r=>r.materialId===x.materialId&&r.stock));
  return {basis,...(retired.length?{priorStock:retired}:{}),mode:warning?'blocked':formal?'formal':'advance',...(warning?{warning}:{}),review:formal?review!.revision:null,rows,
   requests,total:moneyTotal(rows.map(r=>r.amount)),remainingCost:moneyTotal(rows.map(r=>r.issue?'0':purchaseAmount(r.remaining,r.price)))};
@@ -227,7 +252,8 @@ export function verifyPurchase(plan:PurchasePlan,entries:Quantities,totals:Quant
    });
    return true;
   }
-  return quotationExact(r.requested)>0n&&sum(actual)>=quotationExact(r.requested)&&
-   (!actual.some(x=>x.lineId)||r.lines.every(l=>sum(actual.filter(x=>x.lineId===l.lineId))>=quotationExact(l.quantity)));
+  if(quotationExact(r.requested)<=0n)return false;
+  if(!actual.some(x=>x.lineId))return fabricCoverage(actual,r.fabricReceipts,null)>=quotationExact(r.requested);
+  return r.lines.length>0&&r.lines.every(l=>fabricCoverage(actual,r.fabricReceipts,l.lineId)>=quotationExact(l.quantity));
  });
 }
