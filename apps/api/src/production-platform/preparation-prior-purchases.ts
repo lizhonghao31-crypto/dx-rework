@@ -1,3 +1,5 @@
+import {quotationExact as q} from '@dx-rework/contracts/digital-quotation';
+import {asPurchase,belongs,stockLots,stockUnits,type ReceiptRef,type StockLot} from './accessory-stock.js';
 import type {PreparationMaterialFact,PriorPurchase} from '@dx-rework/contracts/production-readiness';
 import {materialBasisChanged,type PreparationDB} from './preparation-material-repository.js';
 import {readWarehouseReceiptReconciliations,reconciliationResourceKey} from './warehouse-receipt-reconciliation-repository.js';
@@ -42,7 +44,34 @@ export function priorPurchases(history:PreparationMaterialFact[],current:Prepara
  return [...result.values()];
 }
 
-export function priorPurchaseBalance(purchase:Purchase,history:PreparationMaterialFact[],events:MaterialIssueEvent[],asOf:string,bindings:ReconciliationBinding[]=[]):PriorPurchase{
+// A lot belongs to its original purchase even when a different order uses
+// the stock. Its issued amount is already net of returns and excludes holds.
+// Never sum the stock event and its corresponding warehouse history again.
+function issuedFromReceipts(basis:WarehouseReceiptBasis,movements:ReturnType<typeof warehouseReceiptMovements>,
+ allocations:NonNullable<ReturnType<typeof materialIssuesOnScope>>[number]['allocations'],lots:readonly StockLot[]){
+ const {unit}=basis;
+ const rows=allocations.map(({quantity},i)=>({id:'original:'+i,quantity:{quantity,unit}}));
+ if(basis.kind==='accessories_ready'){
+  const key=(r:ReceiptRef)=>r.recordId+':'+r.version;
+  const replaced=new Set(movements.flatMap(m=>m.replaces?[key(m.replaces)]:[]));
+  const current=new Map(movements.filter(m=>!replaced.has(key(m.original))).map(m=>[key(m.original),m]));
+  const sent=new Map<string,bigint>();
+  for(const lot of lots){
+   const p=lot.product,receipt=current.get(key(p));
+   if(!receipt)continue;
+   if(!lot.valid||!receipt.valid||basis.resource.kind!=='source'||!belongs(lot.owner,basis.resource.id,basis.materialId)||
+     lot.owner.lineId!==basis.lineId||p.supplierId!==basis.supplierId||p.fingerprint!==basis.adoptedRef||
+     p.purchase!==unit||receipt.quantity.unit!==unit||!/^\d+(?:\.\d{1,12})?$/.test(p.factor)||!q(p.factor)||stockUnits(receipt.quantity.quantity,p)!==lot.received)return null;
+   // A receipt must have a single issuing path, including after correction.
+   if(allocations.some(a=>lot.events.some(e=>e.kind==='receipt'&&e.evidence.recordId===a.receipt.recordId&&e.evidence.version===a.receipt.version)))return null;
+   sent.set(p.factor,(sent.get(p.factor)??0n)+lot.issued);
+  }
+  for(const [factor,amount] of sent)rows.push({id:'stock:'+factor,quantity:{unit,quantity:asPurchase(amount,factor)}});
+ }
+ return rows.length?warehouseReceiptBatches(unit,rows):{unit,quantity:'0'};
+}
+
+export function priorPurchaseBalance(purchase:Purchase,history:PreparationMaterialFact[],events:MaterialIssueEvent[],asOf:string,bindings:ReconciliationBinding[]=[],lots:readonly StockLot[]=[]):PriorPurchase{
  const {basis,entry,...row}=purchase,{unit,materialId,lineId}=basis;
  // A removed material no longer matches the current order. Its exact original
  // receipt remains evidence for history only. Never waive missing proof.
@@ -59,20 +88,21 @@ export function priorPurchaseBalance(purchase:Purchase,history:PreparationMateri
  }
  const results=[...materials].map(id=>materialIssuesOnScope(events,id,basis));
  const issues=results.flatMap(result=>result??[]).flatMap(issue=>issue.allocations);
- const issued=results.includes(null)?null:issues.length?
-  warehouseReceiptBatches(unit,issues.map((issue,i)=>({id:String(i),quantity:{unit,quantity:issue.quantity}}))):{unit,quantity:'0'};
+ const issued=results.includes(null)?null:issuedFromReceipts(basis,movements,issues,lots);
  const balance=warehouseMaterialBalance({unit,invested:{unit,quantity:row.invested},received,productionRequired:null,
   usableAfterOccupancy:null,dispatchRequired:received,dispatched:issued});
  return {...row,materialId,lineId,unit,received:received?.quantity??null,issued:issued?.quantity??null,
   pending:balance.procurementRemaining,unissued:balance.dispatchRemaining};
 }
 
-export async function readPriorPurchases(db:PreparationDB,orderId:string,history:PreparationMaterialFact[],current:PreparationMaterialFact,asOf:string,includeCurrent=false){
+export async function readPriorPurchases(db:PreparationDB,orderId:string,history:PreparationMaterialFact[],current:PreparationMaterialFact,asOf:string,includeCurrent=false,loadedLots?:readonly StockLot[]){
  const rows=priorPurchases(history,current,includeCurrent);
  if(!rows.length)return [];
  const issues=await originalMaterialIssueHistory(db,orderId);
  const resources=[...new Map(history.map(fact=>[reconciliationResourceKey(fact.resource),fact.resource])).values()];
  const links=await readWarehouseReceiptReconciliations(db,resources);
  const bindings=[...links.values()].flat();
- return rows.map(row=>priorPurchaseBalance(row,history,issues,asOf,bindings));
+ const sources=[...new Set(rows.flatMap(({basis})=>basis.kind==='accessories_ready'&&basis.resource.kind==='source'?[basis.resource.id]:[]))];
+ const lots=loadedLots??(sources.length?await stockLots(db,{source:sources}):[]);
+ return rows.map(row=>priorPurchaseBalance(row,history,issues,asOf,bindings,lots));
 }

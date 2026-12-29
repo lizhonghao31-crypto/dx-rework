@@ -1,3 +1,4 @@
+import {productionMaterialIssues} from './production-material-issues.js';
 import type {PoolClient} from 'pg';
 import type {ProductionPeriodEvent} from '@dx-rework/contracts/production-period';
 import type {StatisticsPo,StatisticsTime} from '@dx-rework/contracts/production-statistics';
@@ -29,10 +30,17 @@ export async function productionPeriodEvents(db:PoolClient,orderId:string,select
   for(const line of lines){if(!ids.has(line.lineId))continue;result.push({id:row.fact_id+':'+line.lineId,rootId:row.fact_id+':'+line.lineId,revision:1,orderId,lineId:line.lineId,kind:'cut-pieces-sent',category:row.category??null,quantity:Number.isFinite(line.quantity)?line.quantity:null,unit:'件',occurred:at(row.occurred_at,ref,true),recordedAt:stamp(row.recorded_at),effective:true,factoryId:typeof row.payload.supplierId==='string'?row.payload.supplierId:null,factoryScopeVersion:row.approval_snapshot_id?'approval:'+row.approval_snapshot_id+':instruction:'+row.instruction_version:null,sourceRefs:[ref]});}
   if(!lines.length)result.push({id:row.fact_id,rootId:row.fact_id,revision:1,orderId,lineId:null,kind:'cut-pieces-sent',category:row.category??null,quantity:null,unit:'件',occurred:at(row.occurred_at,ref,true),recordedAt:stamp(row.recorded_at),effective:true,factoryId:typeof row.payload.supplierId==='string'?row.payload.supplierId:null,factoryScopeVersion:row.approval_snapshot_id??null,sourceRefs:[ref,'legacy-whole-order-quantity-not-mapped']});
  }
- const accessories=(await db.query(`SELECT event.*,version.document->>'category' AS category FROM digital_production_task_events event
- LEFT JOIN digital_instruction_versions version ON version.production_order_id=event.resource_id AND version.version::text=event.payload->>'instructionVersion'
- WHERE event.resource_kind='order' AND event.resource_id=$1 AND event.event_kind='bulk_materials_dispatched' ORDER BY event.recorded_at,event.event_id`,[orderId])).rows;
- for(const issue of accessories)for(const item of Array.isArray(issue.payload.items)?issue.payload.items:[]){const ref='accessory-issue:'+issue.event_id+':'+item.materialId;result.push({id:ref,rootId:ref,revision:1,orderId,lineId:null,kind:'accessory-sent:'+item.materialId,label:'原辅料发出（本项原单位）',category:issue.category??null,quantity:Number.isFinite(item.quantity)?item.quantity:null,unit:typeof item.unit==='string'?item.unit:'单位待核',occurred:at(issue.occurred_at,ref,['现场登记','已核实'].includes(issue.time_quality)),recordedAt:stamp(issue.recorded_at),effective:true,factoryId:typeof issue.payload.supplierId==='string'?issue.payload.supplierId:null,factoryScopeVersion:'instruction:'+issue.payload.instructionVersion,sourceRefs:[ref,'instruction:'+orderId+':v'+issue.payload.instructionVersion]});}
+ for(const issue of await productionMaterialIssues(db,orderId)){
+  if(issue.lineId&&!ids.has(issue.lineId))continue;
+  const ref=issue.type+'-issue:'+issue.id;
+  const type=issue.type==='fabric'?'面料':issue.type==='accessory'?'辅料':'物料类别待核';
+  result.push({id:ref,rootId:ref,revision:1,orderId,lineId:issue.lineId,...(!issue.lineId?{wholeOrderPoCount:totalPoCount}:{}),
+   kind:issue.type+'-sent:'+issue.materialId,label:type+'有效发出 · '+issue.name,category:issue.category,unit:issue.unit,
+   quantity:issue.effectiveQuantity,grossQuantity:issue.grossQuantity,returnedQuantity:issue.returnedQuantity,
+   ...(issue.effectiveQuantity===null?{unknownReason:'原寄料批次与库存寄退记录未核齐'}:{}),
+   occurred:issue.time,recordedAt:issue.recordedAt,effective:true,factoryId:issue.factoryId,
+   factoryScopeVersion:issue.factoryId?issue.scopeVersion:null,sourceRefs:issue.sourceRefs});
+ }
  const reportOwners=new Map<string,{orderId:string;lineId:string;reworkId:string;processId:string;processName:string;kind:string}>();
  for(const row of selected)for(const rework of row.reworks??[])for(const process of rework.processes)for(const reportId of process.reportIds)if(!reportOwners.has(reportId))reportOwners.set(reportId,{orderId,lineId:row.lineId,reworkId:rework.reworkId,processId:process.configurationItemId,processName:process.processName,kind:rework.kind});
  if(reportOwners.size){const reports=(await db.query(`SELECT report.work_report_id,report.completed_at,report.created_at,report.source_system,item.pricing_unit,

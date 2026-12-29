@@ -1,3 +1,7 @@
+import {materialRequirement} from '@dx-rework/contracts/auxiliary-catalog';
+import type {InstructionDocument} from '@dx-rework/contracts/production-instruction';
+import {productionMaterialIssues} from './production-material-issues.js';
+import {warehouseDemands} from './warehouse-cost-demand.js';
 import type {PoolClient} from 'pg';
 import type {StatisticsAllocation,StatisticsMaterialRequirement,StatisticsTime} from '@dx-rework/contracts/production-statistics';
 import type {BulkPreparationService} from './bulk-preparation-service.js';
@@ -21,30 +25,55 @@ export async function productionMaterialFacts(db:PoolClient,orderId:string,gates
   JOIN sourcing_approval_snapshot_lines line USING(sourcing_approval_snapshot_id)
   JOIN digital_production_child_lines mapping ON mapping.module='sourcing' AND mapping.child_id=approval.sourcing_case_id AND mapping.child_line_key=line.position::text
   WHERE approval.sourcing_approval_snapshot_id=ANY($1::uuid[])`,[issues.map(issue=>issue.approval_snapshot_id)])).rows:[];
- const accessoryIssues=(await db.query(`SELECT event_id,occurred_at,time_quality,payload FROM digital_production_task_events
-  WHERE resource_kind='order' AND resource_id=$1 AND event_kind='bulk_materials_dispatched' ORDER BY recorded_at,event_id`,[orderId])).rows;
- const instruction=gates.instructionValid?gates.instruction:null,accessories:StatisticsMaterialRequirement[]=[];
- if(instruction){
-  for(const material of instruction.document.accessories){
-   const related=accessoryIssues.filter(event=>event.payload.instructionVersion===instruction.version);
-   const units=[...new Set(related.flatMap(event=>(event.payload.items??[]).filter((item:{materialId:string})=>item.materialId===material.id).map((item:{unit:string})=>item.unit)))];
-   // An original accessory row describes the requirement, but its free-text
-   // consumption is not an approved numeric denominator. Keep each actual unit.
-   for(const unit of units.length?units:['单位待核']){
-    const events:StatisticsMaterialRequirement['events']=[];
-    for(const event of related)for(const item of event.payload.items??[])if(item.materialId===material.id&&item.unit===unit)events.push({id:event.event_id+':'+material.id,scopeVersion:'instruction:'+instruction.version,effectiveQuantity:Number(item.quantity),time:time(event.occurred_at,'material-issue:'+event.event_id,['现场登记','已核实'].includes(event.time_quality)),sourceRefs:['material-issue:'+event.event_id]});
-    const factories=[...new Set(related.filter(event=>(event.payload.items??[]).some((item:{materialId:string;unit:string})=>item.materialId===material.id&&item.unit===unit)).map(event=>event.payload.supplierId as string))];
-    // Whole-order material stays whole-order. More than one factory cannot be
-    // merged into a single factory-specific numerator.
-    const factoryIds=factories.length?factories:[gates.approval?.supplier_id??null];
-    for(const factoryId of factoryIds)accessories.push({requirementId:`accessory:${orderId}:${material.id}:${unit}:${factoryId??'unmapped'}`,scopeVersion:'instruction:'+instruction.version,lineId:null,factoryId,kind:'辅料：'+material.name,unit,required:null,applicability:'unknown',eventsComplete:true,events:events.filter(event=>related.some(issue=>event.id.startsWith(issue.event_id+':')&&issue.payload.supplierId===factoryId)),sourceRefs:[`instruction:${orderId}:v${instruction.version}:accessory:${material.id}`]});
-   }
+ const instruction=gates.instructionValid?gates.instruction:null;
+ const materials=new Map<string,StatisticsMaterialRequirement>();
+ const issued=instruction?(await productionMaterialIssues(db,orderId)).filter(i=>i.instructionVersion===instruction.version):[];
+ const byEvent=new Map(issued.map(i=>[i.id,i]));
+ const active=issued.some(i=>i.lineId)?(await warehouseDemands(db,[orderId],'issue')).get(orderId):undefined;
+ const document:InstructionDocument|undefined=instruction?.document;
+ for(const issue of issued){
+  const {materialId,unit,lineId,factoryId,scopeVersion,type,id,time,sourceRefs,effectiveQuantity,grossQuantity,returnedQuantity}=issue;
+  const material=type==='accessory'?document?.accessories.find(row=>row.id===materialId):type==='fabric'?document?.fabrics.find(row=>row.id===materialId):null;
+  if(!material)continue;
+  const key=[type,orderId,materialId,unit,lineId??'whole',factoryId??'unmapped',scopeVersion].join(':');
+  let group=materials.get(key);
+  if(!group){
+   group={requirementId:key,scopeVersion,lineId,factoryId,...(issue.factoryName?{factoryName:issue.factoryName}:{}),
+    kind:(type==='accessory'?'辅料：':'面料：')+material.name,unit,required:null,applicability:'unknown',eventsComplete:true,events:[],
+    sourceRefs:[`instruction:${orderId}:v${instruction.version}:${type}:${materialId}`]};
+   materials.set(key,group);
   }
+  if(effectiveQuantity===null||returnedQuantity===null){
+   group.eventsComplete=false;
+   group.missingReason='原寄料批次与库存寄退记录未核齐';
+   continue;
+  }
+  group.events.push({id,scopeVersion,time,sourceRefs,effectiveQuantity,grossQuantity,returnedQuantity});
+ }
+ const whole=[...materials.values()].filter(item=>!item.lineId);
+ // Keep unsent original requirements visible, without guessing a quantity
+ // from a free-text consumption or copying a shared receipt to every PO.
+ for(const material of document?.accessories??[]){
+  if(issued.some(issue=>issue.materialId===material.id))continue;
+  whole.push({requirementId:`accessory:${orderId}:${material.id}:unmapped`,scopeVersion:'instruction:'+instruction.version,
+   lineId:null,factoryId:null,kind:'辅料：'+material.name,unit:'单位待核',required:null,applicability:'unknown',
+   eventsComplete:true,events:[],sourceRefs:[`instruction:${orderId}:v${instruction.version}:accessory:${material.id}`]});
  }
  return {
-  whole:accessories,
+  whole,
   forPo(lineId:string,demand:number|null,allocations:StatisticsAllocation[]):StatisticsMaterialRequirement[]{
-   const current=allocations.filter(scope=>scope.current&&scope.quantity>0),cut=cutting.find(row=>row.line_id===lineId),result:StatisticsMaterialRequirement[]=[];
+   const current=allocations.filter(scope=>scope.current&&scope.quantity>0),cut=cutting.find(row=>row.line_id===lineId);
+   const result=[...materials.values()].filter(item=>item.lineId===lineId).map(item=>{
+    const issue=item.events.length?byEvent.get(item.events[0]!.id):undefined;
+    if(!issue?.decisionId||!active||active.version!==instruction.version)return item;
+    const scope=current.filter(s=>s.factoryId===issue.factoryId&&s.version===issue.decisionId);
+    const rows=active.demand.rows.filter(r=>r.instructionMaterialId===issue.materialId&&(!r.lineIds||r.lineIds.includes(lineId)));
+    if(scope.length!==1||rows.length!==1||current.reduce((total,s)=>total+s.quantity,0)!==demand)return item;
+    const row=rows[0]!,units=row.unitBasis??{purchase:row.unit,stock:row.unit,usage:row.unit};
+    const target=materialRequirement(units,row.perPiece,String(scope[0]!.quantity),'0');
+    const required=item.unit===units.stock?target.stock:item.unit===units.purchase?target.purchase:null;
+    return required===null?item:{...item,required:Number(required),applicability:'required' as const};
+   });
    if(!current.length){result.push({requirementId:`cut-pieces:${orderId}:${lineId}:unmapped`,scopeVersion:cut?`${cut.cutting_record_id}:v${cut.version}`:'missing-cutting-scope',lineId,factoryId:null,kind:'裁片',unit:'件',required:null,applicability:'unknown',eventsComplete:false,events:[],sourceRefs:[`PO:${lineId}:cutting-requirement-missing`]});return result;}
    for(const scope of current){
     const relevant=issues.filter(issue=>issue.payload.supplierId===scope.factoryId&&issue.sourcing_decision_id===scope.version&&issue.instruction_version===instruction?.version),version=`cut:${cut?.cutting_record_id??'missing'}:v${cut?.version??'missing'}:allocation:${scope.version}`;

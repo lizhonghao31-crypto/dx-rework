@@ -58,6 +58,10 @@ export function materialStatistics(requirement:StatisticsMaterialRequirement):St
  if(events.conflicts.size||events.rows.some(row=>!Number.isFinite(row.effectiveQuantity))){result.unknown.push('同一有效发料事实版本或数量矛盾');return result;}
  const quantity=events.rows.reduce((n,row)=>n+row.effectiveQuantity,0);if(quantity<0){result.unknown.push('有效发料退回量超过已发量');return result;}
  result.knownEffectiveQuantity=quantity;
+ if(requirement.eventsComplete&&events.rows.length&&events.rows.every(row=>row.grossQuantity!==undefined&&row.returnedQuantity!==undefined)){
+  result.grossQuantity=events.rows.reduce((n,row)=>n+row.grossQuantity!,0);
+  result.returnedQuantity=events.rows.reduce((n,row)=>n+row.returnedQuantity!,0);
+ }
  const positives=events.rows.filter(row=>row.effectiveQuantity>0),missingTime=positives.some(row=>instant(row.time)===null);
  if(missingTime)result.unknown.push('数量事实保留，但首次/最近发料业务时间未完整核实');
  else if(positives.length){const times=[...positives].sort((a,b)=>instant(a.time)!-instant(b.time)!);result.first=times[0]!.time;result.latest=times.at(-1)!.time;}

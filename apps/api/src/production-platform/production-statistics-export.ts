@@ -11,18 +11,20 @@ export function productionEvidenceSheets(snapshot:ProductionStatisticsResponse):
  const factoryName=(id:string|null)=>id===null?'归厂待核':factories.find(factory=>factory.factoryId===id)?.factoryName??'原归厂范围，名称未核';
  return [
   {name:'发料范围',rows:[
-   ['需求范围','PO实体','归属工厂','物料','原单位','适用要求','有效发出','已核发出小计','状态','首批业务发生','首批时间状态','最近业务发生','发齐业务发生','具体未知'],
+   ['需求范围','PO实体','归属工厂','物料','原单位','适用要求','有效发出','已核发出小计','状态','首批业务发生','首批时间状态','最近业务发生','发齐业务发生','具体未知','原始发出','实退'],
    ...materials.map(material=>[
-    material.requirement.requirementId,material.requirement.lineId??'整单范围，不按PO复制数量',factoryName(material.requirement.factoryId),material.requirement.kind,material.requirement.unit,
+    material.requirement.requirementId,material.requirement.lineId??'整单范围，不按PO复制数量',material.requirement.factoryName??factoryName(material.requirement.factoryId),material.requirement.kind,material.requirement.unit,
     quantity(material.requirement.required),quantity(material.effectiveQuantity),material.knownEffectiveQuantity,
     {complete:'已发齐',partial:'部分发出','not-sent':'尚未发出','not-applicable':'不适用',unknown:'范围待核'}[material.state],
     timeValue(material.first),timeState(material.first),timeValue(material.latest),timeValue(material.covered),material.unknown.join('；'),
+    material.grossQuantity??'',material.returnedQuantity??'',
    ]),
   ]},
   {name:'发料原业务时间',rows:[
-   ['需求范围','发出依据','原适用范围版本','原有效发出量','原单位','原业务发生','时间状态','当前适用范围版本'],
+   ['需求范围','发出依据','原适用范围版本','原有效发出量','原单位','原业务发生','时间状态','当前适用范围版本','原始发出','实退','原始依据'],
    ...materials.flatMap(material=>material.requirement.events.map(event=>[
     material.requirement.requirementId,event.id,event.scopeVersion,event.effectiveQuantity,material.requirement.unit,timeValue(event.time),timeState(event.time),material.requirement.scopeVersion,
+    event.grossQuantity??'',event.returnedQuantity??'',event.sourceRefs.join('；'),
    ])),
   ]},
   {name:'责任窗口',rows:[
