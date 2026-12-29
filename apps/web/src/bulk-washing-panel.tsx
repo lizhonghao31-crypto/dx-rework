@@ -106,7 +106,7 @@ function WashingScope({orderId,scope,reload,selectedWindow=null,readOnly=false}:
  {kind==='inspection'&&<label>合格数量<input name="qualifiedQuantity" type="number" min="0" max={selected?.quantity??scope.quantity} required/></label>}
  <label>实际发生时间（北京时间，未知留空）<input name="occurredAt" type="datetime-local" step="0.001"/></label>
  {kind==='void'&&<label>撤销原因<input name="reason" required maxLength={2000}/></label>}
- <label>说明<input name="note" maxLength={2000}/></label><Button type="submit" disabled={scope.ledger.conflict&&kind!=='void'||kind==='rework'&&scope.requireRewashPlan&&!plannedRewash.length}>保存</Button></fieldset></form>}
+ <label>说明<input name="note" maxLength={2000}/></label><Button type="submit" variant="primary" disabled={scope.ledger.conflict&&kind!=='void'||kind==='rework'&&scope.requireRewashPlan&&!plannedRewash.length}>保存</Button></fieldset></form>}
  <details><summary>洗水记录</summary>{scope.facts.map(f=><p key={f.id}>{round(f.id)?`返洗第${round(f.id)}轮 · `:''}{washingFactLabel(f)} · {display(f.occurredAt)} · {f.operator} · {f.quantity}件{f.kind==='inspection'?` · 合格${f.qualifiedQuantity} · 不合格${f.quantity-f.qualifiedQuantity}`:''}{f.voided?' · 已撤销':''} · {f.note}</p>)}</details>
  </details>;
 }

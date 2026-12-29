@@ -39,7 +39,7 @@ export function BulkPreparationRangeAction({sheet,busy,onSaved,direct=false}:{di
  <label className="preparation-range-choice"><input type="checkbox" checked={whole} onChange={e=>{setTouched(true);setWhole(e.target.checked);}}/>本项全部适用款色均已完成，且不再欠本项物料</label>
  {!whole&&sheet.materials?.items.length? <fieldset><legend>仍需补料后复核 / 补做</legend>{sheet.materials.items.map(m=><label className="preparation-range-choice" key={m.id}><input type="checkbox" checked={pending.includes(m.id)} onChange={e=>{setTouched(true);setPending(ids=>e.target.checked?[...ids,m.id]:ids.filter(id=>id!==m.id));}}/>{m.name} · {m.specification}</label>)}</fieldset>:null}
  <label>本次已做范围及待补做说明<textarea value={note} maxLength={1000} onChange={e=>{setTouched(true);setNote(e.target.value);}}/></label>
- <Button disabled={!note.trim()||!selected.length||sheet.facts.some(f=>f.kind===kind)} onClick={()=>void submit()}>{whole?`确认整单${kind}`:'保存局部准备，不放行整单'}</Button>
+ <Button variant={direct?'primary':'secondary'} disabled={!note.trim()||!selected.length||sheet.facts.some(f=>f.kind===kind)} onClick={()=>void submit()}>{whole?`确认整单${kind}`:'保存局部准备，不放行整单'}</Button>
  {readiness.ranges.some(r=>r.preparationId!==sheet.preparationId)&&<details><summary>前版准备范围（供本轮复核，不自动完成本轮）</summary>{readiness.ranges.filter(r=>r.preparationId!==sheet.preparationId).map(r=><p key={r.rangeId}>{r.kind} · {r.note}</p>)}</details>}
  {readiness.ranges.filter(r=>r.preparationId===sheet.preparationId).map(r=><p key={r.rangeId}>{r.kind} · 第{r.version}次 · {r.complete?'全部适用范围已完成':'局部准备，尚未完成整单'} · {r.note}</p>)}</fieldset>{receipt&&<p role="status">{receipt}</p>}{error&&<p role="alert">{error}</p>}{attempt.current.hasPending&&<Button disabled={saving||busy} onClick={()=>void submit(true)}>使用原内容核对范围提交结果</Button>}</details>;
 }

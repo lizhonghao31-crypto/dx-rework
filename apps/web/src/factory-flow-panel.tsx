@@ -144,7 +144,7 @@ function CurrentFactoryFlowPanel({orderId,shipSample,onClose,inspection,warehous
     </label>)}
     <div className="ship-sample-fields">{time()}<label>快递单号<input name="tracking" required maxLength={200}/></label>
      <label>说明<input name="note" maxLength={2000} placeholder="选填"/></label></div>
-    <Button type="submit">记录已寄出</Button></fieldset>
+    <Button type="submit" variant="primary">记录已寄出</Button></fieldset>
    </form>}
   {!sheet.canRecordShipSample&&<ul>{sheet.lines.map(l=><li key={l.lineId}>{l.poNumber||'待补 PO'} · {l.color} · 客户交期 {l.customerDeliveryDate||'未登记'} · 船样目标 {l.sampleTargetDate||'未登记'}</li>)}</ul>}
   {!!sheet.shipSamples?.length&&<h3>已寄船样</h3>}
