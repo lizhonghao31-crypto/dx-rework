@@ -1,7 +1,8 @@
+import {PoForecast} from './po-forecast.js';
 import {cockpitScopeProgress,CockpitScopeForecast} from './cockpit-fixed-schedule.js';
 import { customerPoDateLabel } from "./digital-workspace-copy.js";
 import { earliestFactoryPo,poDateSummary,type PoDeliveryDate,type PoDeliveryRisk } from "@dx-rework/contracts";
-import type {OrderJourney} from "@dx-rework/contracts/digital-production-journey";
+import type {OrderJourney,JourneyNode} from "@dx-rework/contracts/digital-production-journey";
 import {digitalPoKey} from '@dx-rework/contracts/digital-production';
 import "./po-delivery-dates.css";
 
@@ -41,7 +42,8 @@ export function PoDateDetails({lines,finished=false}:{lines:readonly PoDeliveryD
   return <details className="po-date-details"><summary>逐 PO 双交期与船样目标（{lines.length}）</summary><PoDeadline lines={lines} finished={finished}/><div className="po-date-scroll" tabIndex={0} aria-label="逐 PO 交期明细"><table><thead><tr><th>PO / 颜色</th><th>{customerPoDateLabel}</th><th>加工厂交货日</th><th>船样目标日</th></tr></thead><tbody>{lines.map(line=><tr key={line.lineId} id={`po-date-${line.lineId}`}><td>{line.poNumber||"待补 PO"} / {line.color}</td><td>{line.customerDeliveryDate||"未登记"}</td><td>{line.factoryDeliveryDate||"未登记"}</td><td>{line.sampleTargetDate||"客户日期待补"}</td></tr>)}</tbody></table></div></details>;
 }
 
-export function PoOrderFacts({order}:{order:OrderJourney}) {
+export function PoOrderFacts({order,onNode}:{order:OrderJourney;onNode?: (node:JourneyNode)=>void}) {
   if(!order.orderId)return null;
+  if(order.fixedSchedule&&order.lines.length)return <PoForecast key={order.id} order={order} lines={sortedCockpitPoLines(order)} onNode={onNode}/>;
   return <div className="po-date-scroll journey-po-order-facts" tabIndex={0} aria-label="实际下单与逐PO交期"><table><thead><tr><th>PO / 款号</th><th>颜色</th><th>下单数量</th><th>{customerPoDateLabel}</th><th>加工厂交货日</th>{order.fixedSchedule&&<th>进度余量</th>}</tr></thead><tbody>{sortedCockpitPoLines(order).map(line=>{const dates=order.poDeliveryDates?.find(item=>item.lineId===line.id),po=line.po||'待补PO',style=line.formalStyleNo||line.temporaryStyleNo||order.designStyleNo;return <tr key={line.id} id={`po-date-${line.id}`}><td data-label="PO / 款号">{po}{digitalPoKey(po)!==digitalPoKey(style)&&` / ${style}`}</td><td data-label="颜色">{line.color}</td><td data-label="下单数量">{line.orderedQuantity.toLocaleString()}</td><td data-label={customerPoDateLabel}>{dates?.customerDeliveryDate||"未登记"}</td><td data-label="加工厂交货日">{dates?.factoryDeliveryDate||"未登记"}</td>{order.fixedSchedule&&<td data-label="进度余量" title={"数据时点："+order.fixedSchedule.asOf}>{(()=>{const value=cockpitScopeProgress(order.fixedSchedule?.scopes.find(scope=>scope.lineId===line.id));return <><span className={"cockpit-target-difference is-"+value.tone}>{value.text}</span><CockpitScopeForecast scope={order.fixedSchedule?.scopes.find(scope=>scope.lineId===line.id)}/></>;})()}</td>}</tr>;})}</tbody></table></div>;
 }
