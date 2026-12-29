@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "a89cce9160ef28e2eee0b74537666d840bab4cca",
-  "sourceFingerprint": "d1726ef3cbcd1d384e3fc65fdbda69aacd0ab6e7719edd650a4c79573b28d935",
+  "sourceFingerprint": "dcb1bc6b026b6e44443274ab83c77aa4d5d08bbdcabaaf74c99d6dfde6c77af3",
   "risk": "full",
   "checks": [
     {
@@ -31,131 +31,82 @@
         "apps/api/src/production-platform/merchandiser-work-candidates.ts",
         "apps/web/src/bulk-pattern-workspace.tsx",
         "apps/web/src/bulk-preparation-panel.tsx",
-        "apps/web/src/bulk-washing-panel.tsx",
         "apps/web/src/cutting-page.tsx",
-        "apps/web/src/factory-batch-panel.tsx",
-        "apps/web/src/production-readiness-range-action.tsx",
         "packages/contracts/src/todos.ts"
       ],
-      "inputFingerprint": "c0d1166b2029d59425d8d8ab37c23c42616a396e486bd74c08bb4bc92efb4890"
+      "inputFingerprint": "eb8068d47e69d4102ccb703e7ddd0f6ac7cded40416e75e402799f6aa165f1a4"
     },
     {
       "id": "factory",
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/factory-supervision-instances-browser-postgres.test.ts -t opens\\ the\\ original\\ ship\\ sample\\|025\\ requires\\|scopes\\ original\\ logistics\\|S09\\ actual\\ logistics --reporter=verbose --reporter=json --outputFile.json=/tmp/d11/b/factory.json",
-      "testedHead": "1b1cb19c84f155b4bd13ba39e492fd8f510de3f3",
-      "sourceFingerprint": "69c330989575f6c223ca88ab880cb22f5d50f4e72244c689d6349e267169f516",
+      "testedHead": "56f01afac53399a70ce1e661e70bc700a3c95c10",
+      "sourceFingerprint": "dcb1bc6b026b6e44443274ab83c77aa4d5d08bbdcabaaf74c99d6dfde6c77af3",
       "cwd": "/tmp/d11/bw",
-      "startedAt": "2026-12-29T05:34:42Z",
-      "endedAt": "2026-12-29T05:36:25Z",
+      "startedAt": "2026-12-29T06:14:15Z",
+      "endedAt": "2026-12-29T06:16:13Z",
       "exitCode": 0,
       "passed": 4,
       "failed": 0,
-      "skipped": 20,
+      "skipped": 21,
       "log": "/tmp/d11/b/factory.json",
-      "logSha256": "c1d1c36f19430bdd86ba0a53997cd85a550ab2f6f07f77edd8c39833779d263d",
+      "logSha256": "dc613d017a30af125bf0f325ee56bf3f0a78070479cfaa1224fd6183b3ddc139",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "c1d1c36f19430bdd86ba0a53997cd85a550ab2f6f07f77edd8c39833779d263d"
+          "sha256": "dc613d017a30af125bf0f325ee56bf3f0a78070479cfaa1224fd6183b3ddc139"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。真实 Chromium 与 PostgreSQL。原跟单待办直接寄出船样，取消离开保留输入并一次实际保存。核对本单任务、纸样与唛架两项、双 PO 实裁、工艺前后道、工艺回仓及异岗拒绝。测试对象存储使用隔离替身。",
-      "inputPaths": [
-        "apps/api/src/production-platform/merchandiser-work-candidates.ts",
-        "apps/web/src/bulk-pattern-workspace.tsx",
-        "apps/web/src/bulk-preparation-panel.tsx",
-        "apps/web/src/bulk-washing-panel.tsx",
-        "apps/web/src/cutting-page.tsx",
-        "apps/web/src/factory-batch-panel.tsx",
-        "apps/web/src/factory-handoffs.css",
-        "apps/web/src/merchandiser-workbench.tsx",
-        "apps/web/src/production-readiness-range-action.tsx",
-        "packages/contracts/src/todos.ts",
-        "tests/integration/bulk-washing-browser-postgres.test.ts"
-      ],
-      "inputFingerprint": "8809261babc2fdb1f37430f033678af526dcfd7ae3586feac6b6c5553b2c0819"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。真实 Chromium 与 PostgreSQL。原跟单待办直接寄出船样，取消离开保留输入并一次实际保存。核对本单任务、纸样与唛架两项、双 PO 实裁、工艺前后道、工艺回仓及异岗拒绝。测试对象存储使用隔离替身。"
     },
     {
       "id": "washes",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/bulk-washing-browser-postgres.test.ts -t assigned\\ logistics\\ records30\\|preserves\\ unsaved\\ logistics\\|keeps\\ factory\\ denial\\|genuine\\ failed-piece\\ rewash\\|ends\\ factory\\ transport\\ failure\\|preserves\\ both\\ module --reporter=verbose --reporter=json --outputFile.json=/tmp/d11/b/washes.json",
-      "testedHead": "1b1cb19c84f155b4bd13ba39e492fd8f510de3f3",
-      "sourceFingerprint": "69c330989575f6c223ca88ab880cb22f5d50f4e72244c689d6349e267169f516",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/bulk-washing-browser-postgres.test.ts -t assigned\\ logistics\\ records30\\|preserves\\ unsaved\\ logistics\\|genuine\\ failed-piece\\ rewash --reporter=verbose --reporter=json --outputFile.json=/tmp/d11/b/washes.json",
+      "testedHead": "56f01afac53399a70ce1e661e70bc700a3c95c10",
+      "sourceFingerprint": "dcb1bc6b026b6e44443274ab83c77aa4d5d08bbdcabaaf74c99d6dfde6c77af3",
       "cwd": "/tmp/d11/bw",
-      "startedAt": "2026-12-29T05:36:25Z",
-      "endedAt": "2026-12-29T05:37:44Z",
+      "startedAt": "2026-12-29T06:14:16Z",
+      "endedAt": "2026-12-29T06:15:38Z",
       "exitCode": 0,
-      "passed": 7,
+      "passed": 4,
       "failed": 0,
-      "skipped": 1,
+      "skipped": 4,
       "log": "/tmp/d11/b/washes.json",
-      "logSha256": "4affe0e7d2c4a21714234d71954f7144ab6de0b628330b7c4f746d4665bc19c2",
+      "logSha256": "02282420cf443dd4bd3e3a94fe7d00e505657f04e7cdc81750da6202c5a3c6e7",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "4affe0e7d2c4a21714234d71954f7144ab6de0b628330b7c4f746d4665bc19c2"
+          "sha256": "02282420cf443dd4bd3e3a94fe7d00e505657f04e7cdc81750da6202c5a3c6e7"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。真实洗水物流和质检、退回返洗、两种模式、原表刷新、旧表数据、越权与异常恢复。",
-      "inputPaths": [
-        "apps/api/src/production-platform/merchandiser-work-candidates.ts",
-        "apps/web/src/bulk-pattern-workspace.tsx",
-        "apps/web/src/bulk-preparation-panel.tsx",
-        "apps/web/src/bulk-washing-panel.tsx",
-        "apps/web/src/cutting-page.tsx",
-        "apps/web/src/factory-batch-panel.tsx",
-        "apps/web/src/factory-handoffs.css",
-        "apps/web/src/merchandiser-workbench.tsx",
-        "apps/web/src/production-readiness-range-action.tsx",
-        "packages/contracts/src/todos.ts",
-        "tests/integration/bulk-washing-browser-postgres.test.ts"
-      ],
-      "inputFingerprint": "8809261babc2fdb1f37430f033678af526dcfd7ae3586feac6b6c5553b2c0819"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。真实洗水和质检、两种返洗模式、同单刷新保留草稿。已验证的鉴权及故障恢复另存原检查结果。"
     },
     {
-      "id": "paired",
+      "id": "nav",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/factory-supervision-instances-browser-postgres.test.ts -t uses\\ one\\ assigned\\ QC\\|opens\\ the\\ original\\ ship\\ sample\\|scopes\\ original\\ logistics --reporter=verbose --reporter=json --outputFile.json=/tmp/d11/b/paired.json",
-      "testedHead": "b3feb24d4fceb7feaef4639e7ed8bb8eeb987f47",
-      "sourceFingerprint": "d1726ef3cbcd1d384e3fc65fdbda69aacd0ab6e7719edd650a4c79573b28d935",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/washing-window-navigation-browser-postgres.test.ts -t preserves\\ the\\ original\\ washing\\ form --reporter=verbose --reporter=json --outputFile.json=/tmp/d11/b/nav.json",
+      "testedHead": "56f01afac53399a70ce1e661e70bc700a3c95c10",
+      "sourceFingerprint": "dcb1bc6b026b6e44443274ab83c77aa4d5d08bbdcabaaf74c99d6dfde6c77af3",
       "cwd": "/tmp/d11/bw",
-      "startedAt": "2026-12-29T05:39:58Z",
-      "endedAt": "2026-12-29T05:41:20Z",
+      "startedAt": "2026-12-29T06:14:05Z",
+      "endedAt": "2026-12-29T06:14:33Z",
       "exitCode": 0,
-      "passed": 3,
+      "passed": 1,
       "failed": 0,
-      "skipped": 22,
-      "log": "/tmp/d11/b/paired.json",
-      "logSha256": "991fc492fc3a0e32b0d5a507f355c4ca80a98536ad93e643151b4853babfc49c",
+      "skipped": 4,
+      "log": "/tmp/d11/b/nav.json",
+      "logSha256": "49487aa0b732db040ac74949917b16f9ce432712fe9f152d06b0ac5376d160ad",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "991fc492fc3a0e32b0d5a507f355c4ca80a98536ad93e643151b4853babfc49c"
+          "sha256": "49487aa0b732db040ac74949917b16f9ce432712fe9f152d06b0ac5376d160ad"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。合入驻厂 QC 改动后，对两个改动共用的工厂办理页复验。实际提交驻厂 QC 进度、检查、完成和发货，从跟单原入口寄船样并只关闭对应任务，按工艺权限办理并拒绝失效人员。三项均保留现场接口的 PostgreSQL 证据。",
-      "inputPaths": [
-        "apps/api/src/production-platform/merchandiser-work-candidates.ts",
-        "apps/web/src/bulk-pattern-workspace.tsx",
-        "apps/web/src/bulk-preparation-panel.tsx",
-        "apps/web/src/bulk-washing-panel.tsx",
-        "apps/web/src/cutting-page.tsx",
-        "apps/web/src/factory-batch-panel.tsx",
-        "apps/web/src/factory-flow-panel.tsx",
-        "apps/web/src/factory-handoffs.css",
-        "apps/web/src/merchandiser-workbench.tsx",
-        "apps/web/src/production-readiness-range-action.tsx",
-        "packages/contracts/src/todos.ts",
-        "tests/integration/bulk-washing-browser-postgres.test.ts",
-        "tests/integration/factory-supervision-instances-browser-postgres.test.ts",
-        "apps/web/src/production-reporting-page.tsx",
-        "apps/web/src/factory-production-qc-panel.tsx"
-      ],
-      "inputFingerprint": "46fbe9ec4dcc0f03d69ac6c53e847823b63ee3abb81ec4bf23c68a4414c5c5aa"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原始洗水窗口真实页面。保留站内提醒，点击保存，核对丢失响应后检查原提交，数据库只有一条事实，保持原时间和数量。"
     }
   ],
   "rules": [
@@ -174,7 +125,8 @@
       "oldTests": [
         "tests/unit/cutting-access.test.ts",
         "tests/unit/bulk-washing-ledger.test.ts",
-        "tests/unit/merchandiser-work-candidates.test.ts"
+        "tests/unit/merchandiser-work-candidates.test.ts",
+        "tests/integration/washing-window-navigation-browser-postgres.test.ts"
       ],
       "writes": [
         "apps/api/src/production-platform/merchandiser-work-candidates.ts",
@@ -195,7 +147,7 @@
         "units",
         "factory",
         "washes",
-        "paired"
+        "nav"
       ],
       "newTests": [
         "tests/integration/bulk-washing-browser-postgres.test.ts",
