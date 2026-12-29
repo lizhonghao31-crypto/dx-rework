@@ -23,7 +23,7 @@ import {warehouseFabricLines} from '../../apps/web/src/warehouse-fabric-lines.js
 import {initialDevelopmentDocument} from '../../apps/web/src/digital-development-editing.js';
 
 const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATABASE_URL;
-it.runIf(url)('037 preserves unaffected main and lining receipts and reports before a new handover, not a supplier replacement',async()=>{
+async function receiptScenario(sharedLining:boolean){
  // Original formal order before mandatory costing. Exercise current readers after upgrade.
  const dir=await mkdtemp(join(tmpdir(),'dx-warehouse-continuity-'));
  const h=await supplychainSettingsBrowser(url!,dir,{fullApp:true,orderTimeFlow:true,orderTimeModel:true,merchandiserWorkbench:true,
@@ -66,7 +66,7 @@ it.runIf(url)('037 preserves unaffected main and lining receipts and reports bef
    // There was no personal assignment before this purchase. The warehouse role must find both rows.
    await service.record(primary,resource,{...common,kind:'material_investment',sourceDocumentVersion:null,recipientId:null,
     investmentAddition:{recordId:handover.recordId,version:handover.version},quantities:[main,lining].map((m,i)=>({
-     name:m.name,materialId:m.materialId,lineId:i?black:null,quantity:Number(m.quantity),unit:'米'}))},randomUUID());
+     name:m.name,materialId:m.materialId,lineId:i&&!sharedLining?black:null,quantity:Number(m.quantity),unit:'米'}))},randomUUID());
    await upgradeAdvancePurchases(db);
    for(const step of ['0254_accessory_stock','0255_cost_handoff','0256_cost_owner_review','0257_accessory_receipt_stock','0258_retire_budget','0259_sourcing_po_terms','0260_factory_tax_contract','0261_assigned_qc_execution']){
     const change=await readFile(new URL('../../apps/api/migrations/'+step+'.sql',import.meta.url),'utf8');
@@ -78,7 +78,7 @@ it.runIf(url)('037 preserves unaffected main and lining receipts and reports bef
    const original=await work();
    expect(original).toHaveLength(2);
    expect(original.find(row=>row.materialId===main.materialId)).toMatchObject({lineId:null,purchase:{invested:{quantity:'84'}}});
-   expect(original.find(row=>row.materialId===lining.materialId)).toMatchObject({lineId:black,purchase:{invested:{quantity:'8'}}});
+   expect(original.find(row=>row.materialId===lining.materialId)).toMatchObject({lineId:sharedLining?null:black,purchase:{invested:{quantity:'8'}}});
    let prior:string|null=null;
    for(const id of [lining.materialId,main.materialId]){
     const item=original.find(r=>r.materialId===id)!;
@@ -101,6 +101,7 @@ it.runIf(url)('037 preserves unaffected main and lining receipts and reports bef
      }));
      expect(plan.some(row=>row.key==='fabric_receipt'&&row.scopeRef==='po:'+state.lines[1]!.lineId&&row.completed)).toBe(false);
      expect((await bulk.read(warehouse,resource.id)).fabric!.usable).toBe(false);
+     if(sharedLining)return;
     }
     const report=await bulk.reportFabric(warehouse,resource.id,{expectedReportId:prior,expectedReceiptVersion:0,material:item.name,arrivedAt:at,inspectedAt:at,
      receiptBatches:[{materialId:item.materialId,lineId:item.lineId,receipt:{recordId:lot.recordId,version:lot.version}}],result:'合格',note:'TEST 原报告'},randomUUID());
@@ -191,4 +192,7 @@ it.runIf(url)('037 preserves unaffected main and lining receipts and reports bef
    const stock=await service.warehouseFabricStock(warehouse);
    expect(stock.map(r=>[r.material,r.supplier,r.remaining]).sort()).toEqual([[main.name,'TEST-A','84'],[lining.name,'TEST-A','7']].sort());
  }finally{await h.dispose();await rm(dir,{recursive:true,force:true});}
-},testExecutionConfig.correctnessTimeoutMs);
+}
+
+it.runIf(url)('037 preserves unaffected main and lining receipts and reports before a new handover, not a supplier replacement',()=>receiptScenario(false),testExecutionConfig.correctnessTimeoutMs);
+it.runIf(url)('旧共享黑配布不计蓝 PO',()=>receiptScenario(true),testExecutionConfig.correctnessTimeoutMs);

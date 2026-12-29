@@ -27,7 +27,7 @@ export const receiptId=(ref:BulkFabricBatchRef)=>JSON.stringify([ref.materialId,
 
 /** Procurement and adoption are independent. A cutover enables shared
  * receipt evidence, never preparation authority, quality or publication. */
-export async function readWarehouseFabricInspection(db:PreparationDB,orderId:string,inspectionAt:string,asOf:string):Promise<{evidence:NonNullable<NonNullable<BulkPreparationSheet['fabric']>['warehouseInspection']>;scopes:Set<string>;cutover:WarehouseCutover|null;coverage:(ref:BulkFabricBatchRef,at:string)=>BulkFabricBatchRef[]}|null>{
+export async function readWarehouseFabricInspection(db:PreparationDB,orderId:string,inspectionAt:string,asOf:string):Promise<{evidence:NonNullable<NonNullable<BulkPreparationSheet['fabric']>['warehouseInspection']>;applicableLines:Record<string,string[]>;scopes:Set<string>;cutover:WarehouseCutover|null;coverage:(ref:BulkFabricBatchRef,at:string)=>BulkFabricBatchRef[]}|null>{
  const cutoff=Date.parse(inspectionAt),now=Date.parse(asOf);
  const point=Number.isFinite(cutoff)&&Number.isFinite(now)?new Date(Math.min(cutoff,now)).toISOString():asOf;
  const {ctx,lines,facts,work,cutover,scopesCurrent,history}=await readWarehouseFabricReceiptBasis(db,{kind:'order',id:orderId},asOf,false,point);
@@ -85,7 +85,7 @@ export async function readWarehouseFabricInspection(db:PreparationDB,orderId:str
   return lots.filter(lot=>byScope.get(JSON.stringify([lot.materialId,lot.lineId]))===key)
    .map(({materialId,lineId,receipt,quantityRowKey})=>({materialId,lineId,receipt,...(quantityRowKey?{quantityRowKey}:{})}));
  };
- return {evidence,scopes,cutover,coverage};
+ return {evidence,scopes,cutover,coverage,applicableLines:Object.fromEntries(required.map(row=>[row.materialId,row.poLineIds]))};
 }
 
 type Lot=NonNullable<NonNullable<NonNullable<BulkPreparationSheet['fabric']>['warehouseInspection']>['lots']>[number];

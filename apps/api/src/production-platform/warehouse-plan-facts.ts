@@ -15,13 +15,14 @@ type Inspection=Awaited<ReturnType<typeof bulkFabricFacts>>['warehouseInspection
 
 // Arrival starts preparation. It is neither a quality decision nor a declaration
 // that all cloth has arrived. A scoped first lot cannot date a sibling PO.
-export function fabricArrivals(inspection:Inspection,lines:Context['lines']):SeriesObservedFact[]{
+export function fabricArrivals(inspection:Inspection,lines:Context['lines'],
+ applicableLines:Readonly<Record<string,readonly string[]>>={}):SeriesObservedFact[]{
  if(!inspection?.firstReceiptAt||!inspection.lots?.length)return [];
  const lots=[...inspection.lots].sort((a,b)=>Date.parse(a.occurredAt)-Date.parse(b.occurredAt));
  const first=lots.find(l=>Date.parse(l.occurredAt)===Date.parse(inspection.firstReceiptAt!));
  if(!first)return [];
  return [null,...lines.map(l=>String(l.line_id))].map(line=>{
-  const lot=line===null?first:lots.find(l=>l.lineId===null||l.lineId===line);
+  const lot=line===null?first:lots.find(l=>l.lineId===line||l.lineId===null&&applicableLines[l.materialId]?.includes(line));
   const ref=lot?.receipt??first.receipt;
   return {key:'fabric_receipt',scopeRef:line===null?'whole':'po:'+line,sourceDomain:'receiving',
    sourceRecordId:ref.recordId,sourceVersion:ref.version,completed:!!lot,started:!!lot,

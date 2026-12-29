@@ -23,8 +23,8 @@ export async function readSeriesPlanFacts(db:DB,orderId:string,sourceId:string|n
  revisions.materialValidity=nativeMaterials.map(f=>[f.recordId,f.version,f.valid]);
  for(const e of events)if(!e.voided&&e.node_key!=='style_label_ready'){const native=nativeMaterials.find(f=>f.recordId===e.source_record_id&&f.version===e.source_version);facts.push({key:e.node_key,scopeRef:e.scope_ref,sourceDomain:e.source_domain,sourceRecordId:e.source_record_id,sourceVersion:e.source_version,
   completed:e.business_completed!==false&&(!native||native.valid&&(native.kind!=='material_investment'||native.state==='ready')),started:true,occurredAt:iso(e.occurred_at),occurredDate:e.occurred_date?String(e.occurred_date).slice(0,10):null,precision:e.precision,reason:native&&!native.valid?native.invalidReasons.join('；'):e.reason});}
- const fabric=await bulkFabricFacts(db,orderId);revisions.fabric=fabric;
- const received=fabricArrivals(fabric.warehouseInspection,preparation?.lines??[]);
+ const fabric=await bulkFabricFacts(db,orderId,true);revisions.fabric=fabric;
+ const received=fabricArrivals(fabric.warehouseInspection,preparation?.lines??[],fabric.arrivalScopes);
  const accessories=preparation&&materialHistory.length?await accessoryProgress(db,preparation,nativeMaterials,materialHistory):undefined;
  if(accessories)revisions.accessoryMovements=accessories.revision;
  // Never count an older event or its report in place of corrected warehouse evidence.
