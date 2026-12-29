@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "345765e6c2d56ba0d7db1045f789d5af3db406c0",
-  "sourceFingerprint": "0b8e921339ef0f2739239d64c33b1ba79dcf9c09fbd0fb478a54f54f6d7cb342",
+  "sourceFingerprint": "fb0bfe8321996bcb2029f6cf8b8afe74175dadc1d08bb3e0493c0fe2b269f6c1",
   "risk": "full",
   "checks": [
     {
@@ -9,21 +9,21 @@
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/accessory-stock-native-browser-postgres.test.ts -t 分厂补寄 --reporter=verbose --reporter=json --outputFile.json=/tmp/rx4/e3/green.json",
-      "testedHead": "2a8b7c73aed66352a190abc0f249ac7de4fb79ef",
-      "sourceFingerprint": "0b8e921339ef0f2739239d64c33b1ba79dcf9c09fbd0fb478a54f54f6d7cb342",
+      "testedHead": "19b267ff5ad6a3b50c71278dc1e30beedb61b9fc",
+      "sourceFingerprint": "fb0bfe8321996bcb2029f6cf8b8afe74175dadc1d08bb3e0493c0fe2b269f6c1",
       "cwd": "/tmp/rx4/3",
-      "startedAt": "2026-12-29T09:39:46Z",
-      "endedAt": "2026-12-29T09:41:02Z",
+      "startedAt": "2026-12-29T09:58:26Z",
+      "endedAt": "2026-12-29T09:59:47Z",
       "exitCode": 0,
       "passed": 1,
       "failed": 0,
-      "skipped": 8,
+      "skipped": 9,
       "log": "/tmp/rx4/e3/green.json",
-      "logSha256": "fc210835234e0fc937626b40f53f7b82c86fc66a60144fef05925533987493a8",
+      "logSha256": "114c64a8a795078d0692f6c234db271152ff4e28861ed078fc228b7aa0b7f856",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "fc210835234e0fc937626b40f53f7b82c86fc66a60144fef05925533987493a8"
+          "sha256": "114c64a8a795078d0692f6c234db271152ff4e28861ed078fc228b7aa0b7f856"
         }
       ],
       "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。真实 Chromium、PostgreSQL 和原签名登录。仓库中心先寄面料 3 米，再按原黑 PO 实裁发厂 100 件、报工 40 件、原仓管回货 20 件、在本单配置的普通质检员验 20 件。裁床、报工、成衣收货和质检以原服务办理，寄退与统计导出在原页面实办。旧厂 120、新厂 80、补旧厂 37、退原笔 7。普通生产管理原 PO 明细、两厂期间筛选和三份实际下载的 Excel 均核对，原料与成衣数量独立，原厂净寄 150、新厂净寄 80，原采购余 170，原两份批准单价及金额不变。补录业务时间仍未核实，未冒充已核期间发生量。测试登录及附件存储使用隔离适配器。 新厂首次寄出前核对生产管理原页面、接口与 Excel。原厂应寄 160 已寄 120，新厂应寄 240 已寄 0，未寄行无虚构事件。"
@@ -33,21 +33,21 @@
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/accessory-stock-native-browser-postgres.test.ts -t 款号唛沿普通\\|10-C\\ 同一\\ PO --reporter=verbose --reporter=json --outputFile.json=/tmp/rx4/e3/release.json",
-      "testedHead": "2a8b7c73aed66352a190abc0f249ac7de4fb79ef",
-      "sourceFingerprint": "0b8e921339ef0f2739239d64c33b1ba79dcf9c09fbd0fb478a54f54f6d7cb342",
+      "testedHead": "19b267ff5ad6a3b50c71278dc1e30beedb61b9fc",
+      "sourceFingerprint": "fb0bfe8321996bcb2029f6cf8b8afe74175dadc1d08bb3e0493c0fe2b269f6c1",
       "cwd": "/tmp/rx4/3",
-      "startedAt": "2026-12-29T09:42:13Z",
-      "endedAt": "2026-12-29T09:43:22Z",
+      "startedAt": "2026-12-29T09:57:09Z",
+      "endedAt": "2026-12-29T09:59:10Z",
       "exitCode": 0,
       "passed": 2,
       "failed": 0,
-      "skipped": 7,
+      "skipped": 8,
       "log": "/tmp/rx4/e3/release.json",
-      "logSha256": "3d0b4111525bc6257fcbc3d4d78e81d52f72561ba90e769edcfbbc1ff73c1c6b",
+      "logSha256": "9f2360efbf088b11e3184bc764a57c958a84a394dce1213d6b3db787a56859e4",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "3d0b4111525bc6257fcbc3d4d78e81d52f72561ba90e769edcfbbc1ff73c1c6b"
+          "sha256": "9f2360efbf088b11e3184bc764a57c958a84a394dce1213d6b3db787a56859e4"
         }
       ],
       "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原仓管页面同一 PO 分厂发料与最后两页争用余量，旧页面超发及末次重复寄出被拒。原单发 30、取消释放 50、真实退 10 另在取消用例按原采购逐项验证，重叠测试只计一次。 真实 Chromium 与 PostgreSQL。普通仓管原单发 30，原设计入口取消使用仅释放未寄 50，重新打开原记录实退 10 后原采购 100、净寄 20、未寄 80，原批实物可用 80、净领成本 7 元。重复提交旧寄料被拒。终审样本取消沿既有测试身份权限。"
@@ -57,21 +57,21 @@
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/unit/production-material-issues.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/rx4/e3/units.json",
-      "testedHead": "2a8b7c73aed66352a190abc0f249ac7de4fb79ef",
-      "sourceFingerprint": "0b8e921339ef0f2739239d64c33b1ba79dcf9c09fbd0fb478a54f54f6d7cb342",
+      "testedHead": "19b267ff5ad6a3b50c71278dc1e30beedb61b9fc",
+      "sourceFingerprint": "fb0bfe8321996bcb2029f6cf8b8afe74175dadc1d08bb3e0493c0fe2b269f6c1",
       "cwd": "/tmp/rx4/3",
-      "startedAt": "2026-12-29T09:39:44Z",
-      "endedAt": "2026-12-29T09:39:46Z",
+      "startedAt": "2026-12-29T09:59:47Z",
+      "endedAt": "2026-12-29T09:59:50Z",
       "exitCode": 0,
       "passed": 3,
       "failed": 0,
       "skipped": 0,
       "log": "/tmp/rx4/e3/units.json",
-      "logSha256": "0d988b85ebfb80ed1dc4acd72dc25c226b82d0d8c944700057f208285fd6bcc3",
+      "logSha256": "8bbb694cbb0a5d9ce39cd50e639d5593eb6bd194a526dcbefa0e63483fd7887a",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "0d988b85ebfb80ed1dc4acd72dc25c226b82d0d8c944700057f208285fd6bcc3"
+          "sha256": "8bbb694cbb0a5d9ce39cd50e639d5593eb6bd194a526dcbefa0e63483fd7887a"
         }
       ],
       "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。同名供方、旧单缺目的厂、错误决议或 PO 只在唯一可证时归厂。原批库存与旧路径并存，批次订正、跨单领用、真实退回及每包 80 粒的原单位换算只算一次。 同一辅料多个 PO 已寄黑、未寄蓝，以及黑色专用、未寄前、同一 PO 两家厂的逐行需求。"
@@ -81,24 +81,48 @@
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/m01-production-statistics-postgres.test.ts tests/integration/m01-production-period-postgres.test.ts tests/unit/preparation-prior-purchases.test.ts tests/unit/m01-production-period-panel.test.ts tests/unit/m01-production-period.test.ts tests/unit/m01-production-statistics.test.ts tests/unit/m01-current-production-workspace.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/rx4/e3/supporting.json",
-      "testedHead": "2a8b7c73aed66352a190abc0f249ac7de4fb79ef",
-      "sourceFingerprint": "0b8e921339ef0f2739239d64c33b1ba79dcf9c09fbd0fb478a54f54f6d7cb342",
+      "testedHead": "19b267ff5ad6a3b50c71278dc1e30beedb61b9fc",
+      "sourceFingerprint": "fb0bfe8321996bcb2029f6cf8b8afe74175dadc1d08bb3e0493c0fe2b269f6c1",
       "cwd": "/tmp/rx4/3",
-      "startedAt": "2026-12-29T09:39:54Z",
-      "endedAt": "2026-12-29T09:42:13Z",
+      "startedAt": "2026-12-29T09:56:54Z",
+      "endedAt": "2026-12-29T10:00:12Z",
       "exitCode": 0,
       "passed": 95,
       "failed": 0,
       "skipped": 0,
       "log": "/tmp/rx4/e3/supporting.json",
-      "logSha256": "aa3bb70568793ec1dac431f63c78ce38821946a7f9645a639136cd590fae255d",
+      "logSha256": "ab3780e43a89d691f0627c1e279efb433974999d9f591680a9c69d9fa22d9e8f",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "aa3bb70568793ec1dac431f63c78ce38821946a7f9645a639136cd590fae255d"
+          "sha256": "ab3780e43a89d691f0627c1e279efb433974999d9f591680a9c69d9fa22d9e8f"
         }
       ],
       "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原生产统计及期间报表 PostgreSQL、权限、PO 明细、原收货和质检、期间时点与原证据导出，以及历史采购、当前生产和期间工作区相关测试。"
+    },
+    {
+      "id": "changes",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/accessory-stock-postgres.test.ts tests/integration/accessory-stock-native-browser-postgres.test.ts -t 同厂改价前后\\|同厂同\\ PO\\ 原批 --reporter=verbose --reporter=json --outputFile.json=/tmp/rx4/e3/changes.json",
+      "testedHead": "19b267ff5ad6a3b50c71278dc1e30beedb61b9fc",
+      "sourceFingerprint": "fb0bfe8321996bcb2029f6cf8b8afe74175dadc1d08bb3e0493c0fe2b269f6c1",
+      "cwd": "/tmp/rx4/3",
+      "startedAt": "2026-12-29T09:57:00Z",
+      "endedAt": "2026-12-29T09:58:26Z",
+      "exitCode": 0,
+      "passed": 2,
+      "failed": 0,
+      "skipped": 15,
+      "log": "/tmp/rx4/e3/changes.json",
+      "logSha256": "edbeac39fef9632178a78546f4d3604ae2f98c7dd6a78072b4cc538223673d82",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "edbeac39fef9632178a78546f4d3604ae2f98c7dd6a78072b4cc538223673d82"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。同厂改价前后通过原仓管页面寄出 120、40，保留两次原批准，复核生产统计只列同一份 400 需求。另以隔离 PostgreSQL 升级前后对照，旧批 1 包和后续库存 80 粒按原包装共 160 粒，核原始包数与明细保留，新增库存用隔离批次准备。"
     }
   ],
   "rules": [
@@ -126,7 +150,8 @@
         "tests/integration/m01-production-period-postgres.test.ts",
         "tests/unit/preparation-prior-purchases.test.ts",
         "tests/unit/m01-production-statistics.test.ts",
-        "tests/unit/m01-production-period.test.ts"
+        "tests/unit/m01-production-period.test.ts",
+        "tests/integration/accessory-stock-postgres.test.ts"
       ],
       "writes": [
         "apps/api/src/production-platform/preparation-prior-purchases.ts",
@@ -143,19 +168,24 @@
         "packages/domain/src/production-statistics.ts",
         "tests/acceptance/supplychain-settings-browser.ts",
         "tests/helpers/production-issue-statistics.ts",
+        "tests/helpers/warehouse-original-issue-fixture.ts",
         "tests/integration/accessory-stock-native-browser-postgres.test.ts",
+        "tests/integration/accessory-stock-postgres.test.ts",
         "tests/unit/production-material-issues.test.ts"
       ],
       "checks": [
         "green",
         "release",
         "units",
-        "supporting"
+        "supporting",
+        "changes"
       ],
       "newTests": [
         "tests/acceptance/supplychain-settings-browser.ts",
         "tests/helpers/production-issue-statistics.ts",
+        "tests/helpers/warehouse-original-issue-fixture.ts",
         "tests/integration/accessory-stock-native-browser-postgres.test.ts",
+        "tests/integration/accessory-stock-postgres.test.ts",
         "tests/unit/production-material-issues.test.ts"
       ]
     }
