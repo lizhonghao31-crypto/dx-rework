@@ -27,13 +27,13 @@ export async function factoryReturnLogistics(db:Pick<Pool|PoolClient,'query'>,or
   // An explicit pending duration must not fall back to another estimate.
   const forecast=rule?.kind==='forecast'?rule:null;
   const minutes=forecast?forecast.minutes:value?.kind==='estimate'?value.minutes:null;
-  const calendar=forecast?.calendar??'continuous';
+  const calendar=forecast?forecast.calendar:'continuous';
   const delivery=firstEffectiveReceipt((r.effective_received??[]).map((row:{id:string;receivedAt:string;afterState:Record<string,unknown>|null})=>({id:row.id,...receiptTime(row.receivedAt,row.afterState)})));
   const start=Date.parse(`${r.shipped_on}T00:00:00+08:00`);
-  const from=minutes===null?null:shiftFixedTimeline(new Date(start).toISOString(),minutes,calendar);
+  const from=minutes===null||calendar===null?null:shiftFixedTimeline(new Date(start).toISOString(),minutes,calendar);
   // The last instant of the shipping day may have a different working calendar
   // from the following midnight. Preserve the exclusive range endpoint.
-  const until=minutes===null?null:new Date(Date.parse(shiftFixedTimeline(new Date(start+86400000-1).toISOString(),minutes,calendar))+1).toISOString();
+  const until=minutes===null||calendar===null?null:new Date(Date.parse(shiftFixedTimeline(new Date(start+86400000-1).toISOString(),minutes,calendar))+1).toISOString();
   return {windowKey,productionId:r.production_order_id as string,factoryDecisionId:r.factory_decision_id as string|null,supplierName:r.supplier_name_snapshot as string,
    firstReceivedAt:delivery.occurred.precision==='instant'?delivery.occurred.at:null,firstReceivedDate:delivery.occurred.precision==='date'?delivery.occurred.date:null,hasReceived:delivery.delivered,shippedOn:r.shipped_on as string,dispatchPrecision:'date' as const,actualDispatchedAt:null,
    estimatedMinutes:minutes,arrivalRange:from&&until?{fromInclusive:from,toExclusive:until}:null,

@@ -110,18 +110,31 @@ export class OrderTimePlanRepository{
    AND ${resource.kind==='source'?'source_id':'production_order_id'}=$2 ORDER BY revision DESC LIMIT 1`,[resource.kind,resource.id])).rows[0];
   return row?saved(row):null;
  }
- /** A shipment records a business day, not an instant. Exclude plans adopted
-  * after that day or recorded after this shipment, including same-day edits.
-  * The parent order and actual factory event scope every lookup. */
+ /** Pin the visible version in the shipment event, including an explicit
+  * absence. Transaction start timestamps cannot order concurrent commits. */
+ async shipmentBasis(productionId:string,shippedOn:string){
+  if(!await this.available())return {};
+  const {rows}=await this.db.query<{plan_id:string|null}>(`SELECT (
+   SELECT v.plan_version_id FROM digital_order_time_plan_versions v
+    WHERE v.resource_kind='order' AND v.production_order_id=link.production_order_id
+     AND (v.business_time->>'now')::timestamptz<(($2::date+1)::timestamp AT TIME ZONE 'Asia/Shanghai')
+    ORDER BY v.revision DESC LIMIT 1
+   ) AS plan_id FROM digital_production_child_links link WHERE link.module='production' AND link.child_id=$1`,[productionId,shippedOn]);
+  return rows[0]?{returnTimePlanId:rows[0].plan_id}:{};
+ }
+ /** Only shipments predating the explicit reference need the historical lookup. */
  async shipmentPlans(orderId:string):Promise<ReadonlyMap<string,StoredOrderTimePlan>>{
   if(!await this.available())return new Map();
   const {rows}=await this.db.query<Row&{operation_event_id:string}>(`SELECT shipment.operation_event_id,adopted.*
    FROM digital_production_child_links link
    JOIN sourcing_production_shipments shipment ON shipment.production_order_id=link.child_id
+   JOIN operation_events event ON event.event_id=shipment.operation_event_id
    JOIN LATERAL (
     SELECT v.* FROM digital_order_time_plan_versions v
     WHERE v.resource_kind='order' AND v.production_order_id=link.production_order_id
-     AND v.recorded_at<=shipment.created_at
+     AND CASE WHEN event.after_state ? 'returnTimePlanId'
+      THEN v.plan_version_id=(event.after_state->>'returnTimePlanId')::uuid
+      ELSE v.recorded_at<=shipment.created_at END
      AND (v.business_time->>'now')::timestamptz<((shipment.shipped_on+1)::timestamp AT TIME ZONE 'Asia/Shanghai')
     ORDER BY v.revision DESC LIMIT 1
    ) adopted ON true WHERE link.module='production' AND link.production_order_id=$1`,[orderId]);

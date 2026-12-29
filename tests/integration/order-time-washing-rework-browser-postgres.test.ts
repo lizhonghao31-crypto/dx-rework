@@ -1,3 +1,5 @@
+import {OrderTimePlanRepository} from '../../apps/api/src/production-platform/order-time-plan-repository.js';
+import {reviseOrderTimePlan} from '@dx-rework/contracts/order-time-plan';
 import {prepareTimeFrameworkConfiguration} from '@dx-rework/contracts/order-time-settings';
 import {randomUUID} from 'node:crypto';
 import {r5OneHourConfiguration} from '../helpers/r5-order-time-fixture.js';
@@ -162,6 +164,40 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await service.create(receiver,{cuttingOrderId:cut,productionOrderId:productionId,factoryDecisionId:null,documentQuantity:2,actualQuantity:2,attachmentIds:[await f.image(receiver)]},randomUUID());
    expect(await receivingForecast(f.db,orderId,2,2,businessNow())).toMatchObject({state:'collected',remaining:0});
    expect(await factoryReturnLogistics(f.db,orderId,businessNow())).toMatchObject([{hasReceived:true,estimatedMinutes:4320}]);
+  });
+ });
+ it('keeps an unconfirmed calendar unknown and ignores an earlier transaction adopting a later plan after shipment',async()=>{
+  const f=h.f,{scene,orderId,ready,lineId,repo,resource}=await admittedFrameworkProductionFixture(f);
+  await f.runtime.run(scene,f.root,async()=>{
+   const cut=(await f.db.query('SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1',[ready.caseId])).rows[0].cutting_order_id;
+   const cutter={...f.people['cutting-worker']!,authorizationCapability:'cutting:records:create',authorizationCapabilities:['cutting:records:create']};
+   await ready.cutting.record(cutter,cut,{pieceCount:1,actualCutCount:2,attachmentIds:[await f.image(cutter)]},randomUUID());
+   const adopt=async(store:OrderTimePlanRepository)=>{
+    const old=(await store.current(resource()))!;
+    const plan=reviseOrderTimePlan(old.input.plan,{return_logistics:{kind:'forecast',minutes:5760,calendar:'continuous',reminder:{enabled:true,percent:70}}});
+    return store.confirm({resource:resource(),expectedRevision:old.revision,actorId:f.root.actorId,time:old.time,
+     eventRef:'test:'+randomUUID(),requestKey:randomUUID(),value:{...old.input,plan}},async()=>({updates:{},value:old.input}));
+   };
+   const atShipment=(await repo.current(resource()))!;
+   const pending=await f.db.connect();
+   try{
+    await pending.query('BEGIN');
+    await nativeReturnedFactoryFixture(f,{orderId,lineId,caseId:ready.caseId});
+    // The current editor requires a calendar. Exercise only the reader for
+    // historical data where the stored rule schema permits null.
+    const historical=await repo.shipmentPlans(orderId);
+    const prior=[...historical.values()][0]!;
+    prior.input.plan=reviseOrderTimePlan(prior.input.plan,{return_logistics:{kind:'forecast',minutes:2880,calendar:null,reminder:{enabled:true,percent:70}}});
+    const read=vi.spyOn(OrderTimePlanRepository.prototype,'shipmentPlans').mockResolvedValue(historical);
+    try{
+     expect.soft((await factoryReturnLogistics(f.db,orderId,businessNow()))[0]?.arrivalRange).toBeNull();
+     expect.soft((await receivingForecast(f.db,orderId,2,0,businessNow())).state).toBe('unknown');
+    }finally{read.mockRestore();}
+    const later=await adopt(new OrderTimePlanRepository(pending));
+    await pending.query('COMMIT');
+    expect((await repo.current(resource()))?.id).toBe(later.id);
+   }catch(error){await pending.query('ROLLBACK');throw error;}finally{pending.release();}
+   expect(await factoryReturnLogistics(f.db,orderId,businessNow())).toMatchObject([{snapshotId:atShipment.id}]);
   });
  });
 });
