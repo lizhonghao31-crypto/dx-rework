@@ -352,17 +352,19 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const path='/api/digital-production/orders/'+fixture.orderId+'/bulk-washing',fault={losePath:path,readPath:path,failRead:false},tab=await h.open(f.root.actorId,1165,fault,'/ui/digital-production?factory='+fixture.orderId+'&factoryAction=washing');
   try{
    const page=tab.page,panel=page.locator('#factory-washing');await panel.locator('details > summary').first().click();
-   const form=panel.locator('form');await form.locator('[name=quantity]').fill('1');await form.locator('[name=occurredAt]').fill('2026-11-17T16:00:00.123');await form.locator('[name=note]').fill('TEST unsaved precise original washing');
+   const form=panel.locator('form');await form.locator('[name=quantity]').fill('1');expect(await form.locator('[name=occurredAt]').count()).toBe(0);await form.locator('[name=note]').fill('TEST unsaved precise original washing');
    await form.evaluate(node=>node.setAttribute('data-original-mounted','true'));
-   const assertDraft=async()=>{expect(await form.getAttribute('data-original-mounted')).toBe('true');expect(await form.locator('[name=quantity]').inputValue()).toBe('1');expect(await form.locator('[name=occurredAt]').inputValue()).toBe('2026-11-17T16:00:00.123');expect(await form.locator('[name=note]').inputValue()).toBe('TEST unsaved precise original washing');};
+   const assertDraft=async()=>{expect(await form.getAttribute('data-original-mounted')).toBe('true');expect(await form.locator('[name=quantity]').inputValue()).toBe('1');expect(await form.locator('[name=occurredAt]').count()).toBe(0);expect(await form.locator('[name=note]').inputValue()).toBe('TEST unsaved precise original washing');};
    await panel.getByRole('button',{name:'刷新洗水记录',exact:true}).click();await panel.getByText('正在读取洗水记录…',{exact:true}).waitFor({state:'hidden'});await assertDraft();
    fault.failRead=true;await panel.getByRole('button',{name:'刷新洗水记录',exact:true}).click();await panel.getByRole('alert').filter({hasText:'TEST 设置读取暂时失败'}).waitFor();await assertDraft();
    await page.getByRole('button',{name:'返回',exact:true}).first().click();await page.getByRole('dialog').getByRole('button',{name:'取消',exact:true}).click();await assertDraft();
-   const response=page.waitForResponse(value=>value.url().endsWith(path)&&value.request().method()==='POST');await form.getByRole('button',{name:'保存',exact:true}).click();expect((await response).status()).toBe(503);
+   await f.advance(fixture.scene,'2026-11-17T08:02:00.123Z');
+   const response=page.waitForResponse(value=>value.url().endsWith(path)&&value.request().method()==='POST');await form.getByRole('button',{name:'保存',exact:true}).click();expect((await response).status()).toBe(503);expect((await response).request().postDataJSON()).not.toHaveProperty('occurredAt');
    await panel.getByText('提交结果未确认，请用原内容核对，勿重复登记。',{exact:true}).waitFor();
    const first=h.requests.filter(call=>call.session===tab.session&&call.path===path&&call.method==='POST');expect(first).toHaveLength(1);expect(first[0]!.status).toBe(200);
-   const before=await f.runtime.run(fixture.scene,f.root,()=>fixture.washing.read(f.root,fixture.orderId));expect(before.scopes[0]!.facts).toHaveLength(1);expect(before.scopes[0]!.facts[0]).toMatchObject({occurredAt:'2026-11-17T08:00:00.123Z',quantity:1});
+   const before=await f.runtime.run(fixture.scene,f.root,()=>fixture.washing.read(f.root,fixture.orderId));expect(before.scopes[0]!.facts).toHaveLength(1);expect(before.scopes[0]!.facts[0]).toMatchObject({occurredAt:'2026-11-17T08:02:00.123Z',quantity:1});
    await panel.getByRole('button',{name:'刷新洗水记录',exact:true}).click();await panel.getByText('正在读取洗水记录…',{exact:true}).waitFor({state:'hidden'});expect(await panel.getByRole('button',{name:'核对原提交',exact:true}).count()).toBe(1);
+   await f.advance(fixture.scene,'2026-11-17T08:03:00.456Z');
    await panel.getByRole('button',{name:'核对原提交',exact:true}).click();await expect.poll(()=>panel.getByRole('button',{name:'核对原提交',exact:true}).count()).toBe(0);
    const calls=h.requests.filter(call=>call.session===tab.session&&call.path===path&&call.method==='POST');expect(calls).toHaveLength(2);expect(calls[1]).toMatchObject({key:calls[0]!.key,bodyHash:calls[0]!.bodyHash,status:200});expect(calls[0]!.key).toBeTruthy();
    const after=await f.runtime.run(fixture.scene,f.root,()=>fixture.washing.read(f.root,fixture.orderId));expect(after.scopes).toEqual(before.scopes);

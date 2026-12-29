@@ -17,13 +17,14 @@ try{
  for(const width of [1440,390]){
   const page=await browser.newPage({viewport:{width,height:960}});page.setDefaultTimeout(10000);page.on('pageerror',e=>errors.push(e.message));
   await page.goto(`http://127.0.0.1:${server.address().port}/?mode=sample&factoryAction=followup`);
-  await page.getByText('船样与到料记录',{exact:true}).click();
-  const form=page.locator('form').filter({has:page.getByText('船样寄出记录',{exact:true})});
-  await form.locator('input[type=datetime-local]').fill('2026-10-23T10:00');
+  await page.getByText('船样记录',{exact:true}).click();
+  const form=page.locator('form').filter({has:page.getByText('本次寄出 PO',{exact:true})});
+  assert.equal(await form.locator('input[type=datetime-local]').count(),0);
   await form.getByRole('button',{name:'记录已寄出'}).click();assert.equal(await page.evaluate(()=>window.factoryRequests.length),0);
   await form.locator('input[name=tracking]').fill('TEST-TRACKING-LONG-01234567890123456789');
   await form.getByRole('button',{name:'记录已寄出'}).click();await page.waitForFunction(()=>window.factoryRequests.length===1);
   const body=await page.evaluate(()=>window.factoryRequests[0].body);assert.equal(body.kind,'船样寄出');assert.equal(body.lineIds.length,input.sample.lines.length);
+  assert.equal(Object.hasOwn(body,'occurredAt'),false);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
   await page.screenshot({path:join(evidence,`sample-${width}.png`),fullPage:true});results.push({width,recorded:true,overflow:false});await page.close();
  }

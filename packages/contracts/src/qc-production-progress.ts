@@ -20,14 +20,14 @@ export const QcStageObservationSchema=z.object({
 export const SubmitQcProgressSchema=z.object({
  submissionId:z.string().uuid(),factoryDecisionId:z.string().uuid().nullable(),
  expectedScopeRevision:z.string().regex(/^[0-9a-f]{64}$/),expectedProgressRevision:z.number().int().nonnegative(),
- kind:z.enum(['progress','photos']),relatedProgressRecordId:z.string().uuid().nullable().default(null),collectedAt:z.iso.datetime({offset:true}).nullable(),
+ kind:z.enum(['progress','photos']),relatedProgressRecordId:z.string().uuid().nullable().default(null),collectedAt:z.iso.datetime({offset:true}).nullable().optional(),
  observations:z.array(QcStageObservationSchema).max(100),
  criticalEvents:z.array(z.enum(['cut_start','first_piece'])).max(2).default([]),
  attachmentIds:z.array(z.string().uuid()).max(QC_PROGRESS_PHOTOS).default([]),note:z.string().trim().max(2000).default(''),
 }).strict().superRefine((v,c)=>{
  if(v.kind==='progress'&&v.relatedProgressRecordId!==null)c.addIssue({code:'custom',message:'新进度不能冒充另一条原记录'});
- if(v.kind==='progress'&&(!v.collectedAt||!v.observations.length))c.addIssue({code:'custom',message:'生产进度须有真实采集时间和本次观察范围'});
- if(v.kind==='photos'&&(!v.relatedProgressRecordId||v.collectedAt!==null||v.observations.length||v.criticalEvents.length||!v.attachmentIds.length))c.addIssue({code:'custom',message:'补传照片不改变进度或采集时间，请选择已有进度范围'});
+ if(v.kind==='progress'&&!v.observations.length)c.addIssue({code:'custom',message:'生产进度须有本次观察范围'});
+ if(v.kind==='photos'&&(!v.relatedProgressRecordId||v.collectedAt!=null||v.observations.length||v.criticalEvents.length||!v.attachmentIds.length))c.addIssue({code:'custom',message:'补传照片不改变进度或采集时间，请选择已有进度范围'});
  if(v.criticalEvents.length&&!v.attachmentIds.length)c.addIssue({code:'custom',message:'开裁或首件须关联本次现场照片'});
  if(new Set(v.observations.map(o=>o.lineId)).size!==v.observations.length||new Set(v.attachmentIds).size!==v.attachmentIds.length||new Set(v.criticalEvents).size!==v.criticalEvents.length)c.addIssue({code:'custom',message:'PO、照片或关键事件不能重复'});
 });

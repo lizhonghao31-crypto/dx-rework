@@ -44,7 +44,7 @@ export const BulkWashingAdoptionSchema=z.object({arrangement:BulkWashingArrangem
  fee:BulkWashingFeeSourceSchema,sourceRef:z.string().trim().min(1).max(300)}).strict().superRefine((value,ctx)=>{if(value.arrangement.mode!=='none'&&!value.staff)ctx.addIssue({code:'custom',path:['staff'],message:'适用洗水须指定办理和检查岗位'});});
 export type BulkWashingAdoption=z.infer<typeof BulkWashingAdoptionSchema>;
 const commandBase={planId:z.uuid(),scopeId:z.string().min(1).max(300),quantityVersion:z.string().min(1).max(300),
- expectedRevision:z.number().int().nonnegative(),occurredAt:z.iso.datetime({offset:true}).nullable(),note:z.string().trim().max(2000)};
+ expectedRevision:z.number().int().nonnegative(),occurredAt:z.iso.datetime({offset:true}).nullable().optional(),note:z.string().trim().max(2000)};
 const positive=z.number().int().positive().max(2147483647);
 export const BulkWashingCommandSchema=z.discriminatedUnion('kind',[
  z.object({...commandBase,kind:z.literal('send'),quantity:positive,reworkOfInspectionId:z.uuid().optional(),rewashWorkId:z.uuid().optional()}).strict(),

@@ -1,6 +1,7 @@
 import {qcExecutionScopes,readQcExecutionEvidence} from './qc-progress-evidence.js';
 import {createHash,randomUUID} from 'node:crypto';
 import type {Pool,PoolClient} from 'pg';
+import {beijingCalendarDate} from '@dx-rework/contracts/digital-production';
 import {SubmitQcProgressSchema,QC_PROGRESS_CAPABILITY,type QcProductionProgressSheet,type QcProductionExecution,type SubmitQcProgress,type QcProgressRecord} from '@dx-rework/contracts/qc-production-progress';
 import type {TrustedActorContext} from '../tools/repositories.js';
 import {ApplicationError} from '../platform/errors.js';
@@ -106,13 +107,14 @@ export class QcProductionProgressService{
   if(group.scopeRevision!==scopeRevision)conflict('QC指派或工厂PO范围已变化，本次未覆盖，请核对最新范围');
   return group;
  }
- async submit(actor:TrustedActorContext,id:string,input:SubmitQcProgress){
-  const parsed=SubmitQcProgressSchema.safeParse(input);if(!parsed.success)throw new ApplicationError('VALIDATION_ERROR',parsed.error.issues[0]?.message??'请检查生产进度',400);input=parsed.data;
-  return this.transaction(actor,id,'submit',input,input.submissionId,async db=>{
+ async submit(actor:TrustedActorContext,id:string,request:SubmitQcProgress){
+  const parsed=SubmitQcProgressSchema.safeParse(request);if(!parsed.success)throw new ApplicationError('VALIDATION_ERROR',parsed.error.issues[0]?.message??'请检查生产进度',400);request=parsed.data;
+  return this.transaction(actor,id,'submit',request,request.submissionId,async db=>{
    const task=await this.task(db,id);
    if(!isRootActor(actor)&&(!isQcProgressActor(actor)||task?.assignee_id!==actor.actorId||task.state==='cancelled'||!await new DigitalProductionAccessPolicy(db).lockActiveRole(actor.actorId,'quality_control')))digitalForbidden();
    if(!await memberCanWriteModule(db,actor.actorId,'sourcing'))digitalForbidden();
   },async db=>{
+   const now=businessNow(),input={...request,collectedAt:request.kind==='progress'?now.toISOString():null};
    const group=await this.currentGroup(db,id,input.factoryDecisionId,input.expectedScopeRevision),first=group.rows[0];
    const lifecycle=await this.lifecycle(db,id);if(lifecycle.paused||lifecycle.closed)conflict('本单已暂停或结案，原进度保留');
    if(!await this.eligible(db,actor,first.production_order_id,input.factoryDecisionId))digitalForbidden();
@@ -127,7 +129,9 @@ export class QcProductionProgressService{
    const current=Number((await db.query('SELECT coalesce(max(revision),0)::int AS revision FROM digital_qc_progress_records WHERE tracking_id=$1',[tracking.tracking_id])).rows[0].revision);
    if(current!==input.expectedProgressRevision)conflict('已有新进度或照片记录，本次未覆盖，请读取最新内容');
    if(input.kind==='photos'&&!(await db.query("SELECT 1 FROM digital_qc_progress_records WHERE tracking_id=$1 AND record_id=$2 AND kind='progress'",[tracking.tracking_id,input.relatedProgressRecordId])).rowCount)conflict('补传照片须有本工厂原进度记录');
-   const now=businessNow();if(input.collectedAt&&(Date.parse(input.collectedAt)>now.getTime()||Date.parse(input.collectedAt)<new Date(first.dispatched_at).getTime()))conflict('采集时间不能晚于当前或早于原派单事实；补录须保留真实时间');
+   const dispatchedAt=new Date(first.dispatched_at).getTime();
+   if(input.collectedAt&&(now.getTime()<dispatchedAt||request.collectedAt&&(Date.parse(request.collectedAt)>now.getTime()||Date.parse(request.collectedAt)<dispatchedAt)))
+    conflict('采集时间不能晚于当前或早于原派单事实');
    const observations=input.observations.map(o=>{const line=group.rows.find(r=>r.line_id===o.lineId);if(!line)conflict('观察PO不属于当前工厂范围');return {...o,allocationQuantity:Number(line.quantity),position:Number(line.position)};});
    const images=await db.query("SELECT attachment_id FROM attachments JOIN digital_qc_progress_uploads claim USING(attachment_id) WHERE claim.production_order_id=$3 AND claim.factory_decision_id IS NOT DISTINCT FROM $4::uuid AND attachment_id=ANY($1::uuid[]) AND uploaded_by=$2 AND status='ready' AND entity_type IS NULL AND entity_id IS NULL AND mime_type IN ('image/jpeg','image/png','image/webp') FOR UPDATE",[input.attachmentIds,actor.actorId,id,input.factoryDecisionId]);
    if(images.rowCount!==input.attachmentIds.length)conflict('现场照片须由本人上传且已就绪，不能借用其它单据或未完成附件');
@@ -138,7 +142,7 @@ export class QcProductionProgressService{
    await db.query(`INSERT INTO digital_qc_progress_records(record_id,tracking_id,revision,kind,collected_at,actor_id,actor_name,scope_revision,observations,critical_events,attachment_ids,report_ids,note,related_progress_id)
     SELECT $1,$2,$3,$4,$5,id,display_name,$7,$8,$9,$10,$11,$12,$13 FROM app_users WHERE id=$6`,[recordId,tracking.tracking_id,current+1,input.kind,input.collectedAt,actor.actorId,input.expectedScopeRevision,JSON.stringify(observations),[...criticalEvents],input.attachmentIds,reportIds,input.note,input.relatedProgressRecordId]);
    const reporting=new ProductionReportingService(this.database);
-   for(const row of reported)await reporting.reportQcWithClient(db,actor,first.production_order_id,{factoryDecisionId:input.factoryDecisionId,position:row.observation.position,businessDate:new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(input.collectedAt!)),quantity:row.observation.additionalFinishedQuantity!},recordId,row.reportId);
+   for(const row of reported)await reporting.reportQcWithClient(db,actor,first.production_order_id,{factoryDecisionId:input.factoryDecisionId,position:row.observation.position,businessDate:beijingCalendarDate(now),quantity:row.observation.additionalFinishedQuantity!},recordId,row.reportId);
    await db.query("UPDATE attachments SET entity_type='digital_qc_progress',entity_id=$1,updated_at=CURRENT_TIMESTAMP WHERE attachment_id=ANY($2::uuid[])",[recordId,input.attachmentIds]);
    return {submissionId:input.submissionId,recordId,progressRevision:current+1,reportIds,attachmentIds:input.attachmentIds,committed:true as const};
   });

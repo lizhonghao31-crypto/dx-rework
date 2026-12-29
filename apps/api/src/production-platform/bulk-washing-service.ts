@@ -122,22 +122,25 @@ export class BulkWashingService{
   }catch(error){await db.query('ROLLBACK');throw error;}finally{db.release();}
  }
  async record(actor:TrustedActorContext,orderId:string,value:BulkWashingCommand,key:string){
-  const input=BulkWashingCommandSchema.parse(value);if(!/^[A-Za-z0-9._:-]{1,128}$/.test(key))washingConflict('缺少有效操作标识');
+  const request=BulkWashingCommandSchema.parse(value);if(!/^[A-Za-z0-9._:-]{1,128}$/.test(key))washingConflict('缺少有效操作标识');
   const db=await this.pool.connect();try{
    await db.query('BEGIN');await db.query("SELECT pg_advisory_xact_lock(hashtextextended('digital-production-task-lifecycle-v1',0))");
    if(!await washingOrderActive(db,orderId))washingConflict('订单已暂停、取消或结案，洗水历史保留');
-   const plans=await washingPlans(db,orderId),plan=plans.find(p=>p.id===input.planId);if(!plan)washingConflict('洗水安排不属于本单');
+   const plans=await washingPlans(db,orderId),plan=plans.find(p=>p.id===request.planId);if(!plan)washingConflict('洗水安排不属于本单');
    const assignment=plans.filter(p=>p.lineId===plan!.lineId&&p.document.staff).at(-1)??plan!;
    const caps=await capabilities(db,actor,assignment,true);
-   if(input.kind==='void'?!caps.canCorrect:input.kind==='inspection'?!caps.canInspect:!caps.canLogistics)digitalForbidden();
-   const command=`bulk-washing:${orderId}`,hash=washingHash(input),prior=(await db.query('SELECT * FROM digital_production_commands WHERE actor_id=$1 AND command=$2 AND key=$3',[actor.actorId,command,key])).rows[0];
+   if(request.kind==='void'?!caps.canCorrect:request.kind==='inspection'?!caps.canInspect:!caps.canLogistics)digitalForbidden();
+   const command=`bulk-washing:${orderId}`,hash=washingHash(request),prior=(await db.query('SELECT * FROM digital_production_commands WHERE actor_id=$1 AND command=$2 AND key=$3',[actor.actorId,command,key])).rows[0];
    if(prior){if(prior.payload_hash!==hash)washingConflict('操作标识已用于不同内容');await db.query('COMMIT');return prior.response;}
+   const submitted=businessNow();
+   if(request.occurredAt&&Date.parse(request.occurredAt)>submitted.getTime())washingConflict('实际发生时间不能晚于当前时间');
+   // The earlier legacy instant must satisfy every original lower bound. Store only the server instant.
+   const input={...request,occurredAt:submitted.toISOString()},checkAt=request.occurredAt??input.occurredAt;
    const state=await readBulkWashing(db,orderId,actor),scope=state.scopes.find(s=>s.scopeId===input.scopeId);
    if(!scope||scope.planId!==input.planId||scope.quantityVersion!==input.quantityVersion||scope.revision!==input.expectedRevision)washingConflict('洗水范围、数量或安排已变化，请刷新核对');
    const own=scope!,events=await washingEvents(db,orderId),id=randomUUID();
-   if((input.kind==='send'||input.kind==='factory_start')&&(input.reworkOfInspectionId||input.rewashWorkId)){const {OrderTimePlanRepository}=await import('./order-time-plan-repository.js');assertWashingReworkBinding(await new OrderTimePlanRepository(db).current({kind:'order',id:orderId}),own,input);}
-   if(input.occurredAt&&Date.parse(input.occurredAt)>businessNow().getTime())washingConflict('实际发生时间不能晚于当前时间');
-   if(input.kind!=='void'&&input.occurredAt&&own.availableAt&&Date.parse(input.occurredAt)<Date.parse(own.availableAt))washingConflict('实际发生时间早于本批可办理范围');
+   if((input.kind==='send'||input.kind==='factory_start')&&(input.reworkOfInspectionId||input.rewashWorkId)){const {OrderTimePlanRepository}=await import('./order-time-plan-repository.js');assertWashingReworkBinding(await new OrderTimePlanRepository(db).current({kind:'order',id:orderId}),own,{...input,occurredAt:checkAt});}
+   if(input.kind!=='void'&&own.availableAt&&Date.parse(checkAt)<Date.parse(own.availableAt))washingConflict('实际发生时间早于本批可办理范围');
    if(input.kind==='inspection'&&input.qualifiedQuantity<input.quantity&&!input.note.trim())washingConflict('洗后不合格须说明质量问题');
    if((input.kind==='send'||input.kind==='factory_start')&&input.reworkOfInspectionId){
     const available=own.ledger.rework?.available.find(item=>item.inspectionId===input.reworkOfInspectionId);
@@ -159,7 +162,7 @@ export class BulkWashingService{
     const target=events.find(e=>e.scopeId===input.scopeId&&e.id===input.factId&&e.kind!=='void');if(!target||voided.has(input.factId))washingConflict('该记录不存在或已撤销');
    }else{
     const facts=events.filter(e=>e.scopeId===input.scopeId&&e.kind!=='void'&&!voided.has(e.id)).map(washingFact);
-    const next=bulkWashingLedger(own,own.mode,[...facts,{...input,id}]);
+    const next=bulkWashingLedger(own,own.mode,[...facts,{...input,occurredAt:checkAt,id}]);
     if(next.conflict)washingConflict(next.reasons.join('；'));
    }
    await db.query(`INSERT INTO digital_bulk_washing_events(event_id,production_order_id,plan_id,scope_id,quantity_version,sequence,kind,payload,occurred_at,actor_id)

@@ -18,10 +18,11 @@ try{
   const page=await browser.newPage({viewport:{width,height:960}});page.setDefaultTimeout(10000);page.on('pageerror',e=>errors.push(e.message));
   await page.goto(`http://127.0.0.1:${server.address().port}/?mode=productionQc&factoryAction=productionQc`);
   const form=page.locator('form').filter({has:page.getByText('本次检查',{exact:true})});
-  await form.locator('input[type=datetime-local]').fill(new Date(Date.now()+8*3600000).toISOString().slice(0,16));
+  assert.equal(await form.locator('input[type=datetime-local]').count(),0);
   await form.locator('select').first().selectOption('合格');
   await form.getByRole('button',{name:'保存工厂检查'}).click();await page.waitForFunction(()=>window.factoryRequests.length===1);
   const request=await page.evaluate(()=>window.factoryRequests[0]);assert.ok(request.path.endsWith('/production-qc'));assert.equal(request.body.checks.length,1);assert.equal(request.body.checks[0].result,'合格');assert.equal(request.body.factoryDecisionId,null);
+  assert.equal(Object.hasOwn(request.body,'occurredAt'),false);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
   await page.screenshot({path:join(evidence,`factory-qc-${width}.png`),fullPage:true});results.push({width,recorded:true,overflow:false});await page.close();
  }

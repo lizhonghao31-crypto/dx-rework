@@ -9,7 +9,6 @@ import {washingActionRecords,washingFactLabel,type WashingAction} from './bulk-w
 import {selectWashingWindow,washingWindowDomId,washingWindowFacts,type WashingWindowTarget} from './washing-window-target.js';
 import './washing-window-target.css';
 const display=(at:string|null)=>at?new Date(at).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'}):'时间待核';
-const time=(value:FormDataEntryValue|null)=>value?new Date(`${String(value)}+08:00`).toISOString():null;
 export function BulkWashingPanel({orderId,initialOpen=false,target}:{orderId:string;initialOpen?:boolean;target?:WashingWindowTarget}){
  const [open,setOpen]=useState(initialOpen),[sheet,setSheet]=useState<BulkWashingSheet|null>(null),[error,setError]=useState(''),[loading,setLoading]=useState(false);
  const [filter,setFilter]=useState('');
@@ -85,7 +84,7 @@ function WashingScope({orderId,scope,reload,selectedWindow=null,readOnly=false}:
  {scope.fee&&<p>洗水费用：{scope.fee.state==='referenced'?`${scope.fee.name} · 费用依据第${scope.fee.version}版 · 单价${scope.fee.unitPrice||'待补'} · 用量${scope.fee.consumption||'待补'}`:'暂无已采用的洗水报价'}</p>}
  {error&&<p role="alert">{error}</p>}
  {uncertain?<><p role="status">提交结果未确认，请用原内容核对，勿重复登记。</p><Button hidden={readOnly} disabled={busy} onClick={()=>void send()}>核对原提交</Button></>:(scope.canLogistics||scope.canInspect||scope.canCorrect)&&<form hidden={readOnly} onChange={()=>setDirty(true)} onSubmit={event=>{
-  event.preventDefault();if(readOnly)return;const form=event.currentTarget;try{const data=new FormData(form),base={planId:scope.planId,scopeId:scope.scopeId,quantityVersion:scope.quantityVersion,expectedRevision:scope.revision,occurredAt:time(data.get('occurredAt')),note:String(data.get('note')??'')};
+  event.preventDefault();if(readOnly)return;const form=event.currentTarget;try{const data=new FormData(form),base={planId:scope.planId,scopeId:scope.scopeId,quantityVersion:scope.quantityVersion,expectedRevision:scope.revision,note:String(data.get('note')??'')};
    const value=kind==='rework'?{...base,kind:scope.mode==='factory'?'factory_start':'send',quantity:Number(data.get('quantity')),reworkOfInspectionId:data.get('parentId'),...(data.get('rewashWorkId')?{rewashWorkId:String(data.get('rewashWorkId'))}:{})}:kind==='void'?{...base,kind,factId:data.get('parentId'),reason:data.get('reason')}
     :{...base,kind,quantity:Number(data.get('quantity')),...(kind==='return'?{sendId:data.get('parentId')}:kind==='inspection'?{completionId:data.get('parentId'),qualifiedQuantity:Number(data.get('qualifiedQuantity'))}:kind==='receipt_link'?{completionId:data.get('parentId'),receiptId:data.get('receiptId'),receiptQuantityVersion:scope.receipts?.find(r=>r.receiptId===data.get('receiptId'))?.quantityVersion}:kind==='factory_complete'?{startId:data.get('parentId')}:{})};
    void send(BulkWashingCommandSchema.parse(value)).then(saved=>{if(saved){form.reset();setParentId('');if(kind==='rework')setKind(scope.mode==='factory'?'factory_complete':'return');}});
@@ -104,7 +103,6 @@ function WashingScope({orderId,scope,reload,selectedWindow=null,readOnly=false}:
  {kind==='receipt_link'&&<label>原收货批次<select aria-label="原收货批次" name="receiptId" required><option value="">请选择</option>{scope.receipts?.map(r=><option key={r.receiptId} value={r.receiptId}>{r.receiptId.slice(0,8)} · 实收{r.quantity}件</option>)}</select></label>}
  {kind!=='void'&&<label>本次数量<input key={`${kind}:${parentId}`} name="quantity" type="number" min={kind==='inspection'&&selected?selected.quantity:1} max={selected?.quantity??scope.quantity} defaultValue={kind==='inspection'?selected?.quantity:undefined} required/></label>}
  {kind==='inspection'&&<label>合格数量<input name="qualifiedQuantity" type="number" min="0" max={selected?.quantity??scope.quantity} required/></label>}
- <label>实际发生时间（北京时间，未知留空）<input name="occurredAt" type="datetime-local" step="0.001"/></label>
  {kind==='void'&&<label>撤销原因<input name="reason" required maxLength={2000}/></label>}
  <label>说明<input name="note" maxLength={2000}/></label><Button type="submit" variant="primary" disabled={scope.ledger.conflict&&kind!=='void'||kind==='rework'&&scope.requireRewashPlan&&!plannedRewash.length}>保存</Button></fieldset></form>}
  <details><summary>洗水记录</summary>{scope.facts.map(f=><p key={f.id}>{round(f.id)?`返洗第${round(f.id)}轮 · `:''}{washingFactLabel(f)} · {display(f.occurredAt)} · {f.operator} · {f.quantity}件{f.kind==='inspection'?` · 合格${f.qualifiedQuantity} · 不合格${f.quantity-f.qualifiedQuantity}`:''}{f.voided?' · 已撤销':''} · {f.note}</p>)}</details>

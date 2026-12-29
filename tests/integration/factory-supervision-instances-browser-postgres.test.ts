@@ -106,6 +106,7 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
    await page.locator('[data-system-dialog-kind="confirm"]').getByRole('button',{name:'取消',exact:true}).click();
    expect(await panel.getByLabel('快递单号').inputValue()).toBe('TEST-PR11-POST');
    await page.screenshot({path:join(h.evidence,'sample-mobile.png'),fullPage:true});
+   const started=businessNow().getTime();
    const [sent]=await Promise.all([
     page.waitForResponse(r=>r.url().endsWith('/orders/'+original.id+'/factory-flow/followup')&&r.request().method()==='POST'),
     panel.getByRole('button',{name:'记录已寄出'}).click()
@@ -114,6 +115,11 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
    await panel.getByText(/已寄出 · .*TEST-PR11-POST/).waitFor();
    const saved=await flow.read(original.primary,original.id);
    expect(saved.shipSamples).toHaveLength(1);
+   expect(sent.request().postDataJSON()).not.toHaveProperty('occurredAt');
+   expect(Date.parse(saved.shipSamples![0]!.occurredAt!)).toBeGreaterThanOrEqual(started);
+   const stamps=(await h.db.query("SELECT event_kind,occurred_at,time_quality FROM digital_production_task_events WHERE resource_id=$1 AND (event_kind='ship_sample_sent' OR task_id=$2 AND event_kind='completed')",[original.id,task.taskId])).rows;
+   expect(stamps).toHaveLength(2);
+   for(const stamp of stamps){expect(stamp.time_quality).toBe('现场登记');expect(stamp.occurred_at.toISOString()).toBe(saved.shipSamples![0]!.occurredAt);}
    expect(saved.shipSamples?.[0]?.lineIds).toEqual(before.lines.map(l=>l.lineId));
    expect(saved.tasks.find(t=>t.taskId===task.taskId)?.state).toBe('completed');
    await page.getByRole('button',{name:'返回跟单列表'}).click();
@@ -154,6 +160,7 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
    const sent=tab.page.waitForResponse(response=>response.request().method()==='POST'&&new URL(response.url()).pathname.endsWith(`/orders/${original.id}/factory-flow/logistics`));
    await panel.getByRole('button',{name:'使用原内容核对提交结果',exact:true}).click();
    const saved=await sent;expect(saved.status(),await saved.text()).toBe(200);
+   expect(saved.request().postDataJSON()).not.toHaveProperty('occurredAt');
    expect(saved.request().postDataJSON()).toMatchObject({kind:'工艺沟通',note,...(task.stepRef?{stepRef:task.stepRef}:{})});
    expect(submissions).toEqual([submissions[0],submissions[0]]);expect(submissions[0]?.key).toBeTruthy();
    await panel.getByText(note,{exact:true}).waitFor();
@@ -189,6 +196,10 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
   try{
    page.setDefaultTimeout(12000);
    const editor=page.locator('.qc-progress-editor');
+   const notice={eventId:randomUUID(),title:'TEST 生产进度更新',actionable:true,context:{styleNo:'TEST',orderId:original.id,colors:['黑','蓝'],poNumbers:['TEST-1','TEST-2']},createdAt:new Date().toISOString(),route:{routeName:'cost_review',entityId:original.id,todoId:original.id}};
+   await page.route('**/digital-production/notifications/**',r=>r.fulfill({headers:{'x-dx-rework-actor-id':qc.actorId},json:{notification:notice,remainingCount:1}}));
+   await page.reload();
+   await page.getByRole('region',{name:'站内提醒'}).getByText(notice.title).waitFor();
    await editor.waitFor();
    await routeIsolatedQualityPhotos(tab.context,f.storage);
    await editor.getByLabel('本次记录这项PO').first().check();
@@ -202,10 +213,27 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
    await expect.poll(()=>editor.locator('.qc-progress-photos figure').count(),{timeout:50000}).toBe(30);
    await page.screenshot({path:join(h.evidence,'assigned-qc.png'),fullPage:true});
    const save=editor.getByRole('button',{name:'保存本次进度与照片'});
+   for (const width of [1363,1024,390]) {
+    await page.setViewportSize({width,height:width===390?844:850});
+    await save.evaluate(b=>b.scrollIntoView({block:'end',behavior:'instant'}));
+    const hit=()=>save.evaluate(button=>{
+      const r=button.getBoundingClientRect(),toast=document.querySelector('.digital-notification-toast')!,t=toast.getBoundingClientRect();
+      return {pulse:getComputedStyle(toast).visibility==='visible',click:button.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)),clear:t.bottom<=r.top||r.bottom<=t.top||t.right<=r.left||r.right<=t.left};
+    });
+    await expect.poll(hit,{timeout:3000}).toEqual({pulse:true,click:true,clear:true});
+    await save.click({trial:true,timeout:2300});
+    await page.screenshot({path:join(h.evidence,'reminder-'+width+'.png')});
+   }
+   const progressStart=businessNow().getTime();
    const posted=page.waitForResponse(r=>r.url().endsWith('/qc-progress')&&r.request().method()==='POST');
    await save.click();const res=await posted;expect(res.ok(),await res.text()).toBe(true);
+   expect(res.request().postDataJSON()).not.toHaveProperty('collectedAt');
+   const record=(await h.db.query('SELECT collected_at FROM digital_qc_progress_records WHERE record_id=$1',[(await res.json()).recordId])).rows[0];
+   expect(record.collected_at.getTime()).toBeGreaterThanOrEqual(progressStart);
    expect((await reports.detail(f.root,id)).order.completedQuantity).toBe(6);
    await editor.getByText('15%',{exact:true}).waitFor();
+   expect(await page.getByRole('region',{name:'站内提醒'}).isVisible()).toBe(true);
+   await page.setViewportSize({width:1363,height:850});
    await editor.getByLabel('办理内容').selectOption('photos');
    await editor.getByLabel('关联原进度').selectOption({index:1});
    await upload.setInputFiles(files[30]!);await expect.poll(()=>editor.locator('.qc-progress-photos figure').count()).toBe(1);
@@ -220,8 +248,7 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
    await nav.getByText('成衣检查').click();
    await page.locator('.factory-production-qc').waitFor();
    const plant=page.getByRole('group',{name:'本次检查',exact:true});
-   const at=new Date(businessNow().getTime()+8*3600000).toISOString().slice(0,19);
-   await plant.locator('input[name="at"]').fill(at);
+   expect(await plant.locator('input[name="at"]').count()).toBe(0);
    await plant.getByLabel('本次结论').first().selectOption('合格');
    let activeOrder:string|null=id;
    const changedOrder=async()=>{activeOrder=null;return true;};
@@ -233,19 +260,24 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
    await unsaved.getByText(/成衣检查尚未保存/).waitFor({timeout:6000});
    await unsaved.getByRole('button',{name:'取消',exact:true}).click();
    expect(await plant.getByLabel('本次结论').first().inputValue()).toBe('合格');
-   expect(await plant.locator('input[name="at"]').inputValue()).toContain(at.slice(0,16));
+   const submittedAt=businessNow().getTime();
    await page.screenshot({path:join(h.evidence,'assigned-inspection.png'),fullPage:true});
    const [outcome]=await Promise.all([page.waitForResponse(r=>r.url().endsWith('/production-qc')&&r.request().method()==='POST'),
     plant.getByRole('button',{name:'保存工厂检查'}).click()]);
    expect(outcome.status(),(await outcome.text()).slice(0,200)).toBeLessThan(300);
-   await expect.poll(async()=>(await flow.read(qc,original.id)).productionChecks?.[0]?.result).toBe('合格');
+   expect(outcome.request().postDataJSON()).not.toHaveProperty('occurredAt');
+   const check=(await flow.read(qc,original.id)).productionChecks![0]!;
+   expect(check).toMatchObject({result:'合格',completedQuality:'现场登记'});
+   expect(Date.parse(check.completedAt!)).toBeGreaterThanOrEqual(submittedAt);
    await nav.getByText('完工与发货').click();
    await page.screenshot({path:join(h.evidence,'assigned-completion.png'),fullPage:true});
    for(const [name,confirm,status] of [['生产完成','确认生产完成','production_completed'],['登记发货','确认已发货','shipped']] as const){
+    expect(await page.getByRole('region',{name:'站内提醒'}).isVisible()).toBe(true);
     await page.getByRole('button',{name,exact:true}).click();
     await page.getByRole('button',{name:confirm,exact:true}).click();
     await expect.poll(async()=>(await reports.detail(f.root,id)).order.status).toBe(status);
    }
+   await page.unroute('**/digital-production/notifications/**');
    await nav.getByText('历史记录').click();
    await page.getByText(/生产历史（1 条）/).waitFor();
    await page.setViewportSize({width:390,height:844});
@@ -647,22 +679,17 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
    const options=entry.page.getByRole('combobox',{name:'实际办理工艺与批次',exact:true});await options.click();
    await entry.page.getByRole('option').filter({hasText:'TEST warehouse laser'}).click();
    await entry.page.getByRole('group',{name:'登记本批实际发出',exact:true}).getByRole('textbox',{name:new RegExp(`可办 ${cutQuantity} 片`)}).fill(String(cutQuantity));
-   const actualTime=entry.page.getByLabel('实际发生时间（北京时间）',{exact:true});
-   const exactLocal=new Date(Date.parse(firstSend.occurredAt)+8*3600000).toISOString().slice(0,23);
-   // Chromium normalizes insignificant trailing zeroes before Playwright
-   // compares the assigned datetime-local value. Preserve the exact instant.
-   const nativeLocal=await actualTime.evaluate((input,value)=>{
-    const probe=input.cloneNode(false) as HTMLInputElement;probe.value=value;return probe.value;
-   },exactLocal);
-   await actualTime.fill(nativeLocal);
+   expect(await entry.page.getByLabel('实际发生时间（北京时间）',{exact:true}).count()).toBe(0);
+   const submittedAt=businessNow().getTime();
    await entry.page.getByRole('textbox',{name:'本次实际说明',exact:true}).fill('TEST 原仓库首批发出');
    const posted=entry.page.waitForResponse(response=>response.request().method()==='POST'&&new URL(response.url()).pathname.endsWith(`/orders/${ready.id}/factory-flow/logistics`));
    await entry.page.getByRole('button',{name:'保存本批原收发',exact:true}).click();const response=await posted;
    expect(response.status(),await response.text()).toBe(200);
    const sent=response.request().postDataJSON();
-   expect(Date.parse(sent.occurredAt)).toBe(Date.parse(firstSend.occurredAt));
+   expect(sent).not.toHaveProperty('occurredAt');
    expect(sent).toMatchObject({kind:'工艺发出',stepRef:first!.stepId,warehouse:{taskId:firstSend.taskId,factoryId:factories[0]},lines:[{lineId,quantity:cutQuantity}]});
    s1=await response.json();wire={...firstSend,note:sent.note,occurredAt:sent.occurredAt,expectedRevision:sent.expectedRevision};
+   expect(Date.parse(s1.facts.find(row=>row.kind==='工艺发出')!.occurredAt!)).toBeGreaterThanOrEqual(submittedAt);
    wireKey=response.request().headers()['idempotency-key']!;
    await entry.page.getByText('已保存原仓库收发记录。',{exact:true}).waitFor();
    await entry.page.getByRole('button',{name:'返回来源',exact:true}).click();
@@ -1372,9 +1399,7 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
    expect(await region.locator('input[name="quantity:'+black!.lineId+'"]').getAttribute('max')).toBe('0');
    await region.locator('input[name="quantity:'+blue!.lineId+'"]').fill('60');
    await region.getByLabel('工艺供应厂',{exact:true}).fill('TEST blue embroidery');
-   const at=region.getByLabel('实际时间（北京时间）',{exact:true});
-   const local=new Date(businessNow().getTime()+8*3600000).toISOString().slice(0,23);
-   await at.fill(await at.evaluate((node,date)=>{const input=node.cloneNode(false) as HTMLInputElement;input.value=date;return input.value;},local));
+   expect(await region.getByLabel('实际时间（北京时间）',{exact:true}).count()).toBe(0);
    const response=page.waitForResponse(r=>r.url().endsWith('/factory-flow/logistics')&&r.request().method()==='POST');
    await save.click();
    const result=await response;
@@ -1418,10 +1443,7 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
    if(prior)await region.locator('select').filter({has:tab.page.locator(`option[value="${prior}"]`)}).selectOption(prior);
    await region.locator(`input[name="quantity:${lineId}"]`).fill('12');
    await region.getByLabel('工艺供应厂',{exact:true}).fill('TEST original craft factory');
-   const occurrence=region.getByLabel('实际时间（北京时间）',{exact:true});
-   const local=new Date(businessNow().getTime()+8*3600000).toISOString().slice(0,23);
-   const normalized=await occurrence.evaluate((input,value)=>{const clone=input.cloneNode(false) as HTMLInputElement;clone.value=value;return clone.value;},local);
-   await occurrence.fill(normalized);
+   expect(await region.getByLabel('实际时间（北京时间）',{exact:true}).count()).toBe(0);
    if(kind==='工艺发出'){
     for(const width of [1165,390]){
      await tab.page.setViewportSize({width,height:850});

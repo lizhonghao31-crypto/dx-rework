@@ -53,7 +53,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
  };
  const input=(e:QcProductionExecution,quantity?:number)=>SubmitQcProgressSchema.parse({submissionId:randomUUID(),factoryDecisionId:e.factoryDecisionId,expectedScopeRevision:e.scopeRevision,expectedProgressRevision:e.progressRevision,kind:'progress',collectedAt:businessNow().toISOString(),observations:[{lineId:e.lines[0]!.lineId,state:'working',cuttingPercent:70,sewingPercent:50,ironingPercent:30,reason:'TEST actual observation',...(quantity===undefined?{}:{additionalFinishedQuantity:quantity})}],criticalEvents:[],attachmentIds:[],note:'TEST same QC records progress and applicable finished quantity'});
  it('records one native quantity increment with the observation, replays lost responses once and keeps quality independent',async()=>{
-  const scene=await f.scene('2026-11-02T00:00:00Z');await f.runtime.run(scene,f.root,async()=>{
+  const scene=await f.scene('2026-11-01T16:01:00Z');await f.runtime.run(scene,f.root,async()=>{
    const ready=await dispatch(2),sheet=await service.read(qc,ready.id),e=sheet.executions[0]!;
    await expect(service.submit({...qc,authorizationCapabilities:['production-reporting']},ready.id,input(e,1))).rejects.toMatchObject({statusCode:403});
    expect(e.clock).toMatchObject({basis:'start',anchor:businessNow().toISOString(),state:'not_due'});expect(e.canRecord).toBe(true);expect((await new DigitalCockpitQuery(f.db).list(qc,{page:1,search:'',stage:'bulk'})).items.some(row=>row.orderId===ready.id)).toBe(true);
@@ -63,6 +63,8 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    const body={...input(e,3),attachmentIds:[photo]},first=await service.submit(qc,ready.id,body);const fresh=await service.read(qc,ready.id);expect(fresh.executions[0]!.progressRevision).toBe(1);
    expect(await service.submit(qc,ready.id,body)).toEqual(first);expect((await service.read(qc,ready.id)).executions[0]!.records).toHaveLength(1);
    const native=new ProductionReportingService(f.db),detail=await native.detail(qc,e.productionId,undefined,e.factoryDecisionId);expect(detail.order.completedQuantity).toBe(3);expect(detail.order.lines.filter(l=>l.completedQuantity===3)).toHaveLength(1);
+   expect(fresh.executions[0]!.records[0]!.collectedAt).toBe('2026-11-01T16:01:00.000Z');
+   expect(detail.history.find(r=>r.reportId===first.reportIds[0])?.businessDate).toBe('2026-11-02');
    expect((await factoryProductionFacts(f.db,ready.id)).complete).toBe(false);
    await expect(native.execute({...qc,authorizationCapabilities:[]},e.productionId,'complete',{businessDate:beijingCalendarDate(businessNow()),confirmed:true},randomUUID())).rejects.toMatchObject({statusCode:403});
    await expect(native.execute({...qc,authorizationCapabilities:[]},e.productionId,'ship',{businessDate:beijingCalendarDate(businessNow()),confirmed:true},randomUUID())).rejects.toMatchObject({statusCode:403});
@@ -266,8 +268,17 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    const original=e.records.find(r=>r.kind==='progress')!,photo=await f.image(qc);await service.registerUpload(qc,ready.id,e.factoryDecisionId,e.scopeRevision,photo);
    await service.submit(qc,ready.id,SubmitQcProgressSchema.parse({submissionId:randomUUID(),factoryDecisionId:e.factoryDecisionId,expectedScopeRevision:e.scopeRevision,expectedProgressRevision:e.progressRevision,kind:'photos',relatedProgressRecordId:original.recordId,collectedAt:null,observations:[],criticalEvents:[],attachmentIds:[photo],note:'TEST photo supplement preserves both PO observation clocks'}));
    e=(await service.read(qc,ready.id)).executions[0]!;expect(e.lineClocks[1]!.clock.state).toBe('escalated');
-   const old=input(e);old.collectedAt='2026-11-03T12:00:00Z';old.observations[0]!.lineId=e.lines[1]!.lineId;await service.submit(qc,ready.id,old);
+   const old=input(e);old.collectedAt='2026-11-03T12:00:00Z';old.observations[0]!.lineId=e.lines[1]!.lineId;
+   // Synthetic pre-upgrade backfill. Live submissions can no longer create such a date.
+   await f.db.query(`INSERT INTO digital_qc_progress_records(record_id,tracking_id,revision,kind,collected_at,actor_id,actor_name,scope_revision,observations,note)
+    SELECT $1,tracking_id,$2,'progress',$3,actor_id,actor_name,scope_revision,jsonb_build_array((observations->0)||jsonb_build_object('lineId',$4::uuid,'position',$6::integer,'allocationQuantity',$7::integer)),'TEST historical backfill'
+    FROM digital_qc_progress_records WHERE record_id=$5`,[randomUUID(),e.progressRevision+1,old.collectedAt,e.lines[1]!.lineId,original.recordId,e.lines[1]!.position,e.lines[1]!.quantity]);
    e=(await service.read(qc,ready.id)).executions[0]!;expect(e.lineClocks[1]!.clock).toMatchObject({state:'due',remindAt:'2026-11-05T12:00:00.000Z',escalateAt:'2026-11-06T12:00:00.000Z'});
+   old.expectedProgressRevision=e.progressRevision;
+   const live=await service.submit(qc,ready.id,old);expect(await service.submit(qc,ready.id,old)).toEqual(live);
+   e=(await service.read(qc,ready.id)).executions[0]!;
+   expect(e.lineClocks[1]!.clock).toMatchObject({state:'not_due',remindAt:'2026-11-08T00:00:00.000Z',escalateAt:'2026-11-09T00:00:00.000Z'});
+   expect(e.records.filter(r=>r.recordId===live.recordId).map(r=>r.collectedAt)).toEqual(['2026-11-06T00:00:00.000Z']);
    const keys=e.windows.map(w=>w.key).sort(),otherQcId=f.people['worker-a']!.actorId;await f.access.assignRole(f.root,{userId:otherQcId,roleCode:'quality_control',reason:'TEST valid reassignment keeps supervision window'});await tasks.reassign(f.root,ready.taskId,otherQcId,randomUUID());
    expect((await service.read(f.root,ready.id)).executions[0]!.windows.map(w=>w.key).sort()).toEqual(keys);
   });

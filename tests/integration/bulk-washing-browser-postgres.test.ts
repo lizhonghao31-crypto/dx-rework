@@ -14,7 +14,6 @@ import {ProductionReportingService} from '../../apps/api/src/sourcing/production
 import {ProductionClosureService} from '../../apps/api/src/sourcing/production-closure-service.js';
 import {beijingCalendarDate} from '@dx-rework/contracts/digital-production';
 const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATABASE_URL;
-const currentBeijingInput=()=>new Date(Date.now()+8*3600000).toISOString().slice(0,23).replace(/0+$/,'').replace(/\.$/,'');
 (url?describe:describe.skip)('normal bulk washing in original App',()=>{
  let h:Awaited<ReturnType<typeof supplychainSettingsBrowser>>,orderId:string,inspector:Awaited<ReturnType<typeof r5RoleFixture>>;
  beforeAll(async()=>{
@@ -75,13 +74,13 @@ const currentBeijingInput=()=>new Date(Date.now()+8*3600000).toISOString().slice
     const factory=tab.page.getByRole('region',{name:'工厂流程资料'});await factory.getByText(/整款实裁：全部PO完成/).waitFor();
     const fields:Array<{form:ReturnType<typeof factory.locator>;values:Record<string,string>}>=[];
     if(id===crafted.id){
-     const movement=factory.locator('form:has(#factory-logistics)');fields.push({form:movement,values:{supplier:'TEST 未提交工艺厂',at:'2026-11-15T09:30',note:'TEST 未提交收发说明'}});
+     const movement=factory.locator('form:has(#factory-logistics)');expect(await movement.locator('[name=at]').count()).toBe(0);fields.push({form:movement,values:{supplier:'TEST 未提交工艺厂',note:'TEST 未提交收发说明'}});
     }else{
      const dispatch=factory.locator('form').filter({has:tab.page.getByRole('button',{name:/^(保存本批实际发厂|确认整款已实际发厂)$/})});
      expect(await dispatch.count()).toBe(1);
      expect(await dispatch.locator('[name=dispatchTimeMode],[name=at]').count()).toBe(0);
      fields.push({form:dispatch,values:{note:'TEST 未提交发厂说明'}});
-     await factory.getByText('船样记录',{exact:true}).click();fields.push({form:factory.locator('input[name=tracking]').locator('xpath=ancestor::form'),values:{at:'2026-11-15T11:30',tracking:'TEST-UNSAVED-TRACKING',note:'TEST 未提交船样说明'}});
+     await factory.getByText('船样记录',{exact:true}).click();const sample=factory.locator('input[name=tracking]').locator('xpath=ancestor::form');expect(await sample.locator('[name=at]').count()).toBe(0);fields.push({form:sample,values:{tracking:'TEST-UNSAVED-TRACKING',note:'TEST 未提交船样说明'}});
     }
     for(const {form,values}of fields){for(const [name,value]of Object.entries(values))await form.locator(`[name=${name}]`).fill(value);await form.evaluate(node=>node.setAttribute('data-test-draft-mounted','true'));}
     const gate=new Promise<void>(resolve=>{release=resolve;});await tab.page.route(`**/orders/${id}/factory-flow`,async route=>{await gate;await route.continue();});
@@ -139,7 +138,7 @@ const currentBeijingInput=()=>new Date(Date.now()+8*3600000).toISOString().slice
    await panel.getByLabel('办理',{exact:true}).selectOption('rework');await panel.getByLabel('对应不合格检查',{exact:true}).selectOption(failed.eventId);
    expect(await panel.getByLabel('本次数量',{exact:true}).getAttribute('max')).toBe('1');
    await panel.getByLabel('本次数量',{exact:true}).fill('1');await panel.getByLabel('说明',{exact:true}).fill('TEST 真实色差返洗，不撤销原检查');
-   await panel.getByLabel('实际发生时间（北京时间，未知留空）',{exact:true}).fill(currentBeijingInput());
+   expect(await panel.getByLabel('实际发生时间（北京时间，未知留空）',{exact:true}).count()).toBe(0);
    await panel.getByRole('button',{name:'保存',exact:true}).click();await panel.getByText('返洗发出／开始 1 · 返洗洗回／洗好 0 · 复检合格 0（不增加原收货数量）',{exact:true}).waitFor();
    if(mode==='factory')expect(await panel.getByLabel('办理',{exact:true}).inputValue()).toBe('factory_complete');
    else {
@@ -149,7 +148,7 @@ const currentBeijingInput=()=>new Date(Date.now()+8*3600000).toISOString().slice
    }
    const options=panel.getByLabel('对应记录',{exact:true}).locator('option');expect(await options.count()).toBe(2);expect(await options.nth(1).innerText()).toContain('返洗第1轮');
    await panel.getByLabel('对应记录',{exact:true}).selectOption({index:1});await panel.getByLabel('本次数量',{exact:true}).fill('1');
-   await panel.getByLabel('实际发生时间（北京时间，未知留空）',{exact:true}).fill(currentBeijingInput());
+   expect(await panel.getByLabel('实际发生时间（北京时间，未知留空）',{exact:true}).count()).toBe(0);
    await panel.getByRole('button',{name:'保存',exact:true}).click();await panel.getByText('返洗发出／开始 1 · 返洗洗回／洗好 1 · 复检合格 0（不增加原收货数量）',{exact:true}).waitFor();
    expect(await panel.getByLabel('合格数量',{exact:true}).count()).toBe(0);expect(await panel.getByText(/洗水费用：/).count()).toBe(0);
    await tab.page.screenshot({path:join(h.evidence,`rewash-${mode}-logistics-1165.png`),fullPage:true});
@@ -160,7 +159,7 @@ const currentBeijingInput=()=>new Date(Date.now()+8*3600000).toISOString().slice
    expect(await panel.getByLabel('办理',{exact:true}).locator('option').evaluateAll(options=>options.map(option=>(option as HTMLOptionElement).value))).toEqual(['inspection']);
    const options=panel.getByLabel('对应记录',{exact:true}).locator('option');expect(await options.count()).toBe(2);expect(await options.nth(1).innerText()).toContain('返洗第1轮');
    await panel.getByLabel('对应记录',{exact:true}).selectOption({index:1});expect(await panel.getByLabel('本次数量',{exact:true}).inputValue()).toBe('1');
-   await panel.getByLabel('合格数量',{exact:true}).fill('1');await panel.getByLabel('实际发生时间（北京时间，未知留空）',{exact:true}).fill(currentBeijingInput());await panel.getByRole('button',{name:'保存',exact:true}).click();
+   await panel.getByLabel('合格数量',{exact:true}).fill('1');expect(await panel.getByLabel('实际发生时间（北京时间，未知留空）',{exact:true}).count()).toBe(0);await panel.getByRole('button',{name:'保存',exact:true}).click();
    await panel.getByText('送洗 '+(mode==='after_receipt'?'4':'0')+' · 洗回／洗好 4 · 合格 4 · 剩余 0',{exact:true}).waitFor();
    expect(await panel.getByLabel('对应记录',{exact:true}).locator('option').count()).toBe(1);expect(await panel.getByText(/洗水费用：/).count()).toBe(0);
    const actual=(await service.read(f.root,id)).scopes[0]!;expect(actual.ledger).toMatchObject({qualified:4,complete:true,rework:{qualified:1,sent:1,washed:1}});
@@ -217,7 +216,8 @@ const currentBeijingInput=()=>new Date(Date.now()+8*3600000).toISOString().slice
    await qc.page.getByText(/收货批次.*合格 0 \/ 30/).click();
    await qc.page.getByLabel('对应记录',{exact:true}).selectOption({index:1});await qc.page.getByLabel('本次数量',{exact:true}).fill('20');await qc.page.getByLabel('合格数量',{exact:true}).fill('20');
    await qc.page.getByRole('button',{name:'保存',exact:true}).click();await qc.page.getByText('送洗 30 · 洗回／洗好 20 · 合格 20 · 剩余 10',{exact:true}).waitFor();
-   await qc.page.getByText('洗后检查：时间待核 — 时间待核 · 已完成 · 时间待核',{exact:true}).waitFor();
+   const completed=qc.page.getByText(/^洗后检查：.*已完成 · /);
+   await completed.waitFor();expect(await completed.textContent()).not.toContain('时间待核');
    expect((await new BulkWashingService(h.db).read(h.f.root,orderId)).scopes[0]!.ledger).toMatchObject({complete:false,qualified:20,remaining:10});
    await qc.page.screenshot({path:join(h.evidence,'washing-qc-1165.png'),fullPage:true});expect(h.errors).toEqual([]);
    await h.f.access.revokeRole({...h.f.root,requestId:randomUUID()},inspector.assignmentId,'TEST same-session washing withdrawal');

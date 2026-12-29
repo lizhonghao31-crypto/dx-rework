@@ -21,7 +21,7 @@ import {taskReadBatches} from './journey-selection-access.js';
 import {readTaskCompletionOccurrence,type TaskCompletionReadContext} from './task-completion-occurrence.js';
 import {taskCraftDisplay} from './task-craft-display.js';
 import {attachFactoryTaskCompletions,factoryCompletionSource} from './factory-task-completion.js';
-import {factoryCompletionOccurrence} from './factory-completion-occurrence.js';
+import {factoryCompletionOccurrence,factoryCompletionTimeQuality} from './factory-completion-occurrence.js';
 import {assembleQuotation} from './quotation-assembly.js';
 import {SlaSettingsSetsService} from './sla-settings-sets.js';
 import {SpecialCraftLibraryService} from './special-craft-library.js';
@@ -82,6 +82,10 @@ import { slaParameterKey } from "./sla-policy-values.js";
 import { frozenSlaTaskPolicy } from "./sla-task-policy.js";
 
 type Resource = { kind: "order" | "source"; id: string };
+// Only internal commands mint this value after replay detection. HTTP dates remain backreports.
+export class LiveSubmission {
+  readonly at = businessNow().toISOString();
+}
 type TimeQuality = "现场登记" | "补报未核实" | "已核实" | "缺失";
 const fail = (message: string): never => { throw new ApplicationError("DIGITAL_TASK_CONFLICT", message, 409); };
 const iso = (value: Date | string | null) => value === null ? null : new Date(value).toISOString();
@@ -521,10 +525,9 @@ export class DigitalProductionTaskService {
     try{await db.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');const result=await resourceDocuments(db,actor,kind,id);await db.query('COMMIT');return result;}
     catch(error){await db.query('ROLLBACK');throw error;}finally{db.release();}
   }
-  // Only omission denotes the server's live business action. Explicit dates remain backreports.
-  async setConditionWithClient(client: PoolClient, actor: TrustedActorContext, id: string, condition: typeof DIGITAL_CONDITION_KEYS[number], satisfied: boolean, occurredAt: string | null | undefined = undefined, note = "") {
-    const at=occurredAt===undefined?businessNow().toISOString():occurredAt;
-    const quality:TimeQuality=at===null?'缺失':occurredAt===undefined?'现场登记':'补报未核实';
+  async setConditionWithClient(client: PoolClient, actor: TrustedActorContext, id: string, condition: typeof DIGITAL_CONDITION_KEYS[number], satisfied: boolean, occurredAt: string | LiveSubmission | null | undefined = undefined, note = "") {
+    const at=occurredAt===undefined?businessNow().toISOString():occurredAt instanceof LiveSubmission?occurredAt.at:occurredAt;
+    const quality:TimeQuality=at===null?'缺失':occurredAt===undefined||occurredAt instanceof LiveSubmission?'现场登记':'补报未核实';
     return this.conditionFactWithClient(client,actor,id,condition,satisfied,at,quality,note);
   }
   // A fixed server adapter reads the inherited fact; no client can supply a trusted quality.
@@ -552,7 +555,7 @@ export class DigitalProductionTaskService {
     return this.transaction(client => this.completeWithClient(client, actor, id, input, key));
   }
   // Fixed business adapters may create successors and complete in the same transaction.
-  async completeWithClient(client: PoolClient, actor: TrustedActorContext, id: string, input: { occurredAt?: string | null | undefined; note: string }, key: string) {
+  async completeWithClient(client: PoolClient, actor: TrustedActorContext, id: string, input: { occurredAt?: string | LiveSubmission | null | undefined; note: string }, key: string) {
       await client.query("SELECT pg_advisory_xact_lock(hashtextextended('digital-production-task-lifecycle-v1',0))");
       await new DigitalProductionAccessPolicy(client).assert(actor, "task", id, "execute");
       return this.command(client, actor, `task-complete:${id}`, key, input, async () => {
@@ -567,9 +570,9 @@ export class DigitalProductionTaskService {
           const blockers=await developmentTaskBlockers(client,task,false,true);
           fail(blockers.length?blockers.map(item=>`${item.name}：${item.missing}。${item.action??'请本任务负责岗位在当前办理页核对'}`).join('；'):task.state==='cancelled'?'本任务已取消，不能提交完成；请从我的待办打开当前有效任务':task.blocked_reason&&task.blocked_reason!=='前置条件未满足'?`本任务已登记问题：${task.blocked_reason}。请在当前办理页处理问题并解除登记后再提交`:'暂时无法确认任务能否完成。请刷新，仍有问题请把任务链接发给负责人。');
         }
-        const occurredAt = input.occurredAt === undefined ? businessNow().toISOString() : input.occurredAt;
+        const occurredAt = input.occurredAt === undefined ? businessNow().toISOString() : input.occurredAt instanceof LiveSubmission ? input.occurredAt.at : input.occurredAt;
         if (occurredAt && (new Date(occurredAt).getTime() > businessNow().getTime() || (task.entered_at && new Date(occurredAt) < new Date(task.entered_at)))) fail("发生时间不能晚于当前或早于任务进入");
-        const quality: TimeQuality = occurredAt === null ? "缺失" : input.occurredAt === undefined ? "现场登记" : "补报未核实";
+        const quality: TimeQuality = occurredAt === null ? "缺失" : input.occurredAt === undefined || input.occurredAt instanceof LiveSubmission ? "现场登记" : "补报未核实";
         const eventId = await this.event(client, actor, id, this.resource(task), "completed", occurredAt, quality, { note: input.note });
         await this.revision(client, actor, id, await this.policy(client, task.task_kind, task.task_id), iso(task.entered_at), "completion", eventId);
         await client.query("UPDATE digital_production_tasks SET state='completed',completed_at=$2,completed_quality=$3,terminal_recorded_at=CURRENT_TIMESTAMP WHERE task_id=$1", [id, occurredAt, quality]);
@@ -664,12 +667,15 @@ export class DigitalProductionTaskService {
     if(!fact||!(actor.actorRoles.includes('root_superuser')||hasWarehouseReceivingRole(actor.actorRoles)))digitalForbidden();
     const tasks=(await client.query("SELECT t.task_id FROM digital_production_tasks t JOIN digital_production_task_access a USING(task_id) WHERE t.route_instance_id=$1 AND a.task_kind IN ('process_logistics','bulk_qc','warehouse_dispatch')",[fact.preparation_id])).rows;
     const source=await factoryCompletionSource(client,orderId);
+    const unverified=(await client.query(`SELECT DISTINCT kind,payload->>'stepRef' AS step_ref FROM digital_factory_facts
+      WHERE preparation_id=$1 AND kind IN ('工艺回仓','仓库实际发厂') AND (payload->'serverTimed') IS DISTINCT FROM 'true'::jsonb`,[fact.preparation_id])).rows;
     const positions=source&&'craftSteps'in source?(await client.query('SELECT task_id,step_id FROM digital_timeline_task_positions WHERE task_id=ANY($1::uuid[])',[tasks.map(row=>row.task_id)])).rows:[];
     for(const row of tasks){
       const task=await this.task(client,row.task_id,true);if(task.state==='completed')continue;
       await this.active(client,this.resource(task));if(task.state!=='ready'||!await this.conditionsReady(client,task.task_id))fail('发厂相关任务尚未就绪');
-      const completion=factoryCompletionOccurrence(task,source,positions.find(position=>position.task_id===task.task_id)?.step_id);
-      const at=completion.kind==='known'?completion.at:null,quality:TimeQuality=at?'现场登记':'缺失';
+      const stepRef=positions.find(position=>position.task_id===task.task_id)?.step_id;
+      const completion=factoryCompletionOccurrence(task,source,stepRef);
+      const at=completion.kind==='known'?completion.at:null,quality:TimeQuality=factoryCompletionTimeQuality(task.task_kind,stepRef,at,unverified);
       await this.setConditionWithClient(client,actor,task.task_id,'business_recorded',true,undefined,'QC事实及实际发厂已齐');
       const eventId=await this.event(client,actor,task.task_id,this.resource(task),'completed',at,quality,{factId,actualSource:'factory-scoped-occurrence-v1',note:'实际发厂收口，QC判定人仍由原检查事实保留'});
       await this.revision(client,actor,task.task_id,await this.policy(client,task.task_kind,task.task_id),iso(task.entered_at),'completion',eventId);

@@ -21,3 +21,13 @@ export function factoryCompletionOccurrence(task:Task,factory:Factory|null,stepR
  if(!windows.length||windows.some(window=>!window.complete||!window.completedAt||!Number.isFinite(Date.parse(window.completedAt))))return {kind:'unknown'};
  return {kind:'known',at:new Date(Math.max(...windows.map(window=>Date.parse(window.completedAt!)))).toISOString()};
 }
+
+/** Only new automatic closeouts use this check. A manual legacy return affects
+ * its own step, and an old dispatch affects only the whole dispatch aggregate. */
+export function factoryCompletionTimeQuality(kind:string,stepRef:string|null|undefined,at:string|null,
+  unverified:readonly {kind:string;step_ref:string|null}[]){
+ if(!at)return '缺失';
+ const pending=unverified.some(row=>kind==='warehouse_dispatch'?row.kind==='仓库实际发厂':
+   kind==='process_logistics'&&row.kind==='工艺回仓'&&(!stepRef||row.step_ref===stepRef));
+ return pending?'补报未核实':'现场登记';
+}

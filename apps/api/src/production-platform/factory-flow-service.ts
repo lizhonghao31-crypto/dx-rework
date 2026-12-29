@@ -17,7 +17,7 @@ import type {FactoryFlowSheet,FactoryDispatchAvailability,FactoryLogistics,Facto
 import type {TrustedActorContext} from '../tools/repositories.js';
 import {ApplicationError} from '../platform/errors.js';
 import {BulkPreparationService} from './bulk-preparation-service.js';
-import {DigitalProductionTaskService} from './task-service.js';
+import {DigitalProductionTaskService,LiveSubmission} from './task-service.js';
 import {DigitalProductionAccessPolicy,digitalForbidden,isDigitalLeader} from './access-policy.js';
 import {SourcingProductionService} from '../sourcing/sourcing-production-service.js';
 import {factoryBatchLedger,factoryBatchReleaseAvailable,type FactoryScope} from './factory-batch-ledger.js';
@@ -39,7 +39,7 @@ type DB=Pick<Pool|PoolClient,'query'>;
 function fail(message:string):never{throw new ApplicationError('FACTORY_FLOW_CONFLICT',message,409);}
 const iso=(v:Date|string|null)=>v===null?null:new Date(v).toISOString();
 const ROOT='root_superuser';
-type WarehouseCraftCommand=Omit<WarehouseCraftMotion,'scope'|'lines'>&{expectedRevision:number;taskId:string;preparationId:string;stepRef:string;lines:FactoryScope[];note:string};
+type WarehouseCraftCommand=Omit<WarehouseCraftMotion,'scope'|'lines'|'occurredAt'>&{occurredAt?:string|null|undefined;expectedRevision:number;taskId:string;preparationId:string;stepRef:string;lines:FactoryScope[];note:string};
 type WarehouseCraftRepairCommand=WarehouseCraftCommand&{reworkId:string};
 // The original route and the internal entry share the original receipt key.
 // Canonicalize wire-key order only for these new commands, not legacy hashes.
@@ -262,16 +262,17 @@ export class FactoryFlowService{
    await db.query('COMMIT');return {orderId:id,preparationId,revision:s.revision,choices};
   }catch(error){await db.query('ROLLBACK');throw error;}finally{db.release();}
  }
- private async command(actor:TrustedActorContext,id:string,action:string,input:{expectedRevision:number},key:string,work:(db:PoolClient,s:Awaited<ReturnType<FactoryFlowService['state']>>)=>Promise<void>,authorizeReplay?:(db:PoolClient)=>Promise<void>){
+ private async command(actor:TrustedActorContext,id:string,action:string,input:{expectedRevision:number},key:string,work:(db:PoolClient,s:Awaited<ReturnType<FactoryFlowService['state']>>,submitted:LiveSubmission)=>Promise<void>,authorizeReplay?:(db:PoolClient)=>Promise<void>){
   if(!/^[A-Za-z0-9._:-]{1,128}$/.test(key))fail('缺少有效操作标识');const db=await this.database.connect();try{
    await db.query('BEGIN');await db.query("SELECT pg_advisory_xact_lock(hashtextextended('digital-production-task-lifecycle-v1',0))");await new DigitalProductionAccessPolicy(db).assert(actor,'order',id,'technical');await db.query('SELECT production_order_id FROM digital_production_orders WHERE production_order_id=$1 FOR UPDATE',[id]);
    await authorizeReplay?.(db);
    const command=`factory:${id}:${action}`,hash=createHash('sha256').update(JSON.stringify(input)).digest('hex'),prior=(await db.query('SELECT * FROM digital_production_commands WHERE actor_id=$1 AND command=$2 AND key=$3',[actor.actorId,command,key])).rows[0];
    if(prior){if(prior.payload_hash!==hash)fail('操作标识已用于不同内容');await db.query('COMMIT');return prior.response as FactoryFlowSheet;}
    await this.sync(db,actor,id);const s=await this.state(db,id);if(s.batch?.quantityConflict)fail('实际发厂数量超过当前更正后实裁数量，请按原数量更正流程核对差异；保留已发事实');if(!s.route)fail('还有 PO 没登记实裁。请主跟单在产前准备里查看，由本厂裁床或外裁跟单登记。');if(s.gate.reasons.length)fail(s.gate.reasons.join('；'));if(s.revision!==input.expectedRevision)fail('已有新办理事实，本次未覆盖；请重新读取本单核对最新工艺、QC或发厂记录，再提交仍未完成的事项');
-   await work(db,s);await this.sync(db,actor,id);const response=await this.read(actor,id,db);
+   const submitted=new LiveSubmission();
+   await work(db,s,submitted);await this.sync(db,actor,id);const response=await this.read(actor,id,db);
    await db.query('INSERT INTO digital_production_commands(actor_id,command,key,payload_hash,response) VALUES($1,$2,$3,$4,$5)',[actor.actorId,command,key,hash,JSON.stringify(response)]);
-   await db.query("INSERT INTO audit_events(id,request_id,actor_id,action,entity_type,entity_id,after_state) VALUES($1,$2,$3,$4,'digital_factory_route',$5,$6)",[randomUUID(),actor.requestId,actor.actorId,action,id,JSON.stringify(input)]);await db.query('COMMIT');return response;
+   await db.query("INSERT INTO audit_events(id,request_id,actor_id,action,entity_type,entity_id,after_state) VALUES($1,$2,$3,$4,'digital_factory_route',$5,$6)",[randomUUID(),actor.requestId,actor.actorId,action,id,JSON.stringify(action==='logistics'||action==='production-qc'?{...input,occurredAt:submitted.at}:input)]);await db.query('COMMIT');return response;
   }catch(e){await db.query('ROLLBACK');throw e;}finally{db.release();}
  }
  private async taskBlockReason(db:DB,actor:TrustedActorContext,s:Awaited<ReturnType<FactoryFlowService['state']>>,kind:string){
@@ -284,6 +285,11 @@ export class FactoryFlowService{
  }
  private latestTime(...values:Array<Date|string|null|undefined>){const times=values.filter((v):v is Date|string=>v!=null).map(v=>new Date(v).getTime());return times.length?new Date(Math.max(...times)):null;}
  private checkTime(at:string|null,earliest?:Date|string|null){if(at&&(!Number.isFinite(new Date(at).getTime())||new Date(at).getTime()>businessNow().getTime()||earliest&&new Date(at)<new Date(earliest)))fail('请填实际时间，不能早于上一步或晚于现在。');}
+ // A legacy date remains subject to the old ordering guard, but it is never the fact time.
+ private checkSubmission(submitted:LiveSubmission,legacy:string|null|undefined,earliest?:Date|string|null){
+  this.checkTime(submitted.at,earliest);
+  if(legacy)this.checkTime(legacy,earliest);
+ }
  private async fact(db:PoolClient,actor:TrustedActorContext,prep:string,kind:string,at:string|null,payload:unknown){const id=randomUUID();await db.query('INSERT INTO digital_factory_facts(fact_id,preparation_id,sequence,kind,payload,actor_id,occurred_at) SELECT $1,$2,coalesce(max(sequence),0)+1,$3,$4,$5,$6 FROM digital_factory_facts WHERE preparation_id=$2',[id,prep,kind,JSON.stringify(payload),actor.actorId,at]);return id;}
  private async dispatchEvidence(db:PoolClient,id:string,s:Awaited<ReturnType<FactoryFlowService['state']>>,lines?:readonly FactoryScope[]){
   const approval=s.gate.approval,contract=s.contract;
@@ -293,24 +299,25 @@ export class FactoryFlowService{
    contractDocumentId:contract.sourcing_contract_document_id},lines);
   return dispatchEvidence?{dispatchEvidence}:{};
  }
- async logistics(actor:TrustedActorContext,id:string,input:FactoryLogistics,key:string){
-  if(input.warehouse){
-   if(input.kind==='工艺沟通'||!input.stepRef||!input.occurredAt||!input.lines)return fail('原仓库实际收发须引用真实工艺及本批范围');
-   const {reworkId,...warehouse}=input.warehouse,kind=input.kind==='工艺发出'?'send':'return';
-   const native={...warehouse,kind,stepRef:input.stepRef,occurredAt:input.occurredAt,lines:input.lines,expectedRevision:input.expectedRevision,note:input.note,
-    sourceFactId:(kind==='send'?input.fromReturnId:input.sendFactId)??null} as const;
+ async logistics(actor:TrustedActorContext,id:string,request:FactoryLogistics,key:string){
+  if(request.warehouse){
+   if(request.kind==='工艺沟通'||!request.stepRef||!request.lines)return fail('原仓库实际收发须引用真实工艺及本批范围');
+   const {reworkId,...warehouse}=request.warehouse,kind=request.kind==='工艺发出'?'send':'return';
+   const native={...warehouse,kind,stepRef:request.stepRef,occurredAt:request.occurredAt,lines:request.lines,expectedRevision:request.expectedRevision,note:request.note,
+    sourceFactId:(kind==='send'?request.fromReturnId:request.sendFactId)??null} as const;
    return reworkId?this.warehouseCraftRepair(actor,id,{...native,reworkId},key):this.warehouseCraftMotion(actor,id,native,key);
   }
-  return this.command(actor,id,'logistics',input,key,async(db,s)=>{
+  return this.command(actor,id,'logistics',request,key,async(db,s,submitted)=>{
+   const input={...request,occurredAt:submitted.at};
   if(s.stepLedger&&(!input.stepRef||!s.craftSteps.some(step=>step.stepId===input.stepRef)))fail('请选择本单本道工艺再登记实际收发');
-  if(!await this.authorized(db,actor,s,'process_logistics',input.stepRef))digitalForbidden();if(s.batch)return this.batchLogistics(db,actor,s,input);if(s.dispatched)fail('已发厂，裁后工艺记录已结束');if(s.tasks.find(t=>t.task_kind==='process_logistics')?.state!=='ready')fail(await this.taskBlockReason(db,actor,s,'process_logistics'));
+  if(!await this.authorized(db,actor,s,'process_logistics',input.stepRef))digitalForbidden();if(s.batch)return this.batchLogistics(db,actor,s,submitted,request);if(s.dispatched)fail('已发厂，裁后工艺记录已结束');if(s.tasks.find(t=>t.task_kind==='process_logistics')?.state!=='ready')fail(await this.taskBlockReason(db,actor,s,'process_logistics'));
   if(input.kind==='工艺沟通'&&!input.note.trim())fail('请填写沟通记录');
   if(input.kind==='工艺发出'&&s.lastMovement?.kind==='工艺发出')fail('整款已在工艺厂，不能重复发出');
   if(input.kind==='工艺发出'&&!input.supplier.trim())fail('请登记实际工艺供应厂');
   if(input.kind==='工艺回仓'&&s.lastMovement?.kind!=='工艺发出')fail('须有整款工艺发出事实才能回仓；请印绣洗跟单在本页工艺物流核对最近一次发出记录，按实际交接顺序登记');
-  this.checkTime(input.occurredAt,input.kind==='工艺沟通'?null:this.latestTime(s.route.cutting_completed_at,s.lastMovement?.occurred_at));
-  await this.fact(db,actor,s.route.preparation_id,input.kind,input.occurredAt,{supplier:input.supplier,note:input.note});
-  if(input.kind==='工艺回仓'){const task=s.tasks.find(t=>t.task_kind==='bulk_qc');await this.tasks().setConditionWithClient(db,actor,task.task_id,'handover_received',true,input.occurredAt,'整款工艺已回仓待QC');}
+  this.checkSubmission(submitted,request.occurredAt,input.kind==='工艺沟通'?null:this.latestTime(s.route.cutting_completed_at,s.lastMovement?.occurred_at));
+  await this.fact(db,actor,s.route.preparation_id,input.kind,input.occurredAt,{serverTimed:true,supplier:input.supplier,note:input.note});
+  if(input.kind==='工艺回仓'){const task=s.tasks.find(t=>t.task_kind==='bulk_qc');await this.tasks().setConditionWithClient(db,actor,task.task_id,'handover_received',true,submitted,'整款工艺已回仓待QC');}
  });}
  /** Joint X3/X5 internal command. No route enables it without the original
   * quality occupation reader. Uses the existing fact, task and receipt path. */
@@ -319,10 +326,11 @@ export class FactoryFlowService{
   const assignment=(await db.query('SELECT warehouse_worker_id FROM digital_bulk_dispatch WHERE production_order_id=$1',[id])).rows[0];
   if(assignment?.warehouse_worker_id!==actor.actorId||!await new DigitalProductionAccessPolicy(db).lockActiveRole(actor.actorId,'warehouse_receiver'))digitalForbidden();
  }
- async warehouseCraftMotion(actor:TrustedActorContext,id:string,input:WarehouseCraftCommand,key:string){
+ async warehouseCraftMotion(actor:TrustedActorContext,id:string,request:WarehouseCraftCommand,key:string){
   const readOccupation=this.readWarehouseCraftOccupation;
   if(!readOccupation)return fail('仓库工艺收发尚无有效质检返工占用依据');
-  return this.command(actor,id,'logistics',warehouseCraftPayload(input),key,async(db,s)=>{
+  return this.command(actor,id,'logistics',warehouseCraftPayload(request),key,async(db,s,submitted)=>{
+   const input={...request,occurredAt:submitted.at};
    const step=s.stepLedger?.steps.find(value=>value.step.stepId===input.stepRef);
    if(!step||s.route.preparation_id!==input.preparationId||!s.tasks.some(task=>task.task_id===input.taskId&&task.task_kind==='process_logistics'&&
     task.step_id===input.stepRef&&task.state==='ready'))return fail('仓库收发须引用本单当前独立工艺的原任务');
@@ -348,15 +356,16 @@ export class FactoryFlowService{
    const occupation=await readOccupation(db,{...scope,sourceFactId:input.sourceFactId});
    if(!occurredAt||!qualifyWarehouseCraftMovement({motion:{...input,scope},original:{...scope,factId:input.sourceFactId,factoryId,occurredAt,quantities},
     occupation,asOf:businessNow().toISOString()}))return fail('本批工厂、时间或可用余量已变化，原返工占用不能发出或回补');
-   await this.batchLogistics(db,actor,s,{kind:input.kind==='send'?'工艺发出':'工艺回仓',expectedRevision:input.expectedRevision,
-    note:input.note,supplier,stepRef:input.stepRef,occurredAt:input.occurredAt,lines:input.lines,
+   await this.batchLogistics(db,actor,s,submitted,{kind:input.kind==='send'?'工艺发出':'工艺回仓',expectedRevision:input.expectedRevision,
+    note:input.note,supplier,stepRef:input.stepRef,occurredAt:request.occurredAt,lines:input.lines,
     ...(input.sourceFactId?input.kind==='return'?{sendFactId:input.sourceFactId}:{fromReturnId:input.sourceFactId}:{})},
     {factoryId,...(approved?{approvalId:approved.approvalId,approvalRevision:approved.approvalRevision,supplierVersion:approved.supplierVersion}:{})});
   },db=>this.assertAssignedWarehouse(db,actor,id));
  }
- async warehouseCraftRepair(actor:TrustedActorContext,id:string,input:WarehouseCraftRepairCommand,key:string){
+ async warehouseCraftRepair(actor:TrustedActorContext,id:string,request:WarehouseCraftRepairCommand,key:string){
   if(!this.readWarehouseCraftOccupation)return fail('仓库返工收发尚无有效质检返工占用依据');
-  return this.command(actor,id,'logistics',warehouseCraftPayload(input,input.reworkId),key,async(db,s)=>{
+  return this.command(actor,id,'logistics',warehouseCraftPayload(request,request.reworkId),key,async(db,s,submitted)=>{
+   const input={...request,occurredAt:submitted.at};
    const exact=await lockExternalCraftRepair(db,id,input.reworkId),step=s.stepLedger?.steps.find(item=>item.step.stepId===input.stepRef);
    if(!exact||!step||!input.sourceFactId||!['send','return'].includes(input.kind)||s.route.preparation_id!==exact.preparationId
     ||input.preparationId!==exact.preparationId||input.stepRef!==exact.stepRef||input.factoryId!==exact.factoryId
@@ -370,9 +379,9 @@ export class FactoryFlowService{
     const available=step.batches.find(batch=>batch.factId===exact.originalReturnFactId)?.rows.find(row=>row.lineId===exact.lineId)?.available??0;
     if(source.fact_id!==exact.originalReturnFactId||(qty?.quantity??0)>available)return fail('本次返工发出超过原回仓批次有效余量');
    }
-   this.checkTime(input.occurredAt,this.latestTime(s.route.cutting_completed_at,source.occurred_at,check.checked_at));
+   this.checkSubmission(submitted,request.occurredAt,this.latestTime(s.route.cutting_completed_at,source.occurred_at,check.checked_at));
    const kind=input.kind==='send'?'工艺发出':'工艺回仓';
-   const payload={supplier:original.payload.supplier,note:input.note,stepRef:exact.stepRef,lines:input.lines,
+   const payload={serverTimed:true,supplier:original.payload.supplier,note:input.note,stepRef:exact.stepRef,lines:input.lines,
     ...(input.kind==='send'?{fromReturnId:input.sourceFactId}:{sendFactId:input.sourceFactId}),
     warehouseMotion:{factoryId:exact.factoryId,reworkId:exact.reworkId,checkId:exact.checkId}};
    if(!checkedExternalCraftRepairFact(exact,s.facts,{fact_id:randomUUID(),kind,payload,occurred_at:input.occurredAt}))
@@ -381,7 +390,7 @@ export class FactoryFlowService{
    if(input.kind==='return'){
     const qc=s.tasks.find(task=>task.task_kind==='bulk_qc'&&task.step_id===exact.stepRef);
     if(!qc)return fail('该工艺缺少原复检任务，请在原订单核对');
-    await this.tasks().setConditionWithClient(db,actor,qc.task_id,'handover_received',true,input.occurredAt,'实际返工回仓待原质量复检');
+    await this.tasks().setConditionWithClient(db,actor,qc.task_id,'handover_received',true,submitted,'实际返工回仓待原质量复检');
    }
   },db=>this.assertAssignedWarehouse(db,actor,id));
  }
@@ -421,12 +430,13 @@ export class FactoryFlowService{
   if(!value.length||new Set(value.map(l=>l.lineId)).size!==value.length||value.some(l=>!Number.isSafeInteger(l.quantity)||l.quantity<=0||l.quantity>(limits.find(x=>x.lineId===l.lineId)?.remaining??0)))fail('本批PO或数量不合法，不能超过当前未发/未回余量；请刷新核对');
   return value;
  }
- private async batchLogistics(db:PoolClient,actor:TrustedActorContext,s:Awaited<ReturnType<FactoryFlowService['state']>>,input:FactoryLogistics,warehouseMotion?:{factoryId:string;approvalId?:string;approvalRevision?:number;supplierVersion?:number}){
+ private async batchLogistics(db:PoolClient,actor:TrustedActorContext,s:Awaited<ReturnType<FactoryFlowService['state']>>,submitted:LiveSubmission,request:FactoryLogistics,warehouseMotion?:{factoryId:string;approvalId?:string;approvalRevision?:number;supplierVersion?:number}){
+  const input={...request,occurredAt:submitted.at};
   const step=s.stepLedger?s.stepLedger.steps.find(step=>step.step.stepId===input.stepRef):null;
   if(s.stepLedger&&!step)fail('请明确本次实际办理的绣花或印花步骤');
   if(s.dispatched||s.tasks.find(t=>t.task_kind==='process_logistics'&&(!step||t.step_id===step.step.stepId))?.state!=='ready')fail('本轮工艺任务不可办理');
   const identity=step?{stepRef:step.step.stepId}:{};
-  if(input.kind==='工艺沟通'){if(!input.note.trim())fail('请填写沟通记录');this.checkTime(input.occurredAt);await this.fact(db,actor,s.route.preparation_id,input.kind,input.occurredAt,{supplier:input.supplier,note:input.note,...identity});return;}
+  if(input.kind==='工艺沟通'){if(!input.note.trim())fail('请填写沟通记录');this.checkSubmission(submitted,request.occurredAt);await this.fact(db,actor,s.route.preparation_id,input.kind,input.occurredAt,{serverTimed:true,supplier:input.supplier,note:input.note,...identity});return;}
   const ledger=step??s.batch!;let lines:FactoryScope[],sendFactId:string|undefined,fromReturnId:string|undefined;
   if(input.kind==='工艺发出'){
    if(!input.supplier.trim())fail('请登记实际工艺供应厂');
@@ -449,16 +459,16 @@ export class FactoryFlowService{
     const available=availableWarehouseCraftQuantities(scope,from.rows.map(row=>({lineId:row.lineId,remaining:row.available})),await this.readWarehouseCraftOccupation(db,scope));
     if(!available||lines.some(line=>line.quantity>(available.get(line.lineId)??0)))fail('原质检或返工已占用本批部分裁片，请从原返工办理对应范围');
    }
-   this.checkTime(input.occurredAt,this.latestTime(s.route.cutting_completed_at,from?.occurredAt));
+   this.checkSubmission(submitted,request.occurredAt,this.latestTime(s.route.cutting_completed_at,from?.occurredAt));
   }else{
    sendFactId=input.sendFactId??ledger.pendingSends.filter(b=>b.rows.some(l=>l.remaining>0)).at(-1)?.factId;
    const send=ledger.pendingSends.find(b=>b.factId===sendFactId);if(!send)fail('请选本单尚有未回数量的工艺发出批次');
    if(!warehouseMotion&&this.readWarehouseCraftOccupation&&s.facts.find(fact=>fact.fact_id===sendFactId)?.payload.warehouseMotion)
     fail('本批使用原仓库任务发出，请沿同一仓库任务和工厂范围登记回仓');
-   lines=this.scope(input.lines,send!.rows);this.checkTime(input.occurredAt,this.latestTime(s.route.cutting_completed_at,send!.occurredAt));
+   lines=this.scope(input.lines,send!.rows);this.checkSubmission(submitted,request.occurredAt,this.latestTime(s.route.cutting_completed_at,send!.occurredAt));
   }
-  await this.fact(db,actor,s.route.preparation_id,input.kind,input.occurredAt,{supplier:input.supplier,note:input.note,lines,...identity,...(sendFactId?{sendFactId}:{}),...(fromReturnId?{fromReturnId}:{}),...(warehouseMotion?{warehouseMotion}:{})});
-  if(input.kind==='工艺回仓'){const task=s.tasks.find(t=>t.task_kind==='bulk_qc'&&(!step||t.step_id===step.step.stepId));await this.tasks().setConditionWithClient(db,actor,task.task_id,'handover_received',true,input.occurredAt,'本工艺已有批次回仓，先回先检查');}
+  await this.fact(db,actor,s.route.preparation_id,input.kind,input.occurredAt,{serverTimed:true,supplier:input.supplier,note:input.note,lines,...identity,...(sendFactId?{sendFactId}:{}),...(fromReturnId?{fromReturnId}:{}),...(warehouseMotion?{warehouseMotion}:{})});
+  if(input.kind==='工艺回仓'){const task=s.tasks.find(t=>t.task_kind==='bulk_qc'&&(!step||t.step_id===step.step.stepId));await this.tasks().setConditionWithClient(db,actor,task.task_id,'handover_received',true,submitted,'本工艺已有批次回仓，先回先检查');}
  }
  private async batchQc(db:PoolClient,actor:TrustedActorContext,s:Awaited<ReturnType<FactoryFlowService['state']>>,input:FactoryQc,checkedAt:string){
   const step=s.stepLedger?s.stepLedger.steps.find(step=>step.step.stepId===input.stepRef):null;
@@ -582,7 +592,8 @@ export class FactoryFlowService{
   if((await db.query("SELECT 1 FROM digital_production_task_access WHERE production_order_id=$1 AND task_kind='factory_production_qc'",[id])).rowCount)return;
   await this.tasks().createWithClient(db,actor,{resource:{kind:'order',id},kind:'factory_production_qc',routeId,routeVersion:1,occurrence:1,assigneeId:null,occurredAt:null});
  }
- async productionQc(actor:TrustedActorContext,id:string,input:FactoryProductionQc,key:string){return this.command(actor,id,'production-qc',input,key,async(db,s)=>{
+ async productionQc(actor:TrustedActorContext,id:string,request:FactoryProductionQc,key:string){return this.command(actor,id,'production-qc',request,key,async(db,s,submitted)=>{
+   const input={...request,occurredAt:submitted.at};
   if(!await this.authorized(db,actor,s,'factory_production_qc'))digitalForbidden();
   if(!actor.actorRoles.includes(ROOT)&&!await new DigitalProductionAccessPolicy(db).lockActiveRole(actor.actorId,'quality_control'))digitalForbidden();
   this.checkTime(input.occurredAt);
@@ -591,7 +602,7 @@ export class FactoryFlowService{
   await db.query(`SELECT c.sourcing_case_id FROM sourcing_cases c JOIN digital_production_child_links l ON l.module='sourcing' AND l.child_id=c.sourcing_case_id WHERE l.production_order_id=$1 FOR UPDATE OF c`,[id]);
   const scopes=(await factoryProductionScopes(db,id)).filter(r=>r.factory_decision_id===input.factoryDecisionId);
   if(new Set(input.checks.map(c=>c.lineId)).size!==input.checks.length||input.checks.some(c=>!scopes.some(r=>r.line_id===c.lineId)))fail('检查范围不属于当前加工厂的有效PO范围');
-  this.checkTime(input.occurredAt,scopes[0]?.dispatched_at);
+  this.checkSubmission(submitted,request.occurredAt,scopes[0]?.dispatched_at);
   if(input.checks.some(c=>c.result==='需处理'&&!c.problem.trim()))fail('不合格检查须保留具体质量问题');
   const task=s.tasks.find(t=>t.task_kind==='factory_production_qc');
   if(!task||task.state==='cancelled')fail('工厂检查任务已取消或尚未建立');
@@ -599,11 +610,12 @@ export class FactoryFlowService{
   if(!await exactUnboundQualityPhotos(db,actor.actorId,photos))fail('检查图片须由本人上传并可用，不可跨PO或复用原检查图片');
   const eventId=randomUUID(),checks=input.checks.map(c=>({...c,allocationQuantity:Number(scopes.find(r=>r.line_id===c.lineId).quantity)}));
   await db.query(`INSERT INTO digital_production_task_events(event_id,task_id,resource_kind,resource_id,event_kind,actor_id,occurred_at,time_quality,payload)
-   VALUES($1,$2,'order',$3,'factory_garment_qc',$4,$5,'补报未核实',$6)`,[eventId,task.task_id,id,actor.actorId,input.occurredAt,JSON.stringify({productionId:scopes[0].production_order_id,factoryDecisionId:input.factoryDecisionId,checks,note:input.note})]);
+   VALUES($1,$2,'order',$3,'factory_garment_qc',$4,$5,'现场登记',$6)`,[eventId,task.task_id,id,actor.actorId,input.occurredAt,JSON.stringify({productionId:scopes[0].production_order_id,factoryDecisionId:input.factoryDecisionId,checks,note:input.note})]);
   if(photos.length)await db.query('UPDATE attachments SET entity_type=$1,entity_id=$2,updated_at=CURRENT_TIMESTAMP WHERE attachment_id=ANY($3::uuid[])',[factoryInspectionQualityAttachment,eventId,photos]);
   const after=await factoryProductionFacts(db,id);
   if(after.complete&&task.state!=='completed'){
-   const completedAt=new Date(Math.max(...after.checks.map(c=>Date.parse(c.completedAt!)))).toISOString();
+   const latest=after.checks.some(c=>!c.completedAt)?null:new Date(Math.max(...after.checks.map(c=>Date.parse(c.completedAt!)))).toISOString();
+   const completedAt=latest===submitted.at&&after.checks.every(c=>['已核实','现场登记'].includes(c.completedQuality??''))?submitted:latest;
    await this.tasks().setConditionWithClient(db,actor,task.task_id,'business_recorded',true,completedAt,'工厂检查已完成，质量结论仍以各PO检查记录为准');
    await this.tasks().completeWithClient(db,actor,task.task_id,{occurredAt:completedAt,note:input.note},`factory-qc:${eventId}`);
   }
