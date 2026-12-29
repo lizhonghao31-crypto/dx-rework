@@ -15,6 +15,7 @@ import { ApplicationError } from "../platform/errors.js";
 import { IdempotencyService, OperationEventRepository, type TrustedActorContext } from "../tools/repositories.js";
 import { selectFactoryProduction, toOrder, type ProductionRow } from "./sourcing-production-service.js";
 import {assertProductionReportingDate,productionReportingObservation} from './production-reporting-clock.js';
+import {OrderTimePlanRepository} from '../production-platform/order-time-plan-repository.js';
 
 const ROOT = "root_superuser";
 const CAP = "production-reporting";
@@ -186,8 +187,9 @@ export class ProductionReportingService {
       const reports=await client.query<{latest:string|null}>("SELECT max(business_date)::text AS latest FROM effective_sourcing_production_reports WHERE production_order_id=$1 AND factory_decision_id IS NOT DISTINCT FROM $2::uuid AND quantity>0",[id,factoryDecisionId]);
       if(parsed.data.businessDate<(last.rows[0]?.business_date??"")||parsed.data.businessDate<(reports.rows[0]?.latest??""))fail("业务日期不能早于已记录的生产事实",400);
       const status=kind==="complete"?"production_completed":"shipped";
+      const basis=kind==="ship"?await new OrderTimePlanRepository(client).shipmentBasis(id,parsed.data.businessDate):{};
       const eventId=await this.events.append(client,{...actor,authorizationCapability:qcAllowed?QC_PROGRESS_CAPABILITY:CAP},{action:`sourcing.production.${kind}`,entityType:"sourcing_production_order",entityId:id,
-        before:{status:order.status},after:{factoryDecisionId,status,businessDate:parsed.data.businessDate,recordedQuantity:order.completedQuantity,firstStyleNo:order.firstStyleNo},reason:kind==="complete"?"确认实际生产完成":"登记供应商实际发货，尚未确认仓库收货"});
+        before:{status:order.status},after:{factoryDecisionId,status,businessDate:parsed.data.businessDate,recordedQuantity:order.completedQuantity,firstStyleNo:order.firstStyleNo,...basis},reason:kind==="complete"?"确认实际生产完成":"登记供应商实际发货，尚未确认仓库收货"});
       await assertProductionReportingDate(client,id,eventId,parsed.data.businessDate);
       await client.query(`INSERT INTO sourcing_production_transitions(production_transition_id,production_order_id,sequence,status,business_date,actor_id,operation_event_id,factory_decision_id)
         VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,[randomUUID(),id,kind==="complete"?2:3,status,parsed.data.businessDate,actor.actorId,eventId,factoryDecisionId]);
