@@ -53,7 +53,7 @@ describe.skipIf(!url)('original signed material and approval actions',()=>{
    try{
     const p=inspector.page,panel=p.locator('.preparation-readiness');
     await panel.locator('[data-preparation-kind="color_confirmation"]').getByRole('button',{name:'登记',exact:true}).click();
-    await panel.locator('input[type="datetime-local"]').fill(new Date(Date.now()+8*3600000-60000).toISOString().slice(0,16));
+    expect(await panel.locator('input[type="datetime-local"]').count()).toBe(0);
     const record=async(note:string)=>{
      await panel.getByLabel('本次情况 / 订正原因').fill(note);
      const [res]=await Promise.all([p.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/materials')),
@@ -62,8 +62,20 @@ describe.skipIf(!url)('original signed material and approval actions',()=>{
     };
     const saved=await record('TEST 原对色实绩');
     expect(saved.status(),await saved.text()).toBe(200);
+    const original=(await service.read(qc,target)).facts.find(row=>row.kind==='color_confirmation')!;
+    expect(original).toMatchObject({recordedBy:qc.actorId,note:'TEST 原对色实绩',state:'ready',valid:true});
+    expect(original.occurredAt).toBeTruthy();
+    const corrected=await record('TEST 仅补对色备注');
+    expect(corrected.status(),await corrected.text()).toBe(200);
     const before=await service.read(qc,target);
-    expect(before.history.filter(r=>r.kind==='color_confirmation')).toMatchObject([{recordedBy:qc.actorId,note:'TEST 原对色实绩'}]);
+    const current=before.facts.find(row=>row.kind==='color_confirmation')!;
+    expect(current).toMatchObject({recordId:original.recordId,version:original.version+1,occurredAt:original.occurredAt,note:'TEST 仅补对色备注'});
+    expect(before.history.filter(r=>r.kind==='color_confirmation')).toHaveLength(2);
+    const milestones=(await db.query(`SELECT occurred_at,source_version,reason FROM digital_series_source_events
+      WHERE production_order_id=$1 AND node_key='color_confirmation' AND scope_ref='whole' AND source_record_id=$2 ORDER BY source_version`,
+      [target.id,original.recordId])).rows;
+    expect(milestones.map(row=>[row.source_version,new Date(row.occurred_at).toISOString(),row.reason])).toEqual([
+     [original.version,original.occurredAt,original.note],[current.version,original.occurredAt,current.note]]);
     const update=async(requiresColorMatching:boolean|null)=>plans.context(designer,target.id,{
      expectedOrderVersion:(await identity.read(designer,target.id)).version,salesSeries:null,salesYear:null,
      requiresColorMatching,reason:'TEST 更正路线'},randomUUID());
@@ -101,6 +113,13 @@ describe.skipIf(!url)('original signed material and approval actions',()=>{
     await update(null);
     expect((await service.read(leader,target)).canAssign).toBe(true);
     expect((await service.read(qc,target)).canRecord).toContain('color_confirmation');
+    const resubmission=saved.request().postDataJSON();
+    const withdrawn=await service.record(qc,target,{...resubmission,state:'withdrawn',expectedVersion:current.version,
+     occurredAt:null,note:'TEST 撤回原对色'},randomUUID());
+    expect(withdrawn.facts.find(row=>row.kind==='color_confirmation')?.occurredAt).toBeNull();
+    const redone=await service.record(qc,target,{...resubmission,expectedVersion:current.version+1,note:'TEST 实际重新对色'},randomUUID());
+    const completion=redone.facts.find(row=>row.kind==='color_confirmation')!;
+    expect(Date.parse(completion.occurredAt!)).toBeGreaterThan(Date.parse(original.occurredAt!));
    }finally{await inspector.close();}
   }finally{await manager.close();}
  });

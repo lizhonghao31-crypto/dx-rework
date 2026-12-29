@@ -93,9 +93,16 @@ export async function verifySplitIssues(h:Browser,prepared:Prepared,incoming:str
     const old=factoryId===f.supplierId;
     expect(events.map(e=>[e.lineId,e.factoryId,e.grossQuantity,e.returnedQuantity,e.quantity]))
      .toEqual((old?[[120,7,113],[37,0,37]]:[[80,0,80]]).map(row=>[lineId,factoryId,...row]));
-    expect(events.every(e=>e.occurred.quality==='unverified')).toBe(true);
+    expect(events.every(e=>e.occurred.quality==='verified')).toBe(true);
+    expect(value.period!.totals.find(t=>t.kind==='accessory-sent:'+scope.id)).toMatchObject({
+     unit:'粒',knownValue:old?150:80,value:old?150:80,unknown:[]});
+    expect(sheet(2)).toContain(old?'<v>150</v>':'<v>80</v>');
     const fabrics=value.period!.events.filter(e=>e.kind.startsWith('fabric-sent:'));
     expect(fabrics.map(e=>[e.factoryId,e.quantity,e.unit])).toEqual(old?[[f.supplierId,3,'米']]:[]);
+    if(old){
+     expect(fabrics[0]!.occurred.quality).toBe('verified');
+     expect(value.period!.totals.find(t=>t.kind===fabrics[0]!.kind)).toMatchObject({knownValue:3,value:3,unit:'米'});
+    }
     const cut=value.period!.events.filter(e=>e.kind==='cut-pieces-sent');
     expect(cut.map(e=>[e.factoryId,e.lineId,e.quantity])).toEqual(old?[[f.supplierId,lineId,100]]:[]);
     await page.getByText('发生事件、登记时间与原承诺依据',{exact:true}).click();

@@ -222,7 +222,9 @@ export async function exerciseBulkPreparation(db:Pool,fixture:{order:DigitalOrde
  if(!newRule)await bulk.reportFabric(warehouse,id,{expectedReportId:null,material:'TEST本单整批面料',arrivedAt:new Date(Date.now()-3600000).toISOString(),inspectedAt:new Date().toISOString(),result:'合格',note:'TEST原链验布合格'},randomUUID());
  if(mode!=='none'){
   const warehouseSheet=await bulk.read(warehouse,id),warehouseTask=warehouseSheet.tasks.find(t=>t.taskKind==='warehouse_preshrink')!;
-  expect(warehouseSheet.tasks.map(t=>t.taskKind)).toEqual(['warehouse_preshrink']);expect(warehouseTask).toMatchObject({state:'ready',slaHours:36,timeQuality:'补报未核实'});
+  expect(warehouseSheet.tasks.map(t=>t.taskKind)).toEqual(['warehouse_preshrink']);expect(warehouseTask).toMatchObject({state:'ready',slaHours:36,timeQuality:'现场登记'});
+  expect(warehouseTask.enteredAt).toBe(warehouseSheet.fabric!.usableAt);
+  expect(Date.parse(warehouseTask.dueAt!)-Date.parse(warehouseTask.enteredAt!)).toBe(36*3600000);
   await expect(tasks.read(worker,warehouseTask.taskId)).rejects.toMatchObject({statusCode:404});
   await expect(tasks.history(worker,warehouseTask.taskId)).rejects.toMatchObject({statusCode:404});
   await expect(tasks.read(warehouse,sheet.tasks[0]!.taskId)).rejects.toMatchObject({statusCode:404});

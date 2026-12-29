@@ -1846,7 +1846,7 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
   }finally{await tab.close();}
  },120000);
  it('opens the assigned warehouse list by PO and sends one exact original accessory lot',async()=>{
-  const f=h.f,prepared=await warehouseOriginalIssueFixture(f),{id,warehouse,resource,batch,preparation,scope,bulk,now}=prepared;
+  const f=h.f,prepared=await warehouseOriginalIssueFixture(f),{id,warehouse,resource,batch,preparation,scope,bulk}=prepared;
   const original=await f.runtime.run(prepared.scene,f.root,()=>preparation.recordWarehouseReceiptBatch(warehouse,resource,batch,randomUUID()));
   const receipt=original.history.find(row=>row.warehouseReceipt?.materialId===batch.materialId)!;
   expect(receipt?.warehouseReceipt).toMatchObject({kind:'accessories_ready',quantity:'500'});
@@ -1872,7 +1872,7 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
    expect(await submitIssue.isDisabled()).toBe(true);
    await accessoryInput.fill('300');
    expect(await submitIssue.isEnabled()).toBe(true);
-   await page.getByLabel('实际时间（北京时间）',{exact:true}).fill(new Date(Date.parse(now)+8*3600000).toISOString().slice(0,16));
+   expect(await page.getByLabel('实际时间（北京时间）',{exact:true}).count()).toBe(0);
    const committed=page.waitForResponse(response=>response.request().method()==='POST'&&new URL(response.url()).pathname.endsWith(`/orders/${id}/bulk-preparation/materials-dispatch`));
    await page.getByRole('button',{name:'保存本次寄料',exact:true}).click();
    const response=await committed;expect(response.status(),await response.text()).toBe(200);
@@ -1890,7 +1890,8 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
   }finally{await tab.close();}
  });
  it('10-F saves an actual sampled roll sheet, prints the signed A4 and isolates the second fabric',async()=>{
-  const f={...h.f,scene:()=>h.f.scene('2026-11-19T04:21:00Z')};
+  const scene=await h.f.scene('2026-11-19T04:20:00Z');
+  const f={...h.f,scene:async()=>scene};
   const evidence=await mkdtemp(join(tmpdir(),'dx-10f-'));
   console.log('10F reports',evidence);
   const first='2026-11-19T04:20:00.000Z',second='2026-11-19T04:21:00.000Z';
@@ -1901,13 +1902,15 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
     expect(fabrics).toHaveLength(2);
     for(const row of fabrics.sort((a,b)=>Number(a.name.includes('配布'))-Number(b.name.includes('配布')))){
      const other=row.name.includes('配布'),at=other?second:first;
+     if(at===second)await f.advance(scene,second);
+     await f.runtime.withObservation(scene,async()=>{
      for(const [expectedReceiptVersion,quantity] of (other?['8']:['30','80']).entries()){
       await service.recordWarehouseReceiptBatch(warehouse,resource,{kind:row.kind,scopeRef:row.scopeRef,
        materialId:row.materialId,lineId:row.lineId,unit:'米',supplierId:row.basis.supplierId,investment:row.purchase.original,
        materialFingerprint:row.basis.adoptedRef,expectedReceiptVersion,quantity,occurredAt:at,note:'TEST 各自实收',evidenceIds:[await f.image(warehouse)]},randomUUID());
      }
      const style=(await bulk.read(warehouse,orderId)).reference!.designStyleNo!;
-     const tab=await h.open(warehouse.actorId,other?390:1363,{},'/ui/digital-production?workspace=warehouse&search='+encodeURIComponent(style));
+     const tab=await h.open(warehouse.actorId,other?390:1363,{},'/ui/digital-production?workspace=warehouse&search='+encodeURIComponent(style),false,orderId);
      const page=tab.page;page.setDefaultTimeout(14000);
      try{
       await page.locator('article .wh-order strong').filter({hasText:style}).click();
@@ -1946,7 +1949,7 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
        await form.locator('.fr-stats').getByText('12.39%',{exact:true}).waitFor();
        await label('实收 m').fill('46.2');
       }
-      await form.getByLabel('验布完成（北京时间）').fill(other?'2026-11-19T12:21':'2026-11-19T12:20');
+      expect(await form.getByLabel('验布完成（北京时间）').count()).toBe(0);
       await action(/^合格$/).click();await form.getByLabel('检验情况').fill(other?'TEST 配布独立报告':'TEST 主布原报告');
       expect(await view()).toBe(true);
       if(!other)await page.screenshot({path:join(evidence,'roll-1363.png'),fullPage:true});
@@ -1998,13 +2001,15 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
       if(other)await writeFile(join(evidence,'reports.json'),JSON.stringify(events));
      }catch(error){await page.screenshot({path:join(evidence,'error.png'),fullPage:true}).catch(()=>{});throw error;}
      finally{await tab.close();}
+     });
     }
    }});
   const stock=await sample.preparation.warehouseFabricStock(sample.warehouse);
   expect(stock).toEqual(expect.arrayContaining([expect.objectContaining({remaining:'110',unit:'米'}),expect.objectContaining({remaining:'8',unit:'米'})]));
  },180000);
  it('R07 selects actual cloth evidence without carrying a main fabric result into the new lining',async()=>{
-  const f={...h.f,scene:()=>h.f.scene('2026-11-19T04:21:00Z')};
+  const scene=await h.f.scene('2026-11-19T04:20:00Z');
+  const f={...h.f,scene:async()=>scene};
   const evidence=await mkdtemp(join(tmpdir(),'dx-warehouse-fabric-'));
   console.log('仓库验布和库存',evidence);
   const first='2026-11-19T04:20:00.000Z',second='2026-11-19T04:21:00.000Z';
@@ -2016,13 +2021,15 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
     let prior:string|null=null;
     for(const row of rows.sort((a,b)=>Number(a.name.includes('配布'))-Number(b.name.includes('配布')))){
      const at=prior?second:first;
+     if(at===second)await f.advance(scene,second);
+     await f.runtime.withObservation(scene,async()=>{
      for(const [expectedReceiptVersion,quantity] of (prior?['8']:['22','30','78']).entries()){
       await service.recordWarehouseReceiptBatch(warehouse,resource,{kind:row.kind,scopeRef:row.scopeRef,
        materialId:row.materialId,lineId:row.lineId,unit:'米',supplierId:row.basis.supplierId,investment:row.purchase.original,
        materialFingerprint:row.basis.adoptedRef,expectedReceiptVersion,quantity,occurredAt:at,note:'TEST 各自实收',evidenceIds:[await f.image(warehouse)]},randomUUID());
      }
      const style=(await bulk.read(warehouse,orderId)).reference!.designStyleNo!;
-     const tab=await h.open(warehouse.actorId,prior?390:1363,{},'/ui/digital-production?workspace=warehouse&search='+encodeURIComponent(style));
+     const tab=await h.open(warehouse.actorId,prior?390:1363,{},'/ui/digital-production?workspace=warehouse&search='+encodeURIComponent(style),false,orderId);
      try{
       const page=tab.page;page.setDefaultTimeout(15000);
       const order=page.getByRole('button',{name:'打开订单 '+style,exact:true});
@@ -2043,19 +2050,19 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
       if(prior){
        await lining.check();
        expect.soft(await arrival.inputValue()).toBe(local);
-       expect(await inspected.inputValue()).toBe('');expect(await picked()).toEqual([]);expect(await note.inputValue()).toBe('');
+       expect(await inspected.count()).toBe(0);expect(await picked()).toEqual([]);expect(await note.inputValue()).toBe('');
        await note.fill('TEST 新布未保存');await choice('不合格').click();expect(await picked()).toEqual(['不合格']);
        await lining.uncheck();await main.check();
        expect(await arrival.inputValue()).toBe('2026-11-19T12:20');
        expect(await note.inputValue()).toBe('TEST 主布原报告');expect(await picked()).toEqual(['合格']);
-       expect(await inspected.inputValue()).not.toBe('');
+       await report.getByText('上次验布 2026-11-19 12:20').waitFor();
        await lining.check();
        expect(await note.inputValue()).toBe('');expect(await picked()).toEqual([]);
-       await main.uncheck();expect(await inspected.inputValue()).toBe('');
+       await main.uncheck();expect(await inspected.count()).toBe(0);
       }
       expect.soft(await arrival.inputValue()).toBe(local);
       expect(await arrival.evaluate(node=>(node as HTMLInputElement).readOnly)).toBe(true);
-      await inspected.fill(local);await choice('合格').click();await note.fill(prior?'TEST 配布独立报告':'TEST 主布原报告');
+      expect(await inspected.count()).toBe(0);await choice('合格').click();await note.fill(prior?'TEST 配布独立报告':'TEST 主布原报告');
       expect(await picked()).toEqual(['合格']);
       await report.getByText(prior?'8 米':'130 米',{exact:true}).waitFor();
       expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
@@ -2068,6 +2075,8 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
       const payload=response.request().postDataJSON();
       const after=(await bulk.read(warehouse,orderId)).fabric!;
       const saved=(await f.db.query("SELECT payload FROM digital_production_task_events WHERE resource_id=$1 AND event_id=$2 AND event_kind='bulk_fabric_report'",[orderId,after.report!.reportId])).rows[0]!.payload;
+      expect(payload).not.toHaveProperty('inspectedAt');
+      expect(saved.inspectedAt).toBe(at);
       expect(saved.receiptBatches).toHaveLength(prior?1:3);
       expect(saved.receiptBatches).toEqual(payload.receiptBatches);
       for(const ref of saved.receiptBatches)expect(ref.materialId).toBe(row.materialId);
@@ -2116,6 +2125,7 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
       }
       prior=after.report!.reportId;
      }finally{await tab.close();}
+     });
     }
    }});
   const fabrics=await sample.preparation.warehouseFabricStock(sample.warehouse);

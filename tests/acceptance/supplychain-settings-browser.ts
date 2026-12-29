@@ -63,6 +63,7 @@ import {registerPatternRoomOrderRoutes} from '../../apps/api/src/pattern-room/or
 import {PatternRoomPriceService} from '../../apps/api/src/pattern-room/price-service.js';
 import {DevelopmentRoundService} from '../../apps/api/src/production-platform/development-round-service.js';
 import {ProductionInstructionService} from '../../apps/api/src/production-platform/production-instruction-service.js';
+import {acceptanceBusinessContext,withAcceptanceBusinessTime,type AcceptanceBusinessContext} from '../../apps/api/src/acceptance-clock/business-time.js';
 import {registerAcceptanceClockRoutes} from '../../apps/api/src/acceptance-clock/routes.js';
 import {mintAcceptanceControlCode} from '../../apps/api/src/auth/acceptance-control.js';
 import {ProductionReadinessService} from '../../apps/api/src/production-platform/production-readiness-service.js';
@@ -97,6 +98,7 @@ export async function supplychainSettingsBrowser(url:string,evidence:string,opti
  const requests:Array<{session:string;path:string;method:string;key:string|null;bodyHash:string|null;status:number}>=[];
  const activeRequests=new Map<string,Set<Promise<void>>>(),closedSessions=new Set<string>(),normalSessions=new Set<string>();
  let normal:ReturnType<typeof normalFixtureApi>|undefined;
+ const reportClocks=new Map<string,{orderId:string;clock:AcceptanceBusinessContext}>();
  let browser:Browser|undefined,server:Server|undefined,loginIndex=0,collectionScene:string|undefined;
  const journeyRuntime=options?.indexedJourneys?new JourneyFactRuntime(new JourneyFactUpdates(db),app.log):undefined;
  const dispose=async()=>{await browser?.close();await journeyRuntime?.stop();if(server)await new Promise<void>(r=>server!.close(()=>r()));await (await normal?.catch(()=>undefined))?.close();await app.close();await f.dispose();await rm(out,{recursive:true,force:true});};
@@ -186,7 +188,12 @@ export async function supplychainSettingsBrowser(url:string,evidence:string,opti
    // Global collection routes have no resource ID for the ordinary guarded
    // clock hook. This owned TEST harness supplies an explicitly selected scene;
    // authentication, current role and original todo/notification/calendar services run.
-   const result=collectionScene&&/^\/api\/(?:todos\/|digital-production\/(?:notifications|delivery-calendar|cost-reviews)\/)/.test(path)?await f.runtime.run(collectionScene,f.root,inject):await inject();
+   // The receipt fixture already holds this order's scenario lock. Carry its
+   // observed server clock across the loopback POST, without relocking it.
+   const report=reportClocks.get(session);
+   const result=report&&path==='/api/digital-production/orders/'+report.orderId+'/bulk-preparation/fabric-report'
+    ?await withAcceptanceBusinessTime(report.clock,inject)
+    :collectionScene&&/^\/api\/(?:todos\/|digital-production\/(?:notifications|delivery-calendar|cost-reviews)\/)/.test(path)?await f.runtime.run(collectionScene,f.root,inject):await inject();
    requests.push({session,path,method,key,bodyHash:body?createHash('sha256').update(body).digest('hex'):null,status:result.statusCode});
    if(fault?.afterPublishRead&&path.endsWith('/sets/publish')&&result.statusCode===200)fault.failRead=true;
    if(fault?.afterWriteRead===path&&method==='POST'&&result.statusCode===200)fault.failRead=true;
@@ -205,8 +212,13 @@ export async function supplychainSettingsBrowser(url:string,evidence:string,opti
   const login=async(id:string)=>{const mapping=(await db.query("SELECT provider_user_id FROM identity_mappings WHERE user_id=$1 AND corp_id='anchor-test' AND active AND employed",[id])).rows[0];assert(mapping?.provider_user_id.startsWith('uat-'));const response=await app.inject({method:'POST',url:'/auth/mobile',remoteAddress:'127.0.0.'+(++loginIndex),payload:{code:mintAcceptanceLoginCode(mapping.provider_user_id.slice(4),secret)}});assert.equal(response.statusCode,200,response.statusCode===200?undefined:response.body);const cookie=response.headers['set-cookie'],header=Array.isArray(cookie)?cookie[0]:cookie;assert.equal(typeof header,'string');const token=header!.split(';',1)[0]!.slice('dx_rework_session='.length);assert.equal((await auth.authenticate(token)).id,id);return token;};
   let normalOpenings=0;
   const stopIdleNormalApi=async()=>{if(normal&&normalSessions.size===0&&normalOpenings===0){const closing=normal;normal=undefined;await (await closing.catch(()=>undefined))?.close();}};
-  const open=async(id=f.root.actorId,width=1440,fault:SettingsBrowserFault={},path='/ui/digital-cockpit?workspace=settings&fullApp=1',throughNormal=false)=>{
+  const open=async(id=f.root.actorId,width=1440,fault:SettingsBrowserFault={},path='/ui/digital-cockpit?workspace=settings&fullApp=1',throughNormal=false,reportOrderId?:string)=>{
    const session=randomUUID();
+   if(reportOrderId){
+    const clock=acceptanceBusinessContext();assert(clock);
+    await clock.assertScope({kind:'order',id:reportOrderId});
+    reportClocks.set(session,{orderId:reportOrderId,clock});
+   }
    let sessionToken:string;
    if(throughNormal){
     normalOpenings++;
@@ -227,7 +239,7 @@ export async function supplychainSettingsBrowser(url:string,evidence:string,opti
     closedSessions.add(session);
     try{await context.close();}finally{
      await Promise.all(active);
-     activeRequests.delete(session);
+     activeRequests.delete(session);reportClocks.delete(session);
      faults.delete(session);
      normalSessions.delete(session);
      if(throughNormal)await stopIdleNormalApi();

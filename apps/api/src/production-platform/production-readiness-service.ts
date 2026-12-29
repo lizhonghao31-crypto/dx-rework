@@ -1,3 +1,4 @@
+import {isDeepStrictEqual} from 'node:util';
 import {warehouseWork} from './warehouse-role.js';
 import {syncCostHandoff} from './cost-handoff.js';
 import type {StockUse} from '@dx-rework/contracts/production-readiness';
@@ -12,7 +13,7 @@ import {wholeSourceActive} from './whole-order-visibility.js';
 import {readWarehouseFabricReceiptBasis} from './warehouse-fabric-report-lots.js';
 import {readWarehouseCutover,warehouseCutoverPaused,warehouseCutoverResources,warehouseCutoverScopeKey,warehouseCutoverScopesCurrent} from './warehouse-receipt-cutover-repository.js';
 import {originalReceiptCommand,pendingWarehouseReceiptOrigin,preserveLegacyWarehouseReceipt,recordWarehouseContinuationRow} from './warehouse-receipt-continuation.js';
-import {needsFirstDeliveryNote,WarehouseReceiptAttestationSchema,WarehouseReceiptReconciliationSchema,WarehouseReceiptBatchSchema,type WarehouseReceiptBatchEvidence,type WarehouseReceiptPageQuery,type WarehouseReceiptContinuationQuery} from '@dx-rework/contracts/production-readiness';
+import {needsFirstDeliveryNote,WarehouseReceiptAttestationSchema,WarehouseReceiptReconciliationSchema,WarehouseReceiptSubmissionSchema,type WarehouseReceiptBatchEvidence,type WarehouseReceiptPageQuery,type WarehouseReceiptContinuationQuery} from '@dx-rework/contracts/production-readiness';
 import {appendWarehouseReceiptReconciliation,readWarehouseReceiptReconciliations,reconciliationResourceKey,warehouseReceiptReconciliationAvailable} from './warehouse-receipt-reconciliation-repository.js';
 import {createWarehouseOperatorAttestation,findWarehouseReceiptReconciliationItem,originalWarehouseReconciliationPair,
  sameReceiptRef,verifyWarehouseReconciliationProof} from './warehouse-receipt-reconciliation-command.js';
@@ -32,7 +33,7 @@ import {preorderApplicabilityProofMatches} from './preorder-investment-applicabi
 import {bridgePreparationMaterials} from './preparation-series-bridge.js';
 import {randomUUID} from 'node:crypto';
 import type {Pool,PoolClient} from 'pg';
-import {CloseMaterialInvestmentReminderSchema,PreparationMaterialRecordSchema,PreparationResponsibilitySchema,PreparationAdoptionSchema,PREPARATION_RULE_VERSION,type PreparationMaterialFact,type PreparationMaterialKind,type PreparationMaterialRecord,type PreparationResource,type ProductionReadinessState} from '@dx-rework/contracts/production-readiness';
+import {preparationInvestmentRowKey,CloseMaterialInvestmentReminderSchema,PreparationMaterialSubmissionSchema,PreparationResponsibilitySchema,PreparationAdoptionSchema,PREPARATION_RULE_VERSION,type PreparationMaterialFact,type PreparationMaterialKind,type PreparationMaterialSubmission,type PreparationMaterialRecord,type PreparationResource,type ProductionReadinessState} from '@dx-rework/contracts/production-readiness';
 import type {ConfirmDevelopmentSampleHandover,ConfirmDevelopmentSampleHandoverResult,DevelopmentSampleHandover,DevelopmentSampleHandoverReceipt} from '@dx-rework/contracts/digital-development-workspace';
 import type {TrustedActorContext} from '../tools/repositories.js';
 import {isRootActor} from '../access/business-authority.js';
@@ -547,25 +548,36 @@ export class ProductionReadinessService{
  /** One real batch uses the original evidence table, original role and
   * transaction. It does not certify inspection/quality or imply readiness. */
  async recordWarehouseReceiptBatch(actor:TrustedActorContext,resource:PreparationResource,raw:unknown,key:string){
-  const input=WarehouseReceiptBatchSchema.parse(raw);
-  return this.command(actor,resource,'record',input,key,async(db,a)=>{
+  const request=WarehouseReceiptSubmissionSchema.parse(raw);
+  return this.command(actor,resource,'record',request,key,async(db,a)=>{
    if(!a.warehouse&&!isRootActor(actor))digitalForbidden();
    if(a.context.orderId&&resource.kind!=='order')conflict('请从当前正式单办理，原预下单凭证保留');
-   const now=businessNow().toISOString(),asOf=Date.parse(now),occurred=Date.parse(input.occurredAt);
-   if(occurred>asOf)conflict('实收时间不能在未来');
+   const now=businessNow().toISOString();
+   if(request.occurredAt&&Date.parse(request.occurredAt)>Date.parse(now))conflict('实收时间不能在未来');
    if(resource.kind==='source'&&(await developmentDocumentRow(db,resource.id))?.status!=='published'&&
     !await workbenchPreorderPublication(db,resource.id))conflict('未发布开发来源不能办理实收');
    const view=await this.read(actor,resource,db);
-   if(!view.canRecord.includes(input.kind))digitalForbidden();
-   const items=deriveWarehouseReceiptWork(view,now),cutover=input.kind==='fabric_receipt'?
+   if(!view.canRecord.includes(request.kind))digitalForbidden();
+   const items=deriveWarehouseReceiptWork(view,now),cutover=request.kind==='fabric_receipt'?
     await readWarehouseCutover(db,resource,a.context.sourceId):null;
    if(cutover&&(cutover.mode==='safe_read'||!warehouseCutoverScopesCurrent(items,cutover)))conflict(warehouseCutoverPaused);
-   if(input.continuesReceipt&&(!cutover||input.kind!=='fabric_receipt'))conflict('本采购范围没有可继续的原收布提交');
-   const continuation=input.continuesReceipt;
+   if(request.continuesReceipt&&(!cutover||request.kind!=='fabric_receipt'))conflict('本采购范围没有可继续的原收布提交');
+   const continuation=request.continuesReceipt;
    if(continuation&&(continuation.key===key||!(continuation.resource.kind===resource.kind&&continuation.resource.id===resource.id||
      continuation.resource.kind==='source'&&continuation.resource.id===a.context.sourceId)))conflict('继续办理的原提交不属于本单');
    const pending=continuation?await pendingWarehouseReceiptOrigin(db,actor.actorId,continuation.resource,continuation.key):null;
    const rowIndex=continuation?.rowIndex??0;
+   const item=items.find(row=>row.kind===request.kind&&row.scopeRef===request.scopeRef&&
+    row.materialId===request.materialId&&row.lineId===request.lineId&&row.basis.supplierId===request.supplierId&&row.basis.unit===request.unit&&
+    row.basis.adoptedRef===request.materialFingerprint&&row.purchase.original.recordId===request.investment.recordId&&
+    row.purchase.original.version===request.investment.version);
+   if(!item)return conflict('原投料、款色、单位或采用资料已变化，请重新读取');
+   // Do not date a correction or a resumed receipt as a second delivery.
+   const replaced=request.replaces&&item.activeBatches.find(row=>sameReceiptRef(row.ref,request.replaces!));
+   if(request.replaces&&!replaced)conflict('原收料批次已变化，请重新读取');
+   const input={...request,occurredAt:replaced?.occurredAt??pending?.original.occurredAt??now};
+   const occurred=Date.parse(input.occurredAt);
+   if(occurred>Date.parse(now))conflict('实收时间不能在未来');
    if(pending){
     if(pending.original.quantities.length>1&&continuation?.rowIndex===undefined)conflict('原提交有多条数量行，请选择要继续的原明细');
     if(!pending.remainingRows.includes(rowIndex))conflict('该原数量行已办理或不存在，请读取原提交剩余明细');
@@ -578,14 +590,10 @@ export class ProductionReadinessService{
      row.unit!==input.unit||!input.replaces&&row.quantity!==Number(input.quantity)))
      conflict('实收的物料、PO、单位或原已填写数量不符，请核对原数量行');
    }
-   const item=items.find(row=>row.kind===input.kind&&row.scopeRef===input.scopeRef&&
-    row.materialId===input.materialId&&row.lineId===input.lineId&&row.basis.supplierId===input.supplierId&&row.basis.unit===input.unit&&
-    row.basis.adoptedRef===input.materialFingerprint&&row.purchase.original.recordId===input.investment.recordId&&
-    row.purchase.original.version===input.investment.version);
-   if(!item)return conflict('原投料、款色、单位或采用资料已变化，请重新读取');
    if(cutover&&!cutover.scopeKeys.includes(warehouseCutoverScopeKey(item)))conflict('不在当前收布采购范围，请核对原件');
    if(input.receiptEvidenceLine&&!input.evidenceIds.includes(input.receiptEvidenceLine.attachmentId))conflict('所选物理凭证明细需引用本次原收料凭证');
-   if(occurred<Date.parse(item.purchase.investedAt))conflict('实收不能早于本项真实投料');
+   if(occurred<Date.parse(item.purchase.investedAt)||
+     !replaced&&!pending&&request.occurredAt&&Date.parse(request.occurredAt)<Date.parse(item.purchase.investedAt))conflict('实收不能早于本项真实投料');
    const scopeRef=warehouseReceiptScope(item.materialId,item.lineId),target=item.basis.resource;
    const original=view.history.filter(row=>row.warehouseReceipt&&row.kind===input.kind&&row.scopeRef===scopeRef&&
     row.resource.kind===target.kind&&row.resource.id===target.id).sort((left,right)=>right.version-left.version)[0];
@@ -649,25 +657,33 @@ export class ProductionReadinessService{
    return pending?{continued:{resource:pending.resource,key:pending.key,hash:pending.hash,rowIndex,last:pending.remainingRows.length===1}}:undefined;
   });
  }
- async record(actor:TrustedActorContext,resource:PreparationResource,raw:PreparationMaterialRecord,key:string){
-  const input=PreparationMaterialRecordSchema.parse(raw);
-  if(input.scopeRef.startsWith(warehouseReceiptScopePrefix))conflict('请从原收料批次办理入口登记或订正');
-  return this.command(actor,resource,'record',input,key,async(db,a)=>{
+ async record(actor:TrustedActorContext,resource:PreparationResource,raw:PreparationMaterialSubmission,key:string){
+  const request=PreparationMaterialSubmissionSchema.parse(raw);
+  if(request.scopeRef.startsWith(warehouseReceiptScopePrefix))conflict('请从原收料批次办理入口登记或订正');
+  return this.command(actor,resource,'record',request,key,async(db,a)=>{
+   const now=businessNow().toISOString();
+   if(request.occurredAt&&Date.parse(request.occurredAt)>Date.parse(now))conflict('实际时间不能在未来');
+   const prior=a.facts.find(f=>f.kind===request.kind&&f.scopeRef===request.scopeRef);
+   const originalTime=request.kind==='design_handover'&&prior?.state==='ready'?prior.occurredAt:undefined;
+   const input:PreparationMaterialRecord={...request,occurredAt:['ready','partial'].includes(request.state)?originalTime??now:null};
    if(input.kind==='color_confirmation'&&a.context.order?.requires_color_matching===false)conflict('设计已选择无需对色，不重复建立确认步骤');
    const state=await this.read(actor,resource,db);if(!state.canRecord.includes(input.kind))digitalForbidden();
-   if(input.occurredAt&&Date.parse(input.occurredAt)>businessNow().getTime())conflict('实际时间不能在未来');
+
    if(input.kind==='fabric_receipt'){
     const canonical=a.context.orderId?{kind:'order' as const,id:a.context.orderId}:resource;
     const cutover=await readWarehouseCutover(db,canonical,a.context.sourceId);
     if(cutover){
      // The old native envelope has no immutable delivery line or typed
      // correction target. Preserve it exactly, never reinterpret its total.
-     const pending=await preserveLegacyWarehouseReceipt(db,actor.actorId,resource,key,preparationHash(input),input);
+     const pending=await preserveLegacyWarehouseReceipt(db,actor.actorId,resource,key,preparationHash(request),input);
      return {pending};
     }
    }
-   const prior=a.facts.find(f=>f.kind===input.kind&&f.scopeRef===input.scopeRef);
    if((prior?.version??0)!==input.expectedVersion)conflict('本项资料已更新，请刷新后追加订正');
+   // A note or evidence revision is not a new completion. Receipt batches and investment lines have their own clocks.
+   if(prior?.valid&&prior.state===input.state&&(input.state==='ready'||input.state==='partial')&&
+    (input.kind==='color_confirmation'||input.kind==='accessories_ready'||input.kind==='fabric_receipt')&&
+    isDeepStrictEqual(prior.quantities,input.quantities))input.occurredAt=prior.occurredAt;
    let handoverAt:string|undefined;
    if(input.kind==='design_handover'){
     const useInstruction=usesInstructionHandover(a.context,prior,a.history);
@@ -677,6 +693,7 @@ export class ProductionReadinessService{
      if(a.context.order?.primary_merchandiser_id&&a.context.order.primary_merchandiser_id!==input.recipientId)conflict('请交给本单主跟单，不另建第二责任人');
      if(useInstruction&&a.context.orderId){
       const instruction=await directInvestmentInstruction(db,a.context.orderId);
+      if(prior?.investmentScopeBasis?.orderInstructionVersion!==input.orderInstructionVersion)handoverAt=now;
       if(input.sourceDocumentVersion!==null||input.orderInstructionVersion!==instruction?.version||a.context.sourceId&&!instruction)
        conflict('设计交接须引用当前已保存的本单制单版本；资料变更后请重新读取');
      }else if(a.context.sourceId){
@@ -685,7 +702,7 @@ export class ProductionReadinessService{
       if(!d||d.status!=='published'&&!preorder||d.version!==input.sourceDocumentVersion)
        conflict('设计交接须引用当前已保存投料草稿或有效发布资料版本');
       if(d.status==='published'&&prior?.state==='ready'&&input.scopeRef==='whole'&&
-       await changedHandoverMaterials(db,a.context.sourceId,prior,d))handoverAt=businessNow().toISOString();
+       await changedHandoverMaterials(db,a.context.sourceId,prior,d))handoverAt=now;
       if(preorder&&!d.document.materials.some((m:DevelopmentMaterial)=>m.category!=='辅料'&&m.name.trim()&&(m.quantity.trim()||d.document.materialUsageSource&&m.quantityUnit)))
        conflict('预下单交接请先保存实际面料与单位；不要求完整尺码、预算或正式单');
      }
@@ -705,6 +722,15 @@ export class ProductionReadinessService{
    if(input.kind==='material_investment'&&['ready','partial'].includes(input.state)){
     const handover=a.facts.find(row=>row.kind==='design_handover'&&row.scopeRef===input.scopeRef&&row.state==='ready'&&row.valid);
     const materialIds=handover?.investmentScopeBasis?.materialIds;
+    // Before per-line purchase evidence, the whole entry had one clock. A correction
+    // identifies the original row by version and index (validated again on append).
+    if(prior?.valid&&prior.state===input.state&&!prior.investmentScopeBasis&&!handover?.investmentScopeBasis&&!input.investmentAddition){
+     const correction=input.investmentQuantityCorrection;
+     const samePurchase=correction
+      ?preparationInvestmentRowKey(correction.previous)===preparationInvestmentRowKey(input.quantities[0]!)
+      :isDeepStrictEqual(prior.quantities,input.quantities);
+     if(samePurchase)input.occurredAt=prior.occurredAt;
+    }
     const scoped=a.facts.find(row=>row.kind==='design_handover'&&row.scopeRef==='whole'&&row.investmentScopeBasis);
     if(scoped&&input.scopeRef!=='whole'&&!handover?.investmentScopeBasis)
      conflict('请从本单有效交接选择实际投料范围');

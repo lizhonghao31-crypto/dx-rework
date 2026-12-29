@@ -25,7 +25,7 @@ export function BulkFabricPanel({sheet,busy,readonly,onSave,initiallyOpen=false}
  const [material,setMaterial]=useState(report?.material??''),[arrival,setArrival]=useState(local(receipt?.occurredAt??report?.arrivedAt));
  const [receiptVersion,setReceiptVersion]=useState(receipt?.version??0);
  const receiptChanged=Boolean(sheet.readiness&&(receipt?.version??0)!==receiptVersion);
- const [entry,setEntry]=useState<{key:string;inspection:string;result:string;note:string;rollDraft?:RollDraft}>();
+ const [entry,setEntry]=useState<{key:string;result:string;note:string;rollDraft?:RollDraft}>();
  const [reasons,setReasons]=useState<Record<string,string>>({}),[expanded,setExpanded]=useState(initiallyOpen);
  const [correcting,setCorrecting]=useState(false);
  const [selected,setSelected]=useState<Set<string>>(()=>new Set(fabric?.warehouseInspection?[]:report?.receiptBatches?.map(lotId)));
@@ -51,8 +51,8 @@ export function BulkFabricPanel({sheet,busy,readonly,onSave,initiallyOpen=false}
    lots.some(current=>current.materialId===lot.materialId&&lotId(current)===lotId(lot))))):undefined;
  const initial=qualification?matching:report;
  const entryKey=JSON.stringify([sheet.orderId,initial?.reportId,qualification?chosenFabrics.map(row=>row.materialId):null]);
- const fields=entry?.key===entryKey?entry:{key:entryKey,inspection:local(initial?.inspectedAt),result:initial?.result??'',note:initial?.note??''};
- const {inspection,result,note}=fields;
+ const fields=entry?.key===entryKey?entry:{key:entryKey,result:initial?.result??'',note:initial?.note??''};
+ const {result,note}=fields;
  const rollDraft=fields.rollDraft??openRollDraft(initial?.worksheet);
  const {worksheet,problem}=readRollDraft(rollDraft);
  const supplierNames=new Set((qualification?.lots??[]).filter(chosen).map(x=>x.supplier?.trim()??''));
@@ -60,7 +60,7 @@ export function BulkFabricPanel({sheet,busy,readonly,onSave,initiallyOpen=false}
  const styles=[...new Set(sheet.cutting.lines.filter(line=>!qualification||lots.some(lot=>chosen(lot)&&(!lot.lineId||lot.lineId===line.lineId)))
   .map(line=>line.formalStyleNo||line.temporaryStyleNo).filter(Boolean))].join('、')||sheet.reference.designStyleNo;
 
- const active=lots.flatMap<BulkFabricBatchRef>(row=>chosen(row)&&(!qualification||inspection&&Date.parse(row.occurredAt)<=Date.parse(instant(inspection)!))?[{
+ const active=lots.flatMap<BulkFabricBatchRef>(row=>chosen(row)?[{
   materialId:row.materialId,receipt:row.receipt,...(row.lineId!==undefined?{lineId:row.lineId}:{}),
   ...(row.quantityRowKey?{quantityRowKey:row.quantityRowKey}:{}),
  }]:[]);
@@ -106,8 +106,7 @@ export function BulkFabricPanel({sheet,busy,readonly,onSave,initiallyOpen=false}
   note={<label className="wh-form-field"><span>检验情况{warehouse&&<span className="wh-form-required" aria-hidden="true"> *</span>}</span><textarea rows={2} maxLength={1000} value={note} onChange={e=>setEntry({...fields,note:e.target.value})}/></label>}
   change={rollDraft=>setEntry({...fields,rollDraft})}>
  <div className="bulk-fabric-fields">
- <label className="wh-form-field"><span>验布完成（北京时间）{warehouse&&<span className="wh-form-required" aria-hidden="true"> *</span>}</span>
-  <input type="datetime-local" value={inspection} onChange={e=>setEntry({...fields,inspection:e.target.value})}/></label>
+ {initial?.inspectedAt&&<span>上次验布 {local(initial.inspectedAt).replace('T',' ')}</span>}
  {warehouse?<div><strong>检验结论 <span className="wh-form-required">*</span></strong>
   <div className="wh-form-pick" role="group" aria-label="检验结论">{['合格','不合格'].map(value=>
    <Choice key={value} type="button" variant="secondary" label={value} aria-pressed={result===value}
@@ -119,8 +118,8 @@ export function BulkFabricPanel({sheet,busy,readonly,onSave,initiallyOpen=false}
   return <CheckboxInput key={key} label={lotLabel(row)}
    value={selected.has(key)} isDisabled={busy} onChange={checked=>setSelected(current=>{const next=new Set(current);if(checked)next.add(key);else next.delete(key);return next;})}/>;
  })}</fieldset>}
- <p>{qualification?'同一种布只验一次，收料记录自动带入。':receipt?`到仓时间来自收料记录。要改时间，请订正原收料记录。`:"尚无到仓记录，可在此登记实际到仓并办理验布。"}</p>{receiptChanged&&<p role="alert">到仓记录已变，填写内容已保留。请核对后再保存。<Button variant="secondary" onClick={()=>{setReceiptVersion(receipt?.version??0);setArrival(local(receipt?.occurredAt));setEntry({...fields,result:'',inspection:''});}}>按最新到仓依据重新办理验布</Button></p>}
- <Button className="fr-save" disabled={Boolean(problem)||receiptChanged||!fabricName.trim()||Boolean(qualification&&chosenFabrics.some(row=>!active.some(lot=>lot.materialId===row.materialId)))||!note.trim()||Boolean(result)!==Boolean(inspection)||Boolean(active.length&&!inspection)||Boolean((report?.receiptBatches||qualification&&inspection)&&!active.length)||Boolean(qualification?.cutover&&(!inspection||!result))} onClick={()=>void onSave('/fabric-report',{...(worksheet?{worksheet}:{}),expectedReportId:report?.reportId??null,...(sheet.readiness?{expectedReceiptVersion:receiptVersion}:{}),...(qualification?.basisRevision?{expectedWarehouseBasisRevision:qualification.basisRevision}:{}),material:fabricName,arrivedAt:qualification?selectedArrival:receipt?.occurredAt??instant(arrival),inspectedAt:instant(inspection),result:result||null,note,...(active.length?{receiptBatches:qualification?fabricInspectionRefs(active):active}:{})})}>保存验布报告</Button></FabricRollEditor></fieldset>}
+ <p>{qualification?'同一种布只验一次，收料记录自动带入。':receipt?`到仓时间来自收料记录。`:"尚无到仓记录，可在此登记实际到仓并办理验布。"}</p>{receiptChanged&&<p role="alert">到仓记录已变，填写内容已保留。请核对后再保存。<Button variant="secondary" onClick={()=>{setReceiptVersion(receipt?.version??0);setArrival(local(receipt?.occurredAt));setEntry({...fields,result:''});}}>按最新到仓依据重新办理验布</Button></p>}
+ <Button className="fr-save" disabled={Boolean(problem)||receiptChanged||!fabricName.trim()||Boolean(qualification&&chosenFabrics.some(row=>!active.some(lot=>lot.materialId===row.materialId)))||!note.trim()||Boolean(active.length&&!result)||Boolean((report?.receiptBatches||qualification&&result)&&!active.length)||Boolean(qualification?.cutover&&!result)} onClick={()=>void onSave('/fabric-report',{...(worksheet?{worksheet}:{}),expectedReportId:report?.reportId??null,...(sheet.readiness?{expectedReceiptVersion:receiptVersion}:{}),...(qualification?.basisRevision?{expectedWarehouseBasisRevision:qualification.basisRevision}:{}),material:fabricName,arrivedAt:qualification?selectedArrival:receipt?.occurredAt??instant(arrival),result:result||null,note,...(active.length?{receiptBatches:qualification?fabricInspectionRefs(active):active}:{})})}>保存验布报告</Button></FabricRollEditor></fieldset>}
  {!readonly&&sheet.canDecideFabric&&failed.map(row=>{
   const reason=reasons[row.reportId]??'';
   return <fieldset key={row.reportId} disabled={busy||Boolean(qualification?.writePaused)||(!fabric.materialReports&&fabric.warehouseCoverageCurrent===false)}>

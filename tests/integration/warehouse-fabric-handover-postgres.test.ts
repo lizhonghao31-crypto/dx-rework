@@ -58,7 +58,7 @@ async function receiptScenario(sharedLining:boolean){
     designStyleNo:published.designStyleNo,orderDate:new Date().toISOString().slice(0,10),primaryMerchandiserId:primary.actorId,requiresColorMatching:false,productionPlanning:{craftSteps:[],preshrink:false},
     lines:['黑','蓝'].map((color,i)=>({formalPoNo:'TEST-037-'+i,color,customerDeliveryDate:'2027-05-31',sizes:[{size:'M',quantity:i?60:40}]}))}),randomUUID(),sourceId);
    const resource={kind:'order' as const,id:order.productionOrderId};
-   const common={state:'ready' as const,scopeRef:'whole',expectedVersion:0,occurredAt:at,note:'TEST 原单',evidenceIds:[]};
+   const common={state:'ready' as const,scopeRef:'whole',expectedVersion:0,note:'TEST 原单',evidenceIds:[]};
    const state=await service.record(designer,resource,{...common,kind:'design_handover',quantities:[],sourceDocumentVersion:published.version,recipientId:primary.actorId},randomUUID());
    const handover=state.facts.find(row=>row.kind==='design_handover')!;
    expect(handover.investmentScopeBasis?.preorder).toBeFalsy();
@@ -79,15 +79,17 @@ async function receiptScenario(sharedLining:boolean){
    expect(original).toHaveLength(2);
    expect(original.find(row=>row.materialId===main.materialId)).toMatchObject({lineId:null,purchase:{invested:{quantity:'84'}}});
    expect(original.find(row=>row.materialId===lining.materialId)).toMatchObject({lineId:sharedLining?null:black,purchase:{invested:{quantity:'8'}}});
-   let prior:string|null=null;
+   let prior:string|null=null,firstReceipt:string|undefined;
    for(const id of [lining.materialId,main.materialId]){
     const item=original.find(r=>r.materialId===id)!;
     const saved=await service.recordWarehouseReceiptBatch(warehouse,resource,{kind:'fabric_receipt',scopeRef:'whole',materialId:item.materialId,lineId:item.lineId,
      unit:'米',supplierId:item.basis.supplierId,investment:item.purchase.original,materialFingerprint:item.basis.adoptedRef,expectedReceiptVersion:0,
-     quantity:item.purchase.invested!.quantity,occurredAt:at,note:'TEST 真实收料',evidenceIds:[await f.image(warehouse)]},randomUUID());
+     quantity:item.purchase.invested!.quantity,note:'TEST 真实收料',evidenceIds:[await f.image(warehouse)]},randomUUID());
     const lot=saved.history.find(row=>row.warehouseReceipt?.materialId===item.materialId)!;
     if(id===lining.materialId){
-     expect(saved.draftWindow.startedAt).toBe(at);
+     firstReceipt=lot.occurredAt!;
+     expect(Date.parse(firstReceipt)).toBeGreaterThan(Date.parse(at));
+     expect(saved.draftWindow.startedAt).toBe(firstReceipt);
      const guide=await h.open(primary.actorId,1290,{},'/ui/my-tasks');
      try{
       await guide.page.getByText('大货制单',{exact:true}).first().waitFor({timeout:8000});
@@ -97,13 +99,13 @@ async function receiptScenario(sharedLining:boolean){
      }finally{await guide.close();}
      const plan=(await readSeriesPlanFacts(db,resource.id,sourceId,'PD')).facts;
      for(const scopeRef of ['whole','po:'+black])expect(plan).toContainEqual(expect.objectContaining({
-      key:'fabric_receipt',scopeRef,completed:true,occurredAt:at,
+      key:'fabric_receipt',scopeRef,completed:true,occurredAt:firstReceipt,
      }));
      expect(plan.some(row=>row.key==='fabric_receipt'&&row.scopeRef==='po:'+state.lines[1]!.lineId&&row.completed)).toBe(false);
      expect((await bulk.read(warehouse,resource.id)).fabric!.usable).toBe(false);
      if(sharedLining)return;
     }
-    const report=await bulk.reportFabric(warehouse,resource.id,{expectedReportId:prior,expectedReceiptVersion:0,material:item.name,arrivedAt:at,inspectedAt:at,
+    const report=await bulk.reportFabric(warehouse,resource.id,{expectedReportId:prior,expectedReceiptVersion:0,material:item.name,arrivedAt:lot.occurredAt,
      receiptBatches:[{materialId:item.materialId,lineId:item.lineId,receipt:{recordId:lot.recordId,version:lot.version}}],result:'合格',note:'TEST 原报告'},randomUUID());
     prior=report.fabric!.report!.reportId;
    }
@@ -139,12 +141,12 @@ async function receiptScenario(sharedLining:boolean){
    expect(after.materialReports).toEqual(before.materialReports);
    expect(after.usable).toBe(true);
    expect(after.warehouseInspection?.lots).toEqual(before.warehouseInspection?.lots);
-   expect(after.warehouseInspection?.firstReceiptAt).toBe(at);
+   expect(after.warehouseInspection?.firstReceiptAt).toBe(firstReceipt);
    await verifyDesigner('8');
    const item=rows.find(r=>r.materialId===lining.materialId)!;
    const add={kind:'fabric_receipt' as const,scopeRef:'whole',materialId:lining.materialId,lineId:item.lineId,
     unit:'米',supplierId:item.basis.supplierId,investment:item.purchase.original,materialFingerprint:item.basis.adoptedRef,expectedReceiptVersion:1,
-    quantity:'1',occurredAt:new Date().toISOString(),note:'TEST 补送1米',evidenceIds:[]};
+    quantity:'1',note:'TEST 补送1米',evidenceIds:[]};
    const operator=await h.open(warehouse.actorId,1363,{},'/ui/digital-production?workspace=warehouse&search=TEST-037');
    try{
     const page=operator.page;page.setDefaultTimeout(12000);
@@ -155,7 +157,7 @@ async function receiptScenario(sharedLining:boolean){
     await region.getByRole('combobox',{name:'原投料范围'}).first().click();
     await page.getByRole('option',{name:/TEST黑配布/}).first().click();
     await region.getByRole('textbox',{name:'本次数量（米）',exact:true}).fill('1');
-    await region.getByLabel('实际收料时间（北京时间）',{exact:true}).fill(new Date(Date.now()+8*3600000).toISOString().slice(0,19));
+    expect(await region.getByLabel('实际收料时间（北京时间）',{exact:true}).count()).toBe(0);
     const [posted]=await Promise.all([page.waitForResponse(r=>r.url().endsWith('/warehouse-receipts')&&r.request().method()==='POST'),
      region.locator('button[type=submit]').click()]);
     expect(posted.status()).toBe(200);
@@ -167,7 +169,7 @@ async function receiptScenario(sharedLining:boolean){
    expect(scopeQuantities(await work())).toEqual(['84','9']);
    await expect(service.recordWarehouseReceiptBatch(warehouse,resource,add,randomUUID())).rejects.toMatchObject({statusCode:409});
    await service.recordWarehouseReceiptBatch(warehouse,resource,{...add,expectedReceiptVersion:2,replaces:item.activeBatches[0]!.ref,
-    quantity:'6',occurredAt:at,note:'实际首批6米'},randomUUID());
+    quantity:'6',note:'实际首批6米'},randomUUID());
    expect(scopeQuantities(await work())).toEqual(['7','84']);
    const corrected=await work();
    expect((await service.read(primary,resource)).purchaseProgress?.find(r=>r.name===lining.name)?.received?.quantity).toBe('7');
@@ -181,7 +183,7 @@ async function receiptScenario(sharedLining:boolean){
    const stale=rows.find(row=>row.materialId===main.materialId)!;
    await expect(service.recordWarehouseReceiptBatch(warehouse,resource,{kind:'fabric_receipt',scopeRef:'whole',materialId:main.materialId,lineId:null,
     unit:'米',supplierId:stale.basis.supplierId,investment:stale.purchase.original,materialFingerprint:stale.basis.adoptedRef,
-    expectedReceiptVersion:1,quantity:'1',occurredAt:at,note:'TEST 更换供应商后旧页不可再登记',evidenceIds:[]},randomUUID())).rejects.toMatchObject({statusCode:409});
+    expectedReceiptVersion:1,quantity:'1',note:'TEST 更换供应商后旧页不可再登记',evidenceIds:[]},randomUUID())).rejects.toMatchObject({statusCode:409});
    const replaced=await reports();
    expect(replaced.usable).toBe(false);
    expect(replaced.materialReports).toHaveLength(1);

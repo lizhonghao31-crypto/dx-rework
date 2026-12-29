@@ -51,7 +51,7 @@ export function registerAcceptanceClockHooks(app:FastifyInstance,runtime:Accepta
     const params=request.params as {kind?:unknown;resourceId?:unknown};
     roots.push(...await clockLifecycleRoots(runtime.database,params.kind,params.resourceId));
    }
-   const preparation=path.match(/^\/digital-production\/(orders|sources)\/:resourceId\/production-readiness(?:\/(?:materials|material-investment-reminder\/close))?$/);
+   const preparation=path.match(/^\/digital-production\/(orders|sources)\/:resourceId\/production-readiness(?:\/|$)/);
    if(preparation){
     const {resourceId}=request.params as {resourceId?:unknown};
     if(clockUuid(resourceId)){

@@ -565,7 +565,7 @@ describe.skipIf(!url)('B6 核价、采购与外发',()=>{
     await held.fill('60');
     await page.locator('.shipping-item').filter({hasText:/本单还需寄 8 米/}).getByRole('textbox',{name:/本次寄出（米）/}).fill('3');
     if(Date.now()<firstMinute) await new Promise(r=>setTimeout(r,firstMinute-Date.now()+100));
-    await page.getByLabel('实际时间（北京时间）',{exact:true}).fill(new Date(Date.now()+8*3600000).toISOString().slice(0,16));
+    expect(await page.getByLabel('实际时间（北京时间）',{exact:true}).count()).toBe(0);
     const [sent]=await Promise.all([page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/materials-dispatch')),page.getByRole('button',{name:'保存本次寄料',exact:true}).click()]);
     expect(sent.status()).toBe(200);
     await page.getByText(/已退 0 · 可退 60/).waitFor();
@@ -661,7 +661,7 @@ it.skipIf(!url)('采购缺口：原跟单旧页、仓库超收与订正、跨单
   };
   const receive=async(n:string)=>{
    await work.getByRole('textbox',{name:'本次数量（米）',exact:true}).fill(n);
-   await work.getByLabel('实际收料时间（北京时间）',{exact:true}).fill(new Date(Date.now()+8*3600000).toISOString().slice(0,19));
+   expect(await work.getByLabel('实际收料时间（北京时间）',{exact:true}).count()).toBe(0);
    const [res]=await Promise.all([wh.page.waitForResponse(r=>r.url().endsWith('/warehouse-receipts')&&r.request().method()==='POST'),
     work.locator('button[type=submit]').click()]);
    return res;

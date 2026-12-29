@@ -39,19 +39,19 @@ try{
   if(selected(width,'saved')){
   await open('/?view=date&mode=future&saved=1');await page.waitForFunction(()=>document.querySelector('#development-customer-order-date')?.getAttribute('max')==='2026-12-10');assert.equal(await page.getByLabel('客户下单日期',{exact:true}).inputValue(),'2026-10-15');assert.equal(await page.getByLabel('PO 1 订购数量 1',{exact:true}).inputValue(),'10');assert.equal(await page.getByLabel('客户下单日期',{exact:true}).isDisabled(),true);results.push({width,case:'published customer facts remain unchanged and locked'});
   }
-  for(const mode of ['batch','legacy'])for(const manual of [false,true]){
-   if(!selected(width,`factory-${mode}-${manual?'manual':'current'}`))continue;
+  for(const mode of ['batch','legacy']){
+   if(!selected(width,`factory-${mode}-current`))continue;
    await open(`/?view=factory&mode=${mode}&factoryAction=dispatch`);const submit=page.getByRole('button',{name:mode==='batch'?'保存本批实际发厂':'确认整款已实际发厂',exact:true});await submit.waitFor();
    const form=submit.locator('xpath=ancestor::form');if(mode==='batch')await form.locator('input[type=number]').first().fill('10');
-   const choice=form.getByRole('combobox',{name:'发厂时间',exact:true});assert.equal(await choice.inputValue(),'current');
-   if(manual){await choice.selectOption('manual');const time=form.getByLabel('实际发厂时间（北京时间）',{exact:true});await time.fill('2026-12-10T19:56:17.915');assert.equal(await time.getAttribute('step'),'0.001');assert.equal(await time.evaluate(input=>input.validity.valid),true);await choice.selectOption('current');await choice.selectOption('manual');assert.equal(await time.inputValue(),'2026-12-10T19:56:17.915');}
-   const bounds=await choice.boundingBox();assert.ok(bounds.x>=0&&bounds.x+bounds.width<=width+2,`${mode} ${width} time choice usable`);
-   if(!manual)await page.evaluate(()=>{window.pr2TimeFixture.failDispatch=true;});
+   const choice=form.getByRole('combobox',{name:'发厂时间',exact:true});assert.equal(await choice.count(),0);
+   assert.equal(await form.locator('input[type=datetime-local]').count(),0);
+   const bounds=await submit.boundingBox();assert.ok(bounds.x>=0&&bounds.x+bounds.width<=width+2,`${mode} ${width} submit usable`);
+   await page.evaluate(()=>{window.pr2TimeFixture.failDispatch=true;});
    await tap(submit);await page.waitForFunction(()=>window.pr2TimeFixture.requests.some(r=>r.method==='POST'&&r.path.endsWith('/dispatch')));
-   if(!manual){await page.getByRole('alert').filter({hasText:'TEST 未取得成功回执'}).waitFor();await tap(submit);await page.waitForFunction(()=>window.pr2TimeFixture.requests.filter(r=>r.method==='POST'&&r.path.endsWith('/dispatch')).length===2);}
+   {await page.getByRole('alert').filter({hasText:'TEST 未取得成功回执'}).waitFor();await tap(submit);await page.waitForFunction(()=>window.pr2TimeFixture.requests.filter(r=>r.method==='POST'&&r.path.endsWith('/dispatch')).length===2);}
    const posts=(await snapshot()).requests.filter(r=>r.method==='POST'&&r.path.endsWith('/dispatch'));
-   if(manual)assert.equal(posts[0].body.occurredAt,'2026-12-10T11:56:17.915Z');else{assert.equal(Object.hasOwn(posts[0].body,'occurredAt'),false);assert.deepEqual(posts[0].body,posts[1].body);assert.equal(posts[0].key,posts[1].key);}
-   results.push({width,case:`${mode} ${manual?'manual milliseconds':'server current, unrelated scene ignored, unknown outcome retry'}`});
+   {assert.equal(Object.hasOwn(posts[0].body,'occurredAt'),false);assert.deepEqual(posts[0].body,posts[1].body);assert.equal(posts[0].key,posts[1].key);}
+   results.push({width,case:`${mode} server current, unrelated scene ignored, unknown outcome retry`});
   }
   if(page)await page.close();page=null;await context.close();
  }

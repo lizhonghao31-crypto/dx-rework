@@ -19,7 +19,7 @@ try{
   await page.goto(`http://127.0.0.1:${server.address().port}/?mode=${mode}`);
   const panel=page.locator('details').filter({has:page.locator('summary').filter({hasText:'辅料发出记录'})}).first();await panel.locator('summary').waitFor();assert.equal(await panel.getAttribute('open'),null);await panel.locator('summary').click();
   if(mode!=='readonly'){
-   await panel.locator('input[type=number]').first().fill('10');await panel.getByLabel('单位',{exact:true}).first().fill('条');await panel.locator('input[type=datetime-local]').fill('2026-10-23T10:00');await panel.getByRole('button',{name:'保存辅料发出'}).click();await page.waitForFunction(()=>window.bulkSlaRequests.length>0);assert.equal((await page.evaluate(()=>window.bulkSlaRequests[0].body)).items[0].quantity,10);
+   await panel.locator('input[type=number]').first().fill('10');await panel.getByLabel('单位',{exact:true}).first().fill('条');assert.equal(await panel.locator('input[type=datetime-local]').count(),0);await panel.getByRole('button',{name:'保存辅料发出'}).click();await page.waitForFunction(()=>window.bulkSlaRequests.length>0);assert.equal((await page.evaluate(()=>window.bulkSlaRequests[0].body)).items[0].quantity,10);
    if(mode==='conflict')await page.getByRole('alert').waitFor();
   }else assert.equal(await panel.getByRole('button').count(),0);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false,`${mode} ${width} overflow`);await page.screenshot({path:join(evidence,`${mode}-${width}.png`),fullPage:true});results.push({mode,width});await page.close();page=null;

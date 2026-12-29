@@ -423,7 +423,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    const page=warehouseTab.page,form=page.locator('.preparation-readiness fieldset').filter({has:page.locator('legend').getByText('辅料实物备齐',{exact:true})});
    await form.getByLabel('本次修改的物料明细').selectOption('1');
    await form.getByLabel('实际数量').fill('10');
-   await form.getByLabel('实际发生时间（北京时间）').fill('2027-01-08T08:00');
+   expect(await form.getByLabel('实际发生时间（北京时间）').count()).toBe(0);
    await form.getByLabel('本次情况 / 订正原因').fill('TEST second PO label completed');
    const offset=h.requests.length;
    const receipt=()=>page.waitForResponse(response=>new URL(response.url()).pathname===materials&&response.request().method()==='POST');

@@ -22,7 +22,7 @@ import {businessNow,ContextBusinessClock} from '../acceptance-clock/business-tim
 import {captureOrderTimeline} from './fixed-order-adoption.js';
 import {BulkMaterialsDispatchSchema,type BulkMaterialsDispatch} from '@dx-rework/contracts/bulk-preparation';
 import {bulkFabricFacts} from "./bulk-fabric-facts.js";
-import {inspectedFabricArrival,BulkFabricReportSchema,BulkFabricDecisionSchema,type BulkFabricReport,type BulkFabricDecision} from "@dx-rework/contracts/bulk-preparation";
+import {inspectedFabricArrival,BulkFabricBatchRefSchema,BulkFabricReportSchema,BulkFabricDecisionSchema,type BulkFabricReport,type BulkFabricDecision} from "@dx-rework/contracts/bulk-preparation";
 import { createHash, randomUUID } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
 import type { BulkPatternCardPage, BulkPatternCardSummary, BulkPatternCardTask, BulkDispatch, BulkCompletion, BulkPreparationSheet, BulkWorkroomFilter, BulkWorkroomResult } from "@dx-rework/contracts/bulk-preparation";
@@ -42,7 +42,7 @@ import {readJourneyCandidateCohort} from './journey-snapshot-reads.js';
 import {warehouseDemands,withPreorderReferences} from './warehouse-cost-demand.js';
 import {materialIssueSummary,materialIssueOptions,freezeMaterialIssueBasis,originalMaterialIssueHistory,readMaterialIssueDestination} from './warehouse-material-issue.js';
 import {warehouseIssueFits} from './warehouse-issue-allocation.js';
-import {readWarehouseFabricInspection,warehouseFabricReportLots,validInspectionSelection} from './warehouse-fabric-report-lots.js';
+import {readWarehouseFabricInspection,warehouseFabricReportLots,validInspectionSelection,receiptId} from './warehouse-fabric-report-lots.js';
 import type {BusinessTime} from '@dx-rework/domain/business-clock';
 type DB=Pick<Pool|PoolClient,"query">;
 const fail=(message:string):never=>{throw new ApplicationError("BULK_PREPARATION_CONFLICT",message,409);};
@@ -380,11 +380,13 @@ export class BulkPreparationService {
   });
  }
  async dispatchMaterials(actor:TrustedActorContext,id:string,input:BulkMaterialsDispatch,key:string){
-  input=BulkMaterialsDispatchSchema.parse(input);
-  return this.command(actor,id,'materials-dispatch',input,key,async db=>{
+  const request=BulkMaterialsDispatchSchema.parse(input);
+  return this.command(actor,id,'materials-dispatch',request,key,async db=>{
+   // Freeze one server instant after replay detection for stock, history and reporting.
+   const input={...request,occurredAt:businessNow().toISOString()};
    const g=await this.gates(db,id);
    if(!g.instructionValid||g.instruction?.version!==input.instructionVersion||!g.approval||g.approval.supplier_id!==input.supplierId)fail('制单或批准加工厂已变化，请刷新本单材料信息');
-   if(Date.parse(input.occurredAt)>businessNow().getTime()||Date.parse(input.occurredAt)<new Date(g.instruction.published_at).getTime())fail('实际发出时间不能在未来或早于本版制单发布');
+   if(request.occurredAt&&Date.parse(request.occurredAt)>Date.parse(input.occurredAt)||Date.parse(input.occurredAt)<new Date(g.instruction.published_at).getTime())fail('实际发出时间不能在未来或早于本版制单发布');
    if(new Set(input.items.map(i=>i.materialId)).size!==input.items.length)fail('本次辅料不可重复');
    const adopted=await preparationAdoption(db,{kind:'order',id});
    const demand=adopted?(await warehouseDemands(db,[id],'issue')).get(id):undefined;
@@ -401,7 +403,7 @@ export class BulkPreparationService {
    const availableFabric=usableFabricReceipts(g.fabric);
    const history=active&&scopedState?await originalMaterialIssueHistory(db,id):[];
    const destination=active&&scopedState?await readMaterialIssueDestination(db,id,g.approval,scopedState.lines.map(line=>line.lineId)):undefined;
-   const scoped=active&&scopedState&&destination?materialIssueOptions(scopedState,active,history,businessNow().toISOString(),destination,undefined,availableFabric):undefined;
+   const scoped=active&&scopedState&&destination?materialIssueOptions(scopedState,active,history,input.occurredAt,destination,undefined,availableFabric):undefined;
    const eventId=randomUUID();
    const lots=active&&scopedState?await stockLots(db,{source:active.demand.sourceId},true):[];
    const stock=active&&destination?stockOptions(lots,active,destination):new Map();
@@ -438,21 +440,22 @@ export class BulkPreparationService {
      ...quality,
      warehouseDestination});
    }
-   await db.query(`INSERT INTO digital_production_task_events(event_id,resource_kind,resource_id,event_kind,actor_id,occurred_at,time_quality,payload) VALUES($1,'order',$2,'bulk_materials_dispatched',$3,$4,'补报未核实',$5)`,[eventId,id,actor.actorId,input.occurredAt,JSON.stringify({...input,items})]);
+   await db.query(`INSERT INTO digital_production_task_events(event_id,resource_kind,resource_id,event_kind,actor_id,occurred_at,time_quality,payload) VALUES($1,'order',$2,'bulk_materials_dispatched',$3,$4,'现场登记',$5)`,[eventId,id,actor.actorId,input.occurredAt,JSON.stringify({...input,items})]);
    // A warehouse issue is not a factory receipt, task completion or extra 24h deadline.
   });
  }
  async reportFabric(actor:TrustedActorContext,id:string,input:BulkFabricReport,key:string){
-  input=BulkFabricReportSchema.parse(input);
-  return this.command(actor,id,'fabric-report',input,key,async db=>{
+  const request=BulkFabricReportSchema.parse(input);
+  return this.command(actor,id,'fabric-report',request,key,async db=>{
+   const now=businessNow().toISOString();
+   const input={...request,inspectedAt:request.result?now:null};
    const policy=new DigitalProductionAccessPolicy(db);
    if(!await this.warehouseAllowed(db,actor))digitalForbidden();
    if(!isRootActor(actor)&&!await policy.lockActiveRole(actor.actorId,'warehouse_receiver'))digitalForbidden();
-   for(const at of [input.arrivedAt,input.inspectedAt])if(at&&Date.parse(at)>businessNow().getTime())fail('实际时间不能在未来');
+   for(const at of [request.arrivedAt,request.inspectedAt])if(at&&Date.parse(at)>Date.parse(now))fail('实际时间不能在未来');
    if(!(await this.gates(db,id)).parallel)fail('旧路线保留原办理方式，不能自动套用新验布规则');
    let receiptRef:{recordId:string;version:number}|null=null;
    const adopted=await preparationAdoption(db,{kind:'order',id});
-   const now=businessNow().toISOString();
    const inspection=adopted?await readWarehouseFabricInspection(db,id,input.inspectedAt??now,now):null;
    if(input.receiptBatches&&!adopted)fail('本单尚无可核的原验布及收料依据');
    let reportArrival=inspection?.evidence.firstReceiptAt??null;
@@ -461,7 +464,9 @@ export class BulkPreparationService {
     if(inspection.cutover){
      const present=await readWarehouseFabricInspection(db,id,now,now);
      if(input.expectedWarehouseBasisRevision!==present?.evidence.basisRevision)fail('原收布依据已变化，请重新读取本单实际批次');
-     if(input.receiptBatches&&input.inspectedAt&&!validInspectionSelection(present?.evidence.lots??[],input.receiptBatches,input.inspectedAt))
+     // An old form can still submit a time. Reject impossible sequences without
+     // letting that time replace the server occurrence.
+     if(input.receiptBatches&&input.inspectedAt&&!validInspectionSelection(present?.evidence.lots??[],input.receiptBatches,request.inspectedAt??input.inspectedAt))
       fail('本次验布只能引用当时已到仓的当前实际批次');
      if(!input.inspectedAt||!input.result||!input.receiptBatches)fail('请按本次实际验布选择原收料批次和检验结论');
     }
@@ -496,8 +501,30 @@ export class BulkPreparationService {
    const prior=await bulkFabricFacts(db,id);
    if((prior.report?.reportId??null)!==input.expectedReportId)fail('验布报告已更新，请刷新');
    if(prior.report?.receiptBatches&&!input.receiptBatches)fail('原报告引用了实际收料批次，请重新选择本次验布范围');
+   // Correcting notes for the same checked cloth is not a second inspection.
+   // Match the actual material evidence, never the last report of the whole order.
+   let quality=input.inspectedAt?'现场登记':'缺失';
+   const selected=input.receiptBatches;
+   if(inspection&&selected?.length&&input.result&&'materialReports' in prior){
+    const previous=prior.materialReports?.find(row=>row.result===input.result&&selected.every(ref=>
+     row.coveredReceipts.some(lot=>receiptId(lot)===receiptId(ref))));
+    if(previous){
+     // Later receipts inherit the same cloth result. They were not evidence
+     // at the original signing and must not be backdated into that signature.
+     const original=(await db.query(`SELECT time_quality,payload->'receiptBatches' AS refs
+      FROM digital_production_task_events WHERE event_id=$1`,[previous.reportId])).rows[0];
+     const selectedIds=new Set(selected.map(receiptId));
+     const signed=BulkFabricBatchRefSchema.array().parse(original.refs)
+      .filter(ref=>inspection.coverage(ref,previous.inspectedAt).some(lot=>selectedIds.has(receiptId(lot))));
+     if(signed.length){
+      input.inspectedAt=previous.inspectedAt;
+      input.receiptBatches=signed;
+      quality=original.time_quality;
+     }
+    }
+   }
    await db.query(`INSERT INTO digital_production_task_events(event_id,resource_kind,resource_id,event_kind,actor_id,occurred_at,time_quality,corrects_event_id,payload)
-     VALUES($1,'order',$2,'bulk_fabric_report',$3,$4,$5,$6,$7)`,[randomUUID(),id,actor.actorId,input.inspectedAt,input.inspectedAt?'补报未核实':'缺失',input.expectedReportId,JSON.stringify({...input,...(reportHeader?{reportHeader}:{}),...(receiptRef?{receiptRef}:{}),
+     VALUES($1,'order',$2,'bulk_fabric_report',$3,$4,$5,$6,$7)`,[randomUUID(),id,actor.actorId,input.inspectedAt,quality,input.expectedReportId,JSON.stringify({...input,...(reportHeader?{reportHeader}:{}),...(receiptRef?{receiptRef}:{}),
       ...(inspection?{warehouseInspection:true,arrivedAt:reportArrival,orderFirstReceiptAt:inspection.evidence.firstReceiptAt}:{}),snapshotId:prior.report?.snapshotId??(await this.gates(db,id)).snapshotId})]);
    await this.sync(db,actor,id);
   });

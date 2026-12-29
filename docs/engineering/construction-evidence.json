@@ -1,173 +1,459 @@
 {
   "version": 1,
-  "base": "a9cbdbaafdd4f43e1991a177f719ecf7fc699e3c",
-  "sourceFingerprint": "81e111b536fec21152fd0a6e7f83b088c9ab101f95a0810b49d787e831528fda",
+  "base": "c23745c8c0f829cafa0cef0bab79bdae8b000149",
+  "sourceFingerprint": "4ecf12624addc9d55d15a43f9ae67a8825efa8ffeb4e22c63ce4b7b5d7637d3c",
   "risk": "full",
   "checks": [
     {
-      "id": "slanative",
+      "id": "period",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/order-time-requests-browser-postgres.test.ts tests/integration/washing-window-navigation-browser-postgres.test.ts -t adjusts\\ a\\ missing\\ factory\\|approved\\ factory-inclusive\\|rolling\\ PO\\ date\\|genuine\\ legacy\\ application\\ with\\ zero\\ delay --reporter=verbose --reporter=json --outputFile.json=/tmp/tclock/sla/slanative.json",
-      "testedHead": "1a35f05b575513ec15fabc80df99fe1d05b06795",
-      "sourceFingerprint": "81e111b536fec21152fd0a6e7f83b088c9ab101f95a0810b49d787e831528fda",
-      "cwd": "/tmp/tclock/sla/src",
-      "startedAt": "2026-12-29T11:53:15Z",
-      "endedAt": "2026-12-29T11:55:23Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/accessory-stock-native-browser-postgres.test.ts -t 分厂补寄\\ 37\\|仓库中心原单四项办理\\|仓库首页共享预购 --reporter=verbose --reporter=json --outputFile.json=/tmp/tclock/wh/period.json",
+      "testedHead": "4425b31a8edc694b98412a091615f9a69ba6ee8d",
+      "sourceFingerprint": "4ecf12624addc9d55d15a43f9ae67a8825efa8ffeb4e22c63ce4b7b5d7637d3c",
+      "cwd": "/tmp/tclock/wh/src",
+      "startedAt": "2026-12-29T14:12:22Z",
+      "endedAt": "2026-12-29T14:15:24Z",
       "exitCode": 0,
-      "passed": 4,
+      "passed": 3,
       "failed": 0,
-      "skipped": 21,
-      "log": "/tmp/tclock/sla/slanative.json",
-      "logSha256": "e35ab9121055fdd25a5c6e2d2a5f1d0b65b02c29c94d141d9dc1b05f801a8dd9",
+      "skipped": 7,
+      "log": "/tmp/tclock/wh/period.json",
+      "logSha256": "4722f6a340a06f3f00da86ca66ebfd948807ebfb6cf4fcc4f803bb029925e79a",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "e35ab9121055fdd25a5c6e2d2a5f1d0b65b02c29c94d141d9dc1b05f801a8dd9"
+          "sha256": "4722f6a340a06f3f00da86ca66ebfd948807ebfb6cf4fcc4f803bb029925e79a"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。隔离 Chromium 与 PostgreSQL。设计师打开客户确认下单并提交本单时效申请，原审批人缺工厂用时不能提交，补 5 天后可见顺延风险并批准。读回已生效和原黑40白60两个 PO。验证原零分钟排他边界仍需明确接受。另用原洗水跟单及质检服务办理两批发回和检查，实际看板逐段核对超时、洗回待检查和已完成，工厂含洗由已采用的 240 分钟拆为 233、5、2。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。真实仓管从原仓库中心打开并延时寄料，原页面重复请求后核 PostgreSQL 只一笔。分厂寄出、原厂退回、库存、生产沙盘及真实导出 Excel 读数一致。同步核首批、补收、订正与原凭证。"
     },
     {
-      "id": "slaguards",
+      "id": "original",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/order-time-requests-postgres.test.ts -t adopts\\ an\\ expressly\\ approved\\|adopts\\ intermediate-gap\\|re-adopts\\ an\\ older\\ source\\|B3\\ formal\\ admission\\|Acceptance\\ R2\\ publishes\\ a\\ numbered\\|keeps\\ the\\ original\\ active\\ quota\\|requires\\ late\\ approval\\|keeps\\ an\\ insufficient\\ source\\ inactive --reporter=verbose --reporter=json --outputFile.json=/tmp/tclock/sla/slaguards.json",
-      "testedHead": "1a35f05b575513ec15fabc80df99fe1d05b06795",
-      "sourceFingerprint": "81e111b536fec21152fd0a6e7f83b088c9ab101f95a0810b49d787e831528fda",
-      "cwd": "/tmp/tclock/sla/src",
-      "startedAt": "2026-12-29T11:55:23Z",
-      "endedAt": "2026-12-29T11:56:16Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/factory-supervision-instances-browser-postgres.test.ts -t opens\\ the\\ assigned\\ warehouse\\ list\\|10-F\\ saves\\|R07\\ selects --reporter=verbose --reporter=json --outputFile.json=/tmp/tclock/wh/original.json",
+      "testedHead": "4425b31a8edc694b98412a091615f9a69ba6ee8d",
+      "sourceFingerprint": "4ecf12624addc9d55d15a43f9ae67a8825efa8ffeb4e22c63ce4b7b5d7637d3c",
+      "cwd": "/tmp/tclock/wh/src",
+      "startedAt": "2026-12-29T14:15:25Z",
+      "endedAt": "2026-12-29T14:17:09Z",
       "exitCode": 0,
-      "passed": 9,
+      "passed": 3,
       "failed": 0,
-      "skipped": 36,
-      "log": "/tmp/tclock/sla/slaguards.json",
-      "logSha256": "cef3b67ac1c4de72d3ca16127ec931b7e1c0a6daf385b5746b35c0a66b828a88",
+      "skipped": 24,
+      "log": "/tmp/tclock/wh/original.json",
+      "logSha256": "49b82ffae9fa55f1a023dff8ec11497d48123d67d6685a07776f0fe82c9bb702",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "cef3b67ac1c4de72d3ca16127ec931b7e1c0a6daf385b5746b35c0a66b828a88"
+          "sha256": "49b82ffae9fa55f1a023dff8ec11497d48123d67d6685a07776f0fe82c9bb702"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原岗位 PostgreSQL 服务验证真正缺参、时间不足、客户目标和工厂承诺、已开始的时钟、已确认方案与重办、旧单来源和审批权限。沿原规则保留未确认实物材料的特例，不新增时间或资料审批。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原仓库入口实收、按 PO 找到并寄出指定批次。10-F 与 R07 以两种布、两个实收时刻核对验布保存、读回和报告范围。"
     },
     {
-      "id": "slalegacy",
+      "id": "handoffs",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/instruction-forecast-native-browser-postgres.test.ts tests/integration/bounded-forecast-native-browser-postgres.test.ts -t legacy\\ two-PO\\|one\\ native\\ instruction\\|reject\\ proven\\ shortage\\|crossing-B\\ PO --reporter=verbose --reporter=json --outputFile.json=/tmp/tclock/sla/slalegacy.json",
-      "testedHead": "1a35f05b575513ec15fabc80df99fe1d05b06795",
-      "sourceFingerprint": "81e111b536fec21152fd0a6e7f83b088c9ab101f95a0810b49d787e831528fda",
-      "cwd": "/tmp/tclock/sla/src",
-      "startedAt": "2026-12-29T11:56:16Z",
-      "endedAt": "2026-12-29T11:58:16Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts -t renews\\ an\\ instruction-backed\\ handover\\|B5-A\\ 05-01\\|Same\\ order\\ PDF\\ delivery\\ note\\|resumes\\ an\\ unnumbered\\ draft\\|finds\\ the\\ 26th\\ matching\\ receipt --reporter=verbose --reporter=json --outputFile.json=/tmp/tclock/wh/handoffs.json",
+      "testedHead": "4425b31a8edc694b98412a091615f9a69ba6ee8d",
+      "sourceFingerprint": "4ecf12624addc9d55d15a43f9ae67a8825efa8ffeb4e22c63ce4b7b5d7637d3c",
+      "cwd": "/tmp/tclock/wh/src",
+      "startedAt": "2026-12-29T14:17:09Z",
+      "endedAt": "2026-12-29T14:20:10Z",
       "exitCode": 0,
       "passed": 5,
       "failed": 0,
-      "skipped": 4,
-      "log": "/tmp/tclock/sla/slalegacy.json",
-      "logSha256": "4d15e38d88144bdf6e838a98c9bb8234302f2c9e56be9a6bbf53b76b70c86cf8",
+      "skipped": 71,
+      "log": "/tmp/tclock/wh/handoffs.json",
+      "logSha256": "96f29639d700a4953517f2a72b75feb42cd86079b52e63f81a9ddc506b4703da",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "4d15e38d88144bdf6e838a98c9bb8234302f2c9e56be9a6bbf53b76b70c86cf8"
+          "sha256": "96f29639d700a4953517f2a72b75feb42cd86079b52e63f81a9ddc506b4703da"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原制单与看板浏览器测试。旧双 PO 的单行日期缺失、单行已有缺口、提交前变为不足、有限区间以及工序明细切换均按原规则。已证实的交期缺口不能因另一 PO 未知而消失。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原预投和正式单经跟单及仓管实际办理。验证共享采购、同一收货凭证两行、旧收料续办、原交接订正和请求结果不确定后的安全重放。"
     },
     {
-      "id": "slaunit",
+      "id": "clocks",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/order-time-requests.test.ts tests/unit/order-time-reading.test.ts tests/unit/order-time-plan.test.ts tests/unit/order-time-framework.test.ts tests/unit/order-time-framework-submission.test.ts tests/unit/order-time-washing.test.ts tests/unit/journey-time-framework.test.ts tests/unit/journey-washing-facts.test.ts tests/unit/fixed-schedule-progress.test.ts tests/unit/cockpit-fixed-schedule.test.ts tests/unit/po-forecast.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/tclock/sla/slaunit.json",
-      "testedHead": "1a35f05b575513ec15fabc80df99fe1d05b06795",
-      "sourceFingerprint": "81e111b536fec21152fd0a6e7f83b088c9ab101f95a0810b49d787e831528fda",
-      "cwd": "/tmp/tclock/sla/src",
-      "startedAt": "2026-12-29T11:58:16Z",
-      "endedAt": "2026-12-29T11:58:37Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/production-readiness-postgres.test.ts -t X3\\ reads\\ work\\|S06\\ uses\\ actual\\ completion\\|preserves\\ the\\ original\\ inspection\\ instant\\|S06\\ one\\ fabric\\ report\\|R4\\ native\\ preorder\\ changes\\ only.\\*supplier\\|WH-02\\ uses\\|D1\\ reads\\ the\\ same\\ source\\|replaces\\ corrected\\ investment --reporter=verbose --reporter=json --outputFile.json=/tmp/tclock/wh/clocks.json",
+      "testedHead": "4425b31a8edc694b98412a091615f9a69ba6ee8d",
+      "sourceFingerprint": "4ecf12624addc9d55d15a43f9ae67a8825efa8ffeb4e22c63ce4b7b5d7637d3c",
+      "cwd": "/tmp/tclock/wh/src",
+      "startedAt": "2026-12-29T14:12:22Z",
+      "endedAt": "2026-12-29T14:14:38Z",
       "exitCode": 0,
-      "passed": 223,
+      "passed": 9,
       "failed": 0,
-      "skipped": 0,
-      "log": "/tmp/tclock/sla/slaunit.json",
-      "logSha256": "48386ca642323927cd19ac245bc6bcae31298092d2d1bbec4b9bc28799c178c9",
+      "skipped": 74,
+      "log": "/tmp/tclock/wh/clocks.json",
+      "logSha256": "62d6b2a3ee819fa579c8b1a7aefe3864010c2e588d4497209f6324cbffa063e2",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "48386ca642323927cd19ac245bc6bcae31298092d2d1bbec4b9bc28799c178c9"
+          "sha256": "62d6b2a3ee819fa579c8b1a7aefe3864010c2e588d4497209f6324cbffa063e2"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。时效演算、已采用的工厂与洗水时长、原方案的责任窗口、滚动下界、真正未知时间、并行无关任务和不同批次、北京日界及实时时间。首页、PO 和工序明细的日期展示统一。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。X3、S06、R4、WH-02 及 D1 实际 PostgreSQL 链路，保护同料分批、来源变更、数量订正、仅改验布说明保留最初签署凭据、改判新时间及原截止。"
+    },
+    {
+      "id": "dispatch",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/sourcing-pr03-postgres.test.ts tests/integration/warehouse-fabric-handover-postgres.test.ts -t 037\\ preserves\\ unaffected\\|旧共享黑配布\\|P13/P14\\ whole-order\\|SLA06\\ dispatches\\ released\\ partial --reporter=verbose --reporter=json --outputFile.json=/tmp/tclock/wh/dispatch.json",
+      "testedHead": "4425b31a8edc694b98412a091615f9a69ba6ee8d",
+      "sourceFingerprint": "4ecf12624addc9d55d15a43f9ae67a8825efa8ffeb4e22c63ce4b7b5d7637d3c",
+      "cwd": "/tmp/tclock/wh/src",
+      "startedAt": "2026-12-29T14:14:38Z",
+      "endedAt": "2026-12-29T14:17:09Z",
+      "exitCode": 0,
+      "passed": 9,
+      "failed": 0,
+      "skipped": 152,
+      "log": "/tmp/tclock/wh/dispatch.json",
+      "logSha256": "7bb07fee8abe1da717943c463cf70cdc8d1dd1fce3e33fbcc86176f800d68307",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "7bb07fee8abe1da717943c463cf70cdc8d1dd1fce3e33fbcc86176f800d68307"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。两厂及旧单可继续办理原路径。按原实裁、质检、分批和整单发厂实际入账，核对发厂时间、生产、回货及结案。两种布分别读回原实收与原报告。"
+    },
+    {
+      "id": "guards",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/factory-dispatch-time.test.ts tests/unit/warehouse-fabric-inspection-threshold.test.ts tests/unit/warehouse-receipt-status.test.ts tests/unit/production-readiness-contract.test.ts tests/unit/bulk-fabric\\*.test.ts tests/unit/production-period\\*.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/tclock/wh/guards.json",
+      "testedHead": "4425b31a8edc694b98412a091615f9a69ba6ee8d",
+      "sourceFingerprint": "4ecf12624addc9d55d15a43f9ae67a8825efa8ffeb4e22c63ce4b7b5d7637d3c",
+      "cwd": "/tmp/tclock/wh/src",
+      "startedAt": "2026-12-29T14:17:09Z",
+      "endedAt": "2026-12-29T14:17:16Z",
+      "exitCode": 0,
+      "passed": 36,
+      "failed": 0,
+      "skipped": 0,
+      "log": "/tmp/tclock/wh/guards.json",
+      "logSha256": "040fb00e2c7cea06fcdb764144cb7b1bb5b024e2d6c702fb82cb280108fa021d",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "040fb00e2c7cea06fcdb764144cb7b1bb5b024e2d6c702fb82cb280108fa021d"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。新旧请求结构与不可信旧时间保护。保留原收料时间、期间归属、分批发厂及幂等边界。"
+    },
+    {
+      "id": "refresh",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/bulk-washing-browser-postgres.test.ts -t preserves\\ unsaved\\ logistics --reporter=verbose --reporter=json --outputFile.json=/tmp/tclock/wh/refresh.json",
+      "testedHead": "4425b31a8edc694b98412a091615f9a69ba6ee8d",
+      "sourceFingerprint": "4ecf12624addc9d55d15a43f9ae67a8825efa8ffeb4e22c63ce4b7b5d7637d3c",
+      "cwd": "/tmp/tclock/wh/src",
+      "startedAt": "2026-12-29T14:17:34Z",
+      "endedAt": "2026-12-29T14:18:20Z",
+      "exitCode": 0,
+      "passed": 1,
+      "failed": 0,
+      "skipped": 7,
+      "log": "/tmp/tclock/wh/refresh.json",
+      "logSha256": "3676ad836ed6c340354831272d24595b921fce41f0d80857eed01134198e86b8",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "3676ad836ed6c340354831272d24595b921fce41f0d80857eed01134198e86b8"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。同一原页面填写工艺、发厂、船样资料后实际刷新，未提交内容保留，发厂不再手填时间。"
+    },
+    {
+      "id": "rewash",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/order-time-washing-rework-browser-postgres.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/tclock/wh/rewash.json",
+      "testedHead": "4425b31a8edc694b98412a091615f9a69ba6ee8d",
+      "sourceFingerprint": "4ecf12624addc9d55d15a43f9ae67a8825efa8ffeb4e22c63ce4b7b5d7637d3c",
+      "cwd": "/tmp/tclock/wh/src",
+      "startedAt": "2026-12-29T14:18:20Z",
+      "endedAt": "2026-12-29T14:19:45Z",
+      "exitCode": 0,
+      "passed": 3,
+      "failed": 0,
+      "skipped": 0,
+      "log": "/tmp/tclock/wh/rewash.json",
+      "logSha256": "ec2d46465bebb347ae57a13c9dd9bc9905e21469dd685a825519caa80f0a42fb",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "ec2d46465bebb347ae57a13c9dd9bc9905e21469dd685a825519caa80f0a42fb"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原验布触发预缩后，返洗沿用原回货目标。分别验证工厂返洗逾期提醒、确认前零提交、确认后只保存一份及回仓后洗水正常续办。"
+    },
+    {
+      "id": "colorclock",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/color-and-approval-native-browser-postgres.test.ts -t keeps\\ the\\ real\\ QC\\ record --reporter=verbose --reporter=json --outputFile.json=/tmp/tclock/wh/colorclock.json",
+      "testedHead": "4425b31a8edc694b98412a091615f9a69ba6ee8d",
+      "sourceFingerprint": "4ecf12624addc9d55d15a43f9ae67a8825efa8ffeb4e22c63ce4b7b5d7637d3c",
+      "cwd": "/tmp/tclock/wh/src",
+      "startedAt": "2026-12-29T14:16:57Z",
+      "endedAt": "2026-12-29T14:17:34Z",
+      "exitCode": 0,
+      "passed": 1,
+      "failed": 0,
+      "skipped": 1,
+      "log": "/tmp/tclock/wh/colorclock.json",
+      "logSha256": "e2b24d854c612dcc2747f7b7e90fcb05eb4a6e71dc4bbd34d05a300553886da8",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "e2b24d854c612dcc2747f7b7e90fcb05eb4a6e71dc4bbd34d05a300553886da8"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。质检原页对色后仅订正备注，原时刻与投影时刻一致；撤回再完成才使用新时间。无需对色的旧页仍拒绝。"
+    },
+    {
+      "id": "legacyclock",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts -t keeps\\ the\\ original\\ legacy\\ purchase\\ clock --reporter=verbose --reporter=json --outputFile.json=/tmp/tclock/wh/legacyclock.json",
+      "testedHead": "4425b31a8edc694b98412a091615f9a69ba6ee8d",
+      "sourceFingerprint": "4ecf12624addc9d55d15a43f9ae67a8825efa8ffeb4e22c63ce4b7b5d7637d3c",
+      "cwd": "/tmp/tclock/wh/src",
+      "startedAt": "2026-12-29T14:16:31Z",
+      "endedAt": "2026-12-29T14:16:57Z",
+      "exitCode": 0,
+      "passed": 1,
+      "failed": 0,
+      "skipped": 9,
+      "log": "/tmp/tclock/wh/legacyclock.json",
+      "logSha256": "5db547fd2829bdf8a95587e1d962c8643183345cafd0a87fb5825a1a052d8a87",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "5db547fd2829bdf8a95587e1d962c8643183345cafd0a87fb5825a1a052d8a87"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。无新版逐行采购依据的老单，跟单原入口连续登记、修订备注和数量，再更换物料，逐版核对原采购记录及真实排程时点。"
+    },
+    {
+      "id": "legacytask",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts -t converts\\ the\\ original\\ preorder\\ in\\ the\\ wizard\\|lets\\ the\\ actual\\ merchandiser\\ enter\\ from\\ My\\ Tasks --reporter=verbose --reporter=json --outputFile.json=/tmp/tclock/wh/legacytask.json",
+      "testedHead": "4425b31a8edc694b98412a091615f9a69ba6ee8d",
+      "sourceFingerprint": "4ecf12624addc9d55d15a43f9ae67a8825efa8ffeb4e22c63ce4b7b5d7637d3c",
+      "cwd": "/tmp/tclock/wh/src",
+      "startedAt": "2026-12-29T14:15:11Z",
+      "endedAt": "2026-12-29T14:16:31Z",
+      "exitCode": 0,
+      "passed": 2,
+      "failed": 0,
+      "skipped": 8,
+      "log": "/tmp/tclock/wh/legacytask.json",
+      "logSha256": "fad11cd28110905c44ba220e07c67601c975567f64ba46284c7b0efbb2977741",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "fad11cd28110905c44ba220e07c67601c975567f64ba46284c7b0efbb2977741"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。核实受影响的原跟单待办投料及向导转正式两条浏览器路径，检查草稿状态、采购量、原交资料、时间及凭证不变。"
+    },
+    {
+      "id": "lateinspect",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/sourcing-pr03-postgres.test.ts -t SLA09\\ explicitly\\ applies\\ selected\\ unfinished\\|SLA05\\ allows\\ real\\ technical\\ preparation\\|P11\\ releases\\ exactly\\ one\\ whole-order\\ cutting\\ task\\ with\\ \\(pattern-first\\|preshrink-first\\|concurrent\\)\\|V2\\ hides\\ deleted\\ native\\ sourcing\\ decisions --reporter=verbose --reporter=json --outputFile.json=/tmp/tclock/wh/lateinspect.json",
+      "testedHead": "4425b31a8edc694b98412a091615f9a69ba6ee8d",
+      "sourceFingerprint": "4ecf12624addc9d55d15a43f9ae67a8825efa8ffeb4e22c63ce4b7b5d7637d3c",
+      "cwd": "/tmp/tclock/wh/src",
+      "startedAt": "2026-12-29T14:19:45Z",
+      "endedAt": "2026-12-29T14:20:55Z",
+      "exitCode": 0,
+      "passed": 6,
+      "failed": 0,
+      "skipped": 153,
+      "log": "/tmp/tclock/wh/lateinspect.json",
+      "logSha256": "8a93af1ec069f70c4bd63535cd9819d6cdb62d18afcefc2589b5a9ed48621405",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "8a93af1ec069f70c4bd63535cd9819d6cdb62d18afcefc2589b5a9ed48621405"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。对照真实提交与旧表时间，实办验布后合格放行与不合格拦截，验证预缩36小时、40小时后超期和纸样/预缩并发仅一张开裁待办。"
+    },
+    {
+      "id": "windowfix",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/washing-window-navigation-browser-postgres.test.ts -t shows\\ the\\ rolling\\ PO\\ date\\|clicks\\ every\\ .\\*\\ window --reporter=verbose --reporter=json --outputFile.json=/tmp/tclock/wh/windowfix.json",
+      "testedHead": "4425b31a8edc694b98412a091615f9a69ba6ee8d",
+      "sourceFingerprint": "4ecf12624addc9d55d15a43f9ae67a8825efa8ffeb4e22c63ce4b7b5d7637d3c",
+      "cwd": "/tmp/tclock/wh/src",
+      "startedAt": "2026-12-29T14:12:25Z",
+      "endedAt": "2026-12-29T14:15:11Z",
+      "exitCode": 0,
+      "passed": 3,
+      "failed": 0,
+      "skipped": 4,
+      "log": "/tmp/tclock/wh/windowfix.json",
+      "logSha256": "adb81afc414d9dc67f94431d01dc497697181930b5ef2ec136ac8877476d0d23",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "adb81afc414d9dc67f94431d01dc497697181930b5ef2ec136ac8877476d0d23"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原洗水计划核实已就绪的预缩目标、实际完成时间、洗水两批超期、洗回、质检和目标日。手机四窗口均验证底栏以上真实命中及原记录点击，桌面按原链接核对。"
+    },
+    {
+      "id": "confirmfix",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts -t keeps\\ the\\ open\\ original\\ investment\\ inputs --reporter=verbose --reporter=json --outputFile.json=/tmp/tclock/wh/confirmfix.json",
+      "testedHead": "4425b31a8edc694b98412a091615f9a69ba6ee8d",
+      "sourceFingerprint": "4ecf12624addc9d55d15a43f9ae67a8825efa8ffeb4e22c63ce4b7b5d7637d3c",
+      "cwd": "/tmp/tclock/wh/src",
+      "startedAt": "2026-12-29T14:11:47Z",
+      "endedAt": "2026-12-29T14:12:21Z",
+      "exitCode": 0,
+      "passed": 1,
+      "failed": 0,
+      "skipped": 9,
+      "log": "/tmp/tclock/wh/confirmfix.json",
+      "logSha256": "84681db3d30ae2e2bfe360bd386d94d5b03a640fdddc77d898f9f647d7ee9918",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "84681db3d30ae2e2bfe360bd386d94d5b03a640fdddc77d898f9f647d7ee9918"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。真实跟单在预投转正式后补齐其中一行原凭证，原页面订正另一行 520→521。检查两行投料原时刻和历史版本，仓库无权读取跟单补交的证明。"
     }
   ],
   "rules": [
     {
-      "source": "用户已批准的 PR11 整改中，008 工序超时后不能确认订单、037 洗水超时日期与回齐后状态、预计出货日列表与详情跨日三项。",
-      "rule": "有可信开始和截止的已超时在办工序，从当前业务时间顺延后续工作，显示最早完成时间与风险。真正缺依据继续提示，确定不足仍要求原调整和批准。历史责任期限、已确认日期和实际完成时刻不随预测重写。看板用原方案的已采纳工作时长，按原批次区分洗回、待检、完成和曾经超时。",
-      "initialization": "隔离本地 PostgreSQL 和受控业务时钟。原开发已发布、在办任务跨过截止，黑40白60两个 PO 的客户交期均为 2027-04-01，工厂生产时间缺失。洗水另用原已采用方案和两个独立实际批次，区分工厂含洗与回仓后另送洗。",
-      "dateAndPermission": "设计师发起、原授权审批人采用本单安排。工厂用时与客户目标、已批准计划和真实责任时钟分开。延误只更新预计下界，不改历史。北京时间的次日零点排他边界归前一日，真实零点仍归当天。沿用原岗权限和原系统业务时间。",
-      "expectation": "超时有可信最早日时可以继续原办理，标明仍有延误风险，不能误报按时。原申请能读回已采用，两行订单数量和客户日期不变。洗水逾期时 PO 显示最早日，回齐显示待检查，检查完成仅保留历史超时。缺参及时间不足不绕开审批。",
+      "source": "Eric 要求正常寄料用成功提交时的服务端时间，修复 043 期间统计及同类收发入口，保留历史和正常业务。",
+      "rule": "正常提交由服务端在原事务核重后记录时间，同一笔实收与同来源的投料订正保留原事实，补到货不构造第二次验布，换来源不借用原时间。寄料退回仍按原始批次和工厂影响净数。原记录依据不足不强改。",
+      "initialization": "测试库使用原订单、核价、采购、分 PO、分厂审批和真实仓管入口。隔离时间用于模拟跨时提交、改判、旧页重放和超前日期。未操作站点、真实账号和历史数据。",
+      "dateAndPermission": "保留原角色、供应商、采购和工厂范围。正常提交按服务端时钟，验收时钟只在已经授权的单据路径生效，历史无可靠日期不自动转为可信。客户交期、工厂交期、已核金额和已发数量不改。",
+      "expectation": "普通办理不手填动作时间。仓库记录、库存、原厂、新厂、生产沙盘及期间导出一致。既有旧记录不追加、发料和审批前置不放宽。",
       "reads": [
-        "apps/web/src/order-time-application.tsx",
-        "apps/web/src/order-time-request-page.tsx",
-        "apps/api/src/production-platform/order-time-operation-state.ts",
-        "apps/api/src/production-platform/order-time-request-plan.ts",
-        "apps/api/src/production-platform/order-time-formal-arrangement.ts",
-        "apps/api/src/production-platform/order-time-automatic.ts",
-        "apps/api/src/production-platform/order-time-request-service.ts",
-        "apps/api/src/production-platform/order-time-reading.ts",
-        "apps/api/src/production-platform/fixed-schedule-progress.ts",
-        "apps/web/src/po-forecast.tsx",
-        "apps/web/src/cockpit-fixed-schedule.tsx",
-        "apps/web/src/cockpit-home-progress.tsx"
+        "apps/api/src/production-platform/bulk-fabric-facts.ts",
+        "apps/api/src/production-platform/warehouse-fabric-report-lots.ts",
+        "apps/api/src/production-platform/warehouse-receipt-continuation.ts",
+        "packages/domain/src/production-period.ts",
+        "apps/api/src/acceptance-clock/business-time.ts",
+        "apps/api/src/production-platform/order-time-framework-route.ts",
+        "apps/api/src/production-platform/fixed-schedule-progress.ts"
       ],
       "oldTests": [
-        "tests/integration/order-time-requests-browser-postgres.test.ts",
-        "tests/integration/washing-window-navigation-browser-postgres.test.ts",
-        "tests/integration/order-time-requests-postgres.test.ts",
-        "tests/integration/instruction-forecast-native-browser-postgres.test.ts",
-        "tests/integration/bounded-forecast-native-browser-postgres.test.ts",
-        "tests/unit/order-time-requests.test.ts",
-        "tests/unit/po-forecast.test.ts"
+        "tests/integration/production-readiness-postgres.test.ts",
+        "tests/integration/warehouse-fabric-handover-postgres.test.ts",
+        "tests/integration/accessory-stock-native-browser-postgres.test.ts",
+        "tests/integration/factory-supervision-instances-browser-postgres.test.ts",
+        "tests/integration/preorder-material-investment-native-browser-postgres.test.ts",
+        "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
+        "tests/integration/sourcing-pr03-postgres.test.ts",
+        "tests/unit/factory-dispatch-time.test.ts",
+        "tests/integration/bulk-washing-browser-postgres.test.ts",
+        "tests/integration/order-time-washing-rework-browser-postgres.test.ts",
+        "tests/integration/color-and-approval-native-browser-postgres.test.ts",
+        "tests/integration/washing-window-navigation-browser-postgres.test.ts"
       ],
       "writes": [
-        "apps/api/src/production-platform/fixed-schedule-progress.ts",
-        "apps/api/src/production-platform/journey-fact-model.ts",
-        "apps/api/src/production-platform/order-time-formal-arrangement.ts",
-        "apps/api/src/production-platform/order-time-operation-state.ts",
-        "apps/api/src/production-platform/order-time-reading.ts",
-        "apps/api/src/production-platform/order-time-request-plan.ts",
-        "apps/api/src/production-platform/style-label-model-compatibility.ts",
-        "apps/web/src/cockpit-fixed-schedule.tsx",
-        "apps/web/src/cockpit-home-progress.tsx",
-        "apps/web/src/order-time-application.tsx",
-        "apps/web/src/order-time-request-page.tsx",
-        "apps/web/src/po-forecast.tsx",
-        "packages/contracts/src/fixed-schedule-progress.ts",
-        "packages/contracts/src/order-time-requests.ts",
-        "tests/integration/order-time-requests-browser-postgres.test.ts",
+        "apps/api/src/acceptance-clock/hooks.ts",
+        "apps/api/src/production-platform/bulk-preparation-service.ts",
+        "apps/api/src/production-platform/factory-flow-service.ts",
+        "apps/api/src/production-platform/preparation-material-repository.ts",
+        "apps/api/src/production-platform/production-readiness-routes.ts",
+        "apps/api/src/production-platform/production-readiness-service.ts",
+        "apps/web/src/bulk-fabric-panel.tsx",
+        "apps/web/src/bulk-materials-panel.tsx",
+        "apps/web/src/bulk-washing-panel.tsx",
+        "apps/web/src/factory-batch-panel.tsx",
+        "apps/web/src/factory-dispatch-time-input.tsx",
+        "apps/web/src/factory-flow-panel.tsx",
+        "apps/web/src/production-readiness-panel.tsx",
+        "apps/web/src/warehouse-receipt-batch-panel.tsx",
+        "packages/contracts/src/bulk-preparation.ts",
+        "packages/contracts/src/production-readiness.ts",
+        "tests/acceptance/bulk-materials-ui-browser.mjs",
+        "tests/acceptance/factory-batch-ui-browser.mjs",
+        "tests/acceptance/order-date-dispatch-time-browser.mjs",
+        "tests/acceptance/supplychain-settings-browser.ts",
+        "tests/helpers/bulk-preparation-fixture.ts",
+        "tests/helpers/business-anchor-fixture.ts",
+        "tests/helpers/production-issue-statistics.ts",
+        "tests/helpers/production-readiness-fixture.ts",
+        "tests/helpers/warehouse-original-issue-fixture.ts",
+        "tests/integration/accessory-stock-native-browser-postgres.test.ts",
+        "tests/integration/bulk-washing-browser-postgres.test.ts",
+        "tests/integration/color-and-approval-native-browser-postgres.test.ts",
+        "tests/integration/cost-fee-native-browser-postgres.test.ts",
+        "tests/integration/cost-handoff-native-browser-postgres.test.ts",
+        "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
+        "tests/integration/factory-supervision-instances-browser-postgres.test.ts",
+        "tests/integration/order-time-washing-rework-browser-postgres.test.ts",
+        "tests/integration/preorder-material-investment-native-browser-postgres.test.ts",
+        "tests/integration/production-readiness-postgres.test.ts",
+        "tests/integration/sourcing-pr03-postgres.test.ts",
+        "tests/integration/time-framework-cockpit-native-browser-postgres.test.ts",
+        "tests/integration/warehouse-fabric-handover-postgres.test.ts",
         "tests/integration/washing-window-navigation-browser-postgres.test.ts",
-        "tests/unit/journey-time-framework.test.ts",
-        "tests/unit/journey-washing-facts.test.ts",
-        "tests/unit/order-time-framework.test.ts",
-        "tests/unit/order-time-requests.test.ts",
-        "tests/unit/po-forecast.test.ts"
+        "tests/unit/factory-dispatch-time.test.ts"
       ],
       "checks": [
-        "slanative",
-        "slaguards",
-        "slalegacy",
-        "slaunit"
+        "period",
+        "original",
+        "handoffs",
+        "clocks",
+        "dispatch",
+        "guards",
+        "refresh",
+        "rewash",
+        "colorclock",
+        "legacyclock",
+        "legacytask",
+        "lateinspect",
+        "windowfix",
+        "confirmfix"
       ],
       "newTests": [
-        "tests/integration/order-time-requests-browser-postgres.test.ts",
+        "tests/acceptance/bulk-materials-ui-browser.mjs",
+        "tests/acceptance/factory-batch-ui-browser.mjs",
+        "tests/acceptance/order-date-dispatch-time-browser.mjs",
+        "tests/acceptance/supplychain-settings-browser.ts",
+        "tests/helpers/bulk-preparation-fixture.ts",
+        "tests/helpers/business-anchor-fixture.ts",
+        "tests/helpers/production-issue-statistics.ts",
+        "tests/helpers/production-readiness-fixture.ts",
+        "tests/helpers/warehouse-original-issue-fixture.ts",
+        "tests/integration/accessory-stock-native-browser-postgres.test.ts",
+        "tests/integration/bulk-washing-browser-postgres.test.ts",
+        "tests/integration/color-and-approval-native-browser-postgres.test.ts",
+        "tests/integration/cost-fee-native-browser-postgres.test.ts",
+        "tests/integration/cost-handoff-native-browser-postgres.test.ts",
+        "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
+        "tests/integration/factory-supervision-instances-browser-postgres.test.ts",
+        "tests/integration/order-time-washing-rework-browser-postgres.test.ts",
+        "tests/integration/preorder-material-investment-native-browser-postgres.test.ts",
+        "tests/integration/production-readiness-postgres.test.ts",
+        "tests/integration/sourcing-pr03-postgres.test.ts",
+        "tests/integration/time-framework-cockpit-native-browser-postgres.test.ts",
+        "tests/integration/warehouse-fabric-handover-postgres.test.ts",
         "tests/integration/washing-window-navigation-browser-postgres.test.ts",
-        "tests/unit/journey-time-framework.test.ts",
-        "tests/unit/journey-washing-facts.test.ts",
-        "tests/unit/order-time-framework.test.ts",
-        "tests/unit/order-time-requests.test.ts",
-        "tests/unit/po-forecast.test.ts"
+        "tests/unit/factory-dispatch-time.test.ts"
       ]
     }
   ]

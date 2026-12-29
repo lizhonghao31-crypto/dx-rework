@@ -1348,7 +1348,7 @@ async function purchaseWorkflow(orderFirst:boolean,yards:boolean,sharedColor=fal
      await page.getByText(/^面料验布 · /).first().click();
      const report=page.getByRole('group',{name:'验布报告',exact:true});
      await report.getByRole('checkbox',{name:extra.name}).check();
-     await report.getByLabel('验布完成（北京时间）').fill(new Date(Date.now()+8*3600000).toISOString().slice(0,16));
+     expect(await report.getByLabel('验布完成（北京时间）').count()).toBe(0);
      await report.getByRole('combobox').selectOption('合格');
      await report.getByLabel('检验情况').fill('TEST 同一里布两 PO 一份验布');
      const saved=page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/fabric-report'));

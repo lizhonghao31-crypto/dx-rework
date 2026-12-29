@@ -28,6 +28,7 @@ import type {NativeTestFabricFixture} from './production-readiness-fixture.js';
  * chooses when to exercise the warehouse's first real incoming batch. */
 export async function warehouseReceiptSetup(f:Awaited<ReturnType<typeof businessAnchorFixture>>,options?:{roleOnly?:boolean;accessoryPreorder?:boolean;legacyPoHandover?:boolean;splitPrint?:boolean;singlePo?:boolean;fabricPurchase?:boolean;receiptBeforeFormal?:boolean;
  splitFactory?:boolean;pack80?:boolean;sharedStock?:boolean|'pattern';accessoryName?:string;laterPattern?:boolean;accessoryQuantity?:number;expense?:'车缝辅料'|'尾部辅料';secondFabric?:boolean;investmentAt?:string;fabricPurchaseQuantity?:number;firstFabricReceipt?:string;exerciseFabric?:NativeTestFabricFixture;
+ onPreorderPage?:(warehouse:TrustedActorContext)=>Promise<void>;
  beforeFormalization?:(fixture:{source:PreparationResource;preparation:ProductionReadinessService;
   warehouse:TrustedActorContext;item:WarehouseReceiptWorkItem;now:string})=>Promise<void>}){
  await prepareRewashSettings(f);
@@ -44,7 +45,7 @@ export async function warehouseReceiptSetup(f:Awaited<ReturnType<typeof business
  const settings=await identity.orderNumberSettings(root);
  await identity.saveOrderNumberSettings(root,{...settings.values,expectedVersion:settings.version,designers:[{userId:designer.actorId,code:'LH'}]},randomUUID());
  const scene=await f.scene('2026-11-19T04:00:00Z');
- return f.runtime.run(scene,root,async()=>{
+ const result=await f.runtime.run(scene,root,async()=>{
   const photo=await f.image(designer),suffix=randomUUID().slice(0,8).toUpperCase(),supplierName=`TEST 定量供应商 ${suffix}`;
   const supplier=await f.access.createSupplier(root,CreateSupplierSchema.parse({supplierCode:`TEST-X3-ISSUE-${suffix}`,supplierName,supplierType:'fabric',changeReason:'TEST original material source'}));
   const {sourceId}=await identity.reserveNumberedDraft(designer,{developmentType:'头版',temporaryStyleNo:null,
@@ -109,7 +110,7 @@ export async function warehouseReceiptSetup(f:Awaited<ReturnType<typeof business
    investment:task.purchase.original,materialFingerprint:task.basis.adoptedRef,expectedReceiptVersion:0,quantity:'500',occurredAt:now,
    note:'TEST original physical batch',evidenceIds:[signedReceipt]});
   let preorderReceipt:null|{recordId:string;version:number}=null;
-  if(options?.receiptBeforeFormal||options?.beforeFormalization)await preparation.assign(root,source,{expectedVersion:0,warehouseWorkerId:warehouse.actorId,colorConfirmationWorkerId:null,colorConfirmationRole:null,reason:'TEST source warehouse assignment before formalization'},randomUUID());
+  if(options?.receiptBeforeFormal||options?.beforeFormalization||options?.onPreorderPage)await preparation.assign(root,source,{expectedVersion:0,warehouseWorkerId:warehouse.actorId,colorConfirmationWorkerId:null,colorConfirmationRole:null,reason:'TEST source warehouse assignment before formalization'},randomUUID());
   if(options?.beforeFormalization){
    const item=(await preparation.warehouseReceiptWork(warehouse,source)).find(row=>row.materialId===material.materialId)!;
    await options.beforeFormalization({source,preparation,warehouse,item,now});
@@ -121,12 +122,19 @@ export async function warehouseReceiptSetup(f:Awaited<ReturnType<typeof business
    if(!fact?.valid)throw Error('TEST source receipt must be valid before the formal instruction');
    preorderReceipt={recordId:fact.recordId,version:fact.version};
   }
-  const order=await identity.createOrder(designer,DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',salesYear:2027,salesSeries:'P02',designStyleNo:style,orderDate:beijingCalendarDate(businessNow()),
-   requiresColorMatching:false,productionPlanning:{craftSteps:steps,preshrink:false},primaryMerchandiserId:primary.actorId,
-   lines:[{formalPoNo:style+'-PO1',color:'黑',customerDeliveryDate:'2027-04-30',sizes:[{size:'M',quantity:split?40:options?.splitFactory?100:options?.sharedStock?80:options?.singlePo?500:300}]},
-    ...options?.singlePo?[]:[{formalPoNo:style+'-PO2',color:split?'蓝':'白',customerDeliveryDate:'2027-04-30',sizes:[{size:'M',quantity:split?60:200}]}]]}),randomUUID(),sourceId);
-  return {patternOrder,scene,root,warehouse,preparation,primary,bulk,designer,design,sourceId,source,accessory,material,originalBatch,preorderReceipt,style,order,split,now};
+  const formalize=async()=>{
+   const order=await identity.createOrder(designer,DigitalOrderCreateSchema.parse({customerCode:'PD',productGroup:'男装',salesYear:2027,salesSeries:'P02',designStyleNo:style,orderDate:beijingCalendarDate(businessNow()),
+    requiresColorMatching:false,productionPlanning:{craftSteps:steps,preshrink:false},primaryMerchandiserId:primary.actorId,
+    lines:[{formalPoNo:style+'-PO1',color:'黑',customerDeliveryDate:'2027-04-30',sizes:[{size:'M',quantity:split?40:options?.splitFactory?100:options?.sharedStock?80:options?.singlePo?500:300}]},
+     ...options?.singlePo?[]:[{formalPoNo:style+'-PO2',color:split?'蓝':'白',customerDeliveryDate:'2027-04-30',sizes:[{size:'M',quantity:split?60:200}]}]]}),randomUUID(),sourceId);
+   return {patternOrder,scene,root,warehouse,preparation,primary,bulk,designer,design,sourceId,source,accessory,material,originalBatch,preorderReceipt,style,order,split,now};
+  };
+  return options?.onPreorderPage?{open:options.onPreorderPage,formalize}:formalize();
  });
+ if(!("open" in result))return result;
+ // Real HTTP writes acquire their own scenario clock. Never hold its lock across a browser action.
+ await result.open(warehouse);
+ return f.runtime.run(scene,root,result.formalize);
 }
 
 export async function warehouseOriginalIssueFixture(f:Awaited<ReturnType<typeof businessAnchorFixture>>,options?:Parameters<typeof warehouseReceiptSetup>[1]){

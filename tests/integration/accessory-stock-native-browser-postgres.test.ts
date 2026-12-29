@@ -246,7 +246,7 @@ describe.skipIf(!url)('B5-B 库存跨单原入口',()=>{
     pg.setDefaultTimeout(15000);
     await pg.reload();
     await pg.getByRole('button',{name:'办理本单投面辅料',exact:true}).click();
-    await pg.getByLabel('实际发生时间（北京时间）').fill(new Date(Date.now()+8*3600000).toISOString().slice(0,16));
+    expect(await pg.getByLabel('实际发生时间（北京时间）').count()).toBe(0);
     await pg.getByLabel('TEST 滑扣 · 本次采购量').fill('120');
     await pg.getByText('超过余量，请核对',{exact:true}).waitFor();
     const [posted]=await Promise.all([pg.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/materials')),
@@ -353,7 +353,7 @@ import {configureTimelineAdoption} from '../../apps/api/src/production-platform/
    await page.getByRole('row').filter({hasText:scope.name}).getByRole('link',{name:'本单发料',exact:true}).click();
    await page.getByRole('heading',{name:'寄料',exact:true}).waitFor();
    await page.getByRole('textbox',{name:/本次寄出（个）/}).fill('30');
-   await page.getByLabel('实际时间（北京时间）',{exact:true}).fill(new Date(Date.parse(now)+8*3600000).toISOString().slice(0,16));
+   expect(await page.getByLabel('实际时间（北京时间）',{exact:true}).count()).toBe(0);
    const committed=page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/materials-dispatch'));
    await page.getByRole('button',{name:'保存本次寄料',exact:true}).click();
    const sent=await committed;
@@ -413,7 +413,7 @@ import {configureTimelineAdoption} from '../../apps/api/src/production-platform/
    const save=work.getByRole('button',{name:'保存实际收料',exact:true});
    for(const amount of ['95','5']){
     await work.getByRole('textbox',{name:'本次数量（个）',exact:true}).fill(amount);
-    await work.getByLabel('实际收料时间（北京时间）',{exact:true}).fill('2026-11-19T12:00');
+    expect(await work.getByLabel('实际收料时间（北京时间）',{exact:true}).count()).toBe(0);
     if(amount==='95'){
      expect(await save.isDisabled()).toBe(true);
      await selectReceiptImage(page,h);
@@ -459,7 +459,7 @@ import {configureTimelineAdoption} from '../../apps/api/src/production-platform/
    await queue.getByRole('row').filter({hasText:accessory.name}).getByRole('link',{name:'实际收料',exact:true}).click();
    const work=page.getByRole('region',{name:'仓库实际收料',exact:true});
    await work.getByRole('textbox',{name:'本次数量（个）',exact:true}).fill('160');
-   await work.getByLabel('实际收料时间（北京时间）',{exact:true}).fill('2026-11-19T12:00');
+   expect(await work.getByLabel('实际收料时间（北京时间）',{exact:true}).count()).toBe(0);
    await work.getByLabel('收料说明（选填）',{exact:true}).fill('TEST 原核准160');
    await selectReceiptImage(page,h);
    const [saved]=await Promise.all([page.waitForResponse(x=>x.url().endsWith('/warehouse-receipts')&&x.request().method()==='POST'),
@@ -611,7 +611,7 @@ it('仓库首页共享预购转黑 PO 后仍可查原两批实收，不套入新
  try{
   const {warehouse,preparation,accessory,order,style,sourceId,scene,design,designer,patternOrder}=await warehouseReceiptSetup(f,{
    sharedStock:true,singlePo:true,accessoryQuantity:60,accessoryPreorder:true,
-   beforeFormalization:async({warehouse})=>{
+   onPreorderPage:async warehouse=>{
     const tab=await h.open(warehouse.actorId,1363,{},'/ui/digital-production?workspace=warehouse&tab=receive');
     try{
      const page=tab.page;
@@ -620,7 +620,7 @@ it('仓库首页共享预购转黑 PO 后仍可查原两批实收，不套入新
      const work=page.getByRole('region',{name:'仓库实际收料',exact:true});
      for(const n of [1,2]){
       await work.getByRole('textbox',{name:'本次数量（个）',exact:true}).fill(n===1?'29':'30');
-      await work.getByLabel('实际收料时间（北京时间）',{exact:true}).fill('2026-11-19T12:00');
+      expect(await work.getByLabel('实际收料时间（北京时间）',{exact:true}).count()).toBe(0);
       await selectReceiptImage(page,h);
       const [saved]=await Promise.all([page.waitForResponse(x=>x.url().endsWith('/warehouse-receipts')&&x.request().method()==='POST'),
        work.getByRole('button',{name:'保存实际收料',exact:true}).click()]);
@@ -764,10 +764,18 @@ async function splitStock(withReturns:boolean,checkRevision?:(prepared:Awaited<R
    try{
     const page=cloth.page;
     await page.getByRole('textbox',{name:/本次寄出（米）/}).fill('3');
-    await page.getByLabel('实际时间（北京时间）',{exact:true}).fill(new Date(Date.parse(now)+8*3600000).toISOString().slice(0,16));
+    expect(await page.getByLabel('实际时间（北京时间）',{exact:true}).count()).toBe(0);
+    const postedAt=new Date(Date.parse(now)+30*60000).toISOString();
+    await f.advance(prepared.scene,postedAt);
     const [issued]=await Promise.all([page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/materials-dispatch')),
      page.getByRole('button',{name:'保存本次寄料',exact:true}).click()]);
     expect(issued.status(),await issued.text()).toBe(200);
+    expect(issued.request().postDataJSON()).not.toHaveProperty('occurredAt');
+    await f.advance(prepared.scene,new Date(Date.parse(postedAt)+60000).toISOString());
+    const replay=await page.request.fetch(issued.request());expect(replay.status(),await replay.text()).toBe(200);
+    const issuedRows=await f.db.query(`SELECT occurred_at,time_quality,payload->>'occurredAt' AS actual
+     FROM digital_production_task_events WHERE resource_kind='order' AND resource_id=$1 AND event_kind='bulk_materials_dispatched'`,[id]);
+    expect(issuedRows.rows).toEqual([{occurred_at:new Date(postedAt),time_quality:'现场登记',actual:postedAt}]);
    }finally{await cloth.close();}
   }
   await f.runtime.run(prepared.scene,f.root,async()=>{
@@ -776,7 +784,7 @@ async function splitStock(withReturns:boolean,checkRevision?:(prepared:Awaited<R
    const cutter={...f.people['cutting-worker']!,authorizationCapability:'cutting:records:create',authorizationCapabilities:['cutting:records:create']};
    await ready.cutting.record(cutter,cut.cutting_order_id,{pieceCount:1,actualCutCount:100,attachmentIds:[await f.image(cutter)]},randomUUID());
    const flow=new FactoryFlowService(f.db),state=await flow.read(warehouse,id);
-   const sent=await flow.dispatch(warehouse,id,{expectedRevision:state.revision,occurredAt:now,supplierId:f.supplierId,note:'TEST 仓库实际发厂'},randomUUID());
+   const sent=await flow.dispatch(warehouse,id,{expectedRevision:state.revision,supplierId:f.supplierId,note:'TEST 仓库实际发厂'},randomUUID());
    await new ProductionReportingService(f.db).report(f.root,sent.currentProduction!.productionId,{position:1,quantity:40,businessDate:beijingCalendarDate(new Date(now))},randomUUID());
    if(withReturns)await receiveFinishedBatch(f,prepared,cut.cutting_order_id,sent.currentProduction!.productionId);
   });
@@ -787,7 +795,7 @@ async function splitStock(withReturns:boolean,checkRevision?:(prepared:Awaited<R
     await page.getByRole('option',{name:plant}).click();
    }
    await page.getByRole('textbox',{name:/本次寄出（粒）/}).fill(String(count));
-   await page.getByLabel('实际时间（北京时间）',{exact:true}).fill(new Date(Date.parse(now)+8*3600000).toISOString().slice(0,16));
+   expect(await page.getByLabel('实际时间（北京时间）',{exact:true}).count()).toBe(0);
    const posted=page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/materials-dispatch'));void posted.catch(()=>{});
    await page.getByRole('button',{name:'保存辅料寄出',exact:true}).click();
    return posted;
@@ -908,7 +916,7 @@ async function splitStock(withReturns:boolean,checkRevision?:(prepared:Awaited<R
    };
    const remove=work.getByRole('button',{name:'移除未上传文件',exact:true});
    await amount.fill('95');
-   await at.fill('2026-11-19T12:00');
+   expect(await at.count()).toBe(0);
    expect(await commit.isDisabled()).toBe(true);
    await fail();
    await remove.click();
@@ -921,7 +929,7 @@ async function splitStock(withReturns:boolean,checkRevision?:(prepared:Awaited<R
    expect(proof).toHaveLength(1);
    await work.getByText(/已实收：95 个/).waitFor();
    await amount.fill('5');
-   await at.fill('2026-11-19T12:00');
+   expect(await at.count()).toBe(0);
    await work.getByText('补充说明（选填）',{exact:true}).click();
    await memo.fill('TEST 原批补送');
    await fail();
@@ -962,7 +970,7 @@ async function splitStock(withReturns:boolean,checkRevision?:(prepared:Awaited<R
    await remove.click();
    expect(await commit.isEnabled()).toBe(true);
    expect(await amount.inputValue()).toBe('5');
-   expect(await at.inputValue()).toMatch(/^2026-11-19T12:00/);
+   expect(await at.count()).toBe(0);
    expect(await memo.inputValue()).toBe('TEST 原批补送');
    const [saved]=await Promise.all([page.waitForResponse(x=>x.url().endsWith('/warehouse-receipts')&&x.request().method()==='POST'),commit.click()]);
    expect(saved.status(),await saved.text()).toBe(200);
@@ -978,13 +986,13 @@ async function splitStock(withReturns:boolean,checkRevision?:(prepared:Awaited<R
    await page.getByRole('option',{name:/订正第 .*95 个/}).click();
    const reason=work.getByRole('textbox',{name:'订正原因'});
    await amount.fill('94');
-   const originalTime=await at.inputValue();
+   const originalTime=(await preparation.warehouseOrderReceipts(warehouse,resource)).items.find(x=>x.materialId===batch.materialId)!.activeBatches.find(x=>x.quantity.quantity==='95')!.occurredAt;
    await reason.fill('TEST 订正首批，凭证不变');
    await selectReceiptImage(page,h);
    await fail();
    await remove.click();
    expect(await amount.inputValue()).toBe('94');
-   expect(await at.inputValue()).toBe(originalTime);
+   expect(await at.count()).toBe(0);
    expect(await reason.inputValue()).toBe('TEST 订正首批，凭证不变');
    await work.getByText('TEST-warehouse-receipt.png · 已就绪',{exact:true}).waitFor();
    await work.getByRole('button',{name:'移除',exact:true}).click();
@@ -996,7 +1004,7 @@ async function splitStock(withReturns:boolean,checkRevision?:(prepared:Awaited<R
    const original=await preparation.warehouseOrderReceipts(warehouse,resource);
    expect(original.items.find(x=>x.materialId===batch.materialId)!.received?.quantity).toBe('99');
    const correctedBatches=original.items.find(x=>x.materialId===batch.materialId)!.activeBatches;
-   expect(correctedBatches.find(x=>x.quantity.quantity==='94')?.evidenceIds).toEqual(proof);
+   expect(correctedBatches.find(x=>x.quantity.quantity==='94')).toMatchObject({evidenceIds:proof,occurredAt:originalTime});
    expect(correctedBatches.find(x=>x.quantity.quantity==='5')?.evidenceIds).toEqual([]);
    expect((await preparation.stockList(warehouse)).reduce((sum,x)=>sum+Number(x.onHand),0)).toBe(99);
    await page.setViewportSize({width:390,height:844});

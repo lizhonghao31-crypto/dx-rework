@@ -5,10 +5,10 @@ export const PREPARATION_MATERIAL_KINDS=['design_handover','material_investment'
 export type PreparationMaterialKind=typeof PREPARATION_MATERIAL_KINDS[number]|'style_label_ready'; // prior versions are read-only
 export const preparationMaterialLabels:Record<PreparationMaterialKind,string>={design_handover:'设计交资料',material_investment:'投面辅料',fabric_receipt:'面料实际到仓',color_confirmation:'对色完成',accessories_ready:'辅料实物备齐',style_label_ready:'款号唛（历史记录）'};
 const quantity=z.object({lineId:z.uuid().nullable(),materialId:z.uuid().nullable(),name:z.string().trim().min(1).max(200),quantity:z.number().positive().max(10000000),unit:z.string().trim().min(1).max(20)}).strict();
-export const PreparationMaterialRecordSchema=z.object({
+export const PreparationMaterialSubmissionSchema=z.object({
  kind:z.enum(PREPARATION_MATERIAL_KINDS),scopeRef:z.string().trim().min(1).max(150).default('whole'),
  expectedVersion:z.number().int().nonnegative(),state:z.enum(['ready','partial','unknown','withdrawn']),
- occurredAt:z.iso.datetime({offset:true}).nullable(),note:z.string().trim().min(1).max(1000),
+ occurredAt:z.iso.datetime({offset:true}).nullable().optional(),note:z.string().trim().min(1).max(1000),
  quantities:z.array(quantity).max(400).default([]),evidenceIds:z.array(z.uuid()).max(40).default([]),
  sourceDocumentVersion:z.number().int().positive().nullable().default(null),
  orderInstructionVersion:z.number().int().positive().optional(),
@@ -26,11 +26,15 @@ export const PreparationMaterialRecordSchema=z.object({
   c.addIssue({code:'custom',path:['investmentQuantityCorrection'],message:'投面辅料订正必须明确原明细，且只提交一条替换明细'});
  if(x.investmentMaterialId&&(x.kind!=='material_investment'||!x.quantities.some(row=>row.materialId===x.investmentMaterialId)))
   c.addIssue({code:'custom',path:['investmentMaterialId'],message:'须选择本次实际登记的投面辅料'});
- if(['ready','partial'].includes(x.state)&&!x.occurredAt)c.addIssue({code:'custom',path:['occurredAt'],message:'实际办理须填写真实发生时间'});
+ if(['ready','partial'].includes(x.state)&&x.occurredAt===null)c.addIssue({code:'custom',path:['occurredAt'],message:'实际办理须填写真实发生时间'});
  if(['unknown','withdrawn'].includes(x.state)&&x.occurredAt)c.addIssue({code:'custom',path:['occurredAt'],message:'未知或撤回不填写完成时间'});
  if(x.state==='ready'&&['material_investment','accessories_ready'].includes(x.kind)&&!x.quantities.length)c.addIssue({code:'custom',path:['quantities'],message:'请记录本次物料及实际数量'});
  if(new Set(x.quantities.map(q=>JSON.stringify([q.lineId,q.materialId,q.name,q.unit]))).size!==x.quantities.length)c.addIssue({code:'custom',path:['quantities'],message:'同一款色物料及单位不能重复，请合并实际数量'});
  if(new Set(x.evidenceIds).size!==x.evidenceIds.length)c.addIssue({code:'custom',path:['evidenceIds'],message:'凭证不可重复'});
+});
+export type PreparationMaterialSubmission=z.infer<typeof PreparationMaterialSubmissionSchema>;
+export const PreparationMaterialRecordSchema=PreparationMaterialSubmissionSchema.safeExtend({
+ occurredAt:z.iso.datetime({offset:true}).nullable()
 });
 const WarehouseReceiptRefSchema=z.object({recordId:z.uuid(),version:z.number().int().positive()}).strict();
 export const ConfirmPreorderMaterialApplicabilitySchema=z.object({sourceVersion:z.number().int().positive(),roundNumber:z.number().int().positive(),
@@ -42,7 +46,7 @@ export type ConfirmPreorderMaterialApplicability=z.infer<typeof ConfirmPreorderM
 export type PreorderMaterialApplicabilityConfirmation={confirmedAt:string;evidenceIds:string[]};
 export type PreorderMaterialApplicabilityCandidate=Pick<ConfirmPreorderMaterialApplicability,'sourceVersion'|'roundNumber'|'materialId'|'handover'|'investment'> &
  {name:string;fields:string[];state:'needs_same_material_proof'|'descriptive_fill'|'quantity_amendment';reason:string};
-export const WarehouseReceiptBatchSchema=z.object({
+export const WarehouseReceiptSubmissionSchema=z.object({
  kind:z.enum(['fabric_receipt','accessories_ready']),
  scopeRef:z.string().trim().min(1).max(150).default('whole'),
  materialId:z.uuid(),lineId:z.uuid().nullable(),supplierId:z.uuid().nullable(),unit:z.string().trim().min(1).max(20),
@@ -53,10 +57,13 @@ export const WarehouseReceiptBatchSchema=z.object({
  continuesReceipt:z.object({resource:z.object({kind:z.enum(['source','order']),id:z.uuid()}).strict(),
   key:z.string().regex(/^[A-Za-z0-9._:-]{1,128}$/),rowIndex:z.number().int().min(0).max(399).optional()}).strict().optional(),
  quantity:z.string().regex(/^(?:0|[1-9][0-9]{0,7})(?:\.[0-9]{1,6})?$/).refine(value=>Number(value)<=10000000,'实收数量超出允许范围'),
- occurredAt:z.iso.datetime({offset:true}),note:z.string().trim().max(1000).default(''),
+ occurredAt:z.iso.datetime({offset:true}).optional(),note:z.string().trim().max(1000).default(''),
  evidenceIds:z.array(z.uuid()).max(40).refine(ids=>new Set(ids).size===ids.length,'凭证不可重复').default([]),
 }).strict().refine(value=>Number(value.quantity)>0||Boolean(value.replaces),'只有订正已登记的原收料才能记录零')
  .refine(value=>!value.replaces||Boolean(value.note),'订正请填写原因');
+export const WarehouseReceiptBatchSchema=WarehouseReceiptSubmissionSchema.safeExtend({
+ occurredAt:z.iso.datetime({offset:true})
+});
 const LegacyReceiptQuantityRefSchema=z.object({
  ref:WarehouseReceiptRefSchema,quantityRowKey:z.string().min(1).max(750),
 }).strict();
