@@ -67,11 +67,19 @@ const nativeIt=(name:string,action:()=>Promise<void>)=>it(name,action,testExecut
   let state=await flow.read(f.root,id);
   await tasks.reassign(f.root,state.tasks.find(t=>t.taskKind==='process_logistics')!.taskId,logistics.actorId,randomUUID());
   state=await flow.read(f.root,id);
-  const motion={occurredAt:businessNow().toISOString(),supplier:'TEST 印花',note:'',lines:[{lineId:original.order.lines[1]!.lineId,quantity:10}]};
+  const beforeSend=businessNow().getTime();
+  const motion={supplier:'TEST 印花',note:'',lines:[{lineId:original.order.lines[1]!.lineId,quantity:10}]};
   state=await flow.logistics(logistics,id,{...motion,expectedRevision:state.revision,kind:'工艺发出'},randomUUID());
   const inFlight=await service.read(ready.primary,id);
   expect(inFlight.executionLines).toMatchObject([{cut:40,processes:[{sent:0,remaining:40}]},{cut:60,processes:[{sent:10,remaining:50}]}]);
-  await flow.logistics(logistics,id,{...motion,sendFactId:state.facts.at(-1)!.factId,expectedRevision:state.revision,kind:'工艺回仓'},randomUUID());
+  const sent=state.facts.at(-1)!;
+  expect(Date.parse(sent.occurredAt!)).toBeGreaterThanOrEqual(beforeSend);
+  const back={...motion,sendFactId:sent.factId,expectedRevision:state.revision,kind:'工艺回仓' as const};
+  // A stale legacy clock must not backdate the return. The live page sends no clock.
+  await expect(flow.logistics(logistics,id,{...back,occurredAt:new Date(Date.parse(sent.occurredAt!)-1).toISOString()},randomUUID())).rejects.toMatchObject({statusCode:409});
+  const beforeReturn=businessNow().getTime();
+  state=await flow.logistics(logistics,id,back,randomUUID());
+  expect(Date.parse(state.facts.at(-1)!.occurredAt!)).toBeGreaterThanOrEqual(beforeReturn);
   const done=await service.read(ready.primary,id);
   expect(done.executionLines).toEqual(inFlight.executionLines);
   expect(done.executionLines![1]!.processes[0]!.remaining!*3).toBe(150);
@@ -180,8 +188,13 @@ const nativeIt=(name:string,action:()=>Promise<void>)=>it(name,action,testExecut
      for(const [kind,actor] of [['process_logistics',f.people['embroidery-washing-merchandiser']!],['bulk_qc',f.people.qc!]] as const)await tasks.reassign(f.root,state.tasks.find(t=>t.taskKind===kind)!.taskId,actor.actorId,randomUUID());
      state=await flow.read(f.root,ready.id);
      const logistics=f.people['embroidery-washing-merchandiser']!,at=businessNow().toISOString();
-     state=await flow.logistics(logistics,ready.id,{expectedRevision:state.revision,kind:'工艺发出',occurredAt:at,supplier:'TEST工艺',note:''},randomUUID());
-     state=await flow.logistics(logistics,ready.id,{expectedRevision:state.revision,kind:'工艺回仓',occurredAt:at,supplier:'TEST工艺',note:''},randomUUID());
+     state=await flow.logistics(logistics,ready.id,{expectedRevision:state.revision,kind:'工艺发出',supplier:'TEST工艺',note:''},randomUUID());
+     const sentAt=state.facts.at(-1)!.occurredAt!;
+     expect(Date.parse(sentAt)).toBeGreaterThanOrEqual(Date.parse(at));
+     state=await flow.logistics(logistics,ready.id,{expectedRevision:state.revision,kind:'工艺回仓',supplier:'TEST工艺',note:''},randomUUID());
+     const returnedAt=state.facts.at(-1)!.occurredAt!;
+     expect(Date.parse(returnedAt)).toBeGreaterThanOrEqual(Date.parse(sentAt));
+     if(scene)expect([sentAt,returnedAt]).toEqual([at,at]);
      const returned=state.facts.at(-1)!.factId,line=state.batchTotals![0]!.lineId,qc=f.people.qc!;
      const key=randomUUID(),input={expectedRevision:state.revision,returnFactId:returned,checks:[{lineId:line,result:'需处理' as const,problem:'TEST问题',treatment:'TEST待处理',attachmentIds:[]}],note:''};
      state=await flow.qc(qc,ready.id,input,key);await flow.qc(qc,ready.id,input,key);
