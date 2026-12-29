@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "edc9fab83a5e0f599efa2e1ccaa99cb656d38ccd",
-  "sourceFingerprint": "b5136dce7278a9cc34d2a8657f49aa452b93083af93c5ba7d277a2087470711a",
+  "sourceFingerprint": "f0a982071c360d033e6b55538d5ece9d49389ee90a042cf66a35c3dbdd43af84",
   "risk": "full",
   "checks": [
     {
@@ -26,7 +26,13 @@
           "sha256": "22247083018876738fdd544c66045c6389dddc36e462e4ccc11b59e5e362ee7c"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原应用签名会话、Chromium 与隔离 PostgreSQL。供应链总监指定质检，质检登记。设计改为无需后，旧页重派和订正被拒，重放不再提供失效动作，原历史保留。财务与绑定终审人从我的待办进入，1363、1024、390 像素覆盖通过及退回，按实际决定核对下一岗、数据库和设计师回读。仅干扰提醒采用合成消息，390 为模拟视口。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原应用签名会话、Chromium 与隔离 PostgreSQL。供应链总监指定质检，质检登记。设计改为无需后，旧页重派和订正被拒，重放不再提供失效动作，原历史保留。财务与绑定终审人从我的待办进入，1363、1024、390 像素覆盖通过及退回，按实际决定核对下一岗、数据库和设计师回读。仅干扰提醒采用合成消息，390 为模拟视口。",
+      "inputPaths": [
+        "apps",
+        "packages",
+        "tests"
+      ],
+      "inputFingerprint": "9395e77ba53f72160b2741b4a564c4ee9f3b150c1152287d8971d3b92bd31380"
     },
     {
       "id": "legacy",
@@ -50,7 +56,13 @@
           "sha256": "4a495db06a60f78ba2556a117d3e149125718f9dd690c235c60eb96e4f9dcf12"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原仓管离岗后的对色安排、保留在岗仓管、拒绝失效岗位。复用原 PostgreSQL 与真实浏览器用例。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原仓管离岗后的对色安排、保留在岗仓管、拒绝失效岗位。复用原 PostgreSQL 与真实浏览器用例。",
+      "inputPaths": [
+        "apps",
+        "packages",
+        "tests"
+      ],
+      "inputFingerprint": "9395e77ba53f72160b2741b4a564c4ee9f3b150c1152287d8971d3b92bd31380"
     },
     {
       "id": "units",
@@ -74,7 +86,37 @@
           "sha256": "5a84eb1d4bf14bb7ae0d7775af0708b9a9c86c775741744680186d2f5425c8dc"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原提醒避让、滚动后稳定位置、消息上下文、运行和路由、A/B 系列日期适用性。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原提醒避让、滚动后稳定位置、消息上下文、运行和路由、A/B 系列日期适用性。",
+      "inputPaths": [
+        "apps",
+        "packages",
+        "tests"
+      ],
+      "inputFingerprint": "9395e77ba53f72160b2741b4a564c4ee9f3b150c1152287d8971d3b92bd31380"
+    },
+    {
+      "id": "suites",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/full-gate-risk-map.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/rx4/e4/suites.json",
+      "testedHead": "e2f7b443f7fdec35760f4eaa06ce56dbf285d9aa",
+      "sourceFingerprint": "f0a982071c360d033e6b55538d5ece9d49389ee90a042cf66a35c3dbdd43af84",
+      "cwd": "/tmp/rx4/4",
+      "startedAt": "2026-12-29T08:16:46Z",
+      "endedAt": "2026-12-29T08:16:49Z",
+      "exitCode": 0,
+      "passed": 143,
+      "failed": 0,
+      "skipped": 0,
+      "log": "/tmp/rx4/e4/suites.json",
+      "logSha256": "d1edf1660dca334ab39e0a9998025d1e097ba9220163856681244f08df0e6b79",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "d1edf1660dca334ab39e0a9998025d1e097ba9220163856681244f08df0e6b79"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。核对新增浏览器实办对应的原长时业务配置及 Chromium 准备，含真实 PostgreSQL 用例选择。保留所有原测试和断言。"
     }
   ],
   "rules": [
@@ -93,7 +135,9 @@
         "apps/web/src/digital-notification-toast.tsx",
         "apps/web/src/digital-notification-position.ts",
         "apps/web/src/cost-reviews.tsx",
-        "apps/api/src/production-platform/cost-review-todos.ts"
+        "apps/api/src/production-platform/cost-review-todos.ts",
+        "scripts/ci/full-gate-risk-map.mjs",
+        "scripts/ci/prepare-settings-browser.mjs"
       ],
       "oldTests": [
         "tests/integration/preorder-material-investment-native-browser-postgres.test.ts",
@@ -101,19 +145,22 @@
         "tests/unit/digital-notification-position.test.ts",
         "tests/unit/digital-notification-runtime.test.ts",
         "tests/unit/digital-notification-child-context.test.ts",
-        "tests/unit/series-plan-dates.test.ts"
+        "tests/unit/series-plan-dates.test.ts",
+        "tests/unit/full-gate-risk-map.test.ts"
       ],
       "writes": [
         "apps/api/src/production-platform/production-readiness-service.ts",
         "apps/web/src/digital-notification-toast.tsx",
         "apps/web/src/production-readiness-panel.tsx",
         "packages/contracts/src/production-readiness.ts",
+        "scripts/test-suite-plan.mjs",
         "tests/integration/color-and-approval-native-browser-postgres.test.ts"
       ],
       "checks": [
         "actions",
         "legacy",
-        "units"
+        "units",
+        "suites"
       ],
       "newTests": [
         "tests/integration/color-and-approval-native-browser-postgres.test.ts"
