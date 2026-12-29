@@ -5,6 +5,8 @@ import type {ScheduleCompletionEstimate,ScheduleScopeProgress} from '@dx-rework/
 import {cockpitDuration,cockpitScopeProgress,CockpitScopeForecast} from './cockpit-fixed-schedule.js';
 import './po-forecast.css';
 
+import {digitalPoKey} from '@dx-rework/contracts/digital-production';
+
 const dayMs=86400000;
 const stamp=z.iso.datetime({offset:true});
 function day(value:string|null|undefined){
@@ -53,8 +55,8 @@ function poView(order:OrderJourney,line:Line){
  const result=deliveryOutlook(projected,customer,exclusive);
  const delay=delayed?.item.ownSla.overdueMinutes?.minimum;
  const reason=delayed&&scope?.state!=='terminated'?delayed.node.label+'已超时'+(delay?' '+cockpitDuration(delay):''):
-  result.date==='待核'?(scope?.coverage[0]??milestone?.coverage[0]??result.reason):result.reason;
- const status=delayed&&result.tone!=='late'&&scope?.state!=='terminated'?{risk:'工序超时',tone:'warn'}:result;
+  result.date==='待核'?(milestone?.coverage[0]??scope?.coverage[0]??result.reason):result.reason;
+ const status=delayed&&result.tone!=='late'&&scope?.state!=='terminated'?{risk:delayed.node.label+'超时',tone:'warn'}:result;
  return {line,scope,records,dates,customer,delayed,...result,...status,why:reason};
 }
 
@@ -64,26 +66,29 @@ function timeLabel(at:string|null|undefined){
 function ForecastDetail({scope}:{scope:ScheduleScopeProgress|undefined}){
  if(!scope)return null;
  const margin=cockpitScopeProgress(scope);
- return <div className="po11-meta"><span className={'cockpit-target-difference is-'+margin.tone}>{scope.completionEstimate?.kind==='lower_bound'&&margin.text==='进度待核'?'按当前进度顺延':margin.text}</span><CockpitScopeForecast scope={scope}/></div>;
+ const details=<div className="po11-meta"><span className={'cockpit-target-difference is-'+margin.tone}>{scope.completionEstimate?.kind==='lower_bound'&&margin.text==='进度待核'?'按当前进度顺延':margin.text}</span><CockpitScopeForecast scope={scope}/></div>;
+ if(scope.completionEstimate?.kind==='lower_bound')return <details className="po11-more"><summary>时间明细</summary>{details}</details>;
+ return details;
 }
 export function PoForecast({order,lines,onNode}:{order:OrderJourney;lines:Line[];onNode?:((node:JourneyNode)=>void)|undefined}){
  const [selected,setSelected]=useState(''),[tab,change]=useState('交期预测');
  const rows=lines.map(line=>poView(order,line));
  const current=rows.find(r=>r.line.id===selected)??rows.find(r=>r.delayed)??rows[0];
  if(!current)return null;
- const select=(id:string)=>{setSelected(id);};
+
  const visible=current.records.filter(({item})=>tab==='各工序用时'||(item.currentTarget&&(item.currentTarget.date??item.currentTarget.at)!==(item.goalDelta.targetDate??item.goalDelta.targetAt)));
  return <section className="po11" aria-label="交期预测">
-  <div className="po11-heading"><b>{order.designStyleNo}　{order.styleName}</b><small>{timeLabel(order.fixedSchedule?.asOf)} 更新　·　共 {rows.length} 个 PO</small></div>
+  <div className="po11-heading"><b>{order.designStyleNo} {order.styleName}</b><small>{timeLabel(order.fixedSchedule?.asOf)} 更新 · 共 {rows.length} 个 PO</small></div>
   <nav aria-label="本单时效">{['交期预测','各工序用时','时效调整记录'].map(key=><button type="button" key={key} aria-pressed={tab===key} onClick={()=>change(key)}>{key}</button>)}</nav>
   {tab==='交期预测'?<>
    <div className="journey-po-order-facts po11-body" aria-label="实际下单与逐PO交期">
     <table><thead><tr className="po11-grid po11-label"><th>PO / 颜色</th><th>客户交期</th><th>预计出货</th><th>交期风险</th><th>原因</th></tr></thead>
     <tbody>{rows.map(row=>{
      const {line,customer,dates}=row;
+     const style=line.formalStyleNo||line.temporaryStyleNo||order.designStyleNo;
      return <tr id={'po-date-'+line.id} key={line.id} className="po11-grid po11-line">
-      <td data-label="PO / 款号"><button type="button" aria-pressed={line.id===current.line.id} onClick={()=>select(line.id)}>{line.po||'待补 PO'} / {line.color}</button>
-       <small>{line.formalStyleNo||line.temporaryStyleNo||order.designStyleNo} · {line.orderedQuantity.toLocaleString()} 件</small></td>
+      <td data-label="PO / 款号"><button type="button" aria-pressed={line.id===current.line.id} onClick={()=>setSelected(line.id)}>{line.po||'待补 PO'} / {line.color}</button>
+       <small>{digitalPoKey(line.po||'')!==digitalPoKey(style)&&style+' · '}{line.orderedQuantity.toLocaleString()} 件</small></td>
       <td><span className="po11-mobile">客户交期 </span>{customer||'未登记'}<small>工厂 {dates?.factoryDeliveryDate??'未登记'}</small></td>
       <td><span className="po11-mobile">预计出货 </span><b>{row.date}</b></td>
       <td className="po11-state"><span className={'po11-badge '+row.tone}>{row.risk}</span></td>
@@ -97,7 +102,7 @@ export function PoForecast({order,lines,onNode}:{order:OrderJourney;lines:Line[]
     <button type="button" onClick={()=>change('各工序用时')}>查看工序用时 →</button>
    </div>
   </>:<div className="po11-note">
-   <select aria-label="查看 PO" value={current.line.id} onChange={e=>select(e.currentTarget.value)}>{lines.map(line=><option key={line.id} value={line.id}>{line.po} · {line.color}</option>)}</select>
+   <select aria-label="查看 PO" value={current.line.id} onChange={e=>setSelected(e.currentTarget.value)}>{lines.map(line=><option key={line.id} value={line.id}>{line.po} · {line.color}</option>)}</select>
    {!visible.length&&<p>{tab==='各工序用时'?'暂无可查看的工序记录':'暂无可查看的时效调整'}</p>}
    {visible.map(({item,node})=><div className="po11-row" key={item.id}>
     {onNode?<button type="button" onClick={()=>onNode(node)}>{node.label}</button>:<b>{node.label}</b>}

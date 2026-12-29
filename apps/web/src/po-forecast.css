@@ -32,3 +32,13 @@
  & tr.po11-grid td button{max-width:100%;white-space:normal}
  @media(max-width:900px){& thead{display:none} & tr.po11-grid .po11-state{text-align:right}}
 }
+.po11 .po11-more summary{cursor:pointer;font-size:12px;color:#526986}
+.po11 .po11-note b,.po11-heading b{overflow-wrap:anywhere}
+@media(max-width:900px){
+ .dx-production-ui .digital-journey-cockpit[data-view="order"] .cockpit-detail .po11 tr.po11-line{
+   padding:14px;
+   & td:first-child{grid-column:1;grid-row:1}
+   & td:nth-child(3){padding-left:9px;border-left:1px solid #dfe7f1}
+   & td small{font-size:12px}
+ }
+}
