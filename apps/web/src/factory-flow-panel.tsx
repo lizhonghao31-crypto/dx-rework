@@ -1,10 +1,11 @@
+import './factory-handoffs.css';
 import {WarehouseFormGuard} from './warehouse-form.js';
 import {BulkWashingPanel} from './bulk-washing-panel.js';
 import {useFactoryFlowRead} from './factory-flow-read.js';
 import {FactoryFlowOriginal,readFactoryOriginalSearch} from './factory-flow-original.js';
 import {factoryFlowProductionHref} from './factory-flow-navigation.js';
 import {QcProductionProgressPanel} from './qc-production-progress-panel.js';
-import {DocumentGuardContext} from './use-digital-detail-navigation-guard.js';
+import {DocumentGuardContext,useDigitalDetailNavigationGuard} from './use-digital-detail-navigation-guard.js';
 import {FactoryDispatchTimeInput,factoryDispatchTime} from './factory-dispatch-time-input.js';
 import {acceptanceInputNow} from './acceptance-business-time.js';
 import {FactoryProductionQcPanel} from './factory-production-qc-panel.js';
@@ -29,12 +30,12 @@ import {factoryTaskTarget,type FactoryTaskTarget} from './factory-task-target.js
 import {prepareImageUploadCandidate,sha256Hex,uploadImageWithNormalizationRetry} from './attachment-upload.js';
 import {createWebUrls} from '../url-contract.js';
 const urls=createWebUrls(import.meta.env.BASE_URL);
-type Props={orderId:string;onClose:()=>void;warehouseDispatchTask?:string;embedded?:boolean;disableDispatch?:boolean;onDispatchWriting?:(writing:boolean)=>void};
+type Props={shipSample?:{taskId:string;onSaved:()=>void};orderId:string;onClose:()=>void;warehouseDispatchTask?:string;embedded?:boolean;disableDispatch?:boolean;onDispatchWriting?:(writing:boolean)=>void};
 export function FactoryFlowPanel(props:Props){
  const target=readFactoryOriginalSearch(window.location.search);
- return target===undefined?<CurrentFactoryFlowPanel key={props.orderId} {...props}/>:<FactoryFlowOriginal {...props} target={target}/>;
+ return target===undefined||props.shipSample?<CurrentFactoryFlowPanel key={props.orderId} {...props}/>:<FactoryFlowOriginal {...props} target={target}/>;
 }
-function CurrentFactoryFlowPanel({orderId,onClose,warehouseDispatchTask,embedded,disableDispatch,onDispatchWriting}:Props){
+function CurrentFactoryFlowPanel({orderId,shipSample,onClose,warehouseDispatchTask,embedded,disableDispatch,onDispatchWriting}:Props){
  const base=`orders/${orderId}/factory-flow`,[error,setError]=useState(''),[working,setBusy]=useState(false);
  useEffect(()=>{onDispatchWriting?.(working);},[working,onDispatchWriting]);
  const inheritedGuards=useContext(DocumentGuardContext),ownGuards=useRef(new Set<()=>Promise<boolean>>()),guards=inheritedGuards??ownGuards.current;
@@ -53,7 +54,11 @@ function CurrentFactoryFlowPanel({orderId,onClose,warehouseDispatchTask,embedded
  // A selection change may leave an upload running in its original batch. The
  // existing page-leave guard still protects that write without disabling batch switching.
  const navigationWriting=useMemo(()=>({get current(){return writing.current||currentUploads.current.size>0;}}),[]);
- const save=async(path:string,body:Record<string,unknown>,outside=false)=>{if(writing.current||loading||disableDispatch||!sheet)return;writing.current=true;setBusy(true);setError('');const data=outside?body:{...body,expectedRevision:sheet.revision};const payload=JSON.stringify([path,data]);if(pending.current?.payload!==payload)pending.current={payload,key:createClientRequestId()};try{const response=await digitalRequest<FactoryFlowSheet>(outside?path:base+path,'POST',data,pending.current.key);if(outside)await reload();else setSheet(response);pending.current=null;eventTime.current=null;if(path==='/qc'){
+ const [shipEdited,setShipEdited]=useState(false);
+ useDigitalDetailNavigationGuard(shipEdited,Boolean(shipSample&&working),writing,'本次船样尚未保存，要离开并丢弃填写吗？');
+ const save=async(path:string,body:Record<string,unknown>,outside=false)=>{if(writing.current||loading||disableDispatch||!sheet)return;writing.current=true;setBusy(true);setError('');const data=outside?body:{...body,expectedRevision:sheet.revision};const payload=JSON.stringify([path,data]);if(pending.current?.payload!==payload)pending.current={payload,key:createClientRequestId()};try{const response=await digitalRequest<FactoryFlowSheet>(outside?path:base+path,'POST',data,pending.current.key);if(outside)await reload();else setSheet(response);pending.current=null;eventTime.current=null;
+ if(path==='/followup'&&body.kind==='船样寄出'){setShipEdited(false);shipSample?.onSaved();}
+ if(path==='/qc'){
  const acknowledged=new Set((body.checks as Array<{attachmentIds?:string[]}>).flatMap(check=>check.attachmentIds??[]));
  setImages(current=>Object.fromEntries(Object.entries(current).map(([scope,ids])=>[scope,ids.filter(id=>!acknowledged.has(id))])));
  setPreviews(current=>Object.fromEntries(Object.entries(current).map(([scope,photos])=>[scope,photos.filter(photo=>{
@@ -118,6 +123,41 @@ function CurrentFactoryFlowPanel({orderId,onClose,warehouseDispatchTask,embedded
  if(warehouseDispatchTask&&sheet&&!sheet.tasks.some(task=>task.taskKind==='warehouse_dispatch'&&task.taskId===warehouseDispatchTask))
   return <Surface><Button onClick={onClose}>返回来源</Button><p role="alert">该发厂任务已变更，请从仓库中心重新核对。</p></Surface>;
  const paused=Boolean(sheet?.tasks.some(task=>task.paused&&!['completed','cancelled'].includes(task.state)));
+ const sampleForm=sheet&&<section className="handoff11-sample" aria-label="本单船样">
+  <p>船样目标寄出日：{sheet.sampleTargetDate??customerPoDateLabel+'未登记'} · 按各 PO 客户交期提前 {sheet.sampleAdvanceDays??10} 天</p>
+  {sheet.canRecordShipSample&&sheet.lines.some(l=>!sheet.shipSamples?.some(r=>r.lineIds.includes(l.lineId)))&&
+   <form onChange={()=>setShipEdited(true)} key={JSON.stringify(sheet.shipSamples?.map(r=>r.eventId))} onSubmit={e=>{
+    e.preventDefault();const f=new FormData(e.currentTarget);
+    if(!f.has('sampleLine')){setError('请选择本次寄出的 PO');return;}
+    void save('/followup',{kind:'船样寄出',lineIds:f.getAll('sampleLine'),occurredAt:at(f),trackingNumber:String(f.get('tracking')??''),note:String(f.get('note')??'')});
+   }}><fieldset disabled={busy||paused}><legend>本次寄出 PO</legend>
+    {sheet.lines.filter(l=>!sheet.shipSamples?.some(r=>r.lineIds.includes(l.lineId))).map(l=><label className="handoff11-choice" key={l.lineId}>
+     <input type="checkbox" name="sampleLine" value={l.lineId} defaultChecked/>
+     <strong>{l.poNumber||'待补PO'} · {l.color}</strong>
+     <small>目标 {l.sampleTargetDate||'未登记'} · 客户交期 {l.customerDeliveryDate||'未登记'}</small>
+    </label>)}
+    <div className="ship-sample-fields">{time()}<label>快递单号<input name="tracking" required maxLength={200}/></label>
+     <label>说明<input name="note" maxLength={2000} placeholder="选填"/></label></div>
+    <Button type="submit">记录已寄出</Button></fieldset>
+   </form>}
+  {!sheet.canRecordShipSample&&<ul>{sheet.lines.map(l=><li key={l.lineId}>{l.poNumber||'待补 PO'} · {l.color} · 客户交期 {l.customerDeliveryDate||'未登记'} · 船样目标 {l.sampleTargetDate||'未登记'}</li>)}</ul>}
+  {!!sheet.shipSamples?.length&&<h3>已寄船样</h3>}
+  {sheet.shipSamples?.map(r=><article key={r.eventId}>
+   {sheet.lines.filter(l=>r.lineIds.includes(l.lineId)).map(l=><div key={l.lineId}>
+    <strong>{l.poNumber||'待补 PO'} · {l.color}</strong>
+    {sheet.canRecordShipSample&&<small> · 目标 {l.sampleTargetDate||'未登记'} · 客户交期 {l.customerDeliveryDate||'未登记'}</small>}
+   </div>)}
+   <p>已寄出 · {r.occurredAt?new Date(r.occurredAt).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'}):'实际时间未知'} · {r.operatorName} · {r.trackingNumber}</p>
+  </article>)}
+ </section>;
+ if(shipSample)return <DocumentGuardContext.Provider value={guards}><DocumentEntryScope orderId={orderId}>
+    <Surface className="handoff11-sheet"><h2>本次寄出</h2>
+   {loading&&<p role="status">正在读取船样记录…</p>}
+   {(readError||error)&&<p role="alert">{readError||error}</p>}
+   {readError&&<Button onClick={()=>void reload()}>重新读取</Button>}
+   {sheet&&(sheet.tasks.some(t=>t.taskId===shipSample.taskId&&t.taskKind==='bulk_ship_sample')?sampleForm:<p role="alert">船样任务已变化，请返回列表刷新。</p>)}
+  </Surface>
+ </DocumentEntryScope></DocumentGuardContext.Provider>;
  const qualityTarget=qualityRecordTarget(new URLSearchParams(search));
  // Close delegates to the internal router, which already calls the registered
  // photo guard. Only the in-place refresh uses the local guard directly.
@@ -156,7 +196,7 @@ function CurrentFactoryFlowPanel({orderId,onClose,warehouseDispatchTask,embedded
    {sheet.batchMode&&<FactoryBatchPanel sheet={sheet} busy={busy} paused={paused} action="dispatch" shipping={Boolean(embedded)} save={save} photos={photos}/>}
    {(!embedded||sheet.facts.some(f=>f.kind==='仓库实际发厂'))&&<h3>实际发厂记录</h3>}{sheet.facts.filter(fact=>fact.kind==='仓库实际发厂').map(fact=><p key={fact.factId}>{fact.occurredAt?new Date(fact.occurredAt).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'}):'时间待核'} · {fact.actorName} · {String(fact.payload.note??'')}</p>)}
   </div>}</section></Surface></DocumentEntryScope></DocumentGuardContext.Provider>;
- return <DocumentGuardContext.Provider value={guards}><DocumentEntryScope orderId={orderId}><Surface className="factory-flow"><section aria-label="工厂流程资料"><div className="pattern-actions"><Button disabled={busy} onClick={()=>void guarded(onClose)}>返回</Button><Button disabled={busy||loading} onClick={()=>void guarded(async()=>{await reload();setReadEpoch(v=>v+1);}).catch(()=>undefined)}>刷新</Button></div><h2>{{overview:'裁后工艺、QC与发厂',logistics:'裁后工艺物流',qc:'工艺QC',dispatch:'仓库实际发厂',followup:'工厂跟进',productionQc:'工厂成衣QC',productionProgress:'工厂生产跟踪'}[target.action]}</h2>{error&&<p role="alert">{error}</p>}{readError&&<p role="alert">工厂流程资料暂不可读：{readError}</p>}{peopleError&&<p role="alert">办理人员读取失败：{peopleError}</p>}{loading&&<p role="status">正在读取工厂资料…</p>}{sheet&&<div inert={loading}>
+ return <DocumentGuardContext.Provider value={guards}><DocumentEntryScope orderId={orderId}><Surface className={target.action==='logistics'?'factory-flow handoff11-logistics':'factory-flow'}><section aria-label="工厂流程资料"><div className="pattern-actions"><Button disabled={busy} onClick={()=>void guarded(onClose)}>返回</Button><Button disabled={busy||loading} onClick={()=>void guarded(async()=>{await reload();setReadEpoch(v=>v+1);}).catch(()=>undefined)}>刷新</Button></div><h2>{{overview:'裁后工艺、QC与发厂',logistics:'裁后工艺物流',qc:'工艺QC',dispatch:'仓库实际发厂',followup:'工厂跟进',productionQc:'工厂成衣QC',productionProgress:'工厂生产跟踪'}[target.action]}</h2>{error&&<p role="alert">{error}</p>}{readError&&<p role="alert">工厂流程资料暂不可读：{readError}</p>}{peopleError&&<p role="alert">办理人员读取失败：{peopleError}</p>}{loading&&<p role="status">正在读取工厂资料…</p>}{sheet&&<div inert={loading}>
  {target.error||target.lineId&&!sheet.lines.some(line=>line.lineId===target.lineId)?<p role="alert">{target.error||'本单不存在指定PO；请从原订单刷新进入，不能沿用其它单的编号'}</p>:null}
  {target.action!=='overview'&&!({logistics:sheet.canLogistics,qc:sheet.canQc,dispatch:sheet.canWarehouse,followup:sheet.canFollowup||sheet.canRecordShipSample,productionQc:sheet.canProductionQc,productionProgress:true})[target.action]&&<p role="status">当前岗位可以查看原事实，但无权办理此项动作；以服务端对应岗位和派工权限为准。</p>}
  {target.action==='productionProgress'&&<QcProductionProgressPanel key={`${orderId}:${readEpoch}`} orderId={orderId} people={people}/>}
@@ -170,7 +210,6 @@ function CurrentFactoryFlowPanel({orderId,onClose,warehouseDispatchTask,embedded
  {sheet.batchMode&&!['followup','productionQc','productionProgress'].includes(target.action)&&<FactoryBatchPanel sheet={sheet} busy={busy} paused={paused} action={target.action} fixedStepRef={target.stepRef} save={save} photos={photos}/>}
  {Boolean(sheet.returnLogistics?.length)&&<details><summary>工厂发回仓物流预计</summary>{sheet.returnLogistics!.map(r=><p key={`${r.productionId}:${r.factoryDecisionId}`}>{r.supplierName} · 已登记发货日期 {r.shippedOn} · {r.hasReceived||r.firstReceivedAt?'已有实际到仓记录，余量请在原回货区核对':r.arrivalRange?`预计到仓范围 ${new Date(r.arrivalRange.fromInclusive).toLocaleDateString('zh-CN',{timeZone:'Asia/Shanghai'})}—${new Date(Date.parse(r.arrivalRange.toExclusive)-1).toLocaleDateString('zh-CN',{timeZone:'Asia/Shanghai'})}${r.estimateExpired?'（预计范围已过，请跟进实际物流）':''}`:'物流标准未知'}。原记录仅有日期，未记录实际时刻；此为物流预计。</p>)}</details>}
  {Boolean(sheet.productionChecks?.length)&&<FactoryProductionQcPanel sheet={sheet} busy={busy} paused={paused} open={target.action==='productionQc'} save={save}/>}
- <p><a href={productionWorkspaceDomainHref(`${urls.pageUrl("ui/digital-production")}?closure=${orderId}`,window.location.search)}>查看原回货、返工、装箱与结案</a></p><details><summary>船样记录</summary><p>船样目标寄出日：{sheet.sampleTargetDate??`${customerPoDateLabel}未登记`}（各 PO {customerPoDateLabel}前{sheet.sampleAdvanceDays??10}个自然日，按最早目标跟进）。船样记录不作为其它生产动作的额外门槛。</p><ul>{sheet.lines.map(line=><li key={line.lineId}>{line.poNumber||'待补 PO'} / {line.color}：{customerPoDateLabel} {line.customerDeliveryDate||'未登记'} · 船样目标 {line.sampleTargetDate||'未登记'}</li>)}</ul>{sheet.canRecordShipSample&&<form onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void save('/followup',{kind:'船样寄出',lineIds:f.getAll('sampleLine'),occurredAt:at(f),trackingNumber:String(f.get('tracking')??''),note:String(f.get('note')??'')});}}><fieldset disabled={busy||paused}><legend>船样寄出记录</legend><p>大货生产前安排寄出。</p>{sheet.lines.filter(l=>!sheet.shipSamples?.some(r=>r.lineIds.includes(l.lineId))).map(l=><label key={l.lineId}><input type="checkbox" name="sampleLine" value={l.lineId} defaultChecked/>{l.poNumber||'待补PO'} · {l.color}</label>)}<div className="ship-sample-fields">{time()}<label>快递单号<input name="tracking" required maxLength={200}/></label><label>说明<input name="note" maxLength={2000}/></label></div><Button type="submit" disabled={sheet.lines.every(l=>sheet.shipSamples?.some(r=>r.lineIds.includes(l.lineId)))}>记录已寄出</Button></fieldset></form>}{sheet.shipSamples?.map(r=><p key={r.eventId}>已寄出 · {r.occurredAt?new Date(r.occurredAt).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'}):'实际时间未知'} · {r.operatorName} · {r.trackingNumber}</p>)}
- </details><details><summary>事实与检查历史</summary>{sheet.facts.map(f=><p key={f.factId} id={`fact-${f.factId}`}>{f.kind} · {f.actorName} · {f.occurredAt?new Date(f.occurredAt).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'}):'真实时间未知'} · {String(f.payload.note??'')}{f.payload.trackingNumber?` · 快递单号 ${String(f.payload.trackingNumber)}`:''}</p>)}{sheet.checks.map(c=><section key={c.checkId} id={`check-${c.checkId}`}><p>{sheet.lines.find(l=>l.lineId===c.lineId)?.poNumber||"待补PO"} / {sheet.lines.find(l=>l.lineId===c.lineId)?.color} · {c.returnFactId===sheet.currentReturn?.factId?"本次回仓":"历史回仓"} · {c.result} · {c.checkedBy} · {new Date(c.checkedAt).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'})}</p><p>{c.problem} {c.treatment}</p>{c.attachmentIds.map(a=><a key={a} href={urls.apiUrl(`digital-production/${base}/attachments/${a}`)} target="_blank" rel="noreferrer">查看检查图片</a>)}</section>)}
+ <p><a href={productionWorkspaceDomainHref(`${urls.pageUrl("ui/digital-production")}?closure=${orderId}`,window.location.search)}>查看原回货、返工、装箱与结案</a></p><details><summary>船样记录</summary>{sampleForm}</details><details><summary>事实与检查历史</summary>{sheet.facts.map(f=><p key={f.factId} id={`fact-${f.factId}`}>{f.kind} · {f.actorName} · {f.occurredAt?new Date(f.occurredAt).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'}):'真实时间未知'} · {String(f.payload.note??'')}{f.payload.trackingNumber?` · 快递单号 ${String(f.payload.trackingNumber)}`:''}</p>)}{sheet.checks.map(c=><section key={c.checkId} id={`check-${c.checkId}`}><p>{sheet.lines.find(l=>l.lineId===c.lineId)?.poNumber||"待补PO"} / {sheet.lines.find(l=>l.lineId===c.lineId)?.color} · {c.returnFactId===sheet.currentReturn?.factId?"本次回仓":"历史回仓"} · {c.result} · {c.checkedBy} · {new Date(c.checkedAt).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'})}</p><p>{c.problem} {c.treatment}</p>{c.attachmentIds.map(a=><a key={a} href={urls.apiUrl(`digital-production/${base}/attachments/${a}`)} target="_blank" rel="noreferrer">查看检查图片</a>)}</section>)}
  </details></div>}</section><BulkWashingPanel orderId={orderId}/></Surface></DocumentEntryScope></DocumentGuardContext.Provider>;
 }

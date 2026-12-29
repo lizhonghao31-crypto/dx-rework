@@ -1,0 +1,98 @@
+/* Scoped to the factory jobs. Keep original work ledgers and document actions in place. */
+.handoff11-layout,.handoff11-pattern .bulk-preparation-reference-layout {
+ display:grid;grid-template-columns:minmax(212px,26%) minmax(0,1fr);gap:20px;align-items:start;
+ color:#122845;overflow-wrap:anywhere;
+}
+.handoff11-layout>.handoff11-rail,.handoff11-sheet,.handoff11-cut,.handoff11-pattern :is(.bulk-preparation-reference-source,.bulk-preparation-reference-conditions),
+.handoff11-logistics .factory-batch-panel,.handoff11-wash-unit {
+ min-width:0;background:#fff;border:1px solid #dbe4ef;border-radius:16px;padding:20px;box-shadow:0 2px 5px #23384c05;
+}
+.handoff11-layout>.handoff11-rail{display:grid;gap:10px;max-height:76vh;overflow:auto;align-content:start}
+.handoff11-rail :is(a,div){display:block;padding:14px;border-radius:10px;border:1px solid #e3ebf5;color:#172b45;text-decoration:none}
+.handoff11-rail :is(a[aria-current],a:hover,div:first-of-type){background:#edf5ff;color:#075ce2;box-shadow:inset 3px 0 currentColor;border-color:#d5e6fa}
+.handoff11-rail small,.handoff11-choice small{display:block;color:#506887;line-height:1.6;margin-top:4px}
+.handoff11-rail h2,.handoff11-sheet h2,.handoff11-sample h3{font-size:18px;color:#122845;margin:0 0 6px}
+.handoff11-sample p{color:#526985;font-size:14px}
+.handoff11-sheet h2,.handoff11-sample h3,.handoff11-pattern h3{border-left:4px solid #065ee4;padding-left:10px}
+.handoff11-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(116px,1fr));background:#f4f8fd;color:#526985;gap:12px;border-radius:12px;padding:16px;margin:8px 0 16px}
+.handoff11-metrics div{padding-inline:10px;border-left:1px solid #dce5f2;font-size:14px}
+.handoff11-metrics div:first-child{border:0}
+.handoff11-metrics b{display:block;color:#112c4d;font-size:19px;margin-top:6px}
+.handoff11-modes{display:flex;flex-wrap:wrap;gap:4px;background:#eff4fa;border-radius:10px;padding:4px;margin:12px 0;min-width:0}
+.handoff11-modes button{flex:1 1 90px;border:0;background:transparent;font:inherit;min-height:40px;color:#425c79;border-radius:7px;cursor:pointer}
+.handoff11-modes button[aria-pressed=true]{background:white;color:#075ce2;font-weight:650;box-shadow:0 1px 5px #16386117}
+.handoff11-modes button:disabled{opacity:.55;cursor:default}
+.handoff11-pattern .pattern-actions:has(.preparation-range-action){display:block}
+.handoff11-pattern .preparation-range-action,.handoff11-sample,.handoff11-wash-unit {width:100%;box-sizing:border-box;min-width:0}
+.handoff11-pattern .preparation-range-action summary,.handoff11-wash-unit summary{cursor:pointer;font-size:16px;font-weight:650;padding-block:8px}
+:is(.handoff11-pattern,.handoff11-logistics,.handoff11-sheet,.handoff11-wash-unit) fieldset {border:0;padding:6px 0;margin:0;min-width:0}
+:is(.handoff11-pattern,.handoff11-logistics,.handoff11-sheet,.handoff11-wash-unit) legend{font-weight:650;color:#153454;padding:8px 0}
+:is(.handoff11-layout,.handoff11-logistics,.handoff11-pattern,.handoff11-wash-unit) :is(input:not([type=checkbox],[type=radio],[type=file]),textarea,select){
+ width:100%;min-width:0;min-height:44px;border-radius:9px;padding:9px 12px;background:white;color:#112642;border:1px solid #cbd9ea;font:inherit;box-sizing:border-box
+}
+.handoff11-sheet .ship-sample-fields,.handoff11-wash-unit form fieldset,.handoff11-logistics form:has(#factory-logistics) fieldset{
+ display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px;margin:16px 0
+}
+.handoff11-wash-unit form fieldset>:not(label),.handoff11-logistics form:has(#factory-logistics) fieldset>:not(label),.handoff11-sheet .ship-sample-fields label:last-child {grid-column:1/-1}
+.handoff11-sheet .ship-sample-fields label,.handoff11-wash-unit form label,.handoff11-logistics fieldset label{display:grid;gap:6px;font-size:14px;min-width:0;color:#455d7a}
+:is(.handoff11-sample .handoff11-choice,.handoff11-pattern .preparation-range-choice){
+ display:flex;flex-wrap:wrap;align-items:center;gap:9px;min-height:48px;margin:8px 0;padding:10px 15px;border-radius:10px;border:1px solid #dce6f3;background:#fff
+}
+:is(.handoff11-sample .handoff11-choice,.handoff11-pattern .preparation-range-choice):has(:checked){background:#f3f8ff;border-color:#98c2ff}
+:is(.handoff11-sample,.handoff11-pattern) input[type=checkbox]{width:18px;height:18px;accent-color:#075ce2}
+.handoff11-choice small{margin:0 0 0 auto}
+.handoff11-sample article{border-top:1px solid #e6edf6;padding:14px 0 0}
+.handoff11-sheet .handoff11-sample fieldset>button,.handoff11-wash-unit fieldset>button,.handoff11-logistics fieldset>button{display:block;justify-self:end;margin-left:auto}
+.handoff11-wash-unit{margin-block:12px}
+.handoff11-cut .cutting-record-panel,.handoff11-cut>.dx-surface{padding:12px 0;border:none;box-shadow:none}
+.handoff11-cut .rework-v2-upload{border-radius:12px;border:1px dashed #9dbfed;background:#f5f9ff;color:#075ce2;min-height:88px;justify-content:center}
+@media(max-width:900px){
+ .handoff11-layout,.handoff11-pattern .bulk-preparation-reference-layout{display:block}
+ .handoff11-layout>.handoff11-rail{display:none}
+ .handoff11-sheet,.handoff11-cut,.handoff11-pattern :is(.bulk-preparation-reference-source,.bulk-preparation-reference-conditions),.handoff11-logistics .factory-batch-panel,.handoff11-wash-unit{padding:14px;margin-bottom:12px}
+}
+@media(max-width:640px){
+ .handoff11-sheet .ship-sample-fields,.handoff11-wash-unit form fieldset,.handoff11-logistics form:has(#factory-logistics) fieldset{grid-template-columns:minmax(0,1fr)}
+ .handoff11-metrics{gap:5px;padding:12px 6px;grid-template-columns:repeat(auto-fit,minmax(76px,1fr))}
+ .handoff11-metrics div{font-size:12px;padding-inline:5px}.handoff11-metrics b{font-size:16px}
+ .handoff11-modes button{font-size:13px;flex-basis:64px}
+ .handoff11-sheet .handoff11-sample fieldset>button,.handoff11-logistics fieldset>button,.handoff11-wash-unit fieldset>button{width:100%}
+}
+.handoff11-bulk-work>.handoff11-task-list,.handoff11-bulk-work>.bulk-workroom-detail{min-width:0}
+.handoff11-bulk-work>.handoff11-task-list{max-height:82vh;overflow:auto;padding-right:6px}
+.handoff11-bulk-work .pattern-board-scroll .pattern-board-columns.bulk-pattern-columns{display:grid;grid-template-columns:minmax(0,1fr);min-width:0;gap:10px}
+.handoff11-bulk-work .pattern-board-columns.bulk-pattern-columns .pattern-lane-cards{display:grid;grid-template-columns:minmax(0,1fr)}
+.handoff11-bulk-work .handoff11-pattern .bulk-preparation-reference-layout{grid-template-columns:minmax(0,1fr)}
+.handoff11-bulk-work .handoff11-pattern .bulk-preparation-reference-source{display:flex;gap:14px;align-items:start;flex-wrap:wrap}
+.handoff11-bulk-work .handoff11-pattern .bulk-preparation-reference-source img{width:88px;height:88px;object-fit:contain}
+@media(max-width:900px){.handoff11-bulk-work{display:flex;flex-direction:column}.handoff11-bulk-work>.bulk-workroom-detail{order:-1;width:100%}.handoff11-bulk-work>.handoff11-task-list{width:100%;max-height:none}}
+.handoff11-rail>button{background:#fff;color:#122845;border:1px solid #dbe4ef;border-radius:10px;padding:14px;text-align:left;font:inherit;overflow-wrap:anywhere;cursor:pointer}
+.handoff11-rail>button[aria-current]{background:#edf5ff;color:#075ce2;box-shadow:inset 3px 0 currentColor}
+.handoff11-cut-facts{padding:12px 0;border-bottom:1px solid #e6edf6}
+.handoff11-cut-facts>summary{cursor:pointer;font-weight:600;color:#265286}
+.handoff11-cut .cutting-record-actions{position:static;background:transparent}
+:is(.handoff11-sheet,.handoff11-wash-unit,.handoff11-logistics) form fieldset>button[type=submit]:not(:disabled){
+ color:#fff;background:#075ce2;border-color:#075ce2;border-radius:9px;min-height:44px;padding:10px 22px;
+}
+.handoff11-cut .cutting-count-control input:not([type=checkbox]){border:0;box-shadow:none;outline:none}
+.handoff11-cut .cutting-count-control:focus-within{outline:2px solid #1463de;outline-offset:1px}
+.handoff11-scopes,.handoff11-layout>.factory-batch-panel{min-width:0}
+.handoff11-scopes>div:first-child>.handoff11-wash-unit{margin-top:0}
+.handoff11-rail button:hover{background:#f4f8ff;color:#065ee4}
+.handoff11-pattern .bulk-preparation-reference-source>a{height:128px}
+.handoff11-pattern .bulk-preparation-reference-conditions>div{grid-template-columns:repeat(auto-fit,minmax(118px,1fr))}
+.handoff11-pattern .bulk-preparation-reference-work .pattern-actions{display:block}
+.handoff11-pattern .bulk-preparation-reference-work .preparation-range-action fieldset{display:grid;grid-template-columns:minmax(0,1fr)}
+.handoff11-pattern .bulk-preparation-reference-work .preparation-range-action button:not(.handoff11-modes button):not(:disabled){background:#075ce2;color:white;justify-self:end}
+.handoff11-pattern .bulk-preparation-reference-work .preparation-range-choice{display:flex;align-items:center;gap:8px}
+@media(min-width:901px){
+ .handoff11-pattern .bulk-preparation-reference-source{grid-row:1/3}
+ .handoff11-pattern .bulk-preparation-reference-work{grid-column:2;grid-row:2}
+ .handoff11-pattern .bulk-preparation-reference-conditions{grid-column:2;grid-row:1}
+ .handoff11-bulk-work .handoff11-pattern .bulk-preparation-reference-layout>*{grid-area:auto}
+}
+@media(max-width:900px){
+ .handoff11-pattern .bulk-preparation-reference-layout{display:flex;flex-direction:column;align-items:stretch}
+ .handoff11-pattern .bulk-preparation-reference-work{order:-1}
+ .handoff11-pattern .bulk-preparation-reference-source>a{height:90px}
+}

@@ -1,3 +1,4 @@
+import './factory-handoffs.css';
 import {beginForegroundWait,useForegroundWait} from "./foreground-loading.js";
 import {useForegroundRead} from "./use-foreground-read.js";
 import {
@@ -324,6 +325,31 @@ function CuttingSheetOriginalPhotos({photos}:{photos:NonNullable<CuttingOrderDet
       </article>)}
     </div>
   </div>:null;
+}
+
+function CuttingRail({current,returnTo}:{current:CuttingOrderDetail;returnTo:string}){
+  const [query,setQuery]=useState("");
+  const [result,setResult]=useState<CuttingOrderListItem[]>([]),[failed,setFailed]=useState(false);
+  useEffect(()=>{
+    const abort=new AbortController();
+    setFailed(false);setResult([]);
+    const timer=setTimeout(()=>{
+      const params=new URLSearchParams({q:query.trim(),page:"1",status:"all",outOfRange:"false"});
+      void cuttingRequest("orders?"+params,CuttingOrderListResponseSchema,{signal:abort.signal}).then(response=>{
+        if(!abort.signal.aborted)setResult(response.items);
+      }).catch(()=>{if(!abort.signal.aborted)setFailed(true);});
+    },250);
+    return ()=>{clearTimeout(timer);abort.abort();};
+  },[query]);
+  const rows=query.trim()?result:[current,...result.filter(r=>r.cuttingOrderId!==current.cuttingOrderId)];
+  return <section className="handoff11-rail"><h2>裁床实裁</h2>
+    <input aria-label="查找裁床订单" type="search" maxLength={100} value={query} onChange={e=>setQuery(e.target.value)} placeholder="搜索款号"/>
+    {failed&&<small role="status">暂时无法读取列表，请返回裁床订单刷新。</small>}
+    {rows.map(row=><a href={cardHref(row,returnTo)} key={row.cuttingOrderId} aria-current={row.cuttingOrderId===current.cuttingOrderId?'page':undefined}>
+      <b>{row.formalStyleNo??row.displayStyleNo} · {row.color}</b><small>{statusLabel(row.status)} · {row.contractQuantity} 件</small>
+      <small>{processLabel(row.cuttingProcess,row.cuttingProcessOther)} · {row.supplierName}</small>
+    </a>)}
+  </section>;
 }
 
 export function CuttingDetailPage({ cuttingOrderId }: { cuttingOrderId: string }) {
@@ -668,8 +694,15 @@ export function CuttingDetailPage({ cuttingOrderId }: { cuttingOrderId: string }
       {!item && !error ? <p role="status">正在读取裁床订单…</p> : null}
       {item && readingOriginal && !originalRecord?<Surface><p role="alert">找不到所选裁床原记录或版本，请返回原单核对。</p></Surface>:null}
       {item && (!readingOriginal||originalRecord) ? (
-        <>
-          <Surface>
+        <div className="handoff11-layout">
+          <CuttingRail current={item} returnTo={backHref}/>
+          <div className="handoff11-cut">
+          <div className="handoff11-metrics">
+           <div>本款色数量<b>{item.contractQuantity} 件</b></div>
+           <div>裁床方式<b>{processLabel(item.cuttingProcess,item.cuttingProcessOther)}</b></div>
+           <div>颜色<b>{item.color??'未登记'}</b></div>
+          </div>
+          <details className="handoff11-cut-facts" open={!item.canRecord||readingOriginal}><summary>订单资料</summary>
             <dl className="cutting-detail__facts">
               <div><dt>正式款号</dt><dd>{item.formalStyleNo ?? "待补正式款号"}</dd></div>
               <div><dt>代用款号</dt><dd>{item.alternateStyleNo ?? "—"}</dd></div>
@@ -683,7 +716,7 @@ export function CuttingDetailPage({ cuttingOrderId }: { cuttingOrderId: string }
               <div><dt>裁床方式</dt><dd>{processLabel(item.cuttingProcess, item.cuttingProcessOther)}</dd></div>
               <div><dt>工艺及承包范围</dt><dd>{item.processes.length ? item.processes.join("、") : "—"}</dd></div>
             </dl>
-          </Surface>
+          </details>
           {item.photos.length ? (
             <Surface className="cutting-detail__photos">
               <details>
@@ -870,7 +903,7 @@ export function CuttingDetailPage({ cuttingOrderId }: { cuttingOrderId: string }
               </p>
             )}
           </Surface>}
-        </>
+        </div></div>
       ) : null}
     </div>
   );

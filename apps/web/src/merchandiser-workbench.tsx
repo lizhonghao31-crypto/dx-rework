@@ -23,6 +23,7 @@ import {OrderRushBadge} from './order-rush-badge.js';
 import {OriginalDocumentDirectory,originalDocumentHref} from './original-document-directory.js';
 import {navigateInternalPage} from './internal-navigation.js';
 import {ProductionReadinessPanel} from './production-readiness-panel.js';
+import {FactoryFlowPanel} from './factory-flow-panel.js';
 import {WorkbenchFactoryCommunicationPanel} from './workbench-factory-communication-panel.js';
 import {feedbackFetch,feedbackJson} from './request-response-feedback.js';
 import {DocumentGuardContext} from './use-digital-detail-navigation-guard.js';
@@ -33,7 +34,7 @@ const labels={preparation:'接资料与投料',commercial:'核价与制单',sour
 const states={mine:'待我办理',waiting:'等待他人',returned:'退回修改',completed:'已办理'} as const;
 const urls=createWebUrls(import.meta.env.BASE_URL);
 type OriginalWorkRow=MerchandiserWorkResponse['items'][number];
-type OpenAction=({kind:'contract';caseId:string;documentId:string|null}|{kind:'investment';resource:{kind:'source'|'order';id:string}}|
+type OpenAction=({kind:'shipSample';orderId:string}|{kind:'contract';caseId:string;documentId:string|null}|{kind:'investment';resource:{kind:'source'|'order';id:string}}|
  {kind:'craft';scope:MerchandiserCraftCommunication})&{row:OriginalWorkRow};
 export function MerchandiserWorkbench({search}:{search:string}){
  const [route,setRoute]=useState(()=>readMerchandiserWorkbenchRoute(new URLSearchParams(search)));
@@ -189,6 +190,7 @@ function OriginalMerchandiserOrders({route,change}:{route:MerchandiserWorkbenchR
  </section>;
 }
 function CurrentMerchandiserActions({route,change}:{route:MerchandiserWorkbenchRoute;change:(value:MerchandiserWorkbenchRoute)=>void}){
+ const [sampleFilter,setSampleFilter]=useState('');
  const [search,setSearch]=useState(route.search),[retry,setRetry]=useState(0);
  const [action,setAction]=useState<OpenAction|null>(null),guards=useRef(new Set<()=>Promise<boolean>>());
  const listHeading=useRef<HTMLHeadingElement>(null),returnFocus=useRef<{button:HTMLButtonElement;scroll:number}|null>(null);
@@ -222,7 +224,7 @@ function CurrentMerchandiserActions({route,change}:{route:MerchandiserWorkbenchR
  },[key,path]);
  const region=useOriginalReturnFocus(route.focus,Boolean(exact||error)&&!action);
  const open=(button:HTMLButtonElement,next:OpenAction)=>{returnFocus.current={button,scroll:window.scrollY};setAction(next);};
- const close=async()=>{for(const guard of guards.current)if(!await guard())return;setAction(null);};
+ const close=async()=>{for(const guard of guards.current)if(!await guard())return;setSampleFilter('');setAction(null);};
  const saved=()=>setRetry(attempt=>attempt+1);
  const narrow=useNarrowView();
  const operation=(row:OriginalWorkRow)=>{
@@ -242,6 +244,8 @@ function CurrentMerchandiserActions({route,change}:{route:MerchandiserWorkbenchR
      {kind:'contract',caseId:workRoute.entityId,documentId:workRoute.contractReturn?.documentId??workRoute.transferContract?.documentId??null,row})}>去回签</Button>;
     if(inlineInvestment)return <Button label="办理本单投面辅料" size="sm" variant="primary"
      onClick={event=>open(event.currentTarget,{kind:'investment',row,resource:{kind:workRoute.routeName==='digital_source_material_investment'?'source':'order',id:workRoute.entityId}})}>去投料</Button>;
+    if(row.shipSample&&row.originalOrderId&&row.state==='mine'&&workRoute.routeName==='digital_production_task')
+     return <Button label="寄船样" size="sm" variant="primary" onClick={event=>open(event.currentTarget,{kind:'shipSample',row,orderId:row.originalOrderId!})}>寄船样</Button>;
     if(row.craftCommunication)return <Button label="办理本项工艺沟通" size="sm" variant="primary"
       onClick={event=>open(event.currentTarget,{kind:'craft',scope:row.craftCommunication!,row})}>去沟通</Button>;
     return <MerchandiserOriginalLink route={route} rowId={row.itemId} target={todoDestination(workRoute)} label="去办理" text={workRoute.routeName==="digital_production_instruction"?"去制单":"去办理"}/>;
@@ -251,7 +255,27 @@ function CurrentMerchandiserActions({route,change}:{route:MerchandiserWorkbenchR
    {exact&&!exact.craftOnly&&<Button label="查订单" variant="secondary" onClick={()=>change({...route,page:1,view:'orders'})}
     icon={<Icon aria-hidden="true" icon={OrderIcon}/>}>我的订单</Button>}
   </div>}
-  {action&&action.kind!=='investment'&&<><h1>跟单工作区</h1><OriginalWorkSummary key={action.row.itemId} action={action}/></>}
+  {action?.kind==='shipSample'&&<DocumentGuardContext.Provider value={guards.current}>
+    <div className="merch-title"><h1>船样寄出</h1><strong>{action.row.orderNumber??action.row.styleNo}</strong>
+      <Button label="返回跟单列表" variant="secondary" onClick={()=>void close()}>返回列表</Button></div>
+    <div className="handoff11-layout">
+     <section className="handoff11-rail"><h2>本单与本页待寄</h2>
+      <input type="search" placeholder="搜索款号或 PO" aria-label="筛选本页船样" value={sampleFilter} onChange={e=>setSampleFilter(e.target.value)}/>
+      {[action.row,...(exact?.items??[]).filter(row=>row.itemId!==action.row.itemId&&row.shipSample&&row.originalOrderId&&row.state==='mine'&&row.route.routeName==='digital_production_task')]
+        .filter(row=>[row.styleNo,row.orderNumber,...row.poNumbers].join(' ').toLowerCase().includes(sampleFilter.trim().toLowerCase()))
+        .map(row=><button type="button" key={row.itemId} aria-current={action.row.itemId===row.itemId?'page':undefined}
+         onClick={async()=>{
+          const orderId=row.originalOrderId;
+          if(!orderId||action.row.itemId===row.itemId)return;
+          for(const guard of guards.current)if(!await guard())return;
+          setAction({kind:'shipSample',row,orderId});
+         }}>
+          <b>{row.orderNumber||row.styleNo}</b><small>{row.poNumbers.join(' · ')}</small></button>)}
+     </section>
+    <FactoryFlowPanel embedded key={action.row.itemId} orderId={action.orderId} shipSample={{taskId:action.row.itemId,onSaved:saved}} onClose={()=>void close()}/>
+    </div>
+  </DocumentGuardContext.Provider>}
+  {action&&action.kind!=='investment'&&action.kind!=='shipSample'&&<><h1>跟单工作区</h1><OriginalWorkSummary key={action.row.itemId} action={action}/></>}
   {action?.kind==='contract'&&<MerchandiserContractReturn key={`${action.caseId}:${action.documentId}`} caseId={action.caseId}
    requestedDocumentId={action.documentId} onClose={()=>setAction(null)} onSaved={saved}/>}
   {action?.kind==='investment'&&<DocumentGuardContext.Provider value={guards.current}><section className="merch-buy" aria-label="本单投面辅料">

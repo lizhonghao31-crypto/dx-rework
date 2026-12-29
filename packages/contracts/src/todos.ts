@@ -204,7 +204,7 @@ export const MerchandiserCraftCommunicationSchema=z.object({orderId:z.uuid(),pre
 export type MerchandiserCraftCommunication=z.infer<typeof MerchandiserCraftCommunicationSchema>;
 export const MerchandiserWorkItemSchema=z.object({itemId:z.string().min(1),kind:MerchandiserWorkKindSchema,title:z.string().min(1),
  route:TodoRouteDescriptorSchema,dueAt:z.string().nullable(),orderNumber:z.string().nullable(),styleNo:z.string().nullable(),
- originalOrderId:z.uuid().optional(),craftCommunication:MerchandiserCraftCommunicationSchema.optional(),
+ originalOrderId:z.uuid().optional(),shipSample:z.literal(true).optional(),craftCommunication:MerchandiserCraftCommunicationSchema.optional(),
  poNumbers:z.array(z.string()),customer:z.string().nullable(),factory:z.string().nullable(),urgent:z.boolean(),
  state:MerchandiserWorkActionFilterSchema,responsibleName:z.string().nullable().optional()}).strict();
 export const MerchandiserWorkResponseSchema=z.object({items:z.array(MerchandiserWorkItemSchema),page:z.number().int().positive(),total:z.number().int().nonnegative(),craftOnly:z.literal(true).optional()}).strict();

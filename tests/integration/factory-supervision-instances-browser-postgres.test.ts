@@ -81,6 +81,44 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
  let h:Awaited<ReturnType<typeof supplychainSettingsBrowser>>;
  beforeAll(async()=>{h=await supplychainSettingsBrowser(url!,await mkdtemp(join(tmpdir(),'dx-factory-supervision-app-')),{fullApp:true,cutting:true,workbenchNumberedCreation:true,originalCraftRework:true,merchandiserWorkbench:true});configureTimelineAdoption(h.f.db,'fixed_v2');});
  afterAll(async()=>{if(h){configureTimelineAdoption(h.f.db,'legacy');await h.writeEvidence();await h.dispose();}});
+ it('opens the original ship sample task directly in the merchandiser workbench and hands off its actual PO once',async()=>{
+  const f=h.f,original=await f.bulkReady('无'),flow=new FactoryFlowService(f.db);
+  const before=await flow.read(original.primary,original.id);
+  const task=before.tasks.find(t=>t.taskKind==='bulk_ship_sample')!;
+  expect(before.canRecordShipSample).toBe(true);
+  const tab=await h.open(original.primary.actorId,1363,{},'/ui/my-tasks'),page=tab.page;
+  try{
+   page.setDefaultTimeout(12000);
+   const list=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/todos/merchandiser/current');
+   await page.locator('nav[aria-label="主导航"]').getByRole('link',{name:'跟单工作区',exact:true}).click();
+   const response=await list;expect(response.status()).toBe(200);
+   expect((await response.json()).items).toContainEqual(expect.objectContaining({itemId:task.taskId,shipSample:true,originalOrderId:original.id}));
+   const row=page.getByRole('button',{name:'寄船样',exact:true}).first();
+   await row.click();
+   const panel=page.getByRole('region',{name:'本单船样',exact:true});
+   await panel.waitFor();
+   await page.screenshot({path:join(h.evidence,'sample-pc.png'),fullPage:true});
+   await page.setViewportSize({width:390,height:844});
+   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+   await panel.getByLabel('快递单号').fill('TEST-PR11-POST');
+   await page.getByRole('button',{name:'返回跟单列表'}).click();
+   await page.locator('[data-system-dialog-kind="confirm"]').getByRole('button',{name:'取消',exact:true}).click();
+   expect(await panel.getByLabel('快递单号').inputValue()).toBe('TEST-PR11-POST');
+   await page.screenshot({path:join(h.evidence,'sample-mobile.png'),fullPage:true});
+   const [sent]=await Promise.all([
+    page.waitForResponse(r=>r.url().endsWith('/orders/'+original.id+'/factory-flow/followup')&&r.request().method()==='POST'),
+    panel.getByRole('button',{name:'记录已寄出'}).click()
+   ]);
+   expect(sent.status(),(await sent.text()).slice(0,160)).toBeLessThan(300);
+   await panel.getByText(/已寄出 · .*TEST-PR11-POST/).waitFor();
+   const saved=await flow.read(original.primary,original.id);
+   expect(saved.shipSamples).toHaveLength(1);
+   expect(saved.shipSamples?.[0]?.lineIds).toEqual(before.lines.map(l=>l.lineId));
+   expect(saved.tasks.find(t=>t.taskId===task.taskId)?.state).toBe('completed');
+   await page.getByRole('button',{name:'返回跟单列表'}).click();
+   await expect.poll(()=>page.getByRole('button',{name:'寄船样'}).count()).toBe(0);
+  }finally{await tab.close();}
+ });
  it('opens and records only the assigned original craft communication from the live merchandiser menu',async()=>{
   const f=h.f,original=await f.bulkReady('印花');
   const cut=(await f.db.query('SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1',[original.caseId])).rows[0]!;
@@ -1289,7 +1327,9 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
   const selector=(tab:typeof a)=>tab.page.getByRole('combobox',{name:'办理工艺',exact:true});
   const saveMovement=async(tab:typeof a,stepRef:string,kind:'工艺发出'|'工艺回仓',prior?:string)=>{
    const region=tab.page.getByRole('group',{name:'工艺收发',exact:true});
-   await region.locator('select').filter({has:tab.page.getByRole('option',{name:'工艺沟通',exact:true})}).selectOption(kind);
+   await region.getByRole('group',{name:'操作',exact:true}).waitFor({timeout:10000});
+   expect(await region.getByRole('group',{name:'操作',exact:true}).getByRole('button').allTextContents()).toEqual(['工艺发出','工艺回仓','工艺沟通']);
+   await region.getByRole('button',{name:kind,exact:true}).click();
    if(prior)await region.locator('select').filter({has:tab.page.locator(`option[value="${prior}"]`)}).selectOption(prior);
    await region.locator(`input[name="quantity:${lineId}"]`).fill('12');
    await region.getByLabel('工艺供应厂',{exact:true}).fill('TEST original craft factory');
@@ -1297,6 +1337,15 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
    const local=new Date(businessNow().getTime()+8*3600000).toISOString().slice(0,23);
    const normalized=await occurrence.evaluate((input,value)=>{const clone=input.cloneNode(false) as HTMLInputElement;clone.value=value;return clone.value;},local);
    await occurrence.fill(normalized);
+   if(kind==='工艺发出'){
+    for(const width of [1165,390]){
+     await tab.page.setViewportSize({width,height:850});
+     await region.getByLabel('工艺供应厂',{exact:true}).scrollIntoViewIfNeeded();
+     expect(await tab.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+     await tab.page.screenshot({path:join(h.evidence,'pr11-craft-'+width+'.png')});
+    }
+    await tab.page.setViewportSize({width:1165,height:850});
+   }
    const response=tab.page.waitForResponse(r=>r.url()===api+'/logistics'&&r.request().method()==='POST');
    await region.getByRole('button',{name:'保存工艺记录',exact:true}).click();
    const saved=await response;expect(saved.status(),await saved.text()).toBe(200);
@@ -1448,12 +1497,24 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
   });
   await receive(0);
   const check=async(kind:'纸样完成'|'唛架完成',allow:boolean)=>{
-   const tab=await h.open(worker.actorId,1165,{},'/ui/digital-production?bulk='+id);
+   const path=allow?'/ui/digital-production?task='+task.taskId:'/ui/digital-production?bulk='+id;
+   const tab=await h.open(worker.actorId,1165,{},path);
    try{
     const page=tab.page;
-    await page.getByText('登记纸样 / 唛架实际准备范围',{exact:true}).click({timeout:6000});
     const form=page.locator('.preparation-range-action');
-    await form.locator('select').selectOption({label:kind});
+    if(allow){
+     await form.getByRole('button',{name:kind,exact:true}).click({timeout:8000});
+     for(const width of [1165,390]){
+      await page.setViewportSize({width,height:850});
+      await form.locator('textarea').scrollIntoViewIfNeeded();
+      expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+      await page.screenshot({path:join(h.evidence,'pr11-'+kind+'-'+width+'.png')});
+     }
+     await page.setViewportSize({width:1165,height:850});
+    }else{
+     await page.getByText('登记纸样 / 唛架实际准备范围',{exact:true}).click({timeout:6000});
+     await form.locator('select').selectOption({label:kind});
+    }
     await form.getByLabel('本项全部适用款色均已完成，且不再欠本项物料').check();
     await form.locator('textarea').fill('TEST 两色实际准备范围');
     const reply=page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/bulk-preparation/complete'));
@@ -1511,6 +1572,9 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
    try{
     const page=tab.page,photo=await routeIsolatedQualityPhotos(tab.context,f.storage);
     await page.getByLabel(/士啤片/).first().fill('1',{timeout:8000});
+    if(index===1)await page.setViewportSize({width:390,height:844});
+    await page.screenshot({path:join(h.evidence,'pr11-cut-'+index+'.png'),fullPage:true});
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
     await page.getByLabel(/实裁数/).first().fill(String(count));
     expect(await page.getByLabel(/批实用量/).count()).toBe(0);
     await page.locator('input[type=file]').setInputFiles(photo);

@@ -4,7 +4,7 @@ import {isRootActor} from '../access/business-authority.js';
 
 type NativeWork=Pick<TodoResponse,'todoId'|'route'|'category'|'recipientUserId'|'todoType'|'status'|'dueAt'|'taskTitle'>&Partial<Pick<TodoResponse,'requiredRole'>>;
 type WorkKind='preparation'|'commercial'|'sourcing'|'delivery'|'exceptions';
-type Candidate={itemId:string;kind:WorkKind;title:string;route:TodoResponse['route'];dueAt:string|null;craftCommunication?:MerchandiserCraftCommunication};
+type Candidate={shipSample?:true;itemId:string;kind:WorkKind;title:string;route:TodoResponse['route'];dueAt:string|null;craftCommunication?:MerchandiserCraftCommunication};
 export type AuthorizedMerchandiserWorkItem=Candidate&{orderNumber:string|null;styleNo:string|null;originalOrderId?:string;poNumbers:readonly string[];
  customer:string|null;factory:string|null;urgent:boolean;state:'mine'|'waiting'|'returned'|'completed';responsibleName?:string|null};
 
@@ -42,7 +42,7 @@ export function merchandiserWorkCandidate(actor:TrustedActorContext,item:NativeW
   const kind=craft?'delivery':task&&originalMerchandiserTaskKind(task.taskKind);
   if(!task||!kind||item.route.routeName!=='digital_production_task'||item.route.entityId!==task.taskId||item.todoId!==task.taskId||!item.taskTitle)return null;
   if(craft&&task.craftCommunication?.taskId!==task.taskId)return null;
-  return {itemId:item.todoId,kind,title:item.taskTitle,route:item.route,dueAt:item.dueAt,...(craft&&task.craftCommunication?{craftCommunication:task.craftCommunication}:{})};
+  return {itemId:item.todoId,kind,title:item.taskTitle,route:item.route,dueAt:item.dueAt,...(task.taskKind==='bulk_ship_sample'?{shipSample:true as const}:{}),...(craft&&task.craftCommunication?{craftCommunication:task.craftCommunication}:{})};
  }
  const intent=nativeIntents.find(row=>row.category===item.category&&row.route===item.route.routeName);
  if(item.category==='sourcing_contract_return'&&item.route.tab!=='contract_return')return null;

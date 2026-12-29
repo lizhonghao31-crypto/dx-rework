@@ -42,7 +42,9 @@ const currentBeijingInput=()=>new Date(Date.now()+8*3600000).toISOString().slice
     expect(h.requests.filter(call=>call.session===tab.session&&call.path.endsWith('/factory-flow')).at(-1)?.status).toBe(404);
     const washing=tab.page.locator('#factory-washing');await washing.getByRole('button',{name:'大货洗水',exact:true}).click();
     await washing.getByText(/收货批次.*合格 0 \/ 30/).click();
-    expect(await washing.getByLabel('办理',{exact:true}).locator('option').evaluateAll(options=>options.map(option=>(option as HTMLOptionElement).value))).toEqual(kinds);
+    if(kinds[0]==='send'){
+     expect(await washing.getByRole('group',{name:'办理',exact:true}).getByRole('button').allTextContents()).toEqual(['送洗','洗回']);
+    }else expect(await washing.getByLabel('办理',{exact:true}).locator('option').evaluateAll(options=>options.map(option=>(option as HTMLOptionElement).value))).toEqual(kinds);
     expect(await washing.getByText(/洗水费用：/).count()).toBe(0);expect(await factory.getByText(/当前批准加工厂/).count()).toBe(0);
     expect(await washing.getByRole('alert').count()).toBe(0);
     await tab.page.screenshot({path:join(h.evidence,id===inspector.actor.actorId?'washing-qc-scoped-factory-1165.png':'washing-logistics-scoped-factory-1165.png'),fullPage:true});
@@ -137,7 +139,12 @@ const currentBeijingInput=()=>new Date(Date.now()+8*3600000).toISOString().slice
    await panel.getByLabel('本次数量',{exact:true}).fill('1');await panel.getByLabel('说明',{exact:true}).fill('TEST 真实色差返洗，不撤销原检查');
    await panel.getByLabel('实际发生时间（北京时间，未知留空）',{exact:true}).fill(currentBeijingInput());
    await panel.getByRole('button',{name:'保存',exact:true}).click();await panel.getByText('返洗发出／开始 1 · 返洗洗回／洗好 0 · 复检合格 0（不增加原收货数量）',{exact:true}).waitFor();
-   expect(await panel.getByLabel('办理',{exact:true}).inputValue()).toBe(mode==='factory'?'factory_complete':'return');
+   if(mode==='factory')expect(await panel.getByLabel('办理',{exact:true}).inputValue()).toBe('factory_complete');
+   else {
+    const actions=panel.getByRole('group',{name:'办理',exact:true});
+    expect(await actions.getByRole('button',{name:'洗回',exact:true}).getAttribute('aria-pressed')).toBe('true');
+    expect(await actions.getByRole('button',{name:'送洗',exact:true}).getAttribute('aria-pressed')).toBe('false');
+   }
    const options=panel.getByLabel('对应记录',{exact:true}).locator('option');expect(await options.count()).toBe(2);expect(await options.nth(1).innerText()).toContain('返洗第1轮');
    await panel.getByLabel('对应记录',{exact:true}).selectOption({index:1});await panel.getByLabel('本次数量',{exact:true}).fill('1');
    await panel.getByLabel('实际发生时间（北京时间，未知留空）',{exact:true}).fill(currentBeijingInput());
@@ -188,9 +195,16 @@ const currentBeijingInput=()=>new Date(Date.now()+8*3600000).toISOString().slice
   const {page,context}=await h.open(h.f.people['embroidery-washing-merchandiser']!.actorId,1165,{},path);
   try{
    await page.getByText(/收货批次.*合格 0 \/ 30/).click();
+   for(const width of [1165,390]){
+    await page.setViewportSize({width,height:850});
+    await page.getByLabel('本次数量',{exact:true}).scrollIntoViewIfNeeded();
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+    await page.screenshot({path:join(h.evidence,'pr11-wash-'+width+'.png')});
+   }
+   await page.setViewportSize({width:1165,height:850});
    await page.getByLabel('本次数量',{exact:true}).fill('30');await page.getByRole('button',{name:'保存',exact:true}).click();
    await page.getByText('送洗 30 · 洗回／洗好 0 · 合格 0 · 剩余 30',{exact:true}).waitFor();
-   await page.getByLabel('办理',{exact:true}).selectOption('return');await page.getByLabel('对应记录',{exact:true}).selectOption({index:1});
+   await page.getByRole('button',{name:'洗回',exact:true}).click();await page.getByLabel('对应记录',{exact:true}).selectOption({index:1});
    await page.getByLabel('本次数量',{exact:true}).fill('20');await page.getByRole('button',{name:'保存',exact:true}).click();
    await page.getByText('送洗 30 · 洗回／洗好 20 · 合格 0 · 剩余 30',{exact:true}).waitFor();
    expect(await page.getByText(/洗水费用：/).count()).toBe(0);

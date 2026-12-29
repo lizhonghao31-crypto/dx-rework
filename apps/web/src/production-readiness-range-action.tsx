@@ -8,7 +8,7 @@ import {useRef,useState} from 'react';
 import {Button} from '@dx-rework/ui';
 import type {BulkPreparationSheet} from '@dx-rework/contracts/bulk-preparation';
 /** Uses the existing task command. Partial work does not set either whole-order completion fact. */
-export function BulkPreparationRangeAction({sheet,busy,onSaved}:{sheet:BulkPreparationSheet;busy:boolean;onSaved:(next:BulkPreparationSheet)=>void}){
+export function BulkPreparationRangeAction({sheet,busy,onSaved,direct=false}:{direct?:boolean;sheet:BulkPreparationSheet;busy:boolean;onSaved:(next:BulkPreparationSheet)=>void}){
  const [kind,setKind]=useState<'纸样完成'|'唛架完成'>('纸样完成'),[whole,setWhole]=useState(false),[selected,setSelected]=useState<string[]>(sheet.cutting.lines.map(l=>l.lineId)),[pending,setPending]=useState<string[]>([]),[note,setNote]=useState(''),[touched,setTouched]=useState(false);
  const writing=useRef(false),attempt=useRef(new SubmissionAttempt()),[saving,setSaving]=useState(false),[error,setError]=useState(''),[receipt,setReceipt]=useState('');
  const disabled=busy||saving||attempt.current.hasPending;
@@ -25,7 +25,15 @@ export function BulkPreparationRangeAction({sheet,busy,onSaved}:{sheet:BulkPrepa
   try{const result=retry?await attempt.current.retry():await attempt.current.run(operation);if(result.kind==='failure')setError(result.failure.message);if(result.kind==='needs-recovery')setError('上次结果尚未确认，请使用原内容核对');if(result.kind==='expired')setError('原请求已超过安全恢复窗口，请管理员核对，不重复新增');}finally{writing.current=false;setSaving(false);}
  };
  if(!readiness)return null;
- return <details className="preparation-range-action"><summary>登记纸样 / 唛架实际准备范围</summary><fieldset disabled={disabled}><legend>登记实际准备范围</legend><label>成果<select value={kind} onChange={e=>{const next=e.target.value as typeof kind;void (async()=>{if(dirty&&!await confirmInApp('切换成果会放弃本次未保存说明，确认切换？'))return;setKind(next);setNote('');setPending([]);setWhole(false);setTouched(false);})();}}><option>纸样完成</option><option>唛架完成</option></select></label>
+ const selectKind=async(next:typeof kind)=>{
+  if(next===kind||dirty&&!await confirmInApp('切换成果会放弃本次未保存说明，确认切换？'))return;
+  setKind(next);setNote('');setPending([]);setWhole(false);setTouched(false);
+ };
+ return <details open={direct} className="preparation-range-action"><summary>登记纸样 / 唛架实际准备范围</summary>
+ <fieldset disabled={disabled}><legend>登记实际准备范围</legend>
+ {direct?<div className="handoff11-modes" role="group" aria-label="成果">
+  {(['纸样完成','唛架完成'] as const).map(k=><button type="button" key={k} aria-pressed={kind===k} onClick={()=>void selectKind(k)}>{k}{sheet.facts.some(f=>f.kind===k)?' ✓':''}</button>)}
+ </div>:<label>成果<select value={kind} onChange={e=>void selectKind(e.target.value as typeof kind)}><option>纸样完成</option><option>唛架完成</option></select></label>}
  <p>欠辅料时，可先做不受影响的部分。</p>
  <div>{sheet.cutting.lines.map(l=><label className="preparation-range-choice" key={l.lineId}><input type="checkbox" checked={selected.includes(l.lineId)} onChange={e=>{setTouched(true);setSelected(ids=>e.target.checked?[...ids,l.lineId]:ids.filter(id=>id!==l.lineId));}}/>{l.poNumber??'待补PO'} · {l.color}</label>)}</div>
  <label className="preparation-range-choice"><input type="checkbox" checked={whole} onChange={e=>{setTouched(true);setWhole(e.target.checked);}}/>本项全部适用款色均已完成，且不再欠本项物料</label>
