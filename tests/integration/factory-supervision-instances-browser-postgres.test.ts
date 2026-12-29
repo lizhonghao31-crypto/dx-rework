@@ -1,3 +1,4 @@
+import {canLeaveProductionPanel} from '../../apps/web/src/production-reporting-page.js';
 import {ProductionReadinessService} from '../../apps/api/src/production-platform/production-readiness-service.js';
 import type {QuotationAssembly} from '@dx-rework/contracts/digital-quotation';
 import {beforeAdvancePurchases} from '../helpers/business-anchor-fixture.js';
@@ -184,6 +185,11 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
    const at=new Date(businessNow().getTime()+8*3600000).toISOString().slice(0,19);
    await plant.locator('input[name="at"]').fill(at);
    await plant.getByLabel('本次结论').first().selectOption('合格');
+   let activeOrder:string|null=id;
+   const changedOrder=async()=>{activeOrder=null;return true;};
+   expect(await canLeaveProductionPanel(new Set([changedOrder]),()=>activeOrder===id)).toBe(false);
+   await page.getByRole('button',{name:'刷新',exact:true}).first().click();
+   await page.locator('[data-system-dialog-kind="confirm"]').getByRole('button',{name:'取消',exact:true}).click();
    await nav.getByText('历史记录').click();
    const unsaved=page.locator('[data-system-dialog-kind="confirm"]');
    await unsaved.getByText(/成衣检查尚未保存/).waitFor({timeout:6000});

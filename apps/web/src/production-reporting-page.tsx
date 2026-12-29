@@ -48,6 +48,12 @@ let attemptRevision=0;
 const attemptListeners=new Set<()=>void>(),attemptSnapshot=()=>attemptRevision;
 const subscribeAttempts=(listener:()=>void)=>{attemptListeners.add(listener);return()=>{attemptListeners.delete(listener);};};
 const changedAttempts=()=>{attemptRevision++;for(const listener of attemptListeners)listener();};
+// Recheck the active order and pending writes after an asynchronous leave dialog.
+export async function canLeaveProductionPanel(guards:ReadonlySet<()=>Promise<boolean>>,isCurrent:()=>boolean) {
+  if(!isCurrent())return false;
+  for(const guard of guards)if(!await guard()||!isCurrent())return false;
+  return true;
+}
 export function ProductionReportingPage({productionOrderId}:{productionOrderId?:string|undefined}) {
   if(productionOrderId&&new URLSearchParams(location.search).has('originalReport'))
    return <Shell active="生产数据填报"><main className="sourcing-workspace production-reporting"><ProductionReportOriginal productionOrderId={productionOrderId}/></main></Shell>;
@@ -204,10 +210,10 @@ function CurrentProductionReportingPage({productionOrderId}:{productionOrderId?:
   const recoverProduction=async()=>{if(!canRecoverProduction||!pendingProduction||busy)return;await write(pendingProduction.path,pendingProduction.body,"原生产提交已确认，最新办理状态已读取。",true);};
   const [tab,setTab]=useState({key:'',index:0});
   const guards=useRef(new Set<()=>Promise<boolean>>());
+  const canLeavePanel=()=>canLeaveProductionPanel(guards.current,()=>context.current===readKey&&!mutation.current);
   const switchTab=async(index:number)=>{
     if(tab.key===readKey&&tab.index===index)return;
-    for(const guard of guards.current)if(!await guard())return;
-    if(context.current===readKey)setTab({key:readKey,index});
+    if(await canLeavePanel())setTab({key:readKey,index});
   };
   const selectedLine=productionLineTarget(window.location.search,detail?.order.poDeliveryDates);
   const qcOrder=detail?.qcProgressOrderId&&!detail.canCorrect&&!selectedLine.lineId?detail.qcProgressOrderId:null;
@@ -222,7 +228,7 @@ function CurrentProductionReportingPage({productionOrderId}:{productionOrderId?:
     {canRecoverProduction?<section aria-label="原生产提交恢复"><p>原生产提交结果仍未确认。刷新后的业务阶段不会撤销原请求；请先用原内容核对结果，再办理下一步。</p><Button disabled={busy||loading||!detail||retry.current?.inFlight} onClick={()=>void recoverProduction()}>使用原内容核对生产提交</Button></section>:null}
     {message?<p role="status">{message}</p>:null}
     {productionOrderId?<a href={orderReturn??productionDisplayReturnUrl(new URLSearchParams(window.location.search).get("returnTo"))??pageUrl("ui/production-reporting")}>{orderReturn?"返回这张订单":productionDisplayReturnUrl(new URLSearchParams(window.location.search).get("returnTo"))?"返回实时生产展示":"返回生产订单"}</a>:null}
-    <Button disabled={busy||loading} variant="secondary" onClick={()=>{void load();}}>刷新</Button>
+    <Button disabled={busy||loading} variant="secondary" onClick={async()=>{if(await canLeavePanel())await load();}}>刷新</Button>
     {loading&&!list&&!detail?<p role="status">正在加载…</p>:null}
     {!productionOrderId?<>
       <Surface className="sourcing-list-card"><div className="sourcing-form-grid">
