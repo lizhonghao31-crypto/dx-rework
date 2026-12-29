@@ -408,6 +408,24 @@ export class DigitalProductionTaskService {
     if(['bulk_cutting','bulk_cutting_external'].includes(task.task_kind))await this.refreshNativeReadinessWithClient(client,actor,id);
     return true;
   }
+  // Finishing a cut by role does not grant technical access to the parent order.
+  // Only that request's physical record and completed preparation can release
+  // the fixed downstream tasks. Never use this for reading or executing them.
+  private async cuttingHandoff(client:PoolClient,actor:TrustedActorContext,input:{resource:Resource;kind:DigitalTaskKind;routeId:string}){
+    if(input.resource.kind!=='order'||!['warehouse_dispatch','process_logistics','bulk_qc','bulk_ship_sample'].includes(input.kind)
+      ||actor.authorizationCapability!=='cutting:records:create'||!actor.authorizationCapabilities?.includes('cutting:records:create'))return false;
+    const origin=(await client.query(`SELECT a.assignee_id FROM digital_bulk_cutting_completions c
+      JOIN digital_production_task_access a ON a.task_id=c.task_id AND a.production_order_id=c.production_order_id AND a.task_kind='bulk_cutting'
+      JOIN digital_production_child_lines l ON l.production_order_id=c.production_order_id AND l.module='cutting' AND l.child_line_key='record'
+      JOIN cutting_records r ON r.cutting_order_id=l.child_id AND r.recorded_by=c.completed_by
+      WHERE c.production_order_id=$1 AND c.preparation_id=$2 AND c.completed_by=$3 AND r.request_id=$4`,
+      [input.resource.id,input.routeId,actor.actorId,actor.requestId])).rows[0];
+    if(!origin)return false;
+    const policy=new DigitalProductionAccessPolicy(client);
+    if(actor.actorRoles.includes('cutting_supervisor')&&await policy.lockActiveRole(actor.actorId,'cutting_supervisor'))return true;
+    return actor.actorRoles.includes('cutting_worker')&&(!origin.assignee_id||origin.assignee_id===actor.actorId)
+      &&await policy.lockActiveRole(actor.actorId,'cutting_worker');
+  }
   // Called by fixed business adapters inside their own transaction; no public task-builder route.
   async createWithClient(client: PoolClient, actor: TrustedActorContext, input: { resource: Resource; authorizingTaskId?: string; parallelSample?:CraftStepChoice; accessoryReceipt?:AccessoryReceipt|null; kind: DigitalTaskKind; routeId: string; routeVersion: number; occurrence: number; routePosition?:number; craftAttempt?:CraftAttemptPosition; assigneeId: string | null; predecessors?: string[]; conditions?: typeof DIGITAL_CONDITION_KEYS[number][]; occurredAt?: string | null }) {
     assertCurrentFactoryTask(input.kind);
@@ -419,7 +437,9 @@ export class DigitalProductionTaskService {
       const origin = await this.task(client, input.authorizingTaskId);
       if (this.resource(origin).kind !== input.resource.kind || this.resource(origin).id !== input.resource.id) digitalForbidden();
       await new DigitalProductionAccessPolicy(client).assert(actor, "task", input.authorizingTaskId, "execute");
-    } else await new DigitalProductionAccessPolicy(client).assert(actor, input.resource.kind, input.resource.id, "technical");
+    } else if(!await this.cuttingHandoff(client,actor,input)){
+      await new DigitalProductionAccessPolicy(client).assert(actor,input.resource.kind,input.resource.id,"technical");
+    }
     const column = input.resource.kind === "order" ? "production_order_id" : "source_id";
     if(input.craftAttempt&&input.resource.kind!=='source')fail('开发工艺重做不可用于大货任务');
     if(input.parallelSample&&(input.resource.kind!=='source'||!['development_printing','development_embroidery'].includes(input.kind)
