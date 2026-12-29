@@ -198,7 +198,7 @@ export function fixedTimelineTargets(work:readonly FixedTimelineWork[],ends:Read
  * The rolling projection may replace a window with a trusted observation
  * before its downstream work is evaluated. It does not change the graph.
  */
-export function fixedTimelineForward(work:readonly FixedTimelineWork[],start:SlaAnchor,notBefore:Readonly<Record<string,SlaAnchor>>={},options:{minimumStart?:SlaAnchor;retained?:Readonly<Record<string,FixedTimelineTarget>>;completions?:Readonly<Record<string,SlaTime>>;project?:(target:Readonly<FixedTimelineTarget>)=>Pick<FixedTimelineTarget,'start'|'end'>}={}):FixedTimelineTarget[]{
+export function fixedTimelineForward(work:readonly FixedTimelineWork[],start:SlaAnchor,notBefore:Readonly<Record<string,SlaAnchor>>={},options:{minimumStart?:SlaAnchor;settledByStart?:ReadonlySet<string>;retained?:Readonly<Record<string,FixedTimelineTarget>>;completions?:Readonly<Record<string,SlaTime>>;project?:(target:Readonly<FixedTimelineTarget>)=>Pick<FixedTimelineTarget,'start'|'end'>}={}):FixedTimelineTarget[]{
  const {ordered}=orderedFixedWork(work,true),targets=new Map<string,FixedTimelineTarget>();
  const record=(target:FixedTimelineTarget)=>{
   const projection=options.project?.(target);
@@ -220,6 +220,10 @@ export function fixedTimelineForward(work:readonly FixedTimelineWork[],start:Sla
   const retained=options.retained?.[node.id];if(retained){targets.set(node.id,structuredClone(retained));continue;}
   const candidates=node.dependsOn.length?node.dependsOn.map(id=>{
    const end=options.completions?.[id]??targets.get(id)!.end,reserve=node.dependencyReserves?.[id];
+   // Only the dependency is satisfied. Never timestamp an undated completion
+   // or infer that a timed hand-off reserve has already elapsed.
+   if(options.minimumStart&&options.settledByStart?.has(id)&&options.completions?.[id]?.at===null&&!reserve?.minutes)
+    return slaAnchorTime(options.minimumStart,'剩余工作开始时间');
    return end.at&&reserve?{...end,at:shiftFixedTimeline(end.at,reserve.minutes,reserve.calendar),reasons:[...end.reasons]}:end;
   }):[initial];
   if(notBefore[node.id])candidates.push(slaAnchorTime(notBefore[node.id]!,`本节点预计前提:${node.id}`));

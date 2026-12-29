@@ -79,7 +79,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
      const first=time?.querySelector('[role=progressbar]')?.getBoundingClientRect();
      const second=done?.querySelector('[role=progressbar]')?.getBoundingClientRect();
      return [expected?.textContent,actual?.textContent,first?.height,second?.height,first?.width===second?.width];
-    })).toEqual(['预计日期：2027-02-20','实际进度：未完成',15,15,true]);
+    })).toEqual(['客户交期：2027-02-20','实际进度：未完成',15,15,true]);
    }
    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
    await page.setViewportSize({width:1165,height:747});await page.screenshot({path:join(h.evidence,'home-1165.png')});
@@ -111,7 +111,17 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    // A's intermediate/customer milestone gap is a separate comparison.
    expect(progress.lagMinutes).toEqual({minimum:0,maximum:0});
    expect(progress.customerDuePassed).toBe(false);
-   await poRow.getByText('进度待核',{exact:true}).waitFor();
+   const firstDay=new Date(Date.parse(progress.completionEstimate!.earliest!)+28800000).toISOString().slice(5,10);
+   expect(await poRow.innerText()).toContain(firstDay+' 起');
+   const forecast=page.locator('.po11');
+   await forecast.screenshot({path:join(h.evidence,'forecast-'+route+'.png')});
+   await page.setViewportSize({width:390,height:844});
+   await forecast.screenshot({path:join(h.evidence,'forecast-phone-'+route+'.png')});
+   expect(await forecast.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+   for(const tab of ['各工序用时','时效调整记录','交期预测']){
+    const action=forecast.getByRole('button',{name:tab,exact:true});await action.click();expect(await action.getAttribute('aria-pressed')).toBe('true');
+   }
+   await page.setViewportSize({width:1165,height:800});
    expect(await poRow.innerText()).not.toContain('可用');
 
    for(const node of dto.stages.flatMap(stage=>stage.nodes).filter(node=>node.key==='budget'||node.key==='design_handover')){

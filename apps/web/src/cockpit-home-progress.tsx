@@ -45,7 +45,7 @@ export function CockpitHomeProgress({order}:{order:CockpitHomeOrder}){
  const dates=order.fixedSchedule?.framework?.scopes.map(scope=>scope.customerDate)??order.poDeliveryDates?.map(line=>line.customerDeliveryDate)??[];
  const complete=dates.length>0&&dates.length===order.lines.length&&dates.every(date=>Boolean(date)),unique=[...new Set(dates.filter((date):date is string=>Boolean(date)))].sort();
  return <div className={`cockpit-home-progress is-${order.display?.mainState??'unknown'}`}>
-  <div className="cockpit-home-progress-date"><span>预计日期：</span><div className="cockpit-home-delivery-date">
+  <div className="cockpit-home-progress-date"><span>客户交期：</span><div className="cockpit-home-delivery-date">
    {unique.map(date=><CockpitDate key={date} value={date} precision="date" short/>)}
    {!complete&&<span>{unique.length?'部分日期待核':'—'}</span>}
   </div></div>
@@ -54,5 +54,6 @@ export function CockpitHomeProgress({order}:{order:CockpitHomeOrder}){
    {order.display?.mainState==='completed'?<HomeDate value={progress?.actual} missing="完成时间待核"/>:order.display?'未完成':'—'}
   </div></div>
   {meter(progress?.actualRatio,'actual')}
+  {order.fixedSchedule&&!stopped&&<div className="cockpit-expected-delivery">预计出货 <CockpitCompletionEstimate order={order}/></div>}
  </div>;
 }

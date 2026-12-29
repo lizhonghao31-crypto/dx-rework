@@ -120,3 +120,14 @@ describe('fixed schedule progress, independent goal/own SLA and physical spans',
    expect(fixedGoalDelta(work('ordinary',0,12),fact(null,12),input,at(13)).kind).toBe('on_target');
   }
  });
+
+it('keeps the actual approval unknown but releases its untimed dependency without moving a reserve',()=>{
+ const approval='client_sample_approval';
+ const input=scope([work(approval,0,4),work('sheet',4,6,[approval])],{[approval]:fact(0,null,{businessCompleted:true}),sheet:fact(null,null)});
+ input.plannedReadiness=true;
+ const result=evaluate(input,7);
+ expect(result.nodes[0]).toMatchObject({businessCompleted:true,availabilityBound:null,goalDelta:{actual:unknown}});
+ expect(result.completionEstimate).toEqual({kind:'lower_bound',earliest:at(9),latest:null});
+ expect(evaluate({...input,work:[input.work[0]!,work('sheet',4,6,[approval],{dependencyReserves:{[approval]:{minutes:20,calendar:'continuous'}}})]},7).completionEstimate?.kind).toBe('unknown');
+ expect(evaluate({...input,facts:{[approval]:fact(0,8),sheet:fact(null,null)}},7).completionEstimate?.kind).toBe('unknown');
+});
