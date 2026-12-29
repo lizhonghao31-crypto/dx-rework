@@ -3693,7 +3693,13 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
   it('SLA09 explicitly applies selected unfinished windows without changing P0, actual starts, completed targets or unselected parameter provenance',async()=>{
     const fixture=await budgetFixture(false,"TEST-PRE0270-SLA","2026-11-20",true);await withSla09Standard(async(tasks,baseline)=>{
       const ready=await exerciseParallelTechnical(database,fixture,{primary:merchandiserActor(),manager:managerActor(),owner:ownerActor(),ie:ieActor(),root:rootActor()});
-      const inspected=await ready.bulk.reportFabric(ready.warehouse,ready.id,{expectedReportId:null,material:'TEST whole fabric',arrivedAt:new Date(Date.now()-41*3600000).toISOString(),inspectedAt:new Date(Date.now()-40*3600000).toISOString(),result:'合格',note:'TEST actual original receipt'},randomUUID());
+      // Complete the inspection on the test business clock 40 hours ago, then
+      // scan at the present time. A form timestamp cannot backdate a completion.
+      const inspectedAt=Date.now()-40*3600000;
+      const clock=vi.spyOn(Date,'now').mockReturnValue(inspectedAt);
+      const inspected=await ready.bulk.reportFabric(ready.warehouse,ready.id,{expectedReportId:null,material:'TEST whole fabric',
+       arrivedAt:new Date(inspectedAt-3600000).toISOString(),result:'合格',note:'TEST actual original receipt'},randomUUID()).finally(()=>clock.mockRestore());
+      expect(inspected.fabric!.report!.inspectedAt).toBe(new Date(inspectedAt).toISOString());
       const oldTask=inspected.tasks.find(t=>t.taskKind==='warehouse_preshrink')!,sla=new SlaOrderService(database),before=await sla.read(rootActor(),ready.id);expect(before.status).toBe('planned');if(before.status!=='planned')throw new Error('missing initial plan');
       const notifications=new DigitalProductionNotificationService(database);await notifications.runOnce();
       const overdueCount=async()=>Number((await database.query("SELECT count(*) n FROM digital_production_notification_events WHERE task_id=$1 AND event_kind='overdue'",[oldTask.taskId])).rows[0].n);expect(await overdueCount()).toBe(1);
@@ -4322,12 +4328,15 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
     const {bulk,id,warehouse,worker,preparationId}=ready;
     const input={expectedReportId:null,material:'TEST本单整批面料',arrivedAt:'2026-10-22T00:00:00Z',inspectedAt:'2026-10-22T12:00:00Z',result:'不合格' as const,note:'TEST色差'};
     await expect(bulk.reportFabric(worker,id,input,randomUUID())).rejects.toMatchObject({statusCode:403});
-    const reported=await bulk.reportFabric(warehouse,id,input,randomUUID());
+    const submission=Date.parse('2026-10-22T14:00:00Z');
+    const clock=vi.spyOn(Date,'now').mockReturnValue(submission);
+    const reported=await bulk.reportFabric(warehouse,id,input,randomUUID()).finally(()=>clock.mockRestore());
+    expect(reported.fabric!.report!.inspectedAt).toBe(new Date(submission).toISOString());
     expect(reported.fabric?.usable).toBe(false);
     const evaluation=await new SlaOrderService(database).read(rootActor(),id);
     expect(evaluation.status).toBe('planned');
     if(evaluation.status==='planned')expect(evaluation.nodes.find(n=>n.id==='production_sheet')?.actualStart).toBeTruthy();
-    if(evaluation.status==='planned')expect(evaluation.nodes.find(n=>n.id==='fabric_inspection')).toMatchObject({actualStart:input.arrivedAt,actualEnd:input.inspectedAt,deadline:{at:'2026-10-23T00:00:00.000Z'}});
+    if(evaluation.status==='planned')expect(evaluation.nodes.find(n=>n.id==='fabric_inspection')).toMatchObject({actualStart:input.arrivedAt,actualEnd:new Date(submission).toISOString(),deadline:{at:'2026-10-23T00:00:00.000Z'}});
     if(process.env.SLA_BULK_UI_INPUT)await writeFile(process.env.SLA_BULK_UI_INPUT,JSON.stringify({warehouse:reported,owner:await bulk.read(ownerActor(),id),readonly:await bulk.read(rootActor(),id)}));
 
     expect(reported.tasks.find(t=>t.taskKind==='warehouse_preshrink')?.state).toBe('pending');
