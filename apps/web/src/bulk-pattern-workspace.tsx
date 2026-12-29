@@ -46,12 +46,15 @@ export function BulkPatternWorkspace({orderId,canViewAll,onOrderChange}:{orderId
   <nav className="development-tabs" aria-label="大货任务范围"><button aria-pressed={filter.scope==='mine'} onClick={()=>update({scope:'mine'})}>我的大货任务</button>{canViewAll&&<button aria-pressed={filter.scope==='all'} onClick={()=>update({scope:'all'})}>全部进度</button>}</nav>
   <form className="pattern-keyword-search" onSubmit={event=>{event.preventDefault();update({search:search.trim()});}}><label>关键词<input placeholder="款号 / PO / 客户 / 当前主办人" maxLength={100} value={search} onCompositionStart={liveSearch.onCompositionStart} onCompositionEnd={liveSearch.onCompositionEnd} onChange={event=>setSearch(event.target.value)} onKeyDown={event=>{if(event.key==='Enter'&&event.nativeEvent.isComposing)event.preventDefault();}}/></label></form>
   {error&&<DigitalReadFailure error={error} onRetry={list.retry} retryLabel="重试读取大货任务"/>}{!data&&!error&&<p role="status">读取真实大货任务…</p>}{data&&!data.items.length&&<p>当前范围暂无大货任务</p>}
+  <div className={selected?"handoff11-layout handoff11-bulk-work":""}><div className="handoff11-task-list">
   <p className="journey-muted">分栏数量为本页记录；办理中表示已派交，不代表已实际开工。纸样与唛架两项完成不等于整单完成。</p>
   <div className="pattern-board-scroll" role="region" aria-label="大货纸样与唛架看板" tabIndex={0}><div className="pattern-board-columns bulk-pattern-columns">{bulkPatternLanes.map(lane=><PatternBoardLane key={lane.key} lane={lane.color} title={lane.label} count={data?data.items.filter(item=>bulkPatternLane(item.card)===lane.key).length:'—'}>{data?.items.filter(item=>bulkPatternLane(item.card)===lane.key).map(item=>{
    const task=item.card.task;
    return <BulkPatternCard key={item.orderId} item={item} href={`${createWebUrls(import.meta.env.BASE_URL).pageUrl('ui/digital-production')}?${task?`task=${task.taskId}`:`bulk=${item.orderId}`}&returnTo=${encodeURIComponent(back.pathname+back.search)}`}/>;
   })}{data&&!data.items.some(item=>bulkPatternLane(item.card)===lane.key)&&<p>本页无此类记录</p>}</PatternBoardLane>)}</div></div>
   {!error&&<Pagination page={data?.page??filter.page} pageSize={15} total={data?.total??null} onPage={page=>update({page})}/>}
-  {selected&&<section className="bulk-workroom-detail"><a href={`${createWebUrls(import.meta.env.BASE_URL).pageUrl('ui/digital-cockpit')}?selected=${selected}`}>查看这张订单的七大阶段</a><BulkPreparationPanel key={`${selected}:${refresh}`} orderId={selected} onClose={()=>{void choose(null);}}/></section>}
+  </div>
+  {selected&&<section className="bulk-workroom-detail"><a href={`${createWebUrls(import.meta.env.BASE_URL).pageUrl('ui/digital-cockpit')}?selected=${selected}`}>查看这张订单的七大阶段</a><BulkPreparationPanel patternWork key={`${selected}:${refresh}`} orderId={selected} onClose={()=>{void choose(null);}}/></section>}
+  </div>
  </section>;
 }
