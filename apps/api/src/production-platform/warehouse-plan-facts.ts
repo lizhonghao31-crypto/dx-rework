@@ -77,8 +77,11 @@ export async function accessoryProgress(db:PreparationDB,context:Context,facts:P
  // Never move completion forward for an extra delivery. Reconstruct the
  // first covered balance from current, corrected lots only. Manual reservations
  // have no native occurrence timestamp, even for the original order.
+ // An automatic hold when the first pattern becomes effective still belongs
+ // to this order's physical receipt. It did not arrive a second time.
+ const automatic=new Set(['本单实收','预投到仓','原纸样用量首次生效']);
  const separate=allocations.some(l=>l.owner.sourceId!==sourceId||
-  l.events.some(e=>e.position.sourceId===sourceId&&e.kind==='hold'&&e.evidence.reason!=='本单实收'));
+  l.events.some(e=>e.position.sourceId===sourceId&&e.kind==='hold'&&!automatic.has(String(e.evidence.reason))));
  const at=completed&&!separate?receiptCompletion(work,ids):null;
  const fact:SeriesObservedFact={key:'accessories_ready',scopeRef:'whole',sourceDomain:'receiving',sourceRecordId:ref.recordId,sourceVersion:ref.version,
   completed,started:true,occurredAt:at,occurredDate:null,precision:at?'instant':'unknown',
