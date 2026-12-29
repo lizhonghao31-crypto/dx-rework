@@ -402,12 +402,15 @@ export class FactoryFlowService{
  });}
  async dispatch(actor:TrustedActorContext,id:string,request:FactoryDispatch,key:string){return this.command(actor,id,'warehouse',request,key,async(db,s)=>{
   // Resolve only inside the first execution, after the original idempotency check.
-  const input={...request,occurredAt:request.occurredAt===undefined?businessNow().toISOString():request.occurredAt};
-  if(!await this.authorized(db,actor,s,'warehouse_dispatch')||!actor.actorRoles.includes(ROOT)&&!await new DigitalProductionAccessPolicy(db).lockActiveRole(actor.actorId,'warehouse_receiver'))digitalForbidden();if(s.batch)return this.batchDispatch(db,actor,id,s,input);if(s.dispatched)fail('整款已实际发厂，不能重复发出');if(!s.allQc)fail(`任一PO工艺QC未合格，整款不可发厂：${!s.returned?'尚无本轮工艺回仓记录，请印绣洗跟单在工艺物流登记实际回仓':s.latest.filter(row=>row.check?.result!=='合格').map(row=>`PO ${row.line.po_number}／${row.line.color}：${row.check?.result==='需处理'?'问题待处理及复查':'尚未检查'}`).join('；')}。请QC在本单工艺QC逐项处理，仓库随后登记实际发厂。`);
+  const input={...request,occurredAt:businessNow().toISOString()};
+  if(request.occurredAt&&Date.parse(request.occurredAt)>Date.parse(input.occurredAt))fail('实际时间不能在未来');
+  if(!await this.authorized(db,actor,s,'warehouse_dispatch')||!actor.actorRoles.includes(ROOT)&&!await new DigitalProductionAccessPolicy(db).lockActiveRole(actor.actorId,'warehouse_receiver'))digitalForbidden();if(s.batch)return this.batchDispatch(db,actor,id,s,input,request.occurredAt);if(s.dispatched)fail('整款已实际发厂，不能重复发出');if(!s.allQc)fail(`任一PO工艺QC未合格，整款不可发厂：${!s.returned?'尚无本轮工艺回仓记录，请印绣洗跟单在工艺物流登记实际回仓':s.latest.filter(row=>row.check?.result!=='合格').map(row=>`PO ${row.line.po_number}／${row.line.color}：${row.check?.result==='需处理'?'问题待处理及复查':'尚未检查'}`).join('；')}。请QC在本单工艺QC逐项处理，仓库随后登记实际发厂。`);
   if(input.supplierId!==s.gate.approval?.supplier_id)fail('请刷新确认当前原批准的唯一加工厂');
   const task=s.tasks.find(t=>t.task_kind==='warehouse_dispatch');if(task?.state!=='ready')fail(await this.taskBlockReason(db,actor,s,'warehouse_dispatch'));
-  this.checkTime(input.occurredAt,this.latestTime(s.route.cutting_completed_at,s.returned?.occurred_at,...s.latest.map(l=>l.check?.checked_at)));
-  const factId=await this.fact(db,actor,s.route.preparation_id,'仓库实际发厂',input.occurredAt,{supplierId:input.supplierId,note:input.note,...await this.dispatchEvidence(db,id,s)});
+  const earliest=this.latestTime(s.route.cutting_completed_at,s.returned?.occurred_at,...s.latest.map(l=>l.check?.checked_at));
+  this.checkTime(input.occurredAt,earliest);
+  this.checkTime(request.occurredAt??null,earliest);
+  const factId=await this.fact(db,actor,s.route.preparation_id,'仓库实际发厂',input.occurredAt,{serverTimed:true,supplierId:input.supplierId,note:input.note,...await this.dispatchEvidence(db,id,s)});
   await new SourcingProductionService(this.database).dispatchDigitalWithClient(db,actor,id,factId);
   await this.ensureProductionQc(db,actor,id,s.route.preparation_id);
   await startQcTrackingFromDispatch(db,actor,id,factId);
@@ -545,7 +548,7 @@ export class FactoryFlowService{
   }
   return {reason,batches};
  }
- private async batchDispatch(db:PoolClient,actor:TrustedActorContext,id:string,s:Awaited<ReturnType<FactoryFlowService['state']>>,input:FactoryDispatch&{occurredAt:string}){
+ private async batchDispatch(db:PoolClient,actor:TrustedActorContext,id:string,s:Awaited<ReturnType<FactoryFlowService['state']>>,input:FactoryDispatch&{occurredAt:string},previousClientTime?:string){
   if(s.dispatched)fail('全部应发裁片已发厂');
   if(input.supplierId!==s.gate.approval?.supplier_id)fail('请刷新确认当前批准加工厂');
   if(s.contract?.status!=='ready')fail('当前批准合同未就绪，不能发厂');
@@ -566,8 +569,10 @@ export class FactoryFlowService{
   if(available!==undefined&&(!available||lines.some(line=>line.quantity>(available.get(line.lineId)??0))))
    fail('本批放行数量或返工占用已变，请核对原检查与复检后再实际发厂');
   if(s.tasks.find(t=>t.task_kind==='warehouse_dispatch')?.state!=='ready')fail(await this.taskBlockReason(db,actor,s,'warehouse_dispatch'));
-  this.checkTime(input.occurredAt,this.latestTime(s.route.cutting_completed_at,batch?.occurredAt,...(batch?.rows.filter(l=>lines.some(x=>x.lineId===l.lineId)).map(l=>l.checkedAt)??[])));
-  const factId=await this.fact(db,actor,s.route.preparation_id,'仓库实际发厂',input.occurredAt,{supplierId:input.supplierId,note:input.note,lines,...await this.dispatchEvidence(db,id,s,lines),...(s.stepLedger?{stepRef:s.stepLedger.batches.find(b=>b.factId===batch?.factId)?.stepRef??s.stepLedger.terminalStepRef}:{}),...(direct?{nonCraft:true}:{}),...(batch?{returnFactId:batch.factId,releaseCheckIds:lines.map(l=>({lineId:l.lineId,checkId:s.checks.filter(c=>c.return_fact_id===batch.factId&&c.line_id===l.lineId).at(-1)!.check_id}))}:{})});
+  const earliest=this.latestTime(s.route.cutting_completed_at,batch?.occurredAt,...(batch?.rows.filter(l=>lines.some(x=>x.lineId===l.lineId)).map(l=>l.checkedAt)??[]));
+  this.checkTime(input.occurredAt,earliest);
+  this.checkTime(previousClientTime??null,earliest);
+  const factId=await this.fact(db,actor,s.route.preparation_id,'仓库实际发厂',input.occurredAt,{serverTimed:true,supplierId:input.supplierId,note:input.note,lines,...await this.dispatchEvidence(db,id,s,lines),...(s.stepLedger?{stepRef:s.stepLedger.batches.find(b=>b.factId===batch?.factId)?.stepRef??s.stepLedger.terminalStepRef}:{}),...(direct?{nonCraft:true}:{}),...(batch?{returnFactId:batch.factId,releaseCheckIds:lines.map(l=>({lineId:l.lineId,checkId:s.checks.filter(c=>c.return_fact_id===batch.factId&&c.line_id===l.lineId).at(-1)!.check_id}))}:{})});
   await new SourcingProductionService(this.database).dispatchDigitalWithClient(db,actor,id,factId);
   await this.ensureProductionQc(db,actor,id,s.route.preparation_id);
   await startQcTrackingFromDispatch(db,actor,id,factId);

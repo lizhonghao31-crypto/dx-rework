@@ -6,7 +6,6 @@ import {FactoryFlowOriginal,readFactoryOriginalSearch} from './factory-flow-orig
 import {factoryFlowProductionHref} from './factory-flow-navigation.js';
 import {QcProductionProgressPanel} from './qc-production-progress-panel.js';
 import {DocumentGuardContext,useDigitalDetailNavigationGuard} from './use-digital-detail-navigation-guard.js';
-import {FactoryDispatchTimeInput,factoryDispatchTime} from './factory-dispatch-time-input.js';
 import {acceptanceInputNow} from './acceptance-business-time.js';
 import {FactoryProductionQcPanel} from './factory-production-qc-panel.js';
 import {qualityRecordTarget} from './quality-workbench-route.js';
@@ -202,7 +201,7 @@ function CurrentFactoryFlowPanel({orderId,shipSample,onClose,inspection,warehous
  const batches=sheet?.batchMode?sheet.batchTotals:undefined;
  const sent=batches?.reduce((total,line)=>total+line.sent,0)??0;
  const demand=batches?.reduce((total,line)=>total+line.quantity,0)??0;
- const wholeDispatch=sheet&&!sheet.batchMode&&sheet.canWarehouse&&!sheet.dispatched&&<form onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void save('/dispatch',{...factoryDispatchTime(f),supplierId:sheet.supplierId,note:String(f.get('note')??'')});}}><fieldset disabled={busy||paused||!sheet.allQc||!sheet.supplierId}><legend id="factory-dispatch">仓库整款实际发厂</legend><p>{embedded?'登记全部 PO 的本次实际寄出。':<>全部PO一起发给 {sheet.supplierName}。登记实际发出后启动原生产监控。</>}</p><FactoryDispatchTimeInput/><label>发厂说明<textarea name="note" maxLength={2000}/></label><Button type="submit">确认整款已实际发厂</Button></fieldset></form>;
+ const wholeDispatch=sheet&&!sheet.batchMode&&sheet.canWarehouse&&!sheet.dispatched&&<form onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void save('/dispatch',{supplierId:sheet.supplierId,note:String(f.get('note')??'')});}}><fieldset disabled={busy||paused||!sheet.allQc||!sheet.supplierId}><legend id="factory-dispatch">仓库整款实际发厂</legend><p>{embedded?'登记全部 PO 的本次实际寄出。':<>全部PO一起发给 {sheet.supplierName}。登记实际发出后启动原生产监控。</>}</p><label>发厂说明<textarea name="note" maxLength={2000}/></label><Button type="submit">确认整款已实际发厂</Button></fieldset></form>;
  if(warehouseDispatchTask)return <DocumentGuardContext.Provider value={guards}><DocumentEntryScope orderId={orderId}>
   <Surface className="factory-flow"><section aria-label="仓库实际发厂"><div className="pattern-actions">
    {!embedded&&<Button disabled={working} onClick={()=>void guarded(onClose)}>返回来源</Button>}

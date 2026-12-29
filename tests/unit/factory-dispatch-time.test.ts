@@ -1,18 +1,25 @@
-import {afterEach,describe,expect,it,vi} from 'vitest';
+import {describe,expect,it} from 'vitest';
 import {FactoryDispatchSchema} from '@dx-rework/contracts/factory-flow';
-import {factoryDispatchTime} from '../../apps/web/src/factory-dispatch-time-input.js';
-describe('factory dispatch current/manual time contract',()=>{
- afterEach(()=>vi.useRealTimers());
- const form=(mode:string|null,value?:string)=>{const f=new FormData();if(mode!==null)f.set('dispatchTimeMode',mode);if(value!==undefined)f.set('at',value);return f;};
- it('current mode sends no browser timestamp even with an unrelated future wall clock or retained manual value',()=>{
-  vi.useFakeTimers({toFake:['Date']});vi.setSystemTime('2099-01-01T00:00:00.000Z');
-  expect(factoryDispatchTime(form('current','2000-01-01T00:00'))).toEqual({});
+import {BulkMaterialsDispatchSchema,BulkFabricReportSchema} from '@dx-rework/contracts/bulk-preparation';
+import {PreparationMaterialSubmissionSchema,PreparationMaterialRecordSchema} from '@dx-rework/contracts/production-readiness';
+describe('server-timed warehouse submissions',()=>{
+ const id='00000000-0000-4000-8000-000000000001';
+ it('uses the same untimed command for stock and ordinary issues and forbids clock injection',()=>{
+  const issue={instructionVersion:1,supplierId:id,items:[{materialId:id,unit:'米',quantity:3}]};
+  expect(BulkMaterialsDispatchSchema.parse(issue)).not.toHaveProperty('occurredAt');
+  for(const extra of [{occurredAt:null},{occurredAt:'bad'},{businessNow:'2027-05-01T00:00:00Z'}])
+   expect(BulkMaterialsDispatchSchema.safeParse({...issue,...extra}).success).toBe(false);
  });
- for(const [entered,expected] of [['2026-12-10T19:56:17.915','2026-12-10T11:56:17.915Z'],['2026-12-10T19:56:17','2026-12-10T11:56:17.000Z'],['2026-12-10T19:56','2026-12-10T11:56:00.000Z']])it(`manual ${entered} preserves its declared Beijing precision`,()=>{
-  expect(factoryDispatchTime(form('manual',entered))).toEqual({occurredAt:expected});
+ it('lets the server supply the completion time only for a report with a conclusion',()=>{
+  const report={expectedReportId:null,material:'主布',arrivedAt:'2026-12-03T12:00:00Z',result:'合格',note:'TEST'};
+  expect(BulkFabricReportSchema.parse(report)).not.toHaveProperty('inspectedAt');
+  expect(BulkFabricReportSchema.safeParse({...report,result:null,inspectedAt:report.arrivedAt}).success).toBe(false);
  });
- it('missing/invalid mode and missing/invalid manual time are not silently converted to current',()=>{
-  for(const f of [form(null),form('unknown'),form('manual'),form('manual','not-a-time')])expect(()=>factoryDispatchTime(f)).toThrow();
+ it('distinguishes omitted submission time from an incomplete stored material record',()=>{
+  const command={kind:'design_handover',scopeRef:'whole',state:'ready',expectedVersion:0,note:'TEST',quantities:[],evidenceIds:[],sourceDocumentVersion:1,recipientId:id};
+  expect(PreparationMaterialSubmissionSchema.parse(command)).not.toHaveProperty('occurredAt');
+  expect(PreparationMaterialRecordSchema.safeParse(command).success).toBe(false);
+  expect(PreparationMaterialRecordSchema.safeParse({...command,occurredAt:'2026-12-10T19:56:17.915Z'}).success).toBe(true);
  });
  it('API permits omitted current time but retains null, invalid time and arbitrary clock override rejection',()=>{
   const base={expectedRevision:0,supplierId:'00000000-0000-4000-8000-000000000001'};

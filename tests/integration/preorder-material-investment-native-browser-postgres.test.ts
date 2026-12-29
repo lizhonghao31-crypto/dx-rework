@@ -146,8 +146,13 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const designer=h.f.people['sample-designer']!,merch=h.f.people.merchandiser!,style='TEST-PREORDER-'+randomUUID();
   // This browser creates through the ordinary signed route, without a selected
   // Acceptance clock. The corresponding My Tasks read must use the same scope.
-  const at=new Date(Math.floor(Date.now()/60_000)*60_000).toISOString();
-  const localTime=new Date(Date.parse(at)+8*3_600_000).toISOString().slice(0,16);
+  let initialPurchaseAt:string;
+  const recordedDuring=(actual:string|null,start:number)=>{
+   const time=Date.parse(actual??'');
+   expect(time).toBeGreaterThanOrEqual(start);
+   expect(time).toBeLessThanOrEqual(Date.now());
+   return actual!;
+  };
   const creation=await h.open(designer.actorId,1165,{},'/ui/digital-production?workspace=designer&section=create');
   let diagnosis:{sourceId:string;materialId:string};
   try{
@@ -223,7 +228,8 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    if(!await disclosure.evaluate(summary=>Boolean(summary.closest('details')?.open)))await disclosure.click();
    diagnosis={sourceId:draft.sourceId,materialId:material.materialId};
    const handover=page.getByRole('group',{name:/设计交资料/});
-   await handover.getByLabel('实际发生时间（北京时间）').fill(localTime);
+   await handover.waitFor();
+   expect(await handover.getByLabel('实际发生时间（北京时间）').count()).toBe(0);
    const recipient=handover.getByRole('button',{name:/^接收订单跟单(?:\s|$)/});
    await recipient.click();
    const recipientName=(await page.evaluate(async id=>{
@@ -235,10 +241,14 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await page.getByRole('option',{name:recipientName,exact:true}).click();
    await handover.getByLabel('本次情况 / 订正原因').fill('TEST 真预下单有效交接');
    const receipt=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/production-readiness/materials'));
+   const handoverStart=Date.now();
    await handover.getByRole('button',{name:'提交备料交接',exact:true}).click();
    const result=await receipt;
    expect(result.status(),await result.text()).toBe(200);
-   expect(await result.json()).toMatchObject({orderId:null,sourceIsPreorderDraft:true,facts:expect.arrayContaining([expect.objectContaining({
+   expect(result.request().postDataJSON()).not.toHaveProperty('occurredAt');
+   const submitted=await result.json() as ProductionReadinessState;
+   recordedDuring(submitted.facts.find(f=>f.kind==='design_handover')!.occurredAt,handoverStart);
+   expect(submitted).toMatchObject({orderId:null,sourceIsPreorderDraft:true,facts:expect.arrayContaining([expect.objectContaining({
     kind:'design_handover',state:'ready',recipientId:merch.actorId,recordedBy:designer.actorId,sourceDocumentVersion:resaved.version,
    })])});
    await page.getByText('已保存原业务记录',{exact:true}).waitFor();
@@ -258,7 +268,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect(await panel.getByText('指定对色确认人',{exact:true}).count()).toBe(0);
    await form.getByRole('combobox',{name:/^办理状态/}).selectOption('partial');
    await form.getByLabel('本次交接物料').selectOption(diagnosis.materialId);
-   await form.getByLabel('实际发生时间（北京时间）').fill(localTime);
+   expect(await form.getByLabel('实际发生时间（北京时间）').count()).toBe(0);
    await form.getByLabel('实际数量').fill('25');
    await form.getByLabel('单位',{exact:true}).fill('米');
    await form.getByLabel('本次情况 / 订正原因').fill('TEST 本单实际部分投出25米');
@@ -267,10 +277,14 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect(await form.getByLabel('实际数量').inputValue()).toBe('25');
    const saved=work.page.waitForResponse(response=>response.request().method()==='POST'&&
     new URL(response.url()).pathname.endsWith(`/sources/${diagnosis.sourceId}/production-readiness/materials`));
+   const purchaseStart=Date.now();
    await form.getByRole('button',{name:'保存本项记录',exact:true}).click();
    const response=await saved;
    expect(response.status(),await response.text()).toBe(200);
-   expect(await response.json()).toMatchObject({sourceIsPreorderDraft:true,orderId:null,facts:expect.arrayContaining([
+   expect(response.request().postDataJSON()).not.toHaveProperty('occurredAt');
+   const partial=await response.json() as ProductionReadinessState;
+   initialPurchaseAt=recordedDuring(partial.facts.find(f=>f.kind==='material_investment')!.occurredAt,purchaseStart);
+   expect(partial).toMatchObject({sourceIsPreorderDraft:true,orderId:null,facts:expect.arrayContaining([
     expect.objectContaining({kind:'material_investment',state:'partial',version:1,recordedBy:merch.actorId,
      quantities:[expect.objectContaining({materialId:diagnosis.materialId,quantity:25,unit:'米'})]})
    ])});
@@ -292,15 +306,16 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect(await form.getByLabel('实际数量').inputValue()).toBe('25');
    await form.getByRole('combobox',{name:/^办理状态/}).selectOption('ready');
    await form.getByLabel('本次交接物料').selectOption(diagnosis.materialId);
-   await form.getByLabel('实际发生时间（北京时间）').fill(localTime);
+   expect(await form.getByLabel('实际发生时间（北京时间）').count()).toBe(0);
    await form.getByLabel('实际数量').fill('75');
    await form.getByLabel('单位',{exact:true}).fill('米');
    await form.getByLabel('本次情况 / 订正原因').fill('TEST 跟单在原面板实际投出75米');
    const receipt=page.waitForResponse(response=>response.request().method()==='POST'&&new URL(response.url()).pathname.endsWith('/production-readiness/materials'));
    await form.getByRole('button',{name:'保存本项记录',exact:true}).click();
    const response=await receipt;expect(response.status()).toBe(200);
+   expect(response.request().postDataJSON()).not.toHaveProperty('occurredAt');
    expect(await response.json()).toMatchObject({sourceIsPreorderDraft:true,orderId:null,facts:expect.arrayContaining([
-    expect.objectContaining({kind:'material_investment',state:'ready',version:2,recordedBy:merch.actorId,occurredAt:at,
+    expect.objectContaining({kind:'material_investment',state:'ready',version:2,recordedBy:merch.actorId,occurredAt:initialPurchaseAt,
      quantities:[expect.objectContaining({materialId:diagnosis.materialId,quantity:75,unit:'米'})]})
    ])});
    await page.getByText('已保存原业务记录',{exact:true}).waitFor();
@@ -516,11 +531,12 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    const form=page.getByRole('group',{name:/设计交资料/});
    await form.waitFor();
    expect.soft(await form.locator('legend').textContent()).toContain('本单制单资料第'+latest+'版');
-   await form.getByLabel('实际发生时间（北京时间）').fill('2026-11-19T13:00');
+   expect(await form.getByLabel('实际发生时间（北京时间）').count()).toBe(0);
    await form.getByLabel('本次情况 / 订正原因').fill('TEST 在原面板改交新版制单');
    const receipt=page.waitForResponse(response=>response.request().method()==='POST'&&new URL(response.url()).pathname.endsWith('/production-readiness/materials'));
    await form.getByRole('button',{name:'保存本项记录',exact:true}).click();
    const response=await receipt;
+   expect(response.request().postDataJSON()).not.toHaveProperty('occurredAt');
    expect(response.request().postDataJSON()).toMatchObject({expectedVersion:1,sourceDocumentVersion:null,orderInstructionVersion:latest});
    const saved=await response.json();
    expect(response.status(),saved.error?.message).toBe(200);
@@ -562,16 +578,15 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    });
    expect(rejected.status()).toBe(403);
   }finally{await sourceTab.context.close();}
-  await h.f.advance(scene,'2026-11-19T05:10:00.000Z');
+  await h.f.advance(scene,'2026-11-19T05:02:00.000Z');
   const merchTab=await h.open(merch.actorId,1165,{},path+'&materialKind=material_investment');
   try{
    const page=merchTab.page,form=page.getByRole('group',{name:'投面辅料',exact:true});
    const selection=form.getByLabel('本次交接物料');
-   const actualTime=form.getByLabel('实际发生时间（北京时间）');
-   const submit=async(materialId:string,note:string,quantity:string,occurredAt?:string,unit='米')=>{
+   const submit=async(materialId:string,note:string,quantity:string,unit='米')=>{
     await selection.selectOption(materialId);
     await form.getByLabel('办理状态').selectOption('ready');
-    if(occurredAt)await actualTime.fill(occurredAt);
+    expect(await form.getByLabel('实际发生时间（北京时间）').count()).toBe(0);
     await form.getByLabel('实际数量').fill(quantity);
     await form.getByLabel('单位',{exact:true}).fill(unit);
     await form.getByLabel('本次情况 / 订正原因').fill(note);
@@ -580,38 +595,43 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     const response=await receipt,saved=await response.json();
     expect(response.status(),saved.error?.message).toBe(200);
     await page.getByText('已保存原业务记录',{exact:true}).waitFor();
-    return {saved:saved as ProductionReadinessState,request:response.request().postDataJSON()};
+    const request=response.request().postDataJSON();
+    expect(request).not.toHaveProperty('occurredAt');
+    return {saved:saved as ProductionReadinessState,request};
    };
-   const first=await submit(revisedFabricId,'TEST 跟单初次录入 A','20','2026-11-19T13:02');
+   const first=await submit(revisedFabricId,'TEST 跟单初次录入 A','20');
    expect(await selection.locator('option[value="'+fabricId+'"]').count()).toBe(0);
    const originalInvestment=first.saved.facts.find(row=>row.kind==='material_investment')!;
-   expect(originalInvestment).toMatchObject({version:1,state:'partial',recordedBy:merch.actorId,quantities:[{materialId:revisedFabricId,quantity:20}]});
+   expect(originalInvestment).toMatchObject({version:1,state:'partial',occurredAt:'2026-11-19T05:02:00.000Z',recordedBy:merch.actorId,quantities:[{materialId:revisedFabricId,quantity:20}]});
    const rowPicker=form.getByLabel('本次修改的物料明细');
    await rowPicker.selectOption('0');
-   const corrected=await submit(secondFabricId,'TEST 原 A 误记，订正为 B','12','2026-11-19T13:03');
+   await h.f.advance(scene,'2026-11-19T05:03:00.000Z');
+   const corrected=await submit(secondFabricId,'TEST 原 A 误记，订正为 B','12');
    expect(corrected.request).toMatchObject({expectedVersion:1,investmentQuantityCorrection:{index:0,previous:{materialId:revisedFabricId}}});
    const replacement=corrected.saved.facts.find(row=>row.kind==='material_investment')!;
-   expect(replacement).toMatchObject({recordId:originalInvestment.recordId,version:2,state:'partial',quantities:[{materialId:secondFabricId,quantity:12}]});
+   expect(replacement).toMatchObject({recordId:originalInvestment.recordId,version:2,state:'partial',occurredAt:'2026-11-19T05:03:00.000Z',quantities:[{materialId:secondFabricId,quantity:12}]});
    expect(replacement.investmentMaterialOccurrences?.[revisedFabricId]).toBeUndefined();
    expect(corrected.saved.history.find(row=>row.recordId===originalInvestment.recordId&&row.version===1)?.quantities).toEqual(originalInvestment.quantities);
    await rowPicker.selectOption('0');
-   await submit(revisedFabricId,'TEST 确认可记 A 的真实投料','20','2026-11-19T13:04');
+   await h.f.advance(scene,'2026-11-19T05:04:00.000Z');
+   const restored=await submit(revisedFabricId,'TEST 确认可记 A 的真实投料','20');
+   expect(restored.saved.facts.find(row=>row.kind==='material_investment')?.occurredAt).toBe('2026-11-19T05:04:00.000Z');
    await rowPicker.selectOption('new');
-   expect(await actualTime.inputValue()).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/);
-   const appended=await submit(secondFabricId,'TEST 独立追加真实 B','12','2026-11-19T13:05');
+   await h.f.advance(scene,'2026-11-19T05:05:00.000Z');
+   const appended=await submit(secondFabricId,'TEST 独立追加真实 B','12');
    expect(appended.request.investmentQuantityCorrection).toBeUndefined();
    expect(appended.saved).toMatchObject({orderId});
    expect(appended.saved.facts.find(row=>row.kind==='material_investment')).toMatchObject({
     recordId:originalInvestment.recordId,version:4,state:'ready',quantities:[{materialId:revisedFabricId,quantity:20},{materialId:secondFabricId,quantity:12}],
    });
    await rowPicker.selectOption('1');
-   expect(await actualTime.inputValue()).toBe('2026-11-19T13:05');
+   expect(await form.getByLabel('实际数量').inputValue()).toBe('12');
    await rowPicker.selectOption('0');
-   expect(await actualTime.inputValue()).toBe('2026-11-19T13:04');
+   expect(await form.getByLabel('实际数量').inputValue()).toBe('20');
+   await h.f.advance(scene,'2026-11-19T05:06:00.000Z');
    const lineId=appended.saved.lines[0]!.lineId;
    await form.getByLabel('对应款色').selectOption(lineId);
-   const metadataOnly=await submit(revisedFabricId,'TEST 仅订正 A 的单位和 PO','20',undefined,'码');
-   expect(metadataOnly.request.occurredAt).toBe('2026-11-19T05:04:00.000Z');
+   const metadataOnly=await submit(revisedFabricId,'TEST 仅订正 A 的单位和 PO','20','码');
    expect(metadataOnly.saved.facts.find(row=>row.kind==='material_investment')).toMatchObject({
     occurredAt:'2026-11-19T05:05:00.000Z',
     investmentMaterialOccurrences:{
@@ -620,10 +640,14 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     },
     quantities:[{materialId:revisedFabricId,lineId,unit:'码'},{materialId:secondFabricId}],
    });
-   const changedTime=await submit(revisedFabricId,'TEST 明确订正 A 的实际时刻','20','2026-11-19T13:06','码');
-   expect(changedTime.saved.facts.find(row=>row.kind==='material_investment')).toMatchObject({
-    occurredAt:'2026-11-19T05:06:00.000Z',
-    investmentMaterialOccurrences:{[revisedFabricId]:{occurredAt:'2026-11-19T05:06:00.000Z'},[secondFabricId]:{occurredAt:'2026-11-19T05:05:00.000Z'}},
+   await h.f.advance(scene,'2026-11-19T05:10:00.000Z');
+   await rowPicker.selectOption('0');
+   const changedQuantity=await submit(revisedFabricId,'TEST 订正 A 数量保留原投料时间','21','码');
+   expect(changedQuantity.request.investmentQuantityCorrection).toMatchObject({index:0,previous:{quantity:20,unit:'码',lineId}});
+   expect(changedQuantity.saved.facts.find(row=>row.kind==='material_investment')).toMatchObject({
+    occurredAt:'2026-11-19T05:05:00.000Z',
+    quantities:[{materialId:revisedFabricId,lineId,unit:'码',quantity:21},{materialId:secondFabricId,quantity:12}],
+    investmentMaterialOccurrences:{[revisedFabricId]:{occurredAt:'2026-11-19T05:04:00.000Z'},[secondFabricId]:{occurredAt:'2026-11-19T05:05:00.000Z'}},
    });
    await form.getByLabel('补充凭证（可选，图片或PDF）').waitFor();
    const tasks=new DigitalProductionTaskService(h.db,'TEST native browser cancellation');
@@ -633,14 +657,14 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await page.reload();
    const response=await reloaded;
    expect(response.status()).toBe(200);
-   expect(await response.json()).toMatchObject({canRecord:[],history:changedTime.saved.history});
+   expect(await response.json()).toMatchObject({canRecord:[],history:changedQuantity.saved.history});
    const panel=page.locator('.preparation-readiness');
    await panel.locator('[data-preparation-kind="material_investment"]').waitFor();
    expect(await form.count()).toBe(0);
    expect(await panel.getByLabel('补充凭证（可选，图片或PDF）').count()).toBe(0);
    const history=panel.getByText(/^原记录与历史版本/).locator('..');
    await history.locator('summary').click();
-   await history.getByText(/^TEST 明确订正 A 的实际时刻 · /).waitFor();
+   await history.getByText(/^TEST 订正 A 数量保留原投料时间 · /).waitFor();
    await history.locator('article').filter({hasText:'TEST 原正式制单交接'}).locator(`a[href$="/attachments/${original.attachmentId}"]`).waitFor();
    expect((await page.request.get(h.base+readinessPath+'/attachments/'+original.attachmentId,{maxRedirects:0})).status()).toBe(302);
   }finally{await merchTab.close();}
@@ -691,13 +715,14 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     expect(await first.inputValue()).toBe('520');expect(await other.inputValue()).toBe('120');
     await first.fill('521');await form.getByText('本批超过余量，请核对数量').waitFor();
     await first.fill('520');
-    await form.getByLabel('实际发生时间（北京时间）').fill('2026-11-19T12:00');
+    expect(await form.getByLabel('实际发生时间（北京时间）').count()).toBe(0);
     await page.screenshot({path:join(original.evidence,'form.png'),fullPage:true});
     const [res]=await Promise.all([page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/production-readiness/materials')),
      form.getByRole('button',{name:'保存本项记录'}).click()]);
     expect(res.status(),await res.text()).toBe(200);
     const fact=(await res.json() as ProductionReadinessState).facts.find(row=>row.kind==='material_investment');
-    expect(fact).toMatchObject({state:'ready',version:1,recordedBy:merch.actorId,quantities:[
+    expect(res.request().postDataJSON()).not.toHaveProperty('occurredAt');
+    expect(fact).toMatchObject({state:'ready',version:1,recordedBy:merch.actorId,occurredAt:at,quantities:[
      {materialId:basis.materialId,quantity:520,unit:'米'},{materialId:basis.alternateMaterialId,quantity:120,unit:'米'}]});
     await page.getByRole('button',{name:'返回跟单列表'}).click();
     await page.getByText('没有符合条件的事项。',{exact:true}).waitFor();
@@ -834,7 +859,10 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     const submission=await subsequent;
     expect(submission.request().postDataJSON()).toMatchObject({expectedVersion:2,note:'TEST 保留确认前的未保存订正'});
     expect(submission.status(),await submission.text()).toBe(200);
-    expect((await submission.json() as ProductionReadinessState).history.find(row=>row.recordId===purchase.recordId&&row.version===1)).toMatchObject({
+    expect(submission.request().postDataJSON()).not.toHaveProperty('occurredAt');
+    const corrected=await submission.json() as ProductionReadinessState;
+    expect(corrected.facts.find(row=>row.recordId===purchase.recordId)).toMatchObject({version:3,occurredAt:at});
+    expect(corrected.history.find(row=>row.recordId===purchase.recordId&&row.version===1)).toMatchObject({
      evidenceIds:purchase.evidenceIds,quantities:purchase.quantities,occurredAt:at});
     const scoped=await original.open(warehouse.actorId,1165,{},'/ui/my-tasks');
     try{
@@ -894,6 +922,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
      const [response]=await Promise.all([page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/'+path)),
       page.getByRole('button',{name:label,exact:true}).click()]);
      expect(response.status(),await response.text()).toBe(200);
+     if(path==='materials')expect(response.request().postDataJSON()).not.toHaveProperty('occurredAt');
      return await response.json() as ProductionReadinessState;
     };
     for(const revision of [1,2]){
@@ -921,9 +950,10 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
      await work();
     }
     for(const qty of [10,20]){
-     await page.getByLabel("实际发生时间（北京时间）").fill("2026-11-19T12:00");
+     expect(await page.getByLabel('实际发生时间（北京时间）').count()).toBe(0);
      await page.getByLabel('TEST 原布补规格 · 本次采购量').fill(String(qty));
      const result=await post('materials','登记本次投料');
+     expect(result.facts.find(x=>x.kind==='material_investment')?.occurredAt).toBe(at);
      expect(result.purchasePlan?.rows[0]).toMatchObject({requested:'30',remaining:qty===10?'20':'0',invested:qty===10?'10':'30'});
     }
     const resource={kind:'source' as const,id:basis.sourceId},warehouse=f.people.warehouse!;
@@ -939,7 +969,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
      await queue.getByRole('link',{name:'实际收料',exact:true}).click();
      const work=wp.getByRole('region',{name:'仓库实际收料',exact:true});
      await work.getByRole('textbox',{name:'本次数量（米）',exact:true}).fill('20');
-     expect(await work.getByLabel('实际收料时间（北京时间）',{exact:true}).inputValue()).toMatch(/^2026-11-19T12:00/);
+     expect(await work.getByLabel('实际收料时间（北京时间）',{exact:true}).count()).toBe(0);
      const save=work.getByRole('button',{name:'保存实际收料',exact:true});
      expect(await save.isDisabled()).toBe(true);
      await work.locator('#warehouse-delivery-note').setInputFiles({name:'TEST-empty.png',mimeType:'image/png',buffer:Buffer.alloc(0)});
@@ -954,6 +984,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
      const [receipt]=await Promise.all([wp.waitForResponse(x=>x.url().endsWith('/warehouse-receipts')&&x.request().method()==='POST'),
       work.getByRole('button',{name:'保存实际收料',exact:true}).click()]);
      expect(receipt.status(),await receipt.text()).toBe(200);
+     expect(receipt.request().postDataJSON()).not.toHaveProperty('occurredAt');
      const proof=receipt.request().postDataJSON().evidenceIds;
      expect(proof).toHaveLength(1);
      await work.getByText(/已实收：20 米/).waitFor();
@@ -971,17 +1002,38 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
      await work.getByRole('textbox',{name:'本次数量（米）',exact:true}).fill('5');
      expect(await save.isEnabled()).toBe(true);
      await work.getByText('收货单（选填）',{exact:true}).waitFor();
+     const laterAt='2026-11-19T04:01:39.000Z';
+     await f.advance(scene,laterAt);
      const [extra]=await Promise.all([wp.waitForResponse(x=>x.url().endsWith('/warehouse-receipts')&&x.request().method()==='POST'),save.click()]);
      expect(extra.status(),await extra.text()).toBe(200);
+     expect(extra.request().postDataJSON()).not.toHaveProperty('occurredAt');
      expect(extra.request().postDataJSON().evidenceIds).toEqual([]);
      await work.getByText(/已实收：25 米/).waitFor();
      const later=await f.runtime.run(scene,warehouse,()=>readiness.warehouseReceiptWork(warehouse,resource,true));
      const material=later.find(i=>i.materialId===basis.materialId)!;
      expect(material).toMatchObject({purchase:{invested:{quantity:'30'}},received:{quantity:'25'},balance:{procurementRemaining:'5'}});
      expect(material.activeBatches).toHaveLength(2);
-     expect(material.activeBatches.find(b=>b.quantity.quantity==='5')?.evidenceIds).toEqual([]);
-     expect(material.activeBatches.find(b=>b.quantity.quantity==='20')?.evidenceIds).toEqual(proof);
+     expect(material.activeBatches.find(b=>b.quantity.quantity==='5')).toMatchObject({occurredAt:laterAt,evidenceIds:[]});
+     expect(material.activeBatches.find(b=>b.quantity.quantity==='20')).toMatchObject({occurredAt:at,evidenceIds:proof});
      await wp.screenshot({path:join(original.evidence,'later-without-note.png'),fullPage:true});
+
+     // A later quantity correction does not create a third receipt or reset the first arrival.
+     await f.advance(scene,'2026-11-19T04:03:00.000Z');
+     await work.getByRole('combobox',{name:/新增收料或订正批次/}).click();
+     await wp.getByRole('option',{name:/订正第 .*20 米/}).click();
+     expect(await work.getByLabel('实际收料时间（北京时间）').count()).toBe(0);
+     await work.getByRole('textbox',{name:'本次数量（米）',exact:true}).fill('19');
+     await work.getByRole('textbox',{name:'订正原因'}).fill('TEST 原批20米订正为19米');
+     const [updated]=await Promise.all([wp.waitForResponse(x=>x.url().endsWith('/warehouse-receipts')&&x.request().method()==='POST'),
+      work.getByRole('button',{name:'保存本次订正',exact:true}).click()]);
+     expect(updated.status(),await updated.text()).toBe(200);
+     expect(updated.request().postDataJSON()).not.toHaveProperty('occurredAt');
+     await work.getByText(/已实收：24 米/).waitFor();
+     const corrected=(await f.runtime.run(scene,warehouse,()=>readiness.warehouseReceiptWork(warehouse,resource,true))).find(i=>i.materialId===basis.materialId)!;
+     expect(corrected).toMatchObject({received:{quantity:'24'},balance:{procurementRemaining:'6'}});
+     expect(corrected.activeBatches).toHaveLength(2);
+     expect(corrected.activeBatches.find(b=>b.quantity.quantity==='19')).toMatchObject({occurredAt:at,evidenceIds:proof});
+     expect(corrected.activeBatches.find(b=>b.quantity.quantity==='5')).toMatchObject({occurredAt:laterAt,evidenceIds:[]});
     }catch(error){console.log('warehouse',wp.url(),(await wp.locator('body').innerText()).slice(-620),original.requests.slice(-3));throw error;}
     finally{await receive.close();}
    }catch(error){console.log('purchase',page.url(),(await page.locator('body').innerText()).slice(-640),original.errors);throw error;}
@@ -1021,13 +1073,14 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
      await work.getByRole('button',{name:'沿用上张收货单'}).click();
     }
     await work.getByRole('textbox',{name:'本次数量（米）',exact:true}).fill('5');
-    await work.getByLabel('实际收料时间（北京时间）',{exact:true}).fill('2026-11-19T12:00');
+    expect(await work.getByLabel('实际收料时间（北京时间）',{exact:true}).count()).toBe(0);
     if(i===0)await work.locator('#warehouse-delivery-note').setInputFiles({name:'note.pdf',mimeType:'application/pdf',buffer:Buffer.concat(chunks)});
     await work.getByText('note.pdf · 已就绪',{exact:true}).waitFor();
     await page.screenshot({path:join(evidence,'before-'+i+'.png'),fullPage:true});
     const [r]=await Promise.all([page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('warehouse-receipts')),work.getByRole('button',{name:'保存实际收料',exact:true}).click()]);
     expect(r.status(),await r.text()).toBe(200);
     const body=r.request().postDataJSON();
+    expect(body).not.toHaveProperty('occurredAt');
     if(!proof)proof=body.evidenceIds[0];
     expect(body.evidenceIds).toEqual([proof]);
     ids.push(body.materialId);
@@ -1038,7 +1091,9 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    for(const row of after){
     const was=before.find(x=>x.materialId===row.materialId)!;
     expect(Number(row.received?.quantity)).toBe(Number(was.received?.quantity??0)+5);
-    expect(row.activeBatches.filter(x=>x.evidenceIds?.includes(proof))).toHaveLength(1);
+    const recorded=row.activeBatches.filter(x=>x.evidenceIds?.includes(proof));
+    expect(recorded).toHaveLength(1);
+    expect(recorded[0]?.occurredAt).toBe(prepared.now);
    }
    console.log('same proof',proof,after.map(row=>[row.name,row.received,row.materialId]));
   }catch(error){

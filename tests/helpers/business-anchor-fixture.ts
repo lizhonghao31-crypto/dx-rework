@@ -24,7 +24,7 @@ import {assertTestDatabaseTarget} from '../../scripts/test-database-safety.mjs';
 import { ownedPostgresSchema, createOwnedPostgresSchema, releaseOwnedPostgresSchema } from './owned-postgres-schema.js';
 import {verifyAcceptanceClockServer} from '../../apps/api/src/acceptance-clock/guard.js';
 import {AcceptanceClockRuntime} from '../../apps/api/src/acceptance-clock/runtime.js';
-import {businessNow} from '../../apps/api/src/acceptance-clock/business-time.js';
+import {acceptanceBusinessContext,businessNow} from '../../apps/api/src/acceptance-clock/business-time.js';
 import {SlaConfigurationRepository} from '../../apps/api/src/production-platform/sla-configuration-repository.js';
 import {DigitalProductionIdentityService} from '../../apps/api/src/production-platform/identity-service.js';
 import {DigitalDevelopmentService} from '../../apps/api/src/production-platform/development-service.js';
@@ -274,7 +274,11 @@ export async function businessAnchorFixture(url:string,options?:{throughVersion?
    await sourcingCommands.decideOwner(owner,caseId,await seenSourcingOwnerDecision(sourcingCommands,owner,caseId,{decision:'approved'}),randomUUID());
    // The final customer/size prerequisites were established before final publication above.
    await bulk.dispatch(people['development-clerk']!,id,{expectedVersion:1,patternWorkerId:people['pattern-room-worker']!.actorId,deliverPattern:true},randomUUID());
-   {const fabric=(await bulk.read(people.warehouse!,id)).fabric;if(!fabric?.usable)throw Error('TEST final instruction prerequisite must retain actual usable fabric');}
+   // An original warehouse session can advance past the fixture's opening time.
+   const scene=options?.nativeFabric&&acceptanceBusinessContext()?.scenarioId;
+   const fabricStatus=async()=>(await bulk.read(people.warehouse!,id)).fabric;
+   const fabric=scene?await runtime.withObservation(scene,fabricStatus):await fabricStatus();
+   if(!fabric?.usable)throw Error('TEST final instruction prerequisite must retain actual usable fabric');
    const sheet=await bulk.read(primary,id);
    if(!options?.stopBeforeCompletion)for(const kind of ['纸样完成','唛架完成',...(sheet.preshrink==='无需预缩'?[]:['预缩完成' as const])] as const)await completeBulkRangeFixture(db,kind==='预缩完成'?people.warehouse!:people['pattern-room-worker']!,id,sheet.preparationId!,kind);
    return {id,caseId,sourceId:source.sourceId,preparationId:sheet.preparationId!,input,key,cutting:new CuttingService(db),primary};

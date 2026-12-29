@@ -21,7 +21,7 @@ try{
   await page.locator('.factory-batch-panel').waitFor();
   const panel=page.locator('.factory-batch-panel');
   if(mode==='warehouse'||mode==='conflict'){
-   const form=panel.locator('#factory-dispatch form');await form.locator('input[type=number]').first().fill('10');await form.getByRole('combobox',{name:'发厂时间',exact:true}).selectOption('manual');await form.locator('input[type=datetime-local]').fill('2026-10-23T10:00');await form.getByRole('button',{name:'保存本批实际发厂'}).click();
+   const form=panel.locator('#factory-dispatch form');await form.locator('input[type=number]').first().fill('10');assert.equal(await form.locator('input[type=datetime-local]').count(),0);await form.getByRole('button',{name:'保存本批实际发厂'}).click();
    await page.waitForFunction(()=>window.factoryRequests.length>0);assert.equal((await page.evaluate(()=>window.factoryRequests[0].body)).lines[0].quantity,10);
    if(mode==='conflict')await page.getByRole('alert').waitFor();
   }else if(mode==='qc'){

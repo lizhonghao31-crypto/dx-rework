@@ -5420,7 +5420,9 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
     state=await flow.read(warehouse,id);const dispatchedAt=new Date().toISOString(),input={expectedRevision:state.revision,occurredAt:dispatchedAt,supplierId:factoryId,note:'TEST整款已实际发厂'},key=randomUUID();
     const dispatched=await flow.dispatch(warehouse,id,input,key);await flow.dispatch(warehouse,id,input,key);expect(dispatched.dispatched).toBe(true);expect(dispatched.productionId).toBeTruthy();
     expect((await database.query('SELECT count(*)::int n FROM sourcing_production_orders WHERE sourcing_case_id=$1',[caseId])).rows[0].n).toBe(1);
-    expect(new Date((await database.query('SELECT dispatched_at FROM sourcing_production_orders WHERE sourcing_case_id=$1',[caseId])).rows[0].dispatched_at).toISOString()).toBe(dispatchedAt);
+    const storedDispatch=(await database.query('SELECT dispatched_at FROM sourcing_production_orders WHERE sourcing_case_id=$1',[caseId])).rows[0].dispatched_at;
+    expect(new Date(storedDispatch).getTime()).toBeGreaterThanOrEqual(Date.parse(dispatchedAt));
+    expect(new Date(storedDispatch).toISOString()).toBe(dispatched.facts.find(f=>f.kind==='仓库实际发厂')!.occurredAt);
     expect((await database.query("SELECT count(*)::int n FROM digital_production_child_lines WHERE module='production' AND child_id=$1",[dispatched.productionId])).rows[0].n).toBe(2);
     expect((await database.query('SELECT 1 FROM receiving_receipts WHERE style_no=$1',[fixture.order.designStyleNo])).rowCount).toBe(0);
     state=await flow.read(primary,id);expect(state.tasks.some(t=>t.taskKind==='factory_material_count')).toBe(false);

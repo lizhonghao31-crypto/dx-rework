@@ -5,11 +5,10 @@ import {Selector} from '@astryxdesign/core/Selector';
 import {TextArea} from '@astryxdesign/core/TextArea';
 import {TextInput} from '@astryxdesign/core/TextInput';
 import {useCallback,useEffect,useRef,useState} from 'react';
-import {needsFirstDeliveryNote,WarehouseReceiptBatchSchema,type PreparationResource,type WarehouseReceiptWorkItem,type WarehouseReceiptOrderView,type WarehouseReceiptContinuation} from '@dx-rework/contracts/production-readiness';
+import {needsFirstDeliveryNote,WarehouseReceiptSubmissionSchema,type PreparationResource,type WarehouseReceiptWorkItem,type WarehouseReceiptOrderView,type WarehouseReceiptContinuation} from '@dx-rework/contracts/production-readiness';
 import {createWebUrls} from '../url-contract.js';
 import './warehouse-receipt-batch.css';
 import {fromWarehouseOrders,WarehouseFormHeader} from './warehouse-form.js';
-import {acceptanceInputNow} from './acceptance-business-time.js';
 import {designerAstryxCss} from './designer-astryx.js';
 import {createClientRequestId} from './client-request-id.js';
 import {uploadDevelopmentMaterial} from './digital-development-upload.js';
@@ -26,10 +25,6 @@ const urls=createWebUrls(import.meta.env.BASE_URL);
 const itemKey=(item:WarehouseReceiptWorkItem)=>JSON.stringify([item.materialId,item.lineId,item.scopeRef,item.kind]);
 const lineText=(item:WarehouseReceiptWorkItem)=>item.lineId?[item.poNumber||'PO 待补',item.poColor].filter(Boolean).join(' · '):'共享物料';
 const asBeijingLocal=(stamp:string)=>new Date(Date.parse(stamp)+8*3600000).toISOString().slice(0,19);
-const nowLocal=()=>asBeijingLocal(acceptanceInputNow().toISOString());
-const asBusinessInstant=(local:string)=>/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(local)?local+':00+08:00':
- /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/.test(local)?local+'+08:00':local;
-
 function ReceiptUpload({disabled,optional,upload}:{disabled:boolean;optional:boolean;upload:(file:File)=>Promise<void>}){
  const camera=useRef<HTMLInputElement>(null),picker=useRef<HTMLInputElement>(null);
  const choose=(input:HTMLInputElement)=>{
@@ -61,8 +56,7 @@ export function WarehouseReceiptBatchPanel({resource,onClose}:{resource:Preparat
  });
  const [history,setHistory]=useState<WarehouseReceiptOrderView['history']>([]);
  const [items,setItems]=useState<WarehouseReceiptWorkItem[]|null>(null),[selected,setSelected]=useState(''),
-  [correction,setCorrection]=useState(''),[quantity,setQuantity]=useState(''),[enteredTime,setEnteredTime]=useState<string|null>(null),[note,setNote]=useState('');
- const [currentTime,setCurrentTime]=useState(nowLocal),occurredAt=enteredTime??currentTime;
+  [correction,setCorrection]=useState(''),[quantity,setQuantity]=useState(''),[note,setNote]=useState('');
  const [lastProof,setLastProof]=useState<{item:string;ids:string[]}|null>(null);
  const [names,setNames]=useState<Record<string,string>>({});
  const [busy,setBusy]=useState(false),[reading,setReading]=useState(true),[readError,setReadError]=useState<Error|null>(null);
@@ -73,7 +67,7 @@ export function WarehouseReceiptBatchPanel({resource,onClose}:{resource:Preparat
  const active=useRef(true),inflight=useRef<AbortController|null>(null),operation=useRef(new SubmissionAttempt()),writing=useRef(false);
  const current=items?.find(item=>itemKey(item)===selected),prior=current?.activeBatches.find(batch=>String(batch.ref.version)===correction);
  const noteRequired=!prior&&Boolean(legacy||!current||needsFirstDeliveryNote(items??[],current));
- const pending=operation.current.hasPending,dirty=Boolean(quantity||enteredTime!==null||note||file||evidence.length||legacy||documentNumber||documentLine);
+ const pending=operation.current.hasPending,dirty=Boolean(quantity||note||file||evidence.length||legacy||documentNumber||documentLine);
  useDigitalDetailNavigationGuard(dirty,busy||pending||reconciliationPending,writing,'本次收料尚未保存或结果待核，确认离开？');
  useForegroundWait(reading?`warehouse-receipts:${resource.id}`:undefined);
 
@@ -86,27 +80,25 @@ export function WarehouseReceiptBatchPanel({resource,onClose}:{resource:Preparat
    const rows=Array.isArray(view)?view:view.items;
    if(!call.signal.aborted&&active.current){
     setHistory(Array.isArray(view)?[]:view.history);
-    setCurrentTime(nowLocal());setItems(rows);setPendingRevision(n=>n+1);setSelected(value=>rows.some(row=>itemKey(row)===value)?value:wanted?rows.some(row=>itemKey(row)===wanted)?wanted:'':rows.length?itemKey(rows[0]!):'');
+    setItems(rows);setPendingRevision(n=>n+1);setSelected(value=>rows.some(row=>itemKey(row)===value)?value:wanted?rows.some(row=>itemKey(row)===wanted)?wanted:'':rows.length?itemKey(rows[0]!):'');
    }
   }catch(reason){if(!call.signal.aborted&&active.current)setReadError(reason instanceof Error?reason:new Error('收料范围读取失败'));}
   finally{if(!call.signal.aborted&&active.current)setReading(false);}
  },[base,wanted]);
  useEffect(()=>{active.current=true;void reload();return()=>{active.current=false;inflight.current?.abort();};},[reload]);
 
- const clearInput=()=>{setLegacy(null);setDocumentNumber('');setDocumentLine('');setProofAttachment('');setCorrection('');setQuantity('');setEnteredTime(null);setCurrentTime(nowLocal());setNote('');setFile(null);setEvidence([]);};
+ const clearInput=()=>{setLegacy(null);setDocumentNumber('');setDocumentLine('');setProofAttachment('');setCorrection('');setQuantity('');setNote('');setFile(null);setEvidence([]);};
  const submit=async(retry=false)=>{
   if(writing.current||reconciliationPending||!current)return;
   if(!retry&&(readError||reading||pending||file||current.cutover?.mode==='safe_read'))return;
   if(!retry&&noteRequired&&!evidence.length){setError('请上传收货单（图片或 PDF）');return;}
-  const exactTime=prior?.occurredAt??legacy?.occurredAt;
-  const when=exactTime&&occurredAt===asBeijingLocal(exactTime)?exactTime:asBusinessInstant(occurredAt);
   const attachmentId=proofAttachment||(evidence.length===1?evidence[0]:undefined);
-  const parsed=WarehouseReceiptBatchSchema.safeParse({kind:current.kind,scopeRef:current.scopeRef,materialId:current.materialId,lineId:current.lineId,
+  const parsed=WarehouseReceiptSubmissionSchema.safeParse({kind:current.kind,scopeRef:current.scopeRef,materialId:current.materialId,lineId:current.lineId,
    supplierId:current.basis.supplierId,unit:current.basis.unit,investment:current.purchase.original,materialFingerprint:current.basis.adoptedRef,expectedReceiptVersion:current.receiptVersion,
    ...(prior?{replaces:prior.ref}:{}),...(legacy?{continuesReceipt:{resource:legacy.resource,key:legacy.key,rowIndex:legacy.rowIndex}}:{}),
    ...(documentNumber&&documentLine&&attachmentId?{receiptEvidenceLine:{attachmentId,documentNumber,line:documentLine}}:{}),
-   quantity,occurredAt:when,note,evidenceIds:evidence});
-  if(!retry&&!parsed.success){setError(parsed.error.issues[0]?.message??'请填写实际收料数量和时间');return;}
+   quantity,note,evidenceIds:evidence});
+  if(!retry&&!parsed.success){setError(parsed.error.issues[0]?.message??'请填写实际收料数量');return;}
   writing.current=true;setBusy(true);setError('');setNotice('');
   try{
    const key=createClientRequestId();
@@ -142,12 +134,10 @@ export function WarehouseReceiptBatchPanel({resource,onClose}:{resource:Preparat
  const paused=current?.cutover?.mode==='safe_read',disabled=readOrWriteDisabled||Boolean(paused)||reconciliationPending;
  const continueFrom=(request:WarehouseReceiptContinuation)=>{
   clearInput();setLegacy(request);
-  setQuantity(request.row?String(request.row.quantity):'');setEnteredTime(request.occurredAt?asBeijingLocal(request.occurredAt):'');
+  setQuantity(request.row?String(request.row.quantity):'');
   setNote(request.note);setEvidence(request.evidenceIds);
  };
  const noteField=<TextArea rows={prior?3:1} label={prior?'订正原因':'收料说明（选填）'} value={note} maxLength={1000} isDisabled={disabled} onChange={setNote}/>;
- const timeField=<label>实际收料时间（北京时间）<input type="datetime-local" step={1} value={occurredAt} disabled={disabled}
-  onChange={event=>setEnteredTime(event.currentTarget.value)}/></label>;
  return <section className={`dx-production-panel dx-designer-astryx wh-actual-receipt${simple?' wh-form-sheet':''}`} aria-label="仓库实际收料">
   <style>{designerAstryxCss}</style>
   {simple?<WarehouseFormHeader title="收料" heading="仓库实际收料" onClose={onClose}/>:<header><Button type="button" label="返回来源" variant="secondary" onClick={onClose}/><h1>仓库实际收料</h1></header>}
@@ -184,11 +174,10 @@ export function WarehouseReceiptBatchPanel({resource,onClose}:{resource:Preparat
     }))]} isDisabled={disabled} onChange={value=>{
      const row=current.activeBatches.find(item=>String(item.ref.version)===value);
      setCorrection(value);
-     if(!legacy){setQuantity(row?.quantity.quantity??'');setEnteredTime(row?asBeijingLocal(row.occurredAt):null);setCurrentTime(nowLocal());setNote('');setFile(null);setEvidence([]);setProofAttachment('');setDocumentNumber('');setDocumentLine('');}
+     if(!legacy){setQuantity(row?.quantity.quantity??'');setNote('');setFile(null);setEvidence([]);setProofAttachment('');setDocumentNumber('');setDocumentLine('');}
     }}/>}
    <div className="wh-receipt-pair">
     <TextInput label={`本次数量（${current.basis.unit}）`} inputMode="decimal" value={quantity} onChange={setQuantity} isDisabled={disabled}/>
-    {!simple&&timeField}
    </div>
    {simple?<ReceiptUpload disabled={disabled||evidence.length>=40} optional={!noteRequired||Boolean(evidence.length)} upload={upload}/>:<FileInput id="warehouse-delivery-note" label={prior?'补充收货单（选填）':evidence.length?'补充收货单':noteRequired?'收货单（必填）':'收货单（选填）'} placeholder="拍照或选图片、PDF"
     accept="image/jpeg,image/png,image/webp,application/pdf" isDisabled={disabled||evidence.length>=40}
@@ -207,7 +196,6 @@ export function WarehouseReceiptBatchPanel({resource,onClose}:{resource:Preparat
      setEvidence(ids=>ids.filter(value=>value!==id));if(proofAttachment===id)setProofAttachment('');
     }}/>
    </div>)}
-   {simple&&timeField}
    {simple&&!prior&&!legacy?<details><summary>补充说明（选填）</summary>{noteField}</details>:noteField}
    {current.cutover&&<details open={Boolean(legacy)}><summary>原收货凭证明细{legacy?'':'（选填）'}</summary>
     {evidence.length>1&&<Selector label="原凭证明细所用文件" value={proofAttachment} options={evidence.map((id,i)=>({value:id,label:`凭证 ${i+1}`}))}
@@ -217,7 +205,7 @@ export function WarehouseReceiptBatchPanel({resource,onClose}:{resource:Preparat
    </details>}
    <div className="wh-receipt-actions">
     {(!simple||dirty)&&<Button type="button" label="清空本次填写" variant="secondary" isDisabled={disabled||!dirty} onClick={clearInput}/>}
-    <Button type="submit" label={prior?'保存本次订正':'保存实际收料'} variant="primary" isDisabled={disabled||!quantity||!occurredAt||(prior?!note.trim():noteRequired&&!evidence.length)||Boolean(file)}>{simple&&!prior?'保存收料':undefined}</Button>
+    <Button type="submit" label={prior?'保存本次订正':'保存实际收料'} variant="primary" isDisabled={disabled||!quantity||(prior?!note.trim():noteRequired&&!evidence.length)||Boolean(file)}>{simple&&!prior?'保存收料':undefined}</Button>
     {pending&&<Button type="button" label="核对并重试原提交" isDisabled={busy} onClick={()=>void submit(true)}/>}
    </div>
    {current.activeBatches.length>0&&<details>

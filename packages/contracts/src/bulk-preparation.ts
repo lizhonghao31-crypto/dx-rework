@@ -50,8 +50,8 @@ export function inspectedFabricArrival(lots:readonly {materialId:string;occurred
 }
 export const BulkFabricReportSchema=z.object({worksheet:inspectionSheetSchema.optional(),expectedReportId:z.string().uuid().nullable(),expectedReceiptVersion:z.number().int().nonnegative().optional(),expectedWarehouseBasisRevision:z.string().regex(/^[a-f0-9]{64}$/).optional(),material:z.string().trim().min(1).max(200),
  receiptBatches:z.array(BulkFabricBatchRefSchema).min(1).max(100).optional(),
- arrivedAt:z.iso.datetime({offset:true}).nullable(),inspectedAt:z.iso.datetime({offset:true}).nullable(),result:z.enum(['合格','不合格']).nullable(),note:z.string().trim().min(1).max(1000)
-}).strict().refine(v=>(v.result===null)===(v.inspectedAt===null),'检验结论和完成时间需同时填写')
+ arrivedAt:z.iso.datetime({offset:true}).nullable(),inspectedAt:z.iso.datetime({offset:true}).nullable().optional(),result:z.enum(['合格','不合格']).nullable(),note:z.string().trim().min(1).max(1000)
+}).strict().refine(v=>v.inspectedAt===undefined||(v.result===null)===(v.inspectedAt===null),'检验结论和完成时间需同时填写')
  .refine(v=>!v.arrivedAt||!v.inspectedAt||Date.parse(v.inspectedAt)>=Date.parse(v.arrivedAt),'检验完成不能早于到仓');
 export type BulkFabricReport=z.infer<typeof BulkFabricReportSchema>;
 export const BulkFabricDecisionSchema=z.object({reportId:z.string().uuid(),expectedDecisionId:z.string().uuid().nullable(),allowUse:z.boolean(),note:z.string().trim().min(1).max(1000)}).strict();
@@ -61,7 +61,7 @@ export const BulkMaterialIssueAllocationSchema=z.object({receipt:MaterialIssueRe
  .refine(value=>Number(value)>0&&Number(value)<=10000000,'发料数量须大于零且不超出允许范围')}).strict();
 const MaterialIssueScopeSchema=z.object({scopeRef:z.string().trim().min(1).max(150),lineId:z.uuid().nullable(),
  allocations:z.array(BulkMaterialIssueAllocationSchema).min(1).max(100)}).strict();
-export const BulkMaterialsDispatchSchema=z.object({instructionVersion:z.number().int().positive(),supplierId:z.string().uuid(),occurredAt:z.iso.datetime({offset:true}),note:z.string().trim().max(1000).default(''),items:z.array(z.object({materialId:z.string().uuid(),quantity:z.number().positive().max(10000000),unit:z.string().trim().min(1).max(20),scope:MaterialIssueScopeSchema.optional()}).strict()).min(1).max(400)}).strict();
+export const BulkMaterialsDispatchSchema=z.object({instructionVersion:z.number().int().positive(),supplierId:z.string().uuid(),occurredAt:z.iso.datetime({offset:true}).optional(),note:z.string().trim().max(1000).default(''),items:z.array(z.object({materialId:z.string().uuid(),quantity:z.number().positive().max(10000000),unit:z.string().trim().min(1).max(20),scope:MaterialIssueScopeSchema.optional()}).strict()).min(1).max(400)}).strict();
 export type BulkMaterialsDispatch=z.infer<typeof BulkMaterialsDispatchSchema>;
 type BulkMaterialIssueOption={factoryName?:string;scopeRef:string;lineId:string|null;poLabel:string;unit:string;required:string;remaining:string;
  // Read-only hints. Stock on hand and demand are independent of this issue's allowance.

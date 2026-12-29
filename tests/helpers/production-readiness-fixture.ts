@@ -60,7 +60,7 @@ export async function accessoryReceiptFixture(db:Pool,root:TrustedActorContext,o
  if(!work)throw Error('TEST missing original accessory receipt work');
  const saved=await service.recordWarehouseReceiptBatch(warehouse,resource,{kind:work.kind,scopeRef:work.scopeRef,materialId:work.materialId,
   lineId:work.lineId,unit,supplierId:work.basis.supplierId,investment:work.purchase.original,materialFingerprint:work.basis.adoptedRef,
-  expectedReceiptVersion:0,quantity:String(quantity),occurredAt:now,note:'TEST physical accessory receipt',evidenceIds:[receiptId]},randomUUID());
+  expectedReceiptVersion:0,quantity:String(quantity),note:'TEST physical accessory receipt',evidenceIds:[receiptId]},randomUUID());
  const lot=saved.history.find(row=>row.warehouseReceipt?.materialId===accessory.materialId&&row.valid);
  if(!lot)throw Error('TEST expected valid original accessory lot');
  return (amount:number)=>({scopeRef:work.scopeRef,lineId:work.lineId,allocations:[{receipt:{recordId:lot.recordId,version:lot.version},quantity:String(amount)}]});

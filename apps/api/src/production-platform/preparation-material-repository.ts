@@ -621,6 +621,13 @@ export async function appendPreparationMaterial(db:PreparationDB,context:Awaited
      return material?{...row,name:material.name}:row;
     })};
    const changed=physicalScopeChanges(withOriginalMaterials(prior,history),investmentHandover);
+   // Only an edit of the same physical purchase retains its original instant.
+   // A supplier replacement can keep the same material ID.
+   if(correction&&correction.previous.materialId===input.quantities[0]?.materialId&&
+     correction.previous.materialId&&!changed.has(correction.previous.materialId)){
+    const event=investmentRowEvidence(prior)[investmentRowKey(correction.previous)];
+    if(event)input={...input,occurredAt:event.occurredAt};
+   }
    // An addition starts a fresh purchase for a replaced physical scope.
    // Keep earlier actuals on the old handover, including an identical quantity.
    const retained=input.investmentAddition?original.filter(row=>!row.materialId||!changed.has(row.materialId)):original;

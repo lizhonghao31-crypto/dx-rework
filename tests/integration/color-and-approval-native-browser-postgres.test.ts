@@ -53,7 +53,7 @@ describe.skipIf(!url)('original signed material and approval actions',()=>{
    try{
     const p=inspector.page,panel=p.locator('.preparation-readiness');
     await panel.locator('[data-preparation-kind="color_confirmation"]').getByRole('button',{name:'登记',exact:true}).click();
-    await panel.locator('input[type="datetime-local"]').fill(new Date(Date.now()+8*3600000-60000).toISOString().slice(0,16));
+    expect(await panel.locator('input[type="datetime-local"]').count()).toBe(0);
     const record=async(note:string)=>{
      await panel.getByLabel('本次情况 / 订正原因').fill(note);
      const [res]=await Promise.all([p.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/materials')),
