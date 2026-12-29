@@ -1,4 +1,4 @@
-import type {JourneyTimeFramework} from '@dx-rework/contracts/time-framework-journey';
+import type {JourneyTimeFramework,JourneyArrangementChange} from '@dx-rework/contracts/time-framework-journey';
 import type {SeriesMilestoneKey,SeriesRoute} from '@dx-rework/contracts/digital-series-plan';
 import type {ScheduleOccurrence,ScheduleScopeProgress} from '@dx-rework/contracts';
 import type {StoredOrderTimePlan} from './order-time-plan-repository.js';
@@ -7,7 +7,7 @@ import type {OrderTimePolicyVersion} from './order-time-native-timing.js';
 import {fixedGoalDelta,scheduleOccurrenceBounds,type ScheduleScopeInput,type ScheduleWork,type ScheduleTermination} from './fixed-schedule-progress.js';
 
 type MilestoneBasis={key:SeriesMilestoneKey;date:string|null;at:string|null;exclusive?:boolean;targetReasons?:string[];plannedAt:string|null;workIds:string[];relatedWorkIds?:string[];completionTarget?:ScheduleWork['completionTarget']};
-export type JourneyFrameworkBasis=Array<{scopeRef:string;lineId:string|null;route:SeriesRoute;reference:string;revision:number;effectiveAt:string;customerDate:string;milestones:MilestoneBasis[]}>;
+export type JourneyFrameworkBasis=Array<{adjustments?:JourneyArrangementChange[];scopeRef:string;lineId:string|null;route:SeriesRoute;reference:string;revision:number;effectiveAt:string;customerDate:string;milestones:MilestoneBasis[]}>;
 const unknown:ScheduleOccurrence={precision:'unknown'};
 /** A whole required set must finish. Unknown timestamps are not sorted last
  * and silently ignored; a date is never promoted to an exact midnight. */
@@ -20,12 +20,34 @@ export function frameworkCompletion(scope:ScheduleScopeInput,ids:readonly string
  const dates=bounds.map(b=>new Date(b![0]+8*3600000).toISOString().slice(0,10));
  return {completed:true,actual:{precision:'date' as const,date:dates.sort().at(-1)!}};
 }
+/** Compare adjacent saved arrangements, never a completion assessment or a different PO. */
+export function journeyArrangementChanges(saved:StoredOrderTimePlan,scope:ScheduleScopeInput,history:readonly OrderTimePolicyVersion[],asOf:string){
+ const changes:JourneyArrangementChange[]=[];
+ const versions=history.flatMap(row=>row.history&&row.history.revision<saved.revision?[row.history]:[]);
+ versions.push(saved);
+ const allowed=new Set(scope.work.map(w=>w.id));
+ let prior:Map<string,string|null>|undefined;
+ for(const version of versions.sort((a,b)=>a.revision-b.revision)){
+  const same=version.time.scenarioId===saved.time.scenarioId&&Date.parse(version.time.now)<=Date.parse(asOf)
+   &&version.input.scopes.some(s=>s.scopeRef===scope.scopeRef&&s.lineId===scope.lineId);
+  const plan=same?version.input.frameworkPlans?.[scope.scopeRef]:undefined;
+  if(!plan){prior=undefined;continue;}
+  const current=new Map(plan.arranged.filter(t=>allowed.has(t.id)).map(t=>[t.id,t.end.at]));
+  for(const [workId,after] of current){
+   const before=prior?.get(workId);
+   if(before!==undefined&&before!==after)changes.push({workId,revision:version.revision,effectiveAt:version.time.now,before,after});
+  }
+  prior=current;
+ }
+ return changes.reverse();
+}
 export function frameworkJourneyBasis(saved:StoredOrderTimePlan,scopes:readonly ScheduleScopeInput[],history:readonly OrderTimePolicyVersion[],asOf:string):JourneyFrameworkBasis|undefined{
  if(!saved.input.frameworkPlans)return undefined;
  return scopes.flatMap(scope=>{const plan=saved.input.frameworkPlans![scope.scopeRef];if(!plan)return [];
   const milestoneEnds=new Set(plan.milestones.flatMap(row=>row.workIds));
   const related=(ends:string[])=>{const selected=new Set<string>(),byId=new Map(scope.work.map(work=>[work.id,work]));const visit=(id:string,root=false)=>{if(selected.has(id))return;selected.add(id);if(!root&&milestoneEnds.has(id))return;for(const dependency of byId.get(id)?.dependsOn??[])visit(dependency);};for(const end of ends)visit(end,true);for(const work of scope.work)if(work.includedIn&&selected.has(work.includedIn))selected.add(work.id);return [...selected];};
-  return [{scopeRef:scope.scopeRef,lineId:scope.lineId,route:plan.input.route,reference:plan.reference,revision:plan.revision,effectiveAt:plan.effectiveAt,customerDate:plan.input.customerDelivery.date,
+  const adjustments=journeyArrangementChanges(saved,scope,history,asOf);
+  return [{...(adjustments.length?{adjustments}:{}),scopeRef:scope.scopeRef,lineId:scope.lineId,route:plan.input.route,reference:plan.reference,revision:plan.revision,effectiveAt:plan.effectiveAt,customerDate:plan.input.customerDelivery.date,
    milestones:plan.milestones.map(m=>{
     const completion=frameworkCompletion(scope,m.workIds,asOf);let completionTarget:ScheduleWork['completionTarget'];
     if(completion.completed){completionTarget=null;const bounds=scheduleOccurrenceBounds(completion.actual,asOf);

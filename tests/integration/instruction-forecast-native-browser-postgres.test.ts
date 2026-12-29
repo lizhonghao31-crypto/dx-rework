@@ -10,7 +10,6 @@ import {supplychainSettingsBrowser} from '../acceptance/supplychain-settings-bro
 import {admittedOrderFixture} from '../helpers/order-time-rewash-fixture.js';
 import {r5OneHourConfiguration} from '../helpers/r5-order-time-fixture.js';
 import {productionReadinessFixture} from '../helpers/production-readiness-fixture.js';
-import {exerciseMaterialVerification} from '../helpers/material-verification-guards.js';
 import {historicalDigitalOrder} from '../helpers/historical-digital-order-fixture.js';
 import {DigitalProductionIdentityService} from '../../apps/api/src/production-platform/identity-service.js';
 import {DevelopmentExecutionService} from '../../apps/api/src/production-platform/development-execution-service.js';
@@ -75,7 +74,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const f=h.f,main=f.people.merchandiser!;
   return f.runtime.run(item.scene,f.root,async()=>{
    const draft=await service().read(main,item.orderId);
-   return {kind:'instruction_publish' as const,orderId:item.orderId,input:{expectedSourceRevision:draft.sourceRevision,expectedVersion:draft.version,orderVersion:draft.currentOrderVersion,
+   return {kind:'instruction_publish' as const,orderId:item.orderId,input:{expectedSourceRevision:draft.sourceRevision,expectedPatternRevision:draft.patternRevision,expectedVersion:draft.version,orderVersion:draft.currentOrderVersion,
     ...(draft.readiness?{expectedReadinessRevision:draft.readiness.revision}:{})}};
   });
  };
@@ -117,10 +116,12 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect(result).toMatchObject({plans:prior.plans,subjects:prior.subjects,windows:prior.windows,ship_sample:prior.ship_sample,activations:prior.activations,
     published:operation.input.expectedVersion,version_count:1,bases:1,recorded:1,receipts:1,audit:1});
    expect(result.preparations).toBeGreaterThan(prior.preparations);expect(result.patterns).toBeGreaterThan(prior.patterns);
-   expect(response.request().postDataJSON()).toMatchObject({expectedSourceRevision:operation.input.expectedSourceRevision});
-   const mismatched=await tab.context.request.post(h.base+path,{headers:{'idempotency-key':key},data:{...operation.input,expectedSourceRevision:'0'.repeat(64)}});
+   const submitted=response.request().postDataJSON();
+   expect(submitted.expectedSourceRevision).toBe(operation.input.expectedSourceRevision);
+   expect(submitted.expectedPatternRevision).toBe(operation.input.expectedPatternRevision);
+   const mismatched=await tab.context.request.post(h.base+path,{headers:{'idempotency-key':key},data:{...submitted,expectedSourceRevision:'0'.repeat(64)}});
    expect(mismatched.status()).toBe(409);
-   const replay=await tab.context.request.post(h.base+path,{headers:{'idempotency-key':key},data:operation.input});
+   const replay=await tab.context.request.post(h.base+path,{headers:{'idempotency-key':key},data:submitted});
    expect(replay.status()).toBe(200);expect((await replay.json()).publishedVersion).toBe(saved.publishedVersion);
    expect(await snapshot(item.orderId,item.sourceId)).toEqual(result);
    const journey=await f.runtime.run(item.scene,f.root,()=>new DigitalJourneyQuery(f.db).read(f.root,item.orderId,undefined,true));
@@ -175,17 +176,14 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   });
  });
  it('lets the server reject proven shortage after a stale sufficient preview and keeps the original design handoff',async()=>{
-  const f=h.f,settings=new OrderTimeSettingsService(f.db,true,false),previous=await settings.read(f.root),values=r5OneHourConfiguration();
-  values.nodes.bulk_printing={kind:'work',minutes:2880,calendar:'continuous',reminder:{enabled:true,percent:70}};
-  await settings.save(f.root,{expectedVersion:previous.version,values},randomUUID());
+  const f=h.f;
   const item=await modern(true,'2026-11-18'),main=f.people.merchandiser!,first=await request(item);
   const operation=await f.runtime.run(item.scene,f.root,async()=>{
    const ordinary=await h.orderTimeRequests!.check(main,first);
    expect(ordinary.feasibility,JSON.stringify(ordinary.coverage)).toBe('sufficient');
-   await service().publish(main,item.orderId,first.input,randomUUID());
-   const saved=await service().read(main,item.orderId);
-   await service().save(main,item.orderId,{expectedVersion:saved.version,orderVersion:saved.currentOrderVersion,
-    document:{...saved.document,secondaryCraft:'印花',craftSteps:[{craftKind:'printing',sequence:1}]}},randomUUID());
+   // The merchandiser cannot change the adopted craft route. The original
+   // preview goes stale when the remaining time runs out on the same order.
+   await f.advance(item.scene,'2026-11-18T14:30:00.000Z');
    return request(item);
   });
   const check=await f.runtime.run(item.scene,f.root,()=>h.orderTimeRequests!.check(main,operation));
@@ -236,7 +234,13 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    if(!framework&&verifyLegacyMaterials){
     const execution=new DevelopmentExecutionService(f.db,true,h.patternOrders),clerk=f.people['development-clerk']!;
     const items=published.document!.materials.filter(row=>row.requiredThisRound).map(row=>({materialId:row.materialId,physical:true,quantity:true,color:true,specification:true}));
-    const verified=await exerciseMaterialVerification(f.db,execution,clerk,f.root,source.sourceId,published.taskId!,items,false);
+    // The legacy source has no purchase quantity to bulk-copy. Use the
+    // clerk's original individual checks, retaining the original empty quantity.
+    const entry=(await execution.read(clerk,source.sourceId)).materialVerification!;
+    expect(published.document!.materials[0]!.quantity).toBe('');
+    await execution.saveMaterials(clerk,source.sourceId,{taskId:published.taskId!,expectedDocumentVersion:entry.documentVersion,expectedVersion:entry.version,note:'逐项核对实物',result:'通过',
+     entries:items.map(row=>({...row,usage:'use' as const,note:'',confirmedWith:''}))},randomUUID());
+    const verified={taskId:published.taskId!,expectedVerificationVersion:(await execution.read(clerk,source.sourceId)).materialVerification!.version};
     await execution.check(clerk,source.sourceId,{...verified,items,result:'通过',note:'TEST 原文员已逐项核实'},randomUUID());
     const sourcePlan=await new OrderTimePlanRepository(f.db).current({kind:'source',id:source.sourceId});
     expect(sourcePlan?.input.plan.company.framework).toBeUndefined();
@@ -315,9 +319,11 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect(preview.status(),await preview.text()).toBe(200);
    const check=OrderTimeCheckResultSchema.parse(await preview.json());
    expect(check).toMatchObject({feasibility:'unknown',customerDates:[{po:style+'-A',date:null},{po:style+'-B',date:'2027-03-03'}],canApply:false,canRequest:false});
-   expect(check.framework?.milestones.find(row=>row.scopeRef===`po:${item.bLine}`&&row.key==='planned_shipment')).toMatchObject({status:'insufficient',lateMinutes:1500,planned:{at:'2027-03-04T17:00:00.000Z'}});
+   expect(check.framework?.milestones.find(row=>row.scopeRef===`po:${item.bLine}`&&row.key==='client_sample_approval')).toMatchObject({status:'unknown',planned:{at:null}});
+   // Observation at 08:00Z + 11 hours left = 19:00Z, 27h past the customer date.
+   expect(check.framework?.milestones.find(row=>row.scopeRef===`po:${item.bLine}`&&row.key==='planned_shipment')).toMatchObject({status:'insufficient',lateMinutes:1620,planned:{at:'2027-03-04T19:00:00.000Z'}});
    expect(check.coverage.join('；')).toContain(style+'-A的客户交期尚未填写');
-   expect(check.coverage.some(reason=>reason.includes(style+'-B')&&reason.includes('原目标 2027-03-03')&&reason.includes('1500 分钟'))).toBe(true);
+   expect(check.coverage.some(reason=>reason.includes(style+'-B')&&reason.includes('原目标 2027-03-03')&&reason.includes('1620 分钟'))).toBe(true);
    expect(instructionTimeInsufficient(check)).toBe(true);
    expect(await snapshot(item.orderId,item.sourceId)).toEqual(prior);
    const before=await f.runtime.run(item.scene,f.root,()=>new DigitalJourneyQuery(f.db).read(f.root,item.orderId,undefined,true));

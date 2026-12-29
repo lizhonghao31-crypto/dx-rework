@@ -60,7 +60,7 @@ it("renders the eight approved columns and never substitutes old 80% for unavail
   const heading=html.match(/<thead>[\s\S]*?<\/thead>/)?.[0];
   const rows=html.match(/<tbody>[\s\S]*?<\/tbody>/)?.[0];
   expect(heading).toContain('<th scope="col" class="cockpit-home-progress-heading">交货日期</th>');
-  expect(rows).toContain('实际进度：');expect(rows).toContain('预计日期：');expect(rows).not.toContain('交货日期');
+  expect(rows).toContain('实际进度：');expect(rows).toContain('客户交期：');expect(rows).not.toContain('交货日期');
 });
 it("keeps a real zero distinct from unavailable progress and uses the server's main state",()=>{
   const o=order([node("local-risk",{risks:["overdue"]})]);o.display={ruleVersion:"cockpit-display-v1",mainState:"active",earliestShipmentDate:"2026-11-30",missingShipmentDates:0,closedAt:null,actualRatio:0,actualLabel:"0.0%",awaitingClosure:false,stages:[],timeRatio:null,timeLabel:"时间规则待完善"};

@@ -95,7 +95,15 @@ export function evaluateFixedScheduleScope(input:ScheduleScopeInput,asOf:string,
   const fact=input.facts[id],coverage:string[]=[],added=work.accountingRole==='added_work',budget=added?0:work.minutes,eventPosition=work.eventTarget&&!fact?.businessCompleted?work.eventTarget.end:undefined,start=timestamp(eventPosition??(added?work.originalHandoffAt:work.start)),end=timestamp(work.eventTarget?.end??(added?work.originalHandoffAt:work.end)),calendar=work.calendar??(budget===0?'continuous':null);
   const completed=fact?.businessCompleted===true,actual=completedBounds(fact,asOf);
   const terminated=!completed&&Boolean(termination||fact?.terminated);
-  const deps=work.dependsOn.map(evaluate);
+  // No timestamp is needed to release a dependency already fulfilled by a
+  // client approval. Keep the undated milestone itself unknown. A reserve
+  // still needs its real starting time, even when the approval exists.
+  const dependencies=work.dependsOn.filter(key=>{
+   const prior=input.facts[key];
+   return !(input.plannedReadiness&&key==='client_sample_approval'&&prior?.businessCompleted&&
+    prior.completed.precision==='unknown'&&!work.dependencyReserves?.[key]?.minutes);
+  });
+  const deps=dependencies.map(evaluate);
   const goalDelta=fixedGoalDelta(work,fact,input,asOf,termination);
   let boundary:Boundary|null=null;
   if(work.accountingRole==='added_work'&&timestamp(work.originalHandoffAt)===null)coverage.push('新增范围缺少原交接目标');
@@ -113,7 +121,7 @@ export function evaluateFixedScheduleScope(input:ScheduleScopeInput,asOf:string,
    else {
     const available:number[]=[],credit:number[]=[];let lowerBound=deps.some(dep=>dep!.estimate==='lower_bound');
     const dependencyArrival=(dep:Boundary,index:number,side:0|1)=>{
-     const reserve=work.dependencyReserves?.[work.dependsOn[index]!];
+     const reserve=work.dependencyReserves?.[dependencies[index]!];
      return reserve?shift(dep.available[side],reserve.minutes,reserve.calendar):dep.available[side];
     };
     for(const side of [0,1] as const){
