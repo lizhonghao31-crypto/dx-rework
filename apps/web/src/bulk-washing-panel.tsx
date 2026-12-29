@@ -26,7 +26,7 @@ export function BulkWashingPanel({orderId,initialOpen=false,target}:{orderId:str
   const reference=target.reference,element=[...(root.current?.querySelectorAll<HTMLElement>('[data-washing-window]')??[])].find(node=>node.dataset.washingWindow===reference);
   if(!element||focused.current===element)return;
   for(let parent=element.parentElement;parent&&parent!==root.current;parent=parent.parentElement)if(parent instanceof HTMLDetailsElement)parent.open=true;
-  const frame=requestAnimationFrame(()=>{element.scrollIntoView({block:'nearest'});element.focus({preventScroll:true});focused.current=element;});return()=>cancelAnimationFrame(frame);
+  const frame=requestAnimationFrame(()=>{element.scrollIntoView({block:'center'});element.focus({preventScroll:true});focused.current=element;});return()=>cancelAnimationFrame(frame);
  },[open,visible,selection?.error,selection?.window?.id,target?.reference]);
  const included=(scope:BulkWashingScopeView)=>!(selection?.error||target?.lineId&&scope.lineId!==target.lineId||selection?.scope&&scope.scopeId!==selection.scope.scopeId);
  const scopes=visible?.scopes.filter(included)??[];
