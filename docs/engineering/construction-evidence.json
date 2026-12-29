@@ -1,185 +1,166 @@
 {
   "version": 1,
-  "base": "db5da0c6c3ce057d906a10a65289e25ae7d1413c",
-  "sourceFingerprint": "b393223a437abd1de3d1f49f813aa7b0e84e06ee588b24d2667351102e4f2a11",
+  "base": "e5ed628280b4c67c027596b8658c565f21c4efec",
+  "sourceFingerprint": "69c330989575f6c223ca88ab880cb22f5d50f4e72244c689d6349e267169f516",
   "risk": "full",
   "checks": [
     {
-      "id": "unit",
+      "id": "units",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/cockpit-fixed-schedule.test.ts tests/unit/cockpit-home.test.ts tests/unit/fixed-schedule-progress.test.ts tests/unit/customer-comment-time.test.ts tests/unit/order-time-framework.test.ts tests/unit/journey-time-framework.test.ts tests/unit/order-time-requests.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/d11/s/unit.json",
-      "testedHead": "23f135a42fbf62191cc645b763a00cc93423f548",
-      "sourceFingerprint": "12498e620030a687622324288b0ae1022a1d5e4f37873a73936a4b83319af6a1",
-      "cwd": "/tmp/verifyFC",
-      "startedAt": "2026-12-29T04:56:54Z",
-      "endedAt": "2026-12-29T04:57:04Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/bulk-washing-actions.test.ts tests/unit/bulk-washing-ledger.test.ts tests/unit/bulk-washing-rework-planning.test.ts tests/unit/bulk-washing-rework-source.test.ts tests/unit/bulk-washing-windows.test.ts tests/unit/bulk-washing-work.test.ts tests/unit/cutting-access.test.ts tests/unit/cutting-quantity.test.ts tests/unit/cutting-source-contract.test.ts tests/unit/cutting-ui-contract.test.ts tests/unit/factory-batch-ledger.test.ts tests/unit/factory-flow-navigation.test.ts tests/unit/factory-flow-read.test.ts tests/unit/merchandiser-work-candidates.test.ts tests/unit/production-readiness-contract.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/d11/b/units.json",
+      "testedHead": "1b1cb19c84f155b4bd13ba39e492fd8f510de3f3",
+      "sourceFingerprint": "69c330989575f6c223ca88ab880cb22f5d50f4e72244c689d6349e267169f516",
+      "cwd": "/tmp/d11/bw",
+      "startedAt": "2026-12-29T05:29:41Z",
+      "endedAt": "2026-12-29T05:29:54Z",
       "exitCode": 0,
-      "passed": 148,
+      "passed": 81,
       "failed": 0,
       "skipped": 0,
-      "log": "/tmp/d11/s/unit.json",
-      "logSha256": "c347b83dba203c6311d4d5591e75ce96bbcfa36d941bd6223c948ae2fad714a0",
+      "log": "/tmp/d11/b/units.json",
+      "logSha256": "79ef25d725868b35d1d7e2fa561063c7428599fd166d009a3b1e47b4372aa311",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "c347b83dba203c6311d4d5591e75ce96bbcfa36d941bd6223c948ae2fad714a0"
+          "sha256": "79ef25d725868b35d1d7e2fa561063c7428599fd166d009a3b1e47b4372aa311"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。逐 PO 余量、历史客户批复、工作日历、固定排期、交期审批及主页，覆盖旧流程。",
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。大货洗水、裁床数量与档案、工艺批次、原跟单待办、订单入口及放行权限回归。",
       "inputPaths": [
-        "apps/web/src/po-delivery-dates.tsx",
-        "apps/web/src/cockpit-detail.tsx",
-        "apps/web/src/cockpit-fixed-schedule.tsx",
-        "apps/web/src/cockpit-home-progress.tsx",
-        "tests/integration",
-        "tests/unit/cockpit-fixed-schedule.test.ts",
-        "tests/unit/cockpit-home.test.ts",
-        "tests/unit/customer-comment-time.test.ts",
-        "tests/unit/fixed-schedule-progress.test.ts",
-        "tests/unit/order-time-framework.test.ts",
-        "tests/unit/order-time-requests.test.ts",
-        "packages/domain",
-        "apps/api/src/production-platform/fixed-schedule-progress.ts",
-        "apps/api/src/production-platform/fixed-timeline-targets.ts",
-        "apps/api/src/production-platform/order-time-framework.ts"
+        "apps/api/src/production-platform/merchandiser-work-candidates.ts",
+        "apps/web/src/bulk-pattern-workspace.tsx",
+        "apps/web/src/bulk-preparation-panel.tsx",
+        "apps/web/src/bulk-washing-panel.tsx",
+        "apps/web/src/cutting-page.tsx",
+        "apps/web/src/factory-batch-panel.tsx",
+        "apps/web/src/production-readiness-range-action.tsx",
+        "packages/contracts/src/todos.ts"
       ],
-      "inputFingerprint": "0bd84119a2965752d2c6f7880b0479f93d7cc3041931f7035c98d838a9b9be7c"
+      "inputFingerprint": "c0d1166b2029d59425d8d8ab37c23c42616a396e486bd74c08bb4bc92efb4890"
     },
     {
-      "id": "browser",
+      "id": "factory",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/instruction-forecast-native-browser-postgres.test.ts tests/integration/bounded-forecast-native-browser-postgres.test.ts tests/integration/time-framework-cockpit-native-browser-postgres.test.ts -t native\\ instruction\\ publication\\|original\\ authenticated\\ App\\ finite\\ forecast\\|keeps\\ customer\\ delivery\\ and\\ actual\\ work\\|uses\\ \\[AB\\]\\ milestones\\|keeps\\ the\\ long\\ creator --reporter=verbose --reporter=json --outputFile.json=/tmp/d11/s/browser.json",
-      "testedHead": "23f135a42fbf62191cc645b763a00cc93423f548",
-      "sourceFingerprint": "12498e620030a687622324288b0ae1022a1d5e4f37873a73936a4b83319af6a1",
-      "cwd": "/tmp/verifyFC",
-      "startedAt": "2026-12-29T04:56:50Z",
-      "endedAt": "2026-12-29T04:58:51Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/factory-supervision-instances-browser-postgres.test.ts -t opens\\ the\\ original\\ ship\\ sample\\|025\\ requires\\|scopes\\ original\\ logistics\\|S09\\ actual\\ logistics --reporter=verbose --reporter=json --outputFile.json=/tmp/d11/b/factory.json",
+      "testedHead": "1b1cb19c84f155b4bd13ba39e492fd8f510de3f3",
+      "sourceFingerprint": "69c330989575f6c223ca88ab880cb22f5d50f4e72244c689d6349e267169f516",
+      "cwd": "/tmp/d11/bw",
+      "startedAt": "2026-12-29T05:34:42Z",
+      "endedAt": "2026-12-29T05:36:25Z",
       "exitCode": 0,
-      "passed": 13,
+      "passed": 4,
       "failed": 0,
-      "skipped": 4,
-      "log": "/tmp/d11/s/browser.json",
-      "logSha256": "0ed16324cfb934934e482bb3fa8f08253eea073d674c1015954d3c4f88d763df",
+      "skipped": 20,
+      "log": "/tmp/d11/b/factory.json",
+      "logSha256": "c1d1c36f19430bdd86ba0a53997cd85a550ab2f6f07f77edd8c39833779d263d",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "0ed16324cfb934934e482bb3fa8f08253eea073d674c1015954d3c4f88d763df"
+          "sha256": "c1d1c36f19430bdd86ba0a53997cd85a550ab2f6f07f77edd8c39833779d263d"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。PostgreSQL 与 Chromium。原制单发布、手工调整资料过期后的真正重算及设计师接手、旧单双 PO 缺批复时间，真实驾驶舱两路线与窄屏。有限区间显示采用已有接口字段夹具。",
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。真实 Chromium 与 PostgreSQL。原跟单待办直接寄出船样，取消离开保留输入并一次实际保存。核对本单任务、纸样与唛架两项、双 PO 实裁、工艺前后道、工艺回仓及异岗拒绝。测试对象存储使用隔离替身。",
       "inputPaths": [
-        "apps/web/src/po-delivery-dates.tsx",
-        "apps/web/src/cockpit-detail.tsx",
-        "apps/web/src/cockpit-fixed-schedule.tsx",
-        "apps/web/src/cockpit-home-progress.tsx",
-        "tests/integration",
-        "packages/domain",
-        "apps/api/src/production-platform/fixed-schedule-progress.ts",
-        "apps/api/src/production-platform/fixed-timeline-targets.ts",
-        "apps/api/src/production-platform/order-time-framework.ts"
+        "apps/api/src/production-platform/merchandiser-work-candidates.ts",
+        "apps/web/src/bulk-pattern-workspace.tsx",
+        "apps/web/src/bulk-preparation-panel.tsx",
+        "apps/web/src/bulk-washing-panel.tsx",
+        "apps/web/src/cutting-page.tsx",
+        "apps/web/src/factory-batch-panel.tsx",
+        "apps/web/src/factory-flow-panel.tsx",
+        "apps/web/src/factory-handoffs.css",
+        "apps/web/src/merchandiser-workbench.tsx",
+        "apps/web/src/production-readiness-range-action.tsx",
+        "packages/contracts/src/todos.ts",
+        "tests/integration/bulk-washing-browser-postgres.test.ts",
+        "tests/integration/factory-supervision-instances-browser-postgres.test.ts"
       ],
-      "inputFingerprint": "b9f2d5d41ee8ebba503bc17a946c975d3c7372336489707739aa91d1497d4d13"
+      "inputFingerprint": "351eec7cdb47f36dc4937c6572d18a65b98882f923fc88fe99926c1b732cacc4"
     },
     {
-      "id": "revised",
+      "id": "washes",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/po-forecast.test.ts tests/unit/journey-time-framework.test.ts tests/unit/cockpit-detail.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/d11/s/revised.json",
-      "testedHead": "8d2e4d9362d18065d5aa2d30978680e252da4315",
-      "sourceFingerprint": "b393223a437abd1de3d1f49f813aa7b0e84e06ee588b24d2667351102e4f2a11",
-      "cwd": "/tmp/verifyFC",
-      "startedAt": "2026-12-29T05:03:01Z",
-      "endedAt": "2026-12-29T05:03:10Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/bulk-washing-browser-postgres.test.ts -t assigned\\ logistics\\ records30\\|preserves\\ unsaved\\ logistics\\|keeps\\ factory\\ denial\\|genuine\\ failed-piece\\ rewash\\|ends\\ factory\\ transport\\ failure\\|preserves\\ both\\ module --reporter=verbose --reporter=json --outputFile.json=/tmp/d11/b/washes.json",
+      "testedHead": "1b1cb19c84f155b4bd13ba39e492fd8f510de3f3",
+      "sourceFingerprint": "69c330989575f6c223ca88ab880cb22f5d50f4e72244c689d6349e267169f516",
+      "cwd": "/tmp/d11/bw",
+      "startedAt": "2026-12-29T05:36:25Z",
+      "endedAt": "2026-12-29T05:37:44Z",
       "exitCode": 0,
-      "passed": 50,
+      "passed": 7,
       "failed": 0,
-      "skipped": 0,
-      "log": "/tmp/d11/s/revised.json",
-      "logSha256": "59ab633a6da167349f1957dc0eef8250b7e542fc4cbe5f6eaa5403566c3d21e1",
+      "skipped": 1,
+      "log": "/tmp/d11/b/washes.json",
+      "logSha256": "4affe0e7d2c4a21714234d71954f7144ab6de0b628330b7c4f746d4665bc19c2",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "59ab633a6da167349f1957dc0eef8250b7e542fc4cbe5f6eaa5403566c3d21e1"
+          "sha256": "4affe0e7d2c4a21714234d71954f7144ab6de0b628330b7c4f746d4665bc19c2"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。按保存版本读取未完工的安排历史，无权工序和不同 PO 隔离。排他零点边界、跨年下界与恢复。"
-    },
-    {
-      "id": "finalui",
-      "kind": "tests",
-      "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/time-framework-cockpit-native-browser-postgres.test.ts -t uses\\ A\\ milestones --reporter=verbose --reporter=json --outputFile.json=/tmp/d11/s/finalui.json",
-      "testedHead": "8d2e4d9362d18065d5aa2d30978680e252da4315",
-      "sourceFingerprint": "b393223a437abd1de3d1f49f813aa7b0e84e06ee588b24d2667351102e4f2a11",
-      "cwd": "/tmp/verifyFC",
-      "startedAt": "2026-12-29T05:03:09Z",
-      "endedAt": "2026-12-29T05:03:45Z",
-      "exitCode": 0,
-      "passed": 1,
-      "failed": 0,
-      "skipped": 7,
-      "log": "/tmp/d11/s/finalui.json",
-      "logSha256": "39970b27f4d6b0dad4d4f4e6edb1acd80d03febc5233d6a988c587a60d940982",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "39970b27f4d6b0dad4d4f4e6edb1acd80d03febc5233d6a988c587a60d940982"
-        }
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。真实洗水物流和质检、退回返洗、两种模式、原表刷新、旧表数据、越权与异常恢复。",
+      "inputPaths": [
+        "apps/api/src/production-platform/merchandiser-work-candidates.ts",
+        "apps/web/src/bulk-pattern-workspace.tsx",
+        "apps/web/src/bulk-preparation-panel.tsx",
+        "apps/web/src/bulk-washing-panel.tsx",
+        "apps/web/src/cutting-page.tsx",
+        "apps/web/src/factory-batch-panel.tsx",
+        "apps/web/src/factory-flow-panel.tsx",
+        "apps/web/src/factory-handoffs.css",
+        "apps/web/src/merchandiser-workbench.tsx",
+        "apps/web/src/production-readiness-range-action.tsx",
+        "packages/contracts/src/todos.ts",
+        "tests/integration/bulk-washing-browser-postgres.test.ts",
+        "tests/integration/factory-supervision-instances-browser-postgres.test.ts"
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。审查修订后仅复验受影响的原驾驶舱 A 路线和移动端交互。"
+      "inputFingerprint": "351eec7cdb47f36dc4937c6572d18a65b98882f923fc88fe99926c1b732cacc4"
     }
   ],
   "rules": [
     {
-      "source": "Eric 批准 PR11 三张统一验收，超时保留预计并顺延，沿用已有延期逻辑。",
-      "rule": "只对已有客户批复而无时间的旧单延续可算的后继工序。保留历史缺口与非零交接时长条件，客户承诺与系统预计独立。",
-      "initialization": "隔离测试库按现有迁移建立。原入口发布制单并读取按行关联的计划与历史记录，保留无时间批复测试样本。",
-      "dateAndPermission": "使用原授权、校验与北京日期，保留原节点责任时限、设计师调整与不同客户日期。",
-      "expectation": "确有差额保留拦截与调整路径，其余 PO 不串用。按约束显示预计区间或最早出货日，旧单无批复时间仍能计算后继工序。",
+      "source": "Eric 批准 PR11 三张统一验收。保留原开发寄样和生产船样分工，原跟单岗位一键打开船样。按已确认的电脑与手机布局整理大货岗位页面。",
+      "rule": "只识别原有船样任务并提交原单范围，不新增任务或寄样业务。保持原纸样、唛架、实裁、工艺办理及洗水记录和权限。",
+      "initialization": "使用原订单、纸样任务和有效仓库实收建立可办订单。按工艺、跟单、裁床、纸样与质检身份从原入口操作。",
+      "dateAndPermission": "沿用北京时间、各 PO 客户交期、原业务范围和服务端校验。未派给本人或已过期任务保持原有权限。",
+      "expectation": "原工作区直接寄船样，任一 PO 不重复。保留原裁床单和实裁数量，工艺按步骤和批次交接，洗回和质检释放不超实数，越权拒绝。",
       "reads": [
-        "apps/api/src/production-platform/fixed-schedule-progress.ts",
-        "apps/api/src/production-platform/order-time-framework.ts",
-        "apps/web/src/cockpit-fixed-schedule.tsx"
+        "apps/api/src/production-platform/merchandiser-work-candidates.ts",
+        "apps/web/src/factory-flow-panel.tsx",
+        "apps/web/src/bulk-washing-panel.tsx",
+        "apps/web/src/bulk-preparation-panel.tsx"
       ],
       "oldTests": [
-        "tests/integration/instruction-forecast-native-browser-postgres.test.ts",
-        "tests/integration/time-framework-cockpit-native-browser-postgres.test.ts",
-        "tests/integration/bounded-forecast-native-browser-postgres.test.ts",
-        "tests/unit/fixed-schedule-progress.test.ts"
+        "tests/unit/cutting-access.test.ts",
+        "tests/unit/bulk-washing-ledger.test.ts",
+        "tests/unit/merchandiser-work-candidates.test.ts"
       ],
       "writes": [
-        "apps/api/src/production-platform/fixed-schedule-progress.ts",
-        "apps/api/src/production-platform/fixed-timeline-targets.ts",
-        "apps/api/src/production-platform/journey-time-framework.ts",
-        "apps/api/src/production-platform/order-time-framework.ts",
-        "apps/web/src/cockpit-detail.tsx",
-        "apps/web/src/cockpit-home-progress.tsx",
-        "apps/web/src/po-delivery-dates.tsx",
-        "apps/web/src/po-forecast.css",
-        "apps/web/src/po-forecast.tsx",
-        "packages/contracts/src/time-framework-journey.ts",
-        "tests/integration/instruction-forecast-native-browser-postgres.test.ts",
-        "tests/integration/time-framework-cockpit-native-browser-postgres.test.ts",
-        "tests/unit/cockpit-home.test.ts",
-        "tests/unit/fixed-schedule-progress.test.ts",
-        "tests/unit/journey-time-framework.test.ts",
-        "tests/unit/po-forecast.test.ts"
+        "apps/api/src/production-platform/merchandiser-work-candidates.ts",
+        "apps/web/src/bulk-pattern-workspace.tsx",
+        "apps/web/src/bulk-preparation-panel.tsx",
+        "apps/web/src/bulk-washing-panel.tsx",
+        "apps/web/src/cutting-page.tsx",
+        "apps/web/src/factory-batch-panel.tsx",
+        "apps/web/src/factory-flow-panel.tsx",
+        "apps/web/src/factory-handoffs.css",
+        "apps/web/src/merchandiser-workbench.tsx",
+        "apps/web/src/production-readiness-range-action.tsx",
+        "packages/contracts/src/todos.ts",
+        "tests/integration/bulk-washing-browser-postgres.test.ts",
+        "tests/integration/factory-supervision-instances-browser-postgres.test.ts"
       ],
       "checks": [
-        "unit",
-        "browser",
-        "revised",
-        "finalui"
+        "units",
+        "factory",
+        "washes"
       ],
       "newTests": [
-        "tests/integration/instruction-forecast-native-browser-postgres.test.ts",
-        "tests/integration/time-framework-cockpit-native-browser-postgres.test.ts",
-        "tests/unit/cockpit-home.test.ts",
-        "tests/unit/fixed-schedule-progress.test.ts",
-        "tests/unit/journey-time-framework.test.ts",
-        "tests/unit/po-forecast.test.ts"
+        "tests/integration/bulk-washing-browser-postgres.test.ts",
+        "tests/integration/factory-supervision-instances-browser-postgres.test.ts"
       ]
     }
   ]
