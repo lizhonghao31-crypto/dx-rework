@@ -94,12 +94,15 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   });
  });
  it('retains each PO dispatch, closes the whole task at the real last occurrence and preserves explicit original corrections',async()=>{
-  const r=await prepare(2);await f.runtime.run(r.scene,f.root,async()=>{
+  const r=await prepare(2),firstAt='2026-11-20T19:41:46.479Z',lastAt='2026-11-20T19:43:00.123Z';
+  const {flow,tasks,lineIds,first,firstScope,taskId,contract,repriced}=await f.runtime.run(r.scene,f.root,async()=>{
    const flow=new FactoryFlowService(f.db),tasks=new DigitalProductionTaskService(f.db),state=await flow.read(f.root,r.id),lineIds=state.lines.map(line=>line.lineId);
+   // The first old client supplies a stale value. The persisted instant belongs to the submission.
+   expect(businessNow().toISOString()).toBe(firstAt);
    const first=await flow.dispatch(f.people.warehouse!,r.id,{expectedRevision:state.revision,lines:[{lineId:lineIds[0]!,quantity:10}],occurredAt:'2026-11-20T19:38:00.000Z',supplierId:f.supplierId,note:'TEST first real PO dispatch'},randomUUID());
    const firstScope=await readWarehouseFactoryDispatchScopes(f.db,r.id);
    expect(firstScope).toEqual([{orderId:r.id,productionId:first.productionId,factoryDecisionId:null,quantity:10,lineId:lineIds[0],
-    cuttingOrderId:r.cuts[0]!.cutting_order_id,factId:first.facts.find(fact=>fact.kind==='仓库实际发厂')!.factId,dispatchedAt:'2026-11-20T19:38:00.000Z'}]);
+    cuttingOrderId:r.cuts[0]!.cutting_order_id,factId:first.facts.find(fact=>fact.kind==='仓库实际发厂')!.factId,dispatchedAt:firstAt}]);
    const taskId=first.tasks.find(task=>task.taskKind==='warehouse_dispatch')!.taskId;expect((await tasks.read(f.root,taskId)).state).not.toBe('completed');
    const contract=(await f.contracts.getCurrent(f.root,r.caseId)).item!,beforeDecision=(await f.db.query('SELECT sourcing_decision_id FROM sourcing_production_orders WHERE production_order_id=$1',[first.productionId])).rows[0].sourcing_decision_id;
    await f.sourcing.requestPriceReapplication(f.people['production-management']!,r.caseId,{unitPrice:'4.90',changeReason:'TEST同厂改价不另派单',expectedDecisionId:beforeDecision,expectedContractDocumentId:contract.sourcingContractDocumentId},randomUUID());
@@ -108,26 +111,31 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    const repriced=(await f.contracts.getCurrent(f.root,r.caseId)).item!;
    expect(repriced.sourcingContractDocumentId).not.toBe(contract.sourcingContractDocumentId);
    expect(await readWarehouseFactoryDispatchScopes(f.db,r.id)).toEqual(firstScope);
-   const input={expectedRevision:first.revision,lines:[{lineId:lineIds[1]!,quantity:10}],occurredAt:'2026-11-20T19:39:00.123Z',supplierId:f.supplierId,note:'TEST late registration of last real PO dispatch'},key=randomUUID();
+   return {flow,tasks,lineIds,first,firstScope,taskId,contract,repriced};
+  });
+  await f.advance(r.scene,lastAt);
+  await f.runtime.run(r.scene,f.root,async()=>{
+   expect(businessNow().toISOString()).toBe(lastAt);
+   const input={expectedRevision:first.revision,lines:[{lineId:lineIds[1]!,quantity:10}],supplierId:f.supplierId,note:'TEST last real PO dispatch'},key=randomUUID();
    const last=await flow.dispatch(f.people.warehouse!,r.id,input,key);expect((await flow.dispatch(f.people.warehouse!,r.id,input,key))).toEqual(last);
    expect(await readWarehouseFactoryDispatchScopes(f.db,r.id)).toEqual([...firstScope,{orderId:r.id,productionId:first.productionId,
     factoryDecisionId:null,quantity:10,lineId:lineIds[1],cuttingOrderId:r.cuts[1]!.cutting_order_id,
-    factId:last.facts.filter(fact=>fact.kind==='仓库实际发厂')[1]!.factId,dispatchedAt:input.occurredAt}]);
+    factId:last.facts.filter(fact=>fact.kind==='仓库实际发厂')[1]!.factId,dispatchedAt:lastAt}]);
    expect(last.facts.filter(fact=>fact.kind==='仓库实际发厂').map(fact=>fact.payload.dispatchEvidence)).toMatchObject([
     {contractDocumentId:contract.sourcingContractDocumentId},{contractDocumentId:repriced.sourcingContractDocumentId},
    ]);
-   expect(await tasks.read(f.root,taskId)).toMatchObject({state:'completed',completedAt:input.occurredAt});
+   expect(await tasks.read(f.root,taskId)).toMatchObject({state:'completed',completedAt:lastAt});
    const original=(await tasks.history(f.root,taskId)).events.find(event=>event.kind==='completed')!;
-   expect(new Date(original.occurredAt!).toISOString()).toBe(input.occurredAt);
+   expect(new Date(original.occurredAt!).toISOString()).toBe(lastAt);
    const reads=async()=>{
-    expect((await journeyTaskSummaries(f.db,[taskId])).get(taskId)?.completedAt).toBe(input.occurredAt);
+    expect((await journeyTaskSummaries(f.db,[taskId])).get(taskId)?.completedAt).toBe(lastAt);
     const item=await new DigitalJourneyQuery(f.db).read(f.root,r.id,undefined,true);
-    expect(item.stages.flatMap(stage=>stage.nodes).find(node=>node.instanceId===taskId)?.actualAt).toBe(input.occurredAt);
+    expect(item.stages.flatMap(stage=>stage.nodes).find(node=>node.instanceId===taskId)?.actualAt).toBe(lastAt);
    };await reads();
    const audit=(await f.db.query('SELECT terminal_recorded_at FROM digital_production_tasks WHERE task_id=$1',[taskId])).rows[0].terminal_recorded_at;
-   expect(audit).toBeInstanceOf(Date);expect(audit.toISOString()).not.toBe(input.occurredAt);
+   expect(audit).toBeInstanceOf(Date);expect(audit.toISOString()).not.toBe(lastAt);
    const facts=await f.db.query("SELECT occurred_at FROM digital_factory_facts WHERE preparation_id=$1 AND kind='仓库实际发厂' ORDER BY sequence",[r.preparationId]);
-   expect(facts.rows.map(row=>row.occurred_at.toISOString())).toEqual(['2026-11-20T19:38:00.000Z',input.occurredAt]);
+   expect(facts.rows.map(row=>row.occurred_at.toISOString())).toEqual([firstAt,lastAt]);
    await expect(tasks.correctTime(f.people.warehouse!,taskId,{eventId:original.eventId,occurredAt:null,reason:'TEST no original correction authority'},randomUUID())).rejects.toMatchObject({statusCode:403});
    await tasks.correctTime(f.root,taskId,{eventId:original.eventId,occurredAt:null,reason:'TEST explicitly unknown whole-task C, never replaced by a physical fallback'},randomUUID());
    expect((await tasks.read(f.root,taskId)).completedAt).toBeNull();expect((await journeyTaskSummaries(f.db,[taskId])).get(taskId)?.completedAt).toBeNull();
