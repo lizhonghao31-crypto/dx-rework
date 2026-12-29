@@ -1,0 +1,53 @@
+.qc11-layout{display:grid;grid-template-columns:minmax(208px,25%) minmax(0,1fr);gap:20px;color:#142943;align-items:start;overflow-wrap:anywhere}
+.qc11-aside,.qc11-card,.qc11-metrics,.qc11-work .sourcing-list-card{border:1px solid #dfe7f1;border-radius:16px;background:white;padding:20px;min-width:0}
+.qc11-aside{display:grid;gap:12px}.qc11-aside>div{padding:14px;background:#eef5ff;border-radius:10px}
+.qc11-aside a,.qc11-card button[aria-pressed=true],.qc11-save b{color:#075ce2}
+.qc11-aside small,.qc11-card small{display:block;color:#526986;margin-top:4px}
+.qc11-card>header,.qc11-save,.qc11-identity,.qc11-track{display:flex;gap:12px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+.qc11-card>header>span{font-size:14px;background:#e2f6ee;color:#13735b;border-radius:8px;padding:5px 9px}
+.qc11-card>nav{display:flex;gap:20px;border-bottom:1px solid #dfe7f1;margin:12px 0 18px}
+.qc11-card>nav button{border:none;border-bottom:3px solid transparent;border-radius:0;background:transparent;color:#526986;font:inherit;padding:12px 0;cursor:pointer;box-shadow:none}
+.qc11-card>nav button[aria-pressed=true]{border-color:#075ce2;font-weight:700}
+.qc11-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;background:#f6f9fd;padding:16px;margin:12px 0}
+.qc11-metrics span{font-size:13px;color:#526986}.qc11-metrics b{display:block;margin-top:4px;font-size:18px}
+.qc11-work{min-width:0}.qc11-work .qc-progress-editor fieldset{padding:0;border:0;display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.qc11-work .qc-progress-editor fieldset>:not(label),.qc11-work .qc-progress-editor fieldset>label:has(textarea,input[type=file]){grid-column:1/-1}
+.qc-production-progress .qc-progress-lines>section.recording{background:#f4f8ff;border:1px solid #b9d4fa;border-radius:12px;padding:14px}
+.qc11-sr{position:absolute;clip-path:inset(50%);height:1px;width:1px;overflow:hidden}
+.qc11-identity{justify-content:flex-start}.qc11-identity>span,.qc11-track small{margin-left:auto;color:#526986;font-size:13px}
+.qc11-track{font-size:13px;justify-content:flex-start;margin-top:10px;color:#1253ad}
+.qc11-track progress{accent-color:#075ce2;width:min(140px,55%);height:9px}
+.qc11-save{padding:16px 0 4px;border-top:1px solid #dfe7f1}
+@media(max-width:940px){
+ .qc11-layout{display:block}.qc11-aside{display:none}.qc11-card{padding:13px}
+ .qc11-metrics{grid-template-columns:1fr 1fr}.qc11-metrics b{font-size:16px}
+ .qc11-card>nav{gap:8px;justify-content:space-between}.qc11-card>nav button{font-size:13px}
+ .qc11-work .qc-progress-editor fieldset{grid-template-columns:minmax(0,1fr)}
+}
+.qc11-aside header{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.qc11-aside>a{display:block;padding:14px;border-radius:9px;color:inherit;text-decoration:none}
+.qc11-aside>a:is(:hover,[aria-current]){background:#edf5ff;box-shadow:inset 3px 0 #075ce2;color:#075ce2}
+.qc11-aside>input,.qc11-work :is(input:not([type=checkbox]),select,textarea){box-sizing:border-box;width:100%;min-width:0;min-height:42px;font:inherit;border-radius:9px;border:1px solid #cddbec;background:#fff;color:#102640;padding:9px 12px}
+.qc11-work label:has(input:not([type=checkbox]),select,textarea){display:grid;gap:6px;font-size:14px;color:#445d79}
+.qc11-work .qc-production-progress .qc-progress-lines{grid-template-columns:minmax(0,1fr)}
+.qc11-work :is(.qc-progress-fields,.factory-production-qc fieldset){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+.qc11-work .factory-production-qc fieldset>*{grid-column:1/-1}
+.qc11-work .factory-batch-qc{background:#f6faff;padding:15px;border-radius:12px;border:1px solid #dce7f7;display:grid;gap:12px}
+.qc11-work fieldset,.qc11-work fieldset>*{min-width:0}
+.qc11-card .qc-production-progress>p{font-size:13px;color:#526986}
+.qc11-work .qc-progress-editor fieldset{grid-template-columns:repeat(2,minmax(0,1fr))}
+.qc11-card .qc-progress-events{font-size:14px;color:#374f6d}
+.qc11-card .qc-progress-photos{max-height:260px;overflow:auto}
+.qc11-card .qc-progress-photos figure{max-width:115px;font-size:12px}
+.qc11-card .qc-progress-photos figure img{max-height:70px}
+@media(max-width:760px){
+ .qc11-work .qc-progress-editor fieldset,.qc11-card .qc-production-progress .qc-progress-fields{grid-template-columns:minmax(0,1fr)}
+ .qc11-work .qc-progress-photos figure{max-width:95px}
+}
+@media(max-width:940px){
+ .app-shell .production-reporting .qc11-layout>.qc11-aside{display:none}
+}
+@media(max-width:800px){
+ .app-shell>main.production-reporting{padding-bottom:calc(120px + env(safe-area-inset-bottom,0px))}
+ .production-reporting .qc11-card :is(button,select,input){scroll-margin-bottom:105px}
+}

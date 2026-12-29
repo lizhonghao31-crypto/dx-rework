@@ -29,12 +29,12 @@ import {factoryTaskTarget,type FactoryTaskTarget} from './factory-task-target.js
 import {prepareImageUploadCandidate,sha256Hex,uploadImageWithNormalizationRetry} from './attachment-upload.js';
 import {createWebUrls} from '../url-contract.js';
 const urls=createWebUrls(import.meta.env.BASE_URL);
-type Props={orderId:string;onClose:()=>void;warehouseDispatchTask?:string;embedded?:boolean;disableDispatch?:boolean;onDispatchWriting?:(writing:boolean)=>void};
+type Props={orderId:string;inspection?:{productionId:string;factoryDecisionId:string|null};onClose:()=>void;warehouseDispatchTask?:string;embedded?:boolean;disableDispatch?:boolean;onDispatchWriting?:(writing:boolean)=>void};
 export function FactoryFlowPanel(props:Props){
  const target=readFactoryOriginalSearch(window.location.search);
  return target===undefined?<CurrentFactoryFlowPanel key={props.orderId} {...props}/>:<FactoryFlowOriginal {...props} target={target}/>;
 }
-function CurrentFactoryFlowPanel({orderId,onClose,warehouseDispatchTask,embedded,disableDispatch,onDispatchWriting}:Props){
+function CurrentFactoryFlowPanel({orderId,onClose,inspection,warehouseDispatchTask,embedded,disableDispatch,onDispatchWriting}:Props){
  const base=`orders/${orderId}/factory-flow`,[error,setError]=useState(''),[working,setBusy]=useState(false);
  useEffect(()=>{onDispatchWriting?.(working);},[working,onDispatchWriting]);
  const inheritedGuards=useContext(DocumentGuardContext),ownGuards=useRef(new Set<()=>Promise<boolean>>()),guards=inheritedGuards??ownGuards.current;
@@ -122,6 +122,15 @@ function CurrentFactoryFlowPanel({orderId,onClose,warehouseDispatchTask,embedded
  // Close delegates to the internal router, which already calls the registered
  // photo guard. Only the in-place refresh uses the local guard directly.
  const closeQuality=()=>{if(!navigationWriting.current)onClose();};
+ if(inspection){
+  const matches=(r:{productionId?:string;factoryDecisionId:string|null})=>r.productionId===inspection.productionId&&r.factoryDecisionId===inspection.factoryDecisionId;
+  return <DocumentGuardContext.Provider value={guards}><div className="factory-flow qc11-inspection">
+   {error&&<p role="alert">{error}</p>}{readError&&<p role="alert">{readError}</p>}
+   {loading&&<p role="status">正在读取本厂记录…</p>}
+   {sheet&&<FactoryProductionQcPanel sheet={{...sheet,productionChecks:(sheet.productionChecks??[]).filter(matches),
+     productionInspectionHistory:(sheet.productionInspectionHistory??[]).filter(matches)}} busy={working} paused={paused} open save={save}/>}
+  </div></DocumentGuardContext.Provider>;
+ }
  if(qualityTarget?.kind==='craft')return <DocumentGuardContext.Provider value={guards}><Surface className="factory-flow">
   <div className="pattern-actions"><Button disabled={working} onClick={closeQuality}>返回来源</Button>
    <Button disabled={busy} onClick={()=>void guarded(reload).catch(()=>undefined)}>刷新原检查</Button></div>

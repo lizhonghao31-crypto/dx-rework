@@ -1,3 +1,4 @@
+import {calculateProductionProgress} from '@dx-rework/domain';
 import {TodoReadBoundary,useTodoContentRead} from './todo-content-read.js';
 import { SearchableSelect } from "./search-select.js";
 import { PoDateSummary,PoDateDetails,PoDateRisks,PoDeadline } from "./po-delivery-dates.js";
@@ -35,6 +36,29 @@ async function request<T>(path:string,schema:z.ZodType<T>,signal:AbortSignal) {
   const body=await response.json().catch(()=>null);
   if(!response.ok)throw new DashboardReadError(body?.error?.message??"看板加载失败，请重试",response.status);
   return schema.parse(body);
+}
+/** Each PO uses its own allocated quantity and dates within this execution.
+ * The established summary, alerts and frozen completion facts remain factory-wide. */
+function ProductionPoRows({item,asOf}:{item:ProductionDashboardItem;asOf:string}){
+ const {order,progress}=item;
+ return <div className="board11-lines" aria-label="本厂 PO 明细">
+  {order.lines.map(line=>{
+   const dates=order.poDeliveryDates?.filter(d=>d.position===line.position);
+   const po=dates?.length===1?dates[0]:undefined;
+   const factoryDate=po?.factoryDeliveryDate??(order.poDeliveryDates===undefined?order.deliveryDate:null);
+   const live=calculateProductionProgress({quantity:line.quantity,completedQuantity:line.completedQuantity,
+    status:order.status,firstReportedOn:progress.firstReportedOn,lastUpdatedAt:progress.lastUpdatedAt,
+    deliveryDate:factoryDate,completedOn:null},asOf);
+   return <div key={line.position} className="board11-po">
+    <strong>{po?.poNumber||line.styleNo} · {line.color||'未标颜色'}</strong>
+    <span>工厂交货 <b>{factoryDate??'未登记'}</b></span>
+    <span>客户交期 <b>{po?.customerDeliveryDate??'未登记'}</b></span>
+    <span>{progress.frozen?'当前明细':'已报成品'} <b>{number(line.completedQuantity)} / {number(line.quantity)} 件</b></span>
+    <div><span>生产进度</span><progress max={100} value={live.productionProgress}/><b>{number(live.productionProgress)}%</b></div>
+    {!progress.frozen&&<div><span>时间进度</span>{live.timeProgress===null?<small>{live.firstReportedOn?'交期未登记':'待首次上报'}</small>:<><progress max={100} value={live.timeProgress}/><b>{number(live.timeProgress)}%</b></>}</div>}
+   </div>;
+  })}
+ </div>;
 }
 export function ProductionProgressBars({item,motion=false}:{item:ProductionDashboardItem;motion?:boolean}) {
   const p=item.progress,node=useRef<HTMLDivElement|null>(null),[inView,setInView]=useState(false);
@@ -189,6 +213,7 @@ function ProductionDashboardContent({productionOrderId}:{productionOrderId?:stri
           <ProductionProgressBars item={item} motion={motion}/>
           <div className="board-update"><time title={item.progress.lastUpdatedAt?timestamp(item.progress.lastUpdatedAt):undefined}>{item.progress.lastUpdatedAt?`距上次记录 ${relativeProductionTime(item.progress.lastUpdatedAt,now)}`:"待首次上报"}</time><p className="board-reason" data-state={item.progress.progressState}>{progressText(item.progress)}</p><PoDateRisks risks={item.deliveryRisks}/>{item.order.sourceCaseArchived?<span>原外发单已删除 · 生产记录保留</span>:null}</div>
           <div className="board-row-actions"><a className="board-detail-link" href={pageUrl(`ui/production-dashboard/${item.order.productionOrderId}${item.order.factoryDecisionId?"?"+new URLSearchParams({factoryDecisionId:item.order.factoryDecisionId}):""}`)}>详情</a>{root?<button className="board-delete" onClick={()=>setDeleting(item.order.productionOrderId)}>删除</button>:null}</div>
+          <ProductionPoRows item={item} asOf={data.asOf}/>
           {item.chase&&item.order.status==="in_production"?<div className="board-chase">
             <strong>剩余 {number(item.chase.remainingQuantity)} 件</strong>
             <span>{item.chase.remainingWorkdays===null?"交期未记录":`距交期 ${item.chase.remainingWorkdays} 个工作日`}</span>

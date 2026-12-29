@@ -226,7 +226,7 @@ function MobileNavigationLink({
   basePath: string;
   pendingTodoCount: number;
 }) {
-  if(entry.expandOnly)return <details className="mobile-supply-chain-navigation" open={entry.children?.some(child=>(child.activeKey??child.name)===active)||undefined}><summary>{entry.label??entry.name}</summary><PrimaryNavigation navigation={entry.children??[]} active={active} basePath={basePath}/></details>;
+  if(entry.expandOnly)return <details className="mobile-supply-chain-navigation" data-active={entry.children?.some(child=>(child.activeKey??child.name)===active)||undefined}><summary>{entry.label??entry.name}</summary><PrimaryNavigation navigation={entry.children??[]} active={active} basePath={basePath}/></details>;
   const meta = MOBILE_NAVIGATION_META[entry.name] ?? { label: entry.name, glyph: "目" };
   const isActive = active === (entry.activeKey ?? entry.name);
   return (

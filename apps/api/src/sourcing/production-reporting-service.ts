@@ -39,6 +39,13 @@ const visibility = (actor: TrustedActorContext) => [manager(actor), isProduction
 // surviving supplier-scope rows must never be reactivated by their QC role.
 const factoryVisibleFor=(actor:TrustedActorContext)=>isQcReader(actor)?visible.replace('($2::boolean AND sourcing_production_factory_reporter_allowed($3,production.production_order_id,production.factory_decision_id))','(($2::boolean AND sourcing_production_factory_reporter_allowed($3,production.production_order_id,production.factory_decision_id)) OR digital_qc_report_allowed($3,production.production_order_id,production.factory_decision_id))'):visible;
 
+// The assigned factory QC may finish or ship this execution. Never grant
+// supplier-wide reporting, daily reports, history corrections or scope editing.
+async function assignedQcExecution(client:Query,actor:TrustedActorContext,id:string,factoryDecisionId:string|null){
+  if(!isQcReader(actor))return false;
+  return (await client.query<{allowed:boolean}>('SELECT digital_qc_report_allowed($1,$2,$3) AS allowed',
+    [actor.actorId,id,factoryDecisionId])).rows[0]?.allowed===true;
+}
 export class ProductionReportingService {
   constructor(private readonly database: Pool, private readonly idempotency = new IdempotencyService(), private readonly events = new OperationEventRepository(), private readonly closure?: Pick<ProductionClosureService,"refreshOrder">) {}
   previewExclusion(actor: TrustedActorContext, id: string) { return new ProductionExclusionService(this.database, this.idempotency, this.events).preview(actor, id); }
@@ -88,24 +95,28 @@ export class ProductionReportingService {
     const allowed=await client.query<{allowed:boolean}>("SELECT sourcing_production_factory_reporter_allowed($1,$2,$3) AS allowed",[actor.actorId,id,factoryDecisionId]);
     let qcProgressOrderId:string|undefined;
     if(isQcReader(actor)&&(await client.query("SELECT to_regclass('digital_production_child_links') AS relation")).rows[0]?.relation)qcProgressOrderId=(await client.query("SELECT production_order_id FROM digital_production_child_links WHERE module='production' AND child_id=$1",[id])).rows[0]?.production_order_id;
-    return ProductionReportingDetailSchema.parse({... (qcProgressOrderId?{qcProgressOrderId}:{}),order,...await productionReportingObservation(this.database,client,id),canReport:await memberCanWriteModule(client,actor.actorId,"sourcing")&&isProductionReporter(actor)&&(isRoot(actor)||allowed.rows[0]?.allowed===true),canCorrect:isRoot(actor),
+    return ProductionReportingDetailSchema.parse({... (qcProgressOrderId?{qcProgressOrderId}:{}),order,...await productionReportingObservation(this.database,client,id),canReport:await memberCanWriteModule(client,actor.actorId,"sourcing")&&isProductionReporter(actor)&&(isRoot(actor)||allowed.rows[0]?.allowed===true),canExecute:await assignedQcExecution(client,actor,id,factoryDecisionId),canCorrect:isRoot(actor),
       history:history.rows.map(r=>({reportId:r.report_id,rootReportId:r.root_report_id,revision:r.revision,position:r.position,businessDate:r.business_date,
         quantity:r.quantity,actorName:r.actor_name,createdAt:asIso(r.created_at),reason:r.reason,effective:r.effective})),
       transitions:transitions.rows.map(r=>({status:r.status,businessDate:r.business_date,actorName:r.display_name,createdAt:asIso(r.created_at)})),
       shipment:shipment.rows[0]?{firstStyleNo:shipment.rows[0].first_style_no,shippedOn:shipment.rows[0].shipped_on,recordedQuantity:shipment.rows[0].recorded_quantity}:null});
   }
-  private async write<T>(actor: TrustedActorContext,id:string,key:string,action:string,input:unknown,factoryDecisionId:string|null,execute:(client:PoolClient)=>Promise<T>) {
+  private async write<T>(actor: TrustedActorContext,id:string,key:string,action:string,input:unknown,factoryDecisionId:string|null,execute:(client:PoolClient,qcAllowed:boolean)=>Promise<T>) {
     if (!/^[A-Za-z0-9._:-]{1,200}$/.test(key)) fail("提交缺少有效请求标识",400);
     const client=await this.database.connect();
     try {
       await client.query("BEGIN");
+      const qcTransition=(action==='sourcing.production.complete'||action==='sourcing.production.ship')&&isQcReader(actor)&&!isRoot(actor);
+      if(qcTransition)await client.query(`SELECT mother.production_order_id FROM digital_production_orders mother
+        JOIN digital_production_child_links link USING(production_order_id) WHERE link.module='production' AND link.child_id=$1 FOR UPDATE OF mother`,[id]);
       await client.query("SELECT sourcing_case_id FROM sourcing_cases WHERE sourcing_case_id=(SELECT sourcing_case_id FROM sourcing_production_orders WHERE production_order_id=$1) FOR UPDATE",[id]);
       await client.query("SELECT id FROM app_users WHERE id=$1 FOR SHARE",[actor.actorId]);
       await client.query("SELECT production_order_id FROM sourcing_production_orders WHERE production_order_id=$1 FOR UPDATE",[id]);
-      await this.writable(client,actor,id,factoryDecisionId);
+      const qcAllowed=qcTransition&&await assignedQcExecution(client,actor,id,factoryDecisionId);
+      if(!qcAllowed)await this.writable(client,actor,id,factoryDecisionId);
       const result=await this.idempotency.execute(client,{scope:action,actorKey:actor.actorId,key,
         requestHash:createHash("sha256").update(JSON.stringify({id,input})).digest("hex"),expiresAt:new Date(Date.now()+86400000)},
-        async()=>({statusCode:200,response:await execute(client)}));
+        async()=>({statusCode:200,response:await execute(client,qcAllowed)}));
       if(this.closure)await this.closure.refreshOrder(client,id);
       await client.query("COMMIT");return {value:result.response,reused:result.reused};
     } catch(error) {await client.query("ROLLBACK").catch(()=>undefined);throw error;} finally {client.release();}
@@ -167,15 +178,15 @@ export class ProductionReportingService {
   }
   async execute(actor:TrustedActorContext,id:string,kind:"complete"|"ship",input:ProductionExecutionInput,key:string) {
     const parsed=ProductionExecutionInputSchema.safeParse(input);if(!parsed.success)fail("请填写业务日期并确认操作",400);
-    if(!isProductionReporter(actor))fail("仅驻厂填报人员可记录生产完成或发货",403);
-    return this.write(actor,id,key,`sourcing.production.${kind}`,parsed.data,parsed.data.factoryDecisionId??null,async client=>{
+    if(!isProductionReporter(actor)&&!isQcReader(actor))fail("仅负责本厂的驻厂 QC 可登记完工或发货",403);
+    return this.write(actor,id,key,`sourcing.production.${kind}`,parsed.data,parsed.data.factoryDecisionId??null,async (client,qcAllowed)=>{
       const factoryDecisionId=parsed.data.factoryDecisionId??null;const order=await this.order(client,actor,id,factoryDecisionId);const expected=kind==="complete"?"in_production":"production_completed";
       if(order.status!==expected)fail(kind==="complete"?"仅生产中的订单可登记完成":"请先登记生产完成，再登记发货");
       const last=await client.query<{business_date:string}>("SELECT business_date::text FROM sourcing_production_transitions WHERE production_order_id=$1 AND factory_decision_id IS NOT DISTINCT FROM $2::uuid ORDER BY sequence DESC LIMIT 1",[id,factoryDecisionId]);
       const reports=await client.query<{latest:string|null}>("SELECT max(business_date)::text AS latest FROM effective_sourcing_production_reports WHERE production_order_id=$1 AND factory_decision_id IS NOT DISTINCT FROM $2::uuid AND quantity>0",[id,factoryDecisionId]);
       if(parsed.data.businessDate<(last.rows[0]?.business_date??"")||parsed.data.businessDate<(reports.rows[0]?.latest??""))fail("业务日期不能早于已记录的生产事实",400);
       const status=kind==="complete"?"production_completed":"shipped";
-      const eventId=await this.events.append(client,{...actor,authorizationCapability:CAP},{action:`sourcing.production.${kind}`,entityType:"sourcing_production_order",entityId:id,
+      const eventId=await this.events.append(client,{...actor,authorizationCapability:qcAllowed?QC_PROGRESS_CAPABILITY:CAP},{action:`sourcing.production.${kind}`,entityType:"sourcing_production_order",entityId:id,
         before:{status:order.status},after:{factoryDecisionId,status,businessDate:parsed.data.businessDate,recordedQuantity:order.completedQuantity,firstStyleNo:order.firstStyleNo},reason:kind==="complete"?"确认实际生产完成":"登记供应商实际发货，尚未确认仓库收货"});
       await assertProductionReportingDate(client,id,eventId,parsed.data.businessDate);
       await client.query(`INSERT INTO sourcing_production_transitions(production_transition_id,production_order_id,sequence,status,business_date,actor_id,operation_event_id,factory_decision_id)

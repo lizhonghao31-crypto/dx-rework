@@ -1201,5 +1201,18 @@
     "creates": [],
     "execute": [],
     "sequences": []
+  },
+  "0261_assigned_qc_execution": {
+    "checksum": "5df0311192f091a2cdb783868d45ac20c2601afb3dff6361542dba7256596f6c",
+    "tables": [],
+    "functions": [
+      "guard_sourcing_production_execution"
+    ],
+    "references": [],
+    "insert": [],
+    "update": [],
+    "creates": [],
+    "execute": [],
+    "sequences": []
   }
 }
