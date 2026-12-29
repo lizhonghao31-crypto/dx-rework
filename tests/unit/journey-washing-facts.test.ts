@@ -41,3 +41,16 @@ it('does not reuse the first wash completion while a real rejected piece is bein
  row.windows[2]={...row.windows[2]!,state:'completed',completedAt:at(9)};
  expect(journeyWashingFact([row],[plan],'red','bulk_return_washing',30,at(10)).completed).toEqual({precision:'instant',at:at(9)});
 });
+
+it('keeps a returned late batch in history without making a second current batch late',()=>{
+ const first=batch(),second=batch();second.scopeId='receipt:2';
+ second.windows=[{id:'send2',kind:'washing',state:'active',startedAt:at(5),dueAt:at(7),completedAt:null,minutes:120,overdueMinutes:0}];
+ second.ledger={...second.ledger,washed:0,qualified:0,remaining:30,complete:false,completedAt:null};
+ const run=(hour:number)=>{
+  const wash=journeyWashingFact([first,second],[plan],'red','bulk_return_washing',60,at(hour));
+  expect(wash.ownWindows).toHaveLength(2);
+  return evaluateFixedScheduleScope({scopeRef:'po:red',lineId:'red',targetRevision:'v1',customerGoal:at(30),terminalIds:['wash'],facts:{wash},work:[{id:'wash',canonicalWorkRef:'wash',dependsOn:[],start:at(0),end:at(5),minutes:120,calendar:'continuous',responsibilitySlaRef:'own'}]},at(hour));
+ };
+ expect(run(6).nodes[0]).toMatchObject({businessCompleted:false,ownSla:{state:'within',deadlineAt:at(7)},availabilityBound:{earliest:at(7)}});
+ expect(run(8).nodes[0]).toMatchObject({ownSla:{state:'overdue',overdueMinutes:{minimum:60}},availabilityBound:{earliest:at(8)}});
+});

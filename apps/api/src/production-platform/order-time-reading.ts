@@ -287,13 +287,15 @@ export function orderTimeReadingBasis(saved:StoredOrderTimePlan,resource:Busines
    // select this order's confirmed policy at R, never a later arrangement.
    const rewash=rewashByWork.get(source.id),rewashPolicy=rewash&&rewash.row.arrangement.mode!=='none'?(rewash.inspection?rewash.row.arrangement.inspection:rewash.row.arrangement.washing):null;
    const rewashOwn=rewashPolicy?{responsibilitySlaRef:`bulk-washing-plan:${rewash!.row.planId}:${rewash!.inspection?'inspection':'washing'}`,responsibilityMinutes:rewashPolicy.minutes,responsibilityCalendar:rewashPolicy.calendar}:null;
+   // Only the responsibility clock comes from policy. The approved route
+   // owns the work duration, including factory-inclusive washing splits.
    const originalOwn=rewashOwn??taskOwn??(own.native?.standardCalendar||own.native?.batchWindows?.length?nativeOwn:null)??atStart??nativeOwn??(begun&&old?{responsibilitySlaRef:old.responsibilitySlaRef,responsibilityMinutes:old.responsibilityMinutes,responsibilityCalendar:old.responsibilityCalendar}:begun?{responsibilitySlaRef:null,responsibilityMinutes:null,responsibilityCalendar:null}:policy);
    const capturedWarning=atStart&&start&&capturedRule?.minutes!==null&&capturedRule?.calendar&&capturedRule.reminder.enabled?shiftFixedTimeline(start,capturedRule.minutes*capturedRule.reminder.percent/100,capturedRule.calendar):null;
    const reminder=rewashPolicy?.reminder??orderTimeRule(saved.input.plan,source.parameterKey)?.rule.reminder;
    const goal=!framework&&scope.customerGoalIds.includes(source.id),anchor=scope.goals[source.id];
    const eventConstraint=frameworkTargets?.get(source.id),eventTarget=eventConstraint&&eventConstraint!==target?{end:eventConstraint.end.at,...frameworkTargetPrecision(eventConstraint),exclusive:eventConstraint.end.exclusive}:undefined;
    return {...definition,...(rewash?{accountingRole:'original_work' as const,rewashRound:rewash.row.round}:{}),stage:source.stage,canonicalWorkRef:source.canonicalWorkRef??`${resource.kind}:${resource.id}:work:${source.id}`,
-    start:target?.start.at??null,end:target?.end.at??null,...(target?{startExclusive:target.start.exclusive,endExclusive:target.end.exclusive}:{}),...originalOwn,...(eventTarget?{eventTarget}:{}),...(approvedCurrentTarget?{approvedCurrentTarget}:{}),
+    start:target?.start.at??null,end:target?.end.at??null,...(target?{startExclusive:target.start.exclusive,endExclusive:target.end.exclusive}:{}),...(eventTarget?{eventTarget}:{}),...(approvedCurrentTarget?{approvedCurrentTarget}:{}),
     responsibilitySlaRef:originalOwn.responsibilitySlaRef,responsibilityMinutes:originalOwn.responsibilityMinutes??null,responsibilityCalendar:originalOwn.responsibilityCalendar??null,
     ...(begun?{responsibilityWarningAt:fact.clockStart.precision==='unknown'?null:own.task?.warning_at?.toISOString()??(atStart?capturedWarning:old?.responsibilityWarningAt??null)}:{responsibilityReminderPercent:reminder?.enabled?reminder.percent:null}),
     ...(framework?frameworkTargetPrecision(target):{targetPrecision:goal&&anchor?.precision==='date'?'date' as const:'instant' as const,targetDate:goal&&anchor?.precision==='date'?anchor.value:null})};

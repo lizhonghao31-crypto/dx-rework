@@ -116,6 +116,10 @@ it('separates a formally approved remaining schedule from old evaluation targets
  const started=formalRemainingSchedule(input,{...snapshot,progress:{paper:active}},previous,time,'TEST native active paper').targets;
  expect(started[scopeRef]!.paper).toEqual(targetIndex.paper);
  expect(started[scopeRef]!.cut).toMatchObject({start:{at:active.deadline},end:{at:'2026-12-08T04:00:00.000Z'}});
+ const overrun=formalRemainingSchedule(input,{...snapshot,progress:{paper:{...active,deadline:'2026-12-05T23:30:00.000Z'}}},previous,time,'TEST late handoff');
+ expect(overrun.lowerBound).toBe(true);
+ expect(overrun.targets[scopeRef]!.paper).toEqual(targetIndex.paper);
+ expect(overrun.targets[scopeRef]!.cut).toMatchObject({start:{at:time.now},end:{at:completeAt}});
  const missingDeadline=formalRemainingSchedule(input,{...snapshot,progress:{paper:{...active,deadline:null}}},previous,time,'TEST no supported predecessor candidate').targets;
  expect(missingDeadline[scopeRef]!.cut!.end.at).toBeNull();
  const bounded=formalRemainingSchedule(input,{...snapshot,notBefore:{cut:{precision:'instant',value:'2026-12-07T03:00:00Z',source:'TEST known independent condition'}}},previous,time,'TEST independent condition').targets;

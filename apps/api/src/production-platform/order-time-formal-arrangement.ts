@@ -49,6 +49,7 @@ export function formalRemainingSchedule(input:OrderTimeInput,snapshot:FormalRema
  const priorWork=new Map(previous.input.work.map(work=>[work.canonicalWorkRef??work.id,work]));
  const now=Date.parse(time.now),pending=new Set(snapshot.pendingWork??[]),minimumStart:SlaAnchor={precision:'instant',value:time.now,source:eventRef};
  const targets:Targets={},terminalEnds:Record<string,SlaTime[]>={};
+ let lowerBound=false;
  const carried=retainFormalTargets(input,previous),priorSnapshot=previous.input.carriedFormalInputs??previous.input.formalInputs;
  const constraintIdentity=(scopeRef:string,work:readonly FixedTimelineWork[],facts:FormalRemainingInputs)=>{
   const pending=new Set(facts.pendingWork??[]);
@@ -88,8 +89,12 @@ export function formalRemainingSchedule(input:OrderTimeInput,snapshot:FormalRema
     const ready=Date.parse(observed.readyAt!),deadline=observed.deadline,finish=deadline?Date.parse(deadline):NaN;
     // Preserve this work's original P. Its successor uses the trusted open
     // responsibility window as a candidate handoff, separate from old P/B.
-    completions[node.id]=deadline&&ready<=now&&finish>=now&&!observed.unresolvedOverrun
-     ?{at:deadline,exclusive:false,reasons:[]}:missing('在办前序已超原责任窗口或缺少可信候选完成时间');
+    if(deadline&&ready<=now&&Number.isFinite(finish)){
+     // An expired window can hand over no earlier than now. Keep the original
+     // target and clock; the bound is not an actual completion.
+     lowerBound ||= finish<=now||observed.unresolvedOverrun===true;
+     completions[node.id]={at:finish<=now?time.now:deadline,exclusive:false,reasons:[]};
+    }else completions[node.id]=missing('在办工序缺少开始时间或原截止时间');
    }
   }
   const byId=scopedChange&&unchanged.has(scope.scopeRef)?carried![scope.scopeRef]!
@@ -99,5 +104,5 @@ export function formalRemainingSchedule(input:OrderTimeInput,snapshot:FormalRema
   // current handoff when it has begun, and the formal scheduled end otherwise.
   terminalEnds[scope.scopeRef]=scope.terminalIds.map(id=>completions[id]??byId[id]?.end??missing('本范围正式安排终点尚未核实'));
  }
- return {targets,terminalEnds};
+ return {targets,terminalEnds,lowerBound};
 }

@@ -18,13 +18,13 @@ describe('R5 per-order conditional remaining-time evaluation',()=>{
   value.scopes[0]!.scopeRef='po:TEST';expect(orderTimeCheck({...args,optionalDevelopmentGoal:true}).feasibility).toBe('unknown');
   value.scopes[0]!.scopeRef=original.scopes[0]!.scopeRef;expect(value).toEqual(original);
  });
- it('keeps missing standards, material bounds, actual times and exhausted windows blocking an undated independent sample',()=>{
+ it('keeps real omissions blocking but permits an undated sample after a window elapsed',()=>{
   const value=input();value.scopes[0]!.scopeRef='source:TEST:round:1';value.scopes[0]!.customerGoal={precision:'unknown',reason:'选填日期未填'};
   const progress=new Map<string,OrderTimeNativeProgress>(),check=()=>orderTimeCheck({value,time,progress,sourceVersion:{},resource:{kind:'source',id:'TEST source'},styleNo:'TEST',customerDates:[],canRequest:true,canApply:true,optionalDevelopmentGoal:true});
   const rule=value.plan.company.nodes.b!;value.plan.company.nodes.b={...rule,minutes:null};expect(check().feasibility).toBe('unknown');value.plan.company.nodes.b=rule;
   value.route={complete:false,missing:['原单面料未到位且没有预计到位日']};expect(check().coverage).toContain('原单面料未到位且没有预计到位日');value.route={complete:true,missing:[]};
   progress.set('b',{completed:true,actualAt:null,readyAt:at(4),deadline:at(6)});expect(check().coverage).toContain('已完成但缺少可信完成时间');
-  progress.clear();progress.set('a',{completed:false,actualAt:null,readyAt:at(4),deadline:at(6)});expect(check()).toMatchObject({feasibility:'unknown',lateMinutes:null});expect(check().coverage).toContain('在办节点已超时，剩余工作时间尚未确认');
+  progress.clear();progress.set('a',{completed:false,actualAt:null,readyAt:at(4),deadline:at(6)});expect(check()).toMatchObject({feasibility:'not_applicable',forecastQuality:'lower_bound',lateMinutes:null,coverage:[]});
  });
  it('still evaluates an explicitly filled sample date and never treats it as optional missing',()=>{
   const value=input();value.scopes[0]!.scopeRef='source:TEST:round:1';
@@ -92,7 +92,22 @@ describe('R5 per-order conditional remaining-time evaluation',()=>{
  it('does not call an exhausted unfinished window feasible just because its optimistic lower bound fits',()=>{
   const value=input(),progress=new Map<string,OrderTimeNativeProgress>([['a',{completed:false,actualAt:null,readyAt:at(5),deadline:at(6)}]]);
   const checked=orderTimeCheck({value,time,progress,sourceVersion:{},resource:{kind:'source',id:'TEST original source'},styleNo:'TEST',customerDates:[],canRequest:true,canApply:true});
-  expect(checked).toMatchObject({feasibility:'unknown',forecastQuality:'lower_bound',expectedEnd:at(9),lateMinutes:0});expect(checked.coverage).toContain('在办节点已超时，剩余工作时间尚未确认');
+  expect(checked).toMatchObject({feasibility:'rolling',forecastQuality:'lower_bound',expectedEnd:at(9),lateMinutes:0,coverage:[]});
+  const verify=()=>orderTimeCheck({value,time,progress,sourceVersion:{},resource:{kind:'source',id:'TEST original source'},styleNo:'TEST',customerDates:[],canRequest:true,canApply:true});
+  value.scopes[0]!.customerGoal={precision:'instant',value:at(8),source:'TEST earlier deadline'};
+  expect(verify()).toMatchObject({feasibility:'insufficient',forecastQuality:'lower_bound',expectedEnd:at(9),lateMinutes:1440});
+  progress.get('a')!.deadline=null;
+  expect(verify()).toMatchObject({feasibility:'unknown',expectedEnd:null});
+ });
+ it('ignores an unrelated overdue branch and retains a parallel successor delay only once',()=>{
+  const value=input(),before=structuredClone(value.plan);
+  value.work.push({id:'other',parameterKey:'a',stage:2,dependsOn:[]});
+  const progress=new Map<string,OrderTimeNativeProgress>([['other',{completed:false,actualAt:null,readyAt:at(4),deadline:at(5)}],['a',{completed:true,actualAt:at(6),readyAt:at(3),deadline:at(4)}]]);
+  const check=()=>orderTimeCheck({value,time,progress,sourceVersion:{},resource:{kind:'source',id:'TEST original source'},styleNo:'TEST',customerDates:[],canRequest:true,canApply:true});
+  expect(check()).toMatchObject({feasibility:'sufficient',expectedEnd:at(9),forecastQuality:'conditional'});
+  value.work[1]!.dependsOn=['a','other'];
+  expect(check()).toMatchObject({feasibility:'rolling',expectedEnd:at(9),forecastQuality:'lower_bound'});
+  expect(value.plan).toEqual(before);
  });
  it('keeps each PO own readiness and remaining work separate for a shared predecessor',()=>{
   const value=input();value.scopes[0]!.scopeRef='po:one';value.scopes.push({...structuredClone(value.scopes[0]!),scopeRef:'po:two',customerGoal:{precision:'instant',value:at(11),source:'TEST second PO'}});

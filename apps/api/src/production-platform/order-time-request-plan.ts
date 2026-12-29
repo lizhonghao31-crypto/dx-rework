@@ -84,12 +84,14 @@ export function orderTimeRemaining(input:OrderTimeInput,time:BusinessTime,progre
   return {scopes:results.flatMap(result=>result.scopes),lowerBound:results.some(result=>result.lowerBound)};
  }
  const remaining=buildOrderTimeWork(input.plan,input.work),byId=new Map(input.work.map(node=>[node.id,node]));let lowerBound=false;
- for(const node of remaining){
+ // Only this scope's delivery dependencies can make this check provisional.
+ const required=requiredFixedTimelineWork(remaining,input.scopes[0]?.terminalIds??[]);
+ for(const node of required){
   const source=byId.get(node.id)!,actual=progress.get(source.canonicalWorkRef??node.id);if(!actual||node.includedIn)continue;
   if(actual.completed){node.minutes=0;node.calendar='continuous';delete node.dependencyReserves;}
   else if(actual.readyAt){
    if(actual.unresolvedOverrun)lowerBound=true;
-   if(!actual.deadline){node.minutes=null;continue;}
+   if(!actual.deadline||!Number.isFinite(Date.parse(actual.deadline))||!(Date.parse(actual.readyAt)<=Date.parse(time.now))){node.minutes=null;continue;}
    delete node.dependencyReserves;
    const deadline=Date.parse(actual.deadline),now=Date.parse(time.now);
    const calendar=actual.calendar??node.calendar;
@@ -115,7 +117,7 @@ export function orderTimeRemaining(input:OrderTimeInput,time:BusinessTime,progre
  // Included work remains inside the same parent and cannot add a second span.
  for(const node of remaining.filter(node=>node.includedIn)){const parent=remaining.find(work=>work.id===node.includedIn)!;node.minutes=0;node.calendar=parent.calendar;}
  const scopes=input.scopes.map(scope=>{
-  const required=requiredFixedTimelineWork(remaining,scope.terminalIds),arranged=fixedTimelineForward(required,{precision:'instant',value:time.now,source:'当前进度演算，不是真实完成'},notBefore);
+  const arranged=fixedTimelineForward(required,{precision:'instant',value:time.now,source:'当前进度演算，不是真实完成'},notBefore);
   const ends=scope.terminalIds.map(id=>{const work=byId.get(id)!,actual=progress.get(work.canonicalWorkRef??id);
    return actual?.completed?orderTimeCompletionBound(actual,time.now):arranged.find(node=>node.id===id)!.end;
   });
@@ -125,19 +127,18 @@ export function orderTimeRemaining(input:OrderTimeInput,time:BusinessTime,progre
  return {scopes,lowerBound};
 }
 
-export function orderTimeCheck(input:{value:OrderTimeInput;time:BusinessTime;progress:ReadonlyMap<string,OrderTimeNativeProgress>;sourceVersion:Record<string,unknown>;resource:OrderTimeCheckResult['resource'];styleNo:string;customerDates:OrderTimeCheckResult['customerDates'];canRequest:boolean;canApply:boolean;notBefore?:Readonly<Record<string,SlaAnchor>>;extraSettings?:ReadonlyMap<string,boolean>;optionalDevelopmentGoal?:boolean;compareLegacyInstructionScopes?:boolean;formalEnds?:Readonly<Record<string,readonly SlaTime[]>>}):OrderTimeCheckResult{
+export function orderTimeCheck(input:{value:OrderTimeInput;time:BusinessTime;progress:ReadonlyMap<string,OrderTimeNativeProgress>;sourceVersion:Record<string,unknown>;resource:OrderTimeCheckResult['resource'];styleNo:string;customerDates:OrderTimeCheckResult['customerDates'];canRequest:boolean;canApply:boolean;notBefore?:Readonly<Record<string,SlaAnchor>>;extraSettings?:ReadonlyMap<string,boolean>;optionalDevelopmentGoal?:boolean;compareLegacyInstructionScopes?:boolean;formalEnds?:Readonly<Record<string,readonly SlaTime[]>>;formalLowerBound?:boolean}):OrderTimeCheckResult{
  const {value,time,formalEnds}=input,optionalGoal=input.resource.kind==='source'&&input.optionalDevelopmentGoal===true;
  const {scopes,lowerBound}=formalEnds
-  ?{scopes:value.scopes.map(scope=>assessRemainingScope(value.route,scope,time,formalEnds[scope.scopeRef]??[],[],optionalGoal)),lowerBound:false}
+  ?{scopes:value.scopes.map(scope=>assessRemainingScope(value.route,scope,time,formalEnds[scope.scopeRef]??[],[],optionalGoal)),lowerBound:input.formalLowerBound===true}
   :orderTimeRemaining(value,time,input.progress,input.notBefore,optionalGoal);
  const coverage=[...new Set(scopes.flatMap(scope=>scope.coverage))];
  const computable=scopes.length>0&&scopes.every(scope=>scope.feasibility!=='unknown'),compared=scopes.filter(scope=>scope.feasibility!=='not_applicable'),late=computable&&compared.length?Math.max(...compared.map(scope=>scope.lateMinutes??0)):null;
  const insufficient=compared.some(scope=>scope.feasibility==='insufficient');
- const known=computable&&(!lowerBound||insufficient);if(computable&&lowerBound&&!insufficient)coverage.push('在办节点已超时，剩余工作时间尚未确认');
  // This opt-in is only for native legacy instruction publication with no
  // shared route gaps. Per-PO forecasts still use the exact original work,
  // calendar and facts, while the order remains unknown for plan adoption.
- const legacyScopes=!known&&input.compareLegacyInstructionScopes
+ const legacyScopes=!computable&&input.compareLegacyInstructionScopes
   ?value.route.complete?scopes:orderTimeRemaining({...value,route:{complete:true,missing:[]}},time,input.progress,input.notBefore).scopes
   :[];
  const instructionLegacyGaps=legacyScopes.flatMap(scope=>{
@@ -158,7 +159,7 @@ export function orderTimeCheck(input:{value:OrderTimeInput;time:BusinessTime;pro
  });
  for(const [key,begun]of input.extraSettings??[]){const node=catalog.get(key);if(node&&!rows.some(row=>row.parameterKey===key))rows.push({id:'setting:'+key,parameterKey:key,label:node.label,stage:node.stage,rule:orderTimeRule(value.plan,key)?.rule??null,originalRule:value.plan.company.nodes[key]??null,begun,preserveBegun:begun,includedIn:null});}
  return {enabled:true,fingerprint:digest({operation:input.sourceVersion,company:value.plan.company,work:value.work,scopes:value.scopes,scenario:time.scenarioId,revision:time.revision}),resource:input.resource,styleNo:input.styleNo,customerDates:input.customerDates,plan:value.plan,rows,coverage,
-  feasibility:!known?'unknown':!compared.length?'not_applicable':insufficient?'insufficient':'sufficient',availableMinutes:available.length===scopes.length?Math.min(...available.map(at=>(Date.parse(at)-Date.parse(time.now))/60000)):null,
+  feasibility:!computable?'unknown':!compared.length?'not_applicable':insufficient?'insufficient':lowerBound?'rolling':'sufficient',availableMinutes:available.length===scopes.length?Math.min(...available.map(at=>(Date.parse(at)-Date.parse(time.now))/60000)):null,
   requiredMinutes:required,lateMinutes:late,expectedEnd:computable?scopes.reduce((at,scope)=>!at||Date.parse(scope.expectedEnd!.at!)>Date.parse(at)?scope.expectedEnd!.at!:at,null as string|null):null,
   ...(instructionLegacyGaps.length?{instructionLegacyGaps}:{}),
   forecastQuality:!computable?'unknown':lowerBound?'lower_bound':'conditional',canRequest:input.canRequest,canApply:input.canApply,sourceVersion:input.sourceVersion};
