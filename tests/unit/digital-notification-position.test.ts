@@ -14,6 +14,16 @@ describe("desktop notification action avoidance", () => {
     const notice = document.querySelector("section")!;
     expect(notificationActions(notice)).toEqual([...document.querySelectorAll("form > :nth-child(-n+3)")]);
   });
+  it("only protects live completion and shipping controls within the assigned QC workspace", () => {
+    const { document } = new JSDOM(`
+      <div class="qc11-work">
+        <button class="qc11-transition">生产完成</button><button class="qc11-transition">登记发货</button>
+        <button class="qc11-transition" disabled>处理中</button><button>历史记录</button>
+      </div>
+      <button class="qc11-transition">其他页面</button><section></section>
+    `).window;
+    expect(notificationActions(document.querySelector("section")!).map(item=>item.textContent)).toEqual(["生产完成","登记发货"]);
+  });
   const corner={left:849,right:1149,top:613,bottom:731};
   it("stays in the default corner unless a business action overlaps", () => {
     expect(notificationActionLift(corner,[])).toBe(0);

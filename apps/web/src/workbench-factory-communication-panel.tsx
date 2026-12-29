@@ -4,7 +4,6 @@ import {TextArea} from '@astryxdesign/core/TextArea';
 import {DigitalRequestError,digitalRequest} from './digital-production-api.js';
 import {unknownWriteResult} from './request-response-feedback.js';
 import {createClientRequestId} from './client-request-id.js';
-import {acceptanceInputNow} from './acceptance-business-time.js';
 import {useForegroundWait} from './foreground-loading.js';
 import {useDigitalDetailNavigationGuard} from './use-digital-detail-navigation-guard.js';
 import type {FactoryFlowSheet} from '@dx-rework/contracts/factory-flow';
@@ -12,7 +11,7 @@ import type {FactoryFlowSheet} from '@dx-rework/contracts/factory-flow';
 type Scope={orderId:string;preparationId:string;taskId:string;stepRef:string|null};
 type RecordRow={factId:string;occurredAt:string|null;recordedAt:string;actorName:string;note:string|null;supplier:string|null};
 type Current={scope:Scope;expectedRevision:number;canRecord:boolean;facts:RecordRow[]};
-type Request={key:string;body:{kind:'工艺沟通';expectedRevision:number;note:string;supplier:string;occurredAt:string;stepRef?:string}};
+type Request={key:string;body:{kind:'工艺沟通';expectedRevision:number;note:string;supplier:string;stepRef?:string}};
 const text=(error:unknown)=>error instanceof Error?error.message:'读取或办理失败，请重试';
 
 /** A task-scoped excerpt of the existing logistics record. There is no
@@ -44,13 +43,14 @@ function CurrentCommunication({orderId,preparationId,taskId,stepRef,onSaved}:Sco
  const save=async()=>{
   if(busy.current||(!pending.current&&(!view?.canRecord||reading||!note.trim())))return;
   if(!pending.current&&view)pending.current={key:createClientRequestId(),body:{kind:'工艺沟通',expectedRevision:view.expectedRevision,note:note.trim(),
-    supplier:'',occurredAt:acceptanceInputNow().toISOString(),...(stepRef?{stepRef}:{})}};
+    supplier:'',...(stepRef?{stepRef}:{})}};
   const command=pending.current;if(!command)return;
   busy.current=true;setWorking(true);setActionError('');setReceipt(false);
   try{
    const result=await digitalRequest<FactoryFlowSheet>(`${base}/logistics`,'POST',command.body,command.key);
-   if(result.orderId!==orderId||result.preparationId!==preparationId||!result.facts?.some(fact=>fact.kind==='工艺沟通'&&
-    (fact.payload.stepRef??null)===stepRef&&fact.payload.note===command.body.note&&fact.occurredAt===command.body.occurredAt))
+   const fact=result.facts?.at(-1);
+   if(result.orderId!==orderId||result.preparationId!==preparationId||result.revision!==command.body.expectedRevision+1||
+    fact?.kind!=='工艺沟通'||(fact.payload.stepRef??null)!==stepRef||fact.payload.note!==command.body.note||!fact.occurredAt)
     throw new DigitalRequestError('原工艺沟通回执尚未确认，请用同一内容核对。',200,'INVALID_RESPONSE');
    pending.current=null;setNote('');setUncertain(false);setReceipt(true);reload(v=>v+1);onSaved?.();
   }catch(error){

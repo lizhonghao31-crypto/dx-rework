@@ -9,7 +9,7 @@ import {fixedTaskPosition} from './fixed-craft-steps.js';
 import {orderTimePolicyHistory} from './order-time-native-timing.js';
 import {orderTimeRule} from '@dx-rework/contracts/order-time-plan';
 import {shiftFixedTimeline} from './fixed-timeline-targets.js';
-export type FactoryWindow={key:string;kind:'process_logistics'|'bulk_qc'|'warehouse_dispatch';enteredAt:string|null;dueAt:string|null;warningAt:string|null;completedAt:string|null;complete:boolean;evidence:string;minutes:number|null;parameterKey:string;applicationId?:string|null;snapshotId?:string;lineId?:string;stepRef?:string;calendarRef?:FixedTimelineCalendar|null;notificationEnabled?:boolean;orderTimePlanRef?:string;warningRatio?:number;craftLabel?:string};
+export type FactoryWindow={serverStart?:boolean;key:string;kind:'process_logistics'|'bulk_qc'|'warehouse_dispatch';enteredAt:string|null;dueAt:string|null;warningAt:string|null;completedAt:string|null;complete:boolean;evidence:string;minutes:number|null;parameterKey:string;applicationId?:string|null;snapshotId?:string;lineId?:string;stepRef?:string;calendarRef?:FixedTimelineCalendar|null;notificationEnabled?:boolean;orderTimePlanRef?:string;warningRatio?:number;craftLabel?:string};
 const latest=(values:Array<Date|string|null|undefined>)=>values.every(Boolean)&&values.length?new Date(Math.max(...values.map(v=>new Date(v!).getTime()))).toISOString():null;
 /** Batch windows derive only from original factory facts and the preparation's frozen standard. */
 export async function factoryBatchTiming(db:Pick<PoolClient,'query'>,orderId:string){
@@ -32,13 +32,13 @@ export async function factoryBatchTiming(db:Pick<PoolClient,'query'>,orderId:str
  const applications=await slaApplications(db,orderId);
  const policies=row.order_time_managed==='true'?await orderTimePolicyHistory(db,{kind:'order',id:orderId}):[];
  const windows:FactoryWindow[]=[];
- const add=(key:string,kind:FactoryWindow['kind'],enteredAt:string|null,complete:boolean,completedAt:string|null,duration:number,evidence:string,lineId?:string)=>{
+ const add=(key:string,kind:FactoryWindow['kind'],enteredAt:string|null,complete:boolean,completedAt:string|null,duration:number,evidence:string,lineId?:string,serverStart=false)=>{
   const parameterKey=kind==='process_logistics'?(row.secondary_craft==='印花'?'bulk_printing':row.secondary_craft==='绣花'?'bulk_embroidery':'bulk_print_embroidery'):kind;
   const applied=appliedSlaWindow(snapshot,parameterKey,`factory:${kind}:${key}`,applications),v=applied.snapshot.parameters[parameterKey]?.value,w=applied.snapshot.parameters.warning_ratio!.value;
   const chosen=policies.find(policy=>!enteredAt||Date.parse(policy.at)<=Date.parse(enteredAt)),rule=chosen?orderTimeRule(chosen.plan,parameterKey)?.rule:null;
   const minutes=chosen?rule?.kind==='work'||rule?.kind==='included'?rule.minutes:null:v?.kind==='duration'?v.minutes:duration,ratio=rule?rule.reminder.percent/100:w.kind==='ratio'?w.percent/100:warning.percent/100,calendar=chosen?rule?.calendar??null:'continuous';
   const shift=(factor:number)=>enteredAt&&minutes!==null&&calendar?shiftFixedTimeline(enteredAt,minutes*factor,calendar):null;
-  windows.push({key,kind,parameterKey,enteredAt,complete,completedAt,minutes,evidence,applicationId:applied.applicationId,snapshotId:applied.snapshotId??row.sla_snapshot_id,
+  windows.push({key,kind,...(serverStart?{serverStart:true}:{}),parameterKey,enteredAt,complete,completedAt,minutes,evidence,applicationId:applied.applicationId,snapshotId:applied.snapshotId??row.sla_snapshot_id,
    dueAt:shift(1),warningAt:shift(ratio),...(chosen?{calendarRef:calendar,orderTimePlanRef:chosen.id,notificationEnabled:rule?.reminder.enabled===true,warningRatio:ratio}:{}),...(lineId?{lineId}:{})});
  };
  if(row.secondary_craft!=='无'){
@@ -48,9 +48,9 @@ export async function factoryBatchTiming(db:Pick<PoolClient,'query'>,orderId:str
    while(origin?.payload.fromReturnId){if(visited.has(origin.fact_id))throw Error('Factory rework provenance cycle');visited.add(origin.fact_id);const returned=facts.find(f=>f.fact_id===origin!.payload.fromReturnId);origin=facts.find(f=>f.fact_id===returned?.payload.sendFactId);}
    const enteredAt=origin?.occurred_at?new Date(origin.occurred_at).toISOString():null;
    const done=send.rows.every(l=>l.remaining===0),returns=facts.filter(f=>f.kind==='工艺回仓'&&f.payload.sendFactId===send.factId);
-   add(send.factId,'process_logistics',enteredAt,done,done?latest(returns.map(f=>f.occurred_at)):null,minutes(craftKey),`factory-send:${send.factId};original:${origin?.fact_id??'unknown'}`);
+   add(send.factId,'process_logistics',enteredAt,done,done?latest(returns.map(f=>f.occurred_at)):null,minutes(craftKey),`factory-send:${send.factId};original:${origin?.fact_id??'unknown'}`,undefined,origin?.payload.serverTimed===true);
   }
-  for(const batch of ledger.batches){const firstChecks=batch.rows.map(l=>checks.find(c=>c.return_fact_id===batch.factId&&c.line_id===l.lineId));const checked=firstChecks.every(Boolean);add(batch.factId,'bulk_qc',batch.occurredAt,checked,checked?latest(firstChecks.map(c=>c!.checked_at)):null,minutes('bulk_qc'),`factory-return:${batch.factId}`);
+  for(const batch of ledger.batches){const firstChecks=batch.rows.map(l=>checks.find(c=>c.return_fact_id===batch.factId&&c.line_id===l.lineId));const checked=firstChecks.every(Boolean);add(batch.factId,'bulk_qc',batch.occurredAt,checked,checked?latest(firstChecks.map(c=>c!.checked_at)):null,minutes('bulk_qc'),`factory-return:${batch.factId}`,undefined,facts.find(f=>f.fact_id===batch.factId)?.payload.serverTimed===true);
    for(const line of batch.rows){
     const firstRelease=checks.find(c=>c.return_fact_id===batch.factId&&c.line_id===line.lineId&&(c.result==='合格'||c.allow_dispatch));
     // Rework moves the remaining pieces to another physical batch, not to a fictitious dispatch.
@@ -72,7 +72,7 @@ export async function factoryTaskTiming(db:Pick<PoolClient,'query'>,task:{task_i
  const rows=timing.windows.filter(w=>w.kind===task.task_kind&&(!position?.step_id||w.stepRef===position.step_id)),open=rows.filter(w=>!w.complete);
  const selected=open.slice().sort((a,b)=>(a.dueAt?Date.parse(a.dueAt):Infinity)-(b.dueAt?Date.parse(b.dueAt):Infinity))[0]??(timing.routeSchemaVersion===2?rows[0]:undefined);
  const step=timing.routeSchemaVersion===2?timing.stepLedger?.steps.find(step=>step.step.stepId===position?.step_id)?.step:null;
- return {snapshotId:selected?.snapshotId??timing.snapshotId,parameterKey:selected?.parameterKey??task.task_kind,enteredAt:selected?.enteredAt??null,timeQuality:selected?.enteredAt?'补报未核实':'缺失',seconds:selected?.minutes==null?null:selected.minutes*60,
+ return {snapshotId:selected?.snapshotId??timing.snapshotId,parameterKey:selected?.parameterKey??task.task_kind,enteredAt:selected?.enteredAt??null,timeQuality:!selected?.enteredAt?'缺失':selected.serverStart?'现场登记':'补报未核实',seconds:selected?.minutes==null?null:selected.minutes*60,
   ...(timing.routeSchemaVersion===2||selected?.orderTimePlanRef?{calendarRef:selected?.calendarRef??null}:{}),
   warningRatio:selected?.warningRatio??(timing.routeSchemaVersion===2?timing.warningRatio:selected?.warningAt&&selected.enteredAt&&selected.dueAt?(Date.parse(selected.warningAt)-Date.parse(selected.enteredAt))/(Date.parse(selected.dueAt)-Date.parse(selected.enteredAt)):timing.warningRatio),
   ...(selected?.craftLabel?{craftLabel:selected.craftLabel}:{}),...(selected?.notificationEnabled===undefined?{}:{notificationEnabled:selected.notificationEnabled}),

@@ -73,7 +73,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await panel.getByLabel('对应不合格检查',{exact:true}).selectOption(inspectionId);
    await panel.getByLabel('本轮正式计划',{exact:true}).selectOption(intentId);
    await panel.getByLabel('本次数量',{exact:true}).fill('1');
-   await panel.getByLabel('实际发生时间（北京时间，未知留空）',{exact:true}).fill('2026-11-17T16:10');
+   expect(await panel.getByLabel('实际发生时间（北京时间，未知留空）',{exact:true}).count()).toBe(0);
    const started=page.waitForResponse(response=>response.url().endsWith(`/orders/${orderId}/bulk-washing`)&&response.request().method()==='POST');
    await panel.getByRole('button',{name:'保存',exact:true}).click();expect((await started).status()).toBe(200);
    await expect.poll(()=>panel.getByText(/返洗发出／开始 1/).count()).toBe(1);

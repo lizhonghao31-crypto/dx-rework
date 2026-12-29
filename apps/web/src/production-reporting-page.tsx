@@ -275,8 +275,8 @@ function CurrentProductionReportingPage({productionOrderId}:{productionOrderId?:
             <Button type="submit" disabled={busy||loading||Boolean(pendingProduction)||!businessToday||!date||!quantities[line.position]||line.quantity===line.completedQuantity}>保存上报</Button>
           </form>:null}
         </div></Surface>)}</div>
-        {transition&&!selectedLine.lineId&&detail.order.status==="in_production"?<Button disabled={busy||loading||Boolean(pendingProduction)||!businessToday||!date} onClick={()=>{void execute("complete");}}>生产完成</Button>:null}
-        {transition&&!selectedLine.lineId&&detail.order.status==="production_completed"?<Button disabled={busy||loading||Boolean(pendingProduction)||!businessToday||!date} onClick={()=>{void execute("ship");}}>登记发货</Button>:null}
+        {transition&&!selectedLine.lineId&&detail.order.status==="in_production"?<Button className="qc11-transition" disabled={busy||loading||Boolean(pendingProduction)||!businessToday||!date} onClick={()=>{void execute("complete");}}>生产完成</Button>:null}
+        {transition&&!selectedLine.lineId&&detail.order.status==="production_completed"?<Button className="qc11-transition" disabled={busy||loading||Boolean(pendingProduction)||!businessToday||!date} onClick={()=>{void execute("ship");}}>登记发货</Button>:null}
         {selectedLine.lineId?<p>当前仅办理这个PO的日报。生产完成和发货涉及整单，请先<a href={(()=>{const query=new URLSearchParams(window.location.search);query.delete("line");return `${window.location.pathname}${query.size?`?${query}`:""}`;})()}>查看全部PO</a>再确认。</p>:null}
         {detail.shipment?<p>发货款号 {detail.shipment.firstStyleNo} · {detail.shipment.shippedOn} · 发货时登记产量 {formatBusinessDecimal(detail.shipment.recordedQuantity)} 件（仓库收货另行记录）</p>:null}
       </Surface>}

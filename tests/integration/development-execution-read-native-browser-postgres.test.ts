@@ -3673,11 +3673,19 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   };
   const events=async()=> (await f.db.query(`SELECT id,after_state FROM audit_events WHERE entity_type='digital_development_handover'
    AND entity_id=$1 AND action='design_electronic_documents_shared' ORDER BY created_at,id`,[id])).rows;
+  // An old page can still send an earlier date. The original handover is
+  // timed at its first submission and survives later updates to the materials.
+  const started=businessNow().getTime();
   await readiness.record(designer,resource,{
    kind:'design_handover',state:'ready',scopeRef:'whole',expectedVersion:0,occurredAt:'2026-11-08T00:00:42Z',note:'TEST original design materials',
    sourceDocumentVersion:source.version,recipientId:recipient.actorId,evidenceIds:[],quantities:[],
   },randomUUID());
-  expect((await view()).electronic).toEqual([
+  const submittedBy=businessNow().getTime();
+  const first=await view(),originalAt=first.electronic[0].receipt.at;
+  expect(Date.parse(originalAt)).toBeGreaterThanOrEqual(started);
+  expect(Date.parse(originalAt)).toBeLessThanOrEqual(submittedBy);
+  expect(originalAt).not.toBe('2026-11-08T00:00:42.000Z');
+  expect(first.electronic).toEqual([
    expect.objectContaining({kind:'materials',state:'shared',version:source.version,receipt:expect.objectContaining({recipientId:recipient.actorId})}),
    expect.objectContaining({kind:'order_quantities',state:'not_applicable'}),expect.objectContaining({kind:'quotation',state:'incomplete'}),
   ]);
@@ -3724,12 +3732,16 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect(witness).toEqual([expect.objectContaining({id:receipt.id,after_state:expect.objectContaining({at:receipt.at})})]);
    const delivered=await readiness.read(recipient,{kind:'order',id:order.productionOrderId});
    expect(Date.parse(delivered.facts.find(fact=>fact.kind==='design_handover')!.occurredAt!)).toBeGreaterThanOrEqual(Date.parse(sample.receipt.occurredAt));
-   expect(delivered.history.find(fact=>fact.kind==='design_handover'&&fact.version===1)?.occurredAt).toBe('2026-11-08T00:00:42.000Z');
+   expect(delivered.history.find(fact=>fact.kind==='design_handover'&&fact.version===1)?.occurredAt).toBe(originalAt);
    expect(delivered.facts.find(fact=>fact.kind==='design_handover')?.handoverMaterials).toContainEqual(expect.objectContaining({name:item.name,quantity:'160',productionLineIds:input.lineIds}));
    await page.reload();
    await correct('TEST R02 再次补充说明');
    expect((await view()).electronic).toEqual(revised.electronic);
    expect((await view()).current).toEqual(sample.receipt);
+   const afterNote=await readiness.read(recipient,{kind:'order',id:order.productionOrderId});
+   expect(afterNote.facts.find(fact=>fact.kind==='design_handover')!.occurredAt)
+    .toBe(delivered.facts.find(fact=>fact.kind==='design_handover')!.occurredAt);
+   expect(afterNote.history.find(fact=>fact.kind==='design_handover'&&fact.version===1)?.occurredAt).toBe(originalAt);
   }finally{await context.close();}
  });
  it('shares authoritative quantities and quotation versions only after the original authorized writes',async()=>{

@@ -292,14 +292,17 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    const started=await service.record(f.root,id,{...await command('2026-11-15T08:00:00.000Z'),kind:'factory_start',quantity:4},randomUUID());
    await f.advance(scene,'2026-11-15T10:00:00.000Z');return f.runtime.withObservation(scene,async()=>{
    const firstDone=await service.record(f.root,id,{...await command('2026-11-15T08:30:00.000Z'),kind:'factory_complete',startId:started.eventId,quantity:2},randomUUID());
-   await service.record(f.root,id,{...await command('2026-11-15T09:00:00.000Z'),kind:'inspection',completionId:firstDone.eventId,quantity:2,qualifiedQuantity:2},randomUUID());
+   await service.record(f.root,id,{...await command(null),kind:'inspection',completionId:firstDone.eventId,quantity:2,qualifiedQuantity:2},randomUUID());
    const warehouse={...f.people.warehouse!,authorizationCapability:'receiving:create',authorizationCapabilities:['receiving:create']},receiving=new ReceivingService(f.db,undefined,undefined,new ProductionClosureService(f.db));
    const first=(await receiving.create(warehouse,{cuttingOrderId:cut,documentQuantity:4,actualQuantity:2,attachmentIds:[await f.image(warehouse)]},randomUUID())).value;
    const receiptA=(await garmentQuality(f.db,id))[0]!;await new GarmentQualityService(f.db).record(f.root,id,{receiptId:receiptA.receiptId,quantityVersion:receiptA.quantityVersion,qualifiedQuantity:2,problem:'',timeMode:'now'},randomUUID());
    await service.record(f.root,id,{...await command('2026-11-15T10:00:00.000Z'),kind:'receipt_link',completionId:firstDone.eventId,receiptId:receiptA.receiptId,receiptQuantityVersion:receiptA.quantityVersion,quantity:2},randomUUID());
    await f.advance(scene,'2026-11-15T16:00:00.000Z');return f.runtime.withObservation(scene,async()=>{
    const secondDone=await service.record(f.root,id,{...await command('2026-11-15T14:00:00.000Z'),kind:'factory_complete',startId:started.eventId,quantity:2},randomUUID());
-   const unknown=await service.record(f.root,id,{...await command(null),kind:'inspection',completionId:secondDone.eventId,quantity:2,qualifiedQuantity:2},randomUUID());
+   // Preserve coverage of an immutable pre-upgrade inspection with unknown time.
+   const unknown={eventId:randomUUID()},legacy={...await command(null),kind:'inspection',completionId:secondDone.eventId,quantity:2,qualifiedQuantity:2};
+   await f.db.query(`INSERT INTO digital_bulk_washing_events(event_id,production_order_id,plan_id,scope_id,quantity_version,sequence,kind,payload,occurred_at,actor_id)
+    VALUES($1,$2,$3,$4,$5,$6,'inspection',$7,NULL,$8)`,[unknown.eventId,id,legacy.planId,legacy.scopeId,legacy.quantityVersion,legacy.expectedRevision+1,JSON.stringify(legacy),f.root.actorId]);
    await receiving.createRepeated(warehouse,{receivingBatchId:first.receivingBatchId,cuttingOrderId:cut,source:'jiashun',actualQuantity:2,defectiveQuantity:0},randomUUID());
    const receiptB=(await garmentQuality(f.db,id)).find(q=>q.receiptId!==receiptA.receiptId)!;await new GarmentQualityService(f.db).record(f.root,id,{receiptId:receiptB.receiptId,quantityVersion:receiptB.quantityVersion,qualifiedQuantity:2,problem:'',timeMode:'now'},randomUUID());
    await service.record(f.root,id,{...await command('2026-11-15T16:00:00.000Z'),kind:'receipt_link',completionId:secondDone.eventId,receiptId:receiptB.receiptId,receiptQuantityVersion:receiptB.quantityVersion,quantity:2},randomUUID());
@@ -307,7 +310,10 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    const perReceipt=(receiptId:string)=>current.lines[0]!.packingReadiness!.receipts.find(row=>row.receiptId===receiptId)!.readiness;
    expect(perReceipt(receiptA.receiptId).ready).toEqual({precision:'instant',at:'2026-11-15T10:00:00.000Z'});expect(perReceipt(receiptB.receiptId).state).toBe('unknown');
    await service.record(f.root,id,{...await command(null),kind:'void',factId:unknown.eventId,reason:'TEST record true known sibling inspection time'},randomUUID());
-   await service.record(f.root,id,{...await command('2026-11-15T15:00:00.000Z'),kind:'inspection',completionId:secondDone.eventId,quantity:2,qualifiedQuantity:2},randomUUID());
+   await expect(service.record(f.root,id,{...await command('2026-11-15T15:00:00.000Z'),kind:'inspection',completionId:secondDone.eventId,quantity:2,qualifiedQuantity:2},randomUUID())).rejects.toMatchObject({statusCode:409});
+   const corrected=await service.record(f.root,id,{...await command(null),kind:'inspection',completionId:secondDone.eventId,quantity:2,qualifiedQuantity:2},randomUUID());
+   const correctedFact=(await f.db.query('SELECT occurred_at,payload FROM digital_bulk_washing_events WHERE event_id=$1',[corrected.eventId])).rows[0];
+   expect(correctedFact.occurred_at.toISOString()).toBe('2026-11-15T16:00:00.000Z');expect(correctedFact.payload.occurredAt).toBe('2026-11-15T16:00:00.000Z');
    current=await closure.read(f.root,id);expect(perReceipt(receiptA.receiptId).ready).toEqual({precision:'instant',at:'2026-11-15T10:00:00.000Z'});expect(perReceipt(receiptB.receiptId).ready).toEqual({precision:'instant',at:'2026-11-15T16:00:00.000Z'});
    const row=(await receiving.board('2026-11-15','2026-11-15','','all',1,15,first.receivingBatchId)).rows[0]!;
    await receiving.recordPacking({...f.root,authorizationCapability:'receiving:packing_manage',authorizationCapabilities:['receiving:packing_manage']},{receivingBatchId:first.receivingBatchId,expectedVersion:row.version,expectedPackingRevisionId:row.packingRevisionId,packingQuantity:4,packingTime:{mode:'now'},packingAllocations:[receiptA,receiptB].map((q,i)=>({receiptId:q.receiptId,quantityVersion:q.quantityVersion,quantity:2,packingTime:{mode:'instant' as const,value:i?'2026-11-15T16:00:00.000Z':'2026-11-15T11:00:00.123Z'}}))},randomUUID());

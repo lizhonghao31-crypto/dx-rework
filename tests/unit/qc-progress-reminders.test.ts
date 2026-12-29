@@ -23,6 +23,8 @@ describe('QC rolling observation contract',()=>{
   const line={lineId:randomUUID(),state:'working',cuttingPercent:50,sewingPercent:30,ironingPercent:null,reason:''};
   const input={submissionId:randomUUID(),factoryDecisionId:null,expectedScopeRevision:'a'.repeat(64),expectedProgressRevision:0,kind:'progress',collectedAt:'2026-12-01T00:00:00Z',observations:[line],criticalEvents:[],attachmentIds:[],note:''};
   expect(SubmitQcProgressSchema.safeParse(input).success).toBe(true);
+  expect(SubmitQcProgressSchema.safeParse({...input,collectedAt:undefined}).success).toBe(true);
+  expect(SubmitQcProgressSchema.safeParse({...input,collectedAt:'invalid'}).success).toBe(false);
   expect(SubmitQcProgressSchema.safeParse({...input,criticalEvents:['first_piece']}).success).toBe(false);
   expect(SubmitQcProgressSchema.safeParse({...input,observations:[line,line]}).success).toBe(false);
   expect(SubmitQcProgressSchema.safeParse({...input,observations:[{...line,additionalFinishedQuantity:0}]}).success).toBe(false);

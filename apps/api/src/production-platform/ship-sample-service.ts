@@ -1,4 +1,3 @@
-import {businessNow} from '../acceptance-clock/business-time.js';
 import {createHash,randomUUID} from 'node:crypto';
 import type {Pool,PoolClient} from 'pg';
 import {shipSampleFacts} from './ship-sample-facts.js';
@@ -7,7 +6,7 @@ import {ApplicationError} from '../platform/errors.js';
 import type {TrustedActorContext} from '../tools/repositories.js';
 import {isRootActor} from '../access/business-authority.js';
 import {DigitalProductionAccessPolicy,digitalForbidden} from './access-policy.js';
-import {DigitalProductionTaskService} from './task-service.js';
+import {DigitalProductionTaskService,LiveSubmission} from './task-service.js';
 const fail=(message:string):never=>{throw new ApplicationError('SHIP_SAMPLE_CONFLICT',message,409);};
 export class ShipSampleService{
  constructor(private readonly database:Pool){}
@@ -18,7 +17,7 @@ export class ShipSampleService{
  }
  async record(actor:TrustedActorContext,orderId:string,input:FactoryFollowup,key:string){
   if(!/^[A-Za-z0-9._:-]{1,128}$/.test(key))fail('缺少有效操作标识');
-  if(!input.occurredAt||!Number.isFinite(Date.parse(input.occurredAt))||!input.trackingNumber.trim()||Date.parse(input.occurredAt)>businessNow().getTime())fail('请填写真实寄出时间和快递单号，时间不能在未来');
+  if(!input.trackingNumber.trim())fail('请填写快递单号');
   const db=await this.database.connect();try{
    await db.query('BEGIN');await db.query("SELECT pg_advisory_xact_lock(hashtextextended('digital-production-task-lifecycle-v1',0))");
    const policy=new DigitalProductionAccessPolicy(db);await policy.assert(actor,'order',orderId,'technical');
@@ -33,12 +32,16 @@ export class ShipSampleService{
    if(!lineIds.length||new Set(lineIds).size!==lineIds.length||lineIds.some(id=>!po.includes(id)))fail('寄样范围必须属于本订单当前PO');
    const priorRecords=await shipSampleFacts(db,orderId);
    if(lineIds.some(id=>priorRecords.some(r=>r.lineIds.includes(id))))fail('所选PO已有寄出记录，请核对原记录');
-   const eventId=randomUUID();await db.query(`INSERT INTO digital_production_task_events(event_id,resource_kind,resource_id,event_kind,actor_id,occurred_at,time_quality,payload)
-    VALUES($1,'order',$2,'ship_sample_sent',$3,$4,'补报未核实',$5)`,[eventId,orderId,actor.actorId,input.occurredAt,JSON.stringify({lineIds,trackingNumber:input.trackingNumber,note:input.note})]);
+   const submitted=new LiveSubmission(),eventId=randomUUID();
+   if(input.occurredAt&&(!Number.isFinite(Date.parse(input.occurredAt))||Date.parse(input.occurredAt)>Date.parse(submitted.at)))fail('寄出时间不能晚于当前时间');
+   await db.query(`INSERT INTO digital_production_task_events(event_id,resource_kind,resource_id,event_kind,actor_id,occurred_at,time_quality,payload)
+    VALUES($1,'order',$2,'ship_sample_sent',$3,$4,'现场登记',$5)`,[eventId,orderId,actor.actorId,submitted.at,JSON.stringify({lineIds,trackingNumber:input.trackingNumber,note:input.note})]);
    await this.ensureWithClient(db,actor,orderId);
    await new DigitalProductionTaskService(this.database).refreshShipSampleTimingWithClient(db,actor,orderId);
    if(po.every(id=>lineIds.includes(id)||priorRecords.some(r=>r.lineIds.includes(id)))){
-    const completedAt=priorRecords.some(r=>r.occurredAt===null)?null:new Date(Math.max(Date.parse(input.occurredAt!),...priorRecords.map(r=>Date.parse(r.occurredAt!)))).toISOString();
+    const latest=priorRecords.some(r=>r.occurredAt===null)?null:new Date(Math.max(Date.parse(submitted.at),...priorRecords.map(r=>Date.parse(r.occurredAt!)))).toISOString();
+    const unverified=priorRecords.length&&(priorRecords.some(r=>r.legacy)||(await db.query("SELECT 1 FROM digital_production_task_events WHERE resource_kind='order' AND resource_id=$1 AND event_kind='ship_sample_sent' AND time_quality NOT IN ('现场登记','已核实') LIMIT 1",[orderId])).rowCount);
+    const completedAt=!unverified&&latest===submitted.at?submitted:latest;
     const task=(await db.query("SELECT a.task_id,t.state FROM digital_production_task_access a JOIN digital_production_tasks t USING(task_id) WHERE a.production_order_id=$1 AND a.task_kind='bulk_ship_sample'",[orderId])).rows[0];
     if(task&&!['completed','cancelled'].includes(task.state)){const tasks=new DigitalProductionTaskService(this.database);await tasks.setConditionWithClient(db,actor,task.task_id,'business_recorded',true,completedAt,'对应订单PO船样已寄出，快递单号已记录');await tasks.completeWithClient(db,actor,task.task_id,{note:input.note,occurredAt:completedAt},`ship-sample:${eventId}`);}
    }

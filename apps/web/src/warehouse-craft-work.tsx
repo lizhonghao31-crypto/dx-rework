@@ -27,18 +27,17 @@ export function WarehouseCraftWork({orderId,onClose}:{orderId:string;onClose:()=
  useForegroundWait(loading&&!model?`warehouse-craft:${orderId}`:undefined);
  useDigitalDetailNavigationGuard(unknown,busy,writing,'原仓库收发回执尚未确认，仍要离开？');
  const choice=model?.choices.find(item=>item.id===selected);
- const submit=async(fields?:FormData)=>{
+ const submit=async()=>{
   if(writing.current)return;
-  if(fields&&!unknown){
+  if(!unknown){
    if(!model||!choice)return;
-   const raw=String(fields.get('occurredAt')??''),time=raw?new Date(`${raw}+08:00`):null;
    const lines=choice.lines.flatMap(row=>{const value=Number(quantities[row.lineId]??'');return value!==0?[{lineId:row.lineId,quantity:value,max:row.remaining}]:[];});
-   if(!time||!Number.isFinite(time.getTime())||!lines.length||lines.some(row=>!Number.isSafeInteger(row.quantity)||row.quantity<1||row.quantity>row.max)){
-    setError('填写实际时间和各 PO 数量，合计不能超过本批余量。');return;
+   if(!lines.length||lines.some(row=>!Number.isSafeInteger(row.quantity)||row.quantity<1||row.quantity>row.max)){
+    setError('填写各 PO 数量，合计不能超过本批余量。');return;
    }
    const payload={expectedRevision:model.revision,stepRef:choice.stepRef,kind:choice.kind==='send'?'工艺发出':'工艺回仓',
     ...(choice.kind==='send'&&choice.sourceFactId?{fromReturnId:choice.sourceFactId}:{}),...(choice.kind==='return'?{sendFactId:choice.sourceFactId}:{}),
-    occurredAt:time.toISOString(),note,lines:lines.map(({lineId,quantity})=>({lineId,quantity})),
+    note,lines:lines.map(({lineId,quantity})=>({lineId,quantity})),
     warehouse:{taskId:choice.taskId,preparationId:model.preparationId,factoryId:choice.factoryId,...(choice.reworkId?{reworkId:choice.reworkId}:{})}};
    pending.current={payload,key:createClientRequestId()};
   }
@@ -59,11 +58,10 @@ export function WarehouseCraftWork({orderId,onClose}:{orderId:string;onClose:()=
    {model.choices.length?<Selector label="实际办理工艺与批次" value={selected} isDisabled={busy||loading}
     options={model.choices.map(item=>({value:item.id,label:`${item.title} · ${item.reworkId?'原返工 · ':''}${item.kind==='send'?'发出':'回仓'} · ${item.factoryName} · ${item.lines.reduce((sum,line)=>sum+line.remaining,0)} 片`}))}
     onChange={value=>{if(selected===(value??''))return;setSelected(value??'');setQuantities({});setNote('');}}/>:<p>当前没有可办理的真实收发范围，请核对原工艺、检查和返工。</p>}
-   {choice&&<form key={`${model.revision}:${choice.id}`} onSubmit={event=>{event.preventDefault();void submit(new FormData(event.currentTarget));}}>
+   {choice&&<form key={`${model.revision}:${choice.id}`} onSubmit={event=>{event.preventDefault();void submit();}}>
     <fieldset disabled={busy||loading}><legend>{choice.kind==='send'?'登记本批实际发出':'登记本批实际回仓'}</legend><p>实际工厂 {choice.factoryName}</p>
      {choice.lines.map(row=><TextInput key={row.lineId} label={`${row.poNumber??'PO 待核'} · ${row.color} · 可办 ${row.remaining} 片`}
       inputMode="numeric" value={quantities[row.lineId]??''} onChange={value=>setQuantities(values=>({...values,[row.lineId]:value}))}/>)}
-     <label>实际发生时间（北京时间）<input name="occurredAt" type="datetime-local" step="0.001" required/></label>
      <TextInput label="本次实际说明" value={note} onChange={setNote}/><Button type="submit" label="保存本批原收发"/>
     </fieldset>
    </form>}

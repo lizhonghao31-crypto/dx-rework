@@ -5147,10 +5147,12 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
     const input={expectedRevision:state.revision,kind:'船样寄出' as const,lineIds,occurredAt:new Date(Date.now()-3600000).toISOString(),trackingNumber:'TEST-SAMPLE-07',note:'TEST生产前寄样'};
     await expect(flow.followup(ieActor(),id,input,randomUUID())).rejects.toMatchObject({statusCode:404});
     await expect(flow.followup(primary,id,{...input,trackingNumber:''},randomUUID())).rejects.toMatchObject({statusCode:409});
-    const key=randomUUID();state=await flow.followup(primary,id,input,key);await flow.followup(primary,id,input,key);
-    expect(state.allCut).toBe(false);expect(state.shipSamples).toHaveLength(1);expect(state.shipSamples![0]).toMatchObject({lineIds,occurredAt:input.occurredAt,trackingNumber:input.trackingNumber});
+    const key=randomUUID(),start=Date.now();state=await flow.followup(primary,id,input,key);
+    const occurredAt=state.shipSamples![0]!.occurredAt!;expect(Date.parse(occurredAt)).toBeGreaterThanOrEqual(start);
+    expect((await flow.followup(primary,id,input,key)).shipSamples).toEqual(state.shipSamples);
+    expect(state.allCut).toBe(false);expect(state.shipSamples).toHaveLength(1);expect(state.shipSamples![0]).toMatchObject({lineIds,occurredAt,trackingNumber:input.trackingNumber});
     expect(state.tasks.find(t=>t.taskKind==='bulk_ship_sample')?.state).toBe('completed');
-    expect((await shipSampleSlaEvidence(database,id))[`ship_sample:${lineIds[0]}`]).toMatchObject({businessCompleted:true,completedAt:input.occurredAt});
+    expect((await shipSampleSlaEvidence(database,id))[`ship_sample:${lineIds[0]}`]).toMatchObject({businessCompleted:true,completedAt:occurredAt});
     expect((await database.query("SELECT count(*)::int n FROM digital_production_task_events WHERE resource_id=$1 AND event_kind='ship_sample_sent'",[id])).rows[0].n).toBe(1);
     expect((await database.query('SELECT count(*)::int n FROM digital_factory_routes WHERE production_order_id=$1',[id])).rows[0].n).toBe(0);
   });
@@ -5173,7 +5175,9 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
     expect(first.tasks.find(t=>t.taskKind==='bulk_ship_sample')).toMatchObject({state:'ready',dueAt:'2026-11-15T16:00:00.000Z'});
     expect((await database.query('SELECT due_at FROM digital_production_deadline_revisions WHERE task_id=$1 ORDER BY revision_id LIMIT 1',[task.taskId])).rows[0].due_at.toISOString()).toBe(task.dueAt);
     const second=await flow.followup(primary,id,{...input,lineIds:[state.lines[1]!.lineId],occurredAt:new Date(Date.parse(input.occurredAt)-3600000).toISOString()},randomUUID());
-    expect(second.tasks.find(t=>t.taskKind==='bulk_ship_sample')).toMatchObject({state:'completed',completedAt:input.occurredAt});
+    const actual=second.shipSamples!.find(sample=>sample.lineIds.includes(state.lines[1]!.lineId))!.occurredAt!;
+    expect(Date.parse(actual)).toBeGreaterThan(Date.parse(input.occurredAt));
+    expect(second.tasks.find(t=>t.taskKind==='bulk_ship_sample')).toMatchObject({state:'completed',completedAt:actual});
     expect(second.shipSamples).toHaveLength(2);
   });
 

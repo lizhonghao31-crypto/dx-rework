@@ -119,10 +119,18 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    const diagnosis={targets:task.currentPlanTargets,dates,scopes:current.input.scopes.map(scope=>({scopeRef:scope.scopeRef,goal:scope.customerGoal})),framework:Object.values(current.input.frameworkPlans??{}).map(plan=>({input:plan.input,arranged:plan.arranged.filter(row=>row.id==='bulk_cutting')}))};
    await writeFile(join(h.evidence,'bulk-plan-'+cuttingProcess+'-'+framework+'.json'),JSON.stringify(diagnosis,null,2));
    if(framework){
-    // All physical prerequisites are genuinely complete in this framework
-    // fixture. The republished one-hour preparation sequence ends at12:00;
-    // different customer goals alone do not invent different actual conditions.
-    expect(task.currentPlanTargets!.targets.map(target=>target.endAt)).toEqual(['2026-11-17T12:00:00.000Z','2026-11-17T12:00:00.000Z']);
+    // The original inspection now has a trusted submission time. The already
+    // started work retains its approved plan when the sheet is reissued.
+    for(const line of dates){
+     const plan=current.input.frameworkPlans!['po:'+line.line_id]!;
+     expect(plan.retained.fabric_inspection?.actualCompletion?.at).toBe('2026-11-17T08:00:00.000Z');
+     const shrink=plan.retained.warehouse_preshrink!.target,cut=plan.retained.bulk_cutting!.target;
+     expect([shrink.start.at,shrink.end.at]).toEqual(['2026-11-17T12:00:00.000Z','2026-11-17T13:00:00.000Z']);
+     expect(cut.start.at).toBe(shrink.end.at);
+     expect(cut.end.at).toBe('2026-11-17T14:00:00.000Z');
+     expect(task.currentPlanTargets!.targets.find(target=>target.lineId===line.line_id))
+      .toMatchObject({startAt:cut.start.at,endAt:cut.end.at});
+    }
    }else{
     // The original non-framework frozen goals differ by two continuous days.
     // Keep both real scoped targets instead of a latest/aggregate date.

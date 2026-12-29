@@ -47,14 +47,14 @@ export async function fixedFactoryBatchTiming(db:Pick<PoolClient,'query'>,orderI
  const ledger=stepLedger??factoryBatchLedger(lines,facts,checks,true),warning=saved.input.unified.values.parameters.warning_ratio!.value;
  const ratio=warning.kind==='ratio'?warning.percent/100:0.7,windows:FactoryWindow[]=[];
  const policies=saved.input.orderTimePlan||row.order_time_managed==='true'?await orderTimePolicyHistory(db,{kind:'order',id:orderId}):[];
- const add=(key:string,kind:FactoryWindow['kind'],nodeId:string,enteredAt:string|null,complete:boolean,completedAt:string|null,stepRef?:string,lineId?:string)=>{
+ const add=(key:string,kind:FactoryWindow['kind'],nodeId:string,enteredAt:string|null,complete:boolean,completedAt:string|null,stepRef?:string,lineId?:string,serverStart=false)=>{
   const work=workItems.find(work=>work.id===nodeId),chosen=policies.find(policy=>!enteredAt||Date.parse(policy.at)<=Date.parse(enteredAt)),selected=chosen?orderTimeRule(chosen.plan,work?.parameterKey??nodeId)?.rule:null;
   const special=stepRef?steps.find(step=>step.stepId===stepRef)?.specialCraft:null;
   const reminder=selected?.reminder??(kind==='process_logistics'?special?.definition.bulk.reminder:undefined);
   const useFrozenSpecial=Boolean(special&&kind==='process_logistics'&&!selected);
   const minutes=chosen&&!useFrozenSpecial?selected&&['work','included'].includes(selected.kind)?selected.minutes:null:work?.responsibilitySlaRef?work.responsibilityMinutes??null:null,calendar=chosen&&!useFrozenSpecial?selected?.calendar??null:work?.responsibilityCalendar??null;
   const shift=(fraction:number)=>enteredAt&&minutes!==null&&calendar?shiftFixedTimeline(enteredAt,minutes*fraction,calendar):null;
-  windows.push({key,kind,parameterKey:work?.parameterKey??nodeId,enteredAt,complete,completedAt,minutes,calendarRef:calendar,dueAt:shift(1),warningAt:shift(reminder?reminder.percent/100:ratio),
+  windows.push({key,kind,...(serverStart?{serverStart:true}:{}),parameterKey:work?.parameterKey??nodeId,enteredAt,complete,completedAt,minutes,calendarRef:calendar,dueAt:shift(1),warningAt:shift(reminder?reminder.percent/100:ratio),
    evidence:`adoption:${saved.adoptionId}:work:${nodeId}`+(chosen?`;order-time:${chosen.id}`:''),snapshotId:row.sla_snapshot_id,...(chosen?{orderTimePlanRef:chosen.id,notificationEnabled:selected?.reminder.enabled===true,warningRatio:selected?.reminder.percent?selected.reminder.percent/100:ratio}:{}),...(reminder?{notificationEnabled:reminder.enabled,warningRatio:reminder.percent/100}:{}),...(special?{craftLabel:special.definition.name+(kind==='bulk_qc'?' · 检查':' · 发收')}:{}),...(stepRef?{stepRef}:{}),...(lineId?{lineId}:{})});
  };
  for(const step of stepLedger?.steps??[]){
@@ -63,11 +63,11 @@ export async function fixedFactoryBatchTiming(db:Pick<PoolClient,'query'>,orderI
   const started=first?.occurred_at?new Date(first.occurred_at).toISOString():null;
   const complete=step.completion.every(scope=>scope.complete)&&step.pendingSends.every(send=>send.rows.every(line=>line.remaining===0));
   const route=scope?.route??saved.input.route??[];
-  add(step.step.stepId,'process_logistics',route.find(position=>position.stepId===step.step.stepId&&position.phase==='logistics')!.nodeId,started,complete,complete?latest(own.filter(fact=>fact.kind==='工艺回仓').map(fact=>fact.occurred_at)):null,step.step.stepId);
+  add(step.step.stepId,'process_logistics',route.find(position=>position.stepId===step.step.stepId&&position.phase==='logistics')!.nodeId,started,complete,complete?latest(own.filter(fact=>fact.kind==='工艺回仓').map(fact=>fact.occurred_at)):null,step.step.stepId,undefined,first?.payload.serverTimed===true);
   const returned=own.filter(fact=>fact.kind==='工艺回仓'),firstReturn=returned[0]?.occurred_at;
   const ownChecks=checks.filter(check=>returned.some(fact=>fact.fact_id===check.return_fact_id));
   add(`${step.step.stepId}:qc`,'bulk_qc',route.find(position=>position.stepId===step.step.stepId&&position.phase==='qc')!.nodeId,firstReturn?new Date(firstReturn).toISOString():null,complete,
-   complete?latest(ownChecks.map(check=>check.checked_at)):null,step.step.stepId);
+   complete?latest(ownChecks.map(check=>check.checked_at)):null,step.step.stepId,undefined,returned[0]?.payload.serverTimed===true);
  }
  const contract=await firstContractBusinessReady(db,orderId);
  if(steps.length){

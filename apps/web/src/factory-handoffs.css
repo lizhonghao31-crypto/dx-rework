@@ -33,7 +33,7 @@
 .handoff11-sheet .ship-sample-fields,.handoff11-wash-unit form fieldset,.handoff11-logistics form:has(#factory-logistics) fieldset{
  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px;margin:16px 0
 }
-.handoff11-wash-unit form fieldset>:not(label),.handoff11-logistics form:has(#factory-logistics) fieldset>:not(label),.handoff11-sheet .ship-sample-fields label:last-child {grid-column:1/-1}
+.handoff11-wash-unit form fieldset>:not(label),.handoff11-logistics form:has(#factory-logistics) fieldset>:not(label) {grid-column:1/-1}
 .handoff11-sheet .ship-sample-fields label,.handoff11-wash-unit form label,.handoff11-logistics fieldset label{display:grid;gap:6px;font-size:14px;min-width:0;color:#455d7a}
 :is(.handoff11-sample .handoff11-choice,.handoff11-pattern .preparation-range-choice){
  display:flex;flex-wrap:wrap;align-items:center;gap:9px;min-height:48px;margin:8px 0;padding:10px 15px;border-radius:10px;border:1px solid #dce6f3;background:#fff
