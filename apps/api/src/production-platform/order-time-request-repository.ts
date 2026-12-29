@@ -1,3 +1,4 @@
+import {fixedTimelineIdentity} from './fixed-timeline-identity.js';
 import {randomUUID,createHash} from 'node:crypto';
 import type {PoolClient} from 'pg';
 import type {BusinessTime} from '@dx-rework/domain/business-clock';
@@ -27,6 +28,11 @@ export class OrderTimeRequestRepository{
    if(prior){const existing=(await this.read(prior.request_id))!;
     if(existing.designer_id!==input.designerId||existing.operation_json.kind!==input.operation.kind)conflict('本单已有其他变更正在申请，请先处理原申请');
     if(['returned','withdrawn','needs_designer'].includes(existing.state)&&!input.needsDesigner)return this.resubmit(existing,{expectedVersion:existing.version,actorId:input.actorId,operation:input.operation,check:input.check,reason:input.reason,time:input.time});
+    if(existing.operation_json.kind==='confirm_order'&&input.operation.kind==='confirm_order'
+     &&fixedTimelineIdentity(existing.operation_json.input.lines)!==fixedTimelineIdentity(input.operation.input.lines)){
+     const names=existing.operation_json.input.lines.map(line=>line.formalPoNo??line.poNumber??line.formalStyleNo).join('、');
+     conflict('待处理申请（'+names+'）的 PO 明细与本次不同，本次未提交。请从原申请核对。');
+    }
     return existing;
    }
   }
@@ -57,6 +63,20 @@ export class OrderTimeRequestRepository{
  private async event(row:OrderTimeRequestRow,actorId:string,action:string,time:BusinessTime,payload:unknown){
   await this.db.query(`INSERT INTO digital_order_time_request_events(event_id,request_id,request_version,actor_id,action,payload,business_time)
    VALUES($1,$2,$3,$4,$5,$6,$7)`,[randomUUID(),row.request_id,row.version,actorId,action,JSON.stringify(payload),JSON.stringify(time)]);
+ }
+ // Use the writer's lock in non-blocking shared mode. No replay, no command
+ // payload in the response. A missing receipt cannot prove a rejected write.
+ async lookup(actorId:string,action:string,key:string){
+  if(!/^[A-Za-z0-9._:-]{1,128}$/.test(key))throw new ApplicationError('VALIDATION_ERROR','缺少有效操作标识',400);
+  const command='order-time:'+action;
+  const available=(await this.db.query('SELECT pg_try_advisory_xact_lock_shared(hashtextextended($1,0)) AS ready',
+   [JSON.stringify([actorId,command,key])])).rows[0].ready;
+  if(!available)return {state:'processing' as const};
+  const receipt=(await this.db.query(`SELECT response->>'requestId' AS id,response->>'version' AS version,response->>'planRevision' AS revision
+   FROM digital_production_commands WHERE actor_id=$1 AND command=$2 AND key=$3`,[actorId,command,key])).rows[0];
+  if(!receipt)return {state:'unconfirmed' as const};
+  return receipt.id?{state:'recorded' as const,requestId:String(receipt.id),version:Number(receipt.version)}
+   :{state:'arranged' as const,planRevision:Number(receipt.revision)};
  }
  async receipt<T>(actorId:string,action:string,key:string,input:unknown,work:()=>Promise<T>):Promise<T>{
   if(!/^[A-Za-z0-9._:-]{1,128}$/.test(key))throw new ApplicationError('VALIDATION_ERROR','缺少有效操作标识',400);

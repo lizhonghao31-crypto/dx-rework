@@ -5,6 +5,8 @@ import {deferredPublicationFormalReady,publicationFormalInput} from './order-tim
 import {beijingCalendarDate,formalPoDateIssues,minimumInitialCustomerDate} from '@dx-rework/contracts/digital-production';
 import {SERIES_MILESTONES,type SeriesRoute} from '@dx-rework/contracts/digital-series-plan';
 import {orderTimeCreated} from './order-time-created.js';
+import {orderTimeApprovalFacts} from './order-time-approval-facts.js';
+import {inheritedTimePolicy,readInitialTimelineInput} from './fixed-timeline-initial-input.js';
 import {fixedTimelineIdentity} from './fixed-timeline-identity.js';
 import {frameworkScopeInputs,overlayFrameworkCompletion} from './order-time-framework-route.js';
 import {orderTimeWashingReworkState,attachWashingReworkInput,retainedWashingReworkTargets} from './order-time-washing-rework.js';
@@ -76,9 +78,15 @@ export async function loadOrderTimeOperation(database:Pool,db:DB,actor:TrustedAc
  if(!designer&&!manager&&!main&&!cockpitReader)digitalForbidden();
  const saved=resource?await new OrderTimePlanRepository(db).current(resource):null;
  const inherited=resource?.kind==='order'&&sourceId?await new OrderTimePlanRepository(db).current({kind:'source',id:sourceId}):null;
- const original=saved?.input.plan??inherited?.input.plan??orderTimeAdmission(db)?.plan,oldResource=source&&!preorderPublication&&!lifecycle?.is_draft&&!source.order_time_managed?{kind:'source' as const,id:source.source_id}:order&&!order.order_time_managed?{kind:'order' as const,id:order.production_order_id}:null;
+ const frozenSource=operation.kind==='confirm_order'?await readInitialTimelineInput(db,{kind:'source',id:operation.sourceId}):null;
+ const original=saved?.input.plan??inherited?.input.plan??frozenSource?.data.orderTimePlan??orderTimeAdmission(db)?.plan,oldResource=source&&!preorderPublication&&!lifecycle?.is_draft&&!source.order_time_managed?{kind:'source' as const,id:source.source_id}:order&&!order.order_time_managed?{kind:'order' as const,id:order.production_order_id}:null;
  const company=original?.company??(oldResource?await historicalOrderTimeCompany(db,oldResource):await currentOrderTimeCompany(db));
  if(!company)return conflict('请先在生产管理设置保存本次公司时效，再办理本单时效');
+ // Remove a reverted field before computing the revision or validating inheritance.
+ // Native adoption reads the approved plan on this same client.
+ const requested=changes;
+ changes=Object.fromEntries(Object.entries(changes).filter(([key,rule])=>
+  fixedTimelineIdentity(original?.overrides[key]??company.nodes[key]??null)!==fixedTimelineIdentity(rule)));
  const plan=FrozenOrderTimePlanSchema.parse(original?{...original,overrides:{...original.overrides,...changes},revision:Object.keys(changes).length?original.revision+1:original.revision}:{version:'order-time-plan-v1',company,overrides:changes,revision:1});
  const initial:FixedWorkInputs={data:{unified:{configurationId:'order-time-preflight',snapshotRef:'order-time-preflight',values:{ruleVersion:'20261023.1',parameters:{}}},planning:null,development:null,orderTimePlan:plan}};
  const washing=order&&plan.company.framework?await (await import('./order-time-washing.js')).orderTimeWashingState(db,order.production_order_id,washingChanges):null;
@@ -104,6 +112,7 @@ export async function loadOrderTimeOperation(database:Pool,db:DB,actor:TrustedAc
  const factoryCommitments:NonNullable<OrderTimeInput['factoryCommitments']>=[];
  const round=document?.round_number??1,development=document?.document as DevelopmentDocument|null;
  let frameworkRoute:SeriesRoute|undefined;
+ let proposed:{lineId:string;color:string}[]=[],proposedCustomer:string|undefined;
  let route:Pick<FixedTimelineInput,'work'|'consumers'>,production:OrderTimeProductionRoute|null=null,dates:Array<{po:string;date:string|null}>=[],optionalDevelopmentGoal=false;
  const styleNo=source?.design_style_no??order?.design_style_no??(operation.kind==='direct_order'?operation.input.designStyleNo:''),missing:string[]=[],missingCustomerDates:string[]=[];
  const adopted=sourceId?await new FixedTimelineAdoptionRepository(db).existing({kind:'source',id:sourceId},round):null;
@@ -209,6 +218,8 @@ export async function loadOrderTimeOperation(database:Pool,db:DB,actor:TrustedAc
   }else{
    const value=operation.kind==='confirm_order'||operation.kind==='direct_order'?operation.input:development!.customerOrderDraft!.order;
    lines=value.lines.map((line,index)=>({id:`planned-po-${index+1}`,po:line.formalPoNo??line.poNumber??line.formalStyleNo??'',date:customerPoDate(line)}));
+   proposed=lines.map((line,index)=>({lineId:line.id,color:value.lines[index]!.color}));
+   proposedCustomer=value.customerCode;
    production=operation.kind==='direct_order'?operation.route:operation.kind==='confirm_order'?operation.input.productionPlanning??development?.productionPlanning??null:development?.productionPlanning??null;
   }
   if(production?.craftSteps===null||!production)missing.push('请在原单确认大货工艺及先后顺序');
@@ -324,8 +335,11 @@ export async function loadOrderTimeOperation(database:Pool,db:DB,actor:TrustedAc
   extraSettings.set(urgent?'development_cycle_urgent':'development_cycle_normal',began);
  }
  if(value.scopes.some(scope=>scope.shipSample))extraSettings.set('ship_sample_advance',false);
+ const canAddFactoryWork=!!saved&&!saved.input.work.some(work=>work.parameterKey==='factory_production_work')
+  &&value.work.some(work=>work.parameterKey==='factory_production_work'&&!work.includedIn&&work.canonicalWorkRef?.startsWith('order:'));
+ if(frozenSource)inheritedTimePolicy(frozenSource,saved,plan,'order',canAddFactoryWork&&Object.hasOwn(changes,'factory_production_work'));
  const begunStates=orderTimeBegunStates(value,progress);
- for(const [key,rule]of Object.entries(changes)){
+ for(const [key,rule]of Object.entries(requested)){
   if(/^bulk_(factory|return)_washing/.test(key))conflict('请在本单大货洗水安排中修改对应PO的用时');
   if(!value.work.some(work=>work.parameterKey===key)&&!extraSettings.has(key))conflict('不能修改本单不适用的节点');
   if(extraSettings.get(key)&&JSON.stringify(original?.overrides[key]??original?.company.nodes[key]??company.nodes[key])!==JSON.stringify(rule))conflict('已开始的开发周期保留原责任窗口');
@@ -382,14 +396,12 @@ export async function loadOrderTimeOperation(database:Pool,db:DB,actor:TrustedAc
   const acceptedAt:SlaAnchor=created?{precision:'instant',value:created.at,source:created.evidence}:resource&&!prospective
    ?{precision:'unknown',reason:'本单接单发生时间缺少原始记录'}:{precision:'instant',value:time.now,source:'本次新单拟生效接单时刻'};
   if(created)for(const work of value.work.filter(row=>row.parameterKey==='order_creation'))progress.set(work.canonicalWorkRef??work.id,{completed:true,actualAt:created.at,readyAt:null,deadline:null});
-  if(order){
-   const commercial=(await db.query(`SELECT q.quote_id,q.confirmed_version,v.confirmation->>'confirmedAt' AS confirmed_at
-    FROM digital_quotation_documents q JOIN digital_quotation_versions v ON v.quote_id=q.quote_id AND v.version=q.confirmed_version
-    WHERE q.production_order_id=$1`,[order.production_order_id])).rows[0];
-   const commercialAt=commercial?.confirmed_at&&Number.isFinite(Date.parse(commercial.confirmed_at))&&Date.parse(commercial.confirmed_at)<=Date.parse(time.now)?new Date(commercial.confirmed_at).toISOString():null;
-   sourceVersion.commercialConfirmation=commercial?{id:commercial.quote_id,version:commercial.confirmed_version,at:commercialAt}:null;
-   for(const work of value.work.filter(row=>row.parameterKey==='customer_confirmation'))progress.set(work.canonicalWorkRef??work.id,{completed:Boolean(commercial),actualAt:commercialAt,readyAt:null,deadline:null});
-   const native=await (await import('./series-plan-facts.js')).readSeriesPlanFacts(db,order.production_order_id,sourceId,order.customer_code,round);
+  if(order||sourceId&&proposedCustomer&&(!source?.customer_code||source.customer_code===proposedCustomer)){
+   const native=await orderTimeApprovalFacts(db,order?.production_order_id??null,sourceId,order?.customer_code??proposedCustomer,
+    round,time.now,proposed,Boolean(procurement));
+   sourceVersion.commercialConfirmation=native.commercial;
+   for(const work of value.work.filter(row=>row.parameterKey==='customer_confirmation'))progress.set(work.canonicalWorkRef??work.id,
+    {completed:Boolean(native.commercial),actualAt:native.commercial?.at??null,readyAt:null,deadline:null});
    const aliases:Record<string,string>={fabric_receipt_a:'fabric_receipt',fabric_receipt_b:'fabric_receipt',warehouse_accessories:'accessories_ready',warehouse_dispatch:'processing_dispatch'};
    for(const scope of value.scopes)for(const work of value.work){
     const key=aliases[work.parameterKey]??work.parameterKey;
@@ -417,7 +429,8 @@ export async function loadOrderTimeOperation(database:Pool,db:DB,actor:TrustedAc
   const deliveries=order&&factoryCommitments.length?(await new (await import('./order-closure-service.js')).OrderClosureService(database).readFactsWithClient(order.production_order_id,reuseJourneySnapshotReads(db))).factoryDeliveries??[]:[];
   check.fingerprint=fixedTimelineIdentity({prior:check.fingerprint,factoryDeliveries:deliveries});
   check.factoryCommitments=orderTimeFactoryCommitments(outstandingFactoryCommitments(factoryCommitments,deliveries),result.candidates);
-  check.framework={milestones:result.candidates.flatMap(candidate=>candidate.milestones.map(row=>({...row,scopeRef:candidate.input.scopeRef}))),riskAccepted:false};
+  const names=new Map(value.scopes.map((scope,index)=>[scope.scopeRef,dates[index]?.po]));
+  check.framework={milestones:result.candidates.flatMap(candidate=>candidate.milestones.map(row=>({...row,scopeRef:candidate.input.scopeRef,...(dates.length>1?{po:names.get(candidate.input.scopeRef)}:{})}))),riskAccepted:false};
   check.coverage=[...new Set([...check.coverage,...result.missing.flatMap(row=>row.reasons)])];
   check.feasibility=!value.route.complete||result.action==='complete_inputs'?'unknown'
    :result.gaps.length||check.factoryCommitments.some(row=>row.status==='insufficient')?'insufficient'
@@ -452,7 +465,9 @@ export async function loadOrderTimeOperation(database:Pool,db:DB,actor:TrustedAc
    ...factories.map(row=>gap(`${row.label} 工厂交货`,row.date,row.lateMinutes))];
   if(confirmed.length)check.coverage=[...new Set([...confirmed,...check.coverage])];
  }
- void database;
+ if(frozenSource&&(saved||frozenSource.data.orderTimePlan))for(const row of check.rows){
+  if(!canAddFactoryWork||row.parameterKey!=='factory_production_work')row.inherited=true;
+ }
  const linkedApplicability={complete:Boolean(!sourceId||development)&&(!includesProduction||Boolean(production&&production.craftSteps!==null)),parameterKeys:[...new Set([...value.work.map(work=>work.parameterKey),...extraSettings.keys()])]};
  return {operation,value,check,designerId,sourceId,orderId:order?.production_order_id??null,preorderPublication,progress,time,main,designer:Boolean(designer),manager:Boolean(manager),production,linkedApplicability};
 }

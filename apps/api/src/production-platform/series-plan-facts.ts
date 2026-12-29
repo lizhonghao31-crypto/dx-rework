@@ -10,6 +10,21 @@ import {bulkFabricFacts,fabricOrderArrival} from './bulk-fabric-facts.js';
 import {factoryBatchLedger,type FactoryScope} from './factory-batch-ledger.js';
 type DB=Pick<PoolClient,'query'>;
 const iso=(v:Date|string|null|undefined)=>v?new Date(v).toISOString():null;
+// A PO is not required for an existing whole-style decision. Resolve the
+// latest version before checking customer and decision, never an older pass.
+export async function sampleApprovalFacts(db:DB,sourceId:string,round:number,customerCode:string,instrumented=new Set<string>()){
+ const facts:SeriesObservedFact[]=[];
+   const timeSql=await commentTimeColumns(db);
+   const comments=(await db.query(`SELECT DISTINCT ON(c.scope_ref) c.comment_id,c.scope_ref,c.version,c.decision,${timeSql.columns},c.customer_code FROM digital_development_final_comments c ${timeSql.join}
+    WHERE c.source_id=$1 AND c.round_number=$2 AND c.is_final ORDER BY c.scope_ref,c.version DESC`,[sourceId,round])).rows;
+   const finalComments=comments.map(c=>[c.comment_id,c.scope_ref,c.version,c.decision,c.customer_code,c.time_evidence_id,c.occurred_date]);
+   for(const c of comments){if(instrumented.has(`client_sample_approval:${c.scope_ref==='整款'?'whole':c.scope_ref}`))continue;const ok=c.decision==='approved'&&c.customer_code===customerCode,at=iso(c.occurred_at),date=c.occurred_date??null;
+    facts.push({key:'client_sample_approval',scopeRef:c.scope_ref==='整款'?'whole':c.scope_ref,sourceDomain:'development',sourceRecordId:c.comment_id,sourceVersion:c.version,
+     completed:ok,started:ok,occurredAt:at,occurredDate:date,precision:at?'instant':date?'date':'unknown',reason:ok?(at||date?null:'客户已批复，但实际批复时间未知；不使用录入时间代替'):'最新最终评语尚未批准本客户成果'});
+   }
+ return {facts,finalComments};
+}
+
 /** Native records remain authoritative. recorded_at is never substituted for an unknown actual time. */
 export async function readSeriesPlanFacts(db:DB,orderId:string,sourceId:string|null,customerCode:string,sourceRound?:number,includePreparationFacts=false){
  const facts:SeriesObservedFact[]=[],revisions:Record<string,unknown>={};
@@ -43,14 +58,8 @@ export async function readSeriesPlanFacts(db:DB,orderId:string,sourceId:string|n
  if(sourceId){
   document=await developmentDocumentRow(db,sourceId,sourceRound);revisions.development=document?{version:document.version,round:document.round_number,document:document.document}:null;
   if(document){const evidence=await effectiveTechnicalEvidence(db,sourceId,document.round_number,'整款',customerCode);revisions.technical=evidence;
-   const timeSql=await commentTimeColumns(db);
-   const comments=(await db.query(`SELECT DISTINCT ON(c.scope_ref) c.comment_id,c.scope_ref,c.version,c.decision,${timeSql.columns},c.customer_code FROM digital_development_final_comments c ${timeSql.join}
-    WHERE c.source_id=$1 AND c.round_number=$2 AND c.is_final ORDER BY c.scope_ref,c.version DESC`,[sourceId,document.round_number])).rows;
-   revisions.finalComments=comments.map(c=>[c.comment_id,c.scope_ref,c.version,c.decision,c.customer_code,c.time_evidence_id,c.occurred_date]);
-   for(const c of comments){if(instrumented.has(`client_sample_approval:${c.scope_ref==='整款'?'whole':c.scope_ref}`))continue;const ok=c.decision==='approved'&&c.customer_code===customerCode,at=iso(c.occurred_at),date=c.occurred_date??null;
-    facts.push({key:'client_sample_approval',scopeRef:c.scope_ref==='整款'?'whole':c.scope_ref,sourceDomain:'development',sourceRecordId:c.comment_id,sourceVersion:c.version,
-     completed:ok,started:ok,occurredAt:at,occurredDate:date,precision:at?'instant':date?'date':'unknown',reason:ok?(at||date?null:'客户已批复，但实际批复时间未知；不使用录入时间代替'):'最新最终评语尚未批准本客户成果'});
-   }
+   const approval=await sampleApprovalFacts(db,sourceId,document.round_number,customerCode,instrumented);
+   facts.push(...approval.facts);revisions.finalComments=approval.finalComments;
   }
  }
  const route=(await db.query('SELECT preparation_id,workflow_version,secondary_craft FROM digital_factory_routes WHERE production_order_id=$1',[orderId])).rows[0];

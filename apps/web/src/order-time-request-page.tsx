@@ -8,6 +8,7 @@ import {Button} from '@dx-rework/ui';
 import {orderTimeGapText,OrderTimeCheckResultSchema,OrderTimeRequestReadSchema,type OrderTimeCheckResult,type OrderTimeRequestRead,type OrderTimeOperation,type OrderTimeWashingChanges} from '@dx-rework/contracts/order-time-requests';
 import {OrderTimeRuleSchema,type OrderTimeRule} from '@dx-rework/contracts/order-time-plan';
 import {digitalRequest,DigitalRequestError} from './digital-production-api.js';
+import {orderTimeReceipt} from './order-time-receipt.js';
 import {createClientRequestId} from './client-request-id.js';
 import {timeText,nodeTimeText,timeCalendars} from './order-time-settings-model.js';
 import {confirmInApp,promptInApp} from './system-dialog.js';
@@ -16,7 +17,7 @@ import {NavigationIcon} from './navigation-icons.js';
 import './order-time-request.css';
 
 type Resource={kind:'source'|'order';id:string};
-type Pending={path:string;body:unknown;key:string};
+type Pending={path:string;body:unknown;key:string;action:'returned'|'withdrawn'|'apply'|'resubmit'|'arrange'};
 const equal=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b);
 const date=(value:string|null)=>value?new Date(value).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false}):'完成时间待确认';
 const labels={needs_designer:'待设计师提交',pending:'待处理',returned:'已退回',withdrawn:'已撤回',applied:'已生效'};
@@ -60,8 +61,40 @@ export function OrderTimeRequestPage({requestId,resource,originalVersion,onClose
   }).catch(value=>{if(live.current&&turn===generation.current)setError(value instanceof Error?value.message:'演算未完成，本次输入保留');}).finally(()=>{if(live.current&&turn===generation.current)setPreviewing(false);});},200);
   return()=>{window.clearTimeout(timer);generation.current++;};
  },[overrides,washing,rewashing,rewashInvalid,washingInvalid,ordinaryInvalid,requestBase,operation?.kind,uncertain,readRevision]);
- const write=async(path:string,body:unknown)=>{
-  if(originalVersion!==undefined||writing.current||conflict)return;writing.current=true;setBusy(true);setError('');setNotice('');pending.current??={path,body:structuredClone(body),key:createClientRequestId()};
+ const resetAfterSave=()=>{
+  pending.current=null;previewedChanges.current=emptyChanges;
+  if(live.current){setUncertain(false);setOverrides({});setWashing([]);setWashingInvalid(false);setRewashing([]);setRewashInvalid(false);setWashingReset(value=>value+1);}
+  window.dispatchEvent(new Event('dx-rework:todo-refresh'));
+ };
+ const reconcile=async()=>{
+  const command=pending.current;
+  if(!command||writing.current||!uncertain)return;
+  writing.current=true;setBusy(true);setError('');
+  try{
+   const receipt=await orderTimeReceipt(command.action==='arrange'?{action:'arrange',...resource!}:{action:command.action,id:requestId!},command.key);
+   if(!live.current)return;
+   if(receipt.state==='recorded'&&receipt.requestId===requestId){
+    const latest=OrderTimeRequestReadSchema.parse(await digitalRequest('order-time/requests/'+requestId));
+    if(!live.current)return;
+    setRequest(latest);setCheck(latest.check);setOriginal(latest.check);
+    setNotice(latest.version!==receipt.version?'申请已有后续处理，已显示最新结果。':latest.state==='applied'?'本单安排已生效，设计师无需再次确认。':'已保存本次处理。');
+   }else if(receipt.state==='arranged'&&resource){
+    const latest=OrderTimeCheckResultSchema.parse(await digitalRequest('order-time/check','POST',{operation:{kind:'arrangement',resource}}));
+    if(!live.current)return;
+    setCheck(latest);setOriginal(latest);setNotice(latest.sourceVersion.planRevision===receipt.planRevision?'本单新安排已生效。':'本单已有后续调整，已显示最新安排。');
+   }else{
+    if(receipt.state==='unconfirmed'){
+     setUncertain(false);setNotice('未查到提交回执，输入已保留。请核实原记录后再提交。');
+    }else setError('正在处理，请稍后核对。');
+    return;
+   }
+   resetAfterSave();
+  }catch(value){if(live.current)setError(value instanceof Error?value.message:'暂时无法核对。');}
+  finally{writing.current=false;if(live.current)setBusy(false);}
+ };
+ const write=async(action:Pending['action'],path:string,body:unknown)=>{
+  if(originalVersion!==undefined||writing.current||conflict||uncertain)return;writing.current=true;setBusy(true);setError('');setNotice('');if(!pending.current||pending.current.path!==path||!equal(pending.current.body,body))
+   pending.current={action,path,body:structuredClone(body),key:createClientRequestId()};
   const command=pending.current;
   try{
    const response=await digitalRequest(command.path,'POST',command.body,command.key);
@@ -69,7 +102,7 @@ export function OrderTimeRequestPage({requestId,resource,originalVersion,onClose
     const value=response as {saved?:boolean;check?:unknown};if(value.saved!==true)throw new Error('未收到完整生效回执，请核对上次提交');
     if(live.current){const saved=OrderTimeCheckResultSchema.parse(value.check);setCheck(saved);setOriginal(saved);setNotice('本单新安排已生效。');}
    }else{const value=OrderTimeRequestReadSchema.parse(response);if(live.current){setRequest(value);setCheck(value.check);setOriginal(value.check);setNotice(value.state==='applied'?'本单安排已生效，设计师无需再次确认。':'已保存本次处理。');}}
-   pending.current=null;previewedChanges.current=emptyChanges;if(live.current){setUncertain(false);setOverrides({});setWashing([]);setWashingInvalid(false);setRewashing([]);setRewashInvalid(false);setWashingReset(value=>value+1);}window.dispatchEvent(new Event('dx-rework:todo-refresh'));
+   resetAfterSave();
   }catch(value){
    if(live.current)setError(value instanceof Error?value.message:'本次提交未完成');
    if(value instanceof DigitalRequestError&&!value.resultUnknown){pending.current=null;if(live.current)setUncertain(false);
@@ -78,20 +111,20 @@ export function OrderTimeRequestPage({requestId,resource,originalVersion,onClose
   }finally{writing.current=false;if(live.current)setBusy(false);}
  };
  const submit=async()=>{
-  if(!check||!editable||previewing||uncertain||error||conflict||washingInvalid||rewashInvalid||Object.values(invalid).some(Boolean)||
+  if(!check||!editable||previewing||previewedChanges.current!==JSON.stringify(currentChanges.current)||uncertain||error||conflict||washingInvalid||rewashInvalid||Object.values(invalid).some(Boolean)||
    check.feasibility==='unknown'&&!(request&&check.publicationMayProceedWithUnconfirmedFabric))return;
   const acceptLate=check.feasibility==='insufficient';
   if(acceptLate&&!await confirmInApp(orderTimeGapText(check)+'\n确认后直接生效，交期风险仍保留。',{title:'提交本单时效',confirmLabel:'确认',cancelLabel:'取消',className:'r5-time-late-confirmation'}))return;
-  await write(requestBase?requestBase+'/apply':'order-time/arrange',{...(request?{expectedVersion:request.version}:{resource}),fingerprint:check.fingerprint,overrides,washing,rewashing,acceptLate});
+  await write(requestBase?'apply':'arrange',requestBase?requestBase+'/apply':'order-time/arrange',{...(request?{expectedVersion:request.version}:{resource}),fingerprint:check.fingerprint,overrides,washing,rewashing,acceptLate});
  };
  const close=async(action:'return'|'withdraw')=>{
   if(!request||!requestBase||busy||uncertain)return;
   const reason=action==='return'?await promptInApp('退回原因','',{title:'退回设计师',confirmLabel:'退回',requiredMessage:'请填写退回原因'}):null;if(action==='return'&&!reason)return;
-  await write(requestBase+'/'+action,{expectedVersion:request.version,...(reason?{reason}:{})});
+  await write(action==='return'?'returned':'withdrawn',requestBase+'/'+action,{expectedVersion:request.version,...(reason?{reason}:{})});
  };
  const resubmit=async()=>{
   if(!request||!requestBase||!check)return;
-  await write(requestBase+'/resubmit',{expectedVersion:request.version,operation:request.operation,fingerprint:check.fingerprint,reason:request.reason});
+  await write('resubmit',requestBase+'/resubmit',{expectedVersion:request.version,operation:request.operation,fingerprint:check.fingerprint,reason:request.reason});
  };
  if(!check)return <section className="r5-time-request"><Button onClick={onClose}>返回</Button>{error?<><p role="alert">{error}</p><Button onClick={()=>void load()}>重新读取</Button></>:<p role="status">正在读取本单时效…</p>}</section>;
  const grouped=new Map<string,typeof check.rows[number]>();for(const row of check.rows){const previous=grouped.get(row.parameterKey);grouped.set(row.parameterKey,previous?{...row,begun:previous.begun&&row.begun,preserveBegun:Boolean(previous.preserveBegun||row.preserveBegun||previous.begun||row.begun)}:row);}const rows=[...grouped.values()].filter(row=>(!row.rule||row.rule.kind!=='event')&&!/^bulk_(factory|return)_washing/.test(row.parameterKey)),changes=rows.filter(row=>overrides[row.parameterKey]&&!equal(overrides[row.parameterKey],original?.rows.find(old=>old.parameterKey===row.parameterKey)?.rule));
@@ -104,16 +137,16 @@ export function OrderTimeRequestPage({requestId,resource,originalVersion,onClose
   <div className="r5-time-metrics"><div><span className="r5-time-metric-heading"><NavigationIcon name="ClipboardCheck"/>客户交期</span><strong>{check.customerDates.length===1?check.customerDates[0]!.date??'尚未确定':check.customerDates.map(row=>row.po+' '+(row.date??'尚未确定')).join('／')}</strong></div><div><span className="r5-time-metric-heading"><NavigationIcon name="Clock"/>可用时间</span><strong>{timeText(check.availableMinutes===null?null:Math.max(0,check.availableMinutes))}</strong></div><div><span className="r5-time-metric-heading"><NavigationIcon name="FileText"/>原方案</span><strong>{timeText(original?.requiredMinutes??null)}</strong></div><div><span className="r5-time-metric-heading"><NavigationIcon name="Clock"/>本次需要</span><strong>{previewing?'正在演算…':timeText(check.requiredMinutes)}</strong></div></div>
   {check.feasibility==='insufficient'?<p className="r5-time-risk" role="status">{orderTimeGapText(check).replace('，是否继续？','')}</p>:check.feasibility==='unknown'?<p className="r5-time-risk">{check.coverage.join('；')||'必要时间或路线还没确定'}</p>:check.feasibility==='rolling'?<p className="r5-time-risk" role="status">在办工序已超时，最早 {date(check.expectedEnd)} 完成，仍有延误风险。</p>:check.feasibility==='not_applicable'?<p>未填写选填的样板完成日期，不作日期比较；仍按已采用的节点时效办理。</p>:<p className="r5-time-sufficient">{check.availableMinutes===check.requiredMinutes?'时间刚好，没有余量':'按当前安排可按期完成'}</p>}
   {error&&<p role="alert">{error}</p>}{conflict&&<div role="alert"><p>{conflict}</p><Button disabled={busy||uncertain} onClick={()=>void load(true)}>重新读取并复核新基线</Button></div>}{notice&&<p role="status">{notice}</p>}{request?.returnReason&&<p>退回原因：{request.returnReason}</p>}
-  {uncertain&&<p role="status">上次提交结果待核对，原内容已保留。<Button disabled={busy} onClick={()=>pending.current&&void write(pending.current.path,pending.current.body)}>核对上次提交结果</Button></p>}
+  {uncertain&&<p role="status">上次提交结果待核对，原内容已保留。<Button disabled={busy} onClick={()=>void reconcile()}>核对上次提交结果</Button></p>}
   {check.washing&&<OrderTimeWashingFields key={washingReset} rows={check.washing} rebaseRevision={washingRebase} plan={check.plan} disabled={disabled} onChange={value=>{if(!equal(value,currentChanges.current.washing))setNotice('');setWashing(value);setError('');}} onInvalid={bad=>{if(bad)setNotice('');setWashingInvalid(bad);}}/>}
   {washingInvalid&&<p role="alert">请补齐洗水用时和办理人员。</p>}
   {editable&&check.rewashing&&<OrderTimeRewashFields key={`rewash:${washingReset}`} rows={check.rewashing} value={rewashing} disabled={disabled} onChange={next=>{setRewashing(next);setNotice('');setError('');}} onInvalid={setRewashInvalid}/>}
   {rewashInvalid&&<p role="alert">请填写有效的本轮返洗计划数量。</p>}
   <div className="r5-time-layout"><div className="r5-time-table"><nav className="r5-time-stage-tabs" aria-label="本单时效阶段">{stages.map(stage=><button type="button" key={stage.key} aria-pressed={activeStage===stage.number} onClick={()=>setSelectedStage(stage.number)}>{stage.label}</button>)}</nav><table><thead><tr><th>适用节点</th><th>原用时</th><th>本次用时</th><th>哪些天计时</th><th>提醒</th></tr></thead><tbody>{visibleRows.map(row=>{
    const rule=overrides[row.parameterKey]??row.rule,baseline=original?.rows.find(old=>old.parameterKey===row.parameterKey)?.rule??row.rule;
-   return <tr key={row.parameterKey}><th>{row.label}{row.begun?<small>已开始，保留原责任窗口</small>:row.preserveBegun?<small>已开始部分保留原时效</small>:null}</th><td>{baseline?nodeTimeText(baseline,row.parameterKey):'还没设置'}</td>{rule?<RuleFields key={row.parameterKey} label={row.label} value={rule} disabled={disabled||row.begun} onInvalid={bad=>{if(bad)setNotice('');setInvalid(before=>before[row.parameterKey]===bad?before:{...before,[row.parameterKey]:bad});}} onChange={value=>{setNotice('');setOverrides(before=>({...before,[row.parameterKey]:value}));setError('');}}/>:<td colSpan={3}>还没设置</td>}</tr>;
+   return <tr key={row.parameterKey}><th>{row.label}{row.begun?<small>已开始，保留原责任窗口</small>:row.inherited?<small>沿用已确认用时</small>:row.preserveBegun?<small>已开始部分保留原时效</small>:null}</th><td>{baseline?nodeTimeText(baseline,row.parameterKey):'还没设置'}</td>{rule?<RuleFields key={row.parameterKey} label={row.label} value={rule} disabled={disabled||row.begun||!!row.inherited} onInvalid={bad=>{if(bad)setNotice('');setInvalid(before=>before[row.parameterKey]===bad?before:{...before,[row.parameterKey]:bad});}} onChange={value=>{setNotice('');setOverrides(before=>{const next={...before};if(equal(value,baseline))delete next[row.parameterKey];else next[row.parameterKey]=value;return next;});setError('');}}/>:<td colSpan={3}>还没设置</td>}</tr>;
   })}</tbody></table></div><aside className="r5-time-changes"><h2>变动明细</h2>{check.factoryCommitments?.map(row=><p key={row.lineId}><span>{row.label} 工厂交货 {row.date}</span><strong>计划回货 {row.plannedReceipt?date(row.plannedReceipt):'待核实'}{row.status==='insufficient'&&' · 超出承诺'}</strong></p>)}{changes.map(row=><p key={row.parameterKey}><span>{row.label}</span><strong>{row.rule?nodeTimeText(original?.rows.find(old=>old.parameterKey===row.parameterKey)?.rule??row.rule):'未设置'} → {nodeTimeText(overrides[row.parameterKey]!)}</strong></p>)}<p><span>原方案</span><strong>{timeText(original?.requiredMinutes??null)} → 本次{timeText(check.requiredMinutes)}</strong></p><p><span>{check.forecastQuality==='lower_bound'?'最早完成':'按当前安排'}</span><strong>{date(check.expectedEnd)}</strong></p></aside></div>
-  <footer className="r5-time-actions"><div>{originalVersion===undefined&&request?.canWithdraw&&<Button disabled={busy||uncertain} onClick={()=>void close('withdraw')}>撤回申请</Button>}{editable&&request&&<Button disabled={busy||uncertain} onClick={()=>void close('return')}>退回设计师</Button>}</div><div>{editable&&<><Button disabled={disabled} onClick={()=>{setNotice('');setOverrides(Object.fromEntries(rows.filter(row=>!row.begun&&row.originalRule).map(row=>[row.parameterKey,row.originalRule!])));}}>恢复标准</Button><Button variant="primary" disabled={disabled||previewing||Boolean(error)||Boolean(conflict)||washingInvalid||rewashInvalid||Object.values(invalid).some(Boolean)||check.feasibility==='unknown'&&!(request&&check.publicationMayProceedWithUnconfirmedFabric)} onClick={()=>void submit()}>提交</Button></>}{originalVersion===undefined&&request&&check.canRequest&&['needs_designer','returned','withdrawn'].includes(request.state)&&<Button variant="primary" disabled={busy||uncertain} onClick={()=>void resubmit()}>提交时效调整申请</Button>}</div></footer>
+  <footer className="r5-time-actions"><div>{originalVersion===undefined&&request?.canWithdraw&&<Button disabled={busy||uncertain} onClick={()=>void close('withdraw')}>撤回申请</Button>}{editable&&request&&<Button disabled={busy||uncertain} onClick={()=>void close('return')}>退回设计师</Button>}</div><div>{editable&&<><Button disabled={disabled} onClick={()=>{setNotice('');setOverrides(Object.fromEntries(rows.filter(row=>!row.begun&&!row.inherited&&row.originalRule&&!equal(row.originalRule,original?.rows.find(old=>old.parameterKey===row.parameterKey)?.rule)).map(row=>[row.parameterKey,row.originalRule!])));}}>恢复标准</Button><Button variant="primary" disabled={disabled||previewing||previewedChanges.current!==JSON.stringify({overrides,washing,rewashing})||Boolean(error)||Boolean(conflict)||washingInvalid||rewashInvalid||Object.values(invalid).some(Boolean)||check.feasibility==='unknown'&&!(request&&check.publicationMayProceedWithUnconfirmedFabric)} onClick={()=>void submit()}>提交</Button></>}{originalVersion===undefined&&request&&check.canRequest&&['needs_designer','returned','withdrawn'].includes(request.state)&&<Button variant="primary" disabled={busy||uncertain} onClick={()=>void resubmit()}>提交时效调整申请</Button>}</div></footer>
  </section>;
 }
 

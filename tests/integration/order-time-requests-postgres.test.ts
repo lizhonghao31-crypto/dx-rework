@@ -376,9 +376,20 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const scene=await f.scene('2027-02-01T15:00:00.000Z');let row:Awaited<ReturnType<typeof make>>,id:string;
   await f.runtime.run(scene,f.root,async()=>{
    row=await make('2027-02-01');const requested=await submit(row);id=requested.requestId;
-   const returned=await requests.close(f.people['production-management']!,id,{expectedVersion:requested.version,reason:'TEST 原单保留，先核实安排'},randomUUID(),'returned');
+   const supervisor=f.people['production-management']!,returnKey=randomUUID(),withdrawKey=randomUUID(),connection=await f.db.connect();
+   try{
+    await connection.query('BEGIN');
+    await connection.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[JSON.stringify([supervisor.actorId,'order-time:returned:'+id,returnKey])]);
+    expect(await requests.receipt(supervisor,{action:'returned',id},returnKey)).toEqual({state:'processing'});
+   }finally{await connection.query('ROLLBACK');connection.release();}
+   expect(await requests.receipt(supervisor,{action:'returned',id},returnKey)).toEqual({state:'unconfirmed'});
+   expect((await requests.read(supervisor,id)).version).toBe(requested.version);
+   const returned=await requests.close(supervisor,id,{expectedVersion:requested.version,reason:'TEST 原单保留，先核实安排'},returnKey,'returned');
    expect(returned).toMatchObject({state:'returned',returnReason:'TEST 原单保留，先核实安排'});
-   const withdrawn=await requests.close(row.actor,id,{expectedVersion:returned.version},randomUUID(),'withdrawn');expect(withdrawn.state).toBe('withdrawn');
+   const withdrawn=await requests.close(row.actor,id,{expectedVersion:returned.version},withdrawKey,'withdrawn');expect(withdrawn.state).toBe('withdrawn');
+   expect(await requests.receipt(supervisor,{action:'returned',id},returnKey)).toEqual({state:'recorded',requestId:id,version:returned.version});
+   expect(await requests.receipt(row.actor,{action:'withdrawn',id},withdrawKey)).toEqual({state:'recorded',requestId:id,version:withdrawn.version});
+   expect((await requests.read(supervisor,id)).version).toBe(withdrawn.version);
    expect((await forms.read(row.actor,row.sourceId)).document?.files).toEqual([{attachmentId:row.photo,kind:'款图'}]);
   });
   await f.advance(scene,'2027-02-02T15:00:00.000Z');await f.runtime.run(scene,f.root,async()=>{
@@ -1199,11 +1210,24 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await expect(requests.apply(f.root,pending.requestId,{...apply,acceptLate:false},randomUUID())).rejects.toMatchObject({code:'ORDER_TIME_LATE_CONFIRMATION'});
    await expect(requests.apply(f.root,pending.requestId,{...apply,expectedVersion:apply.expectedVersion+1},randomUUID())).rejects.toMatchObject({code:'ORDER_TIME_STALE'});
    const altered={...overrides,development_cutting:{kind:'work' as const,minutes:120,calendar:'continuous' as const,reminder:{enabled:false,percent:70}}};
-   const alteredPreview=await requests.read(f.root,pending.requestId,altered);
-   await expect(requests.apply(f.root,pending.requestId,{...apply,overrides:altered,fingerprint:alteredPreview.check.fingerprint},randomUUID())).rejects.toThrow('正式订单须沿本单当前已确认的时间方案');
+   await expect(requests.read(f.root,pending.requestId,altered)).rejects.toMatchObject({statusCode:409,code:'ORDER_TIME_CONFLICT'});
+   await expect(requests.apply(f.root,pending.requestId,{...apply,overrides:altered},randomUUID())).rejects.toMatchObject({statusCode:409,code:'ORDER_TIME_CONFLICT'});
+   // An old tab may submit a field which has been edited and changed back.
+   const logistics=preview.check.rows.find(r=>r.parameterKey==='return_logistics')!;
+   expect(logistics.inherited).toBe(true);
+   const restored={...overrides,return_logistics:logistics.rule!};
+   const same=await requests.read(f.root,pending.requestId,restored);
+   expect(same.check.plan).toEqual(preview.check.plan);
+   const other={...operation,input:{...input,lines:input.lines.map(line=>({...line,formalPoNo:'TEST-CHANGED'}))}};
+   const next=await requests.check(row.actor,other);
+   await expect(requests.submit(row.actor,{operation:other,fingerprint:next.fingerprint,reason:'TEST other PO'},randomUUID())).rejects.toMatchObject({statusCode:409,message:expect.stringContaining('PO')});
    expect(await admissions()).toEqual(before);
    expect((await requests.read(f.root,pending.requestId)).state).toBe('pending');expect(await repo.current(source)).toEqual(original);
-   const key=randomUUID(),applied=await requests.apply(f.root,pending.requestId,apply,key),orderId=applied.result!.orderId!;
+   const key=randomUUID(),target={action:'apply' as const,id:pending.requestId};
+   expect(await requests.receipt(f.root,target,key)).toEqual({state:'unconfirmed'});
+   const applied=await requests.apply(f.root,pending.requestId,{...apply,overrides:restored},key),orderId=applied.result!.orderId!;
+   expect(await requests.receipt(f.root,target,key)).toEqual({state:'recorded',requestId:target.id,version:applied.version});
+   await expect(requests.receipt(row.actor,target,key)).rejects.toMatchObject({statusCode:403});
    expect(applied.state).toBe('applied');expect(orderId).toBeTruthy();
    const order={kind:'order' as const,id:orderId},initial=(await readInitialTimelineInput(f.db,order))!,effective=(await repo.current(order))!;
    expect(initial.data.orderTimePlan).toEqual(effective.input.plan);
@@ -1212,7 +1236,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect(effective.input.work.filter(work=>work.parameterKey==='factory_production_work')).toMatchObject([{canonicalWorkRef:expect.stringContaining(`order:${orderId}:`)}]);
    expect(effective.input.scopes[0]!.customerGoal).toMatchObject({precision:'date',value:'2027-08-15'});
    expect(await repo.current(source)).toEqual(original);expect((await admissions()).orders).toBe('1');
-   expect(await requests.apply(f.root,pending.requestId,apply,key)).toEqual(applied);
+   expect(await requests.apply(f.root,pending.requestId,{...apply,overrides:restored},key)).toEqual(applied);
    await expect(requests.apply(f.root,pending.requestId,{...apply,acceptLate:false},key)).rejects.toMatchObject({statusCode:409});
    expect(await repo.current(order)).toEqual(effective);
   });

@@ -2,6 +2,7 @@ import {useEffect,useRef,useState} from 'react';
 import {Button} from '@dx-rework/ui';
 import {instructionTimeInsufficient,OrderTimeCheckResultSchema,OrderTimeRequestReadSchema,type OrderTimeOperation,type OrderTimeCheckResult} from '@dx-rework/contracts/order-time-requests';
 import {digitalRequest,DigitalRequestError} from './digital-production-api.js';
+import {orderTimeReceipt} from './order-time-receipt.js';
 import {createClientRequestId} from './client-request-id.js';
 import {createWebUrls} from '../url-contract.js';
 import {timeText} from './order-time-settings-model.js';
@@ -39,15 +40,24 @@ export function useOrderTimeApplication(onRequested?:()=>void){
  };
  const send=async(proposal:NonNullable<typeof intent>,note:string)=>{
   if(writing.current||!note.trim())return;writing.current=true;setBusy(true);setError('');
-  pending.current??={body:{operation:proposal.operation,fingerprint:proposal.check.fingerprint,reason:note},key:createClientRequestId()};
+  const body={operation:proposal.operation,fingerprint:proposal.check.fingerprint,reason:note};
+  if(!pending.current||!uncertain&&JSON.stringify(body)!==JSON.stringify(pending.current.body))pending.current={body,key:createClientRequestId()};
   try{
-   const result=OrderTimeRequestReadSchema.parse(await digitalRequest('order-time/requests','POST',pending.current.body,pending.current.key));
+   const receipt=uncertain?await orderTimeReceipt({action:'request'},pending.current.key):null;
+   if(receipt&&receipt.state!=='recorded'){
+    if(live.current){
+     setUncertain(receipt.state==='processing');
+     setError(receipt.state==='processing'?'正在处理，请稍后核对。':'未查到申请回执，填写内容已保留。请核实原申请后再提交。');
+    }
+    return;
+   }
+   const result=receipt??OrderTimeRequestReadSchema.parse(await digitalRequest('order-time/requests','POST',pending.current.body,pending.current.key));
    pending.current=null;if(!live.current)return;setUncertain(false);onRequested?.();
    const urls=createWebUrls(import.meta.env.BASE_URL),query=new URLSearchParams({timeRequest:result.requestId,returnTo:window.location.pathname+window.location.search});
    window.location.assign(urls.pageUrl('ui/digital-production')+'?'+query);
   }catch(value){
    if(!live.current)return;setError(value instanceof Error?value.message:'申请未完成，填写内容已保留');
-   if(value instanceof DigitalRequestError&&!value.resultUnknown){pending.current=null;setUncertain(false);
+   if(!uncertain&&value instanceof DigitalRequestError&&!value.resultUnknown){pending.current=null;setUncertain(false);
     if(value.code==='ORDER_TIME_STALE')try{const next=OrderTimeCheckResultSchema.parse(await digitalRequest('order-time/check','POST',{operation:proposal.operation}));setIntent(current=>current?{...current,check:next}:current);}catch{/* Keep the saved proposal and reason. */}
    }else setUncertain(true);
   }finally{writing.current=false;if(live.current)setBusy(false);}
