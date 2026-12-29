@@ -77,8 +77,10 @@ const currentBeijingInput=()=>new Date(Date.now()+8*3600000).toISOString().slice
     if(id===crafted.id){
      const movement=factory.locator('form:has(#factory-logistics)');fields.push({form:movement,values:{supplier:'TEST 未提交工艺厂',at:'2026-11-15T09:30',note:'TEST 未提交收发说明'}});
     }else{
-     const dispatch=factory.locator('select[name=dispatchTimeMode]').locator('xpath=ancestor::form');expect(await dispatch.count()).toBe(1);await dispatch.locator('[name=dispatchTimeMode]').selectOption('manual');
-     fields.push({form:dispatch,values:{at:'2026-11-15T10:30',note:'TEST 未提交发厂说明'}});
+     const dispatch=factory.locator('form').filter({has:tab.page.getByRole('button',{name:/^(保存本批实际发厂|确认整款已实际发厂)$/})});
+     expect(await dispatch.count()).toBe(1);
+     expect(await dispatch.locator('[name=dispatchTimeMode],[name=at]').count()).toBe(0);
+     fields.push({form:dispatch,values:{note:'TEST 未提交发厂说明'}});
      await factory.getByText('船样记录',{exact:true}).click();fields.push({form:factory.locator('input[name=tracking]').locator('xpath=ancestor::form'),values:{at:'2026-11-15T11:30',tracking:'TEST-UNSAVED-TRACKING',note:'TEST 未提交船样说明'}});
     }
     for(const {form,values}of fields){for(const [name,value]of Object.entries(values))await form.locator(`[name=${name}]`).fill(value);await form.evaluate(node=>node.setAttribute('data-test-draft-mounted','true'));}
