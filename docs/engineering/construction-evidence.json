@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "e0c7a8d5a89cf95241a23c55dbd6ba9e5af0ddbe",
-  "sourceFingerprint": "a89286102b7e645494d04bfb8615efc2e8b400339d035ac80675e0236e46653f",
+  "sourceFingerprint": "8d28af733b2ea1fbe7164654c424952d000413428077a5efc82ab3af335178a7",
   "risk": "full",
   "checks": [
     {
@@ -9,45 +9,45 @@
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/warehouse-fabric-handover-postgres.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/rx4/e1/entry.json",
-      "testedHead": "dedd9a0ca9232051fc7c288f535cfc405f298620",
-      "sourceFingerprint": "a89286102b7e645494d04bfb8615efc2e8b400339d035ac80675e0236e46653f",
+      "testedHead": "bc83feb9c3586b5394b48d6a15a05e8d4c289e01",
+      "sourceFingerprint": "8d28af733b2ea1fbe7164654c424952d000413428077a5efc82ab3af335178a7",
       "cwd": "/tmp/rx4/1",
-      "startedAt": "2026-12-29T08:25:57Z",
-      "endedAt": "2026-12-29T08:26:39Z",
+      "startedAt": "2026-12-29T08:45:18Z",
+      "endedAt": "2026-12-29T08:46:09Z",
       "exitCode": 0,
-      "passed": 1,
+      "passed": 2,
       "failed": 0,
       "skipped": 0,
       "log": "/tmp/rx4/e1/entry.json",
-      "logSha256": "39c25065c722efa9387e06c15171a39d5acee69f1d1dc4856b3dff57208b2f43",
+      "logSha256": "3ba9af14ac53d91185465888d9b5b7324e4c0ea87cb99f442167679b50ddafaa",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "39c25065c722efa9387e06c15171a39d5acee69f1d1dc4856b3dff57208b2f43"
+          "sha256": "3ba9af14ac53d91185465888d9b5b7324e4c0ea87cb99f442167679b50ddafaa"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原开发旧单经真实迁移，签名 Chromium 与 PostgreSQL。原跟单待办验证仅配布到仓，原设计师修改另一辅料后核对 84 与 8。仓管从仓库中心实收补给 1，重放不重复，旧请求拒绝，原批更正 6，读回 7。换供应商后分开核原库存、原凭证、验布与预缩。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原开发旧单经真实迁移，签名 Chromium 与 PostgreSQL。原跟单待办验证仅配布到仓，原设计师修改另一辅料后核对 84 与 8。仓管从仓库中心实收补给 1，重放不重复，旧请求拒绝，原批更正 6，读回 7。换供应商后分开核原库存、原凭证、验布与预缩。 按同一旧单准备两种原采购记录，限定黑色 PO 和未写 PO 的黑色专用配布均核对整单首笔时间、黑色已到和蓝色未到。"
     },
     {
       "id": "balances",
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/preparation-prior-purchases.test.ts tests/unit/warehouse-order-page.test.ts tests/unit/warehouse-fabric-inspection-threshold.test.ts tests/unit/warehouse-material-balance.test.ts tests/unit/warehouse-issue-allocation.test.ts tests/unit/node-materials.test.ts tests/unit/series-plan-dates.test.ts tests/unit/m01-series-plan-reading.test.ts tests/unit/warehouse-adopted-demand.test.ts tests/unit/warehouse-cost-demand.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/rx4/e1/balances.json",
-      "testedHead": "dedd9a0ca9232051fc7c288f535cfc405f298620",
-      "sourceFingerprint": "a89286102b7e645494d04bfb8615efc2e8b400339d035ac80675e0236e46653f",
+      "testedHead": "bc83feb9c3586b5394b48d6a15a05e8d4c289e01",
+      "sourceFingerprint": "8d28af733b2ea1fbe7164654c424952d000413428077a5efc82ab3af335178a7",
       "cwd": "/tmp/rx4/1",
-      "startedAt": "2026-12-29T08:26:39Z",
-      "endedAt": "2026-12-29T08:26:49Z",
+      "startedAt": "2026-12-29T08:47:45Z",
+      "endedAt": "2026-12-29T08:47:54Z",
       "exitCode": 0,
       "passed": 66,
       "failed": 0,
       "skipped": 0,
       "log": "/tmp/rx4/e1/balances.json",
-      "logSha256": "62a6afe887a1c3c9688fa493b9de82dbab6d818e4ff30ab25b88f6dbc16d8c2f",
+      "logSha256": "0157477cdd2ededd168ab7a77775ac22a4e6938ae5636b1a55f722b76a2bfb4b",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "62a6afe887a1c3c9688fa493b9de82dbab6d818e4ff30ab25b88f6dbc16d8c2f"
+          "sha256": "0157477cdd2ededd168ab7a77775ac22a4e6938ae5636b1a55f722b76a2bfb4b"
         }
       ],
       "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。覆盖旧采购、实收纠正、历史批次及发料余量，核 PO、计量单位、验布范围和计划资料。"
@@ -57,21 +57,21 @@
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/production-readiness-postgres.test.ts:705 tests/integration/production-readiness-postgres.test.ts:810 tests/integration/production-readiness-postgres.test.ts:848 tests/integration/production-readiness-postgres.test.ts:1306 tests/integration/production-readiness-postgres.test.ts:1691 tests/integration/production-readiness-postgres.test.ts:2229 tests/integration/production-readiness-postgres.test.ts:2484 --reporter=verbose --reporter=json --outputFile.json=/tmp/rx4/e1/preparation.json",
-      "testedHead": "dedd9a0ca9232051fc7c288f535cfc405f298620",
-      "sourceFingerprint": "a89286102b7e645494d04bfb8615efc2e8b400339d035ac80675e0236e46653f",
+      "testedHead": "bc83feb9c3586b5394b48d6a15a05e8d4c289e01",
+      "sourceFingerprint": "8d28af733b2ea1fbe7164654c424952d000413428077a5efc82ab3af335178a7",
       "cwd": "/tmp/rx4/1",
-      "startedAt": "2026-12-29T08:27:25Z",
-      "endedAt": "2026-12-29T08:28:56Z",
+      "startedAt": "2026-12-29T08:46:39Z",
+      "endedAt": "2026-12-29T08:47:45Z",
       "exitCode": 0,
       "passed": 7,
       "failed": 0,
       "skipped": 74,
       "log": "/tmp/rx4/e1/preparation.json",
-      "logSha256": "90e4314c9f7d903fb750857a695c596e266f480328f858c3ef6029ecb8e95564",
+      "logSha256": "8417dcd6fcadcd674e3c6ad5f4d19a2baab213271edadfcbaa6d80da078fcd34",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "90e4314c9f7d903fb750857a695c596e266f480328f858c3ef6029ecb8e95564"
+          "sha256": "8417dcd6fcadcd674e3c6ad5f4d19a2baab213271edadfcbaa6d80da078fcd34"
         }
       ],
       "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原交接与正式制单、纸样及预缩放行，实际收料与订正、旧验布依据和时点，原资料节点读回。"
@@ -81,21 +81,21 @@
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/order-time-reading-postgres.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/rx4/e1/forecasts.json",
-      "testedHead": "dedd9a0ca9232051fc7c288f535cfc405f298620",
-      "sourceFingerprint": "a89286102b7e645494d04bfb8615efc2e8b400339d035ac80675e0236e46653f",
+      "testedHead": "bc83feb9c3586b5394b48d6a15a05e8d4c289e01",
+      "sourceFingerprint": "8d28af733b2ea1fbe7164654c424952d000413428077a5efc82ab3af335178a7",
       "cwd": "/tmp/rx4/1",
-      "startedAt": "2026-12-29T08:26:49Z",
-      "endedAt": "2026-12-29T08:27:25Z",
+      "startedAt": "2026-12-29T08:46:09Z",
+      "endedAt": "2026-12-29T08:46:39Z",
       "exitCode": 0,
       "passed": 7,
       "failed": 0,
       "skipped": 0,
       "log": "/tmp/rx4/e1/forecasts.json",
-      "logSha256": "580e46d3852b1c9e783fa33e24d6d371977d3ca9916113331918a03b5eb44560",
+      "logSha256": "5ae5e7ed8f69c05313c06225badbf693c0a9a2425968412d809354002c9c3837",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "580e46d3852b1c9e783fa33e24d6d371977d3ca9916113331918a03b5eb44560"
+          "sha256": "5ae5e7ed8f69c05313c06225badbf693c0a9a2425968412d809354002c9c3837"
         }
       ],
       "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。按原订单和 PO 读取时间，保留原订单时间方案与历史采用时间。"
@@ -122,28 +122,33 @@
           "sha256": "95e35ec0b526837e4b4afd85894a03c70c16f0ea25cae8eefd621ef2823a17d7"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。核对新增浏览器实办对应的原长时业务配置及 Chromium 准备，含真实 PostgreSQL 用例选择。保留所有原测试和断言。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。核对新增浏览器实办对应的原长时业务配置及 Chromium 准备，含真实 PostgreSQL 用例选择。保留所有原测试和断言。",
+      "inputPaths": [
+        "scripts",
+        "tests/unit/full-gate-risk-map.test.ts"
+      ],
+      "inputFingerprint": "d5ad753e8520b47bfab695ee41716d390709073426b6c340e3f422c56db4222e"
     },
     {
       "id": "timing",
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/unit/order-time-framework.test.ts tests/integration/accessory-stock-postgres.test.ts:197 tests/integration/accessory-stock-postgres.test.ts:200 tests/integration/accessory-stock-postgres.test.ts:203 --reporter=verbose --reporter=json --outputFile.json=/tmp/rx4/e1/timing.json",
-      "testedHead": "dedd9a0ca9232051fc7c288f535cfc405f298620",
-      "sourceFingerprint": "a89286102b7e645494d04bfb8615efc2e8b400339d035ac80675e0236e46653f",
+      "testedHead": "bc83feb9c3586b5394b48d6a15a05e8d4c289e01",
+      "sourceFingerprint": "8d28af733b2ea1fbe7164654c424952d000413428077a5efc82ab3af335178a7",
       "cwd": "/tmp/rx4/1",
-      "startedAt": "2026-12-29T08:24:58Z",
-      "endedAt": "2026-12-29T08:25:57Z",
+      "startedAt": "2026-12-29T08:45:17Z",
+      "endedAt": "2026-12-29T08:46:17Z",
       "exitCode": 0,
       "passed": 37,
       "failed": 0,
       "skipped": 3,
       "log": "/tmp/rx4/e1/timing.json",
-      "logSha256": "25ee7853cec6648a0226c3e5a7badbd757962b04514cf21177a3a282f75aa310",
+      "logSha256": "55287753878fd88a13963ad798db0c14903217e34a874e4a8fdffa411e30db15",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "25ee7853cec6648a0226c3e5a7badbd757962b04514cf21177a3a282f75aa310"
+          "sha256": "55287753878fd88a13963ad798db0c14903217e34a874e4a8fdffa411e30db15"
         }
       ],
       "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原预投实收后首次采用纸样用量和换版本继续用原单，能发布且不重留。跨单库存留用没有到仓时间时，保留已生效安排，后续可按本次观察时点排期，不反填实收时间。其它缺时间节点仍保留原保护。"
@@ -184,6 +189,7 @@
         "tests/integration/accessory-stock-postgres.test.ts"
       ],
       "writes": [
+        "apps/api/src/production-platform/bulk-fabric-facts.ts",
         "apps/api/src/production-platform/node-materials.ts",
         "apps/api/src/production-platform/order-time-framework.ts",
         "apps/api/src/production-platform/order-time-reading.ts",
@@ -193,6 +199,7 @@
         "apps/api/src/production-platform/production-readiness-repository.ts",
         "apps/api/src/production-platform/purchase-receipts.ts",
         "apps/api/src/production-platform/series-plan-facts.ts",
+        "apps/api/src/production-platform/warehouse-fabric-report-lots.ts",
         "apps/api/src/production-platform/warehouse-order-page.ts",
         "apps/api/src/production-platform/warehouse-plan-facts.ts",
         "apps/web/src/development-production-panel.tsx",
