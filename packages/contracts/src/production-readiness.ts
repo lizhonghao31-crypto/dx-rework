@@ -219,7 +219,7 @@ export const StockReturnSchema=z.object({issueId:z.uuid(),expectedRemaining:z.st
 export type StockReturn=z.infer<typeof StockReturnSchema>;
 export type StockBalance={id:string;sku:string;name:string;color:string;specification:string;unit:string;onHand:string;free:string;held:string;
  supplier:string;batch:string;receivedAt:string;issued:string;returned:string};
-export type PurchaseLine=PurchaseItem&{stock?:StockCoverage;purchaseScope?:'shared'|'po';invested:string;requested:string;remaining:string;amount:string;
+export type PurchaseLine=PurchaseItem&{fabricReceipts?:{lineId:string|null;quantity:string}[];stock?:StockCoverage;purchaseScope?:'shared'|'po';invested:string;requested:string;remaining:string;amount:string;
  lines:{lineId:string;quantity:string;remaining:string}[]};
 export type PurchasePlan={basis:string;priorStock?:{materialId:string;name:string;unit:string;held:string;issued:string;cost:string}[];mode:'advance'|'formal'|'blocked';warning?:string;review:number|null;
  rows:PurchaseLine[];total:string;remainingCost:string;requests:AdvanceRequest[]};

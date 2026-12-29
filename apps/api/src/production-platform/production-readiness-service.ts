@@ -23,7 +23,8 @@ import {sourcedInstructionMaterialId} from './warehouse-instruction-demand.js';
 import {legacyMaterialIssueMovements,materialIssuesOnScope,originalMaterialIssueHistory} from './warehouse-material-issue.js';
 import {projectWarehouseIssueAllocation} from './warehouse-issue-allocation.js';
 import {comparePositiveMaterialQuantities,scopedWarehouseReceiptQuantity} from './warehouse-material-balance.js';
-import {deriveWarehouseReceiptWork,warehouseReceiptCommonView,warehouseReceiptMovements,warehouseReceiptScope,warehouseReceiptScopePrefix} from './warehouse-receipt-projection.js';
+import {readPurchaseReceipts} from './purchase-receipts.js';
+import {deriveWarehouseReceiptWork,warehouseReceiptMovements,warehouseReceiptScope,warehouseReceiptScopePrefix} from './warehouse-receipt-projection.js';
 import {BulkPreparationService} from './bulk-preparation-service.js';
 import {ConfirmPreorderMaterialApplicabilitySchema,type PreorderMaterialApplicabilityCandidate} from '@dx-rework/contracts/production-readiness';
 import {PREORDER_APPLICABILITY_EVENT,preorderApplicationBasis,readPreorderApplicabilityProofs} from './preorder-investment-evidence.js';
@@ -309,20 +310,14 @@ export class ProductionReadinessService{
   const orderInstruction=canRecordInstructionHandover&&orderId?await directInvestmentInstruction(db,orderId):null;
   const cutover=orderId?readiness?.fabric.warehouseInspection?.cutover:await readWarehouseCutover(db,resource);
   const asOf=businessNow().toISOString();
-  const adopted=cutover&&!a.preorderRecipient?await readWarehouseFabricReceiptBasis(db,orderId?{kind:'order',id:orderId}:resource,asOf):null;
-  const warehouseFacts=orderId&&a.warehouse?adopted?.work:undefined;
-  const progress=!a.preorderRecipient&&investment?.investmentScopeBasis?
-   deriveWarehouseReceiptWork({history:a.history,facts:a.facts,lines:a.context.lines.map(line=>({
-    lineId:String(line.line_id),color:String(line.color),orderQuantity:Number(line.order_quantity)
-   }))},asOf).map(row=>{
-    const exact=adopted?.work.find(item=>item.materialId===row.materialId&&item.lineId===row.lineId&&item.scopeRef===row.scopeRef);
-    const active=adopted&&row.kind==='fabric_receipt'?warehouseReceiptCommonView(exact??row,!!exact&&adopted.scopesCurrent):row;
-    return {kind:row.kind,materialId:row.materialId,lineId:row.lineId,name:row.name,received:active.received,
-     invested:row.purchase.invested,pending:active.balance.procurementRemaining};
-   }):[];
+  const warehouseFacts=orderId&&a.warehouse&&cutover&&!a.preorderRecipient?
+   (await readWarehouseFabricReceiptBasis(db,{kind:'order',id:orderId},asOf))?.work:undefined;
+  const receipts=!a.preorderRecipient&&investment?.investmentScopeBasis?await readPurchaseReceipts(db,a.context,a.facts,a.history,asOf):[];
+  const progress=receipts.map(row=>({kind:row.kind,materialId:row.materialId,lineId:row.lineId,name:row.name,received:row.received,
+   invested:row.purchase.invested,pending:row.balance.procurementRemaining}));
   const prior=orderId&&handover&&(a.merch||a.designer||a.leader||a.warehouse)
    ?await readPriorPurchases(db,orderId,a.history,handover,asOf):[];
-  const plan=a.merch||root?await purchasePlan(db,a.context,a.facts,false,progress):undefined;
+  const plan=a.merch||root?await purchasePlan(db,a.context,a.facts,false,receipts):undefined;
   return {...(plan?{purchasePlan:plan}:{}),...(received?{sampleReceipt:{round:received.round,documentVersion:received.documentVersion,
    occurredAt:received.occurredAt,confirmedByName:received.confirmedByName}}:{}),...(progress.length?{purchaseProgress:progress}:{}),...(prior.length?{priorPurchases:prior}:{}),...(warehouseFacts?{warehouseReceiptFacts:warehouseFacts}:{}),...(cutover?{warehouseReceiptCutover:{mode:cutover.mode,generation:cutover.generation}}:{}),...(candidates.length?{preorderApplicabilityCandidates:candidates}:{}),...(reminder?{materialInvestmentReminder:{...reminder,canClose:writable&&!reminder.termination&&reminder.enabled
    &&reminder.status!=='waiting'&&(a.merch||root)}}:{}),...(canRecordInstructionHandover?{orderInstructionVersion:orderInstruction?.version??null}:{}),sourceIsPreorderDraft:sourceIsPreorderDraft===true,sourceDocumentVersion:sourceDocument?.version??null,lines:a.context.lines.map(l=>({lineId:l.line_id,color:l.color,poNumber:l.po_number,orderQuantity:l.order_quantity})),resource,orderId,sourceId:a.context.sourceId,enrolled,ruleVersion:enrolled?PREPARATION_RULE_VERSION:null,revision,facts:a.facts,history:a.history,canRecord,responsibility:a.responsibility,canAssign:writable&&a.leader,
@@ -341,7 +336,7 @@ export class ProductionReadinessService{
  async stock(actor:TrustedActorContext,resource:PreparationResource,input:StockUse,key:string){
   return this.command(actor,resource,'use_stock',input,key,async(db,a)=>{
    if(!a.merch&&!isRootActor(actor))digitalForbidden();
-   const plan=await purchasePlan(db,a.context,a.facts,true);
+   const plan=await purchasePlan(db,a.context,a.facts,true,await readPurchaseReceipts(db,a.context,a.facts,a.history));
    if(!plan||!a.context.sourceId||!a.context.orderId)return conflict('请先核对正式订单和财务核价');
    await reserveStock(db,actor.actorId,a.context.sourceId,plan,input);
   });
@@ -739,7 +734,7 @@ export class ProductionReadinessService{
     deriveWarehouseReceiptWork({facts,history,lines:state.lines},undefined,undefined,bindings);
    const protectedReceipts=protect?project(a.facts,a.history).filter(row=>row.scopeRef===input.scopeRef&&
     (row.activeBatches.length||row.received&&Number(row.received.quantity)>0||row.receiptVersion&&!row.received)):[];
-   const plan=input.kind==='material_investment'?await purchasePlan(db,a.context,a.facts,true):undefined;
+   const plan=input.kind==='material_investment'?await purchasePlan(db,a.context,a.facts,true,await readPurchaseReceipts(db,a.context,a.facts,a.history)):undefined;
    const managed=a.facts.some(f=>f.kind==='design_handover'&&f.scopeRef==='whole'&&f.investmentScopeBasis?.purchasePlan);
    if(input.kind==='material_investment'&&plan&&input.purchaseBasis!==plan.basis){
     const row=plan.rows.find(r=>r.stock&&input.quantities.some(x=>x.materialId===r.materialId));

@@ -174,9 +174,7 @@ export function WarehouseReceiptBatchPanel({resource,onClose}:{resource:Preparat
    </div>
    <WarehouseReceiptReconciliationPanel key={itemKey(current)} item={current} resource={resource}
     base={base} reload={reload} disabled={readOrWriteDisabled||dirty} onPendingChange={setReconciliationPending}/>
-   <p>生产需用：{current.productionRequired?`${current.productionRequired.quantity} ${current.productionRequired.unit}`:'待核'} · {current.kind==='accessories_ready'?
-    (current.productionReceiptGap==null?'生产缺量待核':`按生产需求还差 ${current.productionReceiptGap} ${current.basis.unit}未收`):
-    '生产欠料：'+(current.balance.productionShortage??'待核')}</p>
+   <p>生产需用：{current.productionRequired?`${current.productionRequired.quantity} ${current.productionRequired.unit}`:'待核'}</p>
    {paused&&<p role="status">暂时不能新增或订正，仍可查看原批次和提交记录。</p>}
    {current.kind==='fabric_receipt'&&current.cutover&&<WarehouseReceiptContinuationSection key={itemKey(current)} base={base}
     item={current} revision={pendingRevision} disabled={disabled||dirty} onResume={continueFrom}/>}

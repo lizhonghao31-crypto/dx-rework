@@ -77,7 +77,7 @@ export function DigitalBudgetPanel({ order, onClose, initialVersion:requestedVer
         <tbody>{sheet.document.rows.map(row=><tr key={row.rowId}><td>{row.category||row.section}</td><td>{row.name}
             {row.productionScope?.lines.map(line=><small key={line.lineId}>{line.poNumber} · {line.color} {line.quantity} 件</small>)}
           </td><td>{row.specification}</td>
-          <td>{row.consumption} {row.unit}</td><td>{row.poPrices?.length?row.poPrices.map(po=><div key={po.lineId}>{po.poNumber} {po.color} · {po.quantity} 件 × {po.unitPrice}</div>):row.unitPrice}</td>
+          <td>{row.consumption} {row.unitBasis?.usage??row.unit}</td><td>{row.poPrices?.length?row.poPrices.map(po=><div key={po.lineId}>{po.poNumber} {po.color} · {po.quantity} 件 × {po.unitPrice}</div>):row.unitPrice&&row.unitBasis?row.unitPrice+' 元/'+row.unitBasis.purchase:row.unitPrice}</td>
           <td>{row.supplier}</td></tr>)}</tbody>
       </table></div>}
     </>}
