@@ -357,3 +357,21 @@ it('keeps a non-midnight exclusive preparation deadline derived from a date mile
  expect(target.end).toMatchObject({at:iso(5,12),exclusive:true});
  expect(frameworkTargetPrecision(target)).toEqual({targetPrecision:'instant',targetDate:null});
 });
+
+it('跨单库存已备齐但无实收时刻时，保留本单安排，后续按当前时点起算，不借用别单时间',()=>{
+ const input=fixture();
+ input.work.find(row=>row.id==='fabric')!.parameterKey='warehouse_accessories';
+ input.plan.company.nodes.warehouse_accessories=rule(3);
+ input.bindings.find(row=>row.key==='accessories_ready')!.workIds=['fabric'];
+ const prior=evaluateTimeFrameworkCandidate(input,context());
+ const held={completed:true,actualAt:null,readyAt:null,deadline:null};
+ const retained=retainedFrameworkWork(input,new Map([['fabric',held]]),{reference:'TEST 原有安排',arranged:prior.arranged},iso(6));
+ const next=evaluateTimeFrameworkCandidate(input,{...context(6),retained});
+ expect(next.retained.fabric?.actualCompletion?.at).toBeNull();
+ expect(next.arranged.find(row=>row.id==='fabric')).toEqual(prior.arranged.find(row=>row.id==='fabric'));
+ expect(next.arranged.find(row=>row.id==='dispatch')?.start.at).toBe(iso(8));
+ expect(()=>freezeTimeFrameworkCandidate(next,version)).not.toThrow();
+ // No missing time outside this stock decision becomes a completion.
+ input.work.find(row=>row.id==='fabric')!.parameterKey='fabric';
+ expect(evaluateTimeFrameworkCandidate(input,{...context(6),retained}).coverage).toContain('dispatch');
+});

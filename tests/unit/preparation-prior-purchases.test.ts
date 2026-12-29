@@ -4,7 +4,8 @@ import type {PreparationMaterialFact,PurchasePlan} from '@dx-rework/contracts/pr
 import {validateInvestmentRows,materialBasisChanged,sourceHandoverChanged,currentPreparationMaterials} from '../../apps/api/src/production-platform/preparation-material-repository.js';
 import {deriveWarehouseReceiptWork,warehouseReceiptScope} from '../../apps/api/src/production-platform/warehouse-receipt-projection.js';
 import {freezeMaterialIssueBasis} from '../../apps/api/src/production-platform/warehouse-material-issue.js';
-import {priorPurchaseBalance,priorPurchases} from '../../apps/api/src/production-platform/preparation-prior-purchases.js';
+import {projectWarehouseIssueAllocation} from '../../apps/api/src/production-platform/warehouse-issue-allocation.js';
+import {priorPurchaseBalance,priorPurchases,purchaseIssues,historicalFabricReceipts} from '../../apps/api/src/production-platform/preparation-prior-purchases.js';
 
 const resource={kind:'source' as const,id:randomUUID()},at='2026-12-01T10:00:00Z';
 const materialId=randomUUID(),supplierId=randomUUID(),handoverRecordId=randomUUID(),extra=randomUUID();
@@ -43,6 +44,11 @@ it('does not invent a split of a common lot on withdrawal, and counts each actua
   materialId:randomUUID(),name:'TEST 棉布',unit:'米',quantity:20,warehouseBasis:freezeMaterialIssueBasis(held.basis),
   scope:{allocations:[{receipt:ref,quantity:'20'}]}}]}};
  expect(priorPurchaseBalance(held,history,[event],at)).toMatchObject({lineId:null,invested:'520',received:'500',pending:'20',issued:'20',unissued:'480'});
+ const lots=historicalFabricReceipts(history,[],at);
+ expect(lots).toHaveLength(1);
+ expect(projectWarehouseIssueAllocation('米',lots[0]!.movements,purchaseIssues([event],held.basis))?.available.quantity).toBe('480');
+ expect(historicalFabricReceipts([removed,{...previous,invalidReasons:['凭证不可核实']},purchase,receipt],[],at)).toHaveLength(0);
+ expect(historicalFabricReceipts([removed,previous,purchase,{...receipt,valid:false,invalidReasons:['凭证不可核实']}],[],at)).toHaveLength(0);
  expect(priorPurchaseBalance(held,history.slice(0,3),[event],at)).toMatchObject({received:null,pending:null,unissued:null});
 });
 it('does not count a purchase for another supplier with the same display name or a reassigned colour',()=>{

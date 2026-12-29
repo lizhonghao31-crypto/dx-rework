@@ -3,6 +3,7 @@ import {stockLots,stockUsage} from './accessory-stock.js';
 import {createHash} from 'node:crypto';
 import {businessNow} from '../acceptance-clock/business-time.js';
 import {currentPreparationMaterials,preparationContext,preparationMaterialHistory,type PreparationDB} from './preparation-material-repository.js';
+import {readPurchaseReceipts} from './purchase-receipts.js';
 import {readPriorPurchases} from './preparation-prior-purchases.js';
 import {instructionExecutionRevision} from './instruction-execution-scope.js';
 
@@ -14,7 +15,9 @@ export async function productionImpact(db:PreparationDB,sourceId:string,orderId:
  const history=await preparationMaterialHistory(db,context);
  const current=currentPreparationMaterials(history,orderId);
  const handover=current.find(row=>row.kind==='design_handover'&&row.scopeRef==='whole');
- const purchases=handover?await readPriorPurchases(db,orderId,history,handover,businessNow().toISOString(),true):[];
+ const asOf=businessNow().toISOString();
+ const receipts=handover?await readPurchaseReceipts(db,context,current,history,asOf):[];
+ const purchases=handover?await readPriorPurchases(db,orderId,history,handover,asOf,receipts):[];
  const basis=await instructionExecutionRevision(db,{productionOrderId:orderId,sourceId});
  const cut=(await db.query(`SELECT c.cutting_order_id,c.actual_cut_count::int AS quantity FROM current_cutting_records c
   JOIN digital_production_child_lines l ON l.child_id=c.cutting_order_id

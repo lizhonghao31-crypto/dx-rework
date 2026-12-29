@@ -1,4 +1,4 @@
-import {mixedStockReady,stockOptions} from './accessory-stock-issue.js';
+import {accessoriesCovered} from './warehouse-plan-facts.js';
 import {stockLots} from './accessory-stock.js';
 import type {DevelopmentMaterial} from '@dx-rework/contracts/digital-development';
 import {warehouseDemands,withPreorderReferences} from './warehouse-cost-demand.js';
@@ -67,20 +67,7 @@ export async function accessoriesReady(db:PreparationDB,state:Awaited<ReturnType
  if(!active||!sourceIds.length||sourceIds.length!==instructionIds.length)return false;
  const lines=context.lines.map(l=>({lineId:String(l.line_id),orderQuantity:Number(l.order_quantity),color:String(l.color)}));
  const work=deriveWarehouseReceiptWork({history,facts,lines},undefined,active).filter(item=>item.kind==='accessories_ready');
- const stock=stockOptions(lots,active,()=>true);
- return sourceIds.every(id=>{
-  const binding=active.demand.rows.filter(row=>row.sourceMaterialId===id);
-  if(binding.length!==1||!instructionIds.includes(binding[0]!.instructionMaterialId))return false;
-  const allocated=stock.get(binding[0]!.instructionMaterialId);
-  const rows=work.filter(item=>item.materialId===id);
-  if(allocated)return mixedStockReady(active,binding[0]!.instructionMaterialId,allocated,rows);
-  // A shared purchase covers the order once. Otherwise every PO has its
-  // own requirement, with no cross-colour offset or duplicate credit.
-  const required=binding[0]!.lineIds??lines.map(line=>line.lineId);
-  const covered=rows.length===1&&rows[0]!.lineId===null||
-   required.length>0&&rows.length===required.length&&required.every(id=>rows.some(row=>row.lineId===id));
-  return covered&&rows.every(row=>row.productionReceiptGap==='0');
- });
+ return accessoriesCovered(active,sourceIds,lines.map(line=>line.lineId),lots,work,instructionIds);
 }
 
 export async function refreshPreparationWindows(db:PreparationDB,orderId:string,mode:'both'|'draft-only'='both'){
