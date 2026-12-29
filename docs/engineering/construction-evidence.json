@@ -1,87 +1,90 @@
 {
   "version": 1,
-  "base": "97c8b9ad87bac52788c4ed3a5cc2e1d90cac4dcd",
-  "sourceFingerprint": "51cf0a17c24081a4b225afc2fbbefd2bdd25244a75c6c4005e45ad85c65f9cda",
-  "risk": "quick",
+  "base": "66fbabc1ce899f892055ee1303c18b2e4e95d096",
+  "sourceFingerprint": "90e19d885875c6ab6ba8ee9b7682952450b1ddd59d5a92f86155bb50a235f9f3",
+  "risk": "full",
   "checks": [
     {
-      "id": "unit",
+      "id": "cutcurrent",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 tests/unit/digital-notification-position.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/tclock/view/unit.json",
-      "testedHead": "bed5bef1fcec5661e415a957026bbe32f62a2a65",
-      "sourceFingerprint": "51cf0a17c24081a4b225afc2fbbefd2bdd25244a75c6c4005e45ad85c65f9cda",
-      "cwd": "/tmp/tclock/view/src",
-      "startedAt": "2026-12-29T11:26:03Z",
-      "endedAt": "2026-12-29T11:26:05Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/factory-supervision-instances-browser-postgres.test.ts -t 按岗位实裁未逐单\\|posts\\ a\\ real\\ partial\\ dispatch\\ from\\ the\\ assigned\\ warehouse --reporter=verbose --reporter=json --outputFile.json=/tmp/tclock/cut/cutcurrent.json",
+      "testedHead": "ef996a7d9c3926b8feb6e4ec15acd933f38e412f",
+      "sourceFingerprint": "90e19d885875c6ab6ba8ee9b7682952450b1ddd59d5a92f86155bb50a235f9f3",
+      "cwd": "/tmp/tclock/cut/src",
+      "startedAt": "2026-12-29T11:36:56Z",
+      "endedAt": "2026-12-29T11:38:45Z",
       "exitCode": 0,
-      "passed": 5,
+      "passed": 3,
       "failed": 0,
-      "skipped": 0,
-      "log": "/tmp/tclock/view/unit.json",
-      "logSha256": "f35879d5b2a8fabf2be5c2523a6da31f8fcde72556dc74ba5a861a73fa2d0035",
+      "skipped": 24,
+      "log": "/tmp/tclock/cut/cutcurrent.json",
+      "logSha256": "b6d8b1fb338dea3a549a23a12b368c5b9eec1954a72ebe34ce3940d76e807d47",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "f35879d5b2a8fabf2be5c2523a6da31f8fcde72556dc74ba5a861a73fa2d0035"
+          "sha256": "b6d8b1fb338dea3a549a23a12b368c5b9eec1954a72ebe34ce3940d76e807d47"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。在 JSDOM 验证原按钮样式与实际提交语义互不依赖。覆盖禁用、提醒自身、多个操作区和重复测量。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。隔离 Chromium、原登录与 PostgreSQL。未逐单指定的本厂普通裁床师傅从裁床列表登记实裁并上传测试图片。无工艺黑40再蓝60，经仓管原仓库中心寄料将两行发往工厂，跟单读取逐行40及60并核对驻厂 QC 任务。印花单蓝60再黑40，按原任务表核印花收发和质检各一条，仓管未满足工艺条件不能发厂。两单各 PO 原请求重放均复用原记录，裁床用户仍不得读取工厂流程。另核原指定仓管分批发厂。签名登录和照片存储采用本地隔离适配器。"
     },
     {
-      "id": "finance",
+      "id": "cutroles",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/color-and-approval-native-browser-postgres.test.ts -t keeps\\ finance\\ and\\ final\\ review\\ actions --reporter=verbose --reporter=json --outputFile.json=/tmp/tclock/view/finance.json",
-      "testedHead": "bed5bef1fcec5661e415a957026bbe32f62a2a65",
-      "sourceFingerprint": "51cf0a17c24081a4b225afc2fbbefd2bdd25244a75c6c4005e45ad85c65f9cda",
-      "cwd": "/tmp/tclock/view/src",
-      "startedAt": "2026-12-29T11:26:35Z",
-      "endedAt": "2026-12-29T11:27:21Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/business-anchors-clock-postgres.test.ts -t S07\\ checks\\ the\\ assigned\\ worker\\|S07\\ preserves\\ the\\ original\\ workbook\\|ordinary\\ /\\ 无:\\ budget\\,\\ contract\\,\\ cutting\\ and\\ QC --reporter=verbose --reporter=json --outputFile.json=/tmp/tclock/cut/cutroles.json",
+      "testedHead": "ef996a7d9c3926b8feb6e4ec15acd933f38e412f",
+      "sourceFingerprint": "90e19d885875c6ab6ba8ee9b7682952450b1ddd59d5a92f86155bb50a235f9f3",
+      "cwd": "/tmp/tclock/cut/src",
+      "startedAt": "2026-12-29T11:38:45Z",
+      "endedAt": "2026-12-29T11:40:03Z",
       "exitCode": 0,
-      "passed": 1,
+      "passed": 3,
       "failed": 0,
-      "skipped": 1,
-      "log": "/tmp/tclock/view/finance.json",
-      "logSha256": "0ff3d54ffa36e44f6598adaa516052e607660448a72887c01053be8d5df918e5",
+      "skipped": 30,
+      "log": "/tmp/tclock/cut/cutroles.json",
+      "logSha256": "cc50974224167140d8c108a4eb1e5e13107586aa25ea9125e14930ef6ffd7805",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "0ff3d54ffa36e44f6598adaa516052e607660448a72887c01053be8d5df918e5"
+          "sha256": "cc50974224167140d8c108a4eb1e5e13107586aa25ea9125e14930ef6ffd7805"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。普通财务及终审岗位原待办实办，提醒保留时可点击退回或批准。核对真实请求次数、结果和待办。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。隔离 PostgreSQL 真实岗位服务。指定及改派后，非当次指定者分别被拒，先前实裁、照片、制单与批准合同保留。原印花工艺发回数量只归原 PO，普通业务时钟的合同、实裁、任务完成和幂等沿原有规则。"
     }
   ],
   "rules": [
     {
-      "source": "Eric 已批准 PR11 驻厂 QC 通知遮挡的原入口整改，要求不影响其他岗位操作。",
-      "rule": "站内提醒按提交动作避让保存按钮，不按按钮颜色决定。原有提醒领取、确认、跳转及其他避让规则保持。",
-      "initialization": "普通驻厂 QC 原生产填报保存六件并回读。原核价初审终审各处理一组退回与通过。只合成独立干扰提醒。",
-      "dateAndPermission": "本项仅定位浮层，不修改通知鉴权和时钟。相同的普通岗位在桌面、平板、窄屏保持原办理权限与数据。",
-      "expectation": "提醒显示期间点击目标仍为实际提交按钮，驻厂 QC 不用先关提示，财务和老板的原操作可用。",
+      "source": "Eric 已批准的 PR11 五项及时间取数整改中，043 本厂普通裁床保存最后一个 PO 失败。",
+      "rule": "完成最后一个实裁 PO 时，只允许本次实裁记录、相同母单和同一产前任务证明的完成者触发既定下游任务创建。复核当前裁床岗位、原登记能力与指定关系。保留原技术查看、后续执行、实裁先决条件及其他任务授权。",
+      "initialization": "原业务测试夹具分别准备无工艺和印花的两个 PO，黑40、蓝60，不单独指定裁床。由普通裁床登录原页面逐个登记士啤片、实裁数和裁床照片。另用原指定及改派用例对照。",
+      "dateAndPermission": "不改变日期、完成时点、订单访问、厂外裁权限或审批。按原角色及同次实裁请求核准交接。未逐单指定的师傅不能借此查看工厂资料或代办仓库、工艺、质检。",
+      "expectation": "两种顺序均可保存最后一个 PO。首笔不生成整单完成，末笔仅完成一次，重复请求不重复入账。无工艺两行可发厂并传到驻厂 QC，印花保留工艺收发和质检前置。指定、改派前后的越权实裁均被拒。",
       "reads": [
-        "apps/web/src/digital-notification-toast.css",
-        "apps/web/src/qc-production-progress-panel.tsx",
-        "packages/ui/src/index.tsx",
-        "apps/web/src/components.tsx"
+        "apps/web/src/cutting-page.tsx",
+        "apps/api/src/cutting/cutting-routes.ts",
+        "apps/api/src/cutting/cutting-source-service.ts",
+        "apps/api/src/production-platform/cutting-completion-facts.ts",
+        "apps/api/src/production-platform/access-policy.ts",
+        "apps/api/src/production-platform/factory-flow-service.ts",
+        "apps/web/src/factory-batch-panel.tsx"
       ],
       "oldTests": [
-        "tests/unit/digital-notification-position.test.ts",
-        "tests/integration/color-and-approval-native-browser-postgres.test.ts",
+        "tests/integration/business-anchors-clock-postgres.test.ts",
         "tests/integration/factory-supervision-instances-browser-postgres.test.ts"
       ],
       "writes": [
-        "apps/web/src/digital-notification-position.ts",
-        "apps/web/src/digital-notification-toast.tsx",
-        "tests/unit/digital-notification-position.test.ts"
+        "apps/api/src/production-platform/task-service.ts",
+        "tests/helpers/business-anchor-fixture.ts",
+        "tests/integration/factory-supervision-instances-browser-postgres.test.ts"
       ],
       "checks": [
-        "unit",
-        "finance"
+        "cutcurrent",
+        "cutroles"
       ],
       "newTests": [
-        "tests/unit/digital-notification-position.test.ts"
+        "tests/helpers/business-anchor-fixture.ts",
+        "tests/integration/factory-supervision-instances-browser-postgres.test.ts"
       ]
     }
   ]

@@ -1504,6 +1504,65 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
   }
  });
 
+ it.each(['无','印花'] as const)('按岗位实裁未逐单指定师傅，末笔 PO 只交接一次，裁后工艺 %s',async craft=>{
+  const f=h.f,cutter=f.people['cutting-worker']!,warehouse=f.people.warehouse!;
+  const ready=await f.bulkReady(craft,undefined,2,f.sourcing,{teamCutting:true,poQuantities:[40,60],poColors:['黑','蓝']});
+  const orders=(await f.db.query('SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1 ORDER BY sourcing_line_position',[ready.caseId])).rows;
+  const flow=new FactoryFlowService(f.db);
+  const counts=async()=> (await f.db.query(`SELECT
+   (SELECT count(*)::int FROM digital_bulk_cutting_completions WHERE production_order_id=$1 AND completed_by=$2) AS completions,
+   (SELECT count(*)::int FROM digital_production_task_events WHERE resource_id=$1 AND event_kind='cutting_scope_completed') AS scopes,
+   (SELECT count(*)::int FROM digital_production_task_access WHERE production_order_id=$1 AND task_kind='warehouse_dispatch') AS dispatches`,
+   [ready.id,cutter.actorId])).rows[0];
+  expect(orders).toHaveLength(2);
+  const steps=craft==='无'?[0,1]:[1,0];
+  for(const [position,index] of steps.entries()){
+   const id=orders[index].cutting_order_id,quantity=index===0?40:60;
+   const tab=await h.open(cutter.actorId,1165,{},'/ui/cutting');
+   try{
+    const page=tab.page,photo=await routeIsolatedQualityPhotos(tab.context,f.storage);
+    await page.locator('a[href*="/cutting/orders/'+id+'"]').click({timeout:10000});
+    await page.getByLabel(/士啤片/).first().fill('1');
+    await page.getByLabel(/实裁数/).first().fill(String(quantity));
+    await page.locator('input[type=file]').setInputFiles(photo);
+    const [saved]=await Promise.all([page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/cutting/orders/'+id+'/records')),
+     page.getByRole('button',{name:'提交登记',exact:true}).click()]);
+    expect(saved.status(),saved.ok()?'':await saved.text()).toBe(201);
+    const replay=await tab.context.request.fetch(saved.request());
+    expect(replay.status()).toBe(201);
+    expect(replay.headers()['idempotency-replayed']).toBe('true');
+    const row=(await f.db.query('SELECT actual_cut_count::int,recorded_by,cardinality(attachment_ids) AS photos FROM cutting_records WHERE cutting_order_id=$1',[id])).rows;
+    expect(row).toEqual([{actual_cut_count:quantity,recorded_by:cutter.actorId,photos:1}]);
+    expect(await counts()).toEqual({completions:position,scopes:position+1,dispatches:position});
+   }finally{await tab.close();}
+  }
+  // Completing the physical cuts does not give the cutter order-level access.
+  await expect(flow.read(cutter,ready.id)).rejects.toMatchObject({statusCode:404});
+  const state=await flow.read(warehouse,ready.id);
+  expect(state.tasks.filter(t=>t.taskKind==='warehouse_dispatch')).toHaveLength(1);
+  if(craft!=='无'){
+   // Warehouse permissions intentionally exclude the handoffs to other roles.
+   const tasks=await f.db.query(`SELECT task_kind FROM digital_production_task_access
+    WHERE production_order_id=$1 AND task_kind IN ('process_logistics','bulk_qc') ORDER BY task_kind`,[ready.id]);
+   expect(tasks.rows).toEqual([{task_kind:'bulk_qc'},{task_kind:'process_logistics'}]);
+   expect(state.canPartialDispatch).toBe(false);
+   return;
+  }
+  const tab=await h.open(warehouse.actorId,1363,{},'/ui/digital-production?workspace=warehouse&search='+encodeURIComponent(state.lines[0]!.poNumber!));
+  try{
+   const page=tab.page;
+   await page.getByRole('button',{name:/打开订单/}).press('Enter');
+   await page.getByRole('link',{name:'寄料',exact:true}).click();
+   const work=page.getByRole('region',{name:'仓库实际发厂',exact:true});
+   for(const line of state.lines)await work.locator('input[name="quantity:'+line.lineId+'"]').fill(line.color==='黑'?'40':'60');
+   const [saved]=await Promise.all([page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/factory-flow/dispatch')),
+    page.getByRole('button',{name:'保存裁片寄出',exact:true}).click()]);
+   expect(saved.status(),saved.ok()?'':await saved.text()).toBe(200);
+   const after=await flow.read(ready.primary,ready.id);
+   expect(after.batchTotals?.map(row=>row.sent)).toEqual([40,60]);
+   expect(after.tasks.some(t=>t.taskKind==='factory_production_qc')).toBe(true);
+  }finally{await tab.close();}
+ });
  it('posts a real partial dispatch from the assigned warehouse task and reads the same fact from the original factory page',async()=>{
   const f=h.f,warehouse=f.people.warehouse!,ready=await f.bulkReady('无',undefined,1,f.sourcing,{quantity:10});
   const cut=(await f.db.query('SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1',[ready.caseId])).rows[0];
