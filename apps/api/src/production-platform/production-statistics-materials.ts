@@ -42,10 +42,16 @@ export async function productionMaterialFacts(db:PoolClient,orderId:string,gates
  // still resolves to the original production assignment after repricing.
  const assignments=new Map(original.map(i=>[i.decisionId,i.executionId]));
  const execution=(id:string)=>destination?.allocation?.executionByDecision.get(id)??assignments.get(id)??id;
+ // Preserve order-only historical records. A pooled send can only join
+ // another PO send if its own approval has exactly that one line and
+ // both movements belong to the same material and factory execution.
+ const lineKey=(i:typeof original[number],line:string)=>[i.materialId,i.factoryId,i.decisionId&&execution(i.decisionId),line].join(':');
+ const explicit=new Set(original.flatMap(i=>i.lineId&&i.decisionId?[lineKey(i,i.lineId)]:[]));
  const issued=original.map(issue=>{
+  const lineId=issue.lineId??(issue.soleApprovedLine&&explicit.has(lineKey(issue,issue.soleApprovedLine))?issue.soleApprovedLine:null);
   const decisionId=issue.decisionId?execution(issue.decisionId):null;
   const scopeVersion=decisionId?'instruction:'+issue.instructionVersion+':execution:'+decisionId:issue.scopeVersion;
-  const matches=bindings.filter(r=>r.instructionMaterialId===issue.materialId&&(!r.lineIds||issue.lineId&&r.lineIds.includes(issue.lineId)));
+  const matches=bindings.filter(r=>r.instructionMaterialId===issue.materialId&&(!r.lineIds||lineId&&r.lineIds.includes(lineId)));
   const units=matches.length===1?matches[0]!.unitBasis:undefined;
   const factor=units&&issue.type==='accessory'&&issue.unit===units.purchase&&units.purchase!==units.stock?
    units.stockPerPurchase??fixedRatio(units.purchase,units.stock):undefined;
@@ -53,7 +59,7 @@ export async function productionMaterialFacts(db:PoolClient,orderId:string,gates
   const converted=units&&factor?{unit:units.stock,grossQuantity:toStock(issue.grossQuantity),
    effectiveQuantity:issue.effectiveQuantity===null?null:toStock(issue.effectiveQuantity),
    returnedQuantity:issue.returnedQuantity===null?null:toStock(issue.returnedQuantity)}:{};
-  return {...issue,...converted,decisionId,scopeVersion,original:issue};
+  return {...issue,...converted,lineId,decisionId,scopeVersion,original:issue};
  });
  const byEvent=new Map(issued.map(i=>[i.id,i]));
  for(const issue of issued){

@@ -86,9 +86,8 @@ export async function productionMaterialIssues(db:PoolClient,orderId:string){
  return rows.flatMap(event=>event.payload.items.map(item=>{
   const {materialId,unit}=item,{instructionVersion}=event.payload;
   const approval=issueApproval(approvals,item,event.payload.supplierId,event.recorded_at);
-  // A pooled receipt has no PO key. Only the unique PO of its own
-  // immutable approval can disambiguate it, never a current assignment.
-  const lineId=item.scope?.lineId??(approval?.lineIds.length===1?approval.lineIds[0]!:null);
+  const lineId=item.scope?.lineId??null;
+  const soleApprovedLine=approval?.lineIds.length===1?approval.lineIds[0]:undefined;
   const fabric=event.document?.fabrics?.find(r=>r.id===materialId);
   const accessory=event.document?.accessories?.find(r=>r.id===materialId);
   const type=fabric&&!accessory?'fabric':accessory&&!fabric?'accessory':'material';
@@ -98,7 +97,7 @@ export async function productionMaterialIssues(db:PoolClient,orderId:string){
    quality:['现场登记','已核实'].includes(event.time_quality)?'verified':'unverified',sourceRefs:[ref]}:
    {at:null,date:null,precision:'unknown',quality:'unknown',sourceRefs:[ref]};
   const amounts=issueAmounts(item,bound.filter(row=>row.eventId===event.event_id&&row.lineId===lineId&&row.instructionId===materialId),sourceRefs);
-  return {id:event.event_id+':'+materialId,instructionVersion,materialId,lineId,unit,type,name:item.name,category:event.document?.category??null,
+  return {id:event.event_id+':'+materialId,instructionVersion,materialId,lineId,soleApprovedLine,unit,type,name:item.name,category:event.document?.category??null,
    factoryId:approval?.supplierId??null,factoryName:approval?.name,decisionId:approval?.sourcingDecisionId,executionId:approval?.executionId,
    scopeVersion:'instruction:'+instructionVersion+':approval:'+(approval?.approvalSnapshotId??'unmapped'),
    time,recordedAt:event.recorded_at.toISOString(),sourceRefs,...amounts};
