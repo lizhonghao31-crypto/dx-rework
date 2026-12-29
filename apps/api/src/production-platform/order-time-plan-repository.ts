@@ -110,6 +110,23 @@ export class OrderTimePlanRepository{
    AND ${resource.kind==='source'?'source_id':'production_order_id'}=$2 ORDER BY revision DESC LIMIT 1`,[resource.kind,resource.id])).rows[0];
   return row?saved(row):null;
  }
+ /** A shipment records a business day, not an instant. Exclude plans adopted
+  * after that day or recorded after this shipment, including same-day edits.
+  * The parent order and actual factory event scope every lookup. */
+ async shipmentPlans(orderId:string):Promise<ReadonlyMap<string,StoredOrderTimePlan>>{
+  if(!await this.available())return new Map();
+  const {rows}=await this.db.query<Row&{operation_event_id:string}>(`SELECT shipment.operation_event_id,adopted.*
+   FROM digital_production_child_links link
+   JOIN sourcing_production_shipments shipment ON shipment.production_order_id=link.child_id
+   JOIN LATERAL (
+    SELECT v.* FROM digital_order_time_plan_versions v
+    WHERE v.resource_kind='order' AND v.production_order_id=link.production_order_id
+     AND v.recorded_at<=shipment.created_at
+     AND (v.business_time->>'now')::timestamptz<((shipment.shipped_on+1)::timestamp AT TIME ZONE 'Asia/Shanghai')
+    ORDER BY v.revision DESC LIMIT 1
+   ) adopted ON true WHERE link.module='production' AND link.production_order_id=$1`,[orderId]);
+  return new Map(rows.map(row=>[row.operation_event_id,saved(row)]));
+ }
  /** Batch the same latest adopted snapshots for already-authorized orders. */
  async currentOrders(ids:readonly string[]):Promise<ReadonlyMap<string,StoredOrderTimePlan>>{
   if(!ids.length||!await this.available())return new Map();
