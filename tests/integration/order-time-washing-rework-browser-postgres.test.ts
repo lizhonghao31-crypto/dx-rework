@@ -166,7 +166,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect(await panel.locator('..').innerText()).toContain('2026/11/20');
   }finally{await dest.close();}
   await f.advance(scene,'2026-11-17T09:00:00.000Z');
-  await f.runtime.run(scene,f.root,async()=>{
+  const single=await f.runtime.run(scene,f.root,async()=>{
    const overrides={return_logistics:{...v.nodes.return_logistics!,minutes:5760}};
    const preview=await requests.check(manager,{kind:'arrangement',resource:resource()},overrides);
    await requests.arrange(manager,{resource:resource(),fingerprint:preview.fingerprint,overrides,acceptLate:true},randomUUID());
@@ -179,11 +179,14 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect(current.nodes.find(n=>n.id==='garment_packing:'+lineId)?.availabilityBound?.earliest).toBe('2026-11-19T18:00:00.000Z');
    expect(current.completionEstimate.earliest).toBe('2026-11-19T18:00:00.000Z');
    await new JourneyFactRepository(f.db).buildOne(resource());
-   const list=await journey.list(manager,JourneyFilterSchema.parse({scope:'production'}));
-   const summary=list.items.find(item=>item.orderId===orderId)!.fixedSchedule!.scopes.find(scope=>scope.lineId===lineId)!;
-   expect(summary.nodes.find(n=>n.id==='return_logistics:'+lineId)?.availabilityBound).toEqual(arrived);
-   expect(summary.completionEstimate).toEqual(current.completionEstimate);
+   return current;
   });
+  // The manager's list contains multiple orders. Resolve their own clocks,
+  // outside the single order's guarded arrangement transaction.
+  const list=await journey.list(manager,JourneyFilterSchema.parse({scope:'production'}));
+  const summary=list.items.find(item=>item.orderId===orderId)!.fixedSchedule!.scopes.find(scope=>scope.lineId===lineId)!;
+  expect(summary.nodes.find(n=>n.id==='return_logistics:'+lineId)?.availabilityBound).toEqual(arrived);
+  expect(summary.completionEstimate).toEqual(single.completionEstimate);
   const cockpit=await h.open(manager.actorId,1363,{},'/ui/digital-cockpit?selected='+orderId);
   try{
    await cockpit.page.getByRole('button',{name:'回货与装箱节点明细',exact:true}).first().click();
