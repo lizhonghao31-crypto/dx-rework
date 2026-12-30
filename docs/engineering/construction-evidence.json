@@ -1,124 +1,218 @@
 {
   "version": 1,
-  "base": "1d056870f47f9e8bb5c1a84f2e8591f8433b1456",
-  "sourceFingerprint": "0538a1bae9c6cd987a5dafff85f06ff983556a297bc9ec723b7d27b9443159a3",
+  "base": "bda6cd0992981370d44c6680e221d6d15370b32a",
+  "sourceFingerprint": "5bc9e6d9084a199d5766548637dbd1e58c028ba27b87d830defa0aba92a08bfd",
   "risk": "full",
   "checks": [
     {
-      "id": "native",
+      "id": "finalpath",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/order-time-requests-browser-postgres.test.ts -t records\\ original\\ workbench\\ sample\\ approval\\|adjusts\\ a\\ missing\\ factory\\ duration --reporter=verbose --reporter=json --outputFile.json=/tmp/slafix/a/native.json",
-      "testedHead": "d498d0fe601ca0ef07beb17c184405f77bf13751",
-      "sourceFingerprint": "0538a1bae9c6cd987a5dafff85f06ff983556a297bc9ec723b7d27b9443159a3",
-      "cwd": "/tmp/slafix/a/src",
-      "startedAt": "2026-12-30T03:36:59.139Z",
-      "endedAt": "2026-12-30T03:37:59.573Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/m01-production-statistics-postgres.test.ts tests/integration/receiving-board-native-browser-postgres.test.ts tests/unit/m01-production-statistics.test.ts -t projects\\ original\\ split\\ issues30\\|retains\\ known\\ material\\ quantity\\ and\\ credible\\|keeps\\ a\\ post-dispatch\\ split --reporter=verbose --reporter=json --outputFile.json=/tmp/slafix/b/finalpath.json",
+      "testedHead": "e7ebc03ae6ed3b3949d1d51eac048ecac64d8a46",
+      "sourceFingerprint": "5bc9e6d9084a199d5766548637dbd1e58c028ba27b87d830defa0aba92a08bfd",
+      "cwd": "/tmp/slafix/b/src",
+      "startedAt": "2026-12-30T04:42:49.023Z",
+      "endedAt": "2026-12-30T04:43:33.989Z",
       "exitCode": 0,
       "passed": 3,
       "failed": 0,
-      "skipped": 17,
-      "log": "/tmp/slafix/a/native.json",
-      "logSha256": "57b7821a9a50d09b567bde5ef14aa3b3f467179f04b33e42ee49fb50866462f3",
+      "skipped": 53,
+      "log": "/tmp/slafix/b/finalpath.json",
+      "logSha256": "290203b0591cd424b44475a3c4aeb10f17a15ef7690a8b4bc2a65617623928bf",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "57b7821a9a50d09b567bde5ef14aa3b3f467179f04b33e42ee49fb50866462f3"
+          "sha256": "290203b0591cd424b44475a3c4aeb10f17a15ef7690a8b4bc2a65617623928bf"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。Chromium 真正走设计工作台客户认可，五分钟后以相同请求键重试，核原评语与时间依据只有一份。旧记录时间为空，供应链总监从待办补工厂五天，读回黑白两张 PO，原来没有认可记录的正常流程仍按原排程办理。改前分别实测到认可未记时及补工期后仍无法提交，改后原例通过。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。真实 Chromium 和 PG 复验仓管原款号搜索选分厂，待收列表、第一次分厂收货和第二次原厂收货，跟单、财务、质检和整单数量分别核对。原 0261 及首轮 CI 同样复现统计测试仍期待未核时间。现逐笔验证 30、50、20 粒寄料真实发生时刻、首次末次读回，另验历史未核时间仍不计入。"
     },
     {
-      "id": "schedule",
+      "id": "ownernew",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/unit/order-time-framework-facts.test.ts tests/unit/order-time-framework-settings.test.ts tests/unit/order-time-framework-submission.test.ts tests/unit/order-time-framework.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/slafix/a/schedule.json",
-      "testedHead": "d498d0fe601ca0ef07beb17c184405f77bf13751",
-      "sourceFingerprint": "0538a1bae9c6cd987a5dafff85f06ff983556a297bc9ec723b7d27b9443159a3",
-      "cwd": "/tmp/slafix/a/src",
-      "startedAt": "2026-12-30T03:37:02.730Z",
-      "endedAt": "2026-12-30T03:37:09.485Z",
-      "exitCode": 0,
-      "passed": 62,
-      "failed": 0,
-      "skipped": 0,
-      "log": "/tmp/slafix/a/schedule.json",
-      "logSha256": "12501864159703fb8b7fd1b41e5b407ddb92179495910019df4f6f614a7a199c",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "12501864159703fb8b7fd1b41e5b407ddb92179495910019df4f6f614a7a199c"
-        }
-      ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。按客户、原开发轮次和 PO 取批样。已认可缺时保留未知和已证实的延误，另一 PO 要求缺失或其他必要节点缺时仍拦。核试算与生效存储一致、设置演算与已有责任时钟不变。"
-    },
-    {
-      "id": "guards",
-      "kind": "tests",
-      "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/instruction-forecast-native-browser-postgres.test.ts tests/integration/development-execution-read-native-browser-postgres.test.ts -t blocks\\ one\\ native\\ instruction\\ for\\ a\\ proved\\|captures\\ and\\ supplements\\ the\\ original\\ customer\\ approval\\ date --reporter=verbose --reporter=json --outputFile.json=/tmp/slafix/a/guards.json",
-      "testedHead": "d498d0fe601ca0ef07beb17c184405f77bf13751",
-      "sourceFingerprint": "0538a1bae9c6cd987a5dafff85f06ff983556a297bc9ec723b7d27b9443159a3",
-      "cwd": "/tmp/slafix/a/src",
-      "startedAt": "2026-12-30T03:38:00.680Z",
-      "endedAt": "2026-12-30T03:39:25.790Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/acceptance-maintenance-postgres.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/slafix/b/ownernew.json",
+      "testedHead": "e7ebc03ae6ed3b3949d1d51eac048ecac64d8a46",
+      "sourceFingerprint": "5bc9e6d9084a199d5766548637dbd1e58c028ba27b87d830defa0aba92a08bfd",
+      "cwd": "/tmp/slafix/b/src",
+      "startedAt": "2026-12-30T04:45:33.855Z",
+      "endedAt": "2026-12-30T04:45:42.357Z",
       "exitCode": 0,
       "passed": 2,
       "failed": 0,
-      "skipped": 71,
-      "log": "/tmp/slafix/a/guards.json",
-      "logSha256": "e5d8c6e05dd0c518e3fcdf0d1bb956faa3fa0687d48542aab53944f7a317797e",
+      "skipped": 0,
+      "log": "/tmp/slafix/b/ownernew.json",
+      "logSha256": "eb8ec64efb07d77efd1b23a78997c3b238f830314429a0ded5f4f449ae6fdb53",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "e5d8c6e05dd0c518e3fcdf0d1bb956faa3fa0687d48542aab53944f7a317797e"
+          "sha256": "eb8ec64efb07d77efd1b23a78997c3b238f830314429a0ded5f4f449ae6fdb53"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原旧表单补录实际客户批复日期、客户中间沟通及要求修改仍可用，不据此生成复核任务。制单原入口仍对真实 PO 缺口提示并交接，不能用有效批样抹掉其他实际缺口。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原 0262 文件在双账号上升级。旧版应用读视图实测 42501，修后沿用已有的原收货读取权，不能写入视图。检查旧库迁移保护、收货范围以及两套测试配置只允许经核验的整对版本。"
+    },
+    {
+      "id": "toolpin",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/unit/recovery244-update.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/slafix/b/toolpin.json",
+      "testedHead": "e7ebc03ae6ed3b3949d1d51eac048ecac64d8a46",
+      "sourceFingerprint": "5bc9e6d9084a199d5766548637dbd1e58c028ba27b87d830defa0aba92a08bfd",
+      "cwd": "/tmp/slafix/b/src",
+      "startedAt": "2026-12-30T04:42:54.534Z",
+      "endedAt": "2026-12-30T04:42:58.339Z",
+      "exitCode": 0,
+      "passed": 31,
+      "failed": 0,
+      "skipped": 0,
+      "log": "/tmp/slafix/b/toolpin.json",
+      "logSha256": "caeff2d64f95b5e13d01d4656a1c31a502205a4407d5b4f17980d7c23d80c22e",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "caeff2d64f95b5e13d01d4656a1c31a502205a4407d5b4f17980d7c23d80c22e"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。现场实际旧入口 c37dba37 已由用户只读回传并授权。改前拒绝现场工具，修后只接受已确认摘要，改一位即拒绝。旧配对、未知组合、下载校验、备份与回退检查均保留。"
     }
   ],
   "rules": [
     {
-      "source": "用户批准 008 补正。现场原申请 v3 一轮整款本客户最终认可，缺实际批复时间。普通总监填五天能算出最早出货，却无法办理。原申请的实际生效仍待现场复验。",
-      "rule": "设计师工作台选择客户认可时由原服务记提交业务时刻。只把已有效认可但缺时的历史节点排除出必要缺项，保留未知时间标记，按已有依赖排后续，试算、申请和保存采用同一判断。",
-      "initialization": "隔离样本实际批复记录及缺时间的旧记录分别准备。旧记录黑40、白60，交期2027年5月31日，未填工厂工期，开发有逾期。另用合成旧版双工艺订单跨版本验证退回重送 v3，证据独立保留。",
-      "dateAndPermission": "原设计师在本单本轮登记，普通供应链总监原待办处理。原客户、适用 PO、原截止、审批权限、幂等及历史未留存时间不变。客户报价确认与客户样板认可各自保留。",
-      "expectation": "核本轮原审批时刻没有被重试覆盖。双 PO 仅生成一张正式单，已完成无时间的节点冻结仍为空。缺真实工期、其他时效输入缺失及已证迟交仍按现有规则处理。",
+      "source": "用户经点点明确批准。040 黑色同一裁单已发 4 加 36，转厂 20 后仓管界面只显示最新加工厂。真实原事件工厂标识为空，实际记到原厂。仅修同一 PO 分厂收货及相关读写，不改现场记录。 用户回传原更新工具完整摘要并同意在本单一并修正该版接力，保留校验与回退。",
+      "rule": "按原 PO、裁单及真实发厂份额，依已生效逐行转厂划分待收。保留原厂实收，后续只计有效归属。仓库原收货和追加沿用现有工厂选择，锁内按工厂复核余量。整单保留一行一计，历史错归属仅允许有依据的维护订正，绝不按最新厂推断。",
+      "initialization": "隔离 PG 真实办理原厂黑色两次合计 40 与蓝色 60 发厂，原厂蓝色实收 10。后来仅转黑 20。改前仓管提交黑色 20 复现 201 却无分厂标识。改后沿同样入口核对双厂，再核对有据历史订正和未经授权及不符合范围的反例。",
+      "dateAndPermission": "普通仓管原入口，跟单读本单物流，质检按原收货明细核验。保留发厂时刻和发回冻结用时，分配按实际生效先后。旧据不覆盖，既有财务价格和权限不变，维护订正仅关系所有者可操作。",
+      "expectation": "第一次收货后原厂黑 20/0/20、蓝 60/10/50，分厂黑 20/20/0，合计 100/30/70。再收原厂黑 20 合计 100/50/50。两厂分别 400 和 120 原账不变，错厂及旧页不得占用另一厂份额。",
       "reads": [
-        "apps/api/src/production-platform/development-technical-service.ts",
-        "apps/api/src/production-platform/development-comment-time.ts",
-        "apps/api/src/production-platform/order-time-operation-state.ts",
-        "apps/api/src/production-platform/order-time-plan-repository.ts",
-        "apps/api/src/production-platform/order-time-framework-route.ts",
-        "apps/api/src/production-platform/order-time-approval-facts.ts",
-        "apps/api/src/production-platform/series-plan-facts.ts",
-        "apps/api/src/production-platform/fixed-timeline-targets.ts",
-        "apps/web/src/order-time-request-page.tsx"
+        "apps/api/src/production-platform/receiving-summary.ts",
+        "apps/api/src/receiving/receiving-service.ts",
+        "apps/api/migrations/0259_sourcing_po_terms.sql",
+        "apps/api/src/sourcing/production-exclusion-service.ts",
+        "apps/api/src/production-platform/whole-order-deletion-scope.ts"
       ],
       "oldTests": [
-        "tests/integration/order-time-requests-browser-postgres.test.ts",
-        "tests/integration/instruction-forecast-native-browser-postgres.test.ts",
-        "tests/integration/development-execution-read-native-browser-postgres.test.ts",
-        "tests/unit/order-time-framework.test.ts",
-        "tests/unit/order-time-framework-facts.test.ts",
-        "tests/unit/order-time-framework-submission.test.ts"
+        "tests/integration/receiving-board-native-browser-postgres.test.ts",
+        "tests/integration/factory-logistics-cockpit-postgres.test.ts",
+        "tests/integration/sourcing-pr03-postgres.test.ts",
+        "tests/integration/m01-production-statistics-postgres.test.ts",
+        "tests/integration/production-closure-postgres.test.ts",
+        "tests/integration/warehouse-fabric-handover-postgres.test.ts",
+        "tests/integration/cost-handoff-native-browser-postgres.test.ts",
+        "tests/unit/receiving-summary.test.ts",
+        "tests/unit/recovery244-update.test.ts",
+        "tests/integration/acceptance-maintenance-postgres.test.ts",
+        "tests/unit/m01-production-statistics.test.ts"
       ],
       "writes": [
-        "apps/api/src/production-platform/order-time-framework-submission.ts",
-        "apps/api/src/production-platform/order-time-framework.ts",
-        "apps/web/src/development-technical-workspace.tsx",
-        "tests/integration/order-time-requests-browser-postgres.test.ts",
-        "tests/unit/order-time-framework.test.ts"
+        "apps/api/migrations/0262_factory_receipt_scope.sql",
+        "apps/api/src/platform/migration-manifest.json",
+        "apps/api/src/production-platform/bulk-washing-service.ts",
+        "apps/api/src/production-platform/factory-return-logistics.ts",
+        "apps/api/src/production-platform/garment-quality.ts",
+        "apps/api/src/production-platform/journey-query.ts",
+        "apps/api/src/production-platform/order-closure-service.ts",
+        "apps/api/src/production-platform/quality-center-garment-directory.ts",
+        "apps/api/src/production-platform/receiving-forecast.ts",
+        "apps/api/src/production-platform/warehouse-factory-dispatch-evidence.ts",
+        "apps/api/src/receiving/native-receipt-admission.ts",
+        "apps/api/src/receiving/native-receipt-qualification.ts",
+        "apps/api/src/receiving/pending-receiving-native-receipts.ts",
+        "apps/api/src/receiving/pending-receiving-original-allocation.ts",
+        "apps/api/src/receiving/receiving-analysis.ts",
+        "apps/api/src/sourcing/production-analysis.ts",
+        "apps/api/src/sourcing/production-closure-service.ts",
+        "apps/web/src/production-closure-ui.tsx",
+        "apps/web/src/receiving-page.tsx",
+        "scripts/deploy/acceptance-migration-requirements.json",
+        "scripts/deploy/main-maintenance-plans.json",
+        "scripts/deploy/update-recovery244.sh",
+        "tests/helpers/business-anchor-fixture.ts",
+        "tests/integration/acceptance-maintenance-postgres.test.ts",
+        "tests/integration/cost-handoff-native-browser-postgres.test.ts",
+        "tests/integration/factory-logistics-cockpit-postgres.test.ts",
+        "tests/integration/m01-production-statistics-postgres.test.ts",
+        "tests/integration/production-analysis-postgres.cases.ts",
+        "tests/integration/receiving-analysis-postgres.cases.ts",
+        "tests/integration/receiving-board-native-browser-postgres.test.ts",
+        "tests/integration/warehouse-fabric-handover-postgres.test.ts",
+        "tests/unit/digital-pmc-readonly-access.test.ts",
+        "tests/unit/recovery244-update.test.ts",
+        "vitest.business-chain.config.ts",
+        "vitest.config.ts",
+        "apps/api/src/receiving/native-receipt-admission.ts#admitNativeReceipt"
       ],
       "checks": [
-        "native",
-        "schedule",
-        "guards"
+        "finalpath",
+        "ownernew",
+        "toolpin"
       ],
       "newTests": [
-        "tests/integration/order-time-requests-browser-postgres.test.ts",
-        "tests/unit/order-time-framework.test.ts"
+        "tests/helpers/business-anchor-fixture.ts",
+        "tests/integration/acceptance-maintenance-postgres.test.ts",
+        "tests/integration/cost-handoff-native-browser-postgres.test.ts",
+        "tests/integration/factory-logistics-cockpit-postgres.test.ts",
+        "tests/integration/m01-production-statistics-postgres.test.ts",
+        "tests/integration/production-analysis-postgres.cases.ts",
+        "tests/integration/receiving-analysis-postgres.cases.ts",
+        "tests/integration/receiving-board-native-browser-postgres.test.ts",
+        "tests/integration/warehouse-fabric-handover-postgres.test.ts",
+        "tests/unit/digital-pmc-readonly-access.test.ts",
+        "tests/unit/recovery244-update.test.ts"
       ]
+    }
+  ],
+  "authorizationScope": [
+    {
+      "path": "apps/api/migrations/0262_factory_receipt_scope.sql",
+      "kind": "migration",
+      "behavior": "新增分厂收货投影及原关联保护。保留原始发厂、收货与合同，历史订正不得覆盖原件或自动改账。",
+      "action": "added",
+      "symbols": []
+    },
+    {
+      "path": "apps/api/src/platform/migration-manifest.json",
+      "kind": "migration",
+      "behavior": "登记分厂收货迁移版本及校验和，不修改历史迁移。",
+      "action": "modified",
+      "symbols": []
+    },
+    {
+      "path": "apps/api/src/receiving/native-receipt-admission.ts",
+      "kind": "core-write",
+      "behavior": "收货事务锁内按裁单分厂复核，未明确选择时不猜测工厂，原单厂和操作权限保留。",
+      "action": "modified",
+      "symbols": [
+        "admitNativeReceipt"
+      ]
+    },
+    {
+      "path": "apps/api/src/receiving/native-receipt-qualification.ts",
+      "kind": "read-only",
+      "behavior": "按有效归属核实收货是否有对应发厂事实",
+      "action": "modified",
+      "symbols": []
+    },
+    {
+      "path": "apps/api/src/receiving/pending-receiving-native-receipts.ts",
+      "kind": "read-only",
+      "behavior": "待收列表读取有效厂别，保留未核实收货依据",
+      "action": "modified",
+      "symbols": []
+    },
+    {
+      "path": "apps/api/src/receiving/pending-receiving-original-allocation.ts",
+      "kind": "read-only",
+      "behavior": "以真实发厂与逐行转厂份额归集可收上限",
+      "action": "modified",
+      "symbols": []
+    },
+    {
+      "path": "apps/api/src/receiving/receiving-analysis.ts",
+      "kind": "read-only",
+      "behavior": "同一裁单的分厂实收分别归集，整单不重复计数",
+      "action": "modified",
+      "symbols": []
     }
   ]
 }

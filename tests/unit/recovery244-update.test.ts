@@ -45,6 +45,9 @@ describe("0244 existing Acceptance update", () => {
     expect(probe("80572ab1f8b121681b66dce39d4ede86c203d2a6ec46edc3a487ef1dc2e24ad2")).toBe(0);
     expect(probe("265d7a2fb6cbd4c8b553c93b41935b0ade25d9566cd9eaaed8b0c334846c66fd")).toBe(0);
     expect(probe("7f60f8b31505c7c707416f8c1eac503f980f9aaa839e2fb8b00d893e846090c8")).toBe(0);
+    const installed = "c37dba37b80f5a4c7c5f658ff8fadc16cbfad94a41f31a43b9be9836735de2e0";
+    expect(probe(installed)).toBe(0);
+    expect(probe(installed.slice(0, -1) + "1")).not.toBe(0);
     expect(probe("0".repeat(64))).not.toBe(0);
   });
 
@@ -65,6 +68,7 @@ describe("0244 existing Acceptance update", () => {
       'B=candidate; changes="$1"; git_remote(){ if [[ "$2" == candidate:vitest.config.ts ]];then echo "$ordinary";else echo "$business";fi; }\n' + rules,
       "--", files.join("\n")], {env:{...process.env,ordinary:a,business:b}}).status;
     expect(actual(pins[0]!,pins[1]!)).toBe(0);
+    expect(actual("8e1432d365c187aef9ff62b37dfd3b848b5a0b6d","b37c780c1024d5846cba494e9a10076e2e9cff19")).toBe(0);
     expect(actual("55391f4f175c80bb565e14e7ac96d38511079141","383e1e6bd1d2e4bf0b23a3ed19e90ed9aa90b155")).toBe(0);
     expect(actual(pins[0]!,"383e1e6bd1d2e4bf0b23a3ed19e90ed9aa90b155")).not.toBe(0);
     expect(actual("55391f4f175c80bb565e14e7ac96d38511079141",pins[1]!)).not.toBe(0);

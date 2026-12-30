@@ -14,7 +14,7 @@ export const RECEIVING_ANALYSIS_LINKS_SQL = `SELECT receipt.receipt_id,receipt.r
  EXISTS(SELECT 1 FROM sourcing_production_exclusions exclusion
    WHERE exclusion.production_order_id=link.production_order_id) AS excluded
  FROM receiving_receipts receipt JOIN receiving_batches batch USING(receiving_batch_id)
- LEFT JOIN sourcing_production_receipt_links link USING(receipt_id)
+ LEFT JOIN sourcing_effective_receipt_links link USING(receipt_id)
  LEFT JOIN LATERAL (SELECT item.actual_quantity,item.correction_id FROM receiving_receipt_corrections item
    WHERE item.receipt_id=receipt.receipt_id ORDER BY item.created_at DESC,item.correction_id DESC LIMIT 1) correction ON true`;
 
@@ -69,11 +69,11 @@ export async function readReceivingAnalysis(database: Pool, baseSql: string, act
         count(*) FILTER(WHERE receiving_handled OR packing_handled)::text AS "handledCount",
         (SELECT count(*)::text FROM receiving_receipts receipt
           JOIN scoped_batches batch USING(receiving_batch_id) JOIN filtered f ON f.group_key=batch.group_key
-          LEFT JOIN sourcing_production_receipt_links link USING(receipt_id)
+          LEFT JOIN sourcing_effective_receipt_links link USING(receipt_id)
           WHERE link.receipt_id IS NULL AND ($3<>'' OR receipt.received_at<(($2::date+1)::timestamp AT TIME ZONE 'Asia/Shanghai'))) AS "unlinkedReceiptCount",
         (SELECT count(*)::text FROM receiving_receipts receipt
           JOIN scoped_batches batch USING(receiving_batch_id) JOIN filtered f ON f.group_key=batch.group_key
-          JOIN sourcing_production_receipt_links link USING(receipt_id)
+          JOIN sourcing_effective_receipt_links link USING(receipt_id)
           JOIN sourcing_production_exclusions exclusion USING(production_order_id)
           WHERE $3<>'' OR receipt.received_at<(($2::date+1)::timestamp AT TIME ZONE 'Asia/Shanghai')) AS "excludedReceiptCount"
       FROM filtered`, values);
@@ -103,8 +103,8 @@ export async function readReceivingAnalysis(database: Pool, baseSql: string, act
             FROM receiving_receipt_corrections item WHERE item.receipt_id=receipt.receipt_id
               AND ($3<>'' OR item.created_at<(($2::date+1)::timestamp AT TIME ZONE 'Asia/Shanghai'))
             ORDER BY item.created_at DESC,item.correction_id DESC LIMIT 1) correction ON true
-          LEFT JOIN sourcing_production_receipt_links link USING(receipt_id)
-          LEFT JOIN sourcing_production_orders production ON production.production_order_id=link.production_order_id AND ${productionNotExcluded}
+          LEFT JOIN sourcing_effective_receipt_links link USING(receipt_id)
+          LEFT JOIN sourcing_production_factory_orders production ON production.production_order_id=link.production_order_id AND production.factory_decision_id IS NOT DISTINCT FROM link.factory_decision_id AND ${productionNotExcluded}
           WHERE batch.group_key=f.group_key AND ($3<>'' OR receipt.received_at<(($2::date+1)::timestamp AT TIME ZONE 'Asia/Shanghai'))),'[]'::jsonb) AS receipts,
         COALESCE((SELECT jsonb_agg(jsonb_build_object('revisionId',revision.packing_revision_id,
           'receivingBatchId',revision.receiving_batch_id,'quantity',revision.packing_quantity::text,'recordedAt',revision.created_at)

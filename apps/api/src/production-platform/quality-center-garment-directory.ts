@@ -26,7 +26,7 @@ export async function qualityCenterGarmentDirectory(pool:Pool,actor:TrustedActor
    JOIN digital_production_po_lines p ON p.production_order_id=o.production_order_id AND p.line_id=m.line_id
    JOIN digital_production_task_events e ON e.event_kind='garment_receipt_registered' AND e.resource_kind='order'
        AND e.resource_id=o.production_order_id AND e.payload->>'receiptId'=r.receipt_id::text
-   LEFT JOIN sourcing_production_receipt_links link ON link.receipt_id=r.receipt_id
+   LEFT JOIN sourcing_effective_receipt_links link ON link.receipt_id=r.receipt_id
    LEFT JOIN sourcing_production_factory_orders ship ON ship.production_order_id=link.production_order_id AND ship.factory_decision_id IS NOT DISTINCT FROM link.factory_decision_id
    WHERE b.deleted_at IS NULL AND ($1::uuid IS NULL OR EXISTS(SELECT 1 FROM acceptance_sla_clock_resources x
      WHERE x.scenario_id=$1 AND x.resource_kind='order' AND x.resource_id=o.production_order_id))

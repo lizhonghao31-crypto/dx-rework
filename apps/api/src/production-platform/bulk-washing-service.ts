@@ -44,7 +44,7 @@ async function assembleWashingSheet(db:WashingDB,orderId:string,plans:WashingPla
  const plansById=new Map(plans.map(plan=>[plan.id,plan])),eventsByScope=new Map<string,typeof events>();
  for(const event of events){const own=eventsByScope.get(event.scopeId);if(own)own.push(event);else eventsByScope.set(event.scopeId,[event]);}
  const receipts=await garmentQuality(db,orderId),factories=await factoryProductionScopes(db,orderId);
- const receiptLinks=(await db.query(`SELECT l.receipt_id,l.production_order_id,l.factory_decision_id FROM sourcing_production_receipt_links l
+ const receiptLinks=(await db.query(`SELECT l.receipt_id,l.production_order_id,l.factory_decision_id FROM sourcing_effective_receipt_links l
   JOIN digital_production_child_links c ON c.module='production' AND c.child_id=l.production_order_id WHERE c.production_order_id=$1`,[orderId])).rows;
  const observed=observationAt??businessNow().toISOString(),termination=await journeyTermination(db,{kind:'order',id:orderId},observed);
  const inputs=[...receipts.map(r=>({scopeId:`receipt:${r.receiptId}`,lineId:r.lineId,factoryDecisionId:null,quantityVersion:r.quantityVersion,quantity:r.quantity,

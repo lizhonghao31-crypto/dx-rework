@@ -92,7 +92,7 @@ export async function readProductionAnalysis(client: PoolClient, allVisibleOrder
     if (!actor.actorRoles.includes("root_superuser")) await client.query("SELECT access_authorized_actor_roles($1,$2)",[actor.actorId,"dashboard:management:read"]);
     const unambiguous = batches.rows.filter(batch=>batch.order_count===1 && batch.unlinked_count===0).map(batch=>batch.receiving_batch_id);
     const qualityScope=`FROM rework_orders rework JOIN receiving_receipts receipt ON receipt.receiving_batch_id=rework.source_receiving_batch_id
-      JOIN sourcing_production_receipt_links link USING(receipt_id)
+      JOIN sourcing_effective_receipt_links link USING(receipt_id)
       JOIN unnest($2::uuid[],$3::uuid[]) selected(production_order_id,factory_decision_id)
         ON selected.production_order_id=link.production_order_id AND selected.factory_decision_id IS NOT DISTINCT FROM (to_jsonb(link)->>'factory_decision_id')::uuid
       WHERE rework.source_receiving_batch_id=ANY($1::uuid[]) AND rework.status NOT IN ('draft','cancelled','deleted')`;

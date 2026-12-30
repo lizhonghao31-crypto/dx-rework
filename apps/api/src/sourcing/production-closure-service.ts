@@ -182,7 +182,7 @@ export class ProductionClosureService {
    WHERE production.production_order_id=ANY($1::uuid[]) AND ${productionNotExcluded}`,[ids]);
   const receipts=await this.database.query<{production_order_id:string;receipt_id:string;receiving_batch_id:string;actual_quantity:number;received_at:Date;archived:boolean;factory_decision_id:string|null}>(`SELECT link.production_order_id,link.factory_decision_id,receipt.receipt_id,receipt.receiving_batch_id,
    COALESCE(correction.actual_quantity,receipt.actual_quantity)::integer AS actual_quantity,receipt.received_at,batch.deleted_at IS NOT NULL AS archived
-   FROM sourcing_production_receipt_links link JOIN receiving_receipts receipt USING(receipt_id) JOIN receiving_batches batch USING(receiving_batch_id)
+   FROM sourcing_effective_receipt_links link JOIN receiving_receipts receipt USING(receipt_id) JOIN receiving_batches batch USING(receiving_batch_id)
    LEFT JOIN LATERAL (SELECT actual_quantity FROM receiving_receipt_corrections WHERE receipt_id=receipt.receipt_id ORDER BY created_at DESC,correction_id DESC LIMIT 1) correction ON true
    WHERE link.production_order_id=ANY($1::uuid[]) ORDER BY receipt.received_at,receipt.receipt_id`,[ids]);
   const orders=receipts.rows.length&&(await this.database.query("SELECT to_regclass('digital_production_child_links') AS relation")).rows[0]?.relation?

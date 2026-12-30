@@ -82,6 +82,15 @@ export async function businessAnchorFixture(url:string,options?:{throughVersion?
   if(options?.throughVersion&&!manifest.migrations.some((row:{version:string})=>row.version===options.throughVersion))throw Error('Exact historical fixture migration required');
   await db.query('CREATE TABLE schema_migrations(version text PRIMARY KEY,checksum char(64) NOT NULL,applied_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP)');
   for(const migration of manifest.migrations.filter((row:{version:string})=>!options?.throughVersion||row.version<=options.throughVersion)){const sql=await readFile(frozenRelease ? releaseSqlUrl(migration.version+".sql") : new URL(`../../apps/api/migrations/${migration.version}.sql`,import.meta.url),'utf8');await db.query(migrationExecutionSql({...migration,sql},version));await db.query('INSERT INTO schema_migrations(version,checksum) VALUES($1,$2)',[migration.version,migration.checksum]);}
+  // Historical setups use today's journey reader before applying 0262.
+  // At that point only the original, uncorrected receipt links can exist.
+  if(options?.throughVersion && (await db.query(`SELECT 1 FROM information_schema.columns
+    WHERE table_schema=current_schema() AND table_name='sourcing_production_receipt_links'
+      AND column_name='factory_decision_id' AND to_regclass('sourcing_effective_receipt_links') IS NULL`)).rowCount){
+   await db.query(`CREATE VIEW sourcing_effective_receipt_links AS
+    SELECT receipt_id,production_order_id,operation_event_id,linked_at,factory_decision_id
+    FROM sourcing_production_receipt_links`);
+  }
   if(options?.throughVersion==='0280_journey_selection_facts'){
    // The current journey reader uses the cost sheet even for an empty
    // finance stage. Keep the historical clock schema and permissions intact.

@@ -1214,5 +1214,32 @@
     "creates": [],
     "execute": [],
     "sequences": []
+  },
+  "0262_factory_receipt_scope": {
+    "checksum": "516259287123cd58627fe1b267514060ca3357cfdc971455c3bedf9334344c0a",
+    "tables": [
+      "current_cutting_style_options"
+    ],
+    "functions": [
+      "guard_sourcing_production_receipt_link",
+      "guard_warehouse_transfer_correction",
+      "sourcing_factory_remaining_lines"
+    ],
+    "references": [
+      "sourcing_production_receipt_links",
+      "sourcing_production_factory_transfers"
+    ],
+    "insert": [],
+    "update": [],
+    "creates": [
+      "sourcing_receipt_factory_repairs"
+    ],
+    "createsViews": [
+      "sourcing_effective_receipt_links"
+    ],
+    "execute": [
+      "reject_operation_event_mutation"
+    ],
+    "sequences": []
   }
 }

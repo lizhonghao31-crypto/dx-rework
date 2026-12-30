@@ -904,7 +904,7 @@ export class DigitalJourneyQuery {
       const closure=await journeyMeasure('closure',()=>actor?new OrderClosureService(this.database).read(actor,oid,db):new OrderClosureService(this.database).readFactsWithClient(oid,db));
       const receiptIds=closure.lines.flatMap(line=>line.receipts.map(receipt=>receipt.receiptId));
       const attributed=receiptIds.length?(await db.query<{receipt_id:string}>(`SELECT link.receipt_id
-        FROM sourcing_production_receipt_links link JOIN sourcing_production_orders production USING(production_order_id)
+        FROM sourcing_effective_receipt_links link JOIN sourcing_production_orders production USING(production_order_id)
         JOIN sourcing_decisions decision ON decision.sourcing_decision_id=coalesce(link.factory_decision_id,production.sourcing_decision_id)
         JOIN digital_production_child_links native ON native.module='production' AND native.child_id=link.production_order_id AND native.production_order_id=$1
         WHERE link.receipt_id=ANY($2::uuid[]) AND decision.supplier_id IS NOT NULL`,[oid,receiptIds])).rows:[];

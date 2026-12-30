@@ -1,6 +1,6 @@
 import type {PoolClient} from 'pg';
 import {factoryProductionScopesForOrders} from '../production-platform/factory-production-facts.js';
-import {readWarehouseFactoryDispatchScopesForOrders} from '../production-platform/warehouse-factory-dispatch-evidence.js';
+import {readWarehouseReturnScopesForOrders} from '../production-platform/warehouse-factory-dispatch-evidence.js';
 import {readPendingReceivingNativeReceipts,receivingFactoryAllocationKey} from './pending-receiving-native-receipts.js';
 import {projectPendingReceivingScope,type PendingReceivingIdentity} from './pending-receiving-scope.js';
 import {readNativeReceiptExceptions} from './native-receipt-qualification.js';
@@ -10,7 +10,7 @@ import {readNativeReceiptExceptions} from './native-receipt-qualification.js';
  * The original warehouse dispatch and current receipts determine the balance. */
 export async function pendingReceivingForAuthorizedOrders(db:Pick<PoolClient,'query'>,authorizedOrderIds:readonly string[]){
  if(!authorizedOrderIds.length)return [];
- const dispatches=await readWarehouseFactoryDispatchScopesForOrders(db,authorizedOrderIds);
+ const dispatches=await readWarehouseReturnScopesForOrders(db,authorizedOrderIds);
  if(!dispatches.length)return [];
  const masters=[...new Set(dispatches.map(row=>row.orderId))];
  const allocations=await factoryProductionScopesForOrders(db,masters);
@@ -39,7 +39,7 @@ export async function pendingReceivingForAuthorizedOrders(db:Pick<PoolClient,'qu
   const needsQualification=pendingQualification.some(row=>row.quantity>0&&row.orderId===identity.orderId&&row.lineId===identity.lineId&&
    (row.cuttingId===null||row.cuttingId===identity.cuttingOrderId)&&(!row.productionId||
     row.productionId===identity.productionId&&row.factoryDecisionId===factoryDecisionId));
-  return [{identity,factoryDecisionId,expectedQuantity,balance:needsQualification?{...balance,status:'unresolved' as const,received:null,remaining:null,difference:null}:balance,
+  return [{identity,factoryDecisionId,expectedQuantity,eligibleFrom:Math.min(...facts.map(f=>Date.parse(f.eligibleAt))),balance:needsQualification?{...balance,status:'unresolved' as const,received:null,remaining:null,difference:null}:balance,
    supplierId:matched.length===1?matched[0].supplier_id as string:null,
    supplierName:matched.length===1?matched[0].supplier_name_snapshot as string|null:null,
    poNumber:matched.length===1?matched[0].po_number as string|null:null,

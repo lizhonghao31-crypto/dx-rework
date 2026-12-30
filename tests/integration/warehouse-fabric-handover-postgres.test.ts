@@ -68,7 +68,7 @@ async function receiptScenario(sharedLining:boolean){
     investmentAddition:{recordId:handover.recordId,version:handover.version},quantities:[main,lining].map((m,i)=>({
      name:m.name,materialId:m.materialId,lineId:i&&!sharedLining?black:null,quantity:Number(m.quantity),unit:'米'}))},randomUUID());
    await upgradeAdvancePurchases(db);
-   for(const step of ['0254_accessory_stock','0255_cost_handoff','0256_cost_owner_review','0257_accessory_receipt_stock','0258_retire_budget','0259_sourcing_po_terms','0260_factory_tax_contract','0261_assigned_qc_execution']){
+   for(const step of ['0254_accessory_stock','0255_cost_handoff','0256_cost_owner_review','0257_accessory_receipt_stock','0258_retire_budget','0259_sourcing_po_terms','0260_factory_tax_contract','0261_assigned_qc_execution','0262_factory_receipt_scope']){
     const change=await readFile(new URL('../../apps/api/migrations/'+step+'.sql',import.meta.url),'utf8');
     await db.query(change);
     await db.query('INSERT INTO schema_migrations(version,checksum) VALUES($1,$2)',[step,createHash('sha256').update(change).digest('hex')]);
