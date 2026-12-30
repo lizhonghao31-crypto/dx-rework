@@ -46,6 +46,11 @@ describe('frozen return windows per outstanding PO and factory',()=>{
  });
  it('rolls only the live lower bound at midnight and carries inspection and packing exactly once',()=>{
   const source=schedule(outstandingReturns('black',[split],ranges)!.arrival);
+  // An early arrival cannot advance downstream stages before their own
+  // approved start. A later dispatch can still move both stages back.
+  expect(evaluateFixedScheduleScope(source,day(1)).completionEstimate?.earliest).toBe('2027-01-03T05:08:56.000Z');
+  const delayed=schedule(outstandingReturns('black',[{...original,remaining:1},split],ranges)!.arrival);
+  expect(evaluateFixedScheduleScope(delayed,day(1)).completionEstimate?.earliest).toBe('2027-01-04T02:00:00.000Z');
   const snapshot=fixedScheduleBasisSnapshot({version:'fixed-schedule-basis-v1',scopeRevision:'v4',factRevision:'original',scopes:[source],termination:null,pending:false});
   const read=(at:string)=>evaluateFixedScheduleScope(snapshot.scopes[0]!,at);
   const last='2027-01-02T15:59:59.999Z';
@@ -54,7 +59,7 @@ describe('frozen return windows per outstanding PO and factory',()=>{
   for(const time of [day(3),'2027-01-03T01:00:00.000Z','2027-01-03T08:00:00.000Z']){
    const seen=read(time);
    expect(seen.nodes[1]!).toMatchObject({businessCompleted:false,estimateKind:'lower_bound',availabilityBound:{earliest:time},goalDelta:{targetAt:'2027-01-03T03:08:56.000Z'}});
-   expect(seen.completionEstimate).toMatchObject({kind:'lower_bound',earliest:new Date(Date.parse(time)+7200000).toISOString(),latest:null});
+   expect(seen.completionEstimate).toMatchObject({kind:'lower_bound',earliest:new Date(Math.max(Date.parse(time),Date.parse(source.work[2]!.start!))+7200000).toISOString(),latest:null});
   }
   expect(snapshot.scopes[0]!.facts[key]!.returnArrival?.ranges[0]).toEqual(ranges[1]!.arrivalRange);
  });

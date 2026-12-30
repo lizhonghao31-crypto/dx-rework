@@ -11,7 +11,7 @@ export type ScheduleFact={returnArrival?:ReturnArrival|null;ownTaskId?:string;re
 export type ScheduleScopeInput={plannedReadiness?:boolean;scopeRef:string;lineId:string|null;targetRevision:string;work:readonly ScheduleWork[];facts:Readonly<Record<string,ScheduleFact>>;terminalIds:readonly string[];customerGoal:string|null};
 export type ScheduleTermination={at:string|null;kind:'cancelled'|'special_closure'};
 type Interval=readonly[number,number];
-type Boundary={fromReturn?:boolean;available:Interval;credit:Interval;reference:number;completed:boolean;estimate:'actual'|'conditional'|'lower_bound';exclusive?:boolean};
+type Boundary={available:Interval;credit:Interval;reference:number;completed:boolean;estimate:'actual'|'conditional'|'lower_bound';exclusive?:boolean};
 const MINUTE=60000,DAY=86400000,OFFSET=8*60*MINUTE;
 const iso=(value:number)=>new Date(value).toISOString();
 const timestamp=(value:string|null|undefined)=>value&&Number.isFinite(Date.parse(value))?Date.parse(value):null;
@@ -127,9 +127,6 @@ export function evaluateFixedScheduleScope(input:ScheduleScopeInput,asOf:string,
     prior.completed.precision==='unknown'&&!work.dependencyReserves?.[key]?.minutes);
   });
   const deps=dependencies.map(evaluate);
-  // After a real dispatch or collection the adopted start of inspection /
-  // packing is a target, not a second gate on when goods can be available.
-  const followsReturn=deps.some(dep=>dep?.fromReturn);
   const goalDelta=fixedGoalDelta(work,fact,input,asOf,termination);
   let boundary:Boundary|null=null;
   if(work.accountingRole==='added_work'&&timestamp(work.originalHandoffAt)===null)coverage.push('新增范围缺少原交接目标');
@@ -159,7 +156,7 @@ export function evaluateFixedScheduleScope(input:ScheduleScopeInput,asOf:string,
      });
      const join=candidates.length?Math.max(...candidates):start;
      const joinCredit=allComplete&&deps.length?join:carryCredit(start,start,join,calendar);
-     const position=Math.max(join,carryCredit(start,start,joinCredit,calendar),ready?.[side]??(input.plannedReadiness?(followsReturn?now:Math.max(now,start)):-Infinity));
+     const position=Math.max(join,carryCredit(start,start,joinCredit,calendar),ready?.[side]??(input.plannedReadiness?Math.max(now,start):-Infinity));
      if(work.accountingRole==='added_work'){
       const impact=timestamp(fact?.impactStartedAt),active=impact!==null&&impact<=now;
       available.push(active?Math.max(join,now):join);credit.push(active?Math.max(joinCredit,now):joinCredit);lowerBound ||= active;
@@ -188,7 +185,6 @@ export function evaluateFixedScheduleScope(input:ScheduleScopeInput,asOf:string,
    if(arrival.awaitingDispatch&&boundary&&end!==null&&calendar)boundary=returnBoundary(arrival,now,end,calendar,boundary);
    if(arrival.ranges.some(r=>now>=Date.parse(r.toExclusive)))coverage.push('已过预计到仓日期，尚未收齐');
   }
-  if(boundary&&(followsReturn||work.id==='return_logistics:'+input.lineId&&(completed||arrival)))boundary={...boundary,fromReturn:true};
   const strictEnd=work.eventTarget?.exclusive??work.endExclusive;
   const boundaryLag=(at:number)=>scheduleElapsed(end!,at,calendar!)+(strictEnd&&!boundary?.exclusive&&at===end?1/MINUTE:0);
   const lag=boundary&&end!==null&&calendar?range(boundaryLag(boundary.available[0]),boundaryLag(boundary.available[1])):null;

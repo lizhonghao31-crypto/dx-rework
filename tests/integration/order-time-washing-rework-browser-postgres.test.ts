@@ -175,9 +175,13 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    // Check the value the cockpit actually displays, not just the raw shipment.
    const current=await po();
    expect(current.nodes.find(n=>n.id==='return_logistics:'+lineId)).toMatchObject({businessCompleted:false,availabilityBound:arrived});
-   expect(current.nodes.find(n=>n.id==='garment_inspection:'+lineId)?.availabilityBound?.earliest).toBe('2026-11-19T17:00:00.000Z');
-   expect(current.nodes.find(n=>n.id==='garment_packing:'+lineId)?.availabilityBound?.earliest).toBe('2026-11-19T18:00:00.000Z');
-   expect(current.completionEstimate.earliest).toBe('2026-11-19T18:00:00.000Z');
+   // Early logistics cannot cancel the independent readiness of inspection
+   // and packing. Check each stage against its approved start and prior work.
+   const inspection=current.nodes.find(n=>n.id==='garment_inspection:'+lineId)!;
+   const packing=current.nodes.find(n=>n.id==='garment_packing:'+lineId)!;
+   expect(inspection.availabilityBound?.earliest).toBe('2026-11-19T17:00:00.000Z');
+   expect(packing.availabilityBound?.earliest).toBe('2026-11-21T11:00:00.000Z');
+   expect(current.completionEstimate?.earliest).toBe(packing.availabilityBound!.earliest);
    await new JourneyFactRepository(f.db).buildOne(resource());
    return current;
   });
@@ -197,7 +201,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   await f.runtime.run(scene,f.root,async()=>{
    const late=await po();
    expect(late.nodes.find(n=>n.id==='return_logistics:'+lineId)).toMatchObject({businessCompleted:false,estimateKind:'lower_bound',availabilityBound:{earliest:range.toExclusive}});
-   expect(late.completionEstimate).toMatchObject({kind:'lower_bound',earliest:'2026-11-20T18:00:00.000Z',latest:null});
+   expect(late.completionEstimate).toMatchObject({kind:'lower_bound',earliest:'2026-11-21T11:00:00.000Z',latest:null});
    expect(await warehouse()).toMatchObject([{...estimate,estimateExpired:true,balance:{remaining:2}}]);
    await service.create(receiver,{cuttingOrderId:cut,productionOrderId:productionId,factoryDecisionId:null,documentQuantity:2,actualQuantity:2,attachmentIds:[await f.image(receiver)]},randomUUID());
    expect(await warehouse()).toMatchObject([{...estimate,balance:{remaining:0}}]);
