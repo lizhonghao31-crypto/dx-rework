@@ -64,7 +64,8 @@ export async function readWarehouseReturnScopesForOrders(db:Pick<PoolClient,'que
 }
 
 export async function readWarehouseFactoryDispatchScopesForOrders(db:Pick<PoolClient,'query'>,orderIds:readonly string[]){
- return (await scopes(db,orderIds,false)).map(({eligibleAt:_at,...fact})=>fact);
+ return (await scopes(db,orderIds,false)).map(({orderId,factId,productionId,factoryDecisionId,cuttingOrderId,lineId,quantity,dispatchedAt})=>
+  ({orderId,factId,productionId,factoryDecisionId,cuttingOrderId,lineId,quantity,dispatchedAt}));
 }
 
 export async function readWarehouseFactoryDispatchScopes(db:Pick<PoolClient,'query'>,orderId:string){

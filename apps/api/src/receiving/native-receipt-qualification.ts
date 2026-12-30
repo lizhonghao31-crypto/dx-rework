@@ -57,7 +57,7 @@ export async function readNativeReceiptExceptions(db:Pick<PoolClient,'query'>,so
   JOIN receiving_batches batch ON batch.receiving_batch_id=receipt.receiving_batch_id AND batch.deleted_at IS NULL
   LEFT JOIN LATERAL(SELECT correction_id,actual_quantity FROM receiving_receipt_corrections WHERE receipt_id=receipt.receipt_id
    ORDER BY created_at DESC,correction_id DESC LIMIT 1) correction ON true
-  LEFT JOIN sourcing_production_receipt_links original ON original.receipt_id=receipt.receipt_id
+  LEFT JOIN sourcing_effective_receipt_links original ON original.receipt_id=receipt.receipt_id
   LEFT JOIN digital_production_child_links execution ON execution.module='production' AND execution.child_id=original.production_order_id
    AND execution.production_order_id=ref.production_order_id
   WHERE ${NATIVE_RECEIVING_MANAGED_SQL}

@@ -25,7 +25,7 @@ export async function readPendingReceivingNativeReceipts(db:Pick<PoolClient,'que
   JOIN receiving_batches batch ON batch.receiving_batch_id=receipt.receiving_batch_id AND batch.deleted_at IS NULL
   LEFT JOIN LATERAL(SELECT correction_id,actual_quantity FROM receiving_receipt_corrections
    WHERE receipt_id=receipt.receipt_id ORDER BY created_at DESC,correction_id DESC LIMIT 1) correction ON true
-  LEFT JOIN sourcing_production_receipt_links original ON original.receipt_id=receipt.receipt_id
+  LEFT JOIN sourcing_effective_receipt_links original ON original.receipt_id=receipt.receipt_id
   LEFT JOIN digital_production_child_links link ON link.module='production' AND link.child_id=original.production_order_id
    AND link.production_order_id=cut.production_order_id
   LEFT JOIN sourcing_production_factory_orders execution ON execution.production_order_id=link.child_id

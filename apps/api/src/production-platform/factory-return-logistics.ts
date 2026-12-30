@@ -11,7 +11,7 @@ export async function factoryReturnLogistics(db:Pick<Pool|PoolClient,'query'>,or
  const snapshot=(await db.query('SELECT * FROM digital_sla_order_snapshots WHERE production_order_id=$1 ORDER BY revision LIMIT 1',[orderId])).rows[0];
  const base=snapshot?validateDigitalSlaSnapshot({ruleVersion:snapshot.rule_version,parameters:snapshot.parameters_json}):null,applications=snapshot?await slaApplications(db,orderId):[];
  const rows=(await db.query(`SELECT s.production_order_id,s.factory_decision_id,s.shipped_on::text AS shipped_on,s.operation_event_id,p.supplier_name_snapshot,
- (SELECT jsonb_agg(jsonb_build_object('id',receipt.receipt_id,'receivedAt',receipt.received_at,'afterState',event.after_state)) FROM sourcing_production_receipt_links received JOIN receiving_receipts receipt USING(receipt_id)
+ (SELECT jsonb_agg(jsonb_build_object('id',receipt.receipt_id,'receivedAt',receipt.received_at,'afterState',event.after_state)) FROM sourcing_effective_receipt_links received JOIN receiving_receipts receipt USING(receipt_id)
  JOIN receiving_batches batch USING(receiving_batch_id) JOIN operation_events event ON event.event_id=receipt.operation_event_id
  LEFT JOIN LATERAL(SELECT actual_quantity FROM receiving_receipt_corrections correction WHERE correction.receipt_id=receipt.receipt_id ORDER BY correction.created_at DESC,correction.correction_id DESC LIMIT 1) correction ON true
  WHERE received.production_order_id=s.production_order_id AND received.factory_decision_id IS NOT DISTINCT FROM s.factory_decision_id

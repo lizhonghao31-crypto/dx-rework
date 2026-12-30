@@ -34,7 +34,7 @@ export async function readGarmentReworkSource(db:DB,actor:TrustedActorContext,so
   return fail('原检查或本批实收数量版本已变化，或没有可计量的实际质量问题');
  const metadata=(await db.query<{merchandiser_id:string|null;factory_supplier_id:string|null}>(`SELECT o.primary_merchandiser_id AS merchandiser_id,
     f.supplier_id AS factory_supplier_id FROM digital_production_orders o
-    LEFT JOIN sourcing_production_receipt_links r ON r.receipt_id=$2
+    LEFT JOIN sourcing_effective_receipt_links r ON r.receipt_id=$2
     LEFT JOIN sourcing_production_factory_orders f ON f.production_order_id=r.production_order_id AND f.factory_decision_id IS NOT DISTINCT FROM r.factory_decision_id
     WHERE o.production_order_id=$1`,[source.orderId,source.receiptId])).rows;
  return {receivingBatchId:receipt.batchId,lineId:receipt.lineId,sourceEventId:source.eventId,quantity:receipt.quantity-receipt.qualifiedQuantity,

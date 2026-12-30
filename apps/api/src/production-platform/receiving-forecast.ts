@@ -15,7 +15,7 @@ export function forecastNetReceipts(expected:number,current:number,future:Future
 export async function receivingForecast(db:Pick<Pool|PoolClient,'query'>,orderId:string,expected:number,current:number,now=new Date()){
  const logistics=await factoryReturnLogistics(db,orderId,now);
  const shipments=(await db.query(`SELECT s.production_order_id,s.factory_decision_id,s.recorded_quantity,
- coalesce((SELECT sum(coalesce(c.actual_quantity,r.actual_quantity)) FROM sourcing_production_receipt_links link JOIN receiving_receipts r USING(receipt_id) JOIN receiving_batches b USING(receiving_batch_id)
+ coalesce((SELECT sum(coalesce(c.actual_quantity,r.actual_quantity)) FROM sourcing_effective_receipt_links link JOIN receiving_receipts r USING(receipt_id) JOIN receiving_batches b USING(receiving_batch_id)
  LEFT JOIN LATERAL(SELECT actual_quantity FROM receiving_receipt_corrections WHERE receipt_id=r.receipt_id ORDER BY created_at DESC,correction_id DESC LIMIT 1)c ON true
  WHERE link.production_order_id=s.production_order_id AND link.factory_decision_id IS NOT DISTINCT FROM s.factory_decision_id AND b.deleted_at IS NULL),0)::bigint AS received
  FROM digital_production_child_links l JOIN sourcing_production_shipments s ON s.production_order_id=l.child_id WHERE l.module='production' AND l.production_order_id=$1`,[orderId])).rows;

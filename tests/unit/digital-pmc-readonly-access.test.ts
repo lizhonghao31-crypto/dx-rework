@@ -271,7 +271,7 @@ function closureDatabase(roles: string[]) {
     if (sql === "SELECT to_regclass('digital_production_child_lines') AS relation") return [{relation:'digital_production_child_lines'}];
     if (sql.startsWith('WITH authorized AS (SELECT l.production_order_id,l.line_id,l.child_id,l.module')&&sql.includes('exact_refs AS (')) {
       expect(values).toEqual([[ORDER]]);
-      expect(sql).toContain('sourcing_production_receipt_links original');
+      expect(sql).toContain('sourcing_effective_receipt_links original');
       // This fixture represents a prior workflow without current digital dispatch enrollment.
       return [];
     }

@@ -64,7 +64,7 @@ export class OrderClosureService{
   const heads=new Map((await readNativePackingHeads(db,cutIds)).map(head=>[head.group_key,head]));
   const totals=await readNativeReceivingTotals(db,cutIds,excludedReceipts);
   const receipts=(await db.query(`SELECT l.line_id,r.receipt_id,r.received_at,e.after_state,origin.production_order_id AS factory_production_id,origin.factory_decision_id,coalesce(c.actual_quantity,r.actual_quantity) actual_quantity,coalesce(c.document_quantity,r.document_quantity) document_quantity,coalesce(c.defective_quantity,r.defective_quantity) defective_quantity FROM digital_production_child_lines l JOIN receiving_receipts r ON r.receipt_id=l.child_id JOIN receiving_batches b USING(receiving_batch_id) JOIN operation_events e ON e.event_id=r.operation_event_id
-   LEFT JOIN sourcing_production_receipt_links origin ON origin.receipt_id=r.receipt_id
+   LEFT JOIN sourcing_effective_receipt_links origin ON origin.receipt_id=r.receipt_id
    LEFT JOIN LATERAL(SELECT x.actual_quantity,x.defective_quantity,x.document_quantity FROM receiving_receipt_corrections x WHERE x.receipt_id=r.receipt_id ORDER BY x.created_at DESC,x.correction_id DESC LIMIT 1)c ON true
    WHERE l.module='receiving' AND l.production_order_id=$1 AND b.deleted_at IS NULL ORDER BY r.received_at,r.receipt_id`,[id])).rows;
   const reworks=(await db.query(`SELECT l.line_id,r.*, (SELECT count(*)::int FROM rework_wage_items w WHERE w.rework_order_id=r.rework_order_id) wage_items FROM digital_production_child_lines l JOIN rework_orders r ON r.rework_order_id=l.child_id WHERE l.module='rework' AND l.production_order_id=$1 AND r.status<>'deleted' ORDER BY r.created_at,r.rework_order_id`,[id])).rows;

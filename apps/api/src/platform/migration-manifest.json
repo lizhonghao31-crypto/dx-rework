@@ -999,6 +999,6 @@
     {"version": "0259_sourcing_po_terms", "checksum": "074644421dc7e29f1401ac6312147fe4f6bd1a766b724b6823ba0180e773ee93"},
     {"version": "0260_factory_tax_contract", "checksum": "97201b74cdce156260792aab5aeb15a06b5a22bc4a4e2661278bf429b2116273"},
     {"version": "0261_assigned_qc_execution", "checksum": "5df0311192f091a2cdb783868d45ac20c2601afb3dff6361542dba7256596f6c"},
-    {"version": "0262_factory_receipt_scope", "checksum": "60eaa1bf02ac796b1a7be29670b229f6d6f75df49a603d95c312e133ebad4dc3"}
+    {"version": "0262_factory_receipt_scope", "checksum": "185f78146eff84d86818116407cd7d520f6e00c0c173671122f846f68e18dd32"}
   ]
 }

@@ -192,7 +192,7 @@ describe.skipIf(!url)('B6 核价、采购与外发',()=>{
     expect(rows).toEqual(retired.map(name=>({name,present})));
    };
    // Complete the real upgrade before exercising the current selection and contract services.
-   for(const step of ['0257_accessory_receipt_stock','0258_retire_budget','0259_sourcing_po_terms','0260_factory_tax_contract']){
+   for(const step of ['0257_accessory_receipt_stock','0258_retire_budget','0259_sourcing_po_terms','0260_factory_tax_contract','0261_assigned_qc_execution','0262_factory_receipt_scope']){
     const change=await readFile(new URL('../../apps/api/migrations/'+step+'.sql',import.meta.url),'utf8');
     if(step==='0258_retire_budget'){
      const client=await db.connect();

@@ -264,6 +264,44 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
  };
  it('retains actual unreported receipts on the original execution and prices only the balance on transfer',()=>transferAfterReceipt(0),testExecutionConfig.correctnessTimeoutMs);
  it('does not double count original reports that overlap a larger actual receipt on transfer',()=>transferAfterReceipt(100),testExecutionConfig.correctnessTimeoutMs);
+ it('carries only the dispatched surplus and corrects a verified legacy owner without changing the receipt or contract',async()=>{
+  const ctx=await context('2026-11-24T09:00:00.000Z'),r=await prepare(ctx.run,1,false,40,[4,36]);
+  const factory=await f.access.createSupplier(f.root,CreateSupplierSchema.parse({supplierCode:'TEST-'+randomUUID().slice(0,8).toUpperCase(),supplierType:'factory',
+   supplierName:'TEST retained split correction',address:'TEST',contractEntityName:'TEST',partyBRepresentative:'TEST',
+   payeeName:'TEST',bankAccount:'TEST0002',bankName:'TEST',changeReason:'TEST split receipt attribution'}));
+  await ctx.run(async()=>{
+   const closure=new ProductionClosureService(f.db),service=new ReceivingService(f.db,undefined,undefined,closure);
+   const actor={...f.people.warehouse!,authorizationCapability:'receiving:create',authorizationCapabilities:['receiving:create']};
+   await new ProductionReportingService(f.db).report(f.root,r.productionId,{position:1,businessDate:r.day,quantity:20},randomUUID());
+   await f.sourcing.requestFactoryChange(f.people['production-management']!,r.caseId,{supplierId:factory.supplierId,unitPrice:'6',changeReason:'TEST split after dispatch'},randomUUID());
+   const request=(await f.sourcing.getCurrentFactoryChange({...f.root,authorizationCapability:'sourcing:view'},r.caseId)).item!;
+   const changed=await f.sourcing.decideFactoryChange(f.people.owner!,r.caseId,request.factoryChangeRequestId,{decision:'approved',verificationReason:'TEST split receipt ownership'},randomUUID());
+   const transfer=changed.value.decision!.sourcingDecisionId;
+   const scopes=()=>pendingReceivingForAuthorizedOrders(f.db,[r.id]);
+   expect((await scopes()).map(s=>s.balance.actualDispatched).sort()).toEqual([20,20]);
+   const settlement=async()=> (await f.db.query('SELECT execution_id,quantity,total_amount FROM sourcing_execution_settlements($1) ORDER BY decision_version',[r.caseId])).rows;
+   const prices=await settlement();
+   const cut=r.cuts[0]!.cutting_order_id;
+   const body={cuttingOrderId:cut,productionOrderId:r.productionId,documentQuantity:20,actualQuantity:20,attachmentIds:[await f.image(actor)]};
+   const legacy=await service.create(actor,{...body,factoryDecisionId:null},randomUUID());
+   const id=legacy.value.receiptId;
+   const originals=async()=> (await f.db.query('SELECT l.*,r.*,e.after_state FROM sourcing_production_receipt_links l JOIN receiving_receipts r USING(receipt_id) JOIN operation_events e ON e.event_id=r.operation_event_id WHERE r.receipt_id=$1',[id])).rows;
+   const before=await originals();
+   expect(before).toMatchObject([{actual_quantity:20,factory_decision_id:null}]);
+   const repair=(target:string)=>f.db.query("INSERT INTO sourcing_receipt_factory_repairs(receipt_id,factory_decision_id,evidence) VALUES($1,$2,'TEST reviewed original warehouse evidence')",[id,target]);
+   await expect(repair(randomUUID())).rejects.toThrow();
+   await repair(transfer);
+   await expect(repair(transfer)).rejects.toThrow();
+   await expect(f.db.query('DELETE FROM sourcing_receipt_factory_repairs WHERE receipt_id=$1',[id])).rejects.toMatchObject({code:'55000'});
+   const after=await scopes();
+   expect(after.find(s=>s.factoryDecisionId===null)?.balance).toMatchObject({received:0,remaining:20});
+   expect(after.find(s=>s.factoryDecisionId===transfer)?.balance).toMatchObject({received:20,remaining:0});
+   expect((await f.db.query('SELECT quantity FROM sourcing_factory_remaining_lines($1,$2)',[r.caseId,transfer])).rows).toEqual([{quantity:0}]);
+   expect(await originals()).toEqual(before);
+   expect(await settlement()).toEqual(prices);
+   expect((await new OrderClosureService(f.db).read(f.root,r.id)).collection).toMatchObject({expected:40,received:20,remaining:20});
+  });
+ },testExecutionConfig.correctnessTimeoutMs);
  const receiveSplit=async(reported:boolean)=>{
   const ctx=await context('2026-11-24T09:00:00.000Z'),r=await prepare(ctx.run,1,false,1000,[200,300]);
   const supplier=await f.access.createSupplier(f.root,CreateSupplierSchema.parse({supplierCode:`TEST-${randomUUID().slice(0,8).toUpperCase()}`,supplierType:'factory',supplierName:reported?'TEST nonpilot transfer factory':'TEST warehouse direct transfer factory',address:'TEST',contractEntityName:'TEST',partyBRepresentative:'TEST',payeeName:'TEST',bankAccount:'TEST0002',bankName:'TEST',changeReason:'TEST receipt factory isolation'}));

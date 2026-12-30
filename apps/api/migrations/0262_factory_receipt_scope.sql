@@ -192,3 +192,143 @@ FROM (
   WHERE line.formal_style_no IS NOT NULL
     AND btrim(line.formal_style_no)<>''
 ) eligible;
+
+-- No inferred backfill. A reviewed repair of a legacy misattribution records
+-- its evidence separately from the original immutable receipt and event.
+CREATE TABLE sourcing_receipt_factory_repairs (
+ receipt_id uuid PRIMARY KEY REFERENCES sourcing_production_receipt_links(receipt_id),
+ factory_decision_id uuid NOT NULL REFERENCES sourcing_production_factory_transfers(factory_decision_id),
+ evidence text NOT NULL CHECK (length(btrim(evidence))>0),
+ recorded_by name NOT NULL DEFAULT session_user,
+ recorded_at timestamptz NOT NULL DEFAULT statement_timestamp()
+);
+
+CREATE VIEW sourcing_effective_receipt_links AS
+ SELECT original.receipt_id,original.production_order_id,original.operation_event_id,original.linked_at,
+  coalesce(fix.factory_decision_id,original.factory_decision_id) AS factory_decision_id
+ FROM sourcing_production_receipt_links original
+ LEFT JOIN sourcing_receipt_factory_repairs fix USING(receipt_id);
+
+CREATE FUNCTION guard_receipt_factory_repair() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE target record;
+BEGIN
+ -- Maintenance only. No application action, implicit reassignment or change to a settled share.
+ IF NOT EXISTS(SELECT 1 FROM pg_class WHERE oid=TG_RELID AND pg_has_role(current_user,relowner,'USAGE'))
+ THEN RAISE EXCEPTION 'receipt attribution repair requires relation owner' USING ERRCODE='42501'; END IF;
+ SELECT p.production_order_id,p.sourcing_case_id,root.production_order_id master_id,r.received_at,r.cutting_order_id,
+        r.actual_quantity,cut.sourcing_line_position pos INTO target
+ FROM sourcing_production_receipt_links l
+ JOIN sourcing_production_orders p USING(production_order_id)
+ JOIN receiving_receipts r USING(receipt_id)
+ JOIN receiving_batches b ON b.receiving_batch_id=r.receiving_batch_id AND b.deleted_at IS NULL
+ JOIN cutting_orders cut ON cut.cutting_order_id=r.cutting_order_id AND cut.sourcing_case_id=p.sourcing_case_id
+ JOIN digital_production_child_links root ON root.module='production' AND root.child_id=p.production_order_id
+ JOIN sourcing_production_factory_transfers t ON t.production_order_id=p.production_order_id
+  AND t.factory_decision_id=NEW.factory_decision_id AND t.from_decision_id=p.sourcing_decision_id AND t.effective_at<=l.linked_at
+ WHERE l.receipt_id=NEW.receipt_id AND l.factory_decision_id IS NULL
+ FOR UPDATE OF p,b;
+ IF NOT FOUND THEN RAISE EXCEPTION 'original receipt and transfer do not match'; END IF;
+ IF EXISTS(SELECT 1 FROM receiving_receipt_corrections WHERE receipt_id=NEW.receipt_id)
+ OR EXISTS(SELECT 1 FROM digital_production_task_events WHERE resource_id=target.master_id
+    AND event_kind='garment_receipt_qc' AND payload->>'receiptId'=NEW.receipt_id::text)
+ OR EXISTS(SELECT 1 FROM digital_order_closures WHERE production_order_id=target.master_id)
+ OR NOT EXISTS(SELECT 1 FROM sourcing_receiving_dispatches(ARRAY[target.master_id]) d
+    WHERE d.production_id=target.production_order_id AND d.factory_id=NEW.factory_decision_id
+    AND d.cut_id=target.cutting_order_id AND d.eligible_at<=target.received_at)
+ OR NOT EXISTS(SELECT 1 FROM sourcing_factory_execution_lines(target.production_order_id,NEW.factory_decision_id) x
+   WHERE x.position=target.pos AND x.quantity>=target.actual_quantity
+    AND NOT EXISTS(SELECT 1 FROM sourcing_effective_receipt_links l JOIN receiving_receipts r USING(receipt_id)
+     JOIN receiving_batches b USING(receiving_batch_id) WHERE l.production_order_id=target.production_order_id
+      AND l.factory_decision_id=NEW.factory_decision_id AND r.cutting_order_id=target.cutting_order_id AND b.deleted_at IS NULL))
+ THEN RAISE EXCEPTION 'receipt cannot be safely attributed to this transfer' USING ERRCODE='23514'; END IF;
+ NEW.recorded_by:=session_user;
+ NEW.recorded_at:=statement_timestamp();
+ RETURN NEW;
+END $$;
+CREATE TRIGGER sourcing_receipt_repair_guard BEFORE INSERT ON sourcing_receipt_factory_repairs
+ FOR EACH ROW EXECUTE FUNCTION guard_receipt_factory_repair();
+CREATE TRIGGER sourcing_receipt_repair_immutable BEFORE UPDATE OR DELETE ON sourcing_receipt_factory_repairs
+ FOR EACH ROW EXECUTE FUNCTION reject_operation_event_mutation();
+CREATE TRIGGER sourcing_receipt_repair_no_truncate BEFORE TRUNCATE ON sourcing_receipt_factory_repairs
+ FOR EACH STATEMENT EXECUTE FUNCTION reject_operation_event_mutation();
+
+-- Use the same proven receipt owner when computing transferable and corrected quantities.
+CREATE OR REPLACE FUNCTION sourcing_factory_remaining_lines(case_id uuid,decision_id uuid)
+RETURNS TABLE("position" integer,planned_quantity integer,completed_quantity integer,quantity integer) LANGUAGE sql STABLE AS $$
+ SELECT line.position,line.quantity,retained.units,GREATEST(line.quantity-retained.units,0)::integer
+ FROM sourcing_production_orders production
+ CROSS JOIN LATERAL (SELECT sourcing_factory_execution_basis(case_id,decision_id) AS id) basis
+ CROSS JOIN LATERAL sourcing_factory_execution_lines(production.production_order_id,basis.id) line
+ CROSS JOIN LATERAL (
+   SELECT GREATEST(line.completed_quantity,
+     LEAST(line.quantity,COALESCE(sum(COALESCE(correction.actual_quantity,receipt.actual_quantity)),0)))::integer AS units
+   FROM sourcing_effective_receipt_links original
+   JOIN receiving_receipts receipt USING(receipt_id)
+   JOIN receiving_batches batch ON batch.receiving_batch_id=receipt.receiving_batch_id AND batch.deleted_at IS NULL
+   JOIN cutting_orders cut ON cut.cutting_order_id=receipt.cutting_order_id
+     AND cut.sourcing_case_id=case_id AND cut.sourcing_line_position=line.position
+   LEFT JOIN LATERAL (
+     SELECT actual_quantity FROM receiving_receipt_corrections
+     WHERE receipt_id=receipt.receipt_id ORDER BY created_at DESC,correction_id DESC LIMIT 1
+   ) correction ON true
+   WHERE original.production_order_id=production.production_order_id
+     AND COALESCE(original.factory_decision_id,production.sourcing_decision_id)=basis.id
+     AND EXISTS (
+       SELECT 1 FROM digital_production_child_lines actual
+       JOIN digital_production_child_lines cutting USING(production_order_id,line_id)
+       JOIN digital_production_child_links execution USING(production_order_id)
+       WHERE actual.module='receiving' AND actual.child_id=receipt.receipt_id
+         AND cutting.module='cutting' AND cutting.child_id=cut.cutting_order_id
+         AND execution.module='production' AND execution.child_id=production.production_order_id
+     )
+ ) retained
+ WHERE production.sourcing_case_id=case_id
+ UNION ALL
+ SELECT line.position,line.quantity,0,line.quantity FROM sourcing_decision_lines line
+ WHERE line.sourcing_case_id=case_id AND line.sourcing_decision_id=decision_id AND NOT EXISTS(SELECT 1 FROM sourcing_production_orders WHERE sourcing_case_id=case_id);
+$$;
+
+CREATE OR REPLACE FUNCTION guard_warehouse_transfer_correction() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE source record; retained integer; effective bigint;
+BEGIN
+ SELECT production.production_order_id AS id, production.sourcing_case_id AS sourcing,
+        COALESCE(original.factory_decision_id,production.sourcing_decision_id) AS basis,
+        cut.sourcing_line_position AS pos
+ INTO source
+ FROM sourcing_effective_receipt_links original
+ JOIN sourcing_production_orders production USING(production_order_id)
+ JOIN receiving_receipts receipt USING(receipt_id)
+ JOIN cutting_orders cut ON cut.cutting_order_id=receipt.cutting_order_id
+ WHERE original.receipt_id=NEW.receipt_id AND EXISTS (
+   SELECT 1 FROM digital_production_child_links execution
+   WHERE execution.module='production' AND execution.child_id=production.production_order_id
+ ) FOR UPDATE OF production;
+ IF NOT FOUND THEN RETURN NEW; END IF;
+
+ SELECT line.retained_quantity INTO retained FROM sourcing_production_factory_transfers transfer
+ JOIN sourcing_production_factory_transfer_lines line USING(factory_decision_id)
+ WHERE transfer.production_order_id=source.id AND transfer.from_decision_id=source.basis
+   AND line.position=source.pos;
+ IF NOT FOUND THEN RETURN NEW; END IF;
+
+ SELECT sum(CASE WHEN receipt.receipt_id=NEW.receipt_id THEN NEW.actual_quantity
+                 ELSE COALESCE(correction.actual_quantity,receipt.actual_quantity) END)
+ INTO effective
+ FROM sourcing_effective_receipt_links original
+ JOIN sourcing_production_orders production USING(production_order_id)
+ JOIN receiving_receipts receipt USING(receipt_id)
+ JOIN receiving_batches batch ON batch.receiving_batch_id=receipt.receiving_batch_id AND batch.deleted_at IS NULL
+ JOIN cutting_orders cut ON cut.cutting_order_id=receipt.cutting_order_id
+   AND cut.sourcing_case_id=source.sourcing AND cut.sourcing_line_position=source.pos
+ LEFT JOIN LATERAL (
+   SELECT actual_quantity FROM receiving_receipt_corrections
+   WHERE receipt_id=receipt.receipt_id ORDER BY created_at DESC,correction_id DESC LIMIT 1
+ ) correction ON true
+ WHERE original.production_order_id=source.id
+   AND COALESCE(original.factory_decision_id,production.sourcing_decision_id)=source.basis;
+ IF effective>retained THEN
+   RAISE EXCEPTION 'warehouse receipt exceeds retained allocation'
+     USING ERRCODE='23514', CONSTRAINT='warehouse_receipt_transfer_quantity';
+ END IF;
+ RETURN NEW;
+END $$;

@@ -26,6 +26,7 @@ const url=process.env.TEST_DATABASE_URL??process.env.DATABASE_URL;
       CREATE TABLE receiving_receipts(receipt_id uuid PRIMARY KEY,receiving_batch_id uuid,received_at timestamptz,actual_quantity bigint);
       CREATE TABLE receiving_receipt_corrections(correction_id uuid,receipt_id uuid,actual_quantity bigint,created_at timestamptz);
       CREATE TABLE sourcing_production_receipt_links(receipt_id uuid PRIMARY KEY,production_order_id uuid);
+      CREATE VIEW sourcing_effective_receipt_links AS SELECT * FROM sourcing_production_receipt_links;
       CREATE TABLE sourcing_production_exclusions(production_order_id uuid PRIMARY KEY);
       CREATE TABLE sourcing_production_orders(production_order_id uuid PRIMARY KEY,sourcing_decision_id uuid NOT NULL DEFAULT gen_random_uuid());
       CREATE TABLE sourcing_production_lines(production_order_id uuid,position int,quantity int);
