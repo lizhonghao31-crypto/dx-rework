@@ -20,7 +20,7 @@ export function evaluateFrameworkSubmission(input:{scopes:readonly ScopeProposal
    workId:row.id,reasons:[...new Set([...row.start.reasons,...row.end.reasons])]}));
   return work;
  });
- const incomplete=missing.length>0||candidates.some(candidate=>candidate.milestones.some(row=>!row.planned.at));
+ const incomplete=candidates.some(candidate=>candidate.incomplete);
  const action=incomplete?'complete_inputs':gaps.length===0?'adopt':input.mode==='automatic'?'request_adjustment':input.acceptLate===true?'adopt':'confirm_gap';
  // Keep per-scope and intermediate gaps; neither spare time on another PO nor
  // acceptance of risk erases them. Final delivery is an independent summary.
