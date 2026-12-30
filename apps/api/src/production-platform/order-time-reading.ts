@@ -43,7 +43,7 @@ const instant=(value:unknown):ScheduleOccurrence=>value instanceof Date?{precisi
 const hash=(value:unknown)=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const empty=():ScheduleFact=>({ready:unknown,clockStart:unknown,completed:unknown,businessCompleted:false,waitingForPredecessors:false,evidenceRefs:[]});
 type NativeTask={cancel_events?:string[];source_cancel_events?:SourceTaskCancelEvent[];ready_correction?:ReadyCorrection|null;task_id:string;task_kind:string;route_instance_id:string;source_id:string|null;production_order_id:string|null;route_version:number;state:string;entered_at:Date|null;entered_quality:string;completed_at:Date|null;completed_quality:string;step_id:string|null;returned:boolean;rejected:boolean;sla_basis:{seconds?:number|null;calendarRef?:ScheduleWork['calendar'];enteredAt?:string|null;timeQuality?:string;basis?:string[]}|null;native_entered_at:Date|null;warning_at:Date|null};
-type Evidence={materialInvestmentTiming?:FixedScheduleBasis['materialInvestmentTiming'];termination?:JourneyTermination|null;tasks:NativeTask[];readiness:Awaited<ReturnType<typeof nativeTaskReadiness>>;cutting:NativeCuttingReadiness[];cutCompletions:NativeCuttingCompletion[];created?:{reference:string;at:string;evidence:string}|null;policies?:Awaited<ReturnType<typeof orderTimePolicyHistory>>;inheritedPolicies?:InheritedOrderTimeHistory;washing?:Record<string,ScheduleFact>;unplannedRewashing?:ReturnType<typeof journeyUnplannedWashingRework>;frameworkFacts?:SeriesObservedFact[];commercial?:{completed:boolean;at:string|null;evidence:string}};
+type Evidence={returns?:ReadonlyMap<string,ScheduleFact>;materialInvestmentTiming?:FixedScheduleBasis['materialInvestmentTiming'];termination?:JourneyTermination|null;tasks:NativeTask[];readiness:Awaited<ReturnType<typeof nativeTaskReadiness>>;cutting:NativeCuttingReadiness[];cutCompletions:NativeCuttingCompletion[];created?:{reference:string;at:string;evidence:string}|null;policies?:Awaited<ReturnType<typeof orderTimePolicyHistory>>;inheritedPolicies?:InheritedOrderTimeHistory;washing?:Record<string,ScheduleFact>;unplannedRewashing?:ReturnType<typeof journeyUnplannedWashingRework>;frameworkFacts?:SeriesObservedFact[];commercial?:{completed:boolean;at:string|null;evidence:string}};
 
 /** Current native task identities, not labels or a newly generated adoption ID.
  * The authorized caller already owns the original RR client and resource. */
@@ -258,6 +258,12 @@ export function orderTimeReadingBasis(saved:StoredOrderTimePlan,resource:Busines
      fact.evidenceRefs=evidence.commercial?[evidence.commercial.evidence]:[];
     }
    }
+   // This PO's shipment and receipt facts are independent of whether the
+   // background projection has materialized the legacy target yet.
+   if(scope.lineId&&source.id==='return_logistics:'+scope.lineId){
+    const returned=evidence.returns?.get(scope.lineId);
+    if(returned)fact={...fact,...returned};
+   }
    // A genuine zero-duration event occurs once. Its own occurrence can anchor
    // that event's position without inventing an enteredAt for a human task.
    const rule=orderTimeRule(saved.input.plan,source.parameterKey)?.rule;
@@ -332,11 +338,12 @@ export function orderTimeReadingBasis(saved:StoredOrderTimePlan,resource:Busines
   pending:!saved.input.route.complete||scopes.some(scope=>{const required=new Set(requiredFixedTimelineWork(scope.work,scope.terminalIds).map(work=>work.id));return scope.work.some(work=>required.has(work.id)&&(!work.start||!work.end));})};
 }
 
-export async function readOrderTimeBasis(db:DB,resource:BusinessTimeScope,item:OrderJourney,native:Readonly<Record<string,SlaNodeFact>>,asOf:string,legacy:FixedScheduleBasis|null,time?:BusinessTime,termination?:JourneyTermination|null,onSourcePlan?:(saved:StoredOrderTimePlan)=>void):Promise<FixedScheduleBasis|null>{
+export async function readOrderTimeBasis(db:DB,resource:BusinessTimeScope,item:OrderJourney,native:Readonly<Record<string,SlaNodeFact>>,asOf:string,legacy:FixedScheduleBasis|null,time?:BusinessTime,termination?:JourneyTermination|null,onSourcePlan?:(saved:StoredOrderTimePlan)=>void,returns?:ReadonlyMap<string,ScheduleFact>):Promise<FixedScheduleBasis|null>{
  const saved=await new OrderTimePlanRepository(db).current(resource);if(!saved)return legacy;
  if(time&&saved.time.scenarioId!==time.scenarioId)throw Error('本单时间方案与当前业务时钟范围不一致');
  if(resource.kind==='source')onSourcePlan?.(saved);
- const evidence=await taskEvidence(db,resource,item);evidence.termination=termination===undefined?await journeyTermination(db,resource,asOf):termination;
+ const evidence=await taskEvidence(db,resource,item);if(returns)evidence.returns=returns;
+ evidence.termination=termination===undefined?await journeyTermination(db,resource,asOf):termination;
  const root=saved.input.work.find(work=>work.canonicalWorkRef?.startsWith('creation:'))?.canonicalWorkRef?.match(/^creation:(source|order):([0-9a-f-]{36})$/);
  evidence.policies=await orderTimePolicyHistory(db,resource);
  // item.sourceId was resolved under the caller's original order authorization.

@@ -1,3 +1,6 @@
+import {DigitalJourneyQuery} from '../../apps/api/src/production-platform/journey-query.js';
+import {JourneyFactRepository} from '../../apps/api/src/production-platform/journey-fact-repository.js';
+import {JourneyFilterSchema} from '@dx-rework/contracts/digital-production-journey';
 import {pendingReceivingView} from '../../apps/api/src/receiving/pending-receiving-view.js';
 import {OrderTimePlanRepository} from '../../apps/api/src/production-platform/order-time-plan-repository.js';
 import {reviseOrderTimePlan} from '@dx-rework/contracts/order-time-plan';
@@ -143,6 +146,9 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   }finally{await tab.close();}
   const range={fromInclusive:'2026-11-19T16:00:00.000Z',toExclusive:'2026-11-20T16:00:00.000Z'};
   const warehouse=async()=>(await pendingReceivingView(f.db,[orderId],{page:1,search:'',status:'all'})).items;
+  const journey=new DigitalJourneyQuery(f.db);
+  const po=async()=> (await journey.read(manager,orderId,undefined,true)).fixedSchedule!.scopes.find(scope=>scope.lineId===lineId)!;
+  const arrived={earliest:range.fromInclusive,latest:'2026-11-20T15:59:59.999Z'};
   const estimate={factoryShippedOn:'2026-11-17',expectedFactoryReturnDate:'2026-11-20',expectedFactoryReturnThrough:'2026-11-20',estimateExpired:false};
   const {receiver,service,productionId,cut}=await f.runtime.run(scene,f.root,async()=>{
    const cut=(await f.db.query('SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1',[ready.caseId])).rows[0].cutting_order_id;
@@ -160,14 +166,46 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect(await panel.locator('..').innerText()).toContain('2026/11/20');
   }finally{await dest.close();}
   await f.advance(scene,'2026-11-17T09:00:00.000Z');
-  await f.runtime.run(scene,f.root,async()=>{
+  const single=await f.runtime.run(scene,f.root,async()=>{
    const overrides={return_logistics:{...v.nodes.return_logistics!,minutes:5760}};
    const preview=await requests.check(manager,{kind:'arrangement',resource:resource()},overrides);
    await requests.arrange(manager,{resource:resource(),fingerprint:preview.fingerprint,overrides,acceptLate:true},randomUUID());
    expect(await factoryReturnLogistics(f.db,orderId,businessNow())).toMatchObject([{estimatedMinutes:4320,arrivalRange:range}]);
    expect(await warehouse()).toMatchObject([{...estimate,balance:{remaining:2}}]);
+   // Check the value the cockpit actually displays, not just the raw shipment.
+   const current=await po();
+   expect(current.nodes.find(n=>n.id==='return_logistics:'+lineId)).toMatchObject({businessCompleted:false,availabilityBound:arrived});
+   // Early logistics cannot cancel the independent readiness of inspection
+   // and packing. Check each stage against its approved start and prior work.
+   const inspection=current.nodes.find(n=>n.id==='garment_inspection:'+lineId)!;
+   const packing=current.nodes.find(n=>n.id==='garment_packing:'+lineId)!;
+   expect(inspection.availabilityBound?.earliest).toBe('2026-11-21T10:00:00.000Z');
+   expect(packing.availabilityBound?.earliest).toBe('2026-11-21T11:00:00.000Z');
+   expect(current.completionEstimate?.earliest).toBe(packing.availabilityBound!.earliest);
+   await new JourneyFactRepository(f.db).buildOne(resource());
+   return current;
+  });
+  // The manager's list contains multiple orders. Resolve their own clocks,
+  // outside the single order's guarded arrangement transaction.
+  const list=await journey.list(manager,JourneyFilterSchema.parse({scope:'production'}));
+  const summary=list.items.find(item=>item.orderId===orderId)!.fixedSchedule!.scopes.find(scope=>scope.lineId===lineId)!;
+  expect(summary.nodes.find(n=>n.id==='return_logistics:'+lineId)?.availabilityBound).toEqual(arrived);
+  expect(summary.completionEstimate).toEqual(single.completionEstimate);
+  const cockpit=await h.open(manager.actorId,1363,{},'/ui/digital-cockpit?selected='+orderId);
+  try{
+   await cockpit.page.getByRole('button',{name:'回货与装箱节点明细',exact:true}).first().click();
+   const text=cockpit.page.locator('.cockpit-node-forecast').filter({hasText:'2026-11-20 00:00:00 至 2026-11-20 23:59:59.999'});
+   await text.first().waitFor();
+  }finally{await cockpit.close();}
+  await f.advance(scene,range.toExclusive);
+  await f.runtime.run(scene,f.root,async()=>{
+   const late=await po();
+   expect(late.nodes.find(n=>n.id==='return_logistics:'+lineId)).toMatchObject({businessCompleted:false,estimateKind:'lower_bound',availabilityBound:{earliest:range.toExclusive}});
+   expect(late.completionEstimate).toMatchObject({kind:'lower_bound',earliest:'2026-11-21T11:00:00.000Z',latest:null});
+   expect(await warehouse()).toMatchObject([{...estimate,estimateExpired:true,balance:{remaining:2}}]);
    await service.create(receiver,{cuttingOrderId:cut,productionOrderId:productionId,factoryDecisionId:null,documentQuantity:2,actualQuantity:2,attachmentIds:[await f.image(receiver)]},randomUUID());
    expect(await warehouse()).toMatchObject([{...estimate,balance:{remaining:0}}]);
+   expect((await po()).nodes.find(n=>n.id==='return_logistics:'+lineId)).toMatchObject({businessCompleted:true,estimateKind:'actual',availabilityBound:{earliest:range.toExclusive,latest:range.toExclusive}});
    expect(await receivingForecast(f.db,orderId,2,2,businessNow())).toMatchObject({state:'collected',remaining:0});
    expect(await factoryReturnLogistics(f.db,orderId,businessNow())).toMatchObject([{hasReceived:true,estimatedMinutes:4320}]);
   });

@@ -4,9 +4,8 @@ import {attachFrameworkEvents} from './journey-framework-events.js';
 import {attachJourneyWashing,journeyWashingInstanceId} from './journey-washing-projection.js';
 import {nativeCuttingCompletions} from './cutting-completion-facts.js';
 import {fixedReworkProgressFacts} from './fixed-rework-progress.js';
-import {receivingSpan} from './receiving-span.js';
+import {returnScheduleFacts} from './return-schedule-facts.js';
 import {factoryBatchTiming} from './factory-batch-timing.js';
-import {factoryReturnLogistics} from './factory-return-logistics.js';
 import {createHash} from 'node:crypto';
 import type {PoolClient} from 'pg';
 import type {BusinessTime,BusinessTimeScope} from '@dx-rework/domain/business-clock';
@@ -44,10 +43,11 @@ const latest=(values:ScheduleOccurrence[]):ScheduleOccurrence=>{
  * live full-resource/field scope and owns the RR snapshot. No extra connection,
  * transaction, Root actor, current settings or GET target reconstruction. */
 export async function readFixedScheduleBasis(db:DB,resource:BusinessTimeScope,item:OrderJourney,native:Readonly<Record<string,SlaNodeFact>>,asOf:string,closure?:OrderClosureSheet,time?:BusinessTime,onSourcePlan?:(saved:StoredOrderTimePlan)=>void):Promise<FixedScheduleBasis|null>{
- const legacy=await readLegacyFixedScheduleBasis(db,resource,item,native,asOf,closure);
- return readOrderTimeBasis(db,resource,item,native,asOf,legacy,time,legacy?legacy.termination:undefined,onSourcePlan);
+ const returns=resource.kind==='order'&&closure?.orderId===resource.id?await returnScheduleFacts(db,closure,item,asOf):undefined;
+ const legacy=await readLegacyFixedScheduleBasis(db,resource,item,native,asOf,returns);
+ return readOrderTimeBasis(db,resource,item,native,asOf,legacy,time,legacy?legacy.termination:undefined,onSourcePlan,returns);
 }
-async function readLegacyFixedScheduleBasis(db:DB,resource:BusinessTimeScope,item:OrderJourney,native:Readonly<Record<string,SlaNodeFact>>,asOf:string,closure?:OrderClosureSheet):Promise<FixedScheduleBasis|null>{
+async function readLegacyFixedScheduleBasis(db:DB,resource:BusinessTimeScope,item:OrderJourney,native:Readonly<Record<string,SlaNodeFact>>,asOf:string,returns?:ReadonlyMap<string,ScheduleFact>):Promise<FixedScheduleBasis|null>{
  const repository=new FixedTimelineAdoptionRepository(db),current=await repository.currentTargets(resource,resource.kind==='source'?item.adoptedRound??item.selectedRound??undefined:undefined);
  if(!current)return null;
  const termination=await journeyTermination(db,resource,asOf);
@@ -68,7 +68,6 @@ async function readLegacyFixedScheduleBasis(db:DB,resource:BusinessTimeScope,ite
  const readiness=await nativeTaskReadiness(db,tasks.map(task=>task.task_id)),cuts=resource.kind==='order'?await nativeCuttingReadiness(db,tasks.map(task=>task.task_id)):[],production=resource.kind==='order'?await nativeFactoryTimeline(db,resource.id):[];
  const cutCompletions=resource.kind==='order'?await nativeCuttingCompletions(db,resource.id):[];
  const factory=resource.kind==='order'?await factoryBatchTiming(db,resource.id):null;
- const returnLogistics=resource.kind==='order'?await factoryReturnLogistics(db,resource.id,new Date(asOf)):[];
  const currentPreparation=resource.kind==='order'?(await db.query(`SELECT p.preparation_id FROM digital_instruction_documents d JOIN digital_instruction_versions v ON v.production_order_id=d.production_order_id AND v.version=d.published_version JOIN digital_bulk_preparations p ON p.production_order_id=v.production_order_id AND p.instruction_version=v.version AND p.source_round=v.source_round WHERE d.production_order_id=$1`,[resource.id])).rows[0]?.preparation_id:null;
  const routeTimes=new Map<string,string>();
  const routes=new Map<string,NonNullable<FixedTimelineInput['route']>>([[String(saved.input.sourceVersions.routeRef),saved.input.route??[]]]),routeWorks=new Map<string,FixedTimelineInput['work']>();
@@ -137,10 +136,9 @@ async function readLegacyFixedScheduleBasis(db:DB,resource:BusinessTimeScope,ite
     const ready=task&&['现场登记','已核实'].includes(task.entered_quality)?occurrence(task.entered_at):unknown;
     fact={...fact,ready,clockStart:ready,evidenceRefs:[...fact.evidenceRefs,...(task?[`task:${task.task_id}:native-entry`]:[])]};
    }
-   if(ownId.startsWith('return_logistics:')&&consumer.lineId&&closure){const line=closure.lines.find(line=>line.lineId===consumer.lineId),valid=line?.cutScope!=='unresolved'&&line?.actualQuantity!==undefined&&line.actualQuantity>=line.orderedQuantity,records=line?.receipts??[];
-    const span=line?await receivingSpan(db,resource.id,line.orderedQuantity,line.actualQuantity,{lineId:line.lineId,position:item.lines.findIndex(po=>po.id===line.lineId)+1}):null;
-    const shipments=returnLogistics.filter(shipment=>production.some(row=>row.lineId===consumer.lineId&&row.productionId===shipment.productionId&&row.factoryDecisionId===shipment.factoryDecisionId)),first=shipments.map(shipment=>shipment.shippedOn).sort()[0];
-    fact={...fact,ready:first?{precision:'date',date:first}:unknown,clockStart:unknown,businessCompleted:Boolean(valid&&records.length),completed:valid&&span?span.collectedDate?{precision:'date',date:span.collectedDate}:occurrence(span.collectedAt):unknown,evidenceRefs:[...shipments.map(shipment=>shipment.evidence),...records.map(row=>`receipt:${row.receiptId}`)]};
+   if(consumer.lineId&&ownId==='return_logistics:'+consumer.lineId){
+    const returned=returns?.get(consumer.lineId);
+    if(returned)fact={...fact,...returned};
    }
    // The independent QC step ID must not borrow the aggregate of both crafts.
    if(ownId.startsWith('bulk_qc:')){const windows=factory?.windows.filter(window=>window.kind==='bulk_qc'&&window.stepRef===ownId.slice(8))??[];fact={...fact,ready:latest(windows.map(window=>occurrence(window.enteredAt))),clockStart:latest(windows.map(window=>occurrence(window.enteredAt))),completed:latest(windows.map(window=>occurrence(window.completedAt))),businessCompleted:windows.length>0&&windows.every(window=>window.complete),evidenceRefs:[...fact.evidenceRefs,...windows.map(window=>window.evidence)]};}
@@ -232,6 +230,7 @@ export function nextFixedScheduleClassification(basis:FixedScheduleBasis,asOf:st
   for(const milestone of basis.framework?.find(row=>row.scopeRef===scope.scopeRef)?.milestones??[])if(milestone.at&&!milestone.workIds.every(id=>scope.facts[id]?.businessCompleted))consider(Date.parse(milestone.at));
   for(const node of current.nodes){if(node.businessCompleted||node.ownSla.state==='terminated')continue;const work=scope.work.find(work=>work.id===node.id)!,fact=scope.facts[node.id];
    const goal=work.eventTarget??work;if(goal.end)consider(Date.parse(goal.end)+(goal.targetPrecision==='date'||('exclusive' in goal?goal.exclusive:goal.endExclusive)?0:1));
+   for(const range of fact?.returnArrival?.ranges??[])consider(Date.parse(range.toExclusive));
    if(node.ownSla.warningAt)consider(Date.parse(node.ownSla.warningAt));
    for(const window of fact?.ownWindows??[])if(!window.complete){if(window.warningAt)consider(Date.parse(window.warningAt));if(window.deadline&&window.calendar)consider(Date.parse(shiftFixedTimeline(window.deadline,1/60000,window.calendar)));}
    if(fact?.clockStart.precision==='instant'&&work.responsibilityMinutes!==undefined&&work.responsibilityMinutes!==null&&work.responsibilityCalendar)consider(Date.parse(shiftFixedTimeline(shiftFixedTimeline(fact.clockStart.at,work.responsibilityMinutes,work.responsibilityCalendar),1/60000,work.responsibilityCalendar)));
@@ -326,5 +325,7 @@ export function fixedScheduleBasisSnapshot(basis:FixedScheduleBasis):FixedSchedu
   scopes:basis.scopes.map(scope=>({... (scope.plannedReadiness?{plannedReadiness:true}:{}),scopeRef:scope.scopeRef,lineId:scope.lineId,targetRevision:scope.targetRevision,terminalIds:[...scope.terminalIds],customerGoal:scope.customerGoal,
    work:scope.work.map(work=>({id:work.id,canonicalWorkRef:work.canonicalWorkRef,...(work.completionTarget!==undefined?{completionTarget:work.completionTarget?{end:work.completionTarget.end,...(work.completionTarget.endExclusive!==undefined?{endExclusive:work.completionTarget.endExclusive}:{}),targetRevision:work.completionTarget.targetRevision,targetPrecision:work.completionTarget.targetPrecision,targetDate:work.completionTarget.targetDate}:null}:{}),...(work.stage!==undefined?{stage:work.stage}:{}),dependsOn:[...work.dependsOn],...(work.dependencyReserves?{dependencyReserves:Object.fromEntries(Object.entries(work.dependencyReserves).map(([id,reserve])=>[id,{minutes:reserve.minutes,calendar:reserve.calendar}]))}:{}),start:work.start,end:work.end,...(work.approvedCurrentTarget?{approvedCurrentTarget:{...work.approvedCurrentTarget}}:{}),...(work.eventTarget?{eventTarget:{...work.eventTarget}}:{}),...(work.startExclusive!==undefined?{startExclusive:work.startExclusive}:{}),...(work.endExclusive!==undefined?{endExclusive:work.endExclusive}:{}),minutes:work.minutes,calendar:work.calendar,
     ...(work.rewashRound!==undefined?{rewashRound:work.rewashRound}:{}),...(work.includedIn!==undefined?{includedIn:work.includedIn}:{}),...(work.accountingRole!==undefined?{accountingRole:work.accountingRole}:{}),...(work.originalHandoffAt!==undefined?{originalHandoffAt:work.originalHandoffAt}:{}),responsibilitySlaRef:work.responsibilitySlaRef,...(work.responsibilityMinutes!==undefined?{responsibilityMinutes:work.responsibilityMinutes}:{}),...(work.responsibilityCalendar!==undefined?{responsibilityCalendar:work.responsibilityCalendar}:{}),...(work.responsibilityWarningAt!==undefined?{responsibilityWarningAt:work.responsibilityWarningAt}:{}),...(work.responsibilityReminderPercent!==undefined?{responsibilityReminderPercent:work.responsibilityReminderPercent}:{}),...(work.targetPrecision!==undefined?{targetPrecision:work.targetPrecision}:{}),...(work.targetDate!==undefined?{targetDate:work.targetDate}:{}),...(work.targetRevision!==undefined?{targetRevision:work.targetRevision}:{})})),
-   facts:Object.fromEntries(Object.entries(scope.facts).map(([id,fact])=>[id,{...(fact.ownTaskId?{ownTaskId:fact.ownTaskId}:{}),ready:structuredClone(fact.ready),completed:structuredClone(fact.completed),clockStart:structuredClone(fact.clockStart),businessCompleted:fact.businessCompleted,waitingForPredecessors:fact.waitingForPredecessors,evidenceRefs:[...fact.evidenceRefs],...(fact.ownWindows?{ownWindows:fact.ownWindows.map(window=>({sourceRef:window.sourceRef,started:structuredClone(window.started),completed:structuredClone(window.completed),complete:window.complete,deadline:window.deadline,warningAt:window.warningAt,calendar:window.calendar,...(window.nativeWashingWindow?{nativeWashingWindow:{scopeId:window.nativeWashingWindow.scopeId,windowId:window.nativeWashingWindow.windowId}}:{})}))}:{}),...(fact.impactStartedAt!==undefined?{impactStartedAt:fact.impactStartedAt}:{}),...(fact.terminated!==undefined?{terminated:fact.terminated}:{}),...(fact.terminationAt!==undefined?{terminationAt:fact.terminationAt}:{}),...(fact.notYetReady!==undefined?{notYetReady:fact.notYetReady}:{})}]))}))};
+   facts:Object.fromEntries(Object.entries(scope.facts).map(([id,fact])=>[id,{...(fact.ownTaskId?{ownTaskId:fact.ownTaskId}:{}),ready:structuredClone(fact.ready),completed:structuredClone(fact.completed),clockStart:structuredClone(fact.clockStart),businessCompleted:fact.businessCompleted,waitingForPredecessors:fact.waitingForPredecessors,evidenceRefs:[...fact.evidenceRefs],
+    ...(fact.returnArrival!==undefined?{returnArrival:fact.returnArrival&&{awaitingDispatch:fact.returnArrival.awaitingDispatch,ranges:fact.returnArrival.ranges.map(({fromInclusive,toExclusive})=>({fromInclusive,toExclusive}))}}:{}),
+    ...(fact.ownWindows?{ownWindows:fact.ownWindows.map(window=>({sourceRef:window.sourceRef,started:structuredClone(window.started),completed:structuredClone(window.completed),complete:window.complete,deadline:window.deadline,warningAt:window.warningAt,calendar:window.calendar,...(window.nativeWashingWindow?{nativeWashingWindow:{scopeId:window.nativeWashingWindow.scopeId,windowId:window.nativeWashingWindow.windowId}}:{})}))}:{}),...(fact.impactStartedAt!==undefined?{impactStartedAt:fact.impactStartedAt}:{}),...(fact.terminated!==undefined?{terminated:fact.terminated}:{}),...(fact.terminationAt!==undefined?{terminationAt:fact.terminationAt}:{}),...(fact.notYetReady!==undefined?{notYetReady:fact.notYetReady}:{})}]))}))};
 }

@@ -2258,7 +2258,7 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
     await work.getByRole('textbox',{name:'发厂说明',exact:true}).fill(input.note);
    };
    const submit=async()=>{
-    const reply=page.waitForResponse(r=>r.request().method()==='POST'&&r.url()===api);
+    const reply=page.waitForResponse(r=>r.request().method()==='POST'&&r.url()===api,{timeout:30000});
     await work.getByRole('button',{name:'保存本批实际发厂',exact:true}).click();
     return reply;
    };
