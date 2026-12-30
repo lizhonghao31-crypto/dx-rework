@@ -1,3 +1,6 @@
+import receiptScopeMigration from '../../apps/api/migrations/0262_factory_receipt_scope.sql';
+import {readFile} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import pg from 'pg';
 import {describe,it,expect} from 'vitest';
@@ -8,6 +11,36 @@ import {ownedPostgresSchema,createOwnedPostgresSchema,dropOwnedPostgresSchema} f
 const url=process.env.TEST_DATABASE_URL;
 const suite=url?describe:describe.skip;
 suite('Acceptance maintenance permissions on isolated PostgreSQL',()=>{
+ it('reads the effective receipt view as the existing application reader without write access',async()=>{
+  await assertTestDatabaseTarget(url!);
+  const schema=ownedPostgresSchema('acceptance_owner');
+  const client=new pg.Client({connectionString:url});await client.connect();
+  try{
+   await createOwnedPostgresSchema(client,schema);
+   await client.query('BEGIN');
+   await client.query(`GRANT USAGE ON SCHEMA ${schema} TO dx_rework_acceptance_app`);
+   await client.query(`GRANT USAGE,CREATE ON SCHEMA ${schema} TO dx_rework_acceptance`);
+   await client.query(`SET LOCAL search_path TO ${schema}`);
+   await client.query('SET LOCAL ROLE dx_rework_acceptance');
+   await client.query('CREATE TABLE schema_migrations(version text PRIMARY KEY,checksum char(64) NOT NULL,applied_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP)');
+   const ledger=await discoverValidatedMigrations();
+   const position=ledger.findIndex(m=>m.version==='0262_factory_receipt_scope');
+   const sql=await readFile(process.cwd()+receiptScopeMigration,'utf8');
+   expect(createHash('sha256').update(sql).digest('hex')).toBe(ledger[position]!.checksum);
+   for(const migration of ledger.slice(0,position)){
+    await client.query(migration.sql);
+    await client.query('INSERT INTO schema_migrations(version,checksum) VALUES($1,$2)',[migration.version,migration.checksum]);
+   }
+   await client.query('GRANT SELECT ON sourcing_production_receipt_links TO dx_rework_acceptance_app');
+   await client.query(sql);
+   await client.query('SET LOCAL ROLE dx_rework_acceptance_app');
+   expect((await client.query('SELECT receipt_id,factory_decision_id FROM sourcing_effective_receipt_links')).rows).toEqual([]);
+   expect((await client.query("SELECT has_table_privilege('sourcing_effective_receipt_links','INSERT,UPDATE,DELETE') AS writable")).rows[0].writable).toBe(false);
+  }finally{
+   await client.query('ROLLBACK');
+   await dropOwnedPostgresSchema(client,schema);await client.end();
+  }
+ },120000);
  it('rejects the app-owned table before DDL; the explicitly scoped repair preserves data and permits the owner upgrade',async()=>{
   await assertTestDatabaseTarget(url!);
   const schema=ownedPostgresSchema('acceptance_owner');

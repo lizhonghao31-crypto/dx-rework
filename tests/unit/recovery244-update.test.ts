@@ -65,6 +65,7 @@ describe("0244 existing Acceptance update", () => {
       'B=candidate; changes="$1"; git_remote(){ if [[ "$2" == candidate:vitest.config.ts ]];then echo "$ordinary";else echo "$business";fi; }\n' + rules,
       "--", files.join("\n")], {env:{...process.env,ordinary:a,business:b}}).status;
     expect(actual(pins[0]!,pins[1]!)).toBe(0);
+    expect(actual("8e1432d365c187aef9ff62b37dfd3b848b5a0b6d","b37c780c1024d5846cba494e9a10076e2e9cff19")).toBe(0);
     expect(actual("55391f4f175c80bb565e14e7ac96d38511079141","383e1e6bd1d2e4bf0b23a3ed19e90ed9aa90b155")).toBe(0);
     expect(actual(pins[0]!,"383e1e6bd1d2e4bf0b23a3ed19e90ed9aa90b155")).not.toBe(0);
     expect(actual("55391f4f175c80bb565e14e7ac96d38511079141",pins[1]!)).not.toBe(0);

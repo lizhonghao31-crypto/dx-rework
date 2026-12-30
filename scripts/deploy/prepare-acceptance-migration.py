@@ -96,10 +96,6 @@ def grant_sql(checks):
     if checks['checksum'] == "8837ae8b1792f1016788cf6f3188c22e8b9f671a17e09be578d568b252ceda23":
         for name in checks['createsViews']:
             result.append("GRANT SELECT ON public.{} TO dx_rework_acceptance_app;".format(name))
-    # 0262 also keeps environment-specific roles out of the shared DDL.
-    elif (checks['checksum'] == "39cd4c9be9eea093d88612afc28a1e266aa8931d5b8806313719f0af32dde825"
-          and checks.get('createsViews') == ['sourcing_effective_receipt_links']):
-        result.append("GRANT SELECT ON public.sourcing_effective_receipt_links TO dx_rework_acceptance_app;")
     # For all other migrations the original view DDL owns its grants;
     # do not add to the existing table/sequence grant set or grant view DML.
     for name in checks.get('createsViews', []):

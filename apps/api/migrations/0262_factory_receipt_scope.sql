@@ -209,6 +209,16 @@ CREATE OR REPLACE VIEW sourcing_effective_receipt_links AS
  FROM sourcing_production_receipt_links original
  LEFT JOIN sourcing_receipt_factory_repairs fix USING(receipt_id);
 
+-- With separate migration and application roles, retain the existing
+-- receipt reader's SELECT only. A single-role installation owns the view.
+DO $access$
+BEGIN
+ IF EXISTS (SELECT 1 FROM pg_roles account WHERE account.rolname='dx_rework_acceptance_app'
+   AND has_table_privilege(account.oid,'sourcing_production_receipt_links'::regclass,'SELECT')) THEN
+  GRANT SELECT ON sourcing_effective_receipt_links TO dx_rework_acceptance_app;
+ END IF;
+END $access$;
+
 CREATE FUNCTION guard_receipt_factory_repair() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE target record;
 BEGIN

@@ -902,11 +902,12 @@ while read -r path;do
   apps/api/src/assets/*|apps/api/src/server.ts|*/.npmrc|*/package.json) echo "STOP runtime change";exit 1;;
   apps/web/src/*|apps/api/src/*|packages/contracts/src/*|packages/ui/src/*|packages/domain/src/*|packages/config/src/*|docs/*|tests/*|scripts/*|.github/*|AGENTS.md|README.md|"") ;;
   vitest.config.ts|vitest.business-chain.config.ts)
-    # Only the reviewed SQL asset pairs through 0245, 0249 and 0259. Never mix the two test runners.
+    # Only the reviewed SQL asset pairs through 0245, 0249, 0259 and 0262. Never mix the two test runners.
     case "$(git_remote rev-parse "$B:vitest.config.ts"):$(git_remote rev-parse "$B:vitest.business-chain.config.ts")" in
       c8b16a51c511b32a2a92003817fa02f46c57a578:0f2a817a889f3730c94aa1046a9408d66bccddde|\
       55391f4f175c80bb565e14e7ac96d38511079141:383e1e6bd1d2e4bf0b23a3ed19e90ed9aa90b155|\
-      8e1432d365c187aef9ff62b37dfd3b848b5a0b6d:b37c780c1024d5846cba494e9a10076e2e9cff19) ;;
+      8e1432d365c187aef9ff62b37dfd3b848b5a0b6d:b37c780c1024d5846cba494e9a10076e2e9cff19|\
+      1226b3906347f3d5a1ed838fcc813609f4648aff:b227bdc6b06e031ca9a75f8a42eebc4f18de8d41) ;;
       *) echo "STOP unreviewed test config";exit 1;;
     esac;;
   *) echo "STOP maintenance review required";exit 1;;
