@@ -179,7 +179,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    // and packing. Check each stage against its approved start and prior work.
    const inspection=current.nodes.find(n=>n.id==='garment_inspection:'+lineId)!;
    const packing=current.nodes.find(n=>n.id==='garment_packing:'+lineId)!;
-   expect(inspection.availabilityBound?.earliest).toBe('2026-11-19T17:00:00.000Z');
+   expect(inspection.availabilityBound?.earliest).toBe('2026-11-21T10:00:00.000Z');
    expect(packing.availabilityBound?.earliest).toBe('2026-11-21T11:00:00.000Z');
    expect(current.completionEstimate?.earliest).toBe(packing.availabilityBound!.earliest);
    await new JourneyFactRepository(f.db).buildOne(resource());

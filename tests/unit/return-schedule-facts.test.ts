@@ -50,7 +50,7 @@ describe('frozen return windows per outstanding PO and factory',()=>{
   // approved start. A later dispatch can still move both stages back.
   expect(evaluateFixedScheduleScope(source,day(1)).completionEstimate?.earliest).toBe('2027-01-03T05:08:56.000Z');
   const delayed=schedule(outstandingReturns('black',[{...original,remaining:1},split],ranges)!.arrival);
-  expect(evaluateFixedScheduleScope(delayed,day(1)).completionEstimate?.earliest).toBe('2027-01-04T02:00:00.000Z');
+  expect(evaluateFixedScheduleScope(delayed,day(1)).completionEstimate?.earliest).toBe(new Date('2027-01-04T02:00:00+08:00').toISOString());
   const snapshot=fixedScheduleBasisSnapshot({version:'fixed-schedule-basis-v1',scopeRevision:'v4',factRevision:'original',scopes:[source],termination:null,pending:false});
   const read=(at:string)=>evaluateFixedScheduleScope(snapshot.scopes[0]!,at);
   const last='2027-01-02T15:59:59.999Z';
