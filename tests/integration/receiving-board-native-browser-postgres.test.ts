@@ -202,6 +202,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await page.getByRole('textbox',{name:'订单ID、PO 或工厂',exact:true}).fill(po);
    await page.getByRole('button',{name:'搜索',exact:true}).click();
    const row=page.getByRole('row').filter({hasText:po});await row.getByText('10 件 / 0 件 / 10 件',{exact:true}).waitFor();
+   if(!shipped)expect.soft(await row.innerText()).toContain('未登记发货');
    await row.getByRole('link',{name:'收货',exact:true}).click();
    await page.getByText('已锁定原收货范围',{exact:false}).waitFor();
    expect(await page.getByLabel('正式款号',{exact:true}).isDisabled()).toBe(true);
@@ -213,6 +214,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect(response.request().postDataJSON()).toMatchObject({cuttingOrderId:cut,productionOrderId:productionId,factoryDecisionId:null,actualQuantity:4,pendingAllocation:expect.any(String)});
    await page.getByRole('link',{name:'返回待收货',exact:true}).click();
    await row.getByText('10 件 / 4 件 / 6 件',{exact:true}).waitFor();
+   if(!shipped)expect.soft(await row.innerText()).toContain('未登记发货');
    await expect.poll(()=>row.getByRole('link',{name:'收货',exact:true}).evaluate(node=>document.activeElement===node)).toBe(true);
    await row.getByRole('link',{name:'收货',exact:true}).press('Enter');
    await page.getByRole('button',{name:'其他工厂收货',exact:true}).click();
@@ -321,6 +323,12 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await split.getByText('20 件 / 20 件 / 0 件',{exact:true}).waitFor();
    await page.getByRole('row').filter({hasText:state.lines[1]!.poNumber}).getByText('60 件 / 10 件 / 50 件',{exact:true}).waitFor();
    await page.screenshot({path:join(evidence,'post-dispatch-pending.png'),fullPage:true});
+   const blueRow=page.getByRole('row').filter({hasText:state.lines[1]!.poNumber});
+   const range=prior.find(w=>!w.factoryDecisionId)!.arrivalRange!;
+   const arrival=beijingCalendarDate(new Date(range.fromInclusive));
+   expect.soft(await original.innerText()).toContain(day+'\n'+arrival);
+   expect.soft(await blueRow.innerText()).toContain(day+'\n'+arrival);
+   expect.soft(await split.innerText()).toContain(day+'\n已到仓');
    await original.getByRole('link',{name:'收货',exact:true}).click();
    await page.getByRole('button',{name:'其他工厂收货',exact:true}).click();
    await page.getByLabel('本次送货单数量',{exact:true}).fill('20');await page.getByLabel('实际收货数量',{exact:true}).fill('20');

@@ -123,7 +123,7 @@ export class OrderTimePlanRepository{
   return rows[0]?{returnTimePlanId:rows[0].plan_id}:{};
  }
  /** Only shipments predating the explicit reference need the historical lookup. */
- async shipmentPlans(orderId:string):Promise<ReadonlyMap<string,StoredOrderTimePlan>>{
+ async shipmentPlans(orderId:string|readonly string[]):Promise<ReadonlyMap<string,StoredOrderTimePlan>>{
   if(!await this.available())return new Map();
   const {rows}=await this.db.query<Row&{operation_event_id:string}>(`SELECT shipment.operation_event_id,adopted.*
    FROM digital_production_child_links link
@@ -137,7 +137,7 @@ export class OrderTimePlanRepository{
       ELSE v.recorded_at<=shipment.created_at END
      AND (v.business_time->>'now')::timestamptz<((shipment.shipped_on+1)::timestamp AT TIME ZONE 'Asia/Shanghai')
     ORDER BY v.revision DESC LIMIT 1
-   ) adopted ON true WHERE link.module='production' AND link.production_order_id=$1`,[orderId]);
+   ) adopted ON true WHERE link.module='production' AND link.production_order_id=ANY($1::uuid[])`,[typeof orderId==='string'?[orderId]:orderId]);
   return new Map(rows.map(row=>[row.operation_event_id,saved(row)]));
  }
  /** Batch the same latest adopted snapshots for already-authorized orders. */
