@@ -4,11 +4,14 @@ import type {BulkWashingWindowIdentity} from '@dx-rework/contracts/bulk-washing'
 
 export type ScheduleWork={rewashRound?:number;id:string;canonicalWorkRef:string;stage?:number;dependsOn:readonly string[];dependencyReserves?:Readonly<Record<string,{minutes:number;calendar:FixedScheduleCalendar}>>;start:string|null;end:string|null;startExclusive?:boolean;endExclusive?:boolean;approvedCurrentTarget?:{at:string|null;date:string|null;precision:'instant'|'date'};eventTarget?:{end:string|null;targetPrecision:'instant'|'date';targetDate:string|null;exclusive:boolean};minutes:number|null;calendar:FixedScheduleCalendar|null;includedIn?:string;accountingRole?:'original_work'|'added_work'|'included'|'event'|'shared_reference';originalHandoffAt?:string|null;responsibilitySlaRef:string|null;responsibilityMinutes?:number|null;responsibilityCalendar?:FixedScheduleCalendar|null;responsibilityWarningAt?:string|null;responsibilityReminderPercent?:number|null;targetPrecision?:'instant'|'date';targetDate?:string|null;targetRevision?:string;completionTarget?:{end:string;endExclusive?:boolean;targetRevision:string;targetPrecision:'instant'|'date';targetDate:string|null}|null};
 export type ScheduleResponsibilityWindow={sourceRef:string;started:ScheduleOccurrence;completed:ScheduleOccurrence;complete:boolean;deadline:string|null;warningAt:string|null;calendar:FixedScheduleCalendar|null;nativeWashingWindow?:BulkWashingWindowIdentity};
-export type ScheduleFact={ownTaskId?:string;ready:ScheduleOccurrence;completed:ScheduleOccurrence;businessCompleted:boolean;waitingForPredecessors:boolean;clockStart:ScheduleOccurrence;evidenceRefs:readonly string[];ownWindows?:readonly ScheduleResponsibilityWindow[];impactStartedAt?:string|null;terminated?:boolean;terminationAt?:string|null;notYetReady?:boolean};
+// Internal projection only. Absent means no outstanding shipment, null means
+// a shipment exists but its original forecast could not be verified.
+type ReturnArrival={ranges:readonly {fromInclusive:string;toExclusive:string}[];awaitingDispatch:boolean};
+export type ScheduleFact={returnArrival?:ReturnArrival|null;ownTaskId?:string;ready:ScheduleOccurrence;completed:ScheduleOccurrence;businessCompleted:boolean;waitingForPredecessors:boolean;clockStart:ScheduleOccurrence;evidenceRefs:readonly string[];ownWindows?:readonly ScheduleResponsibilityWindow[];impactStartedAt?:string|null;terminated?:boolean;terminationAt?:string|null;notYetReady?:boolean};
 export type ScheduleScopeInput={plannedReadiness?:boolean;scopeRef:string;lineId:string|null;targetRevision:string;work:readonly ScheduleWork[];facts:Readonly<Record<string,ScheduleFact>>;terminalIds:readonly string[];customerGoal:string|null};
 export type ScheduleTermination={at:string|null;kind:'cancelled'|'special_closure'};
 type Interval=readonly[number,number];
-type Boundary={available:Interval;credit:Interval;reference:number;completed:boolean;estimate:'actual'|'conditional'|'lower_bound';exclusive?:boolean};
+type Boundary={fromReturn?:boolean;available:Interval;credit:Interval;reference:number;completed:boolean;estimate:'actual'|'conditional'|'lower_bound';exclusive?:boolean};
 const MINUTE=60000,DAY=86400000,OFFSET=8*60*MINUTE;
 const iso=(value:number)=>new Date(value).toISOString();
 const timestamp=(value:string|null|undefined)=>value&&Number.isFinite(Date.parse(value))?Date.parse(value):null;
@@ -82,6 +85,21 @@ export function fixedGoalDelta(work:ScheduleWork,fact:ScheduleFact|undefined,sco
  const value=(actual[0]-end+(work.endExclusive&&actual[0]===end?1:0))/MINUTE;return {...result,signedValue:value,kind:value>0?'late':value<0?'early':'on_target'};
 }
 
+// The carrier's frozen window already includes transport. Do not apply today's
+// duration, a QC instant or predecessor credit to goods already on their way.
+function returnBoundary(arrival:ReturnArrival,now:number,end:number,calendar:FixedScheduleCalendar,planned?:Boundary):Boundary{
+ const first=Math.max(...arrival.ranges.map(r=>Date.parse(r.fromInclusive)));
+ const until=arrival.ranges.map(r=>Date.parse(r.toExclusive));
+ const late=until.some(at=>now>=at);
+ const available:Interval=[
+  Math.max(first,now,planned?.available[0]??-Infinity),
+  Math.max(Math.max(...until)-1,now,planned?.available[1]??-Infinity),
+ ];
+ return {available,reference:end,completed:false,
+  credit:[carryCredit(end,end,available[0],calendar),carryCredit(end,end,available[1],calendar)],
+  estimate:late||planned?.estimate==='lower_bound'?'lower_bound':'conditional'};
+}
+
 /** One DAG evaluation per scope. Completed facts replace estimates; pending
  * descendants keep their entire adopted budget and never each consume now.
  * Availability and spendable credit remain distinct across calendars/joins. */
@@ -94,6 +112,7 @@ export function evaluateFixedScheduleScope(input:ScheduleScopeInput,asOf:string,
   const work=works.get(id);if(!work)throw Error('进度缺少原依赖工作');if(visiting.has(id))throw Error('进度依赖成环');visiting.add(id);
   const fact=input.facts[id],coverage:string[]=[],added=work.accountingRole==='added_work',budget=added?0:work.minutes,eventPosition=work.eventTarget&&!fact?.businessCompleted?work.eventTarget.end:undefined,start=timestamp(eventPosition??(added?work.originalHandoffAt:work.start)),end=timestamp(work.eventTarget?.end??(added?work.originalHandoffAt:work.end)),calendar=work.calendar??(budget===0?'continuous':null);
   const completed=fact?.businessCompleted===true,actual=completedBounds(fact,asOf);
+  const arrival=work.id==='return_logistics:'+input.lineId?fact?.returnArrival:undefined;
   const terminated=!completed&&Boolean(termination||fact?.terminated);
   // Keep every physical batch for history, but only open washing windows can
   // delay the current handoff. A closed late batch must not time a new one.
@@ -108,6 +127,9 @@ export function evaluateFixedScheduleScope(input:ScheduleScopeInput,asOf:string,
     prior.completed.precision==='unknown'&&!work.dependencyReserves?.[key]?.minutes);
   });
   const deps=dependencies.map(evaluate);
+  // After a real dispatch or collection the adopted start of inspection /
+  // packing is a target, not a second gate on when goods can be available.
+  const followsReturn=deps.some(dep=>dep?.fromReturn);
   const goalDelta=fixedGoalDelta(work,fact,input,asOf,termination);
   let boundary:Boundary|null=null;
   if(work.accountingRole==='added_work'&&timestamp(work.originalHandoffAt)===null)coverage.push('新增范围缺少原交接目标');
@@ -115,6 +137,8 @@ export function evaluateFixedScheduleScope(input:ScheduleScopeInput,asOf:string,
   else if(completed&&actual)coverage.push('实际完成已取得，本范围冻结目标待核');
   else if(completed)coverage.push('已完成但实际发生时间待核');
   else if(terminated)coverage.push('已终止');
+  else if(arrival===null)coverage.push('在途批次的预计到仓范围待核');
+  else if(arrival&&!arrival.awaitingDispatch&&end!==null&&calendar)boundary=returnBoundary(arrival,now,end,calendar);
   else if(start===null||end===null||budget===null||budget<0||!calendar)coverage.push('本范围冻结目标、规划时长或日历待核');
   else if(work.includedIn){boundary=evaluate(work.includedIn);}
   else if(deps.some(dep=>!dep))coverage.push('必要前序可交时间待核');
@@ -135,7 +159,7 @@ export function evaluateFixedScheduleScope(input:ScheduleScopeInput,asOf:string,
      });
      const join=candidates.length?Math.max(...candidates):start;
      const joinCredit=allComplete&&deps.length?join:carryCredit(start,start,join,calendar);
-     const position=Math.max(join,carryCredit(start,start,joinCredit,calendar),ready?.[side]??(input.plannedReadiness?Math.max(now,start):-Infinity));
+     const position=Math.max(join,carryCredit(start,start,joinCredit,calendar),ready?.[side]??(input.plannedReadiness?(followsReturn?now:Math.max(now,start)):-Infinity));
      if(work.accountingRole==='added_work'){
       const impact=timestamp(fact?.impactStartedAt),active=impact!==null&&impact<=now;
       available.push(active?Math.max(join,now):join);credit.push(active?Math.max(joinCredit,now):joinCredit);lowerBound ||= active;
@@ -160,6 +184,11 @@ export function evaluateFixedScheduleScope(input:ScheduleScopeInput,asOf:string,
     boundary={available:[available[0]!,available[1]!],credit:[credit[0]!,credit[1]!],reference:work.accountingRole==='added_work'?timestamp(work.originalHandoffAt)??end:end,completed:false,estimate:lowerBound?'lower_bound':'conditional',exclusive};
    }
   }
+  if(arrival&&!completed&&!terminated){
+   if(arrival.awaitingDispatch&&boundary&&end!==null&&calendar)boundary=returnBoundary(arrival,now,end,calendar,boundary);
+   if(arrival.ranges.some(r=>now>=Date.parse(r.toExclusive)))coverage.push('已过预计到仓日期，尚未收齐');
+  }
+  if(boundary&&(followsReturn||work.id==='return_logistics:'+input.lineId&&(completed||arrival)))boundary={...boundary,fromReturn:true};
   const strictEnd=work.eventTarget?.exclusive??work.endExclusive;
   const boundaryLag=(at:number)=>scheduleElapsed(end!,at,calendar!)+(strictEnd&&!boundary?.exclusive&&at===end?1/MINUTE:0);
   const lag=boundary&&end!==null&&calendar?range(boundaryLag(boundary.available[0]),boundaryLag(boundary.available[1])):null;
