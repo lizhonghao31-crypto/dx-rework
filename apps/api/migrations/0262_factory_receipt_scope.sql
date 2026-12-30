@@ -203,7 +203,7 @@ CREATE TABLE sourcing_receipt_factory_repairs (
  recorded_at timestamptz NOT NULL DEFAULT statement_timestamp()
 );
 
-CREATE VIEW sourcing_effective_receipt_links AS
+CREATE OR REPLACE VIEW sourcing_effective_receipt_links AS
  SELECT original.receipt_id,original.production_order_id,original.operation_event_id,original.linked_at,
   coalesce(fix.factory_decision_id,original.factory_decision_id) AS factory_decision_id
  FROM sourcing_production_receipt_links original
