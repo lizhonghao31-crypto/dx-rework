@@ -1,140 +1,80 @@
 {
   "version": 1,
   "base": "bda6cd0992981370d44c6680e221d6d15370b32a",
-  "sourceFingerprint": "c32565a14c30288167bc95be507002b88a2a8401a5dae8e8711964378d5f67b7",
+  "sourceFingerprint": "bb7e6b95bd6247a019629989b928e805745caf67b104231841b782588033908a",
   "risk": "full",
   "checks": [
     {
-      "id": "linked",
+      "id": "warehouse",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/receiving-board-native-browser-postgres.test.ts tests/integration/production-closure-postgres.test.ts tests/integration/sourcing-pr03-postgres.test.ts tests/integration/factory-logistics-cockpit-postgres.test.ts -t keeps\\ a\\ post-dispatch\\ split\\|production\\ analysis\\ PostgreSQL\\ facts\\|retains\\ style-color\\ reported\\ quantities\\|keeps\\ historical\\ finance\\ and\\ signed\\ PDFs\\|carries\\ only\\ the\\ dispatched\\ surplus\\|keeps\\ received\\ quantities --reporter=verbose --reporter=json --outputFile.json=/tmp/slafix/b/linked.json",
-      "testedHead": "ed3a8305e07df51e984d0f917e6edaf3e8cb3c54",
-      "sourceFingerprint": "5e1bf47e49716c142aeac59dd4bca10c63edd2e558bc56146e6220324e51b8b9",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/receiving-board-native-browser-postgres.test.ts tests/integration/factory-logistics-cockpit-postgres.test.ts tests/integration/m01-production-statistics-postgres.test.ts tests/integration/warehouse-fabric-handover-postgres.test.ts tests/integration/sourcing-pr03-postgres.test.ts tests/integration/production-closure-postgres.test.ts -t keeps\\ a\\ post-dispatch\\ split\\|carries\\ only\\ the\\ dispatched\\ surplus\\|retains\\ actual\\ unreported\\|serializes\\ actual\\ receipt\\|preserves\\ effective\\ cumulative2\\|retains\\ the\\ original\\ zero-share\\ factory\\|037\\ preserves\\ unaffected\\|旧共享\\|keeps\\ historical\\ finance\\ and\\ signed\\ PDFs\\|separates\\ shipment\\,\\ receipt\\ correction --reporter=verbose --reporter=json --outputFile.json=/tmp/slafix/b/warehouse.json",
+      "testedHead": "19800d60ccdc478f454782475f1279a026b11e5b",
+      "sourceFingerprint": "bb7e6b95bd6247a019629989b928e805745caf67b104231841b782588033908a",
       "cwd": "/tmp/slafix/b/src",
-      "startedAt": "2026-12-30T03:55:06.118Z",
-      "endedAt": "2026-12-30T03:56:25.448Z",
+      "startedAt": "2026-12-30T04:12:02.343Z",
+      "endedAt": "2026-12-30T04:14:13.991Z",
       "exitCode": 0,
-      "passed": 13,
+      "passed": 10,
       "failed": 0,
-      "skipped": 202,
-      "log": "/tmp/slafix/b/linked.json",
-      "logSha256": "e9d3faeef955a4131444f853bd308e639311b661e3fb84a88a56a1e3dd91fb30",
+      "skipped": 224,
+      "log": "/tmp/slafix/b/warehouse.json",
+      "logSha256": "3a1987c822a3c159f4f6df15a8124fbc59742b98dcde53af00a210df135841f5",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "e9d3faeef955a4131444f853bd308e639311b661e3fb84a88a56a1e3dd91fb30"
+          "sha256": "3a1987c822a3c159f4f6df15a8124fbc59742b98dcde53af00a210df135841f5"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。真实 Chromium 和 PostgreSQL，仓库原款号搜索、选分厂收货、再从待收入口收原厂。读回逐厂事件、关联、待收、整体、质检、物流、财务和转厂后数量。另验已收数量保护、旧归属有据订正和保留原合同。",
-      "inputPaths": [
-        "apps",
-        "packages",
-        "tests/integration",
-        "tests/helpers",
-        "scripts/migration-lib.mjs",
-        "scripts/deploy/migration-execution-compatibility.mjs",
-        "package.json",
-        "package-lock.json",
-        "vitest.business-chain.config.ts"
-      ],
-      "inputFingerprint": "0e3d9cab2e6f3fe4a3113bd6e7097c4720235f14a38481919e979a111ab066db"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原收货入口真实 Chromium + PG 实办黑色分厂收 20 件，原厂与分厂成对核实，跟单读回、原仓库再收、质检和财务历史。核验原厂已收保留、金额和转厂后整单统计，原 0252 共享和未变更的收料照常升级。"
     },
     {
-      "id": "inherit",
+      "id": "owner",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/warehouse-fabric-handover-postgres.test.ts tests/integration/cost-handoff-native-browser-postgres.test.ts -t 037\\ preserves\\|旧共享\\|财务核价直接接外发 --reporter=verbose --reporter=json --outputFile.json=/tmp/slafix/b/inherit.json",
-      "testedHead": "ed3a8305e07df51e984d0f917e6edaf3e8cb3c54",
-      "sourceFingerprint": "5e1bf47e49716c142aeac59dd4bca10c63edd2e558bc56146e6220324e51b8b9",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/acceptance-maintenance-postgres.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/slafix/b/owner.json",
+      "testedHead": "19800d60ccdc478f454782475f1279a026b11e5b",
+      "sourceFingerprint": "bb7e6b95bd6247a019629989b928e805745caf67b104231841b782588033908a",
       "cwd": "/tmp/slafix/b/src",
-      "startedAt": "2026-12-30T03:54:52.855Z",
-      "endedAt": "2026-12-30T03:57:36.831Z",
+      "startedAt": "2026-12-30T04:12:20.586Z",
+      "endedAt": "2026-12-30T04:12:29.416Z",
       "exitCode": 0,
-      "passed": 3,
-      "failed": 0,
-      "skipped": 1,
-      "log": "/tmp/slafix/b/inherit.json",
-      "logSha256": "75380c9e20a3df655662962031d7723b24931d9d10c36a417b8e433099b65a01",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "75380c9e20a3df655662962031d7723b24931d9d10c36a417b8e433099b65a01"
-        }
-      ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原 0252 资料交接与历史共享配布样本，0254 核价、采购、库存及外发原岗位样本运行到当前版本，确认升级前旧单可读、升级后原收货和交接不丢。",
-      "inputPaths": [
-        "apps",
-        "packages",
-        "tests/integration",
-        "tests/helpers",
-        "scripts/migration-lib.mjs",
-        "scripts/deploy/migration-execution-compatibility.mjs",
-        "package.json",
-        "package-lock.json",
-        "vitest.business-chain.config.ts"
-      ],
-      "inputFingerprint": "0e3d9cab2e6f3fe4a3113bd6e7097c4720235f14a38481919e979a111ab066db"
-    },
-    {
-      "id": "manifest",
-      "kind": "tests",
-      "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/unit/acceptance-maintenance-generator.test.ts tests/unit/current-migration-manifest-checksum.test.ts tests/unit/factory-receipt-options.test.ts tests/unit/pending-receiving-scope.test.ts tests/unit/receiving-summary.test.ts tests/integration/acceptance-maintenance-postgres.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/slafix/b/manifest.json",
-      "testedHead": "fc33123fc4e9ebc249cd775bffcb0813022f2ebf",
-      "sourceFingerprint": "c32565a14c30288167bc95be507002b88a2a8401a5dae8e8711964378d5f67b7",
-      "cwd": "/tmp/slafix/b/src",
-      "startedAt": "2026-12-30T04:05:23.122Z",
-      "endedAt": "2026-12-30T04:05:30.626Z",
-      "exitCode": 0,
-      "passed": 18,
+      "passed": 2,
       "failed": 0,
       "skipped": 0,
-      "log": "/tmp/slafix/b/manifest.json",
-      "logSha256": "e1939173b61c1f363a66d90e5f4a4b7ec722cca7109dd0cf6dfeb6e24d8b46ad",
+      "log": "/tmp/slafix/b/owner.json",
+      "logSha256": "0925ef1c2dc8170b7f97d63ed19a763070ddd4c020218e5e2a48b347c6508c63",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "e1939173b61c1f363a66d90e5f4a4b7ec722cca7109dd0cf6dfeb6e24d8b46ad"
+          "sha256": "0925ef1c2dc8170b7f97d63ed19a763070ddd4c020218e5e2a48b347c6508c63"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。按真实维护账号和应用账号隔离升级，核 0262 登记、校验和、应用只读及非目标视图不能获权。旧生成器缺读取授权已用原例复现。另在本地隔离 PG 16 用原生成 SQL 实际验证视图 SELECT 从拒绝到允许且无写入。分厂选择与整单按 PO 汇总回归。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原 0262 文件在双账号上升级。旧版应用读视图实测 42501，修后沿用已有的原收货读取权，不能写入视图。检查旧库迁移保护、收货范围以及两套测试配置只允许经核验的整对版本。"
     },
     {
-      "id": "downstream",
+      "id": "release",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/m01-production-statistics-postgres.test.ts tests/integration/factory-logistics-cockpit-postgres.test.ts tests/integration/production-facts-consistency-postgres.test.ts tests/integration/receiving-postgres.test.ts -t preserves\\ effective\\ cumulative2\\|retains\\ the\\ original\\ zero-share\\ factory\\|serializes\\ actual\\ receipt\\|retains\\ actual\\ unreported\\|does\\ not\\ double\\ count\\ original\\ reports\\|10-C\\ keeps\\ the\\ original\\ PO\\|retains\\ each\\ PO\\ dispatch\\|receiving\\ analysis\\ SQL\\ contracts --reporter=verbose --reporter=json --outputFile.json=/tmp/slafix/b/downstream.json",
-      "testedHead": "ed3a8305e07df51e984d0f917e6edaf3e8cb3c54",
-      "sourceFingerprint": "5e1bf47e49716c142aeac59dd4bca10c63edd2e558bc56146e6220324e51b8b9",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/unit/acceptance-maintenance-generator.test.ts tests/unit/current-migration-manifest-checksum.test.ts tests/unit/recovery244-update.test.ts tests/unit/factory-receipt-options.test.ts tests/unit/pending-receiving-scope.test.ts tests/unit/receiving-summary.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/slafix/b/release.json",
+      "testedHead": "19800d60ccdc478f454782475f1279a026b11e5b",
+      "sourceFingerprint": "bb7e6b95bd6247a019629989b928e805745caf67b104231841b782588033908a",
       "cwd": "/tmp/slafix/b/src",
-      "startedAt": "2026-12-30T03:56:48.092Z",
-      "endedAt": "2026-12-30T03:58:23.078Z",
+      "startedAt": "2026-12-30T04:12:29.423Z",
+      "endedAt": "2026-12-30T04:12:34.399Z",
       "exitCode": 0,
-      "passed": 13,
+      "passed": 48,
       "failed": 0,
-      "skipped": 72,
-      "log": "/tmp/slafix/b/downstream.json",
-      "logSha256": "d8c30363b8b57774dd339cbef73c49c465003fc475295f2d196bdf901bf2c8db",
+      "skipped": 0,
+      "log": "/tmp/slafix/b/release.json",
+      "logSha256": "58dc3e6255c87cb963d5cad4b83300528e6e484920be213c06799fa43c0aab53",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "d8c30363b8b57774dd339cbef73c49c465003fc475295f2d196bdf901bf2c8db"
+          "sha256": "58dc3e6255c87cb963d5cad4b83300528e6e484920be213c06799fa43c0aab53"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。核原实收、工厂发回与报工、整单统计的数量与已计入时点，原仓管订正并发不能改变已收货的转厂范围。",
-      "inputPaths": [
-        "apps",
-        "packages",
-        "tests/integration",
-        "tests/helpers",
-        "scripts/migration-lib.mjs",
-        "scripts/deploy/migration-execution-compatibility.mjs",
-        "package.json",
-        "package-lock.json",
-        "vitest.business-chain.config.ts"
-      ],
-      "inputFingerprint": "0e3d9cab2e6f3fe4a3113bd6e7097c4720235f14a38481919e979a111ab066db"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。校验 0262、回退与维护的原约束。测试配置仅新增真实 0262 SQL 资源，两套哈希严格成对，旧版本配对保留，未知和混配拒绝。待收范围和合计核实。"
     }
   ],
   "rules": [
@@ -159,7 +99,9 @@
         "tests/integration/production-closure-postgres.test.ts",
         "tests/integration/warehouse-fabric-handover-postgres.test.ts",
         "tests/integration/cost-handoff-native-browser-postgres.test.ts",
-        "tests/unit/receiving-summary.test.ts"
+        "tests/unit/receiving-summary.test.ts",
+        "tests/unit/recovery244-update.test.ts",
+        "tests/integration/acceptance-maintenance-postgres.test.ts"
       ],
       "writes": [
         "apps/api/migrations/0262_factory_receipt_scope.sql",
@@ -183,34 +125,37 @@
         "apps/web/src/receiving-page.tsx",
         "scripts/deploy/acceptance-migration-requirements.json",
         "scripts/deploy/main-maintenance-plans.json",
-        "scripts/deploy/prepare-acceptance-migration.py",
+        "scripts/deploy/update-recovery244.sh",
         "tests/helpers/business-anchor-fixture.ts",
+        "tests/integration/acceptance-maintenance-postgres.test.ts",
         "tests/integration/cost-handoff-native-browser-postgres.test.ts",
         "tests/integration/factory-logistics-cockpit-postgres.test.ts",
         "tests/integration/production-analysis-postgres.cases.ts",
         "tests/integration/receiving-analysis-postgres.cases.ts",
         "tests/integration/receiving-board-native-browser-postgres.test.ts",
         "tests/integration/warehouse-fabric-handover-postgres.test.ts",
-        "tests/unit/acceptance-maintenance-generator.test.ts",
         "tests/unit/digital-pmc-readonly-access.test.ts",
+        "tests/unit/recovery244-update.test.ts",
+        "vitest.business-chain.config.ts",
+        "vitest.config.ts",
         "apps/api/src/receiving/native-receipt-admission.ts#admitNativeReceipt"
       ],
       "checks": [
-        "linked",
-        "inherit",
-        "manifest",
-        "downstream"
+        "warehouse",
+        "owner",
+        "release"
       ],
       "newTests": [
         "tests/helpers/business-anchor-fixture.ts",
+        "tests/integration/acceptance-maintenance-postgres.test.ts",
         "tests/integration/cost-handoff-native-browser-postgres.test.ts",
         "tests/integration/factory-logistics-cockpit-postgres.test.ts",
         "tests/integration/production-analysis-postgres.cases.ts",
         "tests/integration/receiving-analysis-postgres.cases.ts",
         "tests/integration/receiving-board-native-browser-postgres.test.ts",
         "tests/integration/warehouse-fabric-handover-postgres.test.ts",
-        "tests/unit/acceptance-maintenance-generator.test.ts",
-        "tests/unit/digital-pmc-readonly-access.test.ts"
+        "tests/unit/digital-pmc-readonly-access.test.ts",
+        "tests/unit/recovery244-update.test.ts"
       ]
     }
   ],
