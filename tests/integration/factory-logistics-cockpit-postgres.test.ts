@@ -15,7 +15,7 @@ import {JourneyFilterSchema,type OrderJourney,type JourneyResult} from '@dx-rewo
 import type {FactoryFlowSheet} from '@dx-rework/contracts/factory-flow';
 import {CreateSupplierSchema} from '@dx-rework/contracts';
 import {businessAnchorFixture} from '../helpers/business-anchor-fixture.js';
-import {businessNow} from '../../apps/api/src/acceptance-clock/business-time.js';
+import {businessNow,ContextBusinessClock} from '../../apps/api/src/acceptance-clock/business-time.js';
 import {FactoryFlowService} from '../../apps/api/src/production-platform/factory-flow-service.js';
 import {readWarehouseFactoryDispatchScopes} from '../../apps/api/src/production-platform/warehouse-factory-dispatch-evidence.js';
 import {readPendingReceivingNativeReceipts,receivingFactoryAllocationKey} from '../../apps/api/src/receiving/pending-receiving-native-receipts.js';
@@ -585,6 +585,19 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   expect(await warehouse()).toEqual(before);
   await f.advance(ctx.scene!,'2026-11-26T16:00:00.000Z');
   expect((await warehouse()).items).toMatchObject([{estimateExpired:true,expectedFactoryReturnDate:'2026-11-26',balance:{remaining:10}}]);
+  // A warehouse page can show orders from two different acceptance clocks.
+  const other=await context('2026-11-25T09:00:00.000Z'),second=await prepare(other.run);
+  await other.run(async()=>{
+   await ship(second);
+   const client=await f.db.connect();
+   try{
+    await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+    const page=await pendingReceivingView(client,[r.id,second.id],{page:1,search:'',status:'open'},undefined,new ContextBusinessClock(f.db,client));
+    expect(page.items.find(i=>i.identity.orderId===r.id)).toMatchObject({estimateExpired:true,expectedFactoryReturnDate:'2026-11-26'});
+    expect(page.items.find(i=>i.identity.orderId===second.id)).toMatchObject({estimateExpired:false,expectedFactoryReturnDate:'2026-11-27'});
+   }finally{await client.query('ROLLBACK');client.release();}
+   await expect(new ContextBusinessClock(f.db).read({kind:'order',id:r.id})).rejects.toMatchObject({code:'ACCEPTANCE_CLOCK_CONFLICT'});
+  });
  },testExecutionConfig.correctnessTimeoutMs);
  it('keeps native factory transfer executions and two PO allocations separate',async()=>{
   const ctx=await context('2026-11-24T09:00:00.000Z'),r=await prepare(ctx.run,2),reports=new ProductionReportingService(f.db);

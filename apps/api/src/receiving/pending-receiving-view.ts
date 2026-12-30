@@ -34,7 +34,7 @@ export async function pendingReceivingView(db:DB,authorizedOrderIds:readonly str
  // The picker and the write-side recheck need only the original scope and balance.
  const orderIds=focus===undefined?[...new Set(page.map(row=>row.identity.orderId))]:[];
  const shipments=await warehouseShipmentEstimates(db,orderIds);
- const times=await clock.readMany([...new Set(shipments.map(row=>row.orderId))].map(id=>({kind:'order',id})));
+ const times=await clock.readListAsOf([...new Set(shipments.map(row=>row.orderId))].map(id=>({kind:'order',id})));
  return {total:sorted.length,page:input.page,items:page.map(row=>{
   const {orderId,productionId}=row.identity,order=orders.get(orderId)!;
   const shipment=shipments.find(s=>s.orderId===orderId&&s.productionId===productionId&&s.factoryDecisionId===row.factoryDecisionId);
@@ -43,7 +43,7 @@ export async function pendingReceivingView(db:DB,authorizedOrderIds:readonly str
    actualFactoryDispatchAt:firstSent(row),factoryShippedOn:shipment?.shippedOn??null,
    expectedFactoryReturnDate:range?beijingCalendarDate(new Date(range.fromInclusive)):null,
    expectedFactoryReturnThrough:range?beijingCalendarDate(new Date(Date.parse(range.toExclusive)-1)):null,
-   estimateExpired:!!range&&!!now&&(row.balance.remaining??0)>0&&Date.parse(now.now)>=Date.parse(range.toExclusive)};
+   estimateExpired:!!range&&!!now&&(row.balance.remaining??0)>0&&Date.parse(now)>=Date.parse(range.toExclusive)};
  })};
 }
 
