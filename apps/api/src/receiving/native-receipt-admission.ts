@@ -49,11 +49,13 @@ export async function admitNativeReceipt(db:PoolClient,input:NativeInput):Promis
  await db.query(`SELECT p.production_order_id FROM sourcing_production_orders p
    JOIN cutting_orders cut USING(sourcing_case_id) WHERE cut.cutting_order_id=$1 FOR UPDATE OF p`,[input.cuttingOrderId]);
  const actual=Date.parse(input.receivedAt);
- const matches=(await pendingReceivingForAuthorizedOrders(db,[root.id])).filter(row=>
-  row.identity.cuttingOrderId===input.cuttingOrderId&&(!input.productionOrderId||row.identity.productionId===input.productionOrderId)&&
+ const scopes=(await pendingReceivingForAuthorizedOrders(db,[root.id])).filter(row=>
+  row.identity.cuttingOrderId===input.cuttingOrderId);
+ if(scopes.length>1&&input.factoryDecisionId===undefined)return conflict('该裁单有多家工厂，请选择本次到货工厂');
+ const matches=scopes.filter(row=>(!input.productionOrderId||row.identity.productionId===input.productionOrderId)&&
   (input.factoryDecisionId===undefined||row.factoryDecisionId===input.factoryDecisionId)&&
   row.balance.status!=='unresolved'&&row.balance.remaining!==null&&row.balance.remaining>0&&
-  row.balance.dispatches.some(dispatch=>dispatch.dispatchedQuantity>0&&Date.parse(dispatch.actualDispatchedAt)<=actual));
+  row.eligibleFrom<=actual);
  if(matches.length!==1)return conflict('该裁单尚无唯一有效的仓库发厂记录或当前收货余量，请返回原待收货核对');
  const selected=matches[0]!;
  return {orderId:root.id,productionOrderId:selected.identity.productionId,factoryDecisionId:selected.factoryDecisionId,lineId:selected.identity.lineId};

@@ -973,5 +973,24 @@
     "onlineCompatible": false,
     "rollback": "restart-previous-only-if-entire-history-unchanged",
     "triggerTables": []
+  },
+  {
+    "version": "0262_factory_receipt_scope",
+    "checksum": "60eaa1bf02ac796b1a7be29670b229f6d6f75df49a603d95c312e133ebad4dc3",
+    "strategy": "quiesce-backup-transactional-ddl",
+    "schema": "public",
+    "tables": [
+      "public.current_cutting_style_options"
+    ],
+    "functions": [
+      "public.guard_sourcing_production_receipt_link()"
+    ],
+    "languages": [
+      "sql",
+      "plpgsql"
+    ],
+    "onlineCompatible": false,
+    "rollback": "restart-previous-only-if-entire-history-unchanged",
+    "triggerTables": []
   }
 ]

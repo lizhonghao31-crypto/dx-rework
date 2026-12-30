@@ -5,7 +5,7 @@ import {FactoryReceiptSelector} from "./production-closure-ui.js";
 import type {ProductionReceivingSummary} from "@dx-rework/contracts";
 import { formatBusinessDecimal } from "@dx-rework/contracts/business-display";
 import { Button, Surface } from "@dx-rework/ui";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {beginForegroundWait} from "./foreground-loading.js";
 
 import { createWebUrls } from "../url-contract.js";
@@ -133,7 +133,7 @@ export function ReceivingPage() {
   const debouncedStyleNo = useDebouncedValue(styleNo, 180);
   const [cuttingOptions, setCuttingOptions] = useState<readonly CuttingOption[]>([]);
   const [cuttingOptionsQuery, setCuttingOptionsQuery] = useState("");
-  const [factoryShipment,setFactoryShipment]=useState<ProductionReceivingSummary|null>(null);
+  const [factorySelection,setFactorySelection]=useState<{scope:string;shipment:ProductionReceivingSummary|null}|null>(null);
   const [selectedCutting, setSelectedCutting] = useState<CuttingOption | null>(null);
   const [cuttingSearching, setCuttingSearching] = useState(false);
   const [documentQuantity, setDocumentQuantity] = useState("");
@@ -144,7 +144,17 @@ export function ReceivingPage() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const selectedCuttingId=repeat?selectedRepeatOrder?.cuttingOrderId:selectedCutting?.cuttingOrderId;
-  useEffect(()=>{setFactoryShipment(null);},[selectedCuttingId,open,repeat]);
+  const factoryScope=open&&!pendingAllocation&&selectedCuttingId
+    ? `${selectedCuttingId}:${repeat?selectedRepeatOrder?.receivingBatchId:"initial"}` : "";
+  useEffect(()=>{setFactorySelection(null);},[factoryScope]);
+  const acceptOnlyFactory=useCallback((shipment:ProductionReceivingSummary|null)=>{
+    setFactorySelection({scope:factoryScope,shipment});
+  },[factoryScope]);
+  const factoryShipment=factorySelection?.scope===factoryScope?factorySelection.shipment:null;
+  // An unresolved search must not fall through to the legacy style-only submission.
+  const styleNeedle = styleNo.trim().toUpperCase();
+  const awaitingFactory=Boolean(factoryScope&&factorySelection?.scope!==factoryScope)||
+    (!pendingAllocation&&!repeat&&!selectedCutting&&styleNeedle.length>=4&&cuttingOptionsQuery!==styleNeedle);
   const factoryInput=pendingScope&&pendingAllocation?{pendingAllocation,productionOrderId:pendingScope.productionOrderId,factoryDecisionId:pendingScope.factoryDecisionId}
     :factoryShipment?{productionOrderId:factoryShipment.productionOrderId,factoryDecisionId:factoryShipment.factoryDecisionId??null}:{};
   const pendingKey = useRef<string | null>(null);
@@ -172,7 +182,7 @@ export function ReceivingPage() {
 
   useEffect(() => {
     const needle = debouncedRepeatQuery.trim();
-    if (pendingAllocation || !repeat || !repeatSource || needle.length < 4) {
+    if (pendingAllocation || !repeat || !repeatSource || debouncedRepeatQuery !== repeatQuery || needle.length < 4) {
       setRepeatOrders([]);
       setRepeatOptionsQuery("");
       setRepeatSearching(false);
@@ -207,10 +217,10 @@ export function ReceivingPage() {
       })
       .finally(() => { if (!controller.signal.aborted) setRepeatSearching(false); finish(); });
     return () => { controller.abort(); finish(); };
-  }, [pendingAllocation, repeat, repeatSource, debouncedRepeatQuery]);
+  }, [pendingAllocation, repeat, repeatSource, repeatQuery, debouncedRepeatQuery]);
   useEffect(() => {
     const needle = debouncedStyleNo.trim();
-    if (pendingAllocation || !open || repeat || needle.length < 4) {
+    if (pendingAllocation || !open || repeat || debouncedStyleNo !== styleNo || needle.length < 4) {
       setCuttingOptions([]);
       setCuttingOptionsQuery("");
       setCuttingSearching(false);
@@ -244,7 +254,7 @@ export function ReceivingPage() {
       finish();
     });
     return () => { controller.abort(); finish(); };
-  }, [pendingAllocation, open, repeat, debouncedStyleNo]);
+  }, [pendingAllocation, open, repeat, styleNo, debouncedStyleNo]);
 
   useEffect(() => () => {
     for (const previewUrl of previewUrls.current) URL.revokeObjectURL(previewUrl);
@@ -315,7 +325,7 @@ export function ReceivingPage() {
     const actualCount = Number(actualQuantity);
     const defectiveCount = Number(defectiveQuantity);
     const addedDocumentCount = Number(documentQuantity);
-    if(pendingAllocation&&!pendingScope)return;
+    if(awaitingFactory||(pendingAllocation&&!pendingScope))return;
     if (!repeatSource) { setMessage("请先选择嘉顺收货或其他工厂收货"); return; }
     if (!selectedRepeatOrder) { setMessage("请先搜索并选择要追加收货的订单"); return; }
     if (repeatSource === "other_factory" && (!/^\d+$/.test(documentQuantity) || addedDocumentCount <= 0)) { setMessage("送货单数量请填大于 0 的整数。"); return; }
@@ -365,7 +375,7 @@ export function ReceivingPage() {
   };
 
   const submit = async () => {
-    if(pendingAllocation&&!pendingScope)return;
+    if(awaitingFactory||(pendingAllocation&&!pendingScope))return;
     const trimmedStyle = (selectedCutting?.styleNo ?? styleNo).trim();
     const documentCount = Number(documentQuantity);
     const actualCount = Number(actualQuantity);
@@ -462,13 +472,17 @@ export function ReceivingPage() {
     }
   };
 
+  const selectedFactoryName=factoryShipment?.supplierName??(awaitingFactory?null:repeat?selectedRepeatOrder?.supplierName:selectedCutting?.supplierName);
+  const factorySelector=factoryScope&&selectedCuttingId?<FactoryReceiptSelector key={factoryScope}
+    cuttingOrderId={selectedCuttingId} shipment={factoryShipment} disabled={busy} onUnambiguous={acceptOnlyFactory}
+    onSelect={shipment=>{setFactorySelection(shipment?{scope:factoryScope,shipment}:null);pendingKey.current=null;}}/>:null;
+
   return <main className="receiving-shell receiving-governed" data-legacy-ui="receiving"><div className="frontline-session-exit"><LogoutButton /></div>
     <a className="dx-button dx-button--secondary receiving-order-link" href={pageUrl("/ui/orders?returnTo=%2Fui%2Freceiving")}>查看订货回货</a>
     <section className="receiving-hero">
       <div className="receiving-brand">达兴 · 仓库收货</div>
       {pendingReturn&&<a href={pendingReturn}>返回待收货</a>}
       {pendingScope&&<p className="receiving-repeat-selected">已锁定原收货范围 · {pendingScope.supplierName??'工厂待核'} · {pendingScope.poNumber??'PO 待核'} · 待收 {pendingScope.remaining} 件</p>}
-      {open&&selectedCuttingId&&!pendingAllocation?<FactoryReceiptSelector key={`${selectedCuttingId}:${repeat}`} cuttingOrderId={selectedCuttingId} shipment={factoryShipment} disabled={busy} onSelect={s=>{setFactoryShipment(s);pendingKey.current=null;}}/>:null}
       {pendingAllocation&&!open ? (pendingError?<p role="alert">{pendingError} <Button variant="secondary" onClick={()=>retryPending(v=>v+1)}>重新读取</Button></p>:!pendingScope?<p role="status">读取原待收货范围…</p>:null) : !open ? (
         <div className="receiving-entry-actions">
           <button className="receiving-start" type="button" onClick={() => { setRepeat(false); setRepeatSource(null); setBackfill(false); setOpen(true); setMessage(""); }}>
@@ -549,10 +563,11 @@ export function ReceivingPage() {
             </div>
           </label>
           {selectedRepeatOrder ? <p className="receiving-repeat-selected">已选择 {selectedRepeatOrder.styleNo}{selectedRepeatOrder.cuttingOrderId && selectedRepeatOrder.supplierName && selectedRepeatOrder.actualCutCount !== undefined
-            ? ` · ${selectedRepeatOrder.supplierName}${selectedRepeatOrder.color ? ` · ${selectedRepeatOrder.color}` : ""} · 实裁 ${formatBusinessDecimal(selectedRepeatOrder.actualCutCount)} 件`
+            ? `${selectedFactoryName?` · ${selectedFactoryName}`:""}${selectedRepeatOrder.color ? ` · ${selectedRepeatOrder.color}` : ""} · 裁单合计实裁 ${formatBusinessDecimal(selectedRepeatOrder.actualCutCount)} 件`
             : ""} · 原送货单 {formatBusinessDecimal(selectedRepeatOrder.documentQuantity)} 件</p> : repeatSearching ? (
             <p className="receiving-repeat-hint">正在搜索…</p>
           ) : null}
+          {factorySelector}
           {repeatSource === "other_factory" ? <label className="receiving-field">
             <span>本次送货单数量</span>
             <input type="number" min="1" step="1" inputMode="numeric" placeholder="0" value={documentQuantity} disabled={busy} onChange={(event) => { setDocumentQuantity(event.target.value); pendingKey.current = null; }} />
@@ -575,7 +590,7 @@ export function ReceivingPage() {
             setSelectedRepeatOrder(null);
             setOpen(false);
           }}>返回</button>
-          <Button variant="primary" className="receiving-submit" disabled={busy} onClick={() => void submitRepeated()}>{busy ? "提交中…" : "提交多次收货"}</Button>
+          <Button variant="primary" className="receiving-submit" disabled={busy||awaitingFactory} onClick={() => void submitRepeated()}>{busy ? "提交中…" : "提交多次收货"}</Button>
           </div>
         </Surface>
       ) : (
@@ -628,9 +643,10 @@ export function ReceivingPage() {
               </div> : null}
             </div>
           </label>
-          {selectedCutting ? <p className="receiving-repeat-selected">已选择 {selectedCutting.styleNo} · {selectedCutting.supplierName}{selectedCutting.color ? ` · ${selectedCutting.color}` : ""} · 实裁 {formatBusinessDecimal(selectedCutting.actualCutCount)} 件</p> : cuttingSearching ? (
+          {selectedCutting ? <p className="receiving-repeat-selected">已选择 {selectedCutting.styleNo}{selectedFactoryName?` · ${selectedFactoryName}`:""}{selectedCutting.color ? ` · ${selectedCutting.color}` : ""} · 裁单合计实裁 {formatBusinessDecimal(selectedCutting.actualCutCount)} 件</p> : cuttingSearching ? (
             <p className="receiving-repeat-hint">正在搜索…</p>
           ) : null}
+          {factorySelector}
           <label className="receiving-field">
             <span>送货单数量</span>
             <input type="number" min="1" step="1" inputMode="numeric" placeholder="0" value={documentQuantity} disabled={busy} onChange={(event) => { setDocumentQuantity(event.target.value); pendingKey.current = null; }} />
@@ -668,7 +684,7 @@ export function ReceivingPage() {
           {message ? <p className="receiving-message" role="status">{message}</p> : null}
           <div className="receiving-form-actions">
           <button className="receiving-cancel" type="button" disabled={busy} onClick={() => { pendingKey.current = null; clearImages(); setBackfill(false); setOpen(false); }}>返回</button>
-          <Button variant="primary" className="receiving-submit" disabled={busy} onClick={() => void submit()}>{busy ? "提交中…" : backfill ? "提交补录" : "提交收货"}</Button>
+          <Button variant="primary" className="receiving-submit" disabled={busy||awaitingFactory} onClick={() => void submit()}>{busy ? "提交中…" : backfill ? "提交补录" : "提交收货"}</Button>
           </div>
         </Surface>
       )}

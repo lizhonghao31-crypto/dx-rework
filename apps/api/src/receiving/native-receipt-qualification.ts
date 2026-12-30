@@ -1,5 +1,5 @@
 import type {PoolClient} from 'pg';
-import {readWarehouseFactoryDispatchScopesForOrders} from '../production-platform/warehouse-factory-dispatch-evidence.js';
+import {readWarehouseReturnScopesForOrders} from '../production-platform/warehouse-factory-dispatch-evidence.js';
 
 /** A false numbered-source flag does not convert historic digital orders. */
 export const NATIVE_RECEIVING_MANAGED_SQL=`(COALESCE((to_jsonb(o)->>'order_time_managed')::boolean,false) OR
@@ -27,7 +27,7 @@ export async function nativeExceptionsForBatchGroup(db:Pick<PoolClient,'query'>,
  * receipt by a displayed PO, factory or style name. Unknown legacy records
  * remain on the original ledger without becoming effective digital receipts. */
 export async function readNativeReceiptExceptions(db:Pick<PoolClient,'query'>,source:Source,
- alreadyReadDispatches?:Awaited<ReturnType<typeof readWarehouseFactoryDispatchScopesForOrders>>):Promise<NativeReceiptException[]>{
+ alreadyReadDispatches?:Awaited<ReturnType<typeof readWarehouseReturnScopesForOrders>>):Promise<NativeReceiptException[]>{
  const batchScope='batchIds'in source,ids='orderIds'in source?source.orderIds:batchScope?source.batchIds:source.cutIds;
  if(!ids.length||!(await db.query("SELECT to_regclass('digital_production_child_lines') AS relation")).rows[0]?.relation)return [];
  const selection='orderIds'in source?`SELECT l.production_order_id,l.line_id,l.child_id,l.module
@@ -63,13 +63,13 @@ export async function readNativeReceiptExceptions(db:Pick<PoolClient,'query'>,so
   WHERE ${NATIVE_RECEIVING_MANAGED_SQL}
   ORDER BY ref.production_order_id,ref.line_id,receipt.received_at,receipt.receipt_id`,[[...new Set(ids)]])).rows;
  if(!rows.length)return [];
- const dispatches=alreadyReadDispatches??await readWarehouseFactoryDispatchScopesForOrders(db,[...new Set(rows.map(row=>row.orderId))]);
+ const dispatches=alreadyReadDispatches??await readWarehouseReturnScopesForOrders(db,[...new Set(rows.map(row=>row.orderId))]);
  const key=(row:{orderId:string;lineId:string;factoryDecisionId:string|null},cuttingId:string|null,productionId:string|null)=>
   JSON.stringify([row.orderId,row.lineId,cuttingId,productionId,row.factoryDecisionId]);
  const firstDispatch=new Map<string,number>();
  for(const dispatch of dispatches){
   if(dispatch.quantity<=0)continue;
-  const scope=key(dispatch,dispatch.cuttingOrderId,dispatch.productionId),at=Date.parse(dispatch.dispatchedAt);
+  const scope=key(dispatch,dispatch.cuttingOrderId,dispatch.productionId),at=Date.parse(dispatch.eligibleAt);
   if(!firstDispatch.has(scope)||at<firstDispatch.get(scope)!)firstDispatch.set(scope,at);
  }
  return rows.flatMap(row=>{

@@ -1,5 +1,8 @@
+import {DigitalProductionTaskService} from '../../apps/api/src/production-platform/task-service.js';
+import {CreateSupplierSchema} from '@dx-rework/contracts';
+import {OrderClosureService} from '../../apps/api/src/production-platform/order-closure-service.js';
 import {registerProductionClosureRoutes} from "../../apps/api/src/sourcing/production-closure-routes.js";
-import {garmentQuality} from "../../apps/api/src/production-platform/garment-quality.js";
+import {GarmentQualityService,garmentQuality} from "../../apps/api/src/production-platform/garment-quality.js";
 import {ReworkInitiationService} from "../../apps/api/src/rework/service.js";
 import {afterAll,beforeAll,describe,expect,it,vi} from "vitest";
 import {createHash,randomUUID} from "node:crypto";
@@ -148,6 +151,17 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect((await page.request.get(base+"/api/auth/me")).status()).toBe(200);expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);await page.screenshot({path:join(evidence,"native-warehouse-1440.png"),fullPage:true});
   }finally{await context.close();}
  });
+ const bindReceiptStorage=async(context:Awaited<ReturnType<typeof open>>['context'])=>{
+   await context.route('https://private.example.test/**',async route=>{
+    const request=route.request();
+    if(request.method()!=='POST')return route.abort();
+    const form=await new Response(request.postDataBuffer(),{headers:{'content-type':request.headers()['content-type']!}}).formData();
+    const key=String(form.get('key')),file=form.get('file') as File,bytes=new Uint8Array(await file.arrayBuffer()),sha256=createHash('sha256').update(bytes).digest('hex');
+    expect(f.storage.signed.some(grant=>grant.method==='POST'&&grant.objectKey===key)).toBe(true);
+    expect(sha256).toBe(form.get('x-oss-meta-sha256'));await f.storage.writeImmutable(key,bytes,{mimeType:file.type,sha256});
+    await route.fulfill({status:204,headers:{'access-control-allow-origin':'*'}});
+   });
+ };
  const receivePending=async(shipped:boolean,role="warehouse",fromCut=false)=>{
   const o=await f.bulkReady('无'),factory=new FactoryFlowService(f.db),reporting=new ProductionReportingService(f.db),warehouse=f.people.warehouse!;
   const cut=(await f.db.query('SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1',[o.caseId])).rows[0].cutting_order_id;
@@ -163,15 +177,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   }
   const {context,page}=await open(0,role);
   try{
-   await context.route('https://private.example.test/**',async route=>{
-    const request=route.request();
-    if(request.method()!=='POST')return route.abort();
-    const form=await new Response(request.postDataBuffer(),{headers:{'content-type':request.headers()['content-type']!}}).formData();
-    const key=String(form.get('key')),file=form.get('file') as File,bytes=new Uint8Array(await file.arrayBuffer()),sha256=createHash('sha256').update(bytes).digest('hex');
-    expect(f.storage.signed.some(grant=>grant.method==='POST'&&grant.objectKey===key)).toBe(true);
-    expect(sha256).toBe(form.get('x-oss-meta-sha256'));await f.storage.writeImmutable(key,bytes,{mimeType:file.type,sha256});
-    await route.fulfill({status:204,headers:{'access-control-allow-origin':'*'}});
-   });
+   await bindReceiptStorage(context);
    if(fromCut){
     const style=(await f.db.query('SELECT formal_style_no FROM current_cutting_style_options WHERE cutting_order_id=$1',[cut])).rows[0].formal_style_no;
     await page.getByRole('link',{name:'＋ 仓库收货',exact:true}).click();
@@ -235,6 +241,107 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    }
   }finally{await context.close();}
  };
+ it('keeps a post-dispatch split by PO and factory from warehouse style search to pending returns, logistics and quality',async()=>{
+  const o=await f.bulkReady('无',undefined,2,undefined,{poQuantities:[40,60],poColors:['黑','蓝']});
+  const flow=new FactoryFlowService(f.db),reports=new ProductionReportingService(f.db),warehouse=f.people.warehouse!;
+  const production=new ProductionClosureService(f.db),service=new ReceivingService(f.db,undefined,undefined,production);
+  const receiver={...warehouse,authorizationCapability:'receiving:create',authorizationCapabilities:['receiving:create']};
+  const cutter={...f.people['cutting-worker']!,authorizationCapability:'cutting:records:create',authorizationCapabilities:['cutting:records:create']};
+  const cuts=(await f.db.query<{cutting_order_id:string}>('SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1 ORDER BY sourcing_line_position',[o.caseId])).rows;
+  for(const [index,cut] of cuts.entries())await o.cutting.record(cutter,cut.cutting_order_id,{pieceCount:1,actualCutCount:index?60:40,attachmentIds:[await f.image(cutter)]},randomUUID());
+  const cut=cuts[0]!.cutting_order_id,state=await flow.read(f.root,o.id),po=state.lines[0]!.poNumber,day=beijingCalendarDate(new Date());
+  // Both POs went to the original factory. Only the outstanding black 20 transfer, with no second dispatch.
+  const black=state.lines[0]!.lineId;
+  await flow.dispatch(warehouse,o.id,{expectedRevision:state.revision,supplierId:f.supplierId,occurredAt:new Date().toISOString(),note:'TEST original shipment',lines:[{lineId:black,quantity:4}]},randomUUID());
+  await flow.dispatch(warehouse,o.id,{expectedRevision:(await flow.read(f.root,o.id)).revision,supplierId:f.supplierId,occurredAt:new Date().toISOString(),note:'TEST remaining shipment',lines:[{lineId:black,quantity:36},{lineId:state.lines[1]!.lineId,quantity:60}]},randomUUID());
+  const productionId=(await f.db.query('SELECT production_order_id FROM sourcing_production_orders WHERE sourcing_case_id=$1',[o.caseId])).rows[0].production_order_id;
+  const blue=await service.create(receiver,{cuttingOrderId:cuts[1]!.cutting_order_id,productionOrderId:productionId,factoryDecisionId:null,documentQuantity:10,actualQuantity:10,attachmentIds:[await f.image(receiver)]},randomUUID());
+  for(const [position,quantity] of [[1,20],[2,60]] as const)await reports.report(f.root,productionId,{position,businessDate:day,quantity},randomUUID());
+  const supplier=await f.access.createSupplier(f.root,CreateSupplierSchema.parse({supplierCode:`TEST-${randomUUID().slice(0,8).toUpperCase()}`,supplierType:'factory',supplierName:'TEST split after dispatch',address:'TEST',contractEntityName:'TEST',partyBRepresentative:'TEST',payeeName:'TEST',bankAccount:'TEST0002',bankName:'TEST',changeReason:'TEST receipt factory isolation'}));
+  await f.sourcing.requestFactoryChange(f.people['production-management']!,o.caseId,{supplierId:supplier.supplierId,unitPrice:'6',changeReason:'TEST transfer remaining black'},randomUUID());
+  const request=(await f.sourcing.getCurrentFactoryChange({...f.root,authorizationCapability:'sourcing:view'},o.caseId)).item!;
+  expect(request.proposedQuantity).toBe(20);expect(Number(request.proposedTotalAmount)).toBe(120);
+  const changed=await f.sourcing.decideFactoryChange(f.people.owner!,o.caseId,request.factoryChangeRequestId,{decision:'approved',verificationReason:'TEST receipt split scope'},randomUUID());
+  const factoryDecisionId=changed.value.decision!.sourcingDecisionId;
+  await reports.report(f.root,productionId,{position:1,factoryDecisionId,businessDate:day,quantity:20},randomUUID());
+  for(const id of [null,factoryDecisionId])for(const action of ['complete','ship'] as const)
+   await reports.execute(f.root,productionId,action,{factoryDecisionId:id,businessDate:day,confirmed:true},randomUUID());
+  const qcTask=(await flow.read(f.root,o.id)).tasks.find(t=>t.taskKind==='factory_production_qc')!;
+  await new DigitalProductionTaskService(f.db).reassign(f.root,qcTask.taskId,f.people.qc!.actorId,randomUUID());
+  const logistics=async()=>(await flow.read(f.people.merchandiser!,o.id)).returnLogistics!;
+  const prior=await logistics();
+  expect(prior.find(w=>w.factoryDecisionId===factoryDecisionId)).toMatchObject({hasReceived:false,shippedOn:day});
+  const style=(await f.db.query('SELECT formal_style_no FROM current_cutting_style_options WHERE cutting_order_id=$1',[cut])).rows[0].formal_style_no;
+  const {context,page}=await open(0,'warehouse');
+  try{
+   await bindReceiptStorage(context);
+   await page.getByRole('link',{name:'＋ 仓库收货',exact:true}).click();
+   await page.getByRole('button',{name:'点击收货',exact:true}).click();
+   const options=page.waitForResponse(r=>r.url().includes('/production-closure/expected-receipts?')&&new URL(r.url()).searchParams.get('cuttingOrderId')===cut);
+   await page.locator('input[type=search]').fill(style);
+   const result=await options;expect(result.status(),await result.text()).toBe(200);
+   const {items}=await result.json();
+   await page.getByLabel('送货单数量',{exact:true}).fill('20');
+   await page.getByLabel('实际收货数量',{exact:true}).fill('20');
+   await page.locator('input[type=file]').setInputFiles({name:'TEST-split-receipt.png',mimeType:'image/png',buffer:await sharp({create:{width:26,height:20,channels:3,background:'blue'}}).png().toBuffer()});
+   const factoryChoice=page.getByRole('combobox',{name:'本次到货加工厂',exact:true});
+   await factoryChoice.waitFor();
+   expect(await page.getByRole('button',{name:'提交收货',exact:true}).isDisabled()).toBe(true);
+   await factoryChoice.click();
+   await page.getByRole('option',{name:/TEST split after dispatch/}).click();
+   await page.screenshot({path:join(evidence,'post-dispatch-split.png'),fullPage:true});
+   const posted=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/receiving/receipts'&&r.request().method()==='POST');
+   await page.getByRole('button',{name:'提交收货',exact:true}).click();
+   const receipt=await posted;expect(receipt.status(),await receipt.text()).toBe(201);
+   const {receiptId,receivingBatchId}=await receipt.json();
+   const linked=(await f.db.query(`SELECT l.production_order_id,l.factory_decision_id,e.after_state->>'factoryDecisionId' AS event_factory,r.actual_quantity
+    FROM receiving_receipts r JOIN sourcing_production_receipt_links l USING(receipt_id) JOIN operation_events e ON e.event_id=r.operation_event_id WHERE r.receipt_id=$1`,[receiptId])).rows;
+   expect(linked).toEqual([{production_order_id:productionId,factory_decision_id:factoryDecisionId,event_factory:factoryDecisionId,actual_quantity:20}]);
+   expect(receipt.request().postDataJSON()).toMatchObject({cuttingOrderId:cut,productionOrderId:productionId,factoryDecisionId,actualQuantity:20});
+   expect(items).toHaveLength(2);
+   const after=await logistics();
+   expect(after.find(w=>w.factoryDecisionId===factoryDecisionId)).toMatchObject({hasReceived:true,shippedOn:day});
+   expect(after.find(w=>!w.factoryDecisionId)).toEqual(prior.find(w=>!w.factoryDecisionId));
+   const closure=new OrderClosureService(f.db);
+   expect((await closure.read(f.root,o.id)).collection).toMatchObject({expected:100,received:30,remaining:70});
+   const inspection=await garmentQuality(f.db,o.id);
+   expect(inspection.map(r=>[r.receiptId,r.quantity]).sort()).toEqual([[blue.value.receiptId,10],[receiptId,20]].sort());
+   await new GarmentQualityService(f.db).record(f.people.qc!,o.id,{receiptId,quantityVersion:inspection.find(r=>r.receiptId===receiptId)!.quantityVersion,qualifiedQuantity:20,problem:'',timeMode:'now'},randomUUID());
+   const list=await service.pending(receiver,{page:1,search:po,status:'all'});
+   expect(list.total).toBe(2);
+   expect(list.items.find(row=>!row.factoryDecisionId)).toMatchObject({expectedQuantity:20,balance:{actualDispatched:20,received:0,remaining:20}});
+   expect(list.items.find(row=>row.factoryDecisionId===factoryDecisionId)).toMatchObject({expectedQuantity:20,balance:{actualDispatched:20,received:20,remaining:0}});
+   // An old form without a factory cannot silently consume the original factory's remaining 20.
+   await expect(service.createRepeated(receiver,{cuttingOrderId:cut,receivingBatchId,source:'other_factory',documentQuantity:20,actualQuantity:20},randomUUID())).rejects.toMatchObject({statusCode:409});
+   const all=page.getByRole('row').filter({hasText:po}),original=all.filter({hasText:'TEST anchor factory'}),split=all.filter({hasText:'TEST split after dispatch'});
+   await page.goto(base+'/ui/orders?view=pending&status=all');
+   await page.getByRole('textbox',{name:'订单ID、PO 或工厂',exact:true}).fill(po.slice(0,-2));
+   await page.getByRole('button',{name:'搜索',exact:true}).click();
+   await original.getByText('20 件 / 0 件 / 20 件',{exact:true}).waitFor();
+   await split.getByText('20 件 / 20 件 / 0 件',{exact:true}).waitFor();
+   await page.getByRole('row').filter({hasText:state.lines[1]!.poNumber}).getByText('60 件 / 10 件 / 50 件',{exact:true}).waitFor();
+   await page.screenshot({path:join(evidence,'post-dispatch-pending.png'),fullPage:true});
+   await original.getByRole('link',{name:'收货',exact:true}).click();
+   await page.getByRole('button',{name:'其他工厂收货',exact:true}).click();
+   await page.getByLabel('本次送货单数量',{exact:true}).fill('20');await page.getByLabel('实际收货数量',{exact:true}).fill('20');
+   const next=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/receiving/repeat-receipts'&&r.request().method()==='POST');
+   await page.getByRole('button',{name:'提交多次收货',exact:true}).click();
+   const repeat=await next;expect(repeat.status(),await repeat.text()).toBe(201);
+   expect(repeat.request().postDataJSON()).toMatchObject({cuttingOrderId:cut,productionOrderId:productionId,factoryDecisionId:null,actualQuantity:20,receivingBatchId});
+   const originalReceipt=(await repeat.json()).receiptId;
+   await page.getByRole('link',{name:'返回待收货',exact:true}).click();
+   await original.getByText('20 件 / 20 件 / 0 件',{exact:true}).waitFor();
+   await split.getByText('20 件 / 20 件 / 0 件',{exact:true}).waitFor();
+   expect((await production.receiptSummary(f.root,productionId,null)).shipment?.receipts.map(r=>r.receiptId).sort()).toEqual([blue.value.receiptId,originalReceipt].sort());
+   expect((await production.receiptSummary(f.root,productionId,factoryDecisionId)).shipment?.receipts.map(r=>r.receiptId)).toEqual([receiptId]);
+   const final=await closure.read(f.root,o.id);
+   expect(final.collection).toMatchObject({expected:100,received:50,remaining:50});
+   expect(final.quality.find(r=>r.receiptId===receiptId)).toMatchObject({inspected:true,qualifiedQuantity:20});
+   expect(final.quality.find(r=>r.receiptId===originalReceipt)).toMatchObject({inspected:false,quantity:20});
+   const settlements=await f.db.query('SELECT quantity,total_amount FROM sourcing_execution_settlements($1) ORDER BY decision_version',[o.caseId]);
+   expect(settlements.rows.map(row=>[Number(row.quantity),Number(row.total_amount)])).toEqual([[80,400],[20,120]]);
+  }finally{await context.close();}
+ });
  it("requires a warehouse role for a tail supervisor from the order board through receipt and quality",async()=>{
   const role="tail-supervisor",userId=f.people[role]!.actorId;
   const {context,page}=await open(0,role);

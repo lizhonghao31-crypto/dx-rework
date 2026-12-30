@@ -28,8 +28,9 @@ const url = process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL;
       CREATE TABLE receiving_packing_revisions(packing_revision_id uuid,receiving_batch_id uuid,packing_quantity bigint,created_at timestamptz,operation_event_id uuid,recorded_by uuid);
       CREATE TABLE receiving_difference_resolutions(resolution_id uuid,receiving_batch_id uuid,difference_type text,document_quantity_snapshot bigint,
         actual_quantity_snapshot bigint,packing_revision_id uuid,packing_quantity_snapshot bigint,difference_quantity_snapshot bigint,result text,created_at timestamptz,operation_event_id uuid);
-      CREATE TABLE sourcing_production_receipt_links(receipt_id uuid PRIMARY KEY,production_order_id uuid);
+      CREATE TABLE sourcing_production_receipt_links(receipt_id uuid PRIMARY KEY,production_order_id uuid,factory_decision_id uuid);
       CREATE TABLE sourcing_production_orders(production_order_id uuid PRIMARY KEY,supplier_id uuid,supplier_name_snapshot text,contract_number text,sourcing_contract_document_id uuid);
+      CREATE VIEW sourcing_production_factory_orders AS SELECT *,NULL::uuid AS factory_decision_id FROM sourcing_production_orders;
       CREATE TABLE sourcing_contract_documents(sourcing_contract_document_id uuid PRIMARY KEY,sourcing_case_id uuid,contract_version int,prepared_at timestamptz);
       CREATE TABLE sourcing_contract_content_overrides(sourcing_contract_document_id uuid PRIMARY KEY,content jsonb);
       CREATE TABLE sourcing_production_exclusions(production_order_id uuid PRIMARY KEY);

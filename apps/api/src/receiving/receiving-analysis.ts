@@ -104,7 +104,7 @@ export async function readReceivingAnalysis(database: Pool, baseSql: string, act
               AND ($3<>'' OR item.created_at<(($2::date+1)::timestamp AT TIME ZONE 'Asia/Shanghai'))
             ORDER BY item.created_at DESC,item.correction_id DESC LIMIT 1) correction ON true
           LEFT JOIN sourcing_production_receipt_links link USING(receipt_id)
-          LEFT JOIN sourcing_production_orders production ON production.production_order_id=link.production_order_id AND ${productionNotExcluded}
+          LEFT JOIN sourcing_production_factory_orders production ON production.production_order_id=link.production_order_id AND production.factory_decision_id IS NOT DISTINCT FROM link.factory_decision_id AND ${productionNotExcluded}
           WHERE batch.group_key=f.group_key AND ($3<>'' OR receipt.received_at<(($2::date+1)::timestamp AT TIME ZONE 'Asia/Shanghai'))),'[]'::jsonb) AS receipts,
         COALESCE((SELECT jsonb_agg(jsonb_build_object('revisionId',revision.packing_revision_id,
           'receivingBatchId',revision.receiving_batch_id,'quantity',revision.packing_quantity::text,'recordedAt',revision.created_at)
