@@ -1,85 +1,85 @@
 {
   "version": 1,
   "base": "bda6cd0992981370d44c6680e221d6d15370b32a",
-  "sourceFingerprint": "bb7e6b95bd6247a019629989b928e805745caf67b104231841b782588033908a",
+  "sourceFingerprint": "5bc9e6d9084a199d5766548637dbd1e58c028ba27b87d830defa0aba92a08bfd",
   "risk": "full",
   "checks": [
     {
-      "id": "warehouse",
+      "id": "finalpath",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/receiving-board-native-browser-postgres.test.ts tests/integration/factory-logistics-cockpit-postgres.test.ts tests/integration/m01-production-statistics-postgres.test.ts tests/integration/warehouse-fabric-handover-postgres.test.ts tests/integration/sourcing-pr03-postgres.test.ts tests/integration/production-closure-postgres.test.ts -t keeps\\ a\\ post-dispatch\\ split\\|carries\\ only\\ the\\ dispatched\\ surplus\\|retains\\ actual\\ unreported\\|serializes\\ actual\\ receipt\\|preserves\\ effective\\ cumulative2\\|retains\\ the\\ original\\ zero-share\\ factory\\|037\\ preserves\\ unaffected\\|旧共享\\|keeps\\ historical\\ finance\\ and\\ signed\\ PDFs\\|separates\\ shipment\\,\\ receipt\\ correction --reporter=verbose --reporter=json --outputFile.json=/tmp/slafix/b/warehouse.json",
-      "testedHead": "19800d60ccdc478f454782475f1279a026b11e5b",
-      "sourceFingerprint": "bb7e6b95bd6247a019629989b928e805745caf67b104231841b782588033908a",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/m01-production-statistics-postgres.test.ts tests/integration/receiving-board-native-browser-postgres.test.ts tests/unit/m01-production-statistics.test.ts -t projects\\ original\\ split\\ issues30\\|retains\\ known\\ material\\ quantity\\ and\\ credible\\|keeps\\ a\\ post-dispatch\\ split --reporter=verbose --reporter=json --outputFile.json=/tmp/slafix/b/finalpath.json",
+      "testedHead": "e7ebc03ae6ed3b3949d1d51eac048ecac64d8a46",
+      "sourceFingerprint": "5bc9e6d9084a199d5766548637dbd1e58c028ba27b87d830defa0aba92a08bfd",
       "cwd": "/tmp/slafix/b/src",
-      "startedAt": "2026-12-30T04:12:02.343Z",
-      "endedAt": "2026-12-30T04:14:13.991Z",
+      "startedAt": "2026-12-30T04:42:49.023Z",
+      "endedAt": "2026-12-30T04:43:33.989Z",
       "exitCode": 0,
-      "passed": 10,
+      "passed": 3,
       "failed": 0,
-      "skipped": 224,
-      "log": "/tmp/slafix/b/warehouse.json",
-      "logSha256": "3a1987c822a3c159f4f6df15a8124fbc59742b98dcde53af00a210df135841f5",
+      "skipped": 53,
+      "log": "/tmp/slafix/b/finalpath.json",
+      "logSha256": "290203b0591cd424b44475a3c4aeb10f17a15ef7690a8b4bc2a65617623928bf",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "3a1987c822a3c159f4f6df15a8124fbc59742b98dcde53af00a210df135841f5"
+          "sha256": "290203b0591cd424b44475a3c4aeb10f17a15ef7690a8b4bc2a65617623928bf"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原收货入口真实 Chromium + PG 实办黑色分厂收 20 件，原厂与分厂成对核实，跟单读回、原仓库再收、质检和财务历史。核验原厂已收保留、金额和转厂后整单统计，原 0252 共享和未变更的收料照常升级。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。真实 Chromium 和 PG 复验仓管原款号搜索选分厂，待收列表、第一次分厂收货和第二次原厂收货，跟单、财务、质检和整单数量分别核对。原 0261 及首轮 CI 同样复现统计测试仍期待未核时间。现逐笔验证 30、50、20 粒寄料真实发生时刻、首次末次读回，另验历史未核时间仍不计入。"
     },
     {
-      "id": "owner",
+      "id": "ownernew",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/acceptance-maintenance-postgres.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/slafix/b/owner.json",
-      "testedHead": "19800d60ccdc478f454782475f1279a026b11e5b",
-      "sourceFingerprint": "bb7e6b95bd6247a019629989b928e805745caf67b104231841b782588033908a",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/acceptance-maintenance-postgres.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/slafix/b/ownernew.json",
+      "testedHead": "e7ebc03ae6ed3b3949d1d51eac048ecac64d8a46",
+      "sourceFingerprint": "5bc9e6d9084a199d5766548637dbd1e58c028ba27b87d830defa0aba92a08bfd",
       "cwd": "/tmp/slafix/b/src",
-      "startedAt": "2026-12-30T04:12:20.586Z",
-      "endedAt": "2026-12-30T04:12:29.416Z",
+      "startedAt": "2026-12-30T04:45:33.855Z",
+      "endedAt": "2026-12-30T04:45:42.357Z",
       "exitCode": 0,
       "passed": 2,
       "failed": 0,
       "skipped": 0,
-      "log": "/tmp/slafix/b/owner.json",
-      "logSha256": "0925ef1c2dc8170b7f97d63ed19a763070ddd4c020218e5e2a48b347c6508c63",
+      "log": "/tmp/slafix/b/ownernew.json",
+      "logSha256": "eb8ec64efb07d77efd1b23a78997c3b238f830314429a0ded5f4f449ae6fdb53",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "0925ef1c2dc8170b7f97d63ed19a763070ddd4c020218e5e2a48b347c6508c63"
+          "sha256": "eb8ec64efb07d77efd1b23a78997c3b238f830314429a0ded5f4f449ae6fdb53"
         }
       ],
       "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原 0262 文件在双账号上升级。旧版应用读视图实测 42501，修后沿用已有的原收货读取权，不能写入视图。检查旧库迁移保护、收货范围以及两套测试配置只允许经核验的整对版本。"
     },
     {
-      "id": "release",
+      "id": "toolpin",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/unit/acceptance-maintenance-generator.test.ts tests/unit/current-migration-manifest-checksum.test.ts tests/unit/recovery244-update.test.ts tests/unit/factory-receipt-options.test.ts tests/unit/pending-receiving-scope.test.ts tests/unit/receiving-summary.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/slafix/b/release.json",
-      "testedHead": "19800d60ccdc478f454782475f1279a026b11e5b",
-      "sourceFingerprint": "bb7e6b95bd6247a019629989b928e805745caf67b104231841b782588033908a",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/unit/recovery244-update.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/slafix/b/toolpin.json",
+      "testedHead": "e7ebc03ae6ed3b3949d1d51eac048ecac64d8a46",
+      "sourceFingerprint": "5bc9e6d9084a199d5766548637dbd1e58c028ba27b87d830defa0aba92a08bfd",
       "cwd": "/tmp/slafix/b/src",
-      "startedAt": "2026-12-30T04:12:29.423Z",
-      "endedAt": "2026-12-30T04:12:34.399Z",
+      "startedAt": "2026-12-30T04:42:54.534Z",
+      "endedAt": "2026-12-30T04:42:58.339Z",
       "exitCode": 0,
-      "passed": 48,
+      "passed": 31,
       "failed": 0,
       "skipped": 0,
-      "log": "/tmp/slafix/b/release.json",
-      "logSha256": "58dc3e6255c87cb963d5cad4b83300528e6e484920be213c06799fa43c0aab53",
+      "log": "/tmp/slafix/b/toolpin.json",
+      "logSha256": "caeff2d64f95b5e13d01d4656a1c31a502205a4407d5b4f17980d7c23d80c22e",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "58dc3e6255c87cb963d5cad4b83300528e6e484920be213c06799fa43c0aab53"
+          "sha256": "caeff2d64f95b5e13d01d4656a1c31a502205a4407d5b4f17980d7c23d80c22e"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。校验 0262、回退与维护的原约束。测试配置仅新增真实 0262 SQL 资源，两套哈希严格成对，旧版本配对保留，未知和混配拒绝。待收范围和合计核实。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。现场实际旧入口 c37dba37 已由用户只读回传并授权。改前拒绝现场工具，修后只接受已确认摘要，改一位即拒绝。旧配对、未知组合、下载校验、备份与回退检查均保留。"
     }
   ],
   "rules": [
     {
-      "source": "用户经点点明确批准。040 黑色同一裁单已发 4 加 36，转厂 20 后仓管界面只显示最新加工厂。真实原事件工厂标识为空，实际记到原厂。仅修同一 PO 分厂收货及相关读写，不改现场记录。",
+      "source": "用户经点点明确批准。040 黑色同一裁单已发 4 加 36，转厂 20 后仓管界面只显示最新加工厂。真实原事件工厂标识为空，实际记到原厂。仅修同一 PO 分厂收货及相关读写，不改现场记录。 用户回传原更新工具完整摘要并同意在本单一并修正该版接力，保留校验与回退。",
       "rule": "按原 PO、裁单及真实发厂份额，依已生效逐行转厂划分待收。保留原厂实收，后续只计有效归属。仓库原收货和追加沿用现有工厂选择，锁内按工厂复核余量。整单保留一行一计，历史错归属仅允许有依据的维护订正，绝不按最新厂推断。",
       "initialization": "隔离 PG 真实办理原厂黑色两次合计 40 与蓝色 60 发厂，原厂蓝色实收 10。后来仅转黑 20。改前仓管提交黑色 20 复现 201 却无分厂标识。改后沿同样入口核对双厂，再核对有据历史订正和未经授权及不符合范围的反例。",
       "dateAndPermission": "普通仓管原入口，跟单读本单物流，质检按原收货明细核验。保留发厂时刻和发回冻结用时，分配按实际生效先后。旧据不覆盖，既有财务价格和权限不变，维护订正仅关系所有者可操作。",
@@ -101,7 +101,8 @@
         "tests/integration/cost-handoff-native-browser-postgres.test.ts",
         "tests/unit/receiving-summary.test.ts",
         "tests/unit/recovery244-update.test.ts",
-        "tests/integration/acceptance-maintenance-postgres.test.ts"
+        "tests/integration/acceptance-maintenance-postgres.test.ts",
+        "tests/unit/m01-production-statistics.test.ts"
       ],
       "writes": [
         "apps/api/migrations/0262_factory_receipt_scope.sql",
@@ -130,6 +131,7 @@
         "tests/integration/acceptance-maintenance-postgres.test.ts",
         "tests/integration/cost-handoff-native-browser-postgres.test.ts",
         "tests/integration/factory-logistics-cockpit-postgres.test.ts",
+        "tests/integration/m01-production-statistics-postgres.test.ts",
         "tests/integration/production-analysis-postgres.cases.ts",
         "tests/integration/receiving-analysis-postgres.cases.ts",
         "tests/integration/receiving-board-native-browser-postgres.test.ts",
@@ -141,15 +143,16 @@
         "apps/api/src/receiving/native-receipt-admission.ts#admitNativeReceipt"
       ],
       "checks": [
-        "warehouse",
-        "owner",
-        "release"
+        "finalpath",
+        "ownernew",
+        "toolpin"
       ],
       "newTests": [
         "tests/helpers/business-anchor-fixture.ts",
         "tests/integration/acceptance-maintenance-postgres.test.ts",
         "tests/integration/cost-handoff-native-browser-postgres.test.ts",
         "tests/integration/factory-logistics-cockpit-postgres.test.ts",
+        "tests/integration/m01-production-statistics-postgres.test.ts",
         "tests/integration/production-analysis-postgres.cases.ts",
         "tests/integration/receiving-analysis-postgres.cases.ts",
         "tests/integration/receiving-board-native-browser-postgres.test.ts",
