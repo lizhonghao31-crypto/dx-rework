@@ -47,6 +47,16 @@ assert "relkind='v' AND relowner=current_user::regrole" in sql
 assert "Expected owner view and original SELECT grant were not created: digital_development_source_lifecycle" in sql
 assert "GRANT SELECT,INSERT,UPDATE,DELETE ON TABLE public.digital_development_source_lifecycle" not in sql
 
+# The maintenance login creates the effective receipt view. The application only reads it.
+view='sourcing_effective_receipt_links'
+grant=f'GRANT SELECT ON public.{view} TO dx_rework_acceptance_app;'
+assert sql.count(grant)==1
+assert sql.index(grant)<sql.index(f'Expected owner view and original SELECT grant were not created: {view}')
+assert [line for line in sql.splitlines() if line.startswith('GRANT ') and view in line]==[grant]
+checks=json.load(open('scripts/deploy/acceptance-migration-requirements.json'))['0262_factory_receipt_scope']
+assert grant not in m.grant_sql(dict(checks, checksum='0'*64))
+assert not any('GRANT SELECT ON public.unrelated_view' in s for s in m.grant_sql(dict(checks, createsViews=['unrelated_view'])))
+
 assert sql.count('BEGIN;') == len(json.load(open('apps/api/src/platform/migration-manifest.json'))['migrations'])
 for change in ({'database':'production'},{'address':'192.0.2.1'},{'port':True},{'oid':True},{'oid':4294967296},{'port':0}):
     try: m.generate(pathlib.Path.cwd(),dict(identity,**change),'/usr/bin/node','/tmp/history.json')
