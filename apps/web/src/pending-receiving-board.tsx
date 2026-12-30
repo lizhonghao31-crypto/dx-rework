@@ -13,13 +13,20 @@ import {designerAstryxCss} from './designer-astryx.js';
 
 type Filter='open'|'all'|'collected';
 type Row={id:string;orderNumber:string|null;customerCode:string|null;supplierName:string|null;poNumber:string|null;color:string|null;
- actualFactoryDispatchAt:string;expectedFactoryReturnDate:string|null;expectedQuantity:number|null;factoryShipmentRecorded:boolean;
+ factoryShippedOn:string|null;expectedFactoryReturnDate:string|null;expectedFactoryReturnThrough:string|null;estimateExpired:boolean;expectedQuantity:number|null;factoryShipmentRecorded:boolean;
  balance:{status:'pending'|'collected'|'unresolved'|'over_received';received:number|null;remaining:number|null;
   difference:number|null;dispatches:ReadonlyArray<{factId:string}>}};
 type Page={items:Row[];page:number;total:number};
 const urls=createWebUrls(import.meta.env.BASE_URL);
 const quantity=(value:number|null)=>value===null?'待核':`${value.toLocaleString('zh-CN')} 件`;
-const date=(at:string)=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(at));
+function factoryReturn(row:Row){
+ const {factoryShippedOn:day,expectedFactoryReturnDate:start,expectedFactoryReturnThrough:end}=row;
+ const sent=day??(row.factoryShipmentRecorded?'发货日期待核':'未登记发货');
+ const date=(value:string)=><span style={{whiteSpace:'nowrap'}}>{value}</span>;
+ if(!day&&row.balance.remaining!==0)return sent;
+ const arrival=row.balance.remaining===0?'已到仓':!start?'到仓日期待核':<>{date(start)}{end&&end!==start?<> 至 {date(end)}</>:null}</>;
+ return <>{date(sent)}<div>{arrival}{row.estimateExpired?'（已过预计日期）':''}</div></>;
+}
 const filters=[{value:'open',label:'未收足'},{value:'collected',label:'已收足'},{value:'all',label:'全部'}];
 const returnMemory='dx:receiving-pending:return';
 
@@ -72,7 +79,7 @@ export function PendingReceivingBoard(){
    {key:'orderNumber',header:'订单ID / 客户',renderCell:row=><>{row.orderNumber??'待核'} · {row.customerCode??'待核'}</>},
    {key:'supplierName',header:'工厂',renderCell:row=>row.supplierName??'待核'},
    {key:'poNumber',header:'PO / 款色',renderCell:row=><>{row.poNumber??'待核'} · {row.color??'待核'}</>},
-   {key:'actualFactoryDispatchAt',header:'实际发厂 / 预计回货',renderCell:row=><>{date(row.actualFactoryDispatchAt)} · {row.expectedFactoryReturnDate??'待核'}</>},
+   {key:'factoryShippedOn',header:'工厂发货 / 预计到仓',renderCell:factoryReturn},
    {key:'expectedQuantity',header:'应回 / 已收 / 待收',renderCell:row=><>{quantity(row.expectedQuantity)} / {quantity(row.balance.received)} / {quantity(row.balance.remaining)}</>},
    {key:'balance',header:'状态',renderCell:row=>row.balance.status==='unresolved'?'范围待核':row.balance.status==='collected'?'已收足':row.balance.status==='over_received'?`超收 ${quantity(row.balance.difference)}`:'待收货'},
    {key:'id',header:'操作',renderCell:row=>{

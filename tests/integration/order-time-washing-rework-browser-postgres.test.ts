@@ -1,3 +1,4 @@
+import {pendingReceivingView} from '../../apps/api/src/receiving/pending-receiving-view.js';
 import {OrderTimePlanRepository} from '../../apps/api/src/production-platform/order-time-plan-repository.js';
 import {reviseOrderTimePlan} from '@dx-rework/contracts/order-time-plan';
 import {prepareTimeFrameworkConfiguration} from '@dx-rework/contracts/order-time-settings';
@@ -141,6 +142,8 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect((await send).status()).toBe(200);
   }finally{await tab.close();}
   const range={fromInclusive:'2026-11-19T16:00:00.000Z',toExclusive:'2026-11-20T16:00:00.000Z'};
+  const warehouse=async()=>(await pendingReceivingView(f.db,[orderId],{page:1,search:'',status:'all'})).items;
+  const estimate={factoryShippedOn:'2026-11-17',expectedFactoryReturnDate:'2026-11-20',expectedFactoryReturnThrough:'2026-11-20',estimateExpired:false};
   const {receiver,service,productionId,cut}=await f.runtime.run(scene,f.root,async()=>{
    const cut=(await f.db.query('SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1',[ready.caseId])).rows[0].cutting_order_id;
    const cutter={...f.people['cutting-worker']!,authorizationCapability:'cutting:records:create',authorizationCapabilities:['cutting:records:create']};
@@ -148,6 +151,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    const shipped=await nativeReturnedFactoryFixture(f,{orderId,lineId,caseId:ready.caseId});
    expect(await factoryReturnLogistics(f.db,orderId,businessNow())).toMatchObject([{shippedOn:'2026-11-17',estimatedMinutes:4320,arrivalRange:range,actualDispatchedAt:null}]);
    expect(await receivingForecast(f.db,orderId,2,0,businessNow())).toMatchObject({state:'estimated',range,netExpected:2});
+   expect(await warehouse()).toMatchObject([{...estimate,balance:{remaining:2}}]);
    return {...shipped,cut};
   });
   const dest=await h.open(f.people.merchandiser!.actorId,1363,{},'/ui/digital-production?factory='+orderId);
@@ -161,7 +165,9 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    const preview=await requests.check(manager,{kind:'arrangement',resource:resource()},overrides);
    await requests.arrange(manager,{resource:resource(),fingerprint:preview.fingerprint,overrides,acceptLate:true},randomUUID());
    expect(await factoryReturnLogistics(f.db,orderId,businessNow())).toMatchObject([{estimatedMinutes:4320,arrivalRange:range}]);
+   expect(await warehouse()).toMatchObject([{...estimate,balance:{remaining:2}}]);
    await service.create(receiver,{cuttingOrderId:cut,productionOrderId:productionId,factoryDecisionId:null,documentQuantity:2,actualQuantity:2,attachmentIds:[await f.image(receiver)]},randomUUID());
+   expect(await warehouse()).toMatchObject([{...estimate,balance:{remaining:0}}]);
    expect(await receivingForecast(f.db,orderId,2,2,businessNow())).toMatchObject({state:'collected',remaining:0});
    expect(await factoryReturnLogistics(f.db,orderId,businessNow())).toMatchObject([{hasReceived:true,estimatedMinutes:4320}]);
   });
@@ -191,6 +197,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     const read=vi.spyOn(OrderTimePlanRepository.prototype,'shipmentPlans').mockResolvedValue(historical);
     try{
      expect.soft((await factoryReturnLogistics(f.db,orderId,businessNow()))[0]?.arrivalRange).toBeNull();
+     expect((await pendingReceivingView(f.db,[orderId],{page:1,search:'',status:'open'})).items).toMatchObject([{factoryShippedOn:'2026-11-17',expectedFactoryReturnDate:null,expectedFactoryReturnThrough:null}]);
      expect.soft((await receivingForecast(f.db,orderId,2,0,businessNow())).state).toBe('unknown');
     }finally{read.mockRestore();}
     const later=await adopt(new OrderTimePlanRepository(pending));

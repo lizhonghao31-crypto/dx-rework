@@ -5,7 +5,7 @@ import {packingReceiptAllocations} from './packing-receipt-allocations.js';
 import type {PackingTimeInput,PackingActualTime,PackingAllocationInput} from '@dx-rework/contracts';
 import {RECEIVING_PACKING_SCOPE_UNRESOLVED_SQL,RECEIVING_GROUP_PACKING_JOIN_SQL,RECEIVING_BOARD_BASE_SQL,type RepeatedReceivingSource,type ReceiptSource,type ReceivingDifferenceType,type StyleOperationSnapshot} from "./receiving-quantity-query.js";
 export {RECEIVING_BOARD_BASE_SQL,RECEIVING_BATCH_BOARD_BASE_SQL,DIGITAL_RECEIVING_BASE_SQL} from "./receiving-quantity-query.js";
-import {businessNow} from '../acceptance-clock/business-time.js';
+import {businessNow,ContextBusinessClock} from '../acceptance-clock/business-time.js';
 import {linkDigitalReceipt} from "../production-platform/receiving-link-adapter.js";
 import {receivingDocumentHistory} from "./receiving-document-history.js";
 import {parsePendingReceivingIdentity,pendingReceivingSelection,pendingReceivingView} from './pending-receiving-view.js';
@@ -2299,7 +2299,7 @@ export class ReceivingService {
       const {rows}=await client.query<{order_id:string}>(`SELECT DISTINCT route.production_order_id AS order_id
         FROM digital_factory_routes route JOIN digital_factory_facts fact USING(preparation_id)
         WHERE fact.kind='仓库实际发厂' AND fact.payload ? 'dispatchEvidence'`);
-      const result=await pendingReceivingView(client,rows.map(row=>row.order_id),input);
+      const result=await pendingReceivingView(client,rows.map(row=>row.order_id),input,undefined,new ContextBusinessClock(this.database,client));
       await client.query('COMMIT');
       return result;
     }catch(error){await client.query('ROLLBACK');throw error;}finally{client.release();}

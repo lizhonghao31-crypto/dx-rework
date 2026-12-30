@@ -277,6 +277,11 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
     await page.getByRole('button',{name:confirm,exact:true}).click();
     await expect.poll(async()=>(await reports.detail(f.root,id)).order.status).toBe(status);
    }
+   const logistics=(await flow.read(f.people.merchandiser!,original.id)).returnLogistics![0]!;
+   const receiver={...warehouse,authorizationCapability:'receiving:create',authorizationCapabilities:['receiving:create']};
+   const pending=await new ReceivingService(f.db).pending(receiver,{page:1,search:current.lines[0]!.poNumber,status:'open'});
+   expect(pending.items.find(row=>row.identity.orderId===original.id)).toMatchObject({factoryShippedOn:logistics.shippedOn,
+    expectedFactoryReturnDate:beijingCalendarDate(new Date(logistics.arrivalRange!.fromInclusive)),balance:{remaining:40}});
    await page.unroute('**/digital-production/notifications/**');
    await nav.getByText('历史记录').click();
    await page.getByText(/生产历史（1 条）/).waitFor();

@@ -62,6 +62,16 @@ export class ContextBusinessClock implements BusinessClock{
   const observations=await this.readManyObservations(scopes,fallback?{now:fallback,mode:'fixed'}:undefined);
   return new Map([...observations].map(([key,value])=>[key,value.time]));
  }
+ /** Display only, after authorizing a mixed-order list in its read transaction.
+  * An enclosing single-scene operation cannot supply the clock for other rows.
+  * Use each row's registered clock, leaving unbound expiry hints unknown. */
+ async readListAsOf(scopes:readonly BusinessTimeScope[]):Promise<ReadonlyMap<string,string>>{
+  if(!scopes.length)return new Map();
+  const reader=this.database&&readers.get(this.database);
+  const times=contexts.getStore()&&this.transaction&&reader?.readMany
+   ?await reader.readMany(scopes,this.transaction):await this.readMany(scopes);
+  return new Map([...times].map(([key,time])=>[key,time.now]));
+ }
  /** Same batched clock evidence, retaining whether time really advances.
   * A null scenario supplied by a trusted reader is still a fixed clock. */
  async readManyObservations(scopes:readonly BusinessTimeScope[],fallback?:Readonly<{now:()=>Date;mode:'live'|'fixed'}>):Promise<ReadonlyMap<string,{time:BusinessTime;mode:'live'|'fixed'}>>{

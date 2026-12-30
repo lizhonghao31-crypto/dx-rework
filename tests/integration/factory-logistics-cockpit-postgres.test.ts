@@ -1,3 +1,4 @@
+import {pendingReceivingView} from '../../apps/api/src/receiving/pending-receiving-view.js';
 import warehouseMigration from '../../apps/api/migrations/0245_warehouse_receipt_dispatch.sql';
 import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
@@ -14,7 +15,7 @@ import {JourneyFilterSchema,type OrderJourney,type JourneyResult} from '@dx-rewo
 import type {FactoryFlowSheet} from '@dx-rework/contracts/factory-flow';
 import {CreateSupplierSchema} from '@dx-rework/contracts';
 import {businessAnchorFixture} from '../helpers/business-anchor-fixture.js';
-import {businessNow} from '../../apps/api/src/acceptance-clock/business-time.js';
+import {businessNow,ContextBusinessClock} from '../../apps/api/src/acceptance-clock/business-time.js';
 import {FactoryFlowService} from '../../apps/api/src/production-platform/factory-flow-service.js';
 import {readWarehouseFactoryDispatchScopes} from '../../apps/api/src/production-platform/warehouse-factory-dispatch-evidence.js';
 import {readPendingReceivingNativeReceipts,receivingFactoryAllocationKey} from '../../apps/api/src/receiving/pending-receiving-native-receipts.js';
@@ -566,6 +567,38 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
 
   });
  });
+ it('keeps the shipped warehouse estimate through a real contract date change and its Beijing day boundary',async()=>{
+  const ctx=await context('2026-11-24T09:00:00.000Z'),r=await prepare(ctx.run);
+  const warehouse=()=>ctx.run(()=>pendingReceivingView(f.db,[r.id],{page:1,search:'',status:'open'}));
+  await ctx.run(()=>ship(r));
+  const before=await warehouse();
+  expect(before.items).toMatchObject([{factoryShippedOn:'2026-11-24',expectedFactoryReturnDate:'2026-11-26',expectedFactoryReturnThrough:'2026-11-26',estimateExpired:false}]);
+  await ctx.run(async()=>{
+   const manager=f.people['production-management']!,old=(await f.contracts.getCurrent(manager,r.caseId)).item!;
+   const dates=(await f.contracts.schedule.state(manager,r.caseId,old.sourcingContractDocumentId))!.poDates!;
+   const {lineId,expectedVersion}=dates[0]!;
+   await f.contracts.schedule.request(manager,r.caseId,{expectedContractDocumentId:old.sourcingContractDocumentId,
+    expectedFingerprint:old.snapshotFingerprint!,poDates:[{lineId,expectedVersion,date:'2026-12-09'}],reason:'TEST factory date only'},randomUUID());
+   expect((await f.contracts.getCurrent(manager,r.caseId)).item).toMatchObject({contractVersion:old.contractVersion+1,status:'ready'});
+  });
+  await f.advance(ctx.scene!,'2026-11-26T15:59:59.999Z');
+  expect(await warehouse()).toEqual(before);
+  await f.advance(ctx.scene!,'2026-11-26T16:00:00.000Z');
+  expect((await warehouse()).items).toMatchObject([{estimateExpired:true,expectedFactoryReturnDate:'2026-11-26',balance:{remaining:10}}]);
+  // A warehouse page can show orders from two different acceptance clocks.
+  const other=await context('2026-11-25T09:00:00.000Z'),second=await prepare(other.run);
+  await other.run(async()=>{
+   await ship(second);
+   const client=await f.db.connect();
+   try{
+    await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+    const page=await pendingReceivingView(client,[r.id,second.id],{page:1,search:'',status:'open'},undefined,new ContextBusinessClock(f.db,client));
+    expect(page.items.find(i=>i.identity.orderId===r.id)).toMatchObject({estimateExpired:true,expectedFactoryReturnDate:'2026-11-26'});
+    expect(page.items.find(i=>i.identity.orderId===second.id)).toMatchObject({estimateExpired:false,expectedFactoryReturnDate:'2026-11-27'});
+   }finally{await client.query('ROLLBACK');client.release();}
+   await expect(new ContextBusinessClock(f.db).read({kind:'order',id:r.id})).rejects.toMatchObject({code:'ACCEPTANCE_CLOCK_CONFLICT'});
+  });
+ },testExecutionConfig.correctnessTimeoutMs);
  it('keeps native factory transfer executions and two PO allocations separate',async()=>{
   const ctx=await context('2026-11-24T09:00:00.000Z'),r=await prepare(ctx.run,2),reports=new ProductionReportingService(f.db);
   const supplier=await f.access.createSupplier(f.root,CreateSupplierSchema.parse({supplierCode:`TEST-${randomUUID().slice(0,8).toUpperCase()}`,supplierType:'factory',supplierName:'TEST separate logistics factory',address:'TEST',contractEntityName:'TEST',partyBRepresentative:'TEST',payeeName:'TEST',bankAccount:'TEST0002',bankName:'TEST',changeReason:'TEST native factory scopes'}));
@@ -583,6 +616,13 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const first=result.sla.nodes!.find(n=>n.id===`return_logistics:${lines[0].line_id}`)!,second=result.sla.nodes!.find(n=>n.id===`return_logistics:${lines[1].line_id}`)!;
   expect(first.logisticsWindows).toHaveLength(2);expect(first.logisticsWindows!.map(w=>w.factoryDecisionId)).toEqual([null,decision!]);expect(second.logisticsWindows).toHaveLength(1);expect(second.logisticsWindows![0]!.factoryDecisionId).toBe(decision!);
   expect(first.logisticsWindows![0]!.shippedOn).toBe('2026-11-24');expect(second.logisticsWindows![0]!.shippedOn).toBe('2026-11-25');
+  const warehouse=await ctx.run(()=>pendingReceivingView(f.db,[r.id],{page:1,search:'',status:'open'}));
+  expect(warehouse.items).toHaveLength(3);
+  for(const [index,node] of [first,second].entries())for(const window of node.logisticsWindows!){
+   const pending=warehouse.items.find(row=>row.identity.lineId===lines[index].line_id&&row.factoryDecisionId===window.factoryDecisionId);
+   expect(pending).toMatchObject({factoryShippedOn:window.shippedOn,expectedFactoryReturnDate:beijingCalendarDate(new Date(window.arrivalRange!.fromInclusive)),
+    balance:{remaining:index===1?10:window.factoryDecisionId?6:4}});
+  }
   const timeline=await nativeFactoryTimeline(f.db,r.id);
   expect(timeline.map(scope=>({factory:scope.factoryDecisionId,line:scope.lineId,quantity:scope.quantity,day:scope.completedDate}))).toEqual([
    {factory:null,line:lines[0].line_id,quantity:4,day:'2026-11-24'},
