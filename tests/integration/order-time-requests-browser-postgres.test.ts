@@ -516,18 +516,51 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect((await h.db.query('SELECT result_late_minutes FROM digital_order_time_requests WHERE request_id=$1',[row.requestId])).rows[0].result_late_minutes).toBe('240');
   }finally{await tab.context.close();}
  });
- it('adjusts a missing factory duration after a development window expires and actually confirms both original POs',async()=>{
+ it('records original workbench sample approval at submission and preserves that instant when replayed',async()=>{
+  const previous=scene;
+  scene=await h.f.scene('2027-01-07T15:00:00.000Z');h.setCollectionScene(scene);
+  const original=await source('timed',null,'PD');
+  await h.f.runtime.run(scene,original.actor,async()=>{
+   const price=await new PatternRoomPriceService(h.db).quote(h.f.root,'category',original.category.price_id);
+   await new DigitalDevelopmentService(h.db,true,h.patternOrders).publish(original.actor,original.sourceId,1,randomUUID(),{categoryId:original.category.price_id,priceVersion:price.version});
+  });
+  const tab=await h.open(original.actor.actorId,1363,{},'/ui/digital-production?workspace=designer&section=workspace&area=customer&development='+original.sourceId);
+  try{
+   const p=tab.page,feedback=p.getByRole('region',{name:'客户意见',exact:true});
+   await feedback.getByRole('button',{name:'登记最终批复',exact:true}).click();
+   await feedback.getByLabel('评语原意',{exact:true}).fill('TEST 客户认可本轮样板');
+   await feedback.getByRole('button',{name:'确认本轮最终批复',exact:true}).click();
+   const post=p.waitForResponse(r=>r.url().endsWith('/technical/comments')&&r.request().method()==='POST');
+   await p.getByRole('button',{name:'客户认可本轮样板',exact:true}).click();
+   const result=await post,req=result.request();
+   expect(result.status()).toBe(200);
+   const read=async()=>(await h.db.query(`SELECT c.comment_id,c.decision,c.round_number,c.scope_ref,c.recorded_at,c.occurred_at,t.precision,t.occurred_at AS actual
+    FROM digital_development_final_comments c LEFT JOIN digital_development_comment_times t USING(comment_id) WHERE c.source_id=$1`,[original.sourceId])).rows;
+   const before=await read();
+   expect(before).toEqual([{comment_id:expect.any(String),decision:'approved',round_number:1,scope_ref:'整款',recorded_at:expect.any(Date),
+    occurred_at:before[0].recorded_at,precision:'instant',actual:before[0].recorded_at}]);
+   await feedback.getByText('本轮最终批复已登记',{exact:true}).waitFor();
+   await p.screenshot({path:join(h.evidence,'workbench-customer-approval-1363.png')});
+   await h.f.advance(scene,'2027-01-07T15:05:00.000Z');
+   const replay=await p.request.post(req.url(),{data:req.postDataJSON(),headers:{'idempotency-key':req.headers()['idempotency-key']!}});
+   expect(replay.status()).toBe(200);
+   expect(await read()).toEqual(before);
+  }finally{await tab.close();scene=previous;h.setCollectionScene(scene);}
+ });
+ it.each([false,true])('adjusts a missing factory duration after a development window expires and actually confirms both original POs (historical undated approval %s)',async undated=>{
   const previous=scene,settings=new OrderTimeSettingsService(h.db,true,true),old=await settings.read(h.f.root);
   const values=prepareTimeFrameworkConfiguration(r5OneHourConfiguration());
   values.nodes.factory_production_work={kind:'forecast',minutes:null,calendar:'continuous',reminder:{enabled:false,percent:70}};
   await settings.save(h.f.root,{expectedVersion:old.version,values},randomUUID());
   scene=await h.f.scene('2027-01-07T15:00:00.000Z');h.setCollectionScene(scene);
   try{
-   const original=await source('elapsed',null,'PD'),forms=new DigitalDevelopmentService(h.db,true,h.patternOrders);
+   const original=await source(undated?'undated':'elapsed',null,'PD'),forms=new DigitalDevelopmentService(h.db,true,h.patternOrders);
    await h.f.runtime.run(scene,original.actor,async()=>{
-    const current=await forms.read(original.actor,original.sourceId),document={...current.document!,productionPlanning:{craftSteps:[],preshrink:false},customerOrderDraft:{withOrder:false,stage:'formal' as const,order:{customerCode:'PD',productGroup:'男装',designStyleNo:original.designStyleNo,temporaryStyleNo:null,primaryMerchandiserId:h.f.people.merchandiser!.actorId,orderDate:'2027-01-07',contractDeliveryDate:null,requiresColorMatching:false,lines:['黑','白'].map((color,i)=>({formalPoNo:original.designStyleNo+'-PO'+i,poNumber:null,formalStyleNo:null,temporaryStyleNo:null,color,colorForeign:null,deliveryDate:null,customerDeliveryDate:'2027-04-01',sizes:[{size:'M',quantity:i?'60':'40'}]}))}}};
+    const current=await forms.read(original.actor,original.sourceId),document={...current.document!,productionPlanning:{craftSteps:[],preshrink:false},customerOrderDraft:{withOrder:false,stage:'formal' as const,order:{customerCode:'PD',productGroup:'男装',designStyleNo:original.designStyleNo,temporaryStyleNo:null,primaryMerchandiserId:h.f.people.merchandiser!.actorId,orderDate:'2027-01-07',contractDeliveryDate:null,requiresColorMatching:false,lines:['黑','白'].map((color,i)=>({formalPoNo:original.designStyleNo+'-PO'+i,poNumber:null,formalStyleNo:null,temporaryStyleNo:null,color,colorForeign:null,deliveryDate:null,customerDeliveryDate:undated?'2027-05-31':'2027-04-01',sizes:[{size:'M',quantity:i?'60':'40'}]}))}}};
     const saved=await forms.save(original.actor,original.sourceId,{expectedVersion:current.version,document:DevelopmentDocumentSchema.parse(document)},randomUUID()),price=await new PatternRoomPriceService(h.db).quote(h.f.root,'category',original.category.price_id);
     await forms.publish(original.actor,original.sourceId,saved.version,randomUUID(),{categoryId:original.category.price_id,priceVersion:price.version});
+    if(undated)await new DevelopmentExecutionService(h.db,true,h.patternOrders).technicalEvidenceService().recordComment(original.actor,original.sourceId,
+     {roundNumber:1,scopeRef:'整款',expectedVersion:0,isFinal:true,decision:'approved',text:'TEST 既有客户认可',evidenceRefs:[],evidenceNote:'TEST 旧记录未留时间',occurredAt:null},randomUUID());
    });
    await h.f.advance(scene,'2027-01-09T01:00:00.000Z');
    const path='/ui/digital-production?workspace=designer&section=workspace&area=customer&development='+original.sourceId;
@@ -547,9 +580,12 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     expect(h.requests.filter(r=>r.session===creator.session&&r.method==='GET'&&r.path.startsWith('/api/digital-production/order-time/receipt'))).toHaveLength(1);
     requestId=new URL(p.url()).searchParams.get('timeRequest')!;
    }finally{await creator.close();}
-   const tab=await h.open(h.f.people.owner!.actorId,1363,{},'/ui/digital-production?timeRequest='+requestId);
+   const tab=undated?await h.open(h.f.people['production-management']!.actorId,1363,{},'/ui/my-tasks?q='+encodeURIComponent(original.designStyleNo))
+    :await h.open(h.f.people.owner!.actorId,1363,{},'/ui/digital-production?timeRequest='+requestId);
    try{
-    const p=tab.page;await applyPage(p);
+    const p=tab.page;
+    if(undated)await p.locator('a.my-todo-row').filter({hasText:original.designStyleNo}).click();
+    await applyPage(p);
     const panel=p.locator('.r5-time-request'),submit=panel.getByRole('button',{name:'提交',exact:true});
     expect(await panel.locator('.r5-time-risk').innerText()).toContain('工厂生产');
     expect(await submit.isEnabled()).toBe(false);
@@ -558,10 +594,10 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     const value=p.getByLabel('工厂生产本次用时',{exact:true});
     const preview=p.waitForResponse(res=>res.url().endsWith(requestId+'/preview')&&res.request().postDataJSON()?.overrides.factory_production_work?.minutes===7200);
     await value.fill('5');await value.blur();
-    await panel.locator('.r5-time-risk').filter({hasText:'仍有延误风险'}).waitFor();
     const proposed=await (await preview).json();
     expect(proposed.check).toMatchObject({feasibility:'rolling',forecastQuality:'lower_bound',coverage:[]});
-    await p.screenshot({path:join(h.evidence,'expired-source-rolling-1363.png')});
+    await panel.locator('.r5-time-risk').filter({hasText:'仍有延误风险'}).waitFor();
+    await p.screenshot({path:join(h.evidence,undated?'historical-approval-1363.png':'expired-source-rolling-1363.png')});
     const posted=p.waitForResponse(res=>res.url().endsWith('/apply')&&res.request().method()==='POST');
     await submit.click();
     const response=await posted;
@@ -570,9 +606,18 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     const saved=await p.request.get(h.base+'/api/digital-production/order-time/requests/'+requestId);
     expect(await saved.json()).toMatchObject({state:'applied',check:{feasibility:'rolling',forecastQuality:'lower_bound',
      expectedEnd:proposed.check.expectedEnd,plan:{overrides:{factory_production_work:{minutes:7200}}}}});
-    await p.screenshot({path:join(h.evidence,'expired-source-confirmed-1363.png')});
+    await p.screenshot({path:join(h.evidence,undated?'historical-confirmed-1363.png':'expired-source-confirmed-1363.png')});
     const {rows}=await h.db.query(`SELECT l.color,s.quantity,l.customer_delivery_date::text AS day FROM digital_production_po_lines l JOIN digital_production_orders o USING(production_order_id) JOIN digital_production_po_sizes s USING(line_id) WHERE o.source_id=$1 ORDER BY l.position`,[original.sourceId]);
-    expect(rows).toEqual([{color:'黑',quantity:40,day:'2027-04-01'},{color:'白',quantity:60,day:'2027-04-01'}]);
+    const day=undated?'2027-05-31':'2027-04-01';
+    expect(rows).toEqual([{color:'黑',quantity:40,day},{color:'白',quantity:60,day}]);
+    if(undated){
+     expect((await h.db.query('SELECT decision,occurred_at FROM digital_development_final_comments WHERE source_id=$1',[original.sourceId])).rows)
+      .toEqual([{decision:'approved',occurred_at:null}]);
+     const {rows:milestones}=await h.db.query(`SELECT m->>'status' AS status,m#>>'{planned,at}' AS at FROM digital_order_time_plan_versions p
+      JOIN digital_production_orders o USING(production_order_id) CROSS JOIN LATERAL jsonb_each(p.input_snapshot->'frameworkPlans') plan
+      CROSS JOIN LATERAL jsonb_array_elements(plan.value->'milestones') m WHERE o.source_id=$1 AND m->>'key'='client_sample_approval'`,[original.sourceId]);
+     expect(milestones).toEqual([{status:'unknown',at:null},{status:'unknown',at:null}]);
+    }
    }finally{await tab.close();}
   }finally{
    scene=previous;h.setCollectionScene(scene);

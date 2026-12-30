@@ -379,3 +379,30 @@ it('跨单库存已备齐但无实收时刻时，保留本单安排，后续按�
  input.work.find(row=>row.id==='fabric')!.parameterKey='fabric';
  expect(evaluateTimeFrameworkCandidate(input,{...context(6),retained}).coverage).toContain('dispatch');
 });
+
+it('keeps undated final sample approval unknown without blocking a complete remaining plan or relaxing any other PO',async()=>{
+ const {evaluateFrameworkSubmission}=await import('../../apps/api/src/production-platform/order-time-framework-submission.js');
+ const input=fixture();
+ input.plan.company.nodes.client_sample_approval={kind:'event',minutes:0,calendar:'continuous',reminder:{enabled:false,percent:70}};
+ input.work.push({id:'sample',parameterKey:'client_sample_approval',stage:2,dependsOn:[]});
+ input.work.find(row=>row.id==='dispatch')!.dependsOn.push('sample');
+ input.bindings.find(row=>row.key==='client_sample_approval')!.workIds=['sample'];
+ const occurred={completed:true,actualAt:null,readyAt:null,deadline:null},observedAt=iso(3);
+ const retained=retainedFrameworkWork(input,new Map([['sample',occurred]]),undefined,observedAt);
+ const submission={mode:'adjustment' as const,acceptLate:true,observedAt};
+ const result=evaluateFrameworkSubmission({...submission,scopes:[{input,retained}]});
+ expect(result.missing).toEqual([]);
+ expect(result.action).toBe('adopt');
+ expect(result.gaps.map(row=>row.key)).toContain('processing_dispatch');
+ const frozen=freezeTimeFrameworkCandidate(result.candidates[0]!,version);
+ expect(frozen.milestones.find(row=>row.key==='client_sample_approval')).toMatchObject({planned:{at:null},status:'unknown'});
+ expect(frozen.retained.sample?.actualCompletion?.at).toBeNull();
+ expect(frozen.arranged.find(row=>row.id==='dispatch')!.end.at).toBe(iso(7));
+ const another={...input,scopeRef:'TEST PO2/round1',notBefore:{sample:{precision:'unknown' as const,reason:'TEST 缺少本 PO 必要依据'}}};
+ const blocked=evaluateFrameworkSubmission({...submission,scopes:[{input,retained},{input:another}]});
+ expect(blocked.action).toBe('complete_inputs');
+ expect(blocked.candidates[1]!.retained.sample).toBeUndefined();
+ expect(()=>freezeTimeFrameworkCandidate(blocked.candidates[1]!,version)).toThrow('必要依据未齐');
+ const unrelated=retainedFrameworkWork(input,new Map([['sample',occurred],['pattern',occurred]]),undefined,observedAt);
+ expect(evaluateFrameworkSubmission({...submission,scopes:[{input,retained:unrelated}]}).action).toBe('complete_inputs');
+});

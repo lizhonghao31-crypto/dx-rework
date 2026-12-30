@@ -206,7 +206,8 @@ function WorkbenchFinalFeedback({controller,technical}:{controller:Controller;te
   if(!canSave||controller.writing.current)return;
   const input={roundNumber:technical.roundNumber,scopeRef:technical.scopeRef,expectedVersion:latest?.version??0,
    isFinal:decision!=='noted',decision,text:text.trim(),evidenceRefs:controller.technicalUploads['客户评语依据']??[],
-   evidenceNote:'设计工作台登记客户意见',occurredAt:null};
+   evidenceNote:'设计工作台登记客户意见',occurredAt:null,
+   ...(decision==='approved'?{actualTime:{precision:'current' as const}}:{})};
   pending.current={input:text,version:input.expectedVersion,final:input.isFinal};
   setConfirm(false);setNotice('');void run('technical/comments',input);
  };

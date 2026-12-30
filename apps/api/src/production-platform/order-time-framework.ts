@@ -110,7 +110,13 @@ export function evaluateTimeFrameworkCandidate(value:TimeFrameworkInput,context:
    lateMinutes:delta===null?null:Math.max(0,delta),marginMinutes:planned.at&&delta!==null?delta===0?0:-delta:null,
    blockingWorkIds:selected.filter(row=>!row.end.at||late.includes(row)).map(row=>row.id)};
  });
- const coverage=arranged.filter(row=>!row.start.at||!row.end.at).map(row=>row.id);
+ // A valid approval can settle a dependency without dating the historical
+ // event. Only that event is exempt, never a dependent reserve or another PO.
+ const undatedApproval=new Set(work.filter(row=>context.purpose==='order_proposal'&&
+  row.parameterKey==='client_sample_approval'&&settledByStart.has(row.id)).map(row=>row.id));
+ const coverage=arranged.filter(row=>(!row.start.at||!row.end.at)&&!undatedApproval.has(row.id)).map(row=>row.id);
+ const incomplete=coverage.length>0||milestones.some(row=>!row.planned.at&&
+  !(row.key==='client_sample_approval'&&row.workIds.every(id=>undatedApproval.has(id))));
  const inputWarnings:string[]=[];
  const scope=input.materialInvestmentScope;
  if(!context.adoptedMilestones&&scope){
@@ -121,7 +127,7 @@ export function evaluateTimeFrameworkCandidate(value:TimeFrameworkInput,context:
   if(investment?.target.at&&handover.target.at&&Date.parse(handover.target.at)>Date.parse(investment.target.at))
    inputWarnings.push(`设计资料交接目标 ${handover.date} 晚于投面辅料目标截止，请核对交接安排及采购周期。`);
  }
- return {purpose:context.purpose,observedAt,input,arranged,milestones,retained,coverage,inputWarnings,
+ return {purpose:context.purpose,observedAt,input,arranged,milestones,retained,coverage,incomplete,inputWarnings,
   status:milestones.some(row=>row.status==='insufficient')?'insufficient' as const:coverage.length||milestones.some(row=>row.status==='unknown')?'unknown' as const:'sufficient' as const};
 }
 
@@ -131,7 +137,7 @@ export function evaluateTimeFrameworkCandidate(value:TimeFrameworkInput,context:
  */
 export function freezeTimeFrameworkCandidate(result:ReturnType<typeof evaluateTimeFrameworkCandidate>,version:{reference:string;revision:number;previousReference:string|null;eventRef:string}):FrozenTimeFramework{
  if(result.purpose!=='order_proposal')throw Error('设置演算不能成为正式订单安排');
- if(result.coverage.length||result.milestones.some(row=>!row.planned.at))throw Error('必要依据未齐，不能生效');
+ if(result.incomplete)throw Error('必要依据未齐，不能生效');
  return FrozenTimeFrameworkSchema.parse({...version,version:'order-time-framework-v1',effectiveAt:result.observedAt,
   input:result.input,arranged:result.arranged,milestones:result.milestones,retained:result.retained});
 }
