@@ -1,171 +1,123 @@
 {
   "version": 1,
-  "base": "56ee589b3137cc5f3de71bf74ab0d8a7442534dc",
-  "sourceFingerprint": "5fa7dd4ab0ab912e4b558ea088562bfa445619b567a33c479b5fc613b35c4703",
+  "base": "1d056870f47f9e8bb5c1a84f2e8591f8433b1456",
+  "sourceFingerprint": "0538a1bae9c6cd987a5dafff85f06ff983556a297bc9ec723b7d27b9443159a3",
   "risk": "full",
   "checks": [
     {
-      "id": "shipping",
+      "id": "native",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/order-time-washing-rework-browser-postgres.test.ts -t uses\\ the\\ adopted\\ return\\ duration\\|keeps\\ an\\ unconfirmed\\ calendar --reporter=verbose --reporter=json --outputFile.json=/tmp/slapair/b/shipping.json",
-      "testedHead": "8f064131f8ed69da74f11116f42c5b9d30e50aaf",
-      "sourceFingerprint": "5fa7dd4ab0ab912e4b558ea088562bfa445619b567a33c479b5fc613b35c4703",
-      "cwd": "/tmp/slapair/b/src",
-      "startedAt": "2026-12-29T19:53:59.460Z",
-      "endedAt": "2026-12-29T19:54:46.615Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/order-time-requests-browser-postgres.test.ts -t records\\ original\\ workbench\\ sample\\ approval\\|adjusts\\ a\\ missing\\ factory\\ duration --reporter=verbose --reporter=json --outputFile.json=/tmp/slafix/a/native.json",
+      "testedHead": "d498d0fe601ca0ef07beb17c184405f77bf13751",
+      "sourceFingerprint": "0538a1bae9c6cd987a5dafff85f06ff983556a297bc9ec723b7d27b9443159a3",
+      "cwd": "/tmp/slafix/a/src",
+      "startedAt": "2026-12-30T03:36:59.139Z",
+      "endedAt": "2026-12-30T03:37:59.573Z",
+      "exitCode": 0,
+      "passed": 3,
+      "failed": 0,
+      "skipped": 17,
+      "log": "/tmp/slafix/a/native.json",
+      "logSha256": "57b7821a9a50d09b567bde5ef14aa3b3f467179f04b33e42ee49fb50866462f3",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "57b7821a9a50d09b567bde5ef14aa3b3f467179f04b33e42ee49fb50866462f3"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。Chromium 真正走设计工作台客户认可，五分钟后以相同请求键重试，核原评语与时间依据只有一份。旧记录时间为空，供应链总监从待办补工厂五天，读回黑白两张 PO，原来没有认可记录的正常流程仍按原排程办理。改前分别实测到认可未记时及补工期后仍无法提交，改后原例通过。"
+    },
+    {
+      "id": "schedule",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/unit/order-time-framework-facts.test.ts tests/unit/order-time-framework-settings.test.ts tests/unit/order-time-framework-submission.test.ts tests/unit/order-time-framework.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/slafix/a/schedule.json",
+      "testedHead": "d498d0fe601ca0ef07beb17c184405f77bf13751",
+      "sourceFingerprint": "0538a1bae9c6cd987a5dafff85f06ff983556a297bc9ec723b7d27b9443159a3",
+      "cwd": "/tmp/slafix/a/src",
+      "startedAt": "2026-12-30T03:37:02.730Z",
+      "endedAt": "2026-12-30T03:37:09.485Z",
+      "exitCode": 0,
+      "passed": 62,
+      "failed": 0,
+      "skipped": 0,
+      "log": "/tmp/slafix/a/schedule.json",
+      "logSha256": "12501864159703fb8b7fd1b41e5b407ddb92179495910019df4f6f614a7a199c",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "12501864159703fb8b7fd1b41e5b407ddb92179495910019df4f6f614a7a199c"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。按客户、原开发轮次和 PO 取批样。已认可缺时保留未知和已证实的延误，另一 PO 要求缺失或其他必要节点缺时仍拦。核试算与生效存储一致、设置演算与已有责任时钟不变。"
+    },
+    {
+      "id": "guards",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/instruction-forecast-native-browser-postgres.test.ts tests/integration/development-execution-read-native-browser-postgres.test.ts -t blocks\\ one\\ native\\ instruction\\ for\\ a\\ proved\\|captures\\ and\\ supplements\\ the\\ original\\ customer\\ approval\\ date --reporter=verbose --reporter=json --outputFile.json=/tmp/slafix/a/guards.json",
+      "testedHead": "d498d0fe601ca0ef07beb17c184405f77bf13751",
+      "sourceFingerprint": "0538a1bae9c6cd987a5dafff85f06ff983556a297bc9ec723b7d27b9443159a3",
+      "cwd": "/tmp/slafix/a/src",
+      "startedAt": "2026-12-30T03:38:00.680Z",
+      "endedAt": "2026-12-30T03:39:25.790Z",
       "exitCode": 0,
       "passed": 2,
       "failed": 0,
-      "skipped": 3,
-      "log": "/tmp/slapair/b/shipping.json",
-      "logSha256": "221c85cc80a28f0d3399f8930261075bd28d9a5d48569e80f0fa18fed4d03c28",
+      "skipped": 71,
+      "log": "/tmp/slafix/a/guards.json",
+      "logSha256": "e5d8c6e05dd0c518e3fcdf0d1bb956faa3fa0687d48542aab53944f7a317797e",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "221c85cc80a28f0d3399f8930261075bd28d9a5d48569e80f0fa18fed4d03c28"
+          "sha256": "e5d8c6e05dd0c518e3fcdf0d1bb956faa3fa0687d48542aab53944f7a317797e"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。真实 Chromium 与 PostgreSQL。普通供应链总监通过本单时效调整把工厂回仓从两天改成三天，真实报工、登记发货，跟单原工厂页面与预计实收均显示十一月二十日。发出后再调四天不改原批，实际收货后余量为零。发货与改时效在两个数据库连接交错时，保留发货时已采用的版本。模拟历史规则日历为空，两个读口均不产生到仓日。"
-    },
-    {
-      "id": "legacy",
-      "kind": "tests",
-      "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/factory-logistics-cockpit-postgres.test.ts -t preserves\\ the\\ Sunday\\ shipped\\|native\\ ranges\\ match\\|exclusive\\ range\\ boundary\\|retains\\ received\\ logistics\\|unrelated\\ worker\\|matches\\ shared\\ cutting\\|keeps\\ received\\ quantities\\|keeps\\ native\\ factory\\ transfer\\|presentation-only\\ logistics\\|legitimate\\ unfinished\\ duration --reporter=verbose --reporter=json --outputFile.json=/tmp/slapair/b/legacy.json",
-      "testedHead": "8f064131f8ed69da74f11116f42c5b9d30e50aaf",
-      "sourceFingerprint": "5fa7dd4ab0ab912e4b558ea088562bfa445619b567a33c479b5fc613b35c4703",
-      "cwd": "/tmp/slapair/b/src",
-      "startedAt": "2026-12-29T19:54:05.568Z",
-      "endedAt": "2026-12-29T19:56:24.488Z",
-      "exitCode": 0,
-      "passed": 13,
-      "failed": 0,
-      "skipped": 8,
-      "log": "/tmp/slapair/b/legacy.json",
-      "logSha256": "2c3317a92e0744fbccd6a409b4d086fcd6fdf9820f01b10392b5a5d5d98555fe",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "2c3317a92e0744fbccd6a409b4d086fcd6fdf9820f01b10392b5a5d5d98555fe"
-        }
-      ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原工厂日期型发货、无时刻、跨日边界、普通与模拟业务时间、原审批快照、不同厂的收货和未报工厂、已收批次、无授权访问。旧批无相应订单版本时保留原时效。"
-    },
-    {
-      "id": "projection",
-      "kind": "tests",
-      "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/unit/receiving-forecast.test.ts tests/unit/fixed-timeline-targets.test.ts tests/unit/factory-logistics-sla-projection.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/slapair/b/projection.json",
-      "testedHead": "8f064131f8ed69da74f11116f42c5b9d30e50aaf",
-      "sourceFingerprint": "5fa7dd4ab0ab912e4b558ea088562bfa445619b567a33c479b5fc613b35c4703",
-      "cwd": "/tmp/slapair/b/src",
-      "startedAt": "2026-12-29T19:54:10.361Z",
-      "endedAt": "2026-12-29T19:54:14.798Z",
-      "exitCode": 0,
-      "passed": 17,
-      "failed": 0,
-      "skipped": 0,
-      "log": "/tmp/slapair/b/projection.json",
-      "logSha256": "0c8c2fbe4e48386a47b00b15897425f4d836fbce17f0c99f8b6b4bc7687ca74b",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "0c8c2fbe4e48386a47b00b15897425f4d836fbce17f0c99f8b6b4bc7687ca74b"
-        }
-      ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。单元对照真实已收、工厂未收余量、预计日期范围、旧窗投影、时间精度与日历移动，不将预测伪造为完成或硬截止。"
-    },
-    {
-      "id": "reporting",
-      "kind": "tests",
-      "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/production-reporting-clock-postgres.test.ts -t report\\,\\ append\\ correction\\,\\ completion\\ and\\ shipment --reporter=verbose --reporter=json --outputFile.json=/tmp/slapair/b/reporting.json",
-      "testedHead": "8f064131f8ed69da74f11116f42c5b9d30e50aaf",
-      "sourceFingerprint": "5fa7dd4ab0ab912e4b558ea088562bfa445619b567a33c479b5fc613b35c4703",
-      "cwd": "/tmp/slapair/b/src",
-      "startedAt": "2026-12-29T19:56:24.495Z",
-      "endedAt": "2026-12-29T19:57:10.952Z",
-      "exitCode": 0,
-      "passed": 4,
-      "failed": 0,
-      "skipped": 16,
-      "log": "/tmp/slapair/b/reporting.json",
-      "logSha256": "3723dd2fbce0d2128c0b4666b8ec78b97a8565fa9c34f6a17354fb1559ac84c6",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "3723dd2fbce0d2128c0b4666b8ec78b97a8565fa9c34f6a17354fb1559ac84c6"
-        }
-      ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原生产报量、订正、完工、发货和收货的原生事务，含重复提交、时间边界、普通和模拟业务日期。"
-    },
-    {
-      "id": "qcship",
-      "kind": "tests",
-      "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/factory-supervision-instances-browser-postgres.test.ts -t uses\\ one\\ assigned\\ QC\\ to\\ report\\ production --reporter=verbose --reporter=json --outputFile.json=/tmp/slapair/b/qcship.json",
-      "testedHead": "8f064131f8ed69da74f11116f42c5b9d30e50aaf",
-      "sourceFingerprint": "5fa7dd4ab0ab912e4b558ea088562bfa445619b567a33c479b5fc613b35c4703",
-      "cwd": "/tmp/slapair/b/src",
-      "startedAt": "2026-12-29T19:55:31.637Z",
-      "endedAt": "2026-12-29T19:56:14.903Z",
-      "exitCode": 0,
-      "passed": 1,
-      "failed": 0,
-      "skipped": 26,
-      "log": "/tmp/slapair/b/qcship.json",
-      "logSha256": "c4723b0326d0188985dff53bffdb14220f092999bf76bacb1ef57bff56f5a9ee",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "c4723b0326d0188985dff53bffdb14220f092999bf76bacb1ef57bff56f5a9ee"
-        }
-      ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。真实 Chromium 与隔离 PostgreSQL，从原驻厂 QC 的完工与发货办理并检查原分厂授权范围，仍按原按钮提交。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原旧表单补录实际客户批复日期、客户中间沟通及要求修改仍可用，不据此生成复核任务。制单原入口仍对真实 PO 缺口提示并交接，不能用有效批样抹掉其他实际缺口。"
     }
   ],
   "rules": [
     {
-      "source": "用户批准的 008 时效整改第二张。供应链总监按原入口修改本单工厂回仓用时后，跟单和预计收货仍使用原始时长。只处理该时长的读取及原仓库联动。",
-      "rule": "新发货在原操作事件带上发货业务日内已采用的时效版本引用，即使另一事务更早开始也不会在晚提交后改动该批。历史发货按母单、原登记时点和业务日选取版本，无可用版本走原 SLA。采用规则缺少工作日历时不推算到仓日。",
-      "initialization": "隔离 PostgreSQL，已采用两天回仓的正式单，原供应链总监调整为三天，原加工厂发货日期二〇二六年十一月十七日，跟单读取原工厂概况，仓库按原裁床单收两件。另用现有历史工厂和分厂样本核对。",
-      "dateAndPermission": "沿用已获授权的订单与工厂办理范围。按北京时间的发货业务日范围计算，实际发货日与收货时间不变。拒绝无权读取，不写责任时钟、工厂承诺及原审批记录。",
-      "expectation": "十一月十七日发出的两件按已生效三天算到二十日。跟单、预计收货一致，调整之后原批不变，真实收货后不重复计入。原版本和旧批次正常读取。已复核并发期间发货引用不漂移。工作日历缺失时不擅自推算到仓日期。",
+      "source": "用户批准 008 补正。现场原申请 v3 一轮整款本客户最终认可，缺实际批复时间。普通总监填五天能算出最早出货，却无法办理。原申请的实际生效仍待现场复验。",
+      "rule": "设计师工作台选择客户认可时由原服务记提交业务时刻。只把已有效认可但缺时的历史节点排除出必要缺项，保留未知时间标记，按已有依赖排后续，试算、申请和保存采用同一判断。",
+      "initialization": "隔离样本实际批复记录及缺时间的旧记录分别准备。旧记录黑40、白60，交期2027年5月31日，未填工厂工期，开发有逾期。另用合成旧版双工艺订单跨版本验证退回重送 v3，证据独立保留。",
+      "dateAndPermission": "原设计师在本单本轮登记，普通供应链总监原待办处理。原客户、适用 PO、原截止、审批权限、幂等及历史未留存时间不变。客户报价确认与客户样板认可各自保留。",
+      "expectation": "核本轮原审批时刻没有被重试覆盖。双 PO 仅生成一张正式单，已完成无时间的节点冻结仍为空。缺真实工期、其他时效输入缺失及已证迟交仍按现有规则处理。",
       "reads": [
-        "apps/api/src/production-platform/factory-return-logistics.ts",
+        "apps/api/src/production-platform/development-technical-service.ts",
+        "apps/api/src/production-platform/development-comment-time.ts",
+        "apps/api/src/production-platform/order-time-operation-state.ts",
         "apps/api/src/production-platform/order-time-plan-repository.ts",
-        "apps/api/src/production-platform/factory-flow-service.ts",
-        "apps/api/src/production-platform/receiving-forecast.ts",
-        "apps/api/src/production-platform/fixed-schedule-basis.ts",
-        "apps/api/src/production-platform/sla-calculation-service.ts",
-        "apps/api/src/production-platform/sla-order-service.ts",
-        "apps/api/src/sourcing/production-reporting-service.ts"
+        "apps/api/src/production-platform/order-time-framework-route.ts",
+        "apps/api/src/production-platform/order-time-approval-facts.ts",
+        "apps/api/src/production-platform/series-plan-facts.ts",
+        "apps/api/src/production-platform/fixed-timeline-targets.ts",
+        "apps/web/src/order-time-request-page.tsx"
       ],
       "oldTests": [
-        "tests/integration/order-time-washing-rework-browser-postgres.test.ts",
-        "tests/integration/factory-logistics-cockpit-postgres.test.ts",
-        "tests/unit/receiving-forecast.test.ts",
-        "tests/unit/fixed-timeline-targets.test.ts",
-        "tests/unit/factory-logistics-sla-projection.test.ts",
-        "tests/integration/production-reporting-clock-postgres.test.ts",
-        "tests/integration/factory-supervision-instances-browser-postgres.test.ts"
+        "tests/integration/order-time-requests-browser-postgres.test.ts",
+        "tests/integration/instruction-forecast-native-browser-postgres.test.ts",
+        "tests/integration/development-execution-read-native-browser-postgres.test.ts",
+        "tests/unit/order-time-framework.test.ts",
+        "tests/unit/order-time-framework-facts.test.ts",
+        "tests/unit/order-time-framework-submission.test.ts"
       ],
       "writes": [
-        "apps/api/src/production-platform/factory-return-logistics.ts",
-        "apps/api/src/production-platform/order-time-plan-repository.ts",
-        "apps/api/src/sourcing/production-reporting-service.ts",
-        "tests/integration/order-time-washing-rework-browser-postgres.test.ts"
+        "apps/api/src/production-platform/order-time-framework-submission.ts",
+        "apps/api/src/production-platform/order-time-framework.ts",
+        "apps/web/src/development-technical-workspace.tsx",
+        "tests/integration/order-time-requests-browser-postgres.test.ts",
+        "tests/unit/order-time-framework.test.ts"
       ],
       "checks": [
-        "shipping",
-        "legacy",
-        "projection",
-        "reporting",
-        "qcship"
+        "native",
+        "schedule",
+        "guards"
       ],
       "newTests": [
-        "tests/integration/order-time-washing-rework-browser-postgres.test.ts"
+        "tests/integration/order-time-requests-browser-postgres.test.ts",
+        "tests/unit/order-time-framework.test.ts"
       ]
     }
   ]
