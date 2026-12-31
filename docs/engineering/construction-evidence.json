@@ -1,56 +1,80 @@
 {
   "version": 1,
   "base": "ddae96d08b7349e10316098577957d9d3aacc1eb",
-  "sourceFingerprint": "8829d2382b09c088a34b0b17eee509d9c85320bbd00fd66dc5927ae716b0789b",
+  "sourceFingerprint": "b9fe040a906a887bbf29315e8537c62f7d8fc4bbc12a8c592d5ec69140ca73c4",
   "risk": "full",
   "checks": [
     {
-      "id": "compare",
+      "id": "notes",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/receiving-postgres.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-pr12/a/compare.json",
-      "testedHead": "e4e19eecff5745db55ce02abcb55983000cae7f2",
-      "sourceFingerprint": "8829d2382b09c088a34b0b17eee509d9c85320bbd00fd66dc5927ae716b0789b",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/receiving-postgres.test.ts tests/integration/journey-diagnostic-postgres.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-pr12/a/notes.json",
+      "testedHead": "671cbd9b8ca0687d79b5969b04256112f1c328d1",
+      "sourceFingerprint": "b9fe040a906a887bbf29315e8537c62f7d8fc4bbc12a8c592d5ec69140ca73c4",
       "cwd": "/tmp/dx-pr12/a/src",
-      "startedAt": "2026-12-31T01:55:06.804Z",
-      "endedAt": "2026-12-31T01:55:23.116Z",
+      "startedAt": "2026-12-31T02:15:19.459Z",
+      "endedAt": "2026-12-31T02:15:44.373Z",
       "exitCode": 0,
-      "passed": 46,
+      "passed": 50,
       "failed": 0,
       "skipped": 0,
-      "log": "/tmp/dx-pr12/a/compare.json",
-      "logSha256": "4169ada32779a48a93e2b6b2fd61fde8bf2ac58274166d521c50c6f720be574d",
+      "log": "/tmp/dx-pr12/a/notes.json",
+      "logSha256": "8f761903d629cb3898d734f7e918f7714c34b16b2726b9efed7088168a832461",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "4169ada32779a48a93e2b6b2fd61fde8bf2ac58274166d521c50c6f720be574d"
+          "sha256": "8f761903d629cb3898d734f7e918f7714c34b16b2726b9efed7088168a832461"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。历史单据与数量的有效版本验证，含 0138 前旧批次 100 件次品 10 订正 5，以及实收、对单、复收、差异、分厂、返工、关联装箱核对。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。PostgreSQL 原 Journey 相同快照连续读取只执行一次、失败事务不会命中旧缓存。收货看板、原历史订正、对单、分批与差异原权限。"
     },
     {
-      "id": "ui",
+      "id": "historic",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/receiving-board-native-browser-postgres.test.ts -t 757-piece\\|effective\\ comparison\\|post-dispatch\\ split\\|requires\\ a\\ warehouse\\ role\\|denies\\ warehouse\\ creation --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-pr12/a/ui.json",
-      "testedHead": "e4e19eecff5745db55ce02abcb55983000cae7f2",
-      "sourceFingerprint": "8829d2382b09c088a34b0b17eee509d9c85320bbd00fd66dc5927ae716b0789b",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/factory-logistics-cockpit-postgres.test.ts -t historical\\ premature\\ receipt --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-pr12/a/historic.json",
+      "testedHead": "671cbd9b8ca0687d79b5969b04256112f1c328d1",
+      "sourceFingerprint": "b9fe040a906a887bbf29315e8537c62f7d8fc4bbc12a8c592d5ec69140ca73c4",
       "cwd": "/tmp/dx-pr12/a/src",
-      "startedAt": "2026-12-31T01:55:23.122Z",
-      "endedAt": "2026-12-31T01:56:32.239Z",
+      "startedAt": "2026-12-31T02:14:30.838Z",
+      "endedAt": "2026-12-31T02:15:07.007Z",
       "exitCode": 0,
-      "passed": 4,
+      "passed": 1,
       "failed": 0,
-      "skipped": 11,
-      "log": "/tmp/dx-pr12/a/ui.json",
-      "logSha256": "1e02d94880bad9e4de79b9ef750ed62fd744968d3cefad0b36e5d96137fdc774",
+      "skipped": 22,
+      "log": "/tmp/dx-pr12/a/historic.json",
+      "logSha256": "a0568b04be95d4b3d6d31373f9118f0b016a1d0d82302a073067e0d51d60f365",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "1e02d94880bad9e4de79b9ef750ed62fd744968d3cefad0b36e5d96137fdc774"
+          "sha256": "a0568b04be95d4b3d6d31373f9118f0b016a1d0d82302a073067e0d51d60f365"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。Chromium 原入口核对 757 实收、差异去处理及 Excel，新旧单据混合、工厂与权限读回。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原 100 件提前登记订正 0 后，同一裁单单厂真实收 300，原事实仍不计入。质检装箱、交付日历、座舱和厂级数量读回。"
+    },
+    {
+      "id": "receiptui",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/receiving-board-native-browser-postgres.test.ts -t 757-piece\\|effective\\ comparison\\|post-dispatch\\ split\\|warehouse\\ lots\\|warehouse\\ role\\ for\\ a\\ tail\\ supervisor --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-pr12/a/receiptui.json",
+      "testedHead": "671cbd9b8ca0687d79b5969b04256112f1c328d1",
+      "sourceFingerprint": "b9fe040a906a887bbf29315e8537c62f7d8fc4bbc12a8c592d5ec69140ca73c4",
+      "cwd": "/tmp/dx-pr12/a/src",
+      "startedAt": "2026-12-31T02:15:44.380Z",
+      "endedAt": "2026-12-31T02:17:05.377Z",
+      "exitCode": 0,
+      "passed": 5,
+      "failed": 0,
+      "skipped": 10,
+      "log": "/tmp/dx-pr12/a/receiptui.json",
+      "logSha256": "c5d1eeb960cdf12fcfa8796b93b638b411b0c8b3ced41478c696ec4568c9751f",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "c5d1eeb960cdf12fcfa8796b93b638b411b0c8b3ced41478c696ec4568c9751f"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。真实 Chromium 仓管原入口收 757，跟单实际处理 −16，混合单据及 Excel 读回。"
     }
   ],
   "rules": [
@@ -117,6 +141,7 @@
         "packages/contracts/src/receiving-delivery-note.ts",
         "scripts/deploy/acceptance-migration-requirements.json",
         "scripts/deploy/main-maintenance-plans.json",
+        "tests/integration/factory-logistics-cockpit-postgres.test.ts",
         "tests/integration/receiving-analysis-postgres.cases.ts",
         "tests/integration/receiving-board-native-browser-postgres.test.ts",
         "tests/integration/receiving-postgres.test.ts",
@@ -141,10 +166,12 @@
         "apps/web/src/receiving-board-edit-session.tsx#submitCorrection"
       ],
       "checks": [
-        "compare",
-        "ui"
+        "notes",
+        "historic",
+        "receiptui"
       ],
       "newTests": [
+        "tests/integration/factory-logistics-cockpit-postgres.test.ts",
         "tests/integration/receiving-analysis-postgres.cases.ts",
         "tests/integration/receiving-board-native-browser-postgres.test.ts",
         "tests/integration/receiving-postgres.test.ts",

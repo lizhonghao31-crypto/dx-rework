@@ -491,6 +491,9 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await correct(receiptId,0,0);
    expect(await pendingReceivingForAuthorizedOrders(f.db,[r.id])).toMatchObject([{balance:{received:0,remaining:500}}]);
    expect((await closure.read(f.root,r.id)).lines[0]!.receivingExceptions).toEqual([expect.objectContaining({receiptId,quantity:0})]);
+   const paper=(await service.listRepeatOptionsWithDeliveryNotes(style)).find(o=>o.receivingBatchId===batchId);
+   expect(paper?.deliveryNotes).toEqual([{receiptId,productionOrderId:productionId,factoryDecisionId:null,documentQuantity:300,basis:'unknown'}]);
+   expect((await f.db.query('SELECT receipt_id FROM sourcing_effective_receipt_links WHERE receipt_id=$1',[receiptId])).rows).toHaveLength(0);
    const legitimate=await service.createRepeated(warehouse,{cuttingOrderId:cut,productionOrderId:productionId,factoryDecisionId:null,
     receivingBatchId:batchId,source:'jiashun',actualQuantity:300,defectiveQuantity:0},randomUUID());
    expect(legitimate.value.receivingBatchId).toBe(batchId);

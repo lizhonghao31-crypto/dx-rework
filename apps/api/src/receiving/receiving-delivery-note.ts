@@ -32,6 +32,23 @@ export const loadDeliveryNotes = async (
   const linked = (field:string,original:string) => effective
     ? `CASE WHEN link.receipt_id IS NOT NULL THEN link.${field}::text ELSE event.after_state->>'${original}' END`
     : `event.after_state->>'${original}'`;
+  // A pre-dispatch entry corrected to zero can still carry the original paper
+  // note for this exact cut. Prove one native production and no transfers.
+  // This only scopes the choice. Never qualify or relink the old receipt.
+  const noteOrder = linked('production_order_id','productionOrderId');
+  const originalOrder = effective ? `CASE WHEN link.receipt_id IS NULL
+    AND event.after_state->>'productionOrderId' IS NULL AND event.after_state->>'factoryDecisionId' IS NULL
+    AND correction.actual_quantity=0 AND receipt.cutting_order_id=batch.cutting_order_id
+    AND receipt.receiving_source IN ('initial','backfill') THEN (
+      SELECT min(factory.production_order_id::text) FROM cutting_orders cut
+      JOIN digital_production_child_lines c ON c.module='cutting' AND c.child_id=cut.cutting_order_id
+      JOIN digital_production_child_lines p ON p.module='production' AND p.production_order_id=c.production_order_id
+        AND p.line_id=c.line_id AND p.child_line_key=cut.sourcing_line_position::text
+      JOIN sourcing_production_factory_orders factory ON factory.production_order_id=p.child_id
+        AND factory.sourcing_case_id=cut.sourcing_case_id
+      WHERE cut.cutting_order_id=receipt.cutting_order_id
+      HAVING count(*)=1 AND bool_and(factory.factory_decision_id IS NULL)
+    ) ELSE ${noteOrder} END` : noteOrder;
   const { rows } = await client.query<{
     production_order_id: string | null; factory_decision_id: string | null; batch_id: string; receipt_id: string; document_quantity: string; basis: string | null; batch_quantity: string;
   }>(
@@ -40,7 +57,7 @@ export const loadDeliveryNotes = async (
              COALESCE(correction.document_quantity,receipt.document_quantity)::text AS document_quantity,
              batch.delivery_note_quantity::text AS batch_quantity,
              ${deliveryNoteBasisSql("receipt", "event")} AS basis,
-             ${linked('production_order_id','productionOrderId')} AS production_order_id,
+             ${originalOrder} AS production_order_id,
              ${linked('factory_decision_id','factoryDecisionId')} AS factory_decision_id,
              event.after_state->>'deliveryNoteReceiptId' AS reuse_id,
              receipt.receiving_source AS original_source,
@@ -52,7 +69,7 @@ export const loadDeliveryNotes = async (
       ${effective?'LEFT JOIN sourcing_effective_receipt_links link ON link.receipt_id=receipt.receipt_id':''}
       JOIN operation_events event ON event.event_id=receipt.operation_event_id
       LEFT JOIN LATERAL (
-        SELECT item.document_quantity,item.receiving_source
+        SELECT item.document_quantity,item.receiving_source,item.actual_quantity
         FROM receiving_receipt_corrections item WHERE item.receipt_id=receipt.receipt_id
         ORDER BY item.created_at DESC,item.correction_id DESC LIMIT 1
       ) correction ON true

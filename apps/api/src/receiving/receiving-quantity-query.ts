@@ -95,6 +95,11 @@ export const receiptRevisionCutoff = "$3::text<>'' OR revision.created_at<(($2::
 const receivingBoardBaseSql = (scope: string, except?:'$5'|'$13') => {
  // A mixed batch's old aggregate adjustment includes excluded receipts and
  // cannot prove an effective physical quantity. Use only retained corrections.
+ // Keep comments outside the statement so Journey can recognize the read-only CTE.
+ // Before 0138 corrections were batch-only. Remove already revised deltas as
+ // of the selected day, without assigning a residual across multiple old notes.
+ // Legacy split deliveries share a base. Explicit notes have separate bases.
+ // Root merges retain the surviving batch amount once.
  const actualAdjustment=except?`CASE WHEN mixed.receiving_batch_id IS NOT NULL THEN COALESCE(adjustments.all_actual_adjustment,0)
   ELSE batch.actual_quantity_adjustment END`:'batch.actual_quantity_adjustment';
  const defectiveAdjustment=except?`CASE WHEN mixed.receiving_batch_id IS NOT NULL THEN COALESCE(adjustments.all_defective_adjustment,0)
@@ -182,8 +187,6 @@ const receivingBoardBaseSql = (scope: string, except?:'$5'|'$13') => {
          ) revision ON true
          LEFT JOIN operation_events correction ON correction.event_id=revision.operation_event_id
        ), legacy_remainders AS (
-         -- Before 0138 the batch alone carried corrections. Remove deltas already
-         -- represented by individual revisions, as of the selected business day.
          SELECT r.receiving_batch_id,
            count(*) FILTER (WHERE NOT r.explicit_note AND r.note_ref IS NULL) AS originals,
            (${actualAdjustment})-sum(r.revised_actual-r.actual_quantity)
@@ -198,7 +201,6 @@ const receivingBoardBaseSql = (scope: string, except?:'$5'|'$13') => {
            adjustments.all_defective_adjustment,adjustments.through_end_defective_adjustment${except?',mixed.receiving_batch_id':''}
          HAVING bool_or(NOT r.explicit_note AND r.note_ref IS NULL AND r.correction_id IS NULL)
        ), receipt_facts AS (
-         -- A batch-only correction has no individual attribution across multiple old notes.
          SELECT r.*,(r.revised_actual+coalesce(legacy.actual,0))::bigint AS effective_actual,
            (r.revised_defective+coalesce(legacy.defective,0))::bigint AS effective_defective
          FROM receipt_versions r LEFT JOIN legacy_remainders legacy ON legacy.receiving_batch_id=r.receiving_batch_id
@@ -311,8 +313,6 @@ const receivingBoardBaseSql = (scope: string, except?:'$5'|'$13') => {
                   adjustments.period_defective_adjustment,adjustments.all_defective_adjustment
                   ${except?',mixed.receiving_batch_id':''}
        ), batch_totals AS (
-         -- Legacy split deliveries share one base. Explicit notes, including backfills,
-         -- have separate bases. Root merges retain the surviving batch amount once.
          SELECT amounts.*,CASE WHEN amounts.last_through_end_received_at IS NOT NULL AND
           (amounts.explicit_base OR row_number() OVER (PARTITION BY amounts.group_key,amounts.explicit_base
             ORDER BY amounts.first_received_at,amounts.receiving_batch_id)=1)
