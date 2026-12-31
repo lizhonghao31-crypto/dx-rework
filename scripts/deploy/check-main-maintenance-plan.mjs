@@ -63,6 +63,8 @@ try {
       && plan.checksum === '8837ae8b1792f1016788cf6f3188c22e8b9f671a17e09be578d568b252ceda23') {
       created.add('public.sourcing_factory_remaining_lines(uuid,uuid)');
       created.add('public.rework_original_quantity_bound(uuid)');
+      created.add('public.garment_rework_has_original_report(uuid)');
+      created.add('public.guard_original_garment_quality_rework()');
       created.add('public.sourcing_production_factory_transfer_lines');
       created.add('public.sourcing_production_factory_orders');
       created.add('public.original_garment_qc_problem_quantity(uuid,uuid,boolean)');
