@@ -1,128 +1,56 @@
 {
   "version": 1,
   "base": "202ce6de5a42f8e96e6ab6be016cef9c7e9a2ebc",
-  "sourceFingerprint": "8f61fcb84127292e3557cc503f931533b8deec82272464d76c5cb251dca59648",
+  "sourceFingerprint": "62f63ff0f84eb1c45db4f2e063d86d6f545eba0dbbd2ee1a51adf265d200e313",
   "risk": "full",
   "checks": [
     {
-      "id": "arrival",
+      "id": "master",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/pr13-receipt-work-browser-postgres.test.ts tests/integration/factory-supervision-instances-browser-postgres.test.ts -t opens\\ the\\ exact\\ receipt\\ report\\|opens\\ both\\ inspected\\|tail\\ supervisor\\ opens\\ the\\ exact\\|uses\\ the\\ original\\ assigned\\ quality\\ form --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-pr12/qc13/arrival.json",
-      "testedHead": "202ce6de5a42f8e96e6ab6be016cef9c7e9a2ebc",
-      "sourceFingerprint": "8f61fcb84127292e3557cc503f931533b8deec82272464d76c5cb251dca59648",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/m01-production-statistics-postgres.test.ts tests/integration/pr13-receipt-work-browser-postgres.test.ts tests/integration/effective-packing-postgres.test.ts -t preserves\\ effective\\ cumulative2\\|opens\\ the\\ exact\\ receipt\\ report\\|opens\\ both\\ inspected\\|records\\ actual\\ packing\\ both\\ before --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-pr12/qc13/master.json",
+      "testedHead": "a3dae3c8bfb23804628490d2327aafcd1abdac01",
+      "sourceFingerprint": "62f63ff0f84eb1c45db4f2e063d86d6f545eba0dbbd2ee1a51adf265d200e313",
       "cwd": "/tmp/dx-pr12/b13/src",
-      "startedAt": "2026-12-31T16:05:53.412Z",
-      "endedAt": "2026-12-31T16:08:40.325Z",
+      "startedAt": "2026-12-31T16:25:12.355Z",
+      "endedAt": "2026-12-31T16:26:58.558Z",
       "exitCode": 0,
       "passed": 4,
       "failed": 0,
-      "skipped": 27,
-      "log": "/tmp/dx-pr12/qc13/arrival.json",
-      "logSha256": "6c743e1cee312d4f1cc6c638a7557841570229c242164a757dbdbb8fc4c89b69",
+      "skipped": 26,
+      "log": "/tmp/dx-pr12/qc13/master.json",
+      "logSha256": "a48145c9906d162b201f5a4bd0d7888bac40ad354e6bd00acf4576e6482f581b",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "6c743e1cee312d4f1cc6c638a7557841570229c242164a757dbdbb8fc4c89b69"
+          "sha256": "a48145c9906d162b201f5a4bd0d7888bac40ad354e6bd00acf4576e6482f581b"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。普通成衣质检、尾部主管和驻厂 QC 的真实浏览器入口，分厂分批、原表和直达链接。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。关闭编号建单时原实收检查仍可打开并保留上传和提交接口，不给无权岗位开放。核原生产统计、质检及返工表单，按实装箱。"
     },
     {
-      "id": "native",
+      "id": "rerules",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/pr13-receipt-work-browser-postgres.test.ts tests/integration/original-quality-rework-startup-browser-postgres.test.ts -t opens\\ the\\ exact\\ receipt\\ report\\|opens\\ exact\\ garment\\ QC\\ rework --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-pr12/qc13/native.json",
-      "testedHead": "202ce6de5a42f8e96e6ab6be016cef9c7e9a2ebc",
-      "sourceFingerprint": "8f61fcb84127292e3557cc503f931533b8deec82272464d76c5cb251dca59648",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/unit/garment-receipt-web.test.ts tests/unit/journey-business-progress.test.ts tests/unit/m01-production-statistics.test.ts tests/unit/packing-quality-effective-receipts.test.ts tests/unit/todo-destination-parity.test.ts tests/unit/todo-qc-lazy-clock.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-pr12/qc13/rerules.json",
+      "testedHead": "a3dae3c8bfb23804628490d2327aafcd1abdac01",
+      "sourceFingerprint": "62f63ff0f84eb1c45db4f2e063d86d6f545eba0dbbd2ee1a51adf265d200e313",
       "cwd": "/tmp/dx-pr12/b13/src",
-      "startedAt": "2026-12-31T16:10:09.611Z",
-      "endedAt": "2026-12-31T16:12:23.851Z",
+      "startedAt": "2026-12-31T16:25:20.028Z",
+      "endedAt": "2026-12-31T16:25:25.937Z",
       "exitCode": 0,
-      "passed": 3,
-      "failed": 0,
-      "skipped": 4,
-      "log": "/tmp/dx-pr12/qc13/native.json",
-      "logSha256": "cd71508c541a23d4fd364e5ea6c9c21bbdc8a7a7dc79f90d57568a32142b6adb",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "cd71508c541a23d4fd364e5ea6c9c21bbdc8a7a7dc79f90d57568a32142b6adb"
-        }
-      ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。实收单质检报告与返工复用，原质检返工入口继续办理。"
-    },
-    {
-      "id": "packpg",
-      "kind": "tests",
-      "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/effective-packing-postgres.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-pr12/qc13/packpg.json",
-      "testedHead": "202ce6de5a42f8e96e6ab6be016cef9c7e9a2ebc",
-      "sourceFingerprint": "8f61fcb84127292e3557cc503f931533b8deec82272464d76c5cb251dca59648",
-      "cwd": "/tmp/dx-pr12/b13/src",
-      "startedAt": "2026-12-31T16:06:20.680Z",
-      "endedAt": "2026-12-31T16:07:45.207Z",
-      "exitCode": 0,
-      "passed": 10,
+      "passed": 91,
       "failed": 0,
       "skipped": 0,
-      "log": "/tmp/dx-pr12/qc13/packpg.json",
-      "logSha256": "5540a1dbac49f14757f467585610d669d90a07cf12890babece25cd010899cbd",
+      "log": "/tmp/dx-pr12/qc13/rerules.json",
+      "logSha256": "c46fbef0678009713ef1ae3ca185f2e23959824c658a83145ac4ca23efa22fee",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "5540a1dbac49f14757f467585610d669d90a07cf12890babece25cd010899cbd"
+          "sha256": "c46fbef0678009713ef1ae3ca185f2e23959824c658a83145ac4ca23efa22fee"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。跨批装箱保护、现有按量复检、更正恢复及新收货检查不拦装箱。"
-    },
-    {
-      "id": "rules",
-      "kind": "tests",
-      "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/unit/packing-actual-time.test.ts tests/unit/packing-quality-effective-receipts.test.ts tests/unit/packing-readiness-evidence.test.ts tests/unit/packing-scope-readiness.test.ts tests/unit/packing-sla-evidence.test.ts tests/unit/garment-receipt-web.test.ts tests/unit/journey-business-progress.test.ts tests/unit/m01-production-statistics.test.ts tests/unit/todo-destination-parity.test.ts tests/unit/todo-qc-lazy-clock.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-pr12/qc13/rules.json",
-      "testedHead": "202ce6de5a42f8e96e6ab6be016cef9c7e9a2ebc",
-      "sourceFingerprint": "8f61fcb84127292e3557cc503f931533b8deec82272464d76c5cb251dca59648",
-      "cwd": "/tmp/dx-pr12/b13/src",
-      "startedAt": "2026-12-31T16:10:21.270Z",
-      "endedAt": "2026-12-31T16:10:41.958Z",
-      "exitCode": 0,
-      "passed": 110,
-      "failed": 0,
-      "skipped": 0,
-      "log": "/tmp/dx-pr12/qc13/rules.json",
-      "logSha256": "f1369280115b937c157928de008f4d95b74133a30225e36cb16b16146459d891",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "f1369280115b937c157928de008f4d95b74133a30225e36cb16b16146459d891"
-        }
-      ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。座舱、统计、工序、任务与装箱取数回归。"
-    },
-    {
-      "id": "m01",
-      "kind": "tests",
-      "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/m01-current-production-native-browser-postgres.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-pr12/qc13/m01.json",
-      "testedHead": "202ce6de5a42f8e96e6ab6be016cef9c7e9a2ebc",
-      "sourceFingerprint": "8f61fcb84127292e3557cc503f931533b8deec82272464d76c5cb251dca59648",
-      "cwd": "/tmp/dx-pr12/b13/src",
-      "startedAt": "2026-12-31T16:14:15.758Z",
-      "endedAt": "2026-12-31T16:16:18.526Z",
-      "exitCode": 0,
-      "passed": 13,
-      "failed": 0,
-      "skipped": 0,
-      "log": "/tmp/dx-pr12/qc13/m01.json",
-      "logSha256": "d06d9182b7b8465e69d5762875cd4d2e62ca90141d13c23568758b0ec0ea7f7b",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "d06d9182b7b8465e69d5762875cd4d2e62ca90141d13c23568758b0ec0ea7f7b"
-        }
-      ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。当前生产原始浏览器与导出，实装且未检查的原分厂记录、旧数量复检恢复和返回原筛选。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。装箱、岗位权限、实际恢复、原任务链接与生产统计等相关单测。"
     }
   ],
   "rules": [
@@ -144,7 +72,8 @@
         "tests/integration/pr13-receipt-work-browser-postgres.test.ts",
         "tests/integration/factory-supervision-instances-browser-postgres.test.ts",
         "tests/integration/original-quality-rework-startup-browser-postgres.test.ts",
-        "tests/integration/m01-current-production-native-browser-postgres.test.ts"
+        "tests/integration/m01-current-production-native-browser-postgres.test.ts",
+        "tests/integration/m01-production-statistics-postgres.test.ts"
       ],
       "writes": [
         "apps/api/migrations/0265_garment_receipt_inspection.sql",
@@ -197,6 +126,7 @@
         "tests/acceptance/m01-current-production-native-browser.ts",
         "tests/integration/effective-packing-postgres.test.ts",
         "tests/integration/factory-supervision-instances-browser-postgres.test.ts",
+        "tests/integration/m01-production-statistics-postgres.test.ts",
         "tests/integration/original-quality-rework-startup-browser-postgres.test.ts",
         "tests/integration/pr13-receipt-work-browser-postgres.test.ts",
         "tests/unit/garment-receipt-web.test.ts",
@@ -207,16 +137,14 @@
         "tests/unit/todo-qc-lazy-clock.test.ts"
       ],
       "checks": [
-        "arrival",
-        "native",
-        "packpg",
-        "rules",
-        "m01"
+        "master",
+        "rerules"
       ],
       "newTests": [
         "tests/acceptance/m01-current-production-native-browser.ts",
         "tests/integration/effective-packing-postgres.test.ts",
         "tests/integration/factory-supervision-instances-browser-postgres.test.ts",
+        "tests/integration/m01-production-statistics-postgres.test.ts",
         "tests/integration/original-quality-rework-startup-browser-postgres.test.ts",
         "tests/integration/pr13-receipt-work-browser-postgres.test.ts",
         "tests/unit/garment-receipt-web.test.ts",

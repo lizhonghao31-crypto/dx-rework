@@ -228,7 +228,17 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
 
  async function capture(page:Page,tag:string){
   const dismiss=page.getByRole('button',{name:'我知道了',exact:true});
-  if(await dismiss.isVisible()){await dismiss.click();await dismiss.waitFor({state:'hidden'});}
+  // Acknowledging one receipt immediately claims the next. Its button has the
+  // same name, so waiting for a global hidden state races the next reminder.
+  for(let n=0;n<20&&await dismiss.isVisible();n++){
+   const [ack]=await Promise.all([
+    page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/acknowledge')),
+    dismiss.click(),
+   ]);
+   expect(ack.ok()).toBe(true);
+   await page.waitForFunction(()=>!document.querySelector('.digital-notification-toast button:disabled'));
+  }
+  expect(await dismiss.isVisible()).toBe(false);
   for(const width of [1165,390]){
    await page.setViewportSize({width,height:width===390?1350:980});
    if(tag==='warehouse'){

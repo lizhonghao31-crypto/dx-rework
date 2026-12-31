@@ -37,7 +37,7 @@ export function registerDigitalTaskRoutes(app: FastifyInstance, dependencies: Di
     reply.header('cache-control','private, no-store');
     return service.list(trusted,input.page,input);
   });
-  if(dependencies.workbenchNumberedCreation)registerGarmentInspectionRoutes(app,actor,service.garmentInspections,dependencies.developmentAttachments);
+  registerGarmentInspectionRoutes(app,actor,service.garmentInspections,dependencies.developmentAttachments);
   if(dependencies.workbenchNumberedCreation)app.get("/digital-production/quality/directory/:kind",async(request,reply)=>{
     const trusted=await actor(request),{kind}=parse(z.object({kind:z.enum(['craft','factory','garment'])}).strict(),request.params);
     reply.header('cache-control','private, no-store');
