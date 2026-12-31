@@ -67,7 +67,9 @@ const createHarness = (input: {
     if (sql.includes("SELECT task.work_task_id,task.rework_order_id") && sql.includes("task.work_task_id=ANY")) {
       return { rowCount: tasks.length, rows: tasks };
     }
-    if (sql === "SELECT quantity::text AS quantity,unit FROM rework_original_quantity_bound($1)") {
+    if (sql.includes("SELECT quantity::text AS quantity,unit FROM rework_original_quantity_bound($1)")) {
+      expect(sql).toContain("FOR SHARE OF b");
+      expect(sql).toContain("WHERE NOT EXISTS (SELECT 1 FROM batch)");
       expect(values).toEqual([orderId]);
       return { rowCount: 1, rows: [{ quantity: input.sourceQuantityLimit === undefined ? null : String(input.sourceQuantityLimit), unit: "件" }] };
     }
@@ -168,6 +170,7 @@ describe("work report batch set-based persistence", () => {
     expect(harness.insertedEvents()).toBe(50);
     expect(harness.insertedShares()).toBe(400);
     expect(writesAfterFirst).toHaveLength(3);
+    expect(harness.commands.filter((sql) => sql.includes("FOR SHARE OF b"))).toHaveLength(1);
     expect(callsAfterFirst).toBeLessThanOrEqual(14);
     expect(harness.commands.filter((sql) => sql.includes("rework_original_quantity_bound($1)"))).toHaveLength(1);
     expect(harness.commands.filter((sql) => sql.includes("INSERT INTO operation_events("))).toHaveLength(1);
