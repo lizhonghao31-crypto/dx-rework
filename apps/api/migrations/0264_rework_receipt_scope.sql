@@ -13,6 +13,33 @@ RETURNS uuid LANGUAGE sql STABLE AS $$
  ));
 $$;
 
+-- The API, process quantities and the database guards must use the same
+-- source as the order detail. Keep the old batch adjustment only for work
+-- without a receipt identity. Never charge a sibling receipt's correction.
+CREATE OR REPLACE FUNCTION rework_source_receiving_actual_quantity(target_order_id uuid)
+RETURNS numeric LANGUAGE sql STABLE AS $$
+  SELECT CASE
+    WHEN w.source_receiving_batch_id IS NULL THEN NULL
+    WHEN source.id IS NULL THEN coalesce((
+      SELECT coalesce(sum(r.actual_quantity),0)+b.actual_quantity_adjustment
+      FROM receiving_batches b LEFT JOIN receiving_receipts r USING(receiving_batch_id)
+      WHERE b.receiving_batch_id=w.source_receiving_batch_id
+      GROUP BY b.receiving_batch_id
+    ),0)
+    ELSE coalesce((
+      SELECT coalesce(c.actual_quantity,r.actual_quantity)
+      FROM receiving_receipts r
+      LEFT JOIN LATERAL (
+        SELECT actual_quantity FROM receiving_receipt_corrections
+        WHERE receipt_id=r.receipt_id ORDER BY created_at DESC,correction_id DESC LIMIT 1
+      ) c ON true
+      WHERE r.receipt_id=source.id AND r.receiving_batch_id=w.source_receiving_batch_id
+    ),0)
+  END::numeric
+  FROM rework_orders w CROSS JOIN LATERAL (SELECT rework_receipt_identity(w) id) source
+  WHERE w.rework_order_id=target_order_id AND w.status<>'deleted'
+$$;
+
 DROP INDEX rework_orders_active_receiving_batch_idx;
 CREATE UNIQUE INDEX rework_orders_active_receiving_batch_idx ON rework_orders(source_receiving_batch_id)
  WHERE source_receiving_batch_id IS NOT NULL AND source_receipt_id IS NULL

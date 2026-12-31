@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "d254010ca4dfa86b306b4f78664eb5c50f2da133",
-  "sourceFingerprint": "67983493536ae8eaace733161512eb3b1d73135ef5dc6801d535ac6b0a1960ec",
+  "sourceFingerprint": "81f4f118400f2741562bed88f7f635793d5e6dc85ca7d9711a11b28f73e8fe34",
   "risk": "full",
   "checks": [
     {
@@ -9,54 +9,45 @@
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/pr13-receipt-work-browser-postgres.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-pr12/a13/receipt.json",
-      "testedHead": "2cbdfb19e4bab615727229064cf09c34a644d86a",
-      "sourceFingerprint": "3663e594a64dce74e16f890ecc075d34ca3e73f64f572907307596c00d125644",
+      "testedHead": "fea7e8098a714c94a7e71846f0166ffa00f0336b",
+      "sourceFingerprint": "81f4f118400f2741562bed88f7f635793d5e6dc85ca7d9711a11b28f73e8fe34",
       "cwd": "/tmp/dx-pr12/a13/src",
-      "startedAt": "2026-12-31T10:41:27.624Z",
-      "endedAt": "2026-12-31T10:42:40.883Z",
+      "startedAt": "2026-12-31T11:47:20.016Z",
+      "endedAt": "2026-12-31T11:48:27.913Z",
       "exitCode": 0,
       "passed": 2,
       "failed": 0,
       "skipped": 0,
       "log": "/tmp/dx-pr12/a13/receipt.json",
-      "logSha256": "1317091ec62b4bef3e0c22a52e30679d188f8badf0a79dfc9a9a0cf8f30379cb",
+      "logSha256": "88516dac2d42585dcacad2bc9256e562cc8cf5090f8a3b5a019b1aa11ab3b562",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "1317091ec62b4bef3e0c22a52e30679d188f8badf0a79dfc9a9a0cf8f30379cb"
+          "sha256": "88516dac2d42585dcacad2bc9256e562cc8cf5090f8a3b5a019b1aa11ab3b562"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。从质量中心实办两厂和同单两笔，主管、仓库、质检和 Root 的入口与回读。",
-      "inputPaths": [
-        "apps",
-        "packages",
-        "tests/helpers",
-        "tests/fixtures",
-        "tests/acceptance",
-        "tests/integration/pr13-receipt-work-browser-postgres.test.ts"
-      ],
-      "inputFingerprint": "d0aa4b007b3e2e284896ac4f7d4a769c06b776f17a18a22ea04676cf8d2cffb9"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。从质量中心实办两厂和同单两笔，主管、仓库、质检和 Root 的入口与回读。同一批三笔实收 60、40、20，分别核对原单实收、数据库数量上限和工序提交校验。本笔数量允许，超过一件拒绝。"
     },
     {
       "id": "links",
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/receiving-board-native-browser-postgres.test.ts tests/integration/original-quality-rework-startup-browser-postgres.test.ts tests/integration/factory-supervision-instances-browser-postgres.test.ts -t removes\\ .\\*\\ on\\ the\\ board\\|exposes\\ a\\ single\\ original\\|exports\\ the\\ effective\\ comparison\\|opens\\ exact\\ garment\\ QC\\|uses\\ the\\ original\\ assigned\\ quality\\ form --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-pr12/a13/links.json",
-      "testedHead": "2cbdfb19e4bab615727229064cf09c34a644d86a",
-      "sourceFingerprint": "67983493536ae8eaace733161512eb3b1d73135ef5dc6801d535ac6b0a1960ec",
+      "testedHead": "fea7e8098a714c94a7e71846f0166ffa00f0336b",
+      "sourceFingerprint": "81f4f118400f2741562bed88f7f635793d5e6dc85ca7d9711a11b28f73e8fe34",
       "cwd": "/tmp/dx-pr12/a13/src",
-      "startedAt": "2026-12-31T11:26:09.446Z",
-      "endedAt": "2026-12-31T11:28:08.883Z",
+      "startedAt": "2026-12-31T11:49:01.477Z",
+      "endedAt": "2026-12-31T11:50:52.023Z",
       "exitCode": 0,
       "passed": 7,
       "failed": 0,
       "skipped": 43,
       "log": "/tmp/dx-pr12/a13/links.json",
-      "logSha256": "635957ed812d2b7435799946ea0ecf4ee7e6ef97129d4077aecd36faeb063cf2",
+      "logSha256": "e6824005270d53a03f70bd3964e3395d96340e2e4c597e9fc3800a87cd3a6bd5",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "635957ed812d2b7435799946ea0ecf4ee7e6ef97129d4077aecd36faeb063cf2"
+          "sha256": "e6824005270d53a03f70bd3964e3395d96340e2e4c597e9fc3800a87cd3a6bd5"
         }
       ],
       "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原订单回货及返工入口、质检、旧草稿及旧工厂流程同源读回。"
@@ -66,91 +57,48 @@
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/optional-tail-inspection-postgres.test.ts tests/integration/receiving-postgres.test.ts tests/integration/production-closure-postgres.test.ts tests/integration/rework-v2-n01-postgres.test.ts -t keeps\\ tail\\ finishing\\ separate\\|without\\ tail\\ inspection\\ through\\ N06\\|opens\\ rework\\ from\\ a\\ canonical\\ board\\|keeps\\ an\\ open\\ rework\\ action\\|correct\\ style\\ and\\ quantities\\ after\\ rework\\|same-style\\ cutting\\ tasks\\ as\\ separate\\ board\\|keeps\\ backfill\\ facts\\|shared-batch\\ rework\\|archived\\ facts\\ without --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-pr12/a13/whole.json",
-      "testedHead": "2cbdfb19e4bab615727229064cf09c34a644d86a",
-      "sourceFingerprint": "3663e594a64dce74e16f890ecc075d34ca3e73f64f572907307596c00d125644",
+      "testedHead": "fea7e8098a714c94a7e71846f0166ffa00f0336b",
+      "sourceFingerprint": "81f4f118400f2741562bed88f7f635793d5e6dc85ca7d9711a11b28f73e8fe34",
       "cwd": "/tmp/dx-pr12/a13/src",
-      "startedAt": "2026-12-31T10:44:52.001Z",
-      "endedAt": "2026-12-31T10:45:13.056Z",
+      "startedAt": "2026-12-31T11:48:30.894Z",
+      "endedAt": "2026-12-31T11:48:49.820Z",
       "exitCode": 0,
       "passed": 10,
       "failed": 0,
       "skipped": 74,
       "log": "/tmp/dx-pr12/a13/whole.json",
-      "logSha256": "58d6b6bc3482a57f7baed0852e286772ef1e42476c660de9dfd580dde23ab09e",
+      "logSha256": "9fd7853a8a7f1a3c67b9625acfec82cec82d98d376f54c2af5ea7f59437a5bef",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "58d6b6bc3482a57f7baed0852e286772ef1e42476c660de9dfd580dde23ab09e"
+          "sha256": "9fd7853a8a7f1a3c67b9625acfec82cec82d98d376f54c2af5ea7f59437a5bef"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。尾部主管直办、旧返工与批次归属、结案读回。",
-      "inputPaths": [
-        "apps",
-        "packages",
-        "tests/helpers",
-        "tests/fixtures",
-        "tests/acceptance",
-        "tests/integration/optional-tail-inspection-postgres.test.ts",
-        "tests/integration/receiving-postgres.test.ts",
-        "tests/integration/production-closure-postgres.test.ts",
-        "tests/integration/rework-v2-n01-postgres.test.ts"
-      ],
-      "inputFingerprint": "9635d346685a5976468602d3d369f40318e430a9ee8348ed5168c284082b0f60"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。尾部主管直办、旧返工与批次归属、结案读回。"
     },
     {
       "id": "role",
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/unit/authorization-policy-closure.test.ts tests/unit/business-chain-ui-contract.test.ts tests/unit/business-copy-noise-contract.test.ts tests/unit/digital-pmc-readonly-access.test.ts tests/unit/n01-paper-report-entry.test.ts tests/unit/order-centered-workflow-ui.test.ts tests/unit/order-detail-information-architecture.test.ts tests/unit/quantity-information-hierarchy.test.ts tests/unit/receiving-board-operations-contract.test.ts tests/unit/receiving-defective-quantity.test.ts tests/unit/receiving-pr01-contract.test.ts tests/unit/receiving-quantity-ceiling.test.ts tests/unit/related-merchandiser-access-todos.test.ts tests/unit/rework-business-detail-attachment-authorization.test.ts tests/unit/rework-detail-responsibility-access.test.ts tests/unit/rework-v2-pr08-information-display.test.ts tests/unit/rework-v2-unified-execution.test.ts tests/unit/role-filter-layout-safety.test.ts tests/unit/root-ui-entry-contract.test.ts tests/unit/tail-defective-quantity.test.ts tests/unit/v1-prelaunch-receiving-batch-propagation.test.ts tests/unit/v1-prelaunch-receiving-rework-contract.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-pr12/a13/role.json",
-      "testedHead": "2cbdfb19e4bab615727229064cf09c34a644d86a",
-      "sourceFingerprint": "7bfe7eb0f5ef97688072c3fec8ed3d3540dd589f1093cab629a3c4671e8c79f0",
+      "testedHead": "fea7e8098a714c94a7e71846f0166ffa00f0336b",
+      "sourceFingerprint": "81f4f118400f2741562bed88f7f635793d5e6dc85ca7d9711a11b28f73e8fe34",
       "cwd": "/tmp/dx-pr12/a13/src",
-      "startedAt": "2026-12-31T10:46:17.746Z",
-      "endedAt": "2026-12-31T10:46:30.310Z",
+      "startedAt": "2026-12-31T11:48:49.829Z",
+      "endedAt": "2026-12-31T11:49:01.469Z",
       "exitCode": 0,
       "passed": 151,
       "failed": 0,
       "skipped": 0,
       "log": "/tmp/dx-pr12/a13/role.json",
-      "logSha256": "435232581b741ea4c44eb21bac369445f14f74174b16183ae517ee52cb384b50",
+      "logSha256": "736d4c936655dd86ccb26a874a11f8513de11b0ec4bf50caeaa13c01b8bd00df",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "435232581b741ea4c44eb21bac369445f14f74174b16183ae517ee52cb384b50"
+          "sha256": "736d4c936655dd86ccb26a874a11f8513de11b0ec4bf50caeaa13c01b8bd00df"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。收货操作、原岗位权限与界面入口。",
-      "inputPaths": [
-        "apps",
-        "packages",
-        "tests/unit",
-        "tests/helpers",
-        "tests/fixtures",
-        "tests/acceptance",
-        "tests/unit/authorization-policy-closure.test.ts",
-        "tests/unit/business-chain-ui-contract.test.ts",
-        "tests/unit/business-copy-noise-contract.test.ts",
-        "tests/unit/digital-pmc-readonly-access.test.ts",
-        "tests/unit/n01-paper-report-entry.test.ts",
-        "tests/unit/order-centered-workflow-ui.test.ts",
-        "tests/unit/order-detail-information-architecture.test.ts",
-        "tests/unit/quantity-information-hierarchy.test.ts",
-        "tests/unit/receiving-board-operations-contract.test.ts",
-        "tests/unit/receiving-defective-quantity.test.ts",
-        "tests/unit/receiving-pr01-contract.test.ts",
-        "tests/unit/receiving-quantity-ceiling.test.ts",
-        "tests/unit/related-merchandiser-access-todos.test.ts",
-        "tests/unit/rework-business-detail-attachment-authorization.test.ts",
-        "tests/unit/rework-detail-responsibility-access.test.ts",
-        "tests/unit/rework-v2-pr08-information-display.test.ts",
-        "tests/unit/rework-v2-unified-execution.test.ts",
-        "tests/unit/role-filter-layout-safety.test.ts",
-        "tests/unit/root-ui-entry-contract.test.ts",
-        "tests/unit/tail-defective-quantity.test.ts",
-        "tests/unit/v1-prelaunch-receiving-batch-propagation.test.ts",
-        "tests/unit/v1-prelaunch-receiving-rework-contract.test.ts"
-      ],
-      "inputFingerprint": "254fd379e59673dcf028cf805f74710a6ef15430adea072ed21cc7c3b88499c9"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。收货操作、原岗位权限与界面入口。"
     }
   ],
   "rules": [
@@ -185,6 +133,7 @@
         "apps/api/src/receiving/receiving-service.ts",
         "apps/api/src/rework/finishing-receipts.ts",
         "apps/api/src/rework/receipt-source-quantity.ts",
+        "apps/api/src/rework/receiving-quantity-ceiling.ts",
         "apps/api/src/rework/rework-business-detail-service.ts",
         "apps/api/src/rework/routes.ts",
         "apps/api/src/rework/service.ts",
@@ -275,6 +224,13 @@
     {
       "path": "apps/api/src/rework/receipt-source-quantity.ts",
       "action": "added",
+      "kind": "read-only",
+      "symbols": [],
+      "behavior": "人员权限、补录日期、凭证和实际收货数量不动，做尾不开放质检，不把厂名文字当标识。"
+    },
+    {
+      "path": "apps/api/src/rework/receiving-quantity-ceiling.ts",
+      "action": "modified",
       "kind": "read-only",
       "symbols": [],
       "behavior": "人员权限、补录日期、凭证和实际收货数量不动，做尾不开放质检，不把厂名文字当标识。"

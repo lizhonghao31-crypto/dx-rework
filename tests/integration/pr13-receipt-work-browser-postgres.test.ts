@@ -1,3 +1,4 @@
+import {ensureWithinSourceReceivingActualQuantity,sourceReceivingActualQuantity} from '../../apps/api/src/rework/receiving-quantity-ceiling.js';
 import {randomUUID} from 'node:crypto';
 import {mkdir,mkdtemp} from 'node:fs/promises';
 import {join} from 'node:path';
@@ -187,6 +188,13 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     const detail=await tab.context.request.get(h.base+'/api/rework-orders/'+reworkOrderId+'/business-detail');
     expect(detail.status(),await detail.text()).toBe(200);
     expect(await detail.json()).toMatchObject({sourceReceivingActualQuantity:[60,40,20][i],defectiveQuantity:{receiving:[2,0,0][i]}});
+    const actual=[60,40,20][i]!;
+    const bounds=await f.db.query('SELECT rework_source_receiving_actual_quantity($1)::int AS source,quantity::int AS maximum FROM rework_original_quantity_bound($1)',[reworkOrderId]);
+    expect(bounds.rows).toEqual([{source:actual,maximum:actual}]);
+    const check=(quantity:number)=>ensureWithinSourceReceivingActualQuantity(f.db,reworkOrderId,[{label:'工序数量',quantity}]);
+    expect(await sourceReceivingActualQuantity(f.db,reworkOrderId)).toBe(actual);
+    await check(actual);
+    await expect(check(actual+1)).rejects.toMatchObject({code:'VALIDATION_ERROR'});
     if(i===0){
      const post=(body:object)=>tab.context.request.post(h.base+'/api/rework-orders/finishing/drafts',{headers:{'idempotency-key':randomUUID()},data:body});
      const body=draft.request().postDataJSON();

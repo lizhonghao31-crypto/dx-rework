@@ -1259,12 +1259,13 @@
     "sequences": []
   },
   "0264_rework_receipt_scope": {
-    "checksum": "f3d4d3ce078927d77a8429bbbfb9f26c775229db9c846b0b238d9603005c8dc6",
+    "checksum": "8f7f3d013fbde28d7c491c6cdde01e22207905f28864d3d6fff2c980bb471a8a",
     "tables": [
       "rework_orders"
     ],
     "functions": [
-      "bind_rework_receiving_batch_on_insert"
+      "bind_rework_receiving_batch_on_insert",
+      "rework_source_receiving_actual_quantity"
     ],
     "references": [
       "receiving_receipts"

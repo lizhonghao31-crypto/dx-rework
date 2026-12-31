@@ -20,19 +20,7 @@ export const sourceReceivingActualQuantity = async (
   reworkOrderId: string,
 ): Promise<number | null> => {
   const result = await client.query<{ quantity: string | null }>(
-    `SELECT CASE WHEN orders.source_receiving_batch_id IS NULL THEN NULL
-              ELSE COALESCE(receiving.actual_quantity,0)::text
-            END AS quantity
-     FROM rework_orders orders
-     LEFT JOIN LATERAL (
-       SELECT (COALESCE(sum(receipt.actual_quantity),0)+batch.actual_quantity_adjustment)::bigint actual_quantity
-       FROM receiving_batches batch
-       LEFT JOIN receiving_receipts receipt
-         ON receipt.receiving_batch_id=batch.receiving_batch_id
-       WHERE batch.receiving_batch_id=orders.source_receiving_batch_id
-       GROUP BY batch.receiving_batch_id
-     ) receiving ON true
-     WHERE orders.rework_order_id=$1 AND orders.status<>'deleted'`,
+    "SELECT rework_source_receiving_actual_quantity($1)::text AS quantity",
     [reworkOrderId],
   );
   const quantity = result.rows[0]?.quantity ?? null;
