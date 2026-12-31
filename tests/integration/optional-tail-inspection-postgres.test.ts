@@ -456,7 +456,7 @@ runWithPostgres('historical sourcing image download SQL scope',()=>{
     expect(await service.canDownloadBoundAttachment(viewer,binding(old))).toBe(true);
     expect(get).toHaveBeenLastCalledWith(viewer,order);
   });
-  it.each([sibling,unrelated])('rejects another row or an unreferenced image %s',async id=>{
+  it.each([{origin:'sibling row',id:sibling},{origin:'unreferenced',id:unrelated}])('rejects $origin image',async({id})=>{
     get.mockClear();expect(await service.canDownloadBoundAttachment(viewer,binding(id))).toBe(false);expect(get).not.toHaveBeenCalled();
   });
   it('keeps the existing order access refusal for the historical image',async()=>{

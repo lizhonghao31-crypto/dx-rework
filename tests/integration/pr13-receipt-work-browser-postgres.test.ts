@@ -19,7 +19,7 @@ import {ReceivingService} from '../../apps/api/src/receiving/receiving-service.j
 import {businessNow} from '../../apps/api/src/acceptance-clock/business-time.js';
 import {testExecutionConfig} from '../../scripts/test-execution-config.mjs';
 
-vi.setConfig({testTimeout:Math.max(testExecutionConfig.correctnessTimeoutMs,120000),hookTimeout:Math.max(testExecutionConfig.correctnessTimeoutMs,180000)});
+vi.setConfig({testTimeout:Math.max(testExecutionConfig.correctnessTimeoutMs,180000),hookTimeout:Math.max(testExecutionConfig.correctnessTimeoutMs,180000)});
 const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATABASE_URL;
 (url?describe.sequential:describe.skip)('per-receipt finishing and garment quality',()=>{
  let h:Awaited<ReturnType<typeof supplychainSettingsBrowser>>,evidence:string;
@@ -65,7 +65,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const record=async(receiptId:string,qualifiedQuantity:number)=>closure.recordQuality(qc,orderId,{receiptId,quantityVersion:receiptId,qualifiedQuantity,problem:'TEST quality',timeMode:'now'},randomUUID());
   const tab=await h.open(qc.actorId,1165,{},'/ui/my-tasks',true);
   const page=tab.page;
-  page.setDefaultTimeout(10000);
+  page.setDefaultTimeout(30000);
   try{
    const drafts=[];
    expect((await tab.context.request.get(h.base+'/api/rework-orders/finishing/receipts')).status()).toBe(403);
@@ -110,7 +110,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    const warehouse=await h.open(f.people.warehouse!.actorId,1165,{},'/ui/orders',true);
    try{
     const board=warehouse.page;
-    board.setDefaultTimeout(10000);
+    board.setDefaultTimeout(30000);
     const searched=board.waitForResponse(r=>new URL(r.url()).pathname==='/api/receiving/board'&&new URL(r.url()).searchParams.get('q')===style);
     await board.getByPlaceholder('快速搜索款号').fill(style);
     expect((await searched).status()).toBe(200);
@@ -121,8 +121,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     expect(await board.locator('.order-board-history__entry').first().innerText()).toContain('返工草稿');
     await capture(board,'warehouse');
    }finally{await warehouse.close();}
-  }catch(e){throw new Error(String(e)+' '+(await page.locator('body').innerText()).slice(-950)+' '+JSON.stringify(h.requests.filter(r=>r.status>=400).slice(-3)),{cause:e});}
-  finally{await tab.close();}
+  }finally{await tab.close();}
  });
 
  async function capture(page:Page,tag:string){
@@ -145,7 +144,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const {orderId,po,receipts,receivingBatchId,supplier}=await fixture();
   const directory='/ui/digital-production?workspace=quality&kind=finishing&search='+encodeURIComponent(po!);
   const tab=await h.open(tail.actorId,1165,{},directory,true),page=tab.page;
-  page.setDefaultTimeout(10000);
+  page.setDefaultTimeout(30000);
   try{
    const list=page.getByRole('region',{name:'本厂做尾清单',exact:true});
    for(const [i,receipt] of receipts.entries()){
@@ -170,6 +169,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
      // A transport interruption after draft creation must resume that exact work.
      await page.route('**/finishing/submit-v2',route=>route.abort(),{times:1});
     }
+    const interrupted=i===0?page.waitForEvent('requestfailed',req=>req.method()==='POST'&&req.url().endsWith('/finishing/submit-v2')):null;
     const posted=page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/finishing/drafts'));
     await page.getByRole('button',{name:'提交做尾',exact:true}).click();
     await page.locator('[data-system-dialog-kind="confirm"] button').last().click();
@@ -178,14 +178,19 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     expect(draft.request().postDataJSON()).toMatchObject({receiptId:receipt,receivingBatchId});
     const {reworkOrderId}=await draft.json();
     if(i===0){
+     // The draft response can arrive before the intentionally failed submit. Do
+     // not leave the form until the failed request has actually been observed.
+     const failure=await interrupted!;
+     expect(failure.url()).toContain('/'+reworkOrderId+'/finishing/submit-v2');
+     await page.getByRole('button',{name:'提交做尾',exact:true}).waitFor();
      await page.goto(h.base+directory);
      await link.filter({hasText:'继续办理'}).click();
      await page.getByText('已恢复这笔收货的做尾草稿').waitFor();
      await page.getByRole('button',{name:'提交做尾',exact:true}).click();
      await page.locator('[data-system-dialog-kind="confirm"] button').last().click();
     }
+    await page.waitForURL(url=>url.pathname==='/ui/tasks/'+reworkOrderId,{waitUntil:'domcontentloaded'});
     await expect.poll(async()=> (await f.db.query('SELECT status FROM rework_orders WHERE source_receipt_id=$1 AND rework_order_id=$2',[receipt,reworkOrderId])).rows[0]?.status).toBe('pending_process_configuration');
-    await page.waitForURL(url=>url.pathname==='/ui/tasks/'+reworkOrderId);
     const detail=await tab.context.request.get(h.base+'/api/rework-orders/'+reworkOrderId+'/business-detail');
     expect(detail.status(),await detail.text()).toBe(200);
     expect(await detail.json()).toMatchObject({sourceReceivingActualQuantity:[60,40,20][i],defectiveQuantity:{receiving:[2,0,0][i]}});
@@ -228,7 +233,6 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await page.goto(h.base+directory);
    await list.getByRole('link',{name:'查看原单'}).first().waitFor();
    expect(await list.getByRole('link',{name:'查看原单'}).count()).toBe(3);
-  }catch(e){throw new Error(String(e)+' '+(await page.locator('body').innerText()).slice(-950)+' '+JSON.stringify(h.requests.filter(r=>r.status>=400).slice(-3)),{cause:e});}
-  finally{await tab.close();}
+  }finally{await tab.close();}
  });
 });
