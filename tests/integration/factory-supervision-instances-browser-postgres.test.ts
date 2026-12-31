@@ -474,13 +474,27 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
    });
    expect(cancel.status(),await cancel.text()).toBe(200);
    const refreshedEntry=entries.find(entry=>new URL(entry).searchParams.get('qualityReceipt')===intake.value.receiptId)!;
-   await tab.page.goto(refreshedEntry);
+   // My tasks must reach the very same corrected receipt and quantity
+   // version as the quality directory, leaving the second delivery alone.
+   const myTasks=h.base+'/ui/my-tasks?module=digital_production&q='+encodeURIComponent(style);
+   await tab.page.goto(myTasks);
+   const arrivals=tab.page.locator('a.my-todo-row[href*="closure="]');
+   await expect.poll(()=>arrivals.count()).toBe(2);
+   const correctedTask=arrivals.filter({hasText:'本批实收270件'}),secondTask=arrivals.filter({hasText:'本批实收2件'});
+   expect(await correctedTask.innerText()).toContain(line.color+' · 本批实收270件 · 到仓 '+new Date(intake.value.receivedAt).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false}));
+   expect(await secondTask.getAttribute('href')).toContain('qualityReceipt='+second.value.receiptId);
+   await correctedTask.click();
+   for(const key of ['closure','qualityReceipt','qualityQuantityVersion']){
+    expect(new URL(tab.page.url()).searchParams.get(key)).toBe(new URL(refreshedEntry).searchParams.get(key));
+   }
    await inspect.getByText('本批数量已更正，需核对原检查范围',{exact:true}).click();
    await inspect.getByLabel('检查时间',{exact:true}).selectOption('now');
    await inspect.getByLabel('本批合格数量',{exact:true}).fill('250');
    await inspect.getByLabel('质量问题／处理说明',{exact:true}).fill('TEST original QC report for twenty affected garments');
    await inspect.getByLabel('质检报告图片（选填）',{exact:true}).setInputFiles(await routeIsolatedQualityPhotos(tab.context,f.storage));
    await inspect.getByText(/文件已就绪，尚未登记检查/).waitFor();
+   expect(await inspect.getByText('已选 1/10 张',{exact:true}).count()).toBe(1);
+   expect(await inspect.getByLabel('质检报告图片（选填）',{exact:true}).isVisible()).toBe(false);
    const reportRecorded=tab.page.waitForResponse(response=>response.request().method()==='POST'&&new URL(response.url()).pathname.endsWith(`/orders/${original.id}/closure/quality`));
    await inspect.getByRole('button',{name:'保存到仓质检',exact:true}).click();
    const reportResponse=await reportRecorded;
@@ -508,6 +522,10 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
     {entity_type:'digital_garment_receipt_qc',entity_id:reportEventId}]);
    expect((await f.db.query('SELECT source_garment_qc_event_id,rework_quantity FROM rework_orders WHERE rework_order_id=$1',[active.reworkOrderId])).rows).toEqual([
     {source_garment_qc_event_id:reportEventId,rework_quantity:20}]);
+   await tab.page.goto(myTasks);
+   await secondTask.waitFor();
+   expect(await arrivals.count()).toBe(1);
+   expect(await secondTask.getAttribute('href')).toContain('qualityReceipt='+second.value.receiptId);
   }finally{await tab.close();}
  });
  it('reads before/after cutting and keeps each process/QC window through Journey, selector rebuild and authenticated rendering',async()=>{

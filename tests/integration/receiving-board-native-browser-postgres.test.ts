@@ -218,6 +218,22 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     const next=responsible.page;
     await next.getByRole('button',{name:'去处理',exact:true}).click();
     await next.getByLabel('处理结果',{exact:true}).fill('核对原单少16件');
+    await bindReceiptStorage(responsible.context);
+    const picker=next.locator('.order-board-difference-evidence input[type=file]');
+    const choosing=next.waitForEvent('filechooser');
+    await next.getByRole('button',{name:'选择图片',exact:true}).click();
+    await (await choosing).setFiles({name:'TEST-difference.png',mimeType:'image/png',buffer:await sharp({create:{width:28,height:22,channels:3,background:'red'}}).png().toBuffer()});
+    await next.getByAltText('TEST-difference.png').waitFor();
+    await next.screenshot({path:join(evidence,'difference-file.png'),fullPage:true});
+    expect(await picker.isVisible()).toBe(false);
+    expect(await next.getByText('已选 1/3 张',{exact:true}).count()).toBe(1);
+    await next.setViewportSize({width:390,height:844});
+    await next.screenshot({path:join(evidence,'difference-file-mobile.png'),fullPage:true});
+    expect(await next.getByRole('dialog').evaluate(node=>node.scrollWidth<=node.clientWidth+1)).toBe(true);
+    await next.getByRole('button',{name:'移除',exact:true}).click();
+    expect(await next.getByText('已选 0/3 张',{exact:true}).count()).toBe(1);
+    expect(await next.getByAltText('TEST-difference.png').count()).toBe(0);
+    await picker.setInputFiles({name:'TEST-difference.png',mimeType:'image/png',buffer:await sharp({create:{width:28,height:22,channels:3,background:'red'}}).png().toBuffer()});
     const resolved=next.waitForResponse(r=>r.url().includes('/difference-resolutions')&&r.request().method()==='POST');
     await next.getByRole('button',{name:'提交处理',exact:true}).click();
     const saved=await resolved;expect(saved.status(),await saved.text()).toBe(201);
@@ -289,6 +305,14 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    documentQuantity:97,actualQuantity:100,defectiveQuantity:3,wasteQuantity:1,deliveryNoteBasis:'excluding_defects'},randomUUID());
   const {context,page}=await open(ids.push(first.value.receivingBatchId)-1,'root',1440);
   try{
+   await page.locator('.order-board-root-actions--desktop').getByRole('button',{name:'修改',exact:true}).click();
+   const edit=page.getByRole('dialog'),replacement=edit.locator('input[type=file]');
+   await replacement.setInputFiles({name:'TEST-replacement.png',mimeType:'image/png',buffer:await sharp({create:{width:20,height:20,channels:3,background:'blue'}}).png().toBuffer()});
+   await edit.getByText('已选 1/3 张',{exact:true}).waitFor();
+   expect(await replacement.isVisible()).toBe(false);
+   await edit.getByRole('button',{name:'移除',exact:true}).click();
+   await edit.getByText('不选择新图则保留当前图片。',{exact:true}).waitFor();
+   await edit.getByRole('button',{name:'取消',exact:true}).click();
    await page.goto(base+'/ui/orders');
    const fetched=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/receiving/board'&&new URL(r.url()).searchParams.get('q')===key);
    await page.getByPlaceholder('快速搜索款号').fill(key);
@@ -300,6 +324,9 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await (await downloading).saveAs(workbook);
    const {readSheet}=await import('read-excel-file/node');
    const summary=await readSheet(workbook,'订单汇总'),details=await readSheet(workbook,'收货明细');
+   expect(details.slice(3).map(row=>row[2])).toEqual(['首次收货','其他工厂','首次收货']);
+   expect(details[2]?.at(-1)).toBe('实际加工厂');
+   expect(details.slice(3).map(row=>row.at(-1))).toEqual(['未确认','未确认','未确认']);
    expect(summary.slice(3).map(row=>[row[0],...row.slice(4,8),...row.slice(20,22)])).toEqual([
     [key+'-SINGLE',757,757,16,-16,741,0],[key+'-MIXED',197,200,6,0,197,3],
    ]);
@@ -325,6 +352,9 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     {receiptId:mixed.value.receiptId,documentQuantity:110,comparisonQuantity:100,differenceQuantity:0},
     {documentQuantity:10,comparisonQuantity:10,differenceQuantity:0}
    ]);
+   const revised=await page.request.get(base+'/api/receiving/board/export?q='+encodeURIComponent(key+'-MIXED'));
+   expect(revised.ok()).toBe(true);
+   expect((await readSheet(await revised.body(),'收货明细')).slice(3).map(row=>row[2])).toEqual(['其他工厂','首次收货','历史补录']);
   }finally{await context.close();}
  });
  const receivePending=async(shipped:boolean,role="warehouse",fromCut=false,over=false)=>{
@@ -553,6 +583,16 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect(final.collection).toMatchObject({expected:100,received:50,remaining:50});
    expect(final.quality.find(r=>r.receiptId===receiptId)).toMatchObject({inspected:true,qualifiedQuantity:20});
    expect(final.quality.find(r=>r.receiptId===originalReceipt)).toMatchObject({inspected:false,quantity:20});
+   const exporter=await open(ids.push(receivingBatchId)-1,'root',1440);
+   try{
+    const workbook=await exporter.page.request.get(base+'/api/receiving/board/export?q='+encodeURIComponent(style));
+    expect(workbook.status()).toBe(200);
+    const {readSheet}=await import('read-excel-file/node');
+    const details=await readSheet(await workbook.body(),'收货明细');
+    expect(details.slice(3).map(row=>[row[2],row[4],row.at(-1)])).toEqual([
+     ['其他工厂',20,'TEST anchor factory'],['首次收货',20,'TEST split after dispatch'],
+    ]);
+   }finally{await exporter.context.close();}
    const settlements=await f.db.query('SELECT quantity,total_amount FROM sourcing_execution_settlements($1) ORDER BY decision_version',[o.caseId]);
    expect(settlements.rows.map(row=>[Number(row.quantity),Number(row.total_amount)])).toEqual([[80,400],[20,120]]);
   }finally{await context.close();}

@@ -1,4 +1,4 @@
-import {deliveryNoteBasisLabels} from '@dx-rework/contracts';
+import {deliveryNoteBasisLabels,receiptSourceLabels} from '@dx-rework/contracts';
 import type {DeliveryNoteBasis, DeliveryNoteBasisChange} from "@dx-rework/contracts";
 import {isDeliveryNoteBasis} from "./receiving-delivery-note.js";
 import type { FastifyInstance, FastifyRequest } from "fastify";
@@ -492,12 +492,12 @@ export function registerReceivingRoutes(app: FastifyInstance, dependencies: Rece
         rows: [
           ["筛选范围", board.mode === "search" ? "全时间款号搜索" : `${board.startDate} 至 ${board.endDate}`, "状态", board.status],
           ["导出时间", new Date().toISOString(), "订单数", board.totalCount],
-          ["款号", "收货次序", "来源", "本次送货单", "本次实收", "本次次品", "累计实收", "收货差异", "收货人", "收货时间", "送货单包含", "本次正品", "本次废布", "本次核对数量"],
+          ["款号", "收货次序", "来源", "本次送货单", "本次实收", "本次次品", "累计实收", "收货差异", "收货人", "收货时间", "送货单包含", "本次正品", "本次废布", "本次核对数量", "实际加工厂"],
           ...board.rows.flatMap((row) => row.receivingHistory.map((item) => [
             row.styleNo,item.sequence,
-            item.receivingSource === "other_factory" ? "其他工厂" : item.receivingSource === "jiashun" ? "嘉顺" : "来源待确认",
+            receiptSourceLabels[item.receivingSource],
             item.deliveryNoteReceiptId?"沿用原送货单":item.receiptDocumentQuantity,item.actualQuantity,item.defectiveQuantity,item.cumulativeActualQuantity,item.differenceQuantity,
-            item.receiverName,item.receivedAt,deliveryNoteBasisLabels[item.deliveryNoteBasis],item.actualQuantity-item.defectiveQuantity,item.wasteQuantity,item.comparisonQuantity,
+            item.receiverName,item.receivedAt,deliveryNoteBasisLabels[item.deliveryNoteBasis],item.actualQuantity-item.defectiveQuantity,item.wasteQuantity,item.comparisonQuantity,item.factoryName ?? "未确认",
           ])),
         ],
       },

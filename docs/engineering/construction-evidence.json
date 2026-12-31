@@ -1,203 +1,184 @@
 {
   "version": 1,
-  "base": "9832e279cfc0be6d68daa0082cc5b35e09600c02",
-  "sourceFingerprint": "64fff108848b30342e8147b9d06a0c7c3f27e48b102164fe80d694871ed34fe9",
+  "base": "8b8cbe0ed40787028a743f74f0f54de720dc33ad",
+  "sourceFingerprint": "81c4d078b31ba10cd8dd60f00e7de17f63f538fee9334daa036da540885c322a",
   "risk": "full",
   "checks": [
     {
-      "id": "core",
+      "id": "native",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/unit/receiving-analysis.test.ts tests/unit/receiving-board-feedback.test.ts tests/unit/receiving-board-operations-contract.test.ts tests/unit/receiving-board-pagination.test.ts tests/unit/receiving-board-session.test.ts tests/unit/receiving-defective-quantity.test.ts tests/unit/receiving-dialog.test.ts tests/unit/receiving-forecast.test.ts tests/unit/receiving-image-upload.test.ts tests/unit/receiving-pr01-contract.test.ts tests/unit/receiving-quantity-ceiling.test.ts tests/unit/receiving-source.test.ts tests/unit/receiving-span.test.ts tests/unit/receiving-summary.test.ts tests/unit/pending-receiving-scope.test.ts tests/integration/receiving-postgres.test.ts tests/integration/journey-diagnostic-postgres.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-pr12/c/core.json",
-      "testedHead": "4015fa1c65456c33483ff5924d3297947aaa4002",
-      "sourceFingerprint": "64fff108848b30342e8147b9d06a0c7c3f27e48b102164fe80d694871ed34fe9",
-      "cwd": "/tmp/dx-pr12/c/src",
-      "startedAt": "2026-12-31T07:55:00.823Z",
-      "endedAt": "2026-12-31T07:55:31.116Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/receiving-board-native-browser-postgres.test.ts -t 757-piece\\|effective\\ comparison\\|post-dispatch\\ split --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-pr12/d/native.json",
+      "testedHead": "c693c048525e4d34ef8f047ccfd41d063d5a0031",
+      "sourceFingerprint": "81c4d078b31ba10cd8dd60f00e7de17f63f538fee9334daa036da540885c322a",
+      "cwd": "/tmp/dx-pr12/d/src",
+      "startedAt": "2026-12-31T07:57:47.325Z",
+      "endedAt": "2026-12-31T07:58:38.826Z",
       "exitCode": 0,
-      "passed": 123,
+      "passed": 3,
       "failed": 0,
-      "skipped": 0,
-      "log": "/tmp/dx-pr12/c/core.json",
-      "logSha256": "f0910da9a0c42518da9e99037d2435ce7fe709f14dc5abe95adb28d883fc8b12",
+      "skipped": 15,
+      "log": "/tmp/dx-pr12/d/native.json",
+      "logSha256": "53303bc4b3a3294a1f5cb9d0a967d1e61fc8e4735919f66595029d967f5299a3",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "f0910da9a0c42518da9e99037d2435ce7fe709f14dc5abe95adb28d883fc8b12"
+          "sha256": "53303bc4b3a3294a1f5cb9d0a967d1e61fc8e4735919f66595029d967f5299a3"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。隔离 PostgreSQL 对单与收货历史、权限、重复收货、订正及返工、包装和版本保护，四种包含项单元测试及同一快照复用。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。Chromium 和真实 PostgreSQL 经仓管收货、跟单去处理、选择图片、移除再选并提交，核原差异与凭证。核 Root 选图和移除、收货明细工作表逐笔来源、混合送货单、历史补录、未关联工厂及同 PO 转厂实收的实际厂名。"
     },
     {
-      "id": "actual",
+      "id": "qcflow",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/receiving-board-native-browser-postgres.test.ts -t fully\\ received\\|757-piece\\|post-dispatch\\ split\\|first\\ over-receipt --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-pr12/c/actual.json",
-      "testedHead": "4015fa1c65456c33483ff5924d3297947aaa4002",
-      "sourceFingerprint": "64fff108848b30342e8147b9d06a0c7c3f27e48b102164fe80d694871ed34fe9",
-      "cwd": "/tmp/dx-pr12/c/src",
-      "startedAt": "2026-12-31T07:55:31.122Z",
-      "endedAt": "2026-12-31T07:56:58.579Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/factory-supervision-instances-browser-postgres.test.ts -t uses\\ the\\ original\\ assigned\\ quality\\ form --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-pr12/d/qcflow.json",
+      "testedHead": "c693c048525e4d34ef8f047ccfd41d063d5a0031",
+      "sourceFingerprint": "81c4d078b31ba10cd8dd60f00e7de17f63f538fee9334daa036da540885c322a",
+      "cwd": "/tmp/dx-pr12/d/src",
+      "startedAt": "2026-12-31T07:58:38.831Z",
+      "endedAt": "2026-12-31T07:59:26.150Z",
       "exitCode": 0,
-      "passed": 5,
+      "passed": 1,
       "failed": 0,
-      "skipped": 13,
-      "log": "/tmp/dx-pr12/c/actual.json",
-      "logSha256": "bcdc1927fc64dcc3b2bf8d5599f0620e720be6d4115a4b57013dcbc0c36efa8e",
+      "skipped": 26,
+      "log": "/tmp/dx-pr12/d/qcflow.json",
+      "logSha256": "b4ec07717c6ab072a774b0c4190c705b28e0e35fb77b96d380c8d04b256faa3c",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "bcdc1927fc64dcc3b2bf8d5599f0620e720be6d4115a4b57013dcbc0c36efa8e"
+          "sha256": "b4ec07717c6ab072a774b0c4190c705b28e0e35fb77b96d380c8d04b256faa3c"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。普通仓管从待收货及仓库收货实办。收 400 再 357 和 10 再 15，两个真实页面旧版被拒，重试同键只入一次，补收一件，原质检逐笔可读。实测首次超收、分厂选择和调回、手机及电脑、普通跟单处理少 16。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。普通质检从我的待办进入更正的准确批次，另一批保留。原登记图片、返工引用、旧页不可代替新版数量、无权限时的原校验一同覆盖。"
     },
     {
-      "id": "logistics",
+      "id": "legacy",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/factory-logistics-cockpit-postgres.test.ts -t Acceptance\\ R5\\ rejects\\ missing\\ dispatch\\|keeps\\ the\\ shipped\\ warehouse\\ estimate --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-pr12/c/logistics.json",
-      "testedHead": "4015fa1c65456c33483ff5924d3297947aaa4002",
-      "sourceFingerprint": "64fff108848b30342e8147b9d06a0c7c3f27e48b102164fe80d694871ed34fe9",
-      "cwd": "/tmp/dx-pr12/c/src",
-      "startedAt": "2026-12-31T07:54:09.319Z",
-      "endedAt": "2026-12-31T07:54:51.535Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/receiving-postgres.test.ts tests/integration/sourcing-pr03-postgres.test.ts -t exports\\ the\\ complete\\ filtered\\ quantity\\ snapshot\\|SLA08\\ keeps\\ collected --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-pr12/d/legacy.json",
+      "testedHead": "c693c048525e4d34ef8f047ccfd41d063d5a0031",
+      "sourceFingerprint": "81c4d078b31ba10cd8dd60f00e7de17f63f538fee9334daa036da540885c322a",
+      "cwd": "/tmp/dx-pr12/d/src",
+      "startedAt": "2026-12-31T07:57:21.422Z",
+      "endedAt": "2026-12-31T07:57:47.320Z",
       "exitCode": 0,
       "passed": 2,
       "failed": 0,
-      "skipped": 21,
-      "log": "/tmp/dx-pr12/c/logistics.json",
-      "logSha256": "583bbe1caf415e7224e34ae85e7dd67d3ca36ebd61ac46cad0c04d10df92e05b",
+      "skipped": 203,
+      "log": "/tmp/dx-pr12/d/legacy.json",
+      "logSha256": "1bcabb6710200a5520d7678aef59f046a8d095f1abc84a001fdb9b3c16de40f9",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "583bbe1caf415e7224e34ae85e7dd67d3ca36ebd61ac46cad0c04d10df92e05b"
+          "sha256": "1bcabb6710200a5520d7678aef59f046a8d095f1abc84a001fdb9b3c16de40f9"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。复核有实际发裁片未报工的 280+220 满额收货。未收足列表移除、同厂原单可补收、无版本旧页重复提交拒绝。已发货合同改期后展示新合同号，冻结物流、其余字段及北京跨日逾期都不变。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原导出筛选与零值、仅日期补录的质检待办、原批质检和装箱、权限及下游结案。"
+    },
+    {
+      "id": "destination",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/unit/todo-destination-parity.test.ts tests/unit/todo-qc-lazy-clock.test.ts tests/unit/todo-deep-link.test.ts tests/unit/todo-presentation.test.ts tests/unit/my-todos-navigation.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-pr12/d/destination.json",
+      "testedHead": "c693c048525e4d34ef8f047ccfd41d063d5a0031",
+      "sourceFingerprint": "81c4d078b31ba10cd8dd60f00e7de17f63f538fee9334daa036da540885c322a",
+      "cwd": "/tmp/dx-pr12/d/src",
+      "startedAt": "2026-12-31T07:57:18.225Z",
+      "endedAt": "2026-12-31T07:57:21.418Z",
+      "exitCode": 0,
+      "passed": 38,
+      "failed": 0,
+      "skipped": 0,
+      "log": "/tmp/dx-pr12/d/destination.json",
+      "logSha256": "91705493a9ea18dba445eca7b369f7e72839eda9675cf68f2bf8baef5b2bb830",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "91705493a9ea18dba445eca7b369f7e72839eda9675cf68f2bf8baef5b2bb830"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。通用结案链接、带收货批次和数量版本的新链接在浏览器与消息中一致，保留待办权限、显示、分页和时钟范围。"
     }
   ],
   "rules": [
     {
-      "source": "Eric 12 月 31 日批准按实补收及收货七项，点点通过复审。只合独立整合分支。C 负责 01、02、03、06。",
-      "rule": "原可追加的未结案收货在有效厂及款色范围内按实收。送货单按包含项及同单历史带出建议，实点优先，废布只对单，提交时核原记录版本。",
-      "initialization": "原版 757 新单选都不包含后数量空白，分批同单也未读取剩余 357。用真实岗位浏览器和独立 PG 保留修前失败记录，不改旧实物事实。",
-      "dateAndPermission": "原收货岗位和原补录日期规则不变。原厂、分厂、裁单、有效单据分别核对。尾部主管原兼仓管入口、纯包装拒绝、跟单处理差异。原单已结案或无法证明归属不放开。",
-      "expectation": "757 另收次品 16 时实收 773，已含则实收 757。手改少 16 原差异处理有效。应回 25 收 26 超 1，应回 40 收 60 超 20，重复请求不增加质检数量，其他 PO 不动。 收足后不在未收足列表，补收仍需有效原厂、原单与当前版本。合同改期后新合同号跟进，已发生物流日期不重算。",
+      "source": "Eric 通过点点确认 PR12 收货七项整改的 04、05、07。仅在独立整合分支接续，处理原收货相关图片显示、导出来源与工厂、回货质检待办。",
+      "rule": "图片计数以现有已选记录为准，保留原预览、移除、上传和重试。Excel 来源与原收货历史共用标签，按每笔实收的有效工厂关联取名。待办带原收货批次、当前数量版本、款色、数量和到仓时间，进入已有的本批质检表单。",
+      "initialization": "不迁移或回填业务数据。旧库未关联加工厂的记录保留未确认，来源未明沿原状态。原补录只有日期时不推测时刻。旧链接未带批次时保留原结案页面。",
+      "dateAndPermission": "显示可信到仓时间或已知日期。保留原质检待办时限、订单权限和数量版本校验，工厂名只在原授权导出时批量查询，图片沿用原处理、修正或质检权限。",
+      "expectation": "跟单原 757 件差异 -16 可带图处理。分厂导出逐笔对应真实收货来源和加工厂。相同款号的不同批次独立可办，更正前的旧链接不得写入当前质检，另一批不被完成。原质检、返工、装箱和结案继续按原实收数量版本读取。",
       "reads": [
-        "apps/api/src/receiving/receiving-quantity-query.ts",
         "apps/api/src/production-platform/garment-quality.ts",
-        "apps/api/src/receiving/receiving-service.ts",
-        "apps/api/src/receiving/pending-receiving-scope.ts",
-        "apps/web/src/receiving-page.tsx",
-        "packages/contracts/src/warehouse-access.ts"
+        "apps/api/src/production-platform/garment-sla-evidence.ts",
+        "apps/api/src/production-platform/receiving-summary.ts",
+        "apps/api/src/production-platform/quality-center-garment-directory.ts",
+        "apps/api/src/receiving/receiving-quantity-query.ts",
+        "apps/api/migrations/0262_factory_receipt_scope.sql",
+        "apps/web/src/receiving-board-edit-session.tsx",
+        "apps/web/src/quality-workbench-route.ts",
+        "apps/web/src/order-closure-panel.tsx",
+        "apps/web/src/todo-route-link.ts",
+        "apps/api/src/todos/deep-link.ts"
       ],
       "oldTests": [
-        "tests/integration/receiving-board-native-browser-postgres.test.ts",
         "tests/integration/receiving-postgres.test.ts",
-        "tests/unit/receiving-defective-quantity.test.ts",
-        "tests/unit/pending-receiving-scope.test.ts",
-        "tests/integration/factory-logistics-cockpit-postgres.test.ts"
+        "tests/integration/sourcing-pr03-postgres.test.ts",
+        "tests/unit/todo-qc-lazy-clock.test.ts",
+        "tests/unit/todo-deep-link.test.ts",
+        "tests/unit/todo-presentation.test.ts",
+        "tests/unit/my-todos-navigation.test.ts"
       ],
       "writes": [
-        "apps/api/src/production-platform/factory-production-facts.ts",
-        "apps/api/src/receiving/native-receipt-admission.ts",
-        "apps/api/src/receiving/pending-receiving-original-allocation.ts",
-        "apps/api/src/receiving/pending-receiving-view.ts",
-        "apps/api/src/receiving/receiving-delivery-note.ts",
-        "apps/api/src/receiving/receiving-quantity-query.ts",
+        "apps/api/src/production-platform/garment-quality-todos.ts",
+        "apps/api/src/receiving/receiving-board-query.ts",
         "apps/api/src/receiving/receiving-routes.ts",
         "apps/api/src/receiving/receiving-service.ts",
-        "apps/api/src/sourcing/production-closure-service.ts",
-        "apps/web/src/delivery-calendar-page.tsx",
+        "apps/web/src/garment-quality-photos.tsx",
+        "apps/web/src/my-todos-page.tsx",
         "apps/web/src/order-board-page.tsx",
-        "apps/web/src/pending-receiving-board.tsx",
-        "apps/web/src/pending-receiving-entry.ts",
-        "apps/web/src/production-closure-ui.tsx",
-        "apps/web/src/receiving-delivery-note-field.tsx",
-        "apps/web/src/receiving-page.css",
-        "apps/web/src/receiving-page.tsx",
-        "apps/web/src/receiving-quantities.tsx",
-        "apps/web/src/search-select.tsx",
-        "packages/contracts/src/production-closure.ts",
-        "tests/integration/factory-logistics-cockpit-postgres.test.ts",
+        "apps/web/src/receipt-image-picker.tsx",
+        "packages/contracts/src/receiving-delivery-note.ts",
+        "packages/contracts/src/todo-destination.ts",
+        "packages/contracts/src/todos.ts",
+        "tests/integration/factory-supervision-instances-browser-postgres.test.ts",
         "tests/integration/receiving-board-native-browser-postgres.test.ts",
-        "tests/unit/receiving-defective-quantity.test.ts",
-        "apps/api/src/receiving/native-receipt-admission.ts#admitNativeReceipt",
-        "apps/api/src/receiving/receiving-routes.ts#repeatBody",
-        "apps/api/src/receiving/receiving-service.ts#createRepeated",
-        "apps/api/src/receiving/receiving-service.ts#createInTransaction",
-        "apps/api/src/receiving/receiving-service.ts#repeatReceivingBatch"
+        "tests/unit/todo-destination-parity.test.ts"
       ],
       "checks": [
-        "core",
-        "actual",
-        "logistics"
+        "native",
+        "qcflow",
+        "legacy",
+        "destination"
       ],
       "newTests": [
-        "tests/integration/factory-logistics-cockpit-postgres.test.ts",
+        "tests/integration/factory-supervision-instances-browser-postgres.test.ts",
         "tests/integration/receiving-board-native-browser-postgres.test.ts",
-        "tests/unit/receiving-defective-quantity.test.ts"
+        "tests/unit/todo-destination-parity.test.ts"
       ]
     }
   ],
   "authorizationScope": [
     {
-      "path": "apps/api/src/receiving/native-receipt-admission.ts",
-      "action": "modified",
-      "kind": "core-write",
-      "symbols": [
-        "admitNativeReceipt"
-      ],
-      "behavior": "核对原厂、裁单、单据与锁内版本，只允许原有仓管登记和补收，保留幂等与旧记录。"
-    },
-    {
-      "path": "apps/api/src/receiving/pending-receiving-original-allocation.ts",
+      "path": "apps/api/src/receiving/receiving-board-query.ts",
       "action": "modified",
       "kind": "read-only",
       "symbols": [],
-      "behavior": "读取当时有效实收、送货单、分厂与可补收范围，不写入历史或变更权限。"
-    },
-    {
-      "path": "apps/api/src/receiving/pending-receiving-view.ts",
-      "action": "modified",
-      "kind": "read-only",
-      "symbols": [],
-      "behavior": "读取当时有效实收、送货单、分厂与可补收范围，不写入历史或变更权限。"
-    },
-    {
-      "path": "apps/api/src/receiving/receiving-delivery-note.ts",
-      "action": "modified",
-      "kind": "read-only",
-      "symbols": [],
-      "behavior": "读取当时有效实收、送货单、分厂与可补收范围，不写入历史或变更权限。"
-    },
-    {
-      "path": "apps/api/src/receiving/receiving-quantity-query.ts",
-      "action": "modified",
-      "kind": "read-only",
-      "symbols": [],
-      "behavior": "读取当时有效实收、送货单、分厂与可补收范围，不写入历史或变更权限。"
-    },
-    {
-      "path": "apps/api/src/receiving/receiving-routes.ts",
-      "action": "modified",
-      "kind": "core-write",
-      "symbols": [
-        "repeatBody"
-      ],
-      "behavior": "核对原厂、裁单、单据与锁内版本，只允许原有仓管登记和补收，保留幂等与旧记录。"
+      "behavior": "仅在原授权的收货导出批量读取有效收货关联、真实加工厂和来源，保留原取数和权限，不写入任何业务记录。"
     },
     {
       "path": "apps/api/src/receiving/receiving-service.ts",
       "action": "modified",
-      "kind": "core-write",
-      "symbols": [
-        "createRepeated",
-        "createInTransaction",
-        "repeatReceivingBatch"
-      ],
-      "behavior": "核对原厂、裁单、单据与锁内版本，只允许原有仓管登记和补收，保留幂等与旧记录。"
+      "kind": "read-only",
+      "symbols": [],
+      "behavior": "仅在原授权的收货导出批量读取有效收货关联、真实加工厂和来源，保留原取数和权限，不写入任何业务记录。"
+    },
+    {
+      "path": "apps/api/src/receiving/receiving-routes.ts",
+      "action": "modified",
+      "kind": "read-only",
+      "symbols": [],
+      "behavior": "仅在原授权的收货导出批量读取有效收货关联、真实加工厂和来源，保留原取数和权限，不写入任何业务记录。"
     }
   ]
 }

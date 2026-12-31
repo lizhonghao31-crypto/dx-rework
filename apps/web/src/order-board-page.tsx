@@ -1,4 +1,5 @@
-import {deliveryNoteBasisLabels,deliveryNoteComparisonQuantity} from '@dx-rework/contracts';
+import {deliveryNoteBasisLabels,deliveryNoteComparisonQuantity,receiptSourceLabels} from '@dx-rework/contracts';
+import {ReceiptImagePicker} from './receipt-image-picker.js';
 import {ReceivingDeliveryNoteField} from './receiving-delivery-note-field.js';
 import {PackingReceiptAllocationFields} from './packing-receipt-allocation-fields.js';
 import {useReceivingBoardRead,localDate} from "./receiving-board-read.js";
@@ -374,11 +375,7 @@ function OrderBoardOriginal() {
                 : "正常";
             return <article className={`order-board-history__entry is-${historyTone}`} key={item.receiptId}>
               <strong>第{item.sequence}次收货</strong>
-              <span className="order-board-history__source">{item.receivingSource === "other_factory"
-                ? "其他工厂"
-                : item.receivingSource === "jiashun"
-                  ? "嘉顺"
-                  : item.receivingSource==='initial'?'首次收货':item.receivingSource==='backfill'?'历史补录':"来源待确认"}</span>
+              <span className="order-board-history__source">{receiptSourceLabels[item.receivingSource]}</span>
               <span>{item.deliveryNoteReceiptId?"沿用原送货单":<span>本次送货单 <strong>{quantity(item.receiptDocumentQuantity)}件</strong></span>} · {deliveryNoteBasisLabels[item.deliveryNoteBasis]}</span>
               <span>本次实收 <strong>{quantity(item.actualQuantity)}件</strong> · 次品 {quantity(item.defectiveQuantity)}{item.wasteQuantity!=null&&` · 废布 ${quantity(item.wasteQuantity)}`} · 核对 {quantity(item.comparisonQuantity)}</span>
               <span>累计实收 {quantity(item.cumulativeActualQuantity)}件</span>
@@ -479,9 +476,8 @@ function OrderBoardOriginal() {
             ><img src={attachmentUrl(attachment.attachmentId, "preview")} alt={`处理凭证${index + 1}`} /></button>)}
           </div>
         </div> : null) : <div className="order-board-difference-evidence">
-          <label>处理凭证（选填，最多3张）<input type="file" accept="image/*" multiple
-            disabled={mutationBusy || differenceImages.length >= 3}
-            onChange={(event) => { selectDifferenceImages(event.target.files); event.target.value = ""; }} /></label>
+          <ReceiptImagePicker label="处理凭证（选填，最多3张）" accept="image/*" count={differenceImages.length}
+            limit={3} disabled={mutationBusy} onPick={selectDifferenceImages}/>
           <div className="order-board-difference-evidence__images">
             {differenceImages.map((image) => <div key={image.previewUrl}>
               <img src={image.previewUrl} alt={image.file.name} />
@@ -535,27 +531,21 @@ function OrderBoardOriginal() {
           <label>次品数量<input type="number" min="0" max="10000000" step="1" inputMode="numeric" value={editDefectiveQuantity} disabled={mutationBusy} onChange={(event) => setEditDefectiveQuantity(event.target.value)} /></label>
           {editing.receiptCount===1&&editing.receivingHistory[0]&&noteEditor(editing.receivingHistory[0],editActualQuantity,editDefectiveQuantity)}
         </div>
-        {editing.rootDeletable ? <label>替换送货单图片（可选，1–3张）
-          <input
-            type="file"
-            accept="image/*"
-            multiple
-            disabled={mutationBusy}
-            onChange={(event) => {
-              const files = Array.from(event.target.files ?? []);
-              if (files.length > 3) {
-                setMutationMessage("替换送货单图片最多3张");
-                event.target.value = "";
-                return;
-              }
-              setEditImages(files);
-              setMutationMessage("");
-            }}
-          />
-        </label> : null}
+        {editing.rootDeletable ? <ReceiptImagePicker label="替换送货单图片（可选，1–3张）" accept="image/*"
+          count={editImages.length} limit={3} disabled={mutationBusy} replace
+          onPick={files => {
+            if (files.length > 3) {
+              setMutationMessage("替换送货单图片最多3张");
+              return;
+            }
+            setEditImages(Array.from(files));
+            setMutationMessage("");
+          }}/> : null}
         {editing.rootDeletable
           ? editImages.length > 0
-            ? <small>已选择{quantity(editImages.length)}张；保存后整体替换当前图片。</small>
+            ? <div>保存后整体替换当前图片。{editImages.map((image,index)=><div key={index} style={{overflowWrap:"anywhere"}}>
+                {image.name} <Button type="button" disabled={mutationBusy} onClick={()=>setEditImages(current=>current.filter((_,i)=>i!==index))}>移除</Button>
+              </div>)}</div>
             : <small>不选择新图则保留当前图片。</small>
           : <small>返工已发起，送货单图片已锁定。</small>}
         {mutationMessage ? <p className="order-board-dialog__error" role="alert">{mutationMessage}{recoveryActions}</p> : null}

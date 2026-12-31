@@ -8,6 +8,15 @@ describe('shared business destinations',()=>{
  it.each(['rework_detail','process_configuration','whole_order_review','wage_period_detail','supplier_onboarding','sample_detail','pattern_room_order','sourcing_detail','production_detail','responsibility_detail','own_factory_approval','external_responsibility_detail','digital_production_instruction','digital_development','digital_development_arrangement','digital_production_task','digital_short_lead'] as const)('keeps browser and notification destinations identical for %s',routeName=>{
   const route={routeName,entityId,todoId};expect(todoRouteHref(route)).toBe(todoDestination(route));expect(buildTodoDeepLink('/pilot/',route)).toBe('/pilot'+todoDestination(route));
  });
+ it('uses the exact receiving record and quantity revision for QC without changing generic closure links',()=>{
+  const route={routeName:'digital_production_closure' as const,entityId,todoId};
+  expect(todoDestination(route)).toBe('/ui/digital-production?todo='+todoId+'&closure='+entityId);
+  const garmentQuality={receiptId:'33333333-3333-4333-8333-333333333333',quantityVersion:'44444444-4444-4444-8444-444444444444'};
+  const target={...route,garmentQuality},link=todoRouteHref(target);
+  expect(link).toBe(todoDestination(route)+'&qualityReceipt='+garmentQuality.receiptId+'&qualityQuantityVersion='+garmentQuality.quantityVersion);
+  expect(buildTodoDeepLink('/pilot/',target)).toBe('/pilot'+link);
+  expect(()=>todoDestination({...route,garmentQuality:{...garmentQuality,quantityVersion:''}})).toThrow();
+ });
  it('opens normal bulk washing in its original factory page, with no alternate external route',()=>{
   const route={routeName:'digital_bulk_washing' as const,entityId,todoId};
   expect(todoRouteHref(route)).toBe(todoDestination(route));
