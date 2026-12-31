@@ -1,3 +1,4 @@
+import {OrderClosureService} from '../../apps/api/src/production-platform/order-closure-service.js';
 import {archivedSpecialClosure} from '../helpers/archived-special-closure.js';
 import {r5RoleFixture} from '../helpers/r5-role-fixture.js';
 import {randomUUID} from 'node:crypto';
@@ -199,6 +200,9 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
  it('keeps Root time verification on a historical closed receipt without reopening QC',async()=>{
   const {id}=await receivedOrder(),before=(await garmentQuality(h.db,id))[0]!;
   await archivedSpecialClosure(h.db,{...h.f.root,requestId:randomUUID()},id,'TEST historical arrival time');
+  const facts=new OrderClosureService(h.db);
+  expect(await facts.receiptFacts(h.f.root,id)).toMatchObject({canRecordQuality:false,canVerifyQualityTime:true});
+  await expect(facts.receiptFacts(inspector.actor,id)).rejects.toMatchObject({statusCode:404});
   const tab=await h.open(h.f.root.actorId,1165,{},`/ui/digital-production?closure=${id}`);
   try{
    const page=tab.page;

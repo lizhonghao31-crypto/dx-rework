@@ -50,9 +50,13 @@ export class OrderClosureService{
    await db.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
    const {orderId,closed,lines,quality,canRecordQuality,canVerifyQualityTime,canOpenReceiving,canOpenWages,
     collection,receivingForecast,receivingSpan,outstanding}=await this.read(actor,id,db);
+   // A historical closure stops recording, not verification of the original time.
+   // Use the same current Root authority as GarmentQualityService.verifyTime.
+   const mayVerify=Boolean(canVerifyQualityTime&&(await db.query(
+    'SELECT access_is_root_actor($1) AS allowed',[actor.actorId])).rows[0]?.allowed);
    await db.query('COMMIT');
    return {orderId,closed,lines,quality:quality??[],canRecordQuality:!closed&&Boolean(canRecordQuality),
-    canVerifyQualityTime:Boolean(canVerifyQualityTime),canOpenReceiving,canOpenWages,outstanding,
+    canVerifyQualityTime:mayVerify,canOpenReceiving,canOpenWages,outstanding,
     ...(collection?{collection}:{}),...(receivingForecast?{receivingForecast}:{}),...(receivingSpan?{receivingSpan}:{})};
   }catch(error){await db.query('ROLLBACK');throw error;}finally{db.release();}
  }

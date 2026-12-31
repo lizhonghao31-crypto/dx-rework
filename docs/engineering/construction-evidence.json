@@ -1,128 +1,122 @@
 {
   "version": 1,
   "base": "6a507097cda01ea521b47681c67835fba4ef4833",
-  "sourceFingerprint": "f9e94faff6d7a1bf61c9a67fffb4458f0d4464112ef9b819e089f2cd2d491891",
+  "sourceFingerprint": "fc83486f98fab102fdf1f480f357a1baf42163732711768d107db6e20e3b2c16",
   "risk": "full",
   "checks": [
     {
-      "id": "closedviews",
+      "id": "oldverify",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/unit/action-readiness-contract.test.ts tests/unit/cockpit-document-new-sources.test.ts tests/unit/cockpit-document-snapshot.test.ts tests/unit/digital-detail-route.test.ts tests/unit/digital-pmc-readonly-access.test.ts tests/unit/garment-receipt-web.test.ts tests/unit/journey-receiving-links.test.ts tests/unit/m01-time-consumers.test.ts tests/unit/mobile-bottom-navigation.test.ts tests/unit/order-detail-information-architecture.test.ts tests/unit/packing-quality-effective-receipts.test.ts tests/unit/packing-readiness-evidence.test.ts tests/unit/packing-scope-readiness.test.ts tests/unit/packing-sla-evidence.test.ts tests/unit/platform-feedback-recovery.test.ts tests/unit/production-closure.test.ts tests/unit/todo-destination-parity.test.ts tests/unit/todo-query-state.test.ts tests/unit/ui-prototype.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-pr12/last13/closedviews.json",
-      "testedHead": "6a507097cda01ea521b47681c67835fba4ef4833",
-      "sourceFingerprint": "f9e94faff6d7a1bf61c9a67fffb4458f0d4464112ef9b819e089f2cd2d491891",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/bulk-washing-browser-postgres.test.ts -t keeps\\ Root\\ time\\ verification\\|verifies\\ only\\ the\\ exact\\ original\\ reported\\ arrival --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-pr12/last13/oldverify.json",
+      "testedHead": "130874bb48f5572006359cef1ca16e085a2ef21e",
+      "sourceFingerprint": "fc83486f98fab102fdf1f480f357a1baf42163732711768d107db6e20e3b2c16",
       "cwd": "/tmp/dx-pr12/qc13/red-base",
-      "startedAt": "2026-12-31T19:31:20.370Z",
-      "endedAt": "2026-12-31T19:31:48.149Z",
-      "exitCode": 0,
-      "passed": 282,
-      "failed": 0,
-      "skipped": 0,
-      "log": "/tmp/dx-pr12/last13/closedviews.json",
-      "logSha256": "311ff0d35ad97cb9bae67ad797bbb5a799e40075217c6ce264d95ea4f8c368df",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "311ff0d35ad97cb9bae67ad797bbb5a799e40075217c6ce264d95ea4f8c368df"
-        }
-      ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原菜单、旧链接、到仓资料、其他业务按钮、权限及旧单回看。"
-    },
-    {
-      "id": "verifyclosed",
-      "kind": "tests",
-      "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/bulk-washing-browser-postgres.test.ts -t keeps\\ Root\\ time\\ verification\\|verifies\\ only\\ the\\ exact\\ original\\ reported\\ arrival --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-pr12/last13/verifyclosed.json",
-      "testedHead": "6a507097cda01ea521b47681c67835fba4ef4833",
-      "sourceFingerprint": "f9e94faff6d7a1bf61c9a67fffb4458f0d4464112ef9b819e089f2cd2d491891",
-      "cwd": "/tmp/dx-pr12/qc13/red-base",
-      "startedAt": "2026-12-31T19:29:50.387Z",
-      "endedAt": "2026-12-31T19:30:26.499Z",
+      "startedAt": "2026-12-31T19:38:12.033Z",
+      "endedAt": "2026-12-31T19:38:44.591Z",
       "exitCode": 0,
       "passed": 2,
       "failed": 0,
       "skipped": 7,
-      "log": "/tmp/dx-pr12/last13/verifyclosed.json",
-      "logSha256": "0a0c43937a9213e91e7a55da749d2a16013116f7a87f67d5b78a8905271f57af",
+      "log": "/tmp/dx-pr12/last13/oldverify.json",
+      "logSha256": "f7679060eca3cac3e09c8f90b992be012dd9a3c5bfa1bbf9a45fdb5549f72665",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "0a0c43937a9213e91e7a55da749d2a16013116f7a87f67d5b78a8905271f57af"
+          "sha256": "f7679060eca3cac3e09c8f90b992be012dd9a3c5bfa1bbf9a45fdb5549f72665"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。浏览器真实打开已结束与仍可办的旧链接，Root 核实质检时间，原时间证据和数量不变，不重开。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。历史已结与未结两张原单，浏览器核实原检查时间。服务端同一原记录核验 Root 可读、无权角色拒绝，不重开质检。"
     },
     {
-      "id": "history",
+      "id": "boundaryhistory",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/sourcing-pr03-postgres.test.ts -t P14\\ reads\\ empty\\|SLA08\\ keeps\\ collected\\|P01-06\\ keeps\\|P13/P14\\ whole-order --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-pr12/last13/history.json",
-      "testedHead": "202ce6de5a42f8e96e6ab6be016cef9c7e9a2ebc",
-      "sourceFingerprint": "4a24da0522def29f40fad554aa602c764578ac783d718d073ddb06cd0a63d049",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/sourcing-pr03-postgres.test.ts -t P14\\ reads\\ empty\\|SLA08\\ keeps\\ collected\\|P01-06\\ keeps\\|P13/P14\\ whole-order --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-pr12/last13/boundaryhistory.json",
+      "testedHead": "130874bb48f5572006359cef1ca16e085a2ef21e",
+      "sourceFingerprint": "ce6fada85b09f57ab65ebb90df7b21ee120e7b7af9e19fb9439eb75b88112d93",
       "cwd": "/tmp/dx-pr12/qc13/red-base",
-      "startedAt": "2026-12-31T16:17:04.152Z",
-      "endedAt": "2026-12-31T16:18:56.174Z",
+      "startedAt": "2026-12-31T19:36:22.553Z",
+      "endedAt": "2026-12-31T19:37:40.299Z",
       "exitCode": 0,
       "passed": 9,
       "failed": 0,
       "skipped": 150,
-      "log": "/tmp/dx-pr12/last13/history.json",
-      "logSha256": "a887991412c79d1fa8bb9db65b1797cd8854b45e2ea4e5474dfbfb8b253ec80a",
+      "log": "/tmp/dx-pr12/last13/boundaryhistory.json",
+      "logSha256": "c222bbe46566c2c69a87b5d24c91b3eea9263fb33bfb628ba086a53a0893a5bd",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "a887991412c79d1fa8bb9db65b1797cd8854b45e2ea4e5474dfbfb8b253ec80a"
+          "sha256": "c222bbe46566c2c69a87b5d24c91b3eea9263fb33bfb628ba086a53a0893a5bd"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原历史与旧结案单、收货、订正和原凭证。只复用未变的服务与数据逻辑。",
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。旧档、整单与部分收齐、原凭证、订正及预计收齐。",
+      "inputFingerprint": "4a4b8882b584ad3eeb6c5bc8de54f0d2005da9ccc9879bd4c10c0d3b08b9670d",
       "inputPaths": [
-        "apps/api/src/production-platform/order-closure-routes.ts",
-        "apps/api/src/production-platform/order-closure-service.ts",
-        "apps/api/src/production-platform/journey-query.ts",
-        "apps/api/src/production-platform/node-materials.ts",
-        "apps/api/src/production-platform/task-service.ts",
-        "apps/api/src/sourcing",
-        "apps/api/src/production-platform/production-statistics-query.ts",
-        "apps/api/src/production-platform/production-statistics-export.ts",
-        "apps/api/src/production-platform/production-period-projection.ts",
-        "apps/api/src/receiving",
-        "apps/api/src/platform/background-lease.ts",
-        "apps/api/src/platform/browser-request-protection.ts",
-        "apps/api/src/platform/business-rejection-guidance.ts",
-        "apps/api/src/platform/contract-recovery-database.ts",
-        "apps/api/src/platform/database.ts",
-        "apps/api/src/platform/errors.ts",
-        "apps/api/src/platform/journey-diagnostic.ts",
-        "apps/api/src/platform/operation-diagnostics.ts",
-        "apps/api/src/platform/public-error-message.ts",
-        "apps/api/src/platform/runtime-observability.ts",
-        "apps/api/src/platform/schema-version.ts",
+        "apps",
         "packages",
-        "tests/integration/sourcing-pr03-postgres.test.ts",
-        "scripts/test-execution-config.mjs"
-      ],
-      "inputFingerprint": "ce33e65ef4a9ca5654e879cebc1080ec89560ff6901350b2326ed90205aa1387"
+        "scripts",
+        "tests/helpers",
+        "tests/integration/sourcing-pr03-postgres.test.ts"
+      ]
     },
     {
-      "id": "currentorder",
+      "id": "readonlyentry",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/pr13-receipt-work-browser-postgres.test.ts -t opens\\ the\\ exact\\ receipt\\ report\\|opens\\ both\\ inspected\\ receipts --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-pr12/last13/currentorder.json",
-      "testedHead": "6a507097cda01ea521b47681c67835fba4ef4833",
-      "sourceFingerprint": "f9e94faff6d7a1bf61c9a67fffb4458f0d4464112ef9b819e089f2cd2d491891",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/unit/digital-pmc-readonly-access.test.ts tests/unit/garment-receipt-web.test.ts tests/unit/m01-time-consumers.test.ts tests/unit/journey-receiving-links.test.ts tests/unit/digital-detail-route.test.ts tests/unit/todo-destination-parity.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-pr12/last13/readonlyentry.json",
+      "testedHead": "130874bb48f5572006359cef1ca16e085a2ef21e",
+      "sourceFingerprint": "ce6fada85b09f57ab65ebb90df7b21ee120e7b7af9e19fb9439eb75b88112d93",
       "cwd": "/tmp/dx-pr12/qc13/red-base",
-      "startedAt": "2026-12-31T19:31:13.597Z",
-      "endedAt": "2026-12-31T19:32:25.049Z",
+      "startedAt": "2026-12-31T19:36:28.012Z",
+      "endedAt": "2026-12-31T19:36:41.401Z",
+      "exitCode": 0,
+      "passed": 124,
+      "failed": 0,
+      "skipped": 0,
+      "log": "/tmp/dx-pr12/last13/readonlyentry.json",
+      "logSha256": "c8597d6646380a963fc3d58e940b210d74e67d40fb424e0ca2bde3066c4e6378",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "c8597d6646380a963fc3d58e940b210d74e67d40fb424e0ca2bde3066c4e6378"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。读旧单、旧链接和待办直达、操作权限、角色和上下游时间。",
+      "inputFingerprint": "7664564cac80ad7e844366b941ec16bdb952425844280e1236d1ba2b4ea55da1",
+      "inputPaths": [
+        "apps",
+        "packages",
+        "scripts",
+        "tests/helpers",
+        "tests/unit/digital-pmc-readonly-access.test.ts",
+        "tests/unit/garment-receipt-web.test.ts",
+        "tests/unit/m01-time-consumers.test.ts",
+        "tests/unit/journey-receiving-links.test.ts",
+        "tests/unit/digital-detail-route.test.ts",
+        "tests/unit/todo-destination-parity.test.ts"
+      ]
+    },
+    {
+      "id": "currentview",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/pr13-receipt-work-browser-postgres.test.ts -t opens\\ the\\ exact\\ receipt\\ report\\|opens\\ both\\ inspected\\ receipts --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-pr12/last13/currentview.json",
+      "testedHead": "130874bb48f5572006359cef1ca16e085a2ef21e",
+      "sourceFingerprint": "fc83486f98fab102fdf1f480f357a1baf42163732711768d107db6e20e3b2c16",
+      "cwd": "/tmp/dx-pr12/qc13/red-base",
+      "startedAt": "2026-12-31T19:38:45.470Z",
+      "endedAt": "2026-12-31T19:39:44.907Z",
       "exitCode": 0,
       "passed": 2,
       "failed": 0,
       "skipped": 2,
-      "log": "/tmp/dx-pr12/last13/currentorder.json",
-      "logSha256": "73b753d5ae5a903ce0e101724a0582c638386dde23e512b9c3f167ec9429be8b",
+      "log": "/tmp/dx-pr12/last13/currentview.json",
+      "logSha256": "270cad70806004f669fce1290905a4c9c2ffa6cbfe9ff61e6043eda2e34b15b2",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "73b753d5ae5a903ce0e101724a0582c638386dde23e512b9c3f167ec9429be8b"
+          "sha256": "270cad70806004f669fce1290905a4c9c2ffa6cbfe9ff61e6043eda2e34b15b2"
         }
       ],
       "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原入口按收货笔打开，核对记录和提交后回看、待办及既有授权。"
@@ -204,10 +198,10 @@
         "tests/unit/todo-query-state.test.ts"
       ],
       "checks": [
-        "closedviews",
-        "verifyclosed",
-        "history",
-        "currentorder"
+        "oldverify",
+        "boundaryhistory",
+        "readonlyentry",
+        "currentview"
       ],
       "newTests": [
         "tests/acceptance/document-recovery-feedback-browser.mjs",
