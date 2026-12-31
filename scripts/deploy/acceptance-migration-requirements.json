@@ -1257,5 +1257,24 @@
     "creates": [],
     "execute": [],
     "sequences": []
+  },
+  "0264_rework_receipt_scope": {
+    "checksum": "f3d4d3ce078927d77a8429bbbfb9f26c775229db9c846b0b238d9603005c8dc6",
+    "tables": [
+      "rework_orders"
+    ],
+    "functions": [
+      "bind_rework_receiving_batch_on_insert"
+    ],
+    "references": [
+      "receiving_receipts"
+    ],
+    "insert": [],
+    "update": [],
+    "creates": [],
+    "execute": [
+      "reject_operation_event_mutation"
+    ],
+    "sequences": []
   }
 }

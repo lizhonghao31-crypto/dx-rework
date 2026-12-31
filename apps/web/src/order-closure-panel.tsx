@@ -50,6 +50,7 @@ function CurrentOrderClosurePanel({orderId,onClose}:Props){
  if(target?.kind==='garment'){
   const actual=sheet?.quality?.find(row=>row.receiptId===target.receiptId&&row.quantityVersion===target.quantityVersion&&row.quantity>0);
   const po=sheet?.lines.find(line=>line.lineId===actual?.lineId);
+  const work=po?.reworks.find(r=>r.status!=='cancelled'&&(r.receiptId?r.receiptId===target.receiptId:r.batchId&&r.batchId===actual?.batchId));
   return <Surface className="factory-flow"><div className="pattern-actions"><Button onClick={onClose}>返回来源</Button>
    <Button onClick={()=>void reload().catch(e=>setError(e.message))}>刷新原实绩</Button></div><h2>成衣到仓检查</h2>
    {error&&<p role="alert">{error}</p>}{!sheet&&!error&&<p role="status">正在读取原实收及检查…</p>}
@@ -58,7 +59,9 @@ function CurrentOrderClosurePanel({orderId,onClose}:Props){
     <p>本批实收 {actual.quantity} 件 · {actual.inspected?`已检查，合格 ${actual.qualifiedQuantity}`:'待检查'}</p>
     {sheet?.canRecordQuality&&!sheet.closed?<GarmentQualityForm key={`${actual.receiptId}:${actual.quantityVersion}`} orderId={orderId} receipt={actual}
      canVerify={sheet.canVerifyQualityTime===true} onSaved={reload}/>:<><p>{actual.problem}</p><OriginalGarmentQualityPhotos orderId={orderId} receipt={actual}/></>}
-    {sheet?.canRecordQuality&&sheet.canOpenRework&&!sheet.closed&&actual.inspected&&actual.eventId&&actual.qualifiedQuantity<actual.quantity&&actual.problem.trim()&&
+    {work&&(work.canView?<a href={urls.pageUrl('ui/tasks/'+work.reworkId)+'?'+new URLSearchParams({returnTo:motherReturn})}>
+      {work.businessSummary?.kind==='inhouse_finishing'?'查看原做尾单':'查看原成衣返工单'}</a>:<p>已有原单 · {reworkStatus(work.status)}</p>)}
+    {!work&&sheet?.canRecordQuality&&sheet.canOpenRework&&!sheet.closed&&actual.inspected&&actual.eventId&&actual.qualifiedQuantity<actual.quantity&&actual.problem.trim()&&
      <GarmentOriginalRework key={actual.eventId} source={{orderId,receiptId:actual.receiptId,quantityVersion:actual.quantityVersion,eventId:actual.eventId}}
       maximum={actual.quantity-actual.qualifiedQuantity}/>}
    </section>}

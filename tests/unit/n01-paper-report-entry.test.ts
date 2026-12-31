@@ -52,22 +52,28 @@ describe("N01 v2 streamlined initiation", () => {
     expect(contracts).toContain("SaveReworkSupplyContextSchema");
   });
 
-  it("uses the receiving board as the only N01 creation entry", async () => {
+  it("moves N01 creation from the board to the selected receipt in the quality center", async () => {
     const [board, navigation, form] = await Promise.all([
       readFile("apps/web/src/order-board-page.tsx", "utf8"),
       readFile("apps/web/src/components.tsx", "utf8"),
       readFile("apps/web/src/rework-v2-form.tsx", "utf8"),
     ]);
 
-    expect(board).toContain('pageUrl("ui/qc/new")');
-    expect(board).toContain("new URLSearchParams({ receivingBatchId: row.receivingBatchId })");
-    expect(board).toContain("发起返工");
+    expect(board).not.toContain('pageUrl("ui/qc/new")');
+    const directory=await readFile('apps/web/src/receipt-directory.tsx','utf8');
+    expect(directory).toContain('pageUrl("ui/qc/new")');
+    expect(directory).toContain("receivingBatchId:row.batchId");
+    expect(directory).toContain("发起返工");
     expect(navigation).not.toContain('name: "发起返工"');
     expect(form).toContain('get("receivingBatchId")');
     expect(form).toContain('isFinishing ? "finishing/" : ""}receiving-entry/');
     expect(form).toContain('readOnly={Boolean(receivingBatchId || order?.receivingBatchId)}');
     expect(form).not.toContain("differenceQuantity");
     expect(form).not.toContain("lastReceiverName");
-    expect(form).not.toContain("receivedAt");
+    // The selected receipt now identifies its own day or timestamp. It is read-only.
+    expect(form).toContain("receipt.receivedAt?new Date(receipt.receivedAt)");
+    expect(form).toContain("receipt.receivedDate??");
+    expect(form).not.toMatch(/setReceivedAt|name=["']receivedAt|value=\{[^}]*receivedAt/);
+    expect(form).not.toMatch(/batch[?.]+receivedAt/i);
   });
 });

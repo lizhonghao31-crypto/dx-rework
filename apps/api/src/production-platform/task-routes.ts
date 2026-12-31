@@ -1,5 +1,5 @@
 import {CostFeesSchema} from '@dx-rework/contracts/digital-quotation';
-import {QualityDirectoryQuerySchema,WarehouseNativeTaskQuerySchema} from '@dx-rework/contracts/production-readiness';
+import {ReceiptDirectoryQuerySchema,QualityDirectoryQuerySchema,WarehouseNativeTaskQuerySchema} from '@dx-rework/contracts/production-readiness';
 import {SettingsCalculationSchema,SettingsSetSaveSchema,SettingsSetDraftSchema,SettingsSetBasisSchema,SettingsSetPublishSchema,SettingsSetRestoreSchema} from '@dx-rework/contracts/sla-settings-sets';
 import {SpecialCraftSaveSchema} from '@dx-rework/contracts/digital-craft';
 import {OrderTimeCalculationSchema,OrderTimeSettingsSaveSchema,OrderTimeSettingsUseSchema} from '@dx-rework/contracts/order-time-settings';
@@ -39,7 +39,7 @@ export function registerDigitalTaskRoutes(app: FastifyInstance, dependencies: Di
   if(dependencies.workbenchNumberedCreation)app.get("/digital-production/quality/directory/:kind",async(request,reply)=>{
     const trusted=await actor(request),{kind}=parse(z.object({kind:z.enum(['craft','factory','garment'])}).strict(),request.params);
     reply.header('cache-control','private, no-store');
-    return service.qualityDirectory(trusted,kind,parse(QualityDirectoryQuerySchema,request.query));
+    return service.qualityDirectory(trusted,kind,kind==='garment'?parse(ReceiptDirectoryQuerySchema,request.query):parse(QualityDirectoryQuerySchema,request.query));
   });
   app.get("/digital-production/tasks/:taskId", async request => service.readWorkItem(await actor(request), id(request)));
   app.get("/digital-production/tasks/:taskId/documents", async request => service.documents(await actor(request), id(request)));

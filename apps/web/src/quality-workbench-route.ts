@@ -1,13 +1,16 @@
 import {z} from 'zod';
-import {QualityNativeTaskQuerySchema} from '@dx-rework/contracts/production-readiness';
+import {ReceiptDirectoryQuerySchema} from '@dx-rework/contracts/production-readiness';
 import {createWebUrls} from '../url-contract.js';
 
-const query=QualityNativeTaskQuerySchema.extend({workspace:z.literal('quality'),kind:z.enum(['craft','factory','garment']).default('craft')}).strict();
+const query=ReceiptDirectoryQuerySchema.extend({workspace:z.literal('quality'),kind:z.enum(['craft','factory','garment','finishing']).default('factory')}).strict();
 export type QualityWorkbenchRoute=z.infer<typeof query>;
 export function readQualityWorkbenchRoute(parameters:URLSearchParams){
  const keys=[...parameters.keys()];
  if(keys.length!==new Set(keys).size)return null;
- const result=query.safeParse(Object.fromEntries(parameters));
+ const input=Object.fromEntries(parameters);
+ const receipt=input.kind==='garment'||input.kind==='finishing';
+ if(!receipt&&input.status==='all')return null;
+ const result=query.safeParse({status:receipt?'all':'open',...input});
  return result.success?result.data:null;
 }
 /** Only a complete typed source may open an exact current check. Old links

@@ -46,11 +46,13 @@ const historyDateTime = (value: string): string => receivingTime(value,{
 const quantity = (value: number): string => formatBusinessDecimal(value);
 const signedQuantity = (value: number): string => `${value > 0 ? "+" : ""}${quantity(value)}件`;
 
-const reworkLabel = (status: ReworkStatus): string => {
+const reworkLabel = (status: ReworkStatus,finishing=false,readonly=false): string => {
+  if(readonly&&status==='draft')return finishing?'做尾草稿':'返工草稿';
+  if(finishing)return status==='draft'?'继续填写做尾':status==='completed'?'做尾结束':'正在做尾';
   if (status === "draft") return "继续填写";
   if (status === "active") return "正在返工";
   if (status === "completed") return "返工结束";
-  return "发起返工";
+  return "查看原单";
 };
 
 const responseError = async (response: Response, fallback: string): Promise<string> => {
@@ -150,15 +152,8 @@ function OrderBoardOriginal() {
 
   const reworkControl = (row: BoardRow) => {
     const className = "order-board-rework-link";
-    const label = reworkLabel(row.reworkStatus);
-    if (row.reworkStatus === null) {
-      if (!canInitiate && !canInitiateFinishing) return null;
-      const params = new URLSearchParams({ receivingBatchId: row.receivingBatchId });
-      return <>
-        {canInitiate ? <a className={className} href={`${pageUrl("ui/qc/new")}?${params.toString()}`}>{label}</a> : null}
-        {canInitiateFinishing ? <a className={className} href={`${pageUrl("ui/qc/new")}?${params.toString()}&kind=inhouse_finishing`}>本厂做尾</a> : null}
-      </>;
-    }
+    const label = reworkLabel(row.reworkStatus,row.receivingHistory.find(item=>item.work?.orderId===row.reworkOrderId)?.work?.finishing,!canInitiate&&!canInitiateFinishing);
+    if (row.reworkStatus === null) return null;
     if (row.reworkOrderId && (canInitiate || canInitiateFinishing)) {
       return <a className={className} href={pageUrl(`ui/tasks/${row.reworkOrderId}`)}>{label}</a>;
     }
@@ -333,8 +328,8 @@ function OrderBoardOriginal() {
             </div>
             <div className="order-board-row__actual"><span>{row.nativeQualification?'原账登记':'实收'}</span><strong>{quantity(row.cumulativeActualQuantity)}件</strong>
              {row.nativeQualification&&<small>正式有效实收 {row.nativeQualification.effectiveQuantity===null?'暂无可计数量':`${quantity(row.nativeQualification.effectiveQuantity)}件`} · {row.nativeQualification.pendingReceiptCount} 笔待核</small>}</div>
-            <div className="order-board-row__defective"><span>次品</span><strong>{quantity(row.defectiveQuantity)}件</strong>
-              {row.wasteQuantity!=null&&<small>废布 {quantity(row.wasteQuantity)}件</small>}</div>
+            <div className="order-board-row__defective"><span>次品/废片</span>
+              <strong>{quantity(row.defectiveQuantity)} 件 / {row.wasteQuantity==null?"—":quantity(row.wasteQuantity)+" 片"}</strong></div>
             <div className="order-board-operation order-board-row__difference">
               <span>收货差异</span>
               <small>核对 {quantity(row.comparisonQuantity)}件{!row.comparisonProven&&" · 含历史未记录项"}</small>
@@ -365,22 +360,36 @@ function OrderBoardOriginal() {
           </div>)}
         </details> : null}
         {historyExpanded ? <section className="order-board-history" aria-label={`${row.styleNo}多次收货记录`}>
-          {row.receivingHistory.map((item) => {
+          {[...row.receivingHistory].reverse().map((item) => {
+            const first=item.deliveryNoteReceiptId?row.receivingHistory.find(r=>r.receiptId===item.deliveryNoteReceiptId):null;
+            const basis={including_defects:'含次品，不含废片',including_waste:'含废片，不含次品',including_both:'含次品和废片',excluding_defects:'都不包含',unknown:'历史未记录'}[item.deliveryNoteBasis];
+            const work=item.work,workLabel=reworkLabel(work?.status??null,work?.finishing,!canInitiate&&!canInitiateFinishing);
             const historyTone = item.differenceQuantity < 0 ? "short" : item.differenceQuantity > 0 ? "extra" : "even";
             const historyStatus = item.differenceQuantity < 0
               ? `少收${quantity(Math.abs(item.differenceQuantity))}件`
               : item.differenceQuantity > 0
                 ? `多收${quantity(item.differenceQuantity)}件`
-                : "正常";
+                : "相符";
             return <article className={`order-board-history__entry is-${historyTone}`} key={item.receiptId}>
-              <strong>第{item.sequence}次收货</strong>
-              <span className="order-board-history__source">{receiptSourceLabels[item.receivingSource]}</span>
-              <span>{item.deliveryNoteReceiptId?"沿用原送货单":<span>本次送货单 <strong>{quantity(item.receiptDocumentQuantity)}件</strong></span>} · {deliveryNoteBasisLabels[item.deliveryNoteBasis]}</span>
-              <span>本次实收 <strong>{quantity(item.actualQuantity)}件</strong> · 次品 {quantity(item.defectiveQuantity)}{item.wasteQuantity!=null&&` · 废布 ${quantity(item.wasteQuantity)}`} · 核对 {quantity(item.comparisonQuantity)}</span>
-              <span>累计实收 {quantity(item.cumulativeActualQuantity)}件</span>
-              <span className="order-board-history__status">{item.pendingQualification?`待核 · ${item.pendingQualification}`:historyStatus}</span>
-              <span>收货人 {item.receiverName}</span>
-              <time dateTime={item.receivedAt}>{historyDateTime(item.receivedAt)}</time>
+              <div>
+                <span>第{item.sequence}次收货 · <strong>{item.factoryName??'加工厂未记录'}</strong> {item.poNumber} {item.color}</span>
+                <small>收货人 {item.receiverName} · <time dateTime={item.receivedAt}>{historyDateTime(item.receivedAt)}</time></small>
+              </div>
+              <div>
+                <span className="order-board-history__source">{receiptSourceLabels[item.receivingSource]} · {item.deliveryNoteReceiptId
+                  ?first?`沿用第 ${first.sequence} 次送货单`:"沿用原送货单"
+                  :<span>本次送货单 <strong>{quantity(item.receiptDocumentQuantity)}件</strong></span>}</span>
+                <small>{basis}</small>
+              </div>
+              <div>
+                <strong>本次实收 {quantity(item.actualQuantity)} 件</strong>
+                <small>次品 {quantity(item.defectiveQuantity)} 件 · 废片 {item.wasteQuantity==null?"—":quantity(item.wasteQuantity)+" 片"}</small>
+              </div>
+              <div>
+                <strong>本次核对 {quantity(item.comparisonQuantity)} 件</strong>
+                <small>累计实收 {quantity(item.cumulativeActualQuantity)}件 · <span className="order-board-history__status">{item.pendingQualification?`待核 · ${item.pendingQualification}`:historyStatus}</span></small>
+                {work&&((canInitiate||canInitiateFinishing)?<a href={pageUrl(`ui/tasks/${work.orderId}`)}>{workLabel}</a>:<span>{workLabel}</span>)}
+              </div>
               {isRoot ? <Button type="button" onClick={() => openReceiptCorrection(item)}>修正本次</Button> : null}
             </article>;
           })}

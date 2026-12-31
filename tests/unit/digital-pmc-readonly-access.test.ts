@@ -294,8 +294,9 @@ function closureDatabase(roles: string[]) {
     if (sql.startsWith('SELECT l.line_id,r.receipt_id,r.received_at')) return [{
       line_id: ROW, receipt_id: RECEIPT, received_at: receivedAt, after_state: {}, actual_quantity: '3', defective_quantity: '1',factory_production_id:QUOTE,factory_decision_id:null,
     }];
-    if (sql.startsWith('SELECT l.line_id,r.*, (SELECT count(*)::int FROM rework_wage_items')) return [{
-      line_id: ROW, rework_order_id: REWORK, rework_no: 'TEST-PMC-RW', status: 'completed',
+    if (sql==="SELECT to_regprocedure('rework_receipt_identity(rework_orders)') AS available") return [{available:'rework_receipt_identity(rework_orders)'}];
+    if (sql.startsWith('SELECT l.line_id,r.*,rework_receipt_identity(r) AS receipt_id, (SELECT count(*)::int FROM rework_wage_items')) return [{
+      line_id: ROW, receipt_id:RECEIPT, source_receiving_batch_id:BATCH, rework_order_id: REWORK, rework_no: 'TEST-PMC-RW', status: 'completed',
       created_by: OTHER, merchandiser_user_id: OTHER, embroidery_merchandiser_user_id: null,
       problem_part: '袖口', problem_description: '返修', rework_quantity: 1, wage_items: 2, rework_kind: 'qc_rework',
     }];
@@ -353,7 +354,7 @@ describe('PMC closure reads retain native links without acquiring closure or QC 
       collection: {expected: 10, received: 3, remaining: 7},
       lines: [{lineId: ROW, receivingBatchId: BATCH,
         receipts: [{receiptId: RECEIPT, actualQuantity: 3, defectiveQuantity: 1}],
-        reworks: [{reworkId: REWORK, canView: true, status: 'completed', quantity: 1, wageItemCount: 2,
+        reworks: [{reworkId: REWORK, receiptId:RECEIPT,batchId:BATCH,canView: true, status: 'completed', quantity: 1, wageItemCount: 2,
           businessSummary: {kind: 'qc_rework', processes: [{configurationItemId: ROW, reportedQuantity: 1, reportIds: [RECEIPT]}]}}]}],
     });
     await expect(new OrderClosureService(pmcDb.pool).read(actor('pmc'), OTHER)).rejects.toMatchObject({statusCode: 404});

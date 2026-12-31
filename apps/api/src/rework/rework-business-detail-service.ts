@@ -1,3 +1,4 @@
+import {receiptSourceQuantity} from './receipt-source-quantity.js';
 import { accessibleReworkOriginalNode, canReadReworkHistoryNode, readReworkNodeHistory, reworkHistoryNode } from "./rework-node-history.js";
 import type { FinanceNodeKey } from "@dx-rework/contracts/reporting";
 import { canReadFinanceOrders, isScopedFinanceReader } from "./finance-order-access.js";
@@ -357,15 +358,7 @@ export class ReworkBusinessDetailService {
                   ) recent
                 ),'[]'::jsonb) entries
        ) ie_precounts ON true
-       LEFT JOIN LATERAL (
-         SELECT (sum(receipt.actual_quantity)+batch.actual_quantity_adjustment)::bigint actual_quantity,
-                (sum(receipt.defective_quantity)+batch.defective_quantity_adjustment)::bigint defective_quantity
-         FROM receiving_batches batch
-         JOIN receiving_receipts receipt
-           ON receipt.receiving_batch_id=batch.receiving_batch_id
-         WHERE batch.receiving_batch_id=orders.source_receiving_batch_id
-         GROUP BY batch.receiving_batch_id
-       ) receiving ON true
+       LEFT JOIN LATERAL (${await receiptSourceQuantity(this.database)}) receiving ON true
        LEFT JOIN LATERAL (
          SELECT COALESCE(sum(entry.quantity),0)::bigint defective_quantity,
                 COALESCE(jsonb_agg(jsonb_build_object(
@@ -766,13 +759,11 @@ export class ReworkBusinessDetailService {
     let receivingDefectiveQuantity = 0;
     if (order.source_receiving_batch_id) {
       const receiving = await client.query<{ actual_quantity: string; defective_quantity: string }>(
-        `SELECT (COALESCE(sum(receipt.actual_quantity),0)+batch.actual_quantity_adjustment)::text actual_quantity,
-                (COALESCE(sum(receipt.defective_quantity),0)+batch.defective_quantity_adjustment)::text defective_quantity
-         FROM receiving_batches batch
-         LEFT JOIN receiving_receipts receipt ON receipt.receiving_batch_id=batch.receiving_batch_id
-         WHERE batch.receiving_batch_id=$1
-         GROUP BY batch.receiving_batch_id`,
-        [order.source_receiving_batch_id],
+        `SELECT source.actual_quantity::text,source.defective_quantity::text
+         FROM rework_orders orders
+         CROSS JOIN LATERAL (${await receiptSourceQuantity(client)}) source
+         WHERE orders.rework_order_id=$1`,
+        [reworkOrderId],
       );
       availableQuantity = Number(receiving.rows[0]?.actual_quantity ?? 0);
       receivingDefectiveQuantity = Number(receiving.rows[0]?.defective_quantity ?? 0);

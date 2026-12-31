@@ -82,7 +82,8 @@ describe("receiving defective quantity", () => {
     expect(fields.match(/type="radio"/g)).toHaveLength(4);
     expect(fields).not.toContain('value="unknown"');
     expect(fields).not.toContain('checked=""');
-    expect(boardPage).toContain("<span>次品</span><strong>{quantity(row.defectiveQuantity)}件</strong>");
+    expect(boardPage).toContain("<span>次品/废片</span>");
+    expect(boardPage).toContain('{quantity(row.defectiveQuantity)} 件 / {row.wasteQuantity==null?"—":quantity(row.wasteQuantity)+" 片"}');
     expect(boardStyles).toContain("repeat(7,minmax(82px,1fr))");
   });
 });

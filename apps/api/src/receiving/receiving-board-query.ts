@@ -1,3 +1,4 @@
+import {hasReceiptBinding} from '../rework/receipt-source-quantity.js';
 import { receiptFactoryNames } from './receipt-factory-names.js';
 import {beijingCalendarDate} from '@dx-rework/contracts/digital-production';
 import {receiptQuantityVersionSql} from './receiving-delivery-note.js';
@@ -27,6 +28,9 @@ type DifferenceResolution = Readonly<{
 type ReworkStatus = "draft" | "active" | "completed" | null;
 
 type ReceivingHistoryItem = Readonly<{
+  poNumber?: string;
+  color?: string;
+  work?:{orderId:string;status:ReworkStatus;finishing:boolean};
   receiptId: string;
   quantityVersion?:string;
   receivingBatchId: string;
@@ -155,7 +159,7 @@ export async function readReceivingBoard(
     pageInput = 1,
     pageSizeInput = 15,
     targetBatchId?: string,
-    options?: {includeFactory: boolean},
+    options?: {includeFactory: boolean;includeReceiptWork?:boolean},
   ): Promise<BoardResult> {
     const startDate = normalizeBoardDate(startDateInput);
     const hasExplicitEndDate = /^\d{4}-\d{2}-\d{2}$/.test(endDateOrQuery);
@@ -481,6 +485,24 @@ export async function readReceivingBoard(
     const factories = options?.includeFactory
       ? await receiptFactoryNames(client, rowsResult.rows.flatMap(row => row.receiving_history.map(item => item.receiptId)))
       : new Map<string, string>();
+    // Keep receipt attribution out of the group totals. An unallocated historical
+    // batch keeps its existing batch link; never duplicate it across its receipts.
+    const scopes = new Map<string, Pick<ReceivingHistoryItem,"poNumber"|"color"|"work">>();
+    if (options?.includeReceiptWork && rowsResult.rows.length &&
+        await hasReceiptBinding(client)) {
+      const receipts = rowsResult.rows.flatMap(row=>row.receiving_history.map(item=>item.receiptId));
+      const links=await client.query(`SELECT r.receipt_id,p.po_number,p.color,w.rework_order_id,w.rework_kind,w.status
+        FROM receiving_receipts r
+        LEFT JOIN digital_production_child_lines l ON l.module='receiving' AND l.child_id=r.receipt_id
+        LEFT JOIN digital_production_po_lines p ON p.production_order_id=l.production_order_id AND p.line_id=l.line_id
+        LEFT JOIN rework_orders w ON w.source_receiving_batch_id=r.receiving_batch_id
+          AND rework_receipt_identity(w)=r.receipt_id AND w.status NOT IN ('deleted','cancelled')
+        WHERE r.receipt_id=ANY($1::uuid[])`,[receipts]);
+      for(const row of links.rows)scopes.set(row.receipt_id,{
+        ...(row.po_number?{poNumber:row.po_number}:{}),...(row.color?{color:row.color}:{}),
+        ...(row.rework_order_id?{work:{orderId:row.rework_order_id,status:lifecycle(row.status),finishing:row.rework_kind==='inhouse_finishing'}}:{}),
+      });
+    }
     const cuts=rowsResult.rows.flatMap(row=>row.group_key.startsWith('cut:')?[row.group_key.slice(4)]:[]);
     const uncutBatches=rowsResult.rows.filter(row=>!row.group_key.startsWith('cut:')).flatMap(row=>[row.receiving_batch_id,...row.receiving_history.map(item=>item.receivingBatchId)]);
     const exceptions=[...await readNativeReceiptExceptions(client,{cutIds:cuts}),...await readNativeReceiptExceptions(client,{batchIds:uncutBatches})];
@@ -546,6 +568,7 @@ export async function readReceivingBoard(
       batchCount: Number(row.batch_count),
       receivingHistory: row.receiving_history.map((item) => ({
         ...item,
+        ...scopes.get(item.receiptId),
         ...(factories.has(item.receiptId) ? {factoryName: factories.get(item.receiptId)!} : {}),
         ...(qualificationByReceipt.has(item.receiptId)?{pendingQualification:qualificationByReceipt.get(item.receiptId)!}:{}),
         sequence: Number(item.sequence),
