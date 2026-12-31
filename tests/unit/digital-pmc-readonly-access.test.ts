@@ -269,6 +269,12 @@ function closureDatabase(roles: string[]) {
     if (sql.startsWith('SELECT * FROM digital_production_orders ')) return values[0] === ORDER ? [order()] : [];
     if (sql.startsWith('SELECT p.*,(')&&sql.includes('packing_absence_proven')) return [{line_id: ROW, po_number: 'TEST-PMC-PO', color: '黑', total_quantity: '10', cutting_id: TASK}];
     if (sql === "SELECT to_regclass('digital_production_child_lines') AS relation") return [{relation:'digital_production_child_lines'}];
+    if (sql === "SELECT to_regclass('sourcing_effective_receipt_links') AS relation") return [{relation: 'sourcing_effective_receipt_links'}];
+    if (sql.startsWith('SELECT link.receipt_id, min(factory.supplier_name_snapshot) AS name')) {
+      expect(values).toEqual([[RECEIPT]]);
+      expect(sql).toContain('factory.factory_decision_id IS NOT DISTINCT FROM link.factory_decision_id');
+      return [{receipt_id: RECEIPT, name: 'TEST-PMC-FACTORY'}];
+    }
     if (sql.startsWith('WITH authorized AS (SELECT l.production_order_id,l.line_id,l.child_id,l.module')&&sql.includes('exact_refs AS (')) {
       expect(values).toEqual([[ORDER]]);
       expect(sql).toContain('sourcing_effective_receipt_links original');
@@ -363,6 +369,7 @@ describe('PMC closure reads retain native links without acquiring closure or QC 
   ])('retains only original live write roles for $roles, active=$active', async ({roles, active, close, quality}) => {
     const db = closureDatabase(active);
     const result = await new OrderClosureService(db.pool).read(actor(...roles), ORDER);
+    expect(result.quality.map(row => row.supplierName)).toEqual([quality ? 'TEST-PMC-FACTORY' : undefined]);
     expect(result).toMatchObject({canOpenReceiving: true, canOpenRework: true, canClose: close, canRecordQuality: quality});
   });
 

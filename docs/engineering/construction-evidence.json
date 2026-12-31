@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "9d5518b6ec576f83566404b724427c969792cd45",
-  "sourceFingerprint": "bf0738290a98abafa5dec7a4666f7b4023c9494a71671fd5598aa3b724d3387e",
+  "sourceFingerprint": "e896dd35a2b7ea9849057e9226ee0b89f3c63cfcf00151acba98a76a2c1eb6a3",
   "risk": "full",
   "checks": [
     {
@@ -9,21 +9,21 @@
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/receiving-board-native-browser-postgres.test.ts -t effective\\ comparison\\|first\\ over-receipt\\|post-dispatch\\ split --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-pr12/cd6/native.json",
-      "testedHead": "9d5518b6ec576f83566404b724427c969792cd45",
-      "sourceFingerprint": "bf0738290a98abafa5dec7a4666f7b4023c9494a71671fd5598aa3b724d3387e",
+      "testedHead": "10c057b8d479fa3bd1e7b07550503f002bfe6ef2",
+      "sourceFingerprint": "e896dd35a2b7ea9849057e9226ee0b89f3c63cfcf00151acba98a76a2c1eb6a3",
       "cwd": "/tmp/dx-pr12/cd6/src",
-      "startedAt": "2026-12-31T10:09:22.720Z",
-      "endedAt": "2026-12-31T10:10:27.695Z",
+      "startedAt": "2026-12-31T10:31:09.383Z",
+      "endedAt": "2026-12-31T10:32:11.944Z",
       "exitCode": 0,
       "passed": 3,
       "failed": 0,
       "skipped": 15,
       "log": "/tmp/dx-pr12/cd6/native.json",
-      "logSha256": "0fa135557891a01b59e2f08f1153002c25e821775d72f46cac94c34e147d2198",
+      "logSha256": "261dbf8490ef8fbc2e6389a169c712e0bb59c6bbdbef74e52e286aa42edc2110",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "0fa135557891a01b59e2f08f1153002c25e821775d72f46cac94c34e147d2198"
+          "sha256": "261dbf8490ef8fbc2e6389a169c712e0bb59c6bbdbef74e52e286aa42edc2110"
         }
       ],
       "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。真实 Chromium 和 PostgreSQL 从仓库收货、未收足及全部、原补收链接、分厂逐笔质检到收货导出。Root 选择替换图片，核电脑与手机实际行高、移除和原凭证。"
@@ -33,21 +33,21 @@
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/receiving-postgres.test.ts tests/integration/sourcing-pr03-postgres.test.ts -t exports\\ the\\ complete\\ filtered\\ quantity\\ snapshot\\|SLA08\\ keeps\\ collected --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-pr12/cd6/legacy.json",
-      "testedHead": "9d5518b6ec576f83566404b724427c969792cd45",
-      "sourceFingerprint": "bf0738290a98abafa5dec7a4666f7b4023c9494a71671fd5598aa3b724d3387e",
+      "testedHead": "10c057b8d479fa3bd1e7b07550503f002bfe6ef2",
+      "sourceFingerprint": "e896dd35a2b7ea9849057e9226ee0b89f3c63cfcf00151acba98a76a2c1eb6a3",
       "cwd": "/tmp/dx-pr12/cd6/src",
-      "startedAt": "2026-12-31T10:10:27.700Z",
-      "endedAt": "2026-12-31T10:10:55.243Z",
+      "startedAt": "2026-12-31T10:32:11.960Z",
+      "endedAt": "2026-12-31T10:32:48.159Z",
       "exitCode": 0,
       "passed": 2,
       "failed": 0,
       "skipped": 203,
       "log": "/tmp/dx-pr12/cd6/legacy.json",
-      "logSha256": "0a4d1aa7042a1301c2c28650660a0d2c5a32c5e8dec91c47cb04f5cffc886d0b",
+      "logSha256": "0a2903604c5ab16fd1000eecab148801eea4b4c84a050fb41099ce264f751dc6",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "0a4d1aa7042a1301c2c28650660a0d2c5a32c5e8dec91c47cb04f5cffc886d0b"
+          "sha256": "0a2903604c5ab16fd1000eecab148801eea4b4c84a050fb41099ce264f751dc6"
         }
       ],
       "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。旧收货导出、零与未知装箱、收齐与补录待办的原权限及数量版本。"
@@ -57,24 +57,48 @@
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/unit/todo-destination-parity.test.ts tests/unit/todo-qc-lazy-clock.test.ts tests/unit/todo-deep-link.test.ts tests/unit/todo-presentation.test.ts tests/unit/my-todos-navigation.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-pr12/cd6/destination.json",
-      "testedHead": "9d5518b6ec576f83566404b724427c969792cd45",
-      "sourceFingerprint": "bf0738290a98abafa5dec7a4666f7b4023c9494a71671fd5598aa3b724d3387e",
+      "testedHead": "10c057b8d479fa3bd1e7b07550503f002bfe6ef2",
+      "sourceFingerprint": "e896dd35a2b7ea9849057e9226ee0b89f3c63cfcf00151acba98a76a2c1eb6a3",
       "cwd": "/tmp/dx-pr12/cd6/src",
-      "startedAt": "2026-12-31T10:10:55.247Z",
-      "endedAt": "2026-12-31T10:10:58.963Z",
+      "startedAt": "2026-12-31T10:32:48.173Z",
+      "endedAt": "2026-12-31T10:32:52.017Z",
       "exitCode": 0,
       "passed": 38,
       "failed": 0,
       "skipped": 0,
       "log": "/tmp/dx-pr12/cd6/destination.json",
-      "logSha256": "9f097a0cd793f068c645a0e20dc0baeed4865fed8e0b2f1044b2a1ce52b1e286",
+      "logSha256": "8c9051e49063044cd9f89b9e61ae93aa85e28aebc2f0a3d04bd26d8ebc058f8e",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "9f097a0cd793f068c645a0e20dc0baeed4865fed8e0b2f1044b2a1ce52b1e286"
+          "sha256": "8c9051e49063044cd9f89b9e61ae93aa85e28aebc2f0a3d04bd26d8ebc058f8e"
         }
       ],
       "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。质检待办、深链、回到原批次、角色和显示逻辑不退化。"
+    },
+    {
+      "id": "pmc",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/unit/digital-pmc-readonly-access.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-pr12/cd6/pmc.json",
+      "testedHead": "10c057b8d479fa3bd1e7b07550503f002bfe6ef2",
+      "sourceFingerprint": "e896dd35a2b7ea9849057e9226ee0b89f3c63cfcf00151acba98a76a2c1eb6a3",
+      "cwd": "/tmp/dx-pr12/cd6/src",
+      "startedAt": "2026-12-31T10:30:52.432Z",
+      "endedAt": "2026-12-31T10:30:58.337Z",
+      "exitCode": 0,
+      "passed": 42,
+      "failed": 0,
+      "skipped": 0,
+      "log": "/tmp/dx-pr12/cd6/pmc.json",
+      "logSha256": "5f30fe79a6480838583928666fc41658715ee09678c189158638dbd0d7a206f0",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "5f30fe79a6480838583928666fc41658715ee09678c189158638dbd0d7a206f0"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。PMC只读、兼岗质检从原收货范围取厂名与停用岗位反向断言。"
     }
   ],
   "rules": [
@@ -118,15 +142,18 @@
         "apps/web/src/order-closure-panel.tsx",
         "apps/web/src/receiving-page.tsx",
         "packages/contracts/src/order-closure.ts",
-        "tests/integration/receiving-board-native-browser-postgres.test.ts"
+        "tests/integration/receiving-board-native-browser-postgres.test.ts",
+        "tests/unit/digital-pmc-readonly-access.test.ts"
       ],
       "checks": [
         "native",
         "legacy",
-        "destination"
+        "destination",
+        "pmc"
       ],
       "newTests": [
-        "tests/integration/receiving-board-native-browser-postgres.test.ts"
+        "tests/integration/receiving-board-native-browser-postgres.test.ts",
+        "tests/unit/digital-pmc-readonly-access.test.ts"
       ]
     }
   ],
