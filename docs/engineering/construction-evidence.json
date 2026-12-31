@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "6a507097cda01ea521b47681c67835fba4ef4833",
-  "sourceFingerprint": "fc83486f98fab102fdf1f480f357a1baf42163732711768d107db6e20e3b2c16",
+  "sourceFingerprint": "b1e0cad38cf21fb7b33b32324c7fc9e5b8f275a8ba8b377906aec314ebf52273",
   "risk": "full",
   "checks": [
     {
@@ -26,7 +26,15 @@
           "sha256": "f7679060eca3cac3e09c8f90b992be012dd9a3c5bfa1bbf9a45fdb5549f72665"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。历史已结与未结两张原单，浏览器核实原检查时间。服务端同一原记录核验 Root 可读、无权角色拒绝，不重开质检。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。历史已结与未结两张原单，浏览器核实原检查时间。服务端同一原记录核验 Root 可读、无权角色拒绝，不重开质检。",
+      "inputFingerprint": "7ae3c2053f0ea07b6e63685d201279b725a87194987a20a696b73d837fd74571",
+      "inputPaths": [
+        "apps",
+        "packages",
+        "scripts",
+        "tests/helpers",
+        "tests/integration/bulk-washing-browser-postgres.test.ts"
+      ]
     },
     {
       "id": "boundaryhistory",
@@ -119,7 +127,39 @@
           "sha256": "270cad70806004f669fce1290905a4c9c2ffa6cbfe9ff61e6043eda2e34b15b2"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原入口按收货笔打开，核对记录和提交后回看、待办及既有授权。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原入口按收货笔打开，核对记录和提交后回看、待办及既有授权。",
+      "inputFingerprint": "de31af566fa8fdee16b5bf05a10be001541011eb87972118c580db48a0c7f1e4",
+      "inputPaths": [
+        "apps",
+        "packages",
+        "scripts",
+        "tests/helpers",
+        "tests/integration/pr13-receipt-work-browser-postgres.test.ts"
+      ]
+    },
+    {
+      "id": "receivingoriginal",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-execution-read-native-browser-postgres.test.ts -t opens\\ exact\\ native\\ cutting\\,\\ receiving\\,\\ ship-sample\\,\\ QC\\ and\\ production-report\\ originals --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-pr12/last13/receivingoriginal.json",
+      "testedHead": "085469c46894d833c5577a542ec3c5bf7e56af9e",
+      "sourceFingerprint": "b1e0cad38cf21fb7b33b32324c7fc9e5b8f275a8ba8b377906aec314ebf52273",
+      "cwd": "/tmp/dx-pr12/qc13/red-base",
+      "startedAt": "2026-12-31T20:08:29.052Z",
+      "endedAt": "2026-12-31T20:10:00.303Z",
+      "exitCode": 0,
+      "passed": 1,
+      "failed": 0,
+      "skipped": 64,
+      "log": "/tmp/dx-pr12/last13/receivingoriginal.json",
+      "logSha256": "b3b20f78fbfb5df36da48387e7b789711325026b83fce0c2243595a6c6e622e6",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "b3b20f78fbfb5df36da48387e7b789711325026b83fce0c2243595a6c6e622e6"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原工作台按批进入收货更正。核对原订单、类型、实际更正记录、原凭证及无权角色 404。返回来源再读原质检和装箱记录。"
     }
   ],
   "rules": [
@@ -181,6 +221,7 @@
         "tests/helpers/order-closure-fixture.ts",
         "tests/integration/accessory-stock-postgres.test.ts",
         "tests/integration/bulk-washing-browser-postgres.test.ts",
+        "tests/integration/development-execution-read-native-browser-postgres.test.ts",
         "tests/integration/digital-journey-postgres.test.ts",
         "tests/integration/journey-fact-model-postgres.test.ts",
         "tests/integration/m01-delivery-calendar-postgres.test.ts",
@@ -201,7 +242,8 @@
         "oldverify",
         "boundaryhistory",
         "readonlyentry",
-        "currentview"
+        "currentview",
+        "receivingoriginal"
       ],
       "newTests": [
         "tests/acceptance/document-recovery-feedback-browser.mjs",
@@ -215,6 +257,7 @@
         "tests/helpers/order-closure-fixture.ts",
         "tests/integration/accessory-stock-postgres.test.ts",
         "tests/integration/bulk-washing-browser-postgres.test.ts",
+        "tests/integration/development-execution-read-native-browser-postgres.test.ts",
         "tests/integration/digital-journey-postgres.test.ts",
         "tests/integration/journey-fact-model-postgres.test.ts",
         "tests/integration/m01-delivery-calendar-postgres.test.ts",
