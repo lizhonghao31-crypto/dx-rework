@@ -536,7 +536,7 @@ export function ReceivingPage() {
       <div className="receiving-nav">
         <a className="receiving-order-link" href={pageUrl("/ui/orders?returnTo=%2Fui%2Freceiving")}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2" /><path d="M9 2h6v4H9zM9 11h6M9 15h5" /></svg>
-          查看订货回货
+          查看订单回货
         </a>
         <LogoutButton />
       </div>

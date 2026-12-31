@@ -25,7 +25,7 @@ export async function pendingReceivingView(db:DB,authorizedOrderIds:readonly str
  const id=(row:PendingRow)=>JSON.stringify([row.identity.orderId,row.identity.productionId,row.factoryDecisionId,row.identity.lineId,row.identity.cuttingOrderId]);
  const filtered=scopes.filter(row=>{
   if(focus!==undefined&&id(row)!==focus)return false;
-  if(input.status==='open'&&row.balance.status==='collected'||input.status==='collected'&&row.balance.status!=='collected')return false;
+  if(input.status==='open'&&row.balance.remaining===0||input.status==='collected'&&row.balance.status!=='collected')return false;
   const order=orders.get(row.identity.orderId)!;
   return !query||[order.order_number,order.customer_code,row.poNumber,row.supplierName,row.color].some(value=>value?.toLowerCase().includes(query));
  });

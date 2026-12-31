@@ -103,7 +103,7 @@ function OrderBoardOriginal() {
       <label>废布数量<input type="number" min="0" max="10000000" step="1" inputMode="numeric" required={wasteCountNeeded} placeholder="未记录" value={waste} disabled={mutationBusy} onChange={event=>setWaste(event.target.value)}/></label>
       {item.deliveryNoteReceiptId?<p>沿用原送货单 · {deliveryNoteBasisLabels[item.deliveryNoteBasis]}</p>:
         <ReceivingDeliveryNoteField value={noteBasis} disabled={mutationBusy} required={item.deliveryNoteBasis!=="unknown"} onChange={setNoteBasis}/>}
-      <p aria-live="polite">{noteBasis==="unknown"?"历史未记录包含项，沿用原实收核对":`正品 ${actual&&defective&&good>=0?quantity(good):"—"} 件 · 本次核对 ${comparison==null?"—":quantity(comparison)} 件`}</p>
+      <p className="receipt-comparison-line" aria-live="polite">{noteBasis==="unknown"?"历史未记录包含项，沿用原实收核对":`正品 ${actual&&defective&&good>=0?quantity(good):"—"} 件 · 本次核对 ${comparison==null?"—":quantity(comparison)} 件`}</p>
     </>;
   };
   const [exportBusy, setExportBusy] = useState(false);

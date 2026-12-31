@@ -1,3 +1,4 @@
+import {receiptFactoryNames} from '../receiving/receipt-factory-names.js';
 import {appendSelectedTodoAsync,type TodoSelectionKey,type TodoProjection} from '../todos/selection.js';
 import {todoSlaTiming} from "../todos/sla-presentation.js";
 import {ContextBusinessClock} from "../acceptance-clock/business-time.js";
@@ -24,6 +25,7 @@ export async function garmentQualityTodos(db:Pick<Pool|PoolClient,'query'>,actor
  for(const id of new Set(records.map(r=>r.order_id))){
   if(!await policy.allowed(actor,'order',id,'technical'))continue;
   const state=await garmentSlaEvidence(db,id);
+  const names=await receiptFactoryNames(db,state.quality.filter(r=>!r.inspected).map(r=>r.receiptId));
   for(const row of records.filter(r=>r.order_id===id)){
    const receipt=state.quality.find(r=>r.receiptId===row.receipt_id);if(!receipt||receipt.inspected)continue;
    const window=state.windows.find(w=>w.receiptId===receipt.receiptId),at=new Date(row.recorded_at).toISOString();
@@ -34,7 +36,7 @@ export async function garmentQualityTodos(db:Pick<Pool|PoolClient,'query'>,actor
     routeName:'digital_production_closure',entityId:id,todoId:row.event_id,
     garmentQuality:{receiptId:receipt.receiptId,quantityVersion:receipt.quantityVersion},
    },dueAt:window?.deadline??null,status:'pending',orderContext:{
-    reworkNo:null,orderNo:null,styleNo:row.design_style_no,supplierName:null,poNumbers:row.po_number?[row.po_number]:[],
+    reworkNo:null,orderNo:null,styleNo:row.design_style_no,supplierName:names.get(receipt.receiptId)??null,poNumbers:row.po_number?[row.po_number]:[],
     status:`${row.color||'颜色待核'} · 本批实收${receipt.quantity}件 · 到仓 ${arrival}`,updatedAt:at,
    },unread:true,createdAt:at};
   await appendSelectedTodoAsync(result,projection,selectionKey,async()=>{const time=await clock.read({kind:"order",id});return {...selectionKey,sourceEventId:row.event_id,entityType:'digital_production',entityId:id,requiredRole:'quality_control',requiredCapability:null,policyKey:null,timing:todoSlaTiming({dueAt:window?.deadline??null,warningAt:window?.warningAt??null,enteredAt:window?.startedAt??null,asOf:time.now}),reminderCount:0,blockedReason:null,version:1,updatedAt:at};},{sourceId:null,orderId:id});

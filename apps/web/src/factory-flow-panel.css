@@ -4,7 +4,7 @@
 .factory-flow label { display: grid; gap: 6px; min-width: 0; line-height: 1.5; }
 .factory-flow input, .factory-flow select, .factory-flow textarea { box-sizing: border-box; width: 100%; max-width: 100%; min-width: 0; padding: 8px; border: 1px solid #bac6d1; border-radius: 6px; background: #fff; font: inherit; }
 .factory-flow textarea { min-height: 80px; resize: vertical; }
-.factory-flow label:has(input[type="checkbox"]) { display: flex; gap: 8px; align-items: flex-start; }
+.factory-flow label:has(input[type="checkbox"]) { display: flex; flex-direction: row; gap: 8px; align-items: flex-start; }
 .factory-flow input[type="checkbox"] { width: auto; margin-top: 5px; }
 .factory-flow fieldset > section { display: grid; gap: 12px; padding-bottom: 16px; border-bottom: 1px solid #d4dde6; }
 .factory-flow fieldset h4, .factory-flow fieldset p { margin: 0; }
