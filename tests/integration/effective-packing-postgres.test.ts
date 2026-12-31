@@ -191,6 +191,47 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   expect(debt.relatedQuantityUnknownPoCount).toBe(1);
  });
 
+ it('keeps the original packed sixty when its own receipt QC drops to fifty and recovers, without borrowing forty from another batch',async()=>{
+  const scene=await f.scene('2026-11-15T08:00:00+08:00'),run=<T>(work:()=>Promise<T>)=>f.runtime.run(scene,f.root,work);
+  const made=await run(()=>f.bulkReady('无',undefined,2,f.sourcing,{quantity:100}));
+  const order=await run(()=>new DigitalProductionIdentityService(f.db,true).read(f.root,made.id));
+  const [line,other]=order.lines;
+  const receipt=async(lineId:string,actualQuantity:number)=>run(async()=>{
+   const cut=(await f.db.query("SELECT child_id FROM digital_production_child_lines WHERE production_order_id=$1 AND line_id=$2 AND module='cutting'",[made.id,lineId])).rows[0]!.child_id;
+   const cutter={...f.people['cutting-worker']!,authorizationCapability:'cutting:records:create',authorizationCapabilities:['cutting:records:create']};
+   await made.cutting.record(cutter,cut,{pieceCount:1,actualCutCount:100,attachmentIds:[await f.image(cutter)]},randomUUID());
+   return {...(await receiving.create(receiver(),{cuttingOrderId:cut,documentQuantity:100,actualQuantity,attachmentIds:[await f.image(receiver())]},randomUUID())).value,cut};
+  });
+  const inspect=(receiptId:string,qualifiedQuantity:number)=>run(()=>closure.recordQuality(f.root,made.id,{receiptId,quantityVersion:receiptId,timeMode:'now',qualifiedQuantity,problem:qualifiedQuantity===50?'TEST ten cases':''},randomUUID()));
+  const first=await receipt(line!.lineId,60),unrelated=await receipt(other!.lineId,100);
+  const second=(await run(()=>receiving.createRepeated(receiver(),{receivingBatchId:first.receivingBatchId,cuttingOrderId:first.cut,source:'jiashun',actualQuantity:40,defectiveQuantity:0},randomUUID()))).value;
+  await inspect(first.receiptId,60);await inspect(second.receiptId,40);await inspect(unrelated.receiptId,100);
+  await run(()=>pack(unrelated.receivingBatchId,100,{mode:'now'}));
+  const current=await run(()=>row(second.receivingBatchId));
+  await run(()=>receiving.recordPacking(packer(),{receivingBatchId:current.receivingBatchId,expectedVersion:current.version,expectedPackingRevisionId:current.packingRevisionId,packingQuantity:60,packingTime:{mode:'now'},packingAllocations:[{receiptId:first.receiptId,quantityVersion:first.receiptId,quantity:60,packingTime:{mode:'now'}}]},randomUUID()));
+  const evidence=async()=>(await f.db.query('SELECT packing_revision_id,packing_quantity,recorded_by,created_at FROM receiving_packing_revisions WHERE receiving_batch_id=$1',[current.receivingBatchId])).rows;
+  const original=await evidence();expect(original).toHaveLength(1);
+  const calendar=new DeliveryCalendarQuery(f.db),filters=DeliveryCalendarFiltersSchema.parse({search:order.designStyleNo}),due=line!.customerDeliveryDate!;
+  const verify=async(effective:number|null)=>run(async()=>{
+   const view=await closure.read(f.root,made.id);
+   expect.soft(view.lines[0]).toMatchObject({actualQuantity:100,packingQuantity:60,effectivePackingQuantity:effective});
+   expect(view.lines[1]).toMatchObject({actualQuantity:100,packingQuantity:100,effectivePackingQuantity:100});
+   expect.soft(view.collection!.shipmentQuantity).toBe(effective===null?null:160);
+   if(effective===null)expect.soft(view.outstanding.join('；')).toContain('有效合格50');
+   const day=await calendar.day(f.root,filters,due);
+   expect.soft(day.items.find(item=>item.lineId===line!.lineId)).toMatchObject({rawPackedQty:60,effectivePackedQty:effective});
+   expect.soft((await calendar.month(f.root,filters,'2099-01',undefined,'2099-01-01')).relatedQuantityUnknownPoCount).toBe(effective===null?1:0);
+   const stats=await new ProductionStatisticsQuery(f.db).list(f.root,DigitalAnalysisFilterSchema.parse({from:'2026-11-15',to:'2026-11-15',view:'production',lineId:line!.lineId}));
+   expect.soft(stats.result.rows[0]?.line).toMatchObject({packing:60,effectivePacking:effective});
+   expect.soft(stats.result.metrics.packed.value).toBe(effective);
+   const stored=await new JourneyFactRepository(f.db).buildOne({kind:'order',id:made.id});
+   expect.soft(stored.model.quantities?.lines.find(item=>item.lineId===line!.lineId)).toMatchObject({packed:60,effectivePacked:effective,remainingShipment:effective===null?null:40});
+   expect(await evidence()).toEqual(original);
+  });
+  await verify(60);await f.advance(scene,'2026-11-15T01:00:00.000Z');await inspect(first.receiptId,50);await verify(null);
+  await f.advance(scene,'2026-11-15T02:00:00.000Z');await inspect(first.receiptId,60);await verify(60);
+ });
+
  it('uses identical scalar delivery quantities in SQL debt counters and the current PO reader',async()=>{
   const cases:Array<{packed:number|null;received:number|null;inspected:number|null;qualified:number|null;expected:number|null}>=[
    {packed:0,received:null,inspected:null,qualified:null,expected:0},

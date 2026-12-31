@@ -36,7 +36,13 @@ export async function deliveryCalendarFacts(db:PoolClient,orderIds:string[],rang
  const packing=await readNativePackingHeads(db,cutIds);
  const receivingTotals=cutIds.length?(await db.query(`${digitalReceivingBaseSql('$5')}
   SELECT group_key,current_actual_quantity FROM style_totals`,['2000-01-01','2199-12-31','#',cutIds,excluded])).rows:[];
- const quality=await readPackingQualityCoverage(db,selectedOrders,excluded);
+ const byPacking=new Map(packing.map(row=>[row.group_key,row]));
+ const heads=new Map<string,(typeof packing)[number]>();
+ for(const row of rows){
+  const head=byPacking.get('cut:'+row.cutting_ids?.[0]);
+  if(head?.packing_allocations!=null)heads.set(row.line_id,head);
+ }
+ const quality=await readPackingQualityCoverage(db,selectedOrders,excluded,heads);
  const history=(await db.query(`SELECT line_id,version,change_id,new_date::text,old_date::text,source FROM digital_po_date_changes WHERE line_id=ANY($1::uuid[]) AND date_kind='customer' ORDER BY line_id,version`,[rows.map(row=>row.line_id)])).rows;
  const policies=(await db.query(`SELECT DISTINCT ON(production_order_id) production_order_id,snapshot_id,revision,parameters_json FROM digital_sla_order_snapshots WHERE production_order_id=ANY($1::uuid[]) ORDER BY production_order_id,revision DESC`,[selectedOrders])).rows;
  // Business order numbers have the same field permission as the original
@@ -49,7 +55,7 @@ export async function deliveryCalendarFacts(db:PoolClient,orderIds:string[],rang
  // Native sourcing creation historically puts its internal UUID in erp_order_no.
  // The field name alone is not evidence of a human business number.
  const byNumber=new Map(numbers.map(row=>[row.production_order_id,businessNumber(row.erp_order_no)]));
- const byPacking=new Map(packing.map(row=>[row.group_key,row])),byReceiving=new Map(receivingTotals.map(row=>[row.group_key,row])),byPolicy=new Map(policies.map(row=>[row.production_order_id,row])),byLine=new Map<string,typeof history>();
+ const byReceiving=new Map(receivingTotals.map(row=>[row.group_key,row])),byPolicy=new Map(policies.map(row=>[row.production_order_id,row])),byLine=new Map<string,typeof history>();
  for(const item of history){const list=byLine.get(item.line_id)??[];list.push(item);byLine.set(item.line_id,list);}
  return rows.map(row=>{
   const cuts=row.cutting_ids??[],verified=cutScopes.get(row.line_id)?.status==='verified',packed=verified?byPacking.get('cut:'+cuts[0]):null,policy=byPolicy.get(row.production_order_id),dueHistory=byLine.get(row.line_id)??[],original=dueHistory.find(change=>change.version===1&&change.source==='initial_po'),effective=dueHistory.find(change=>change.version===row.customer_date_version&&change.new_date===row.customer_date),reasons:string[]=[];

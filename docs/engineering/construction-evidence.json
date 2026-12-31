@@ -1,310 +1,95 @@
 {
   "version": 1,
-  "base": "ddae96d08b7349e10316098577957d9d3aacc1eb",
-  "sourceFingerprint": "b9fe040a906a887bbf29315e8537c62f7d8fc4bbc12a8c592d5ec69140ca73c4",
+  "base": "3b954cd5a9bb4d5a3a4d122baf92aed12cac2f64",
+  "sourceFingerprint": "7be6f72cd3c9457015e01ba6403bf96bb0cf8cf63e19d19e789609d89f91e5a0",
   "risk": "full",
   "checks": [
     {
-      "id": "notes",
+      "id": "cover",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/receiving-postgres.test.ts tests/integration/journey-diagnostic-postgres.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-pr12/a/notes.json",
-      "testedHead": "671cbd9b8ca0687d79b5969b04256112f1c328d1",
-      "sourceFingerprint": "b9fe040a906a887bbf29315e8537c62f7d8fc4bbc12a8c592d5ec69140ca73c4",
-      "cwd": "/tmp/dx-pr12/a/src",
-      "startedAt": "2026-12-31T02:15:19.459Z",
-      "endedAt": "2026-12-31T02:15:44.373Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/effective-packing-postgres.test.ts tests/integration/bulk-washing-postgres.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-pr12/b/cover.json",
+      "testedHead": "3b954cd5a9bb4d5a3a4d122baf92aed12cac2f64",
+      "sourceFingerprint": "7be6f72cd3c9457015e01ba6403bf96bb0cf8cf63e19d19e789609d89f91e5a0",
+      "cwd": "/tmp/dx-pr12/b/src",
+      "startedAt": "2026-12-31T02:48:10.616Z",
+      "endedAt": "2026-12-31T02:50:52.532Z",
       "exitCode": 0,
-      "passed": 50,
+      "passed": 22,
       "failed": 0,
       "skipped": 0,
-      "log": "/tmp/dx-pr12/a/notes.json",
-      "logSha256": "8f761903d629cb3898d734f7e918f7714c34b16b2726b9efed7088168a832461",
+      "log": "/tmp/dx-pr12/b/cover.json",
+      "logSha256": "ba91f0aa53016b80db6c43c26f878eb4e279ce4b01726dca90acbb9ad19ebc1c",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "8f761903d629cb3898d734f7e918f7714c34b16b2726b9efed7088168a832461"
+          "sha256": "ba91f0aa53016b80db6c43c26f878eb4e279ce4b01726dca90acbb9ad19ebc1c"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。PostgreSQL 原 Journey 相同快照连续读取只执行一次、失败事务不会命中旧缓存。收货看板、原历史订正、对单、分批与差异原权限。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。逐收货批次复检与恢复、回货结案、交期日历、欠期汇总、生产数据及洗水。"
     },
     {
-      "id": "historic",
+      "id": "limits",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/factory-logistics-cockpit-postgres.test.ts -t historical\\ premature\\ receipt --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-pr12/a/historic.json",
-      "testedHead": "671cbd9b8ca0687d79b5969b04256112f1c328d1",
-      "sourceFingerprint": "b9fe040a906a887bbf29315e8537c62f7d8fc4bbc12a8c592d5ec69140ca73c4",
-      "cwd": "/tmp/dx-pr12/a/src",
-      "startedAt": "2026-12-31T02:14:30.838Z",
-      "endedAt": "2026-12-31T02:15:07.007Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/unit/packing-quality-effective-receipts.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-pr12/b/limits.json",
+      "testedHead": "3b954cd5a9bb4d5a3a4d122baf92aed12cac2f64",
+      "sourceFingerprint": "7be6f72cd3c9457015e01ba6403bf96bb0cf8cf63e19d19e789609d89f91e5a0",
+      "cwd": "/tmp/dx-pr12/b/src",
+      "startedAt": "2026-12-31T02:48:09.100Z",
+      "endedAt": "2026-12-31T02:48:10.610Z",
       "exitCode": 0,
-      "passed": 1,
+      "passed": 4,
       "failed": 0,
-      "skipped": 22,
-      "log": "/tmp/dx-pr12/a/historic.json",
-      "logSha256": "a0568b04be95d4b3d6d31373f9118f0b016a1d0d82302a073067e0d51d60f365",
+      "skipped": 0,
+      "log": "/tmp/dx-pr12/b/limits.json",
+      "logSha256": "5179bc463401de3e19f62965546fd69605e36faab0079c35b647b4793ab1eba3",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "a0568b04be95d4b3d6d31373f9118f0b016a1d0d82302a073067e0d51d60f365"
+          "sha256": "5179bc463401de3e19f62965546fd69605e36faab0079c35b647b4793ab1eba3"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原 100 件提前登记订正 0 后，同一裁单单厂真实收 300，原事实仍不计入。质检装箱、交付日历、座舱和厂级数量读回。"
-    },
-    {
-      "id": "receiptui",
-      "kind": "tests",
-      "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/receiving-board-native-browser-postgres.test.ts -t 757-piece\\|effective\\ comparison\\|post-dispatch\\ split\\|warehouse\\ lots\\|warehouse\\ role\\ for\\ a\\ tail\\ supervisor --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-pr12/a/receiptui.json",
-      "testedHead": "671cbd9b8ca0687d79b5969b04256112f1c328d1",
-      "sourceFingerprint": "b9fe040a906a887bbf29315e8537c62f7d8fc4bbc12a8c592d5ec69140ca73c4",
-      "cwd": "/tmp/dx-pr12/a/src",
-      "startedAt": "2026-12-31T02:15:44.380Z",
-      "endedAt": "2026-12-31T02:17:05.377Z",
-      "exitCode": 0,
-      "passed": 5,
-      "failed": 0,
-      "skipped": 10,
-      "log": "/tmp/dx-pr12/a/receiptui.json",
-      "logSha256": "c5d1eeb960cdf12fcfa8796b93b638b411b0c8b3ced41478c696ec4568c9751f",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "c5d1eeb960cdf12fcfa8796b93b638b411b0c8b3ced41478c696ec4568c9751f"
-        }
-      ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。真实 Chromium 仓管原入口收 757，跟单实际处理 −16，混合单据及 Excel 读回。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。单元核对有原批次和无原批次的数量、版本、洗水限制及零量。"
     }
   ],
   "rules": [
     {
-      "source": "Eric 通过点点确认 PR12 v2 两张并行，先合逐张对单，再按批验证装箱，统一交现场。只合独立整合分支。",
-      "rule": "新单明确选择四种包含项之一，实收成衣始终为正品加次品。废布只按该张送货单选择参与对单。更正单据沿用原实物版本，更正实物重新校验。",
-      "initialization": "本地隔离数据库和真实入口。原界面四项缺失，原统计跨期分收首日将少 39 误作多 60。升级保留历史无包含项的数据，原收货及合格凭据不回填。",
-      "dateAndPermission": "按原北京时间和当日可见订正记录读回，按厂、裁单、每份实际送货单隔离。保留兼仓管收货、纯包装拒绝、跟单处理、原 Root 更正。",
-      "expectation": "单据 757，正品 741 次品 16，实收 757，核对 741，处理和 Excel 均为少 16。两张单 100 和 97，实收 200 对单 197 差异零。实物历史及原装箱版本不受单据修改影响。",
+      "source": "按 Eric 经点点转达的 PR12 v2 批准范围，仅在独立整合分支承接 A 的单据与实物版本。原装箱即实际出货，不增加人工分配与审批。",
+      "rule": "仅对已有装箱关联逐一核实原收货批次、数量版本和有效合格数，其他批次富余不能抵补。原记录保持，合格数恢复时原装箱恢复有效。",
+      "initialization": "本地 PostgreSQL 同 PO 第一批装箱 60，第二批 40，另 PO 已装箱。原错误允许第二批补第一批复检缺口，修复后逐批核对。历史没有装箱分配记录的仍沿原合计处理。",
+      "dateAndPermission": "普通质检人员使用原批次复检，尾部主管按原权限登记，生产管理按授权读取。保留原实际记录时间和操作人，座舱派生刷新不调整原时效及交期。",
+      "expectation": "原批质检合格 60 改 50 再恢复 60 时，实装一直 60，结案有效出货从 60 变待核再回到 60。装箱人、登记时间、另一批和其他 PO 不变。只改单据不使原检查作废。",
       "reads": [
-        "apps/api/src/receiving/receiving-quantity-query.ts",
-        "apps/api/src/production-platform/garment-quality.ts",
         "apps/api/src/production-platform/packing-quality-coverage.ts",
-        "packages/contracts/src/warehouse-access.ts",
-        "apps/web/src/order-board-page.tsx",
-        "apps/api/src/receiving/receiving-service.ts"
+        "apps/api/src/production-platform/garment-quality.ts",
+        "apps/api/src/production-platform/order-closure-service.ts",
+        "apps/api/src/receiving/receiving-quantity-query.ts",
+        "apps/api/src/production-platform/delivery-calendar-facts.ts",
+        "apps/api/src/production-platform/journey-fact-model.ts"
       ],
       "oldTests": [
-        "tests/integration/receiving-board-native-browser-postgres.test.ts",
-        "tests/integration/receiving-postgres.test.ts",
-        "tests/unit/receiving-defective-quantity.test.ts",
-        "tests/unit/acceptance-maintenance-generator.test.ts"
+        "tests/integration/effective-packing-postgres.test.ts",
+        "tests/integration/bulk-washing-postgres.test.ts",
+        "tests/unit/packing-quality-effective-receipts.test.ts"
       ],
       "writes": [
-        "apps/api/migrations/0263_receiving_document_comparison.sql",
-        "apps/api/src/platform/migration-manifest.json",
-        "apps/api/src/production-platform/bulk-washing-coverage.ts",
-        "apps/api/src/production-platform/cockpit-query.ts",
-        "apps/api/src/production-platform/cockpit-receipt-service.ts",
-        "apps/api/src/production-platform/garment-quality.ts",
-        "apps/api/src/production-platform/journey-query.ts",
+        "apps/api/src/production-platform/delivery-calendar-debt-summary.ts",
+        "apps/api/src/production-platform/delivery-calendar-facts.ts",
+        "apps/api/src/production-platform/journey-fact-model.ts",
         "apps/api/src/production-platform/order-closure-service.ts",
         "apps/api/src/production-platform/packing-quality-coverage.ts",
-        "apps/api/src/production-platform/packing-readiness-evidence.ts",
-        "apps/api/src/production-platform/packing-sla-evidence.ts",
-        "apps/api/src/production-platform/quality-center-garment-directory.ts",
-        "apps/api/src/receiving/native-receipt-qualification.ts",
-        "apps/api/src/receiving/native-receiving-totals.ts",
-        "apps/api/src/receiving/packing-receipt-allocations.ts",
-        "apps/api/src/receiving/pending-receiving-native-receipts.ts",
-        "apps/api/src/receiving/receiving-analysis.ts",
-        "apps/api/src/receiving/receiving-board-filters.ts",
-        "apps/api/src/receiving/receiving-board-query.ts",
-        "apps/api/src/receiving/receiving-delivery-note.ts",
-        "apps/api/src/receiving/receiving-document-history.ts",
-        "apps/api/src/receiving/receiving-quantity-query.ts",
-        "apps/api/src/receiving/receiving-routes.ts",
-        "apps/api/src/receiving/receiving-service.ts",
-        "apps/web/src/cockpit-receipt-dialog.tsx",
-        "apps/web/src/order-board-page.tsx",
-        "apps/web/src/order-closure-panel.tsx",
-        "apps/web/src/receiving-analysis-panel.tsx",
-        "apps/web/src/receiving-board-edit-session.tsx",
-        "apps/web/src/receiving-board-types.ts",
-        "apps/web/src/receiving-delivery-note-field.css",
-        "apps/web/src/receiving-delivery-note-field.tsx",
-        "apps/web/src/receiving-original-records.tsx",
-        "apps/web/src/receiving-page.css",
-        "apps/web/src/receiving-page.tsx",
-        "apps/web/src/receiving-quantities.tsx",
-        "packages/contracts/src/index.ts",
-        "packages/contracts/src/order-closure.ts",
-        "packages/contracts/src/receiving-analysis.ts",
-        "packages/contracts/src/receiving-delivery-note.ts",
-        "scripts/deploy/acceptance-migration-requirements.json",
-        "scripts/deploy/main-maintenance-plans.json",
-        "tests/integration/factory-logistics-cockpit-postgres.test.ts",
-        "tests/integration/receiving-analysis-postgres.cases.ts",
-        "tests/integration/receiving-board-native-browser-postgres.test.ts",
-        "tests/integration/receiving-postgres.test.ts",
-        "tests/integration/sourcing-pr03-postgres.test.ts",
-        "tests/unit/order-board-cutting-facts.test.ts",
-        "tests/unit/order-board-global-style-search.test.ts",
-        "tests/unit/packing-readiness-evidence.test.ts",
-        "tests/unit/receiving-defective-quantity.test.ts",
-        "tests/unit/receiving-pr01-contract.test.ts",
-        "apps/api/src/receiving/receiving-routes.ts#createBody",
-        "apps/api/src/receiving/receiving-routes.ts#repeatBody",
-        "apps/api/src/receiving/receiving-routes.ts#mutationBody",
-        "apps/api/src/receiving/receiving-routes.ts#receiptCorrectionBody",
-        "apps/api/src/receiving/receiving-routes.ts#resolutionBody",
-        "apps/api/src/receiving/receiving-service.ts#createInTransaction",
-        "apps/api/src/receiving/receiving-service.ts#createRepeated",
-        "apps/api/src/receiving/receiving-service.ts#correctBatch",
-        "apps/api/src/receiving/receiving-service.ts#correctReceipt",
-        "apps/api/src/receiving/receiving-service.ts#resolveDifference",
-        "apps/web/src/receiving-board-edit-session.tsx#submitDifference",
-        "apps/web/src/receiving-board-edit-session.tsx#submitReceiptCorrection",
-        "apps/web/src/receiving-board-edit-session.tsx#submitCorrection"
+        "tests/integration/effective-packing-postgres.test.ts",
+        "tests/unit/packing-quality-effective-receipts.test.ts"
       ],
       "checks": [
-        "notes",
-        "historic",
-        "receiptui"
+        "cover",
+        "limits"
       ],
       "newTests": [
-        "tests/integration/factory-logistics-cockpit-postgres.test.ts",
-        "tests/integration/receiving-analysis-postgres.cases.ts",
-        "tests/integration/receiving-board-native-browser-postgres.test.ts",
-        "tests/integration/receiving-postgres.test.ts",
-        "tests/integration/sourcing-pr03-postgres.test.ts",
-        "tests/unit/order-board-cutting-facts.test.ts",
-        "tests/unit/order-board-global-style-search.test.ts",
-        "tests/unit/packing-readiness-evidence.test.ts",
-        "tests/unit/receiving-defective-quantity.test.ts",
-        "tests/unit/receiving-pr01-contract.test.ts"
+        "tests/integration/effective-packing-postgres.test.ts",
+        "tests/unit/packing-quality-effective-receipts.test.ts"
       ]
-    }
-  ],
-  "authorizationScope": [
-    {
-      "path": "apps/api/migrations/0263_receiving_document_comparison.sql",
-      "action": "added",
-      "kind": "migration",
-      "symbols": [],
-      "behavior": "追加 0263，差异处理保留实际和对单数量，原返工依据沿用实物版本，既有迁移校验及旧数据保持不变。"
-    },
-    {
-      "path": "apps/api/src/platform/migration-manifest.json",
-      "action": "modified",
-      "kind": "migration",
-      "symbols": [],
-      "behavior": "追加 0263，差异处理保留实际和对单数量，原返工依据沿用实物版本，既有迁移校验及旧数据保持不变。"
-    },
-    {
-      "path": "apps/api/src/receiving/native-receipt-qualification.ts",
-      "action": "modified",
-      "kind": "read-only",
-      "symbols": [],
-      "behavior": "读取原有收货、有效单据及实物数量版本，保留原有授权和原始记录。"
-    },
-    {
-      "path": "apps/api/src/receiving/native-receiving-totals.ts",
-      "action": "modified",
-      "kind": "read-only",
-      "symbols": [],
-      "behavior": "读取原有收货、有效单据及实物数量版本，保留原有授权和原始记录。"
-    },
-    {
-      "path": "apps/api/src/receiving/packing-receipt-allocations.ts",
-      "action": "modified",
-      "kind": "read-only",
-      "symbols": [],
-      "behavior": "读取原有收货、有效单据及实物数量版本，保留原有授权和原始记录。"
-    },
-    {
-      "path": "apps/api/src/receiving/pending-receiving-native-receipts.ts",
-      "action": "modified",
-      "kind": "read-only",
-      "symbols": [],
-      "behavior": "读取原有收货、有效单据及实物数量版本，保留原有授权和原始记录。"
-    },
-    {
-      "path": "apps/api/src/receiving/receiving-analysis.ts",
-      "action": "modified",
-      "kind": "read-only",
-      "symbols": [],
-      "behavior": "读取原有收货、有效单据及实物数量版本，保留原有授权和原始记录。"
-    },
-    {
-      "path": "apps/api/src/receiving/receiving-board-filters.ts",
-      "action": "modified",
-      "kind": "read-only",
-      "symbols": [],
-      "behavior": "读取原有收货、有效单据及实物数量版本，保留原有授权和原始记录。"
-    },
-    {
-      "path": "apps/api/src/receiving/receiving-board-query.ts",
-      "action": "modified",
-      "kind": "read-only",
-      "symbols": [],
-      "behavior": "读取原有收货、有效单据及实物数量版本，保留原有授权和原始记录。"
-    },
-    {
-      "path": "apps/api/src/receiving/receiving-delivery-note.ts",
-      "action": "added",
-      "kind": "read-only",
-      "symbols": [],
-      "behavior": "读取原有收货、有效单据及实物数量版本，保留原有授权和原始记录。"
-    },
-    {
-      "path": "apps/api/src/receiving/receiving-document-history.ts",
-      "action": "modified",
-      "kind": "read-only",
-      "symbols": [],
-      "behavior": "读取原有收货、有效单据及实物数量版本，保留原有授权和原始记录。"
-    },
-    {
-      "path": "apps/api/src/receiving/receiving-quantity-query.ts",
-      "action": "modified",
-      "kind": "read-only",
-      "symbols": [],
-      "behavior": "读取原有收货、有效单据及实物数量版本，保留原有授权和原始记录。"
-    },
-    {
-      "path": "apps/api/src/receiving/receiving-routes.ts",
-      "action": "modified",
-      "kind": "core-write",
-      "symbols": [
-        "createBody",
-        "repeatBody",
-        "mutationBody",
-        "receiptCorrectionBody",
-        "resolutionBody"
-      ],
-      "behavior": "同一收货入口校验包含项、废布和真实数量，复收绑定原单据，更正和处理不改变原角色。"
-    },
-    {
-      "path": "apps/api/src/receiving/receiving-service.ts",
-      "action": "modified",
-      "kind": "core-write",
-      "symbols": [
-        "createInTransaction",
-        "createRepeated",
-        "correctBatch",
-        "correctReceipt",
-        "resolveDifference"
-      ],
-      "behavior": "授权仓管登记实际件数与单据，Root 订正时不让单据影响实际收货版本，原跟单按核对数处理差异。"
-    },
-    {
-      "path": "apps/web/src/receiving-board-edit-session.tsx",
-      "action": "modified",
-      "kind": "core-write",
-      "symbols": [
-        "submitDifference",
-        "submitReceiptCorrection",
-        "submitCorrection"
-      ],
-      "behavior": "原跟单和原更正入口提交核对数及本次单据修改，实物和单据数量按原角色分别校验。"
     }
   ]
 }
