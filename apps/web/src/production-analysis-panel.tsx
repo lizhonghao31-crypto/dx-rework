@@ -1,3 +1,4 @@
+import {receivingTime} from './receiving-time.js';
 import {useEffect,useState} from "react";
 import {Button,Surface} from "@dx-rework/ui";
 import {ProductionAnalysisQuerySchema,ProductionAnalysisResponseSchema,type ProductionAnalysisQuery,type ProductionAnalysisResponse} from "@dx-rework/contracts";
@@ -11,7 +12,7 @@ import "./production-analysis.css";
 
 const {apiUrl,pageUrl}=createWebUrls(import.meta.env.BASE_URL);
 const quantity=(value:string|number|null)=>value===null?"未记录":formatBusinessDecimal(value,0);
-const time=(value:string|null)=>value?new Date(value).toLocaleString("zh-CN",{timeZone:"Asia/Shanghai"}):"未记录";
+const time=(value:string|null)=>value?receivingTime(value):"未记录";
 const states={in_production:"生产中",production_completed:"生产完成",shipped:"已发货"};
 export function ProductionAnalysisPanel({supplierId,view="concentration"}:{supplierId?:string;view?:"supplier"|"concentration"}) {
   const [access,setAccess]=useState<"loading"|"allowed"|"denied">("loading"),[open,setOpen]=useState(false);

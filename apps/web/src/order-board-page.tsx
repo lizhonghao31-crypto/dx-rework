@@ -1,3 +1,4 @@
+import {receivingTime} from './receiving-time.js';
 import {deliveryNoteBasisLabels,deliveryNoteComparisonQuantity,receiptSourceLabels} from '@dx-rework/contracts';
 import {ReceiptImagePicker} from './receipt-image-picker.js';
 import {ReceivingDeliveryNoteField} from './receiving-delivery-note-field.js';
@@ -25,24 +26,22 @@ const PendingReceivingBoard=lazy(()=>import('./pending-receiving-board.js').then
 const { apiUrl, pageUrl } = createWebUrls(import.meta.env.BASE_URL);
 
 
-const dateTime = (value: string): string => new Intl.DateTimeFormat("zh-CN", {
-  timeZone: "Asia/Shanghai",
+const dateTime = (value: string): string => receivingTime(value,{
   month: "2-digit",
   day: "2-digit",
   hour: "2-digit",
   minute: "2-digit",
   hour12: false,
-}).format(new Date(value));
+});
 
-const historyDateTime = (value: string): string => new Intl.DateTimeFormat("zh-CN", {
-  timeZone: "Asia/Shanghai",
+const historyDateTime = (value: string): string => receivingTime(value,{
   year: "numeric",
   month: "2-digit",
   day: "2-digit",
   hour: "2-digit",
   minute: "2-digit",
   hour12: false,
-}).format(new Date(value));
+});
 
 const quantity = (value: number): string => formatBusinessDecimal(value);
 const signedQuantity = (value: number): string => `${value > 0 ? "+" : ""}${quantity(value)}件`;

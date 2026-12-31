@@ -1,3 +1,4 @@
+import * as businessTime from '../../apps/api/src/acceptance-clock/business-time.js';
 import {DigitalProductionTaskService} from '../../apps/api/src/production-platform/task-service.js';
 import {CreateSupplierSchema} from '@dx-rework/contracts';
 import {OrderClosureService} from '../../apps/api/src/production-platform/order-closure-service.js';
@@ -8,7 +9,7 @@ import {afterAll,beforeAll,describe,expect,it,vi} from "vitest";
 import {createHash,randomUUID} from "node:crypto";
 import sharp from 'sharp';
 import {createServer,type Server} from "node:http";
-import {mkdtemp,mkdir,readFile,rm} from "node:fs/promises";
+import {mkdtemp,mkdir,readFile,rm,writeFile} from "node:fs/promises";
 import {join,resolve,extname} from "node:path";
 import {tmpdir} from "node:os";
 import {build} from "vite";
@@ -365,10 +366,23 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    ]);
    const revised=await page.request.get(base+'/api/receiving/board/export?q='+encodeURIComponent(key+'-MIXED'));
    expect(revised.ok()).toBe(true);
-   expect((await readSheet(await revised.body(),'收货明细')).slice(3).map(row=>row[2])).toEqual(['其他工厂','首次收货','历史补录']);
+   const revisedBook=await revised.body(),rows=await readSheet(revisedBook,'收货明细');
+   expect(rows.slice(3).map(row=>row[2])).toEqual(['其他工厂','首次收货','历史补录']);
+   expect.soft(rows.at(-1)?.[9]).toBe(yesterday);
+   expect(Date.parse(String(rows.at(-2)?.[9]))).toBe(Date.parse(mixed.value.receivedAt));
+   await writeFile(join(evidence,'historical-receipt.xlsx'),revisedBook);
+   expect.soft(board.rows[0]!.receivingHistory.at(-1)?.receivedAt).toBe(yesterday);
+   await page.goto(base+'/ui/orders?receivingBatchId='+mixed.value.receivingBatchId+'&returnTo=/ui/receiving');
+   const batch=page.locator('.order-board-item').filter({has:page.getByText(key+'-MIXED',{exact:true})});
+   await batch.getByRole('button',{name:/第3次收货/}).click();
+   const backfill=batch.locator('.order-board-history__entry').filter({hasText:'历史补录'});
+   await backfill.waitFor();
+   expect.soft(await backfill.locator('time').getAttribute('datetime')).toBe(yesterday);
+   expect(await backfill.locator('time').innerText()).toBe(yesterday);
+   await page.screenshot({path:join(evidence,'historical-receipt.png'),fullPage:true});
   }finally{await context.close();}
  });
- const receivePending=async(shipped:boolean,role="warehouse",fromCut=false,over=false)=>{
+ const receivePending=async(shipped:boolean,role="warehouse",fromCut=false,over=false,backfill=false)=>{
   const quantity=over?40:10;
   const o=await f.bulkReady('无',undefined,1,undefined,{quantity}),factory=new FactoryFlowService(f.db),reporting=new ProductionReportingService(f.db),warehouse=f.people.warehouse!;
   const cut=(await f.db.query('SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1',[o.caseId])).rows[0].cutting_order_id;
@@ -387,8 +401,12 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await bindReceiptStorage(context);
    if(fromCut){
     const style=(await f.db.query('SELECT formal_style_no FROM current_cutting_style_options WHERE cutting_order_id=$1',[cut])).rows[0].formal_style_no;
+    // Observe the next business day. The actual dispatch remains on the selected day.
+    const tomorrow=new Date(now.getTime()+86400000);
+    if(backfill)await page.clock.setFixedTime(tomorrow);
     await page.getByRole('link',{name:'＋ 仓库收货',exact:true}).click();
-    await page.getByRole('button',{name:'点击收货',exact:true}).click();
+    await page.getByRole('button',{name:backfill?'补录':'点击收货',exact:true}).click();
+    if(backfill)expect(await page.getByLabel('收货日期').inputValue()).toBe(day);
     const options=page.waitForResponse(r=>r.url().includes('/production-closure/expected-receipts?')&&new URL(r.url()).searchParams.get('cuttingOrderId')===cut);
     await page.locator('input[type=search]').fill(style);
     const result=await options;
@@ -401,11 +419,38 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await page.getByLabel('实际收货数量',{exact:true}).fill(over?'60':'4');
     await page.locator('input[type=file]').setInputFiles({name:'TEST-cut.png',mimeType:'image/png',buffer:await sharp({create:{width:26,height:20,channels:3,background:'blue'}}).png().toBuffer()});
     const posted=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/receiving/receipts'&&r.request().method()==='POST');
-    await page.getByRole('button',{name:'提交收货',exact:true}).click();
-    const receipt=await posted;expect(receipt.status(),await receipt.text()).toBe(201);
-    expect((await receipt.json()).receivedBy).toBe(f.people[role]!.actorId);
+    const clock=backfill?vi.spyOn(businessTime,'businessNow').mockReturnValue(tomorrow):null;
+    const receipt=await (async()=>{
+     try{
+      await page.getByRole('button',{name:backfill?'提交补录':'提交收货',exact:true}).click();
+      return await posted;
+     }finally{clock?.mockRestore();}
+    })();
+    expect(receipt.status(),await receipt.text()).toBe(201);
+    const resultReceipt=await receipt.json();
+    expect(resultReceipt.receivedBy).toBe(f.people[role]!.actorId);
     expect(receipt.request().postDataJSON()).toMatchObject({cuttingOrderId:cut,actualQuantity:4});
-    expect(await garmentQuality(f.db,o.id)).toMatchObject([{receiptId:(await receipt.json()).receiptId,quantity:4}]);
+    const quality=await garmentQuality(f.db,o.id);
+    expect(quality).toMatchObject([{receiptId:resultReceipt.receiptId,quantity:4}]);
+    if(backfill){
+     expect(resultReceipt.receivedAt).toBe(day);
+     const event=(await f.db.query(`SELECT e.after_state,r.received_at,e.created_at
+       FROM receiving_receipts r JOIN operation_events e ON e.event_id=r.operation_event_id WHERE receipt_id=$1`,[resultReceipt.receiptId])).rows[0];
+     expect(event.after_state).toMatchObject({backfilled:true,receivedDate:day,productionOrderId:productionId,factoryDecisionId:null});
+     expect(beijingCalendarDate(event.received_at)).toBe(day);
+     expect(event.created_at.getTime()).toBeGreaterThanOrEqual(now.getTime());
+     expect(quality[0]).toMatchObject({receivedAt:null,receivedDate:day,precision:'date'});
+     expect((await new ProductionClosureService(f.db).receiptSummary(f.root,productionId,null)).shipment?.receipts)
+       .toMatchObject([{receiptId:resultReceipt.receiptId,receivedAt:day}]);
+     const summary=await page.request.get(base+'/api/receiving/analysis?startDate='+day+'&endDate='+day+'&q='+encodeURIComponent(style));
+     expect(summary.status()).toBe(200);
+     expect((await summary.json()).items.flatMap((r:{receipts:unknown[]})=>r.receipts))
+       .toContainEqual(expect.objectContaining({receiptId:resultReceipt.receiptId,receivedAt:day}));
+     await page.goto(base+'/ui/orders?receivingBatchId='+resultReceipt.receivingBatchId);
+     await page.getByRole('button',{name:/第1次收货/}).click();
+     expect(await page.locator('.order-board-history__entry time').innerText()).toBe(day);
+     await page.screenshot({path:join(evidence,'warehouse-backfill.png'),fullPage:true});
+    }
     return;
    }
    await page.getByRole('link',{name:'待收货',exact:true}).click();
@@ -482,6 +527,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    }
   }finally{await context.close();}
  };
+ it('preserves a warehouse backfill date through production, analysis and quality',()=>receivePending(true,'warehouse',true,false,true));
  it('shows actual first over-receipt without the old pending number',()=>receivePending(false,'warehouse',false,true));
  it('keeps a post-dispatch split by PO and factory from warehouse style search to pending returns, logistics and quality',async()=>{
   const o=await f.bulkReady('无',undefined,2,undefined,{poQuantities:[40,60],poColors:['黑','蓝']});

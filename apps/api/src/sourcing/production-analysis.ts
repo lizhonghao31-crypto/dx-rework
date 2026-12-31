@@ -1,3 +1,4 @@
+import {beijingCalendarDate} from '@dx-rework/contracts/digital-production';
 import {ProductionAnalysisResponseSchema, type ProductionAnalysisQuery, type SourcingProductionOrder} from "@dx-rework/contracts";
 import type {PoolClient} from "pg";
 import type {TrustedActorContext} from "../tools/repositories.js";
@@ -31,8 +32,8 @@ function byExecution<T extends Execution>(rows:readonly T[]){
   for(const row of rows){const key=executionKey(row.production_order_id,row.factory_decision_id),group=result.get(key);if(group)group.push(row);else result.set(key,[row]);}
   return result;
 }
-type Receipt = Execution & {receipt_id:string;receiving_batch_id:string;actual_quantity:string;received_at:Date;correction_id:string|null;archived:boolean;excluded:boolean};
-type ReceiptSummary = Execution & {quantity:string;first_at:Date|null;archived_count:number;batch_ids:string[]|null};
+type Receipt = Execution & {receipt_id:string;receiving_batch_id:string;actual_quantity:string;received_at:Date;received_date:string|null;correction_id:string|null;archived:boolean;excluded:boolean};
+type ReceiptSummary = Execution & {quantity:string;first_at:Date|null;first_date:string|null;archived_count:number;batch_ids:string[]|null};
 type Batch = {receiving_batch_id:string;unallocated:string;order_count:number;unlinked_count:number};
 type Quality = Execution & {rework_order_id:string;rework_no:string|null;rework_quantity:string|null;status:string};
 type Timing = Execution & {completed_on:string|null;completed_at:Date|null;shipped_on:string|null;shipped_at:Date|null;shipped_quantity:string|null};
@@ -47,7 +48,8 @@ export async function readProductionAnalysis(client: PoolClient, allVisibleOrder
   const page=orders.slice((filters.page-1)*15,filters.page*15),pageIds=page.map(order=>order.productionOrderId),pageFactories=page.map(order=>order.factoryDecisionId??null);
   const receiptSummaries=(await client.query<ReceiptSummary>(`WITH links AS (${RECEIVING_ANALYSIS_LINKS_SQL})
     SELECT links.production_order_id,links.factory_decision_id,coalesce(sum(links.actual_quantity) FILTER(WHERE NOT links.archived),0)::text AS quantity,
-      min(links.received_at) FILTER(WHERE NOT links.archived) AS first_at,count(*) FILTER(WHERE links.archived)::int AS archived_count,
+      min(links.received_at) FILTER(WHERE NOT links.archived) AS first_at,
+      min(links.received_date) FILTER(WHERE NOT links.archived) AS first_date,count(*) FILTER(WHERE links.archived)::int AS archived_count,
       array_agg(DISTINCT links.receiving_batch_id) FILTER(WHERE NOT links.archived) AS batch_ids
     FROM links JOIN (SELECT DISTINCT * FROM unnest($1::uuid[],$2::uuid[]) AS requested(production_order_id,factory_decision_id)) selected
       ON selected.production_order_id=links.production_order_id AND selected.factory_decision_id IS NOT DISTINCT FROM links.factory_decision_id
@@ -106,7 +108,9 @@ export async function readProductionAnalysis(client: PoolClient, allVisibleOrder
     const batchIds=receipt?.batch_ids??[];
     const unallocatedBatchCount = batchIds.filter(id=>BigInt(byBatch.get(id)?.unallocated??"0")!==0n).length;
     const remainingQuantity=order.status==='in_production'?String(Math.max(0,order.quantity-order.completedQuantity)):'0';
-    return {key,order,batchIds,unallocatedBatchCount,dueBucket:productionDueBucket(order,day),remainingQuantity,firstReceivedAt:iso(receipt?.first_at??null)};
+    const firstReceivedAt=receipt?.first_at && receipt.first_date===beijingCalendarDate(receipt.first_at)
+      ? receipt.first_date : iso(receipt?.first_at??null);
+    return {key,order,batchIds,unallocatedBatchCount,dueBucket:productionDueBucket(order,day),remainingQuantity,firstReceivedAt};
   });
   const items=summaries.slice((filters.page-1)*15,filters.page*15).map(({key,order,batchIds,unallocatedBatchCount,dueBucket,remainingQuantity,firstReceivedAt})=>{
     const receipt=receiptByExecution.get(key),rows=pageReceipts.get(key)??[],timing=byTiming.get(key);
@@ -120,7 +124,7 @@ export async function readProductionAnalysis(client: PoolClient, allVisibleOrder
       receivingState:unallocatedBatchCount ? "unverified" as const : !firstReceivedAt ? "none" as const
         : shippedQuantity!==null && BigInt(shippedQuantity)>0n && receivedQuantity>=BigInt(shippedQuantity) ? "quantity_met" as const : "partial" as const,
       archivedReceiptCount:receipt?.archived_count??0,unallocatedBatchCount,
-      receipts:rows.map(row=>({receiptId:row.receipt_id,receivingBatchId:row.receiving_batch_id,actualQuantity:String(row.actual_quantity),receivedAt:iso(row.received_at)!,correctionId:row.correction_id,archived:row.archived})),
+      receipts:rows.map(row=>({receiptId:row.receipt_id,receivingBatchId:row.receiving_batch_id,actualQuantity:String(row.actual_quantity),receivedAt:row.received_date??iso(row.received_at)!,correctionId:row.correction_id,archived:row.archived})),
       quality:qualityAllowed ? {reworkOrderCount:orderQuality.length,orders:orderQuality.map(row=>({reworkOrderId:row.rework_order_id,reworkNo:row.rework_no,quantity:row.rework_quantity,status:row.status})),
         ambiguousBatchCount:batchIds.filter(id=>{const batch=byBatch.get(id);return !!batch && (batch.order_count!==1 || batch.unlinked_count!==0);}).length} : null,
       alerts:(alertsByExecution.get(key)??[]).map(row=>({alertId:row.alert_id,kind:row.kind,firstObservedAt:iso(row.opened_at)!,closedAt:iso(row.resolved_at),readAt:iso(row.read_at),nextReportAt:iso(row.next_report_at),nextReportBusinessDate:row.next_report_on})),

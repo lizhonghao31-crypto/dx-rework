@@ -651,7 +651,10 @@ runWithPostgres("receiving fact PostgreSQL contracts", () => {
       currentDefectiveQuantity: 6,
       differenceQuantity: -30,
     });
+    expect(initial.value.receivedAt).toBe(yesterday);
+    expect(current.lastReceivedAt).toBe(yesterday);
     expect(current.receivingHistory[0]).toMatchObject({
+      receivedAt: yesterday,
       receivingSource: "other_factory",
       receiptDocumentQuantity: 120,
       actualQuantity: 90,
@@ -667,6 +670,7 @@ runWithPostgres("receiving fact PostgreSQL contracts", () => {
       differenceQuantity: -20,
     });
     expect(historical.receivingHistory[0]).toMatchObject({
+      receivedAt: yesterday,
       receivingSource: "backfill",
       receiptDocumentQuantity: 100,
       actualQuantity: 80,

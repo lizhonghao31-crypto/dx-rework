@@ -1,3 +1,4 @@
+import {backfillDateSql} from '../receiving/receiving-date.js';
 import { supplementCuts } from '../receiving/receiving-delivery-note.js';
 import {pendingReceivingForAuthorizedOrders} from '../receiving/pending-receiving-original-allocation.js';
 import type {TodoSelection,TodoSelectionKey} from '../todos/selection.js';
@@ -181,16 +182,17 @@ export class ProductionClosureService {
    FROM sourcing_production_factory_orders production LEFT JOIN sourcing_production_shipments shipment
     ON production.production_order_id=shipment.production_order_id AND production.factory_decision_id IS NOT DISTINCT FROM shipment.factory_decision_id
    WHERE production.production_order_id=ANY($1::uuid[]) AND ${productionNotExcluded}`,[ids]);
-  const receipts=await this.database.query<{production_order_id:string;receipt_id:string;receiving_batch_id:string;actual_quantity:number;received_at:Date;archived:boolean;factory_decision_id:string|null}>(`SELECT link.production_order_id,link.factory_decision_id,receipt.receipt_id,receipt.receiving_batch_id,
-   COALESCE(correction.actual_quantity,receipt.actual_quantity)::integer AS actual_quantity,receipt.received_at,batch.deleted_at IS NOT NULL AS archived
+  const receipts=await this.database.query<{production_order_id:string;receipt_id:string;receiving_batch_id:string;actual_quantity:number;received_at:Date;received_date:string|null;archived:boolean;factory_decision_id:string|null}>(`SELECT link.production_order_id,link.factory_decision_id,receipt.receipt_id,receipt.receiving_batch_id,
+   COALESCE(correction.actual_quantity,receipt.actual_quantity)::integer AS actual_quantity,receipt.received_at,${backfillDateSql('receipt','creation')} AS received_date,batch.deleted_at IS NOT NULL AS archived
    FROM sourcing_effective_receipt_links link JOIN receiving_receipts receipt USING(receipt_id) JOIN receiving_batches batch USING(receiving_batch_id)
+   LEFT JOIN operation_events creation ON creation.event_id=receipt.operation_event_id
    LEFT JOIN LATERAL (SELECT actual_quantity FROM receiving_receipt_corrections WHERE receipt_id=receipt.receipt_id ORDER BY created_at DESC,correction_id DESC LIMIT 1) correction ON true
    WHERE link.production_order_id=ANY($1::uuid[]) ORDER BY receipt.received_at,receipt.receipt_id`,[ids]);
   const orders=receipts.rows.length&&(await this.database.query("SELECT to_regclass('digital_production_child_links') AS relation")).rows[0]?.relation?
    (await this.database.query<{id:string}>("SELECT DISTINCT production_order_id AS id FROM digital_production_child_links WHERE module='production' AND child_id=ANY($1::uuid[])",[ids])).rows.map(row=>row.id):[];
   const pending=new Map((await readNativeReceiptExceptions(this.database,{orderIds:orders})).map(row=>[row.receiptId,row.reason]));
   return result.rows.map(r=>ProductionReceivingSummarySchema.parse({productionOrderId:r.production_order_id,factoryDecisionId:r.factory_decision_id,cuttingOrderIds:r.cutting_order_ids,firstStyleNo:r.first_style_no,contractNumber:r.contract_number,supplierName:r.supplier_name_snapshot,
-   shippedOn:r.shipped_on,expectedQuantity:r.recorded_quantity,receipts:receipts.rows.filter(x=>x.production_order_id===r.production_order_id&&x.factory_decision_id===r.factory_decision_id).map(x=>({receiptId:x.receipt_id,receivingBatchId:x.receiving_batch_id,actualQuantity:x.actual_quantity,receivedAt:iso(x.received_at),archived:x.archived,
+   shippedOn:r.shipped_on,expectedQuantity:r.recorded_quantity,receipts:receipts.rows.filter(x=>x.production_order_id===r.production_order_id&&x.factory_decision_id===r.factory_decision_id).map(x=>({receiptId:x.receipt_id,receivingBatchId:x.receiving_batch_id,actualQuantity:x.actual_quantity,receivedAt:x.received_date??iso(x.received_at),archived:x.archived,
     ...(pending.has(x.receipt_id)?{pendingQualification:pending.get(x.receipt_id)}:{})}))}));
  }
  async expected(actor:TrustedActorContext,input:{q?:string|undefined;page?:number|undefined;cuttingOrderId?:string|undefined}={}){

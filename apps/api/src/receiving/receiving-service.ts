@@ -365,7 +365,9 @@ export class ReceivingService {
         };
       });
       await client.query("COMMIT");
-      return { value: outcome.response, reused: outcome.reused };
+      // Old idempotent responses may still contain the registration clock on a backfilled day.
+      const value = normalized.receivedDate ? {...outcome.response, receivedAt: normalized.receivedDate} : outcome.response;
+      return { value, reused: outcome.reused };
     } catch (error) {
       await client.query("ROLLBACK");
       throw error;
@@ -1329,7 +1331,7 @@ export class ReceivingService {
         `INSERT INTO receiving_batches(
            receiving_batch_id,cutting_order_id,style_no,delivery_note_quantity,created_by,created_at
          ) VALUES($1,$2,$3,$4,$5,COALESCE(
-           ($6::date+(CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Shanghai')::time) AT TIME ZONE 'Asia/Shanghai',
+           $6::date::timestamp AT TIME ZONE 'Asia/Shanghai',
            CURRENT_TIMESTAMP
          ))`,
         [receivingBatchId, cuttingOrderId, styleNo, documentQuantity, actor.actorId, receivedDate],
@@ -1377,7 +1379,7 @@ export class ReceivingService {
       `INSERT INTO receiving_batches(
          receiving_batch_id,style_no,delivery_note_quantity,created_by,created_at
        ) VALUES($1,$2,$3,$4,COALESCE(
-         ($5::date+(CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Shanghai')::time) AT TIME ZONE 'Asia/Shanghai',
+         $5::date::timestamp AT TIME ZONE 'Asia/Shanghai',
          CURRENT_TIMESTAMP
        ))`,
       [receivingBatchId, styleNo, documentQuantity, actor.actorId, receivedDate],
@@ -1451,9 +1453,7 @@ export class ReceivingService {
     targetReceivingBatchId?: string,
   ): Promise<ReceivingReceipt> {
     const now=businessNow().toISOString();
-    const actualAt=input.receivedDate?(await client.query<{at:Date}>(`SELECT
-      (($1::date+($2::timestamptz AT TIME ZONE 'Asia/Shanghai')::time) AT TIME ZONE 'Asia/Shanghai') AS at`,[input.receivedDate,now])).rows[0]!.at.toISOString():now;
-    const native=await admitNativeReceipt(client,{...input,receivedAt:actualAt});
+    const native=await admitNativeReceipt(client,{...input,receivedAt:now});
     if(native){
       await this.activePendingReceiver(client,actor);
       if(!actor.actorRoles.includes('root_superuser')&&!await new DigitalProductionAccessPolicy(client).lockActiveRole(actor.actorId,'warehouse_receiver'))
@@ -1521,6 +1521,10 @@ export class ReceivingService {
     );
     await this.bindReceivingImages(client, actor, receivingBatchId, input.attachmentIds);
 
+    // received_at is required by the existing day index and 0262 dispatch guard.
+    // Store a date-only interval's upper bound for that guard, never its registration
+    // clock. Only the event's receivedDate is an arrival fact for a backfill.
+    const receiptBound = input.receivedDate ? input.receivedDate+'T23:59:59.999999+08:00' : now;
     const inserted = input.cuttingOrderId
       ? await client.query<{
           receipt_id: string;
@@ -1536,16 +1540,13 @@ export class ReceivingService {
           `INSERT INTO receiving_receipts(
              receipt_id,receiving_batch_id,cutting_order_id,style_no,document_quantity,actual_quantity,defective_quantity,
              receiving_source,received_by,operation_event_id,request_id,received_at
-           ) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,COALESCE(
-             ($12::date+($13::timestamptz AT TIME ZONE 'Asia/Shanghai')::time) AT TIME ZONE 'Asia/Shanghai',
-             $13::timestamptz
-           ))
+           ) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::timestamptz)
            RETURNING receipt_id,receiving_batch_id,style_no,document_quantity,actual_quantity,defective_quantity,
                      difference_quantity,received_by,received_at`,
           [
             receiptId,receivingBatchId,input.cuttingOrderId,input.styleNo,input.documentQuantity,
             input.actualQuantity,input.defectiveQuantity,input.receivingSource,actor.actorId,eventId,
-            actor.requestId,input.receivedDate,now,
+            actor.requestId,receiptBound,
           ],
         )
       : await client.query<{
@@ -1562,15 +1563,12 @@ export class ReceivingService {
           `INSERT INTO receiving_receipts(
              receipt_id,receiving_batch_id,style_no,document_quantity,actual_quantity,defective_quantity,
              receiving_source,received_by,operation_event_id,request_id,received_at
-           ) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,COALESCE(
-             ($11::date+($12::timestamptz AT TIME ZONE 'Asia/Shanghai')::time) AT TIME ZONE 'Asia/Shanghai',
-             $12::timestamptz
-           ))
+           ) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::timestamptz)
            RETURNING receipt_id,receiving_batch_id,style_no,document_quantity,actual_quantity,defective_quantity,
                      difference_quantity,received_by,received_at`,
           [
             receiptId,receivingBatchId,input.styleNo,input.documentQuantity,input.actualQuantity,
-            input.defectiveQuantity,input.receivingSource,actor.actorId,eventId,actor.requestId,input.receivedDate,now,
+            input.defectiveQuantity,input.receivingSource,actor.actorId,eventId,actor.requestId,receiptBound,
           ],
         );
     if (addsDocument) {
@@ -1612,7 +1610,7 @@ export class ReceivingService {
       defectiveQuantity: row.defective_quantity,
       differenceQuantity: comparison - input.documentQuantity,
       receivedBy: row.received_by,
-      receivedAt: row.received_at.toISOString(),
+      receivedAt: input.receivedDate ?? row.received_at.toISOString(),
     };
   }
 

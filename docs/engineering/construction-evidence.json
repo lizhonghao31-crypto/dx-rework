@@ -1,183 +1,178 @@
 {
   "version": 1,
-  "base": "9d5518b6ec576f83566404b724427c969792cd45",
-  "sourceFingerprint": "e896dd35a2b7ea9849057e9226ee0b89f3c63cfcf00151acba98a76a2c1eb6a3",
+  "base": "48269f7e0ae1ee50c8356c7aa94d25df776e80e2",
+  "sourceFingerprint": "16a112578a8429916cd1ee5ff7c7312f96c1418a498673b4c60604046c18a21d",
   "risk": "full",
   "checks": [
     {
-      "id": "native",
+      "id": "nativecombo",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/receiving-board-native-browser-postgres.test.ts -t effective\\ comparison\\|first\\ over-receipt\\|post-dispatch\\ split --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-pr12/cd6/native.json",
-      "testedHead": "10c057b8d479fa3bd1e7b07550503f002bfe6ef2",
-      "sourceFingerprint": "e896dd35a2b7ea9849057e9226ee0b89f3c63cfcf00151acba98a76a2c1eb6a3",
-      "cwd": "/tmp/dx-pr12/cd6/src",
-      "startedAt": "2026-12-31T10:31:09.383Z",
-      "endedAt": "2026-12-31T10:32:11.944Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/receiving-board-native-browser-postgres.test.ts tests/unit/receiving-summary.test.ts tests/unit/receiving-span.test.ts -t warehouse\\ backfill\\ date\\|effective\\ comparison\\|post-dispatch\\ split\\|receiving/packing\\ projection\\|never\\ skips\\ an\\ unknown\\|separates\\ first\\ delivery\\|keeps\\ first-delivery\\|Final10\\|retains\\ first\\ crossing --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-pr12/f13/nativecombo.json",
+      "testedHead": "19f86065a2f78dd1fad3d8f07fe0bae49e46745f",
+      "sourceFingerprint": "16a112578a8429916cd1ee5ff7c7312f96c1418a498673b4c60604046c18a21d",
+      "cwd": "/tmp/dx-pr12/f13/src",
+      "startedAt": "2026-12-31T11:25:07.318Z",
+      "endedAt": "2026-12-31T11:26:02.805Z",
       "exitCode": 0,
-      "passed": 3,
+      "passed": 12,
       "failed": 0,
-      "skipped": 15,
-      "log": "/tmp/dx-pr12/cd6/native.json",
-      "logSha256": "261dbf8490ef8fbc2e6389a169c712e0bb59c6bbdbef74e52e286aa42edc2110",
+      "skipped": 17,
+      "log": "/tmp/dx-pr12/f13/nativecombo.json",
+      "logSha256": "94f7c7ed5ae55edf9c1559ccc8d22bb82cbb3522a6d7a56ae34ef48f3277dfd3",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "261dbf8490ef8fbc2e6389a169c712e0bb59c6bbdbef74e52e286aa42edc2110"
+          "sha256": "94f7c7ed5ae55edf9c1559ccc8d22bb82cbb3522a6d7a56ae34ef48f3277dfd3"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。真实 Chromium 和 PostgreSQL 从仓库收货、未收足及全部、原补收链接、分厂逐笔质检到收货导出。Root 选择替换图片，核电脑与手机实际行高、移除和原凭证。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。仓管在生产收货入口按日期补录，真实浏览器查回货看板和实际下载的 Excel；同日发厂、跨日补录和重复请求分别验证，分厂明细与旧收货仍可回查。"
     },
     {
-      "id": "legacy",
+      "id": "checkscombo",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/receiving-postgres.test.ts tests/integration/sourcing-pr03-postgres.test.ts -t exports\\ the\\ complete\\ filtered\\ quantity\\ snapshot\\|SLA08\\ keeps\\ collected --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-pr12/cd6/legacy.json",
-      "testedHead": "10c057b8d479fa3bd1e7b07550503f002bfe6ef2",
-      "sourceFingerprint": "e896dd35a2b7ea9849057e9226ee0b89f3c63cfcf00151acba98a76a2c1eb6a3",
-      "cwd": "/tmp/dx-pr12/cd6/src",
-      "startedAt": "2026-12-31T10:32:11.960Z",
-      "endedAt": "2026-12-31T10:32:48.159Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/receiving-postgres.test.ts tests/integration/production-closure-postgres.test.ts tests/unit/receiving-summary.test.ts tests/unit/receiving-span.test.ts tests/unit/v1-root-uat-receiving-backfill.test.ts -t analysis\\ PostgreSQL\\ facts\\|receiving\\ analysis\\ SQL\\ contracts\\|replaces\\ the\\ base\\ delivery\\|keeps\\ backfill\\|legacy\\ receipts\\|receiving/packing\\ projection\\|receiving\\ backfill\\|first\\ effective\\|spans\\|receipt\\ replay --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-pr12/f13/checkscombo.json",
+      "testedHead": "19f86065a2f78dd1fad3d8f07fe0bae49e46745f",
+      "sourceFingerprint": "697cf37606671069fc24d306e56d7b92244b73bb30d2dca889153132fee05f85",
+      "cwd": "/tmp/dx-pr12/f13/src",
+      "startedAt": "2026-12-31T10:37:39.942Z",
+      "endedAt": "2026-12-31T10:37:56.865Z",
       "exitCode": 0,
-      "passed": 2,
+      "passed": 26,
       "failed": 0,
-      "skipped": 203,
-      "log": "/tmp/dx-pr12/cd6/legacy.json",
-      "logSha256": "0a2903604c5ab16fd1000eecab148801eea4b4c84a050fb41099ce264f751dc6",
+      "skipped": 55,
+      "log": "/tmp/dx-pr12/f13/checkscombo.json",
+      "logSha256": "b589cb95387baafd046037923069dc7ed3cb2bee2471d16fa1df2df52933d0a9",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "0a2903604c5ab16fd1000eecab148801eea4b4c84a050fb41099ce264f751dc6"
+          "sha256": "b589cb95387baafd046037923069dc7ed3cb2bee2471d16fa1df2df52933d0a9"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。旧收货导出、零与未知装箱、收齐与补录待办的原权限及数量版本。"
-    },
-    {
-      "id": "destination",
-      "kind": "tests",
-      "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/unit/todo-destination-parity.test.ts tests/unit/todo-qc-lazy-clock.test.ts tests/unit/todo-deep-link.test.ts tests/unit/todo-presentation.test.ts tests/unit/my-todos-navigation.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-pr12/cd6/destination.json",
-      "testedHead": "10c057b8d479fa3bd1e7b07550503f002bfe6ef2",
-      "sourceFingerprint": "e896dd35a2b7ea9849057e9226ee0b89f3c63cfcf00151acba98a76a2c1eb6a3",
-      "cwd": "/tmp/dx-pr12/cd6/src",
-      "startedAt": "2026-12-31T10:32:48.173Z",
-      "endedAt": "2026-12-31T10:32:52.017Z",
-      "exitCode": 0,
-      "passed": 38,
-      "failed": 0,
-      "skipped": 0,
-      "log": "/tmp/dx-pr12/cd6/destination.json",
-      "logSha256": "8c9051e49063044cd9f89b9e61ae93aa85e28aebc2f0a3d04bd26d8ebc058f8e",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "8c9051e49063044cd9f89b9e61ae93aa85e28aebc2f0a3d04bd26d8ebc058f8e"
-        }
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。核查 PostgreSQL 首收与多次收货、旧补录、分厂、生效收货及结案时间范围、统计、权限与审计。",
+      "inputPaths": [
+        "apps",
+        "packages",
+        "tests/unit",
+        "tests/helpers",
+        "tests/fixtures",
+        "tests/acceptance",
+        "tests/integration/receiving-postgres.test.ts",
+        "tests/integration/production-closure-postgres.test.ts",
+        "tests/unit/receiving-summary.test.ts",
+        "tests/unit/receiving-span.test.ts",
+        "tests/unit/v1-root-uat-receiving-backfill.test.ts"
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。质检待办、深链、回到原批次、角色和显示逻辑不退化。"
-    },
-    {
-      "id": "pmc",
-      "kind": "tests",
-      "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/unit/digital-pmc-readonly-access.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-pr12/cd6/pmc.json",
-      "testedHead": "10c057b8d479fa3bd1e7b07550503f002bfe6ef2",
-      "sourceFingerprint": "e896dd35a2b7ea9849057e9226ee0b89f3c63cfcf00151acba98a76a2c1eb6a3",
-      "cwd": "/tmp/dx-pr12/cd6/src",
-      "startedAt": "2026-12-31T10:30:52.432Z",
-      "endedAt": "2026-12-31T10:30:58.337Z",
-      "exitCode": 0,
-      "passed": 42,
-      "failed": 0,
-      "skipped": 0,
-      "log": "/tmp/dx-pr12/cd6/pmc.json",
-      "logSha256": "5f30fe79a6480838583928666fc41658715ee09678c189158638dbd0d7a206f0",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "5f30fe79a6480838583928666fc41658715ee09678c189158638dbd0d7a206f0"
-        }
-      ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。PMC只读、兼岗质检从原收货范围取厂名与停用岗位反向断言。"
+      "inputFingerprint": "8d2bef6c7b99f6a8755cf8183f485cad81828e192c797de3971d44ee0ae47205"
     }
   ],
   "rules": [
     {
-      "source": "Eric 授权的五张两批方案。第一批 PR12-E 修现场收货 05、07、08、09、10。",
-      "rule": "未收足筛选按待收余量，范围不明沿用原展示。按每次实际收货的有效分厂关系读取厂名，保留原质检提交和数量版本。只修原按钮文字与勾选行、收货合计的排版。",
-      "initialization": "不回填历史、不动旧账。分厂缺确证不能推测。已收足和超收在全部仍可按原权限补收。",
-      "dateAndPermission": "保留补录精度和审核权限，厂名用于原有可见的质检待办和质检办理，未修改结案版本及待办标识。",
-      "expectation": "应收40收60，未收足不再混入该笔，全部仍可补收。同款两家分厂明细、质检和原Excel一致。原待办逐笔办理，不影响复检和装箱。",
+      "source": "Eric 批准五张两批的 PR12-F，原第 06 项。",
+      "rule": "补录的实际到仓只有北京时间的日期。原始登记时刻单独保留，凭原创建事件识别补录，不把登记时分用于收货或物流。正常收货保留真实时间。",
+      "initialization": "复用原事实和审计，不迁移旧账。旧记录按原补录事件、原日期和已有来源读取，不拿更正或重复提交的时间重算。",
+      "dateAndPermission": "历史日期只能按日核对；授权、原范围、收货及质检校验仍有效。普通仓管不必另填历史时分。",
+      "expectation": "12月31日补12月30日只显示12月30日，登记时间单独保留。历史补录、分厂、正常收货、统计与导出不混日，分批收齐和结案原逻辑保留。",
       "reads": [
-        "apps/api/src/production-platform/garment-quality.ts",
+        "apps/api/src/receiving/receiving-delivery-note.ts",
+        "apps/api/migrations/0262_factory_receipt_scope.sql",
         "apps/api/src/production-platform/garment-sla-evidence.ts",
         "apps/api/src/production-platform/receiving-summary.ts",
-        "apps/api/src/production-platform/quality-center-garment-directory.ts",
-        "apps/api/src/receiving/receiving-quantity-query.ts",
-        "apps/api/migrations/0262_factory_receipt_scope.sql",
-        "apps/web/src/receiving-board-edit-session.tsx",
-        "apps/web/src/quality-workbench-route.ts",
-        "apps/web/src/order-closure-panel.tsx",
-        "apps/web/src/todo-route-link.ts",
-        "apps/api/src/todos/deep-link.ts"
+        "apps/api/src/receiving/receipt-factory-names.ts"
       ],
       "oldTests": [
         "tests/integration/receiving-postgres.test.ts",
-        "tests/integration/sourcing-pr03-postgres.test.ts",
-        "tests/unit/todo-qc-lazy-clock.test.ts",
-        "tests/unit/todo-deep-link.test.ts",
-        "tests/unit/todo-presentation.test.ts",
-        "tests/unit/my-todos-navigation.test.ts"
+        "tests/integration/production-closure-postgres.test.ts",
+        "tests/unit/receiving-summary.test.ts",
+        "tests/unit/receiving-span.test.ts",
+        "tests/unit/v1-root-uat-receiving-backfill.test.ts"
       ],
       "writes": [
-        "apps/api/src/production-platform/garment-quality-todos.ts",
-        "apps/api/src/production-platform/order-closure-service.ts",
-        "apps/api/src/receiving/pending-receiving-view.ts",
-        "apps/api/src/receiving/receipt-factory-names.ts",
+        "apps/api/src/receiving/native-receipt-admission.ts",
+        "apps/api/src/receiving/native-receipt-qualification.ts",
+        "apps/api/src/receiving/receiving-analysis.ts",
         "apps/api/src/receiving/receiving-board-query.ts",
-        "apps/web/src/factory-flow-panel.css",
-        "apps/web/src/my-todos-page.tsx",
-        "apps/web/src/order-board-page.css",
+        "apps/api/src/receiving/receiving-date.ts",
+        "apps/api/src/receiving/receiving-quantity-query.ts",
+        "apps/api/src/receiving/receiving-service.ts",
+        "apps/api/src/sourcing/production-analysis.ts",
+        "apps/api/src/sourcing/production-closure-service.ts",
         "apps/web/src/order-board-page.tsx",
-        "apps/web/src/order-closure-panel.tsx",
-        "apps/web/src/receiving-page.tsx",
-        "packages/contracts/src/order-closure.ts",
+        "apps/web/src/production-analysis-panel.tsx",
+        "apps/web/src/production-closure-ui.tsx",
+        "apps/web/src/receiving-analysis-panel.tsx",
+        "apps/web/src/receiving-time.ts",
+        "packages/contracts/src/production-closure.ts",
+        "tests/integration/production-analysis-postgres.cases.ts",
         "tests/integration/receiving-board-native-browser-postgres.test.ts",
-        "tests/unit/digital-pmc-readonly-access.test.ts"
+        "tests/integration/receiving-postgres.test.ts",
+        "tests/unit/receiving-summary.test.ts",
+        "apps/api/src/receiving/receiving-service.ts#createInTransaction"
       ],
       "checks": [
-        "native",
-        "legacy",
-        "destination",
-        "pmc"
+        "nativecombo",
+        "checkscombo"
       ],
       "newTests": [
+        "tests/integration/production-analysis-postgres.cases.ts",
         "tests/integration/receiving-board-native-browser-postgres.test.ts",
-        "tests/unit/digital-pmc-readonly-access.test.ts"
+        "tests/integration/receiving-postgres.test.ts",
+        "tests/unit/receiving-summary.test.ts"
       ]
     }
   ],
   "authorizationScope": [
     {
-      "path": "apps/api/src/receiving/pending-receiving-view.ts",
+      "path": "apps/api/src/receiving/native-receipt-admission.ts",
       "action": "modified",
       "kind": "read-only",
       "symbols": [],
-      "behavior": "仅按已有收货明细的有效关联读厂名，原角色授权后显示。筛选先排除已知余量为零的行，不改收货、质检数量、仓库权限或历史。"
+      "behavior": "沿用各自已授权的收货记录，按原事件识别日期精度，读回、导出与统计不拼接补录时分。"
     },
     {
-      "path": "apps/api/src/receiving/receipt-factory-names.ts",
-      "action": "added",
+      "path": "apps/api/src/receiving/native-receipt-qualification.ts",
+      "action": "modified",
       "kind": "read-only",
       "symbols": [],
-      "behavior": "仅按已有收货明细的有效关联读厂名，原角色授权后显示。筛选先排除已知余量为零的行，不改收货、质检数量、仓库权限或历史。"
+      "behavior": "沿用各自已授权的收货记录，按原事件识别日期精度，读回、导出与统计不拼接补录时分。"
+    },
+    {
+      "path": "apps/api/src/receiving/receiving-analysis.ts",
+      "action": "modified",
+      "kind": "read-only",
+      "symbols": [],
+      "behavior": "沿用各自已授权的收货记录，按原事件识别日期精度，读回、导出与统计不拼接补录时分。"
     },
     {
       "path": "apps/api/src/receiving/receiving-board-query.ts",
       "action": "modified",
       "kind": "read-only",
       "symbols": [],
-      "behavior": "仅按已有收货明细的有效关联读厂名，原角色授权后显示。筛选先排除已知余量为零的行，不改收货、质检数量、仓库权限或历史。"
+      "behavior": "沿用各自已授权的收货记录，按原事件识别日期精度，读回、导出与统计不拼接补录时分。"
+    },
+    {
+      "path": "apps/api/src/receiving/receiving-date.ts",
+      "action": "added",
+      "kind": "read-only",
+      "symbols": [],
+      "behavior": "沿用各自已授权的收货记录，按原事件识别日期精度，读回、导出与统计不拼接补录时分。"
+    },
+    {
+      "path": "apps/api/src/receiving/receiving-quantity-query.ts",
+      "action": "modified",
+      "kind": "read-only",
+      "symbols": [],
+      "behavior": "沿用各自已授权的收货记录，按原事件识别日期精度，读回、导出与统计不拼接补录时分。"
+    },
+    {
+      "path": "apps/api/src/receiving/receiving-service.ts",
+      "action": "modified",
+      "kind": "core-write",
+      "symbols": [
+        "createInTransaction"
+      ],
+      "behavior": "补录以原选的日期落库，与真实登记时刻分离，返回日期。保持原普通收货、关联、幂等与原有授权。"
     }
   ]
 }

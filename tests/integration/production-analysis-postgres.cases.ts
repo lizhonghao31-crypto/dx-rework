@@ -23,7 +23,9 @@ const url=process.env.TEST_DATABASE_URL??process.env.DATABASE_URL;
     await createOwnedPostgresSchema(admin,schema);
     await database.query("SET TIME ZONE 'UTC'");
     await database.query(`CREATE TABLE receiving_batches(receiving_batch_id uuid PRIMARY KEY,deleted_at timestamptz,actual_quantity_adjustment bigint DEFAULT 0);
-      CREATE TABLE receiving_receipts(receipt_id uuid PRIMARY KEY,receiving_batch_id uuid,received_at timestamptz,actual_quantity bigint);
+      CREATE TABLE receiving_receipts(receipt_id uuid PRIMARY KEY,receiving_batch_id uuid,received_at timestamptz,actual_quantity bigint,
+        receiving_source text DEFAULT 'initial',operation_event_id uuid);
+      CREATE TABLE operation_events(event_id uuid PRIMARY KEY,after_state jsonb);
       CREATE TABLE receiving_receipt_corrections(correction_id uuid,receipt_id uuid,actual_quantity bigint,created_at timestamptz);
       CREATE TABLE sourcing_production_receipt_links(receipt_id uuid PRIMARY KEY,production_order_id uuid);
       CREATE VIEW sourcing_effective_receipt_links AS SELECT * FROM sourcing_production_receipt_links;
@@ -77,6 +79,22 @@ const url=process.env.TEST_DATABASE_URL??process.env.DATABASE_URL;
     expect(item).toMatchObject({receivedQuantity:"95",shippedQuantity:"90",receivingState:"quantity_met",archivedReceiptCount:1,unallocatedBatchCount:0});
     expect(item.firstReceivedAt).toBe("2026-09-04T00:00:00.000Z");expect(item.shippedOn).toBe("2026-09-04");expect(item.receipts.find(row=>row.receiptId===receipt)?.correctionId).toBe(correction);
     expect(item.quality?.reworkOrderCount).toBe(2);expect(item.quality?.orders.map(row=>row.quantity)).toEqual(["10","10"]);
+  });
+  it("keeps an original date-only receipt separate from exact production timestamps",async()=>{
+    const event=randomUUID();
+    await database.query("INSERT INTO operation_events VALUES($1,$2)",[event,{backfilled:true,receivedDate:"2026-09-04"}]);
+    // This legacy source predates receiving_source. Only the original event marks its precision.
+    await database.query("UPDATE receiving_receipts SET receiving_source='legacy',operation_event_id=$2,received_at='2026-09-04T17:22:22.445+08:00' WHERE receipt_id=$1",[receipt,event]);
+    try{
+      const item=(await read({},actor,[orders[0]!])).items[0]!;
+      expect(item.firstReceivedAt).toBe("2026-09-04");
+      expect(item.receipts.find(row=>row.receiptId===receipt)?.receivedAt).toBe("2026-09-04");
+      expect(item.receipts.find(row=>row.receiptId!==receipt&&!row.archived)?.receivedAt).toBe("2026-09-05T00:00:00.000Z");
+      expect(item.receivedQuantity).toBe("95");
+    }finally{
+      await database.query("UPDATE receiving_receipts SET receiving_source='initial',operation_event_id=NULL,received_at='2026-09-04' WHERE receipt_id=$1",[receipt]);
+      await database.query("DELETE FROM operation_events WHERE event_id=$1",[event]);
+    }
   });
   it("does not turn unallocated batch adjustments into a completed receipt claim",async()=>{
     await database.query("UPDATE receiving_batches SET actual_quantity_adjustment=-10 WHERE receiving_batch_id=$1",[batch]);
