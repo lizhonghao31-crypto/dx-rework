@@ -1,3 +1,4 @@
+import {archivedSpecialClosure} from '../helpers/archived-special-closure.js';
 import {r5RoleFixture} from '../helpers/r5-role-fixture.js';
 import {randomUUID} from 'node:crypto';
 import {join} from 'node:path';
@@ -19,7 +20,12 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
  beforeAll(async()=>{
   h=await supplychainSettingsBrowser(url!,join(process.env.RUNNER_TEMP??tmpdir(),'bulk-washing-ui-'+randomUUID()),{fullApp:true});
   inspector=await r5RoleFixture(h.db,h.f.access,{...h.f.root,requestId:randomUUID()},'quality_control');
-  const f=h.f,ready=await f.bulkReady('无',undefined,1,undefined,{quantity:100});orderId=ready.id;
+  const f=h.f,{id,line}=await receivedOrder();orderId=id;
+  const time={minutes:60,calendar:'continuous' as const,reminder:{enabled:true,percent:70}},db=await f.db.connect();
+  try{await db.query('BEGIN');await adoptBulkWashingWithClient(db,f.root,orderId,line,0,{arrangement:{mode:'after_receipt',reference:'TEST',revision:1,accounting:'additional',washing:time,inspection:time},staff:{logisticsId:f.people['embroidery-washing-merchandiser']!.actorId,inspectorId:inspector.actor.actorId},fee:{kind:'pending'},sourceRef:'TEST approved washing'});await db.query('COMMIT');}finally{db.release();}
+ });
+ async function receivedOrder(){
+  const f=h.f,ready=await f.bulkReady('无',undefined,1,undefined,{quantity:100});const orderId=ready.id;
   const line=(await f.db.query('SELECT line_id FROM digital_production_po_lines WHERE production_order_id=$1',[orderId])).rows[0].line_id;
   const cut=(await f.db.query('SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1',[ready.caseId])).rows[0].cutting_order_id;
   const cutter={...f.people['cutting-worker']!,authorizationCapability:'cutting:records:create',authorizationCapabilities:['cutting:records:create']};
@@ -28,9 +34,8 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   await new ReceivingService(f.db).create(warehouse,{cuttingOrderId:cut,documentQuantity:30,actualQuantity:30,attachmentIds:[await f.image(warehouse)]},randomUUID());
   const receipt=(await garmentQuality(f.db,orderId))[0]!;
   await new GarmentQualityService(f.db).record(f.root,orderId,{receiptId:receipt.receiptId,quantityVersion:receipt.quantityVersion,qualifiedQuantity:30,occurredAt:new Date().toISOString(),problem:''},randomUUID());
-  const time={minutes:60,calendar:'continuous' as const,reminder:{enabled:true,percent:70}},db=await f.db.connect();
-  try{await db.query('BEGIN');await adoptBulkWashingWithClient(db,f.root,orderId,line,0,{arrangement:{mode:'after_receipt',reference:'TEST',revision:1,accounting:'additional',washing:time,inspection:time},staff:{logisticsId:f.people['embroidery-washing-merchandiser']!.actorId,inspectorId:inspector.actor.actorId},fee:{kind:'pending'},sourceRef:'TEST approved washing'});await db.query('COMMIT');}finally{db.release();}
- });
+  return {id:orderId,line};
+ }
  afterAll(async()=>{if(h){await h.writeEvidence();await h.dispose();}});
  it('keeps factory denial scoped and settled while assigned washing logistics and QC retain their own narrow region',async()=>{
   for(const [id,kinds]of [[h.f.people['embroidery-washing-merchandiser']!.actorId,['send','return']],[inspector.actor.actorId,['inspection']]] as const){
@@ -190,6 +195,29 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
    await page.screenshot({path:join(h.evidence,'packing-ready-original-qc-time-390.png'),fullPage:true});
   }catch(error){await tab.page.screenshot({path:join(h.evidence,'packing-ready-qc-time-failure.png'),fullPage:true});await writeFile(join(h.evidence,'packing-ready-qc-time-failure.txt'),JSON.stringify({body:await tab.page.locator('body').innerText(),requests:h.requests.filter(request=>request.session===tab.session)},null,2));throw error;}finally{await tab.context.close();}
+ });
+ it('keeps Root time verification on a historical closed receipt without reopening QC',async()=>{
+  const {id}=await receivedOrder(),before=(await garmentQuality(h.db,id))[0]!;
+  await archivedSpecialClosure(h.db,{...h.f.root,requestId:randomUUID()},id,'TEST historical arrival time');
+  const tab=await h.open(h.f.root.actorId,1165,{},`/ui/digital-production?closure=${id}`);
+  try{
+   const page=tab.page;
+   await page.locator('details#receipts[open] > summary').waitFor();
+   await page.locator('#receipt-'+before.receiptId).waitFor({state:'attached'});
+   const summary=page.getByText(`本批已检查 · 合格 ${before.qualifiedQuantity} / ${before.quantity}`,{exact:true});
+   expect(await summary.count()).toBe(1);
+   await summary.click();
+   expect(await page.getByRole('button',{name:'保存到仓质检'}).count()).toBe(0);
+   expect(await page.getByLabel('本批合格数量').count()).toBe(0);
+   await page.getByRole('textbox',{name:'核实依据'}).fill('TEST checked original evidence');
+   const verified=page.waitForResponse(r=>r.url().endsWith('/closure/quality/verify-time')&&r.request().method()==='POST');
+   await page.getByRole('button',{name:'核实原检查时间',exact:true}).click();
+   expect((await verified).status()).toBe(200);
+   await page.getByRole('button',{name:'核实原检查时间',exact:true}).waitFor({state:'hidden'});
+   expect((await garmentQuality(h.db,id))[0]).toMatchObject({eventId:before.eventId,completedAt:before.completedAt,
+    quantityVersion:before.quantityVersion,qualifiedQuantity:before.qualifiedQuantity,timeQuality:'已核实'});
+   expect((await h.db.query('SELECT 1 FROM digital_order_closures WHERE production_order_id=$1',[id])).rowCount).toBe(1);
+  }finally{await tab.context.close();}
  });
  it('assigned logistics records30 sent and20 returned, then QC releases only20 in the same existing page',async()=>{
   const path=`/ui/digital-production?factory=${orderId}&factoryAction=washing`;

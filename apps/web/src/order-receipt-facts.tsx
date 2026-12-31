@@ -76,8 +76,8 @@ export function OrderReceiptFacts({orderId,anchor=''}:{orderId:string;anchor?:st
    <p>{q.supplierName&&q.supplierName+' · '}{receiptTime(q)} · 本批实收 {q.quantity} · {q.inspected?
     q.qualifiedQuantity!=null?`已检查，合格 ${q.qualifiedQuantity}`:q.result==='qualified'?'检查合格':q.result==='unqualified'?'检查不合格':'已检查':
     q.priorInspection?'本批数量已更正，需核对原检查范围':'到仓检查待办理'}</p>
-   {sheet.canRecordQuality&&q.inspected&&q.qualifiedQuantity!=null?
-    <LegacyGarmentQualityForm key={q.quantityVersion} orderId={orderId} receipt={q} canVerify={sheet.canVerifyQualityTime===true} onSaved={reload}/>:
+   {(sheet.canRecordQuality||sheet.canVerifyQualityTime)&&q.inspected&&q.qualifiedQuantity!=null?
+    <LegacyGarmentQualityForm key={q.quantityVersion} orderId={orderId} receipt={q} canRecord={sheet.canRecordQuality===true} canVerify={sheet.canVerifyQualityTime===true} onSaved={reload}/>:
     <>{q.problem&&<p>{q.problem}</p>}<OriginalGarmentQualityPhotos orderId={orderId} receipt={q}/>
      {sheet.canRecordQuality&&<a href={garmentReceiptPath(q.receiptId,q.quantityVersion,urls.base,motherReturn,orderId)}>{q.inspected?'查看记录':'去检查'}</a>}</>}
   </div>)}
