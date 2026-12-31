@@ -1057,7 +1057,7 @@
   },
   {
     "version": "0266_rework_good_quantity",
-    "checksum": "46eb2cec05248c8fa05e0d3e728be9b14a5d3dbeec9f02823d7889d4d0da0fc5",
+    "checksum": "5e13e6d3e1036e5deb684ace433bb74efd4b04111e9644d2ad52d4a1a2825707",
     "strategy": "quiesce-backup-transactional-ddl",
     "schema": "public",
     "tables": [

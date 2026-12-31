@@ -17,20 +17,45 @@ RETURNS numeric LANGUAGE sql STABLE AS $$
       AND w.source_receiving_batch_id IS NOT NULL AND w.source_craft_qc_check_id IS NULL
       AND w.status<>'deleted'
   )
-  -- A legacy whole-batch job stays whole-batch. Older individual reports
-  -- use only corrections already recorded when the first report was made.
-  SELECT coalesce(s.frozen, (
-    SELECT greatest(sum(coalesce(c.actual_quantity,r.actual_quantity)-
-                        coalesce(c.defective_quantity,r.defective_quantity)),0)
-    FROM receiving_receipts r JOIN operation_events creation ON creation.event_id=r.operation_event_id
-    LEFT JOIN LATERAL (
-      SELECT x.actual_quantity,x.defective_quantity FROM receiving_receipt_corrections x
-      WHERE x.receipt_id=r.receipt_id AND (s.cutoff IS NULL OR x.created_at<=s.cutoff)
-      ORDER BY x.created_at DESC,x.correction_id DESC LIMIT 1
-    ) c ON true
-    WHERE r.receiving_batch_id=s.batch_id AND (s.receipt_id IS NULL OR r.receipt_id=s.receipt_id)
-      AND (s.cutoff IS NULL OR creation.created_at<=s.cutoff)
-  )) FROM source s
+  -- Individual receipts carry their own corrections. Batch adjustments
+  -- already include those deltas, so never add them a second time.
+  SELECT coalesce(s.frozen, CASE
+    WHEN s.receipt_id IS NOT NULL THEN (
+      SELECT greatest(coalesce(c.actual_quantity,r.actual_quantity)-
+                      coalesce(c.defective_quantity,r.defective_quantity),0)
+      FROM receiving_receipts r JOIN operation_events creation ON creation.event_id=r.operation_event_id
+      LEFT JOIN LATERAL (
+        SELECT x.actual_quantity,x.defective_quantity FROM receiving_receipt_corrections x
+        WHERE x.receipt_id=r.receipt_id AND (s.cutoff IS NULL OR x.created_at<=s.cutoff)
+        ORDER BY x.created_at DESC,x.correction_id DESC LIMIT 1
+      ) c ON true
+      WHERE r.receiving_batch_id=s.batch_id AND r.receipt_id=s.receipt_id
+        AND (s.cutoff IS NULL OR creation.created_at<=s.cutoff)
+    )
+    WHEN s.cutoff IS NULL THEN (
+      SELECT greatest(coalesce(sum(r.actual_quantity-r.defective_quantity),0)
+               +b.actual_quantity_adjustment-b.defective_quantity_adjustment,0)
+      FROM receiving_batches b LEFT JOIN receiving_receipts r USING(receiving_batch_id)
+      WHERE b.receiving_batch_id=s.batch_id GROUP BY b.receiving_batch_id
+    )
+    -- Pre-upgrade reports have no stored limit. The last audited batch
+    -- correction/merge already covers all receipts then present. Add only
+    -- further arrivals on this batch through the original first report.
+    ELSE (
+      WITH adjustment AS (
+        SELECT created_at,(after_state->>'actualQuantity')::bigint
+                 -coalesce((after_state->>'defectiveQuantity')::bigint,0) good
+        FROM operation_events WHERE entity_type='receiving_batch' AND entity_id=s.batch_id::text
+          AND action IN ('receiving.batch.correct','receiving.batch.merge') AND created_at<=s.cutoff
+        ORDER BY created_at DESC,event_id DESC LIMIT 1
+      )
+      SELECT greatest(coalesce((SELECT good FROM adjustment),0)+coalesce(sum(r.actual_quantity-r.defective_quantity),0),0)
+      FROM receiving_receipts r JOIN operation_events creation ON creation.event_id=r.operation_event_id
+      WHERE r.receiving_batch_id=s.batch_id AND creation.created_at<=s.cutoff
+        AND creation.created_at>coalesce((SELECT created_at FROM adjustment),'-infinity'::timestamptz)
+        AND coalesce(creation.after_state->>'receivingBatchId',s.batch_id::text)=s.batch_id::text
+    )
+  END) FROM source s
 $$;
 
 CREATE OR REPLACE FUNCTION rework_original_quantity_bound(target_order_id uuid)

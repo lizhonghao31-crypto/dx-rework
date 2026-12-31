@@ -3437,6 +3437,24 @@ runWithPostgres("current-schema N01-N11 business chain", () => {
     const draft=await initiation.createDraft(qc(),{receivingBatchId:receipt.value.receivingBatchId,styleNo:"TEST-N05-QUANTITY-CEILING",orderQuantity:100,orderNo:"TEST-N05-CEILING",merchandiserUserId:ids.merchandiser,processingFactory:{type:"supplier",supplierId:factorySupplierId},tailInspectionRequired:false,inspectionReport:n01CoreInspectionReport("数量上限隔离测试"),problemPart:"袖口",problemDescription:"多人工序有效数量",reworkQuantity:5,attachmentIds:[imageId]},randomUUID());
     const submitted=await initiation.submit(qc(),draft.value.reworkOrderId,{expectedVersion:draft.value.version},randomUUID());
     const orderId=submitted.value.reworkOrderId;
+    // Before per-receipt correction rows existed, Root adjusted the whole batch.
+    // Exercise both directions through its original audit guard, then roll back the fixture.
+    const legacy=await database.connect();
+    try {
+      await legacy.query("BEGIN");
+      await legacy.query("SELECT set_config('dx_rework.receiving_root_action','correct',true)");
+      for (const [actual,defective] of [[120,0],[90,4]] as const) {
+        const event=randomUUID(),request=randomUUID(),batch=receipt.value.receivingBatchId;
+        await legacy.query(`INSERT INTO operation_events(event_id,request_id,actor_id,actor_roles,authorization_capability,
+          action,entity_type,entity_id,after_state) VALUES($1,$2,$3,ARRAY['root_superuser'],'receiving:correct',
+          'receiving.batch.correct','receiving_batch',$4,$5)`,[event,request,ids.patternRoot,batch,
+          {styleNo:"TEST-N05-QUANTITY-CEILING",documentQuantity:100,actualQuantity:actual,defectiveQuantity:defective}]);
+        await legacy.query(`UPDATE receiving_batches SET actual_quantity_adjustment=$1::bigint-100,defective_quantity_adjustment=$2,
+          updated_at=clock_timestamp(),version=version+1,updated_by=$3,last_operation_event_id=$4,last_request_id=$5
+          WHERE receiving_batch_id=$6`,[actual,defective,ids.patternRoot,event,request,batch]);
+        expect((await legacy.query("SELECT rework_good_limit($1)::int ceiling",[orderId])).rows[0]).toEqual({ceiling:actual-defective});
+      }
+    } finally { await legacy.query("ROLLBACK");legacy.release(); }
     const saved=await configuration.saveDraft(tailConfigure(),orderId,SaveProcessConfigurationSchema.parse({expectedOrderVersion:submitted.value.version,items:[{source:"catalog",processId:publicProcessId,executionKind:"worker",plannedQuantity:5,pricingUnit:"piece",unitPrice:0.1}]}),randomUUID());
     const item=saved.value.configuration!.items[0]!;
     await workerPlan.save(tailAssign(),orderId,{expectedOrderVersion:saved.value.orderVersion,configurationId:saved.value.configuration!.configurationId,expectedConfigurationVersion:saved.value.configuration!.configurationVersion,assignments:[{configurationItemId:item.configurationItemId,memberIds:[workerPersonId,quantityWorkerPersonId]}]},randomUUID());
