@@ -29,6 +29,12 @@ export function visitDraft(prior?:Attempt):VisitDraft{
 }
 export function prepareVisit(visit:Visit,lineId:string,draft:VisitDraft,progressIds:string[],qualityIds:string[],prior?:Attempt){
  const {execution:e,flow}=visit;
+ if(prior&&(prior.progress?.body.expectedScopeRevision??prior.quality?.body.expectedScopeRevision)!==e.scopeRevision){
+  // Recover a lost receipt with the original payload and key. Never rebuild
+  // a rejected part against a different allocation or submit it implicitly.
+  if(prior.progress?.state==='unknown'||prior.quality?.state==='unknown')return prior;
+  throw Error('工厂或 PO 范围已变化，请核对原厂单。');
+ }
  const id=prior?.id??createClientRequestId(),attempt:Attempt={id};
  const progress=draft.photosOnly||draft.state||draft.quantity||draft.reason.trim()||draft.note.trim()||draft.events.length;
  const quality=Boolean(draft.result||draft.problem.trim()||qualityIds.length);
@@ -59,7 +65,7 @@ export function prepareVisit(visit:Visit,lineId:string,draft:VisitDraft,progress
 }
 
 async function savePart<T>(part:Part<T>|undefined,submit:(body:T)=>Promise<boolean>){
- if(!part||part.state==='saved')return;
+ if(!part||part.state==='saved'||part.state==='failed')return;
  try{
   if(!await submit(part.body))throw new DigitalRequestError('回执与原提交不一致，请核对原记录',null);
   part.state='saved';delete part.error;

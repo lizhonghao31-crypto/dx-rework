@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "12379fe599b9f908b66a01f4f9970f9191a250f7",
-  "sourceFingerprint": "debe197d56bff82025809ebca51afc881cdb124d4d9d38c6ddc0789c34f4e72b",
+  "sourceFingerprint": "1b99372b68a8e7ad03e1fb1b6f82c531659ec75a63b3038e950d4562bd4b573b",
   "risk": "full",
   "checks": [
     {
@@ -9,21 +9,21 @@
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/factory-supervision-instances-browser-postgres.test.ts -t uses\\ one\\ assigned\\ QC\\|uses\\ the\\ original\\ assigned\\ quality\\|pairs\\ factory\\ visits\\|posts\\ two\\ exact\\ warehouse\\ craft --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-pr12/b13/visit.json",
-      "testedHead": "9d5518b6ec576f83566404b724427c969792cd45",
-      "sourceFingerprint": "debe197d56bff82025809ebca51afc881cdb124d4d9d38c6ddc0789c34f4e72b",
+      "testedHead": "4f5500c852cc5e85d453a32627fa266c2161391e",
+      "sourceFingerprint": "1b99372b68a8e7ad03e1fb1b6f82c531659ec75a63b3038e950d4562bd4b573b",
       "cwd": "/tmp/dx-pr12/b13/src",
-      "startedAt": "2026-12-31T14:13:25.960Z",
-      "endedAt": "2026-12-31T14:16:11.469Z",
+      "startedAt": "2026-12-31T14:24:45.767Z",
+      "endedAt": "2026-12-31T14:27:30.593Z",
       "exitCode": 0,
       "passed": 4,
       "failed": 0,
       "skipped": 24,
       "log": "/tmp/dx-pr12/b13/visit.json",
-      "logSha256": "cb7a590f3f06116be0f2822f338210c8486350f40b0fbd3c376b466e6200d9b1",
+      "logSha256": "75376a834e186547b7cca541bfce0fc5c40f4cd24708d1672611bb03def8d4c1",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "cb7a590f3f06116be0f2822f338210c8486350f40b0fbd3c376b466e6200d9b1"
+          "sha256": "75376a834e186547b7cca541bfce0fc5c40f4cd24708d1672611bb03def8d4c1"
         }
       ],
       "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。驻厂 QC 原待办、转厂、多 PO、组合提交失败恢复、照片与问答、原发货及仓库读回。 原二次工艺实收检查、返回和分片。"
@@ -33,21 +33,21 @@
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/qc-progress-retirement-postgres.test.ts tests/unit/digital-notification-position.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-pr12/b13/authority.json",
-      "testedHead": "9d5518b6ec576f83566404b724427c969792cd45",
-      "sourceFingerprint": "debe197d56bff82025809ebca51afc881cdb124d4d9d38c6ddc0789c34f4e72b",
+      "testedHead": "4f5500c852cc5e85d453a32627fa266c2161391e",
+      "sourceFingerprint": "1b99372b68a8e7ad03e1fb1b6f82c531659ec75a63b3038e950d4562bd4b573b",
       "cwd": "/tmp/dx-pr12/b13/src",
-      "startedAt": "2026-12-31T14:18:01.545Z",
-      "endedAt": "2026-12-31T14:19:50.673Z",
+      "startedAt": "2026-12-31T14:28:56.822Z",
+      "endedAt": "2026-12-31T14:30:42.248Z",
       "exitCode": 0,
       "passed": 16,
       "failed": 0,
       "skipped": 0,
       "log": "/tmp/dx-pr12/b13/authority.json",
-      "logSha256": "6acdd945b5d7d9ed7244f53b635716311aa0fff3de3348702966cd547499a2a3",
+      "logSha256": "fd04476b14af38e80dbddec55afb311a180a86645f6a626e047be6e0f63ac61a",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "6acdd945b5d7d9ed7244f53b635716311aa0fff3de3348702966cd547499a2a3"
+          "sha256": "fd04476b14af38e80dbddec55afb311a180a86645f6a626e047be6e0f63ac61a"
         }
       ],
       "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。驻厂 QC 指派和退场、提醒位置。"
@@ -57,21 +57,21 @@
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/pr13-receipt-work-browser-postgres.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-pr12/b13/menu.json",
-      "testedHead": "9d5518b6ec576f83566404b724427c969792cd45",
-      "sourceFingerprint": "debe197d56bff82025809ebca51afc881cdb124d4d9d38c6ddc0789c34f4e72b",
+      "testedHead": "4f5500c852cc5e85d453a32627fa266c2161391e",
+      "sourceFingerprint": "1b99372b68a8e7ad03e1fb1b6f82c531659ec75a63b3038e950d4562bd4b573b",
       "cwd": "/tmp/dx-pr12/b13/src",
-      "startedAt": "2026-12-31T14:12:02.840Z",
-      "endedAt": "2026-12-31T14:13:25.955Z",
+      "startedAt": "2026-12-31T14:27:30.598Z",
+      "endedAt": "2026-12-31T14:28:56.817Z",
       "exitCode": 0,
       "passed": 2,
       "failed": 0,
       "skipped": 0,
       "log": "/tmp/dx-pr12/b13/menu.json",
-      "logSha256": "170f8ec340c65f37fa8fe782d1ebbcc4d667d4a000bff5045e182e9844e121ad",
+      "logSha256": "f336581325ce90bd0348d6839d0102f146cae8a06c04ed4d49fba577061307b3",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "170f8ec340c65f37fa8fe782d1ebbcc4d667d4a000bff5045e182e9844e121ad"
+          "sha256": "f336581325ce90bd0348d6839d0102f146cae8a06c04ed4d49fba577061307b3"
         }
       ],
       "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。从电脑及手机菜单进入四模块，复用原草稿、核验不同收货批次和另一厂从待配置、启动、实际报数至核量完成，仓库和普通质检不能代办。"
@@ -81,21 +81,21 @@
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/unit/role-navigation-source.test.ts tests/unit/mobile-bottom-navigation.test.ts tests/unit/navigation-icons.test.ts tests/unit/finance-navigation-hierarchy.test.ts tests/unit/platform-permission-navigation-hub.test.ts tests/unit/v1-prelaunch-receiving-rework-contract.test.ts tests/unit/v2-workspace-navigation.test.ts tests/unit/workflow-navigation-access-contract.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-pr12/b13/shell.json",
-      "testedHead": "9d5518b6ec576f83566404b724427c969792cd45",
-      "sourceFingerprint": "debe197d56bff82025809ebca51afc881cdb124d4d9d38c6ddc0789c34f4e72b",
+      "testedHead": "4f5500c852cc5e85d453a32627fa266c2161391e",
+      "sourceFingerprint": "1b99372b68a8e7ad03e1fb1b6f82c531659ec75a63b3038e950d4562bd4b573b",
       "cwd": "/tmp/dx-pr12/b13/src",
-      "startedAt": "2026-12-31T14:04:18.222Z",
-      "endedAt": "2026-12-31T14:04:26.488Z",
+      "startedAt": "2026-12-31T14:25:21.253Z",
+      "endedAt": "2026-12-31T14:25:26.072Z",
       "exitCode": 0,
       "passed": 36,
       "failed": 0,
       "skipped": 0,
       "log": "/tmp/dx-pr12/b13/shell.json",
-      "logSha256": "8826fd4dd79bf47469772e5c94f5d0f3b220d8cc6302f35bee01d28d344f06d6",
+      "logSha256": "5194dac40935b1ab343e052cb249b212cd9ffde311bd9ee18d9ff850f7f856f8",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "8826fd4dd79bf47469772e5c94f5d0f3b220d8cc6302f35bee01d28d344f06d6"
+          "sha256": "5194dac40935b1ab343e052cb249b212cd9ffde311bd9ee18d9ff850f7f856f8"
         }
       ],
       "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。核对原桌面、手机、财务和岗位导航、收货按钮及原单链接。"

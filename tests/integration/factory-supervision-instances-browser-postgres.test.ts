@@ -450,6 +450,22 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
    await editor.getByText(/已报 5 \/ 100/).waitFor();
    expect((await reports.detail(f.root,id)).order.completedQuantity).toBe(105);
 
+   // Lose both responses on the original plant before a partial transfer.
+   const lost=new Map<string,{key:string;body:string}>();
+   for(const path of ['/qc-progress','/factory-flow/production-qc']){
+    await page.route('**'+path,async route=>{
+     if(route.request().method()!=='POST')return route.fallback();
+     const response=await route.fetch();
+     expect(response.ok(),await response.text()).toBe(true);
+     lost.set(path,{key:route.request().headers()['idempotency-key']!,body:route.request().postData()!});
+     await route.abort('failed');
+    },{times:1});
+   }
+   await editor.getByLabel('现场状态').selectOption('working');
+   await button('合格').click();
+   await button('提交').click();
+   await editor.getByText('进度结果待核对，质检结果待核对。',{exact:true}).waitFor();
+   expect(lost.size).toBe(2);
    // Transfer only the unfinished 95 white garments to another plant. The
    // original QC's draft and saved photos must not leak to that plant.
    const root={...f.root,authorizationCapability:'sourcing:view',authorizationCapabilities:[...(f.root.authorizationCapabilities??[]),'sourcing:view','sourcing:factory_change:request','sourcing:factory_change:verify','sourcing:owner:approve']};
@@ -462,6 +478,23 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
     transfer=(await f.sourcing.getCurrentFactoryChange(root,original.caseId)).item!;
    }
    if(transfer.status==='pending_owner')await f.sourcing.decideFactoryChange({...root,authorizationCapability:'sourcing:owner:approve'},original.caseId,transfer.factoryChangeRequestId,{decision:'approved',verificationReason:'TEST老板批准真实余量和合同价格'},randomUUID());
+   await page.getByRole('button',{name:'刷新',exact:true}).first().click();
+   await page.locator('[data-system-dialog-kind="confirm"]').getByRole('button',{name:'确认',exact:true}).click();
+   await editor.getByText(/已报 5 \/ 5/).waitFor();
+   const sent=new Map<string,{key:string;body:string}>();
+   page.on('request',r=>{
+    if(r.method()==='POST')for(const path of lost.keys())if(r.url().endsWith(path)){
+     sent.set(path,{key:r.headers()['idempotency-key']!,body:r.postData()!});
+    }
+   });
+   await button('重新保存').click();
+   await editor.getByText('进度已保存，质检已保存。',{exact:true}).waitFor();
+   expect(sent).toEqual(lost);
+   expect((await reports.detail(f.root,id)).order.completedQuantity).toBe(105);
+   const savedId=lost.get('/qc-progress')!.key;
+   expect((await flow.read(qc,original.id)).productionInspectionHistory!.filter(r=>r.submissionId===savedId)).toHaveLength(1);
+   const once=await h.db.query('SELECT 1 FROM digital_qc_progress_records WHERE observations @> $1::jsonb',[JSON.stringify([{submissionId:savedId}])]);
+   expect(once.rowCount).toBe(1);
    await page.reload();await editor.getByText(/已报 5 \/ 5/).waitFor();
    const origin=page.waitForResponse(r=>r.url().endsWith('/qc-progress/upload-intents'));
    await editor.getByLabel('本次现场照片',{exact:true}).setInputFiles({...photo,name:'TEST old plant.png'});

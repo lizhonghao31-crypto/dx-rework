@@ -100,7 +100,6 @@ function VisitEditor({visit,line,busy,refresh,history,transitions,details}:Edito
   setError('');setSaved('');
   writing.current=true;setSaving(true);
   try{
-   if(prior&&(prior.progress?.body.expectedScopeRevision??prior.quality?.body.expectedScopeRevision)!==e.scopeRevision)throw Error('工厂或 PO 范围已变化，请核对原厂单。');
    const attempt=prepareVisit(visit,lineId,draft,progressPhotos.ids,qualityPhotos.ids,prior);
    const next=await saveVisit(owner,visit,attempt);
    if(!alive.current)return;
