@@ -372,8 +372,10 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect(Date.parse(String(rows.at(-2)?.[9]))).toBe(Date.parse(mixed.value.receivedAt));
    await writeFile(join(evidence,'historical-receipt.xlsx'),revisedBook);
    expect.soft(board.rows[0]!.receivingHistory.at(-1)?.receivedAt).toBe(yesterday);
-   await page.reload();await page.getByRole('button',{name:/第3次收货/}).click();
-   const backfill=page.locator('.order-board-history__entry').filter({hasText:'历史补录'});
+   await page.goto(base+'/ui/orders?receivingBatchId='+mixed.value.receivingBatchId+'&returnTo=/ui/receiving');
+   const batch=page.locator('.order-board-item').filter({has:page.getByText(key+'-MIXED',{exact:true})});
+   await batch.getByRole('button',{name:/第3次收货/}).click();
+   const backfill=batch.locator('.order-board-history__entry').filter({hasText:'历史补录'});
    await backfill.waitFor();
    expect.soft(await backfill.locator('time').getAttribute('datetime')).toBe(yesterday);
    expect(await backfill.locator('time').innerText()).toBe(yesterday);

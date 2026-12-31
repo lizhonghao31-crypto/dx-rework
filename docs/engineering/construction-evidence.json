@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "48269f7e0ae1ee50c8356c7aa94d25df776e80e2",
-  "sourceFingerprint": "697cf37606671069fc24d306e56d7b92244b73bb30d2dca889153132fee05f85",
+  "sourceFingerprint": "16a112578a8429916cd1ee5ff7c7312f96c1418a498673b4c60604046c18a21d",
   "risk": "full",
   "checks": [
     {
@@ -9,21 +9,21 @@
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/receiving-board-native-browser-postgres.test.ts tests/unit/receiving-summary.test.ts tests/unit/receiving-span.test.ts -t warehouse\\ backfill\\ date\\|effective\\ comparison\\|post-dispatch\\ split\\|receiving/packing\\ projection\\|never\\ skips\\ an\\ unknown\\|separates\\ first\\ delivery\\|keeps\\ first-delivery\\|Final10\\|retains\\ first\\ crossing --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-pr12/f13/nativecombo.json",
-      "testedHead": "2cbdfb19e4bab615727229064cf09c34a644d86a",
-      "sourceFingerprint": "697cf37606671069fc24d306e56d7b92244b73bb30d2dca889153132fee05f85",
+      "testedHead": "19f86065a2f78dd1fad3d8f07fe0bae49e46745f",
+      "sourceFingerprint": "16a112578a8429916cd1ee5ff7c7312f96c1418a498673b4c60604046c18a21d",
       "cwd": "/tmp/dx-pr12/f13/src",
-      "startedAt": "2026-12-31T10:36:40.782Z",
-      "endedAt": "2026-12-31T10:37:39.936Z",
+      "startedAt": "2026-12-31T11:25:07.318Z",
+      "endedAt": "2026-12-31T11:26:02.805Z",
       "exitCode": 0,
       "passed": 12,
       "failed": 0,
       "skipped": 17,
       "log": "/tmp/dx-pr12/f13/nativecombo.json",
-      "logSha256": "ddd906b0529d61a4cfd39c4cd6f7966c420e076aa679a59554cf7b0ba12882da",
+      "logSha256": "94f7c7ed5ae55edf9c1559ccc8d22bb82cbb3522a6d7a56ae34ef48f3277dfd3",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "ddd906b0529d61a4cfd39c4cd6f7966c420e076aa679a59554cf7b0ba12882da"
+          "sha256": "94f7c7ed5ae55edf9c1559ccc8d22bb82cbb3522a6d7a56ae34ef48f3277dfd3"
         }
       ],
       "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。仓管在生产收货入口按日期补录，真实浏览器查回货看板和实际下载的 Excel；同日发厂、跨日补录和重复请求分别验证，分厂明细与旧收货仍可回查。"
@@ -33,7 +33,7 @@
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/receiving-postgres.test.ts tests/integration/production-closure-postgres.test.ts tests/unit/receiving-summary.test.ts tests/unit/receiving-span.test.ts tests/unit/v1-root-uat-receiving-backfill.test.ts -t analysis\\ PostgreSQL\\ facts\\|receiving\\ analysis\\ SQL\\ contracts\\|replaces\\ the\\ base\\ delivery\\|keeps\\ backfill\\|legacy\\ receipts\\|receiving/packing\\ projection\\|receiving\\ backfill\\|first\\ effective\\|spans\\|receipt\\ replay --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-pr12/f13/checkscombo.json",
-      "testedHead": "2cbdfb19e4bab615727229064cf09c34a644d86a",
+      "testedHead": "19f86065a2f78dd1fad3d8f07fe0bae49e46745f",
       "sourceFingerprint": "697cf37606671069fc24d306e56d7b92244b73bb30d2dca889153132fee05f85",
       "cwd": "/tmp/dx-pr12/f13/src",
       "startedAt": "2026-12-31T10:37:39.942Z",
@@ -50,7 +50,21 @@
           "sha256": "b589cb95387baafd046037923069dc7ed3cb2bee2471d16fa1df2df52933d0a9"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。核查 PostgreSQL 首收与多次收货、旧补录、分厂、生效收货及结案时间范围、统计、权限与审计。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。核查 PostgreSQL 首收与多次收货、旧补录、分厂、生效收货及结案时间范围、统计、权限与审计。",
+      "inputPaths": [
+        "apps",
+        "packages",
+        "tests/unit",
+        "tests/helpers",
+        "tests/fixtures",
+        "tests/acceptance",
+        "tests/integration/receiving-postgres.test.ts",
+        "tests/integration/production-closure-postgres.test.ts",
+        "tests/unit/receiving-summary.test.ts",
+        "tests/unit/receiving-span.test.ts",
+        "tests/unit/v1-root-uat-receiving-backfill.test.ts"
+      ],
+      "inputFingerprint": "8d2bef6c7b99f6a8755cf8183f485cad81828e192c797de3971d44ee0ae47205"
     }
   ],
   "rules": [
