@@ -9,32 +9,24 @@
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/bulk-washing-browser-postgres.test.ts -t keeps\\ Root\\ time\\ verification\\|verifies\\ only\\ the\\ exact\\ original\\ reported\\ arrival --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-pr12/last13/oldverify.json",
-      "testedHead": "130874bb48f5572006359cef1ca16e085a2ef21e",
-      "sourceFingerprint": "fc83486f98fab102fdf1f480f357a1baf42163732711768d107db6e20e3b2c16",
+      "testedHead": "8f277b2d23d5004ac7182ddaf129a01ad52a8a99",
+      "sourceFingerprint": "b1e0cad38cf21fb7b33b32324c7fc9e5b8f275a8ba8b377906aec314ebf52273",
       "cwd": "/tmp/dx-pr12/qc13/red-base",
-      "startedAt": "2026-12-31T19:38:12.033Z",
-      "endedAt": "2026-12-31T19:38:44.591Z",
+      "startedAt": "2026-12-31T20:19:25.570Z",
+      "endedAt": "2026-12-31T20:20:01.765Z",
       "exitCode": 0,
       "passed": 2,
       "failed": 0,
       "skipped": 7,
       "log": "/tmp/dx-pr12/last13/oldverify.json",
-      "logSha256": "f7679060eca3cac3e09c8f90b992be012dd9a3c5bfa1bbf9a45fdb5549f72665",
+      "logSha256": "0dd42be22beb30e8d029aee396a7a48c7a794dfd0eba2a171fea1ad3379b9f50",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "f7679060eca3cac3e09c8f90b992be012dd9a3c5bfa1bbf9a45fdb5549f72665"
+          "sha256": "0dd42be22beb30e8d029aee396a7a48c7a794dfd0eba2a171fea1ad3379b9f50"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。历史已结与未结两张原单，浏览器核实原检查时间。服务端同一原记录核验 Root 可读、无权角色拒绝，不重开质检。",
-      "inputFingerprint": "7ae3c2053f0ea07b6e63685d201279b725a87194987a20a696b73d837fd74571",
-      "inputPaths": [
-        "apps",
-        "packages",
-        "scripts",
-        "tests/helpers",
-        "tests/integration/bulk-washing-browser-postgres.test.ts"
-      ]
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。历史已结与未结两张原单，浏览器核实原检查时间。服务端同一原记录核验 Root 可读、无权角色拒绝，不重开质检。"
     },
     {
       "id": "boundaryhistory",
