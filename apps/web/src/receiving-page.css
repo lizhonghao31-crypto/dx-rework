@@ -215,3 +215,12 @@
   .receiving-image-list article small { font-size:11px; }
   .receiving-image-upload { padding-inline:9px; }
 }
+
+.receiving-factory-detail {
+  grid-column:1/-1; min-width:0; border-radius:10px; background:#eef5ff; color:#415976;
+  font-size:14px; padding:12px 16px; line-height:1.55; overflow-wrap:anywhere;
+}
+.receiving-factory-detail > div:first-child { display:flex; flex-wrap:wrap; gap:4px 16px; align-items:baseline; justify-content:space-between; }
+.receiving-factory-detail strong { color:var(--receipt-text); font-size:16px; }
+.receiving-factory-detail span { color:var(--receipt-link); white-space:nowrap; font-weight:600; }
+.receiving-suggestion { margin-left:5px; font-size:11px; color:var(--receipt-link); white-space:nowrap; }

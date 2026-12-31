@@ -112,3 +112,45 @@ export const receiptWasteSql = (receipt:string):string => `
     ORDER BY revision.created_at DESC,revision.correction_id DESC LIMIT 1
   ),(SELECT original.after_state->>'wasteQuantity' FROM operation_events original
       WHERE original.event_id=${receipt}.operation_event_id),'0')::bigint`;
+
+// A fully received line can accept an additional parcel only against its
+// original, still appendable receipt. Recheck the same facts under lock at save.
+export const REPEATABLE_BATCH_SQL = `batch.deleted_at IS NULL
+           AND NOT EXISTS(
+             SELECT 1 FROM receiving_receipts receipt
+             JOIN operation_events event ON event.event_id=receipt.operation_event_id
+             WHERE receipt.receiving_batch_id=batch.receiving_batch_id
+               AND event.after_state->>'backfilled'='true'
+           )
+           AND NOT EXISTS(
+             SELECT 1 FROM rework_orders rework
+             WHERE rework.source_receiving_batch_id=batch.receiving_batch_id
+               AND (
+                 rework.status='completed'
+                 OR EXISTS(
+                   SELECT 1 FROM operation_events event
+                   WHERE event.entity_type='rework_order'
+                     AND event.entity_id=rework.rework_order_id::text
+                     AND event.after_state->>'status'='completed'
+                 )
+               )
+           )
+           AND EXISTS(
+             SELECT 1 FROM attachments attachment
+             WHERE attachment.entity_type='receiving_batch'
+               AND attachment.entity_id=batch.receiving_batch_id::text
+               AND attachment.status='ready'
+               AND NOT EXISTS(
+                 SELECT 1 FROM receiving_attachment_retirements retired
+                 WHERE retired.attachment_id=attachment.attachment_id
+               )
+           )`;
+
+export async function supplementCuts(db: Queryable, ids: string[]){
+  if(!ids.length)return new Set<string>();
+  const {rows}=await db.query<{cutting_order_id:string}>(`
+    SELECT batch.cutting_order_id FROM receiving_batches batch
+    WHERE batch.cutting_order_id=ANY($1::uuid[]) AND batch.deleted_at IS NULL
+    GROUP BY batch.cutting_order_id HAVING count(*)=1 AND bool_and(${REPEATABLE_BATCH_SQL})`,[ids]);
+  return new Set(rows.map(row=>row.cutting_order_id));
+}

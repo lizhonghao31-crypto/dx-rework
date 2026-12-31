@@ -59,7 +59,9 @@ export function FactoryReceiptSelector({cuttingOrderId,shipment,onSelect,onUnamb
     if(options.some(item=>item.cuttingOrderIds&&!item.cuttingOrderIds.includes(cuttingOrderId)))throw Error("加工厂候选已变化，请重新打开收货页面");
     setItems(options);
     // No shipment is a valid result for legacy cuts. A failed or partial read never gets here.
+    const outstanding=options.filter(option=>option.remainingQuantity!==0);
     if(options.length<=1)onUnambiguous?.(options[0]??null);
+    else if(outstanding.length===1)onUnambiguous?.(outstanding[0]!);
    })
    .catch(e=>{if(!c.signal.aborted)setError(e.message);});
   return()=>c.abort();
@@ -67,7 +69,7 @@ export function FactoryReceiptSelector({cuttingOrderId,shipment,onSelect,onUnamb
  if(error)return <p role="alert">本次到货加工厂读取失败：{error}</p>;
  if(!items)return <p role="status">正在读取本裁单全部加工厂候选…</p>;
  if(!items.length||(items.length===1&&(onUnambiguous||!items[0]?.factoryDecisionId)))return null;
- return <label className="receiving-field">本次到货加工厂<SearchableSelect aria-label="本次到货加工厂" disabled={disabled} value={shipment?factoryReceiptKey(shipment):''} onChange={e=>onSelect(items.find(s=>factoryReceiptKey(s)===e.target.value)??null)}><option value="">请选择本次到货加工厂</option>{items.map(s=><option key={factoryReceiptKey(s)} value={factoryReceiptKey(s)}>{s.supplierName} · 合同 {s.contractNumber}{s.expectedQuantity===null?null:` · 应回 ${s.expectedQuantity} 件`}</option>)}</SearchableSelect></label>;
+ return <label className="receiving-field">本次到货加工厂<SearchableSelect selectedText={shipment?.supplierName} aria-label="本次到货加工厂" disabled={disabled} value={shipment?factoryReceiptKey(shipment):''} onChange={e=>onSelect(items.find(s=>factoryReceiptKey(s)===e.target.value)??null)}><option value="">请选择本次到货加工厂</option>{items.map(s=><option key={factoryReceiptKey(s)} value={factoryReceiptKey(s)}>{s.supplierName} · 合同 {s.contractNumber}{s.expectedQuantity===null?null:` · 应回 ${s.expectedQuantity} 件`}</option>)}</SearchableSelect></label>;
 }
 export function ProductionReceiptSummary({productionOrderId,refreshKey,factoryDecisionId}:{productionOrderId:string;factoryDecisionId?:string|null|undefined;refreshKey?:string|undefined}){
  const [data,setData]=useState<ProductionReceivingSummary|null>(null),[error,setError]=useState("");

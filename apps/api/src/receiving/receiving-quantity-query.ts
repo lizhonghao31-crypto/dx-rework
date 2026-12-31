@@ -406,6 +406,13 @@ export const RECEIVING_BOARD_BASE_SQL = receivingBoardBaseSql(`
            AND receipt.received_at<(($2::date+1)::timestamp AT TIME ZONE 'Asia/Shanghai')
          )
 `);
+// Same per-receipt corrections and declaring note as the board, limited to the chosen batches.
+export const RECEIVING_NOTE_OPTIONS_SQL = receivingBoardBaseSql(`
+ SELECT DISTINCT COALESCE('cut:'||batch.cutting_order_id::text,'style:'||upper(btrim(batch.style_no))) AS group_key,
+ upper(btrim(batch.style_no)) AS style_key FROM receiving_batches batch
+ WHERE batch.receiving_batch_id=ANY($3::text::uuid[]) AND batch.deleted_at IS NULL
+`);
+
 export const RECEIVING_BATCH_BOARD_BASE_SQL = receivingBoardBaseSql(`
  SELECT COALESCE('cut:'||batch.cutting_order_id::text,'style:'||upper(btrim(batch.style_no))) AS group_key,
  upper(btrim(batch.style_no)) AS style_key FROM receiving_batches batch

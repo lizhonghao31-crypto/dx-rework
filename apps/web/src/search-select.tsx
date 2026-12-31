@@ -122,7 +122,7 @@ export function SearchSelect({
 /** Search is transient; only an existing enabled native option can change the value.
  * The native control remains responsible for FormData, required, and change events.
  */
-export function SearchableSelect({ children, onSearchChange, menuPortal = false, ...props }: SelectHTMLAttributes<HTMLSelectElement> & { onSearchChange?: (query: string) => void; menuPortal?: boolean }) {
+export function SearchableSelect({ selectedText, children, onSearchChange, menuPortal = false, ...props }: SelectHTMLAttributes<HTMLSelectElement> & { selectedText?: string|undefined; onSearchChange?: (query: string) => void; menuPortal?: boolean }) {
   const composing = useRef(false);
   const native = useRef<HTMLSelectElement>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -211,7 +211,7 @@ export function SearchableSelect({ children, onSearchChange, menuPortal = false,
       aria-describedby={error ? `${listId}-error` : props["aria-describedby"]} aria-invalid={error ? true : props["aria-invalid"]}
       aria-required={props.required} aria-expanded={open} aria-controls={listId} aria-autocomplete="list"
       aria-activedescendant={open && active >= 0 && matches[active] ? `${listId}-${active}` : undefined}
-      value={open ? query : selected} placeholder={selected || "输入关键词选择"}
+      value={open ? query : (selectedText ?? selected)} placeholder={selected || "输入关键词选择"}
       onClick={() => { if (!open) { setOpen(true); setQuery(""); setActive(-1); } }}
       onChange={event => { setQuery(event.target.value); setOpen(true); setActive(-1); onSearchChange?.(event.target.value); }}
       onCompositionStart={() => { composing.current = true; }}

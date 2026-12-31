@@ -3,7 +3,7 @@ import {feedbackFetch,feedbackJson} from "./request-response-feedback.js";
 import { LogoutButton } from "./session-exit.js";
 import {FactoryReceiptSelector} from "./production-closure-ui.js";
 import { deliveryNoteBasisLabels, type ProductionReceivingSummary, type ReceivingDeliveryNote } from "@dx-rework/contracts";
-import { emptyReceiptDraft, readReceiptDraft, ReceivingQuantities, type ReceiptDraft } from "./receiving-quantities.js";
+import { emptyReceiptDraft, suggestReceipt, readReceiptDraft, ReceivingQuantities, type ReceiptDraft } from "./receiving-quantities.js";
 import { ReceivingDialog } from "./receiving-dialog.js";
 import { formatBusinessDecimal } from "@dx-rework/contracts/business-display";
 import { Button, Surface } from "@dx-rework/ui";
@@ -49,7 +49,7 @@ type CuttingOption = Readonly<{
   styleConflictCount: number;
 }>;
 type CuttingOptions = Readonly<{ orders: readonly CuttingOption[] }>;
-type DeliveryNotes = { deliveryNotes: readonly ReceivingDeliveryNote[] };
+type DeliveryNotes = { receiptRevision?:string; comparedByNote?:Record<string,number>; deliveryNotes: readonly ReceivingDeliveryNote[] };
 type RepeatOrder = Readonly<DeliveryNotes & {
   receivingBatchId: string;
   documentQuantity: number;
@@ -62,6 +62,7 @@ type RepeatOrder = Readonly<DeliveryNotes & {
 }>;
 type RepeatOptions = Readonly<{ orders: readonly RepeatOrder[] }>;
 type Receipt = Readonly<{
+  balance?: {expected:number;received:number};
   receiptId: string;
   receivingBatchId: string;
   styleNo: string;
@@ -71,6 +72,13 @@ type Receipt = Readonly<{
   differenceQuantity: number;
   receivedAt: string;
 }>;
+
+function savedBalance({balance}:Receipt){
+  if(!balance)return "";
+  const {expected,received}=balance;
+  return ` · 应回 ${expected} 件 · 已收 ${received} 件 · 待收 ${Math.max(0,expected-received)} 件`
+    +(received>expected?` · 超收 ${received-expected} 件`:"");
+}
 
 type SelectedImage = Readonly<{ file: File; previewUrl: string }>;
 
@@ -139,7 +147,8 @@ export function ReceivingPage() {
   const [factorySelection,setFactorySelection]=useState<{scope:string;shipment:ProductionReceivingSummary|null}|null>(null);
   const [selectedCutting, setSelectedCutting] = useState<CuttingOption | null>(null);
   const [cuttingSearching, setCuttingSearching] = useState(false);
-  const [draft, setDraft] = useState(emptyReceiptDraft);
+  const [drafts, setDrafts] = useState<Record<string, ReceiptDraft>>({});
+  const resetDrafts = () => setDrafts({});
   const [noteReceiptId, setNoteReceiptId] = useState("");
   const [preview, setPreview] = useState<{ image: SelectedImage; trigger: HTMLButtonElement } | null>(null);
   const [images, setImages] = useState<readonly SelectedImage[]>([]);
@@ -163,7 +172,7 @@ export function ReceivingPage() {
   const pendingKey = useRef<string | null>(null);
   const submitting = useRef(false);
   const updateDraft = (change: Partial<ReceiptDraft>) => {
-    setDraft(current => ({ ...current, ...change }));
+    setDrafts(current => ({ ...current, [draftKey]: { ...raw, ...change } }));
     pendingKey.current = null;
   };
   // The same cut can be received from multiple factories. A null factory decision identifies
@@ -175,7 +184,27 @@ export function ReceivingPage() {
   const selectedNote = notes.find(note => note.receiptId === noteSelection);
   const newNote = !repeat || Boolean(selectedRepeatOrder && !awaitingFactory
     && repeatSource === "other_factory" && (!notes.length || noteSelection === "new"));
-  const result = readReceiptDraft(draft, newNote ? draft.basis : selectedNote?.basis ?? null, newNote);
+  // Preserve manual counts on return, but never carry them across cuts, factories or paper notes.
+  const draftKey=JSON.stringify([selectedCuttingId,selectedRepeatOrder?.receiptRevision,factoryInput.productionOrderId,
+    factoryInput.factoryDecisionId,newNote?"new":noteSelection]);
+  const pendingKeyForCut=JSON.stringify([selectedCuttingId,undefined,undefined,undefined,"new"]);
+  // The operator may enter counts while the factory picker is loading.
+  // Move those fields once to the first selected factory, never to its neighbours.
+  const unassigned=!repeat&&factoryShipment?drafts[pendingKeyForCut]:undefined;
+  useEffect(()=>{
+    if(!unassigned)return;
+    setDrafts(current=>{
+      const next={...current,[draftKey]:current[draftKey]??unassigned};
+      delete next[pendingKeyForCut];
+      return next;
+    });
+  },[unassigned,draftKey,pendingKeyForCut]);
+  const raw=drafts[draftKey]??unassigned??emptyReceiptDraft;
+  const basis=newNote?raw.basis:selectedNote?.basis??null;
+  const compared=selectedNote?selectedRepeatOrder?.comparedByNote?.[selectedNote.receiptId]:undefined;
+  const due=newNote?Number(raw.document):selectedNote&&compared!==undefined?selectedNote.documentQuantity-compared:undefined;
+  const draft=suggestReceipt(raw,basis,due);
+  const result=readReceiptDraft(draft,basis,newNote,due);
   const missingBasis = newNote ? !draft.basis || draft.basis === "unknown" : !selectedNote;
 
   const uploadedIds = useRef(new Map<string, string>());
@@ -192,7 +221,7 @@ export function ReceivingPage() {
       setStyleNo(data.styleNo);setSelectedCutting(selected);
       if(data.receivingBatchId){
         if(data.documentQuantity===null)throw Error('送货单数量待核对，请查看原收货记录。');
-        setRepeat(true);setRepeatQuery(data.styleNo);setSelectedRepeatOrder({...selected,deliveryNotes:data.deliveryNotes,receivingBatchId:data.receivingBatchId,documentQuantity:data.documentQuantity});
+        setRepeat(true);setRepeatQuery(data.styleNo);setSelectedRepeatOrder({...data,...selected,receivingBatchId:data.receivingBatchId,documentQuantity:data.documentQuantity});
       }
       setOpen(true);
     }).catch(error=>{if(!abort.signal.aborted)setPendingError(error instanceof Error?error.message:'未能加载待收货明细。');});
@@ -300,7 +329,7 @@ export function ReceivingPage() {
       setCuttingOptionsQuery("");
       setSelectedCutting(null);
     }
-    setDraft(emptyReceiptDraft);
+    resetDrafts();
     setNoteReceiptId("");
     clearImages();
     setStyleMenuOpen(false);
@@ -363,13 +392,14 @@ export function ReceivingPage() {
             : {}),
           receivingBatchId: selectedRepeatOrder.receivingBatchId,
           source: repeatSource,
+          receiptRevision: selectedRepeatOrder.receiptRevision,
           ...(selectedNote ? { deliveryNoteReceiptId: selectedNote.receiptId } : {}),
           ...(newNote ? { documentQuantity: Number(draft.document), deliveryNoteBasis: draft.basis } : {}),
           ...result.quantities,
         }),
       });
       pendingKey.current = null;
-      setMessage(`收货已保存 · ${receipt.styleNo} · 实收${formatBusinessDecimal(receipt.actualQuantity)}件 · 次品${formatBusinessDecimal(receipt.defectiveQuantity)}件`);
+      setMessage(`收货已保存 · ${receipt.styleNo} · 实收${formatBusinessDecimal(receipt.actualQuantity)}件 · 次品${formatBusinessDecimal(receipt.defectiveQuantity)}件${savedBalance(receipt)}`);
       setRepeatQuery("");
       setRepeatOrders([]);
       setSelectedRepeatOrder(null);
@@ -451,7 +481,7 @@ export function ReceivingPage() {
 
       pendingKey.current = null;
       const sign = receipt.differenceQuantity > 0 ? "+" : "";
-      setMessage(`${backfill ? "补录" : "收货"}成功 · 次品 ${formatBusinessDecimal(receipt.defectiveQuantity)} 件 · 差异 ${sign}${formatBusinessDecimal(receipt.differenceQuantity)} 件`);
+      setMessage(`${backfill ? "补录" : "收货"}成功 · 次品 ${formatBusinessDecimal(receipt.defectiveQuantity)} 件 · 差异 ${sign}${formatBusinessDecimal(receipt.differenceQuantity)} 件${savedBalance(receipt)}`);
       clearNormalDraft();
       setOpen(false);
       setBackfill(false);
@@ -472,7 +502,8 @@ export function ReceivingPage() {
     }
   };
 
-  const selectedFactoryName=factoryShipment?.supplierName??(awaitingFactory?null:repeat?selectedRepeatOrder?.supplierName:selectedCutting?.supplierName);
+  const factory=pendingScope??factoryShipment;
+  const selectedFactoryName=factory?.supplierName??(awaitingFactory?null:repeat?selectedRepeatOrder?.supplierName:selectedCutting?.supplierName);
   const factorySelector=factoryScope&&selectedCuttingId?<FactoryReceiptSelector key={factoryScope}
     cuttingOrderId={selectedCuttingId} shipment={factoryShipment} disabled={busy} onUnambiguous={acceptOnlyFactory}
     onSelect={shipment=>{setNoteReceiptId("");setFactorySelection(shipment?{scope:factoryScope,shipment}:null);pendingKey.current=null;}}/>:null;
@@ -485,13 +516,14 @@ export function ReceivingPage() {
   const source = repeat ? selectedRepeatOrder : selectedCutting;
   const origin = <>
     {factorySelector}
-    {selectedFactoryName && <div className="receiving-fixed-factory">
-      本次到货加工厂<span>{selectedFactoryName}</span>
+    {selectedFactoryName && <div className="receiving-factory-detail">
+      <div><strong>{selectedFactoryName}</strong>{factory?.expectedQuantity!=null&&<span>应回 {factory.expectedQuantity} 件</span>}</div>
+      {factory?.contractNumber&&<div>合同 {factory.contractNumber}</div>}
     </div>}
   </>;
   const summary = source ? <p className="receiving-meta">
     {source.color && <span className="receiving-color">{source.color}</span>}
-    {selectedFactoryName && <span className="receiving-factory-name">{selectedFactoryName}</span>}
+
     {source.actualCutCount !== undefined && <span>裁单合计实裁 {formatBusinessDecimal(source.actualCutCount)} 件</span>}
   </p> : (repeat ? repeatSearching : cuttingSearching) && <p className="receiving-repeat-hint">正在搜索…</p>;
 
@@ -511,7 +543,7 @@ export function ReceivingPage() {
     </header>
     <section className="receiving-hero">
       {pendingReturn&&<a href={pendingReturn}>返回待收货</a>}
-      {pendingScope&&<p className="receiving-repeat-selected">已锁定原收货范围 · {pendingScope.supplierName??'工厂待核'} · {pendingScope.poNumber??'PO 待核'} · 待收 {pendingScope.remaining} 件</p>}
+      {open&&pendingScope&&<p className="receiving-repeat-selected">已锁定原收货范围 · {pendingScope.supplierName??'工厂待核'} · {pendingScope.poNumber??'PO 待核'} · 待收 {pendingScope.remaining} 件</p>}
       {pendingAllocation&&!open ? (pendingError?<p role="alert">{pendingError} <Button variant="secondary" onClick={()=>retryPending(v=>v+1)}>重新读取</Button></p>:!pendingScope?<p role="status">读取原待收货范围…</p>:null) : !open ? (
         <div className="receiving-entry-actions">
           <button className="receiving-start" type="button" onClick={() => { setRepeat(false); setRepeatSource(null); setBackfill(false); setOpen(true); setMessage(""); }}>
@@ -525,7 +557,7 @@ export function ReceivingPage() {
             setRepeatQuery("");
             setRepeatOrders([]);
             setSelectedRepeatOrder(null);
-            setDraft(emptyReceiptDraft);
+            resetDrafts();
             setNoteReceiptId("");
             setOpen(true);
             setMessage("");
@@ -541,10 +573,10 @@ export function ReceivingPage() {
           <h1>多次收货</h1>
           <p className="receiving-repeat-hint">请选择本次收货来源</p>
           {message ? <p className="receiving-message" role="status">{message}</p> : null}
-          <button className="receiving-source-choice receiving-source-choice-jiashun" type="button" onClick={() => { setRepeatSource("jiashun"); setDraft(emptyReceiptDraft); setMessage(""); }}>
+          <button className="receiving-source-choice receiving-source-choice-jiashun" type="button" onClick={() => { setRepeatSource("jiashun"); resetDrafts(); setMessage(""); }}>
             嘉顺收货
           </button>
-          <button className="receiving-source-choice receiving-source-choice-other" type="button" onClick={() => { setRepeatSource("other_factory"); setDraft(emptyReceiptDraft); setMessage(""); }}>
+          <button className="receiving-source-choice receiving-source-choice-other" type="button" onClick={() => { setRepeatSource("other_factory"); resetDrafts(); setMessage(""); }}>
             其他工厂收货
           </button>
           <button className="receiving-cancel" type="button" onClick={() => { setRepeat(false); setOpen(false); }}>返回</button>
@@ -610,7 +642,8 @@ export function ReceivingPage() {
               {repeatSource === "other_factory" && <option value="new">本次另有送货单</option>}
             </select>
           </label>}
-          {repeatSource === "jiashun" && !awaitingFactory && selectedRepeatOrder && !notes.length &&
+          {selectedNote&&compared!==undefined&&<p className="receiving-repeat-hint">原单已核对 {compared} 件 · 还差 {Math.max(0,due??0)} 件</p>}
+          {repeatSource === "jiashun"  && !awaitingFactory && selectedRepeatOrder && !notes.length &&
             <p role="alert">本厂没有可沿用的送货单。</p>}
           {quantities}
           {message ? <p className="receiving-message" role="status">{message}</p> : null}
@@ -618,7 +651,7 @@ export function ReceivingPage() {
           <button className="receiving-cancel" type="button" disabled={busy} onClick={() => {
             pendingKey.current = null;
             setNoteReceiptId("");
-            setDraft(emptyReceiptDraft);
+            resetDrafts();
             setRepeatSource(null);
             setRepeatQuery("");
             setRepeatOrders([]);

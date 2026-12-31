@@ -3,6 +3,7 @@ import { formatBusinessDecimal } from "@dx-rework/contracts/business-display";
 import { ReceivingDeliveryNoteField } from "./receiving-delivery-note-field.js";
 
 export type ReceiptDraft = {
+  manual?: boolean;
   total: boolean;
   entered: string;
   defective: string;
@@ -17,8 +18,18 @@ export const emptyReceiptDraft: ReceiptDraft = {
 
 const validQuantity = (value: string) => /^\d+$/.test(value) && Number.isSafeInteger(Number(value));
 
+// Derive only the untouched suggestion. A real count remains authoritative.
+export function suggestReceipt(draft: ReceiptDraft, basis: DeliveryNoteBasis | null, due: number | undefined) {
+  if(draft.manual || !basis || basis==="unknown" || !due || due<0 ||
+     !validQuantity(draft.defective) || !validQuantity(draft.waste)) return draft;
+  const defective=Number(draft.defective);
+  const included=deliveryNoteComparisonQuantity(0,defective,Number(draft.waste),basis);
+  if(included===null||included>due)return draft;
+  return {...draft,entered:String(due-included+(draft.total?defective:0))};
+}
+
 // A reused note supplies the comparison basis, never another document quantity.
-export function readReceiptDraft(draft: ReceiptDraft, basis: DeliveryNoteBasis | null, newNote: boolean) {
+export function readReceiptDraft(draft: ReceiptDraft, basis: DeliveryNoteBasis | null, newNote: boolean, due?: number) {
   const entered = Number(draft.entered);
   const defectiveQuantity = Number(draft.defective);
   const wasteQuantity = Number(draft.waste);
@@ -39,7 +50,8 @@ export function readReceiptDraft(draft: ReceiptDraft, basis: DeliveryNoteBasis |
     error,
     alternate: issue ? null : draft.total ? good : actual,
     comparison,
-    difference: newNote && documentValid && comparison !== null ? comparison - Number(draft.document) : null,
+    difference: newNote && documentValid && comparison !== null ? comparison - Number(draft.document)
+      : !newNote && comparison!==null && due!==undefined ? comparison-due : null,
     quantities: {
       ...(draft.total ? { actualQuantity: actual } : { goodQuantity: good }),
       defectiveQuantity,
@@ -59,10 +71,10 @@ export function ReceivingQuantities({ draft, update, disabled, newNote, repeat, 
   const { alternate, comparison, difference } = result;
   const quantity = (field: "document" | "entered" | "defective" | "waste", label: string, name = label) =>
     <label className="receiving-quantity">
-      <span>{label}</span>
+      <span>{label}{field==='entered' && !draft.manual && draft.entered!=='' && <small className="receiving-suggestion">按单带出</small>}</span>
       <span className="receiving-entry">
         <input type="number" inputMode="numeric" min={field === "document" ? 1 : 0} step="1" placeholder="0"
-          aria-label={name} disabled={disabled} value={draft[field]} onChange={event => update({ [field]: event.target.value })} />
+          aria-label={name} disabled={disabled} value={draft[field]} onChange={event => update({ [field]: event.target.value, ...(field==="entered"?{manual:true}:{}) })} />
         <span aria-hidden="true">件</span>
       </span>
     </label>;
@@ -70,27 +82,27 @@ export function ReceivingQuantities({ draft, update, disabled, newNote, repeat, 
   return <>
     {newNote && <div className="receiving-document">
       {quantity("document", repeat ? "本次送货单数量" : "送货单数量")}
-      <ReceivingDeliveryNoteField value={draft.basis} disabled={disabled} onChange={basis => update({ basis })} />
+      <ReceivingDeliveryNoteField quantity={draft.document} value={draft.basis} disabled={disabled} onChange={basis => update({ basis })} />
     </div>}
     <div className="receiving-bill-title">
       <strong>本次实收</strong>
       <button type="button" disabled={disabled || (alternate === null && draft.entered !== "")}
-        onClick={() => update({ total: !draft.total, entered: alternate === null ? "" : String(alternate) })}>
+        onClick={() => update({ total: !draft.total, entered: !draft.manual || alternate === null ? "" : String(alternate) })}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16l-4-4M20 16H4l4 4" /></svg>
         {draft.total ? "按正品填" : "按总数填"}
       </button>
     </div>
     <div className="receiving-numbers">
-      {draft.total ? quantity("entered", "成衣实收", "实际收货数量") : quantity("entered", "正品数量")}
-      {quantity("defective", "次品数量")}
-      {quantity("waste", "废布数量")}
+      {draft.total ? quantity("entered", "成衣实收", "实际收货数量") : quantity("entered", "正品", "正品数量")}
+      {quantity("defective", "次品", "次品数量")}
+      {quantity("waste", "废布", "废布数量")}
     </div>
     <div className="receiving-result" aria-live="polite">
       <span>{draft.total ? "实收正品" : "成衣实收"} <b>{count(alternate)}</b> 件</span>
       <span>{newNote ? "核对数量" : "本次核对"} <b>{count(comparison)}</b> 件</span>
       {difference === 0 ? <span className="receiving-match">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="m8 12 3 3 5-6" /></svg>
-        相符
+        单货相符
       </span> : difference !== null && <span className="receiving-difference">差异 {difference > 0 ? "+" : ""}{count(difference)} 件</span>}
     </div>
   </>;

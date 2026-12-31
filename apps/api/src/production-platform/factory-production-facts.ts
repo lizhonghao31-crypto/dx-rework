@@ -1,7 +1,7 @@
 import type {Pool,PoolClient} from 'pg';
 import type {SlaNodeFact} from '@dx-rework/domain/digital-sla-plan';
 type DB=Pick<Pool|PoolClient,'query'>;
-const factoryScopeColumns=`p.production_order_id,p.factory_decision_id,p.sourcing_decision_id,p.supplier_id,p.supplier_name_snapshot,p.dispatched_at,line.position,line.completed_quantity,
+const factoryScopeColumns=`p.production_order_id,p.factory_decision_id,p.sourcing_decision_id,p.supplier_id,p.supplier_name_snapshot,sourcing_contract_display_number(p.sourcing_contract_document_id,p.contract_number) AS contract_number,p.dispatched_at,line.position,line.completed_quantity,
   (SELECT status FROM sourcing_production_transitions state WHERE state.production_order_id=p.production_order_id AND state.factory_decision_id IS NOT DISTINCT FROM p.factory_decision_id ORDER BY sequence DESC LIMIT 1) AS execution_status,
   map.line_id,line.quantity,po.po_number,po.color,po.factory_delivery_date::text AS target_date`;
 const factoryScopeFrom=`FROM digital_production_child_links link JOIN sourcing_production_factory_orders p ON p.production_order_id=link.child_id

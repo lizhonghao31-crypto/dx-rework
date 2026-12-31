@@ -265,7 +265,7 @@ function OrderBoardOriginal() {
       <KpiInstrument
         label="异常订单数量"
         value={kpis?quantity(kpis.abnormalOrderCount):"—"}
-        detail={kpis?(searchMode ? "全时间累计实收与送货单数量不一致" : "截至结束日期累计实收与送货单数量不一致"):kpiUnavailable}
+        detail={kpis?(searchMode ? "全时间累计核对数量与送货单数量不一致" : "截至结束日期累计核对数量与送货单数量不一致"):kpiUnavailable}
         tone={!kpis?"info":kpis.abnormalOrderCount ? "warning" : "success"}
       />
       <KpiInstrument label="差异率" value={kpis?`${formatBusinessDecimal(kpis.differenceRate)}%`:"—"} detail={kpis?`绝对差异 ${quantity(kpis.differenceQuantity)} 件`:kpiUnavailable} tone={!kpis?"info":kpis.differenceRate ? "warning" : "success"} />

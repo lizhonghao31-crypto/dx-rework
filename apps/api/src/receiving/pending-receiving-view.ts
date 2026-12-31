@@ -1,3 +1,4 @@
+import { supplementCuts } from './receiving-delivery-note.js';
 import {beijingCalendarDate} from '@dx-rework/contracts/digital-production';
 import {businessScopeKey,ContextBusinessClock} from '../acceptance-clock/business-time.js';
 import {warehouseShipmentEstimates} from '../production-platform/factory-return-logistics.js';
@@ -33,13 +34,14 @@ export async function pendingReceivingView(db:DB,authorizedOrderIds:readonly str
  const page=sorted.slice((input.page-1)*15,input.page*15);
  // The picker and the write-side recheck need only the original scope and balance.
  const orderIds=focus===undefined?[...new Set(page.map(row=>row.identity.orderId))]:[];
+ const supplement=await supplementCuts(db,page.filter(row=>row.balance.remaining===0).map(row=>row.identity.cuttingOrderId));
  const shipments=await warehouseShipmentEstimates(db,orderIds);
  const times=await clock.readListAsOf([...new Set(shipments.map(row=>row.orderId))].map(id=>({kind:'order',id})));
  return {total:sorted.length,page:input.page,items:page.map(row=>{
   const {orderId,productionId}=row.identity,order=orders.get(orderId)!;
   const shipment=shipments.find(s=>s.orderId===orderId&&s.productionId===productionId&&s.factoryDecisionId===row.factoryDecisionId);
   const range=shipment?.arrivalRange,now=times.get(businessScopeKey({kind:'order',id:orderId}));
-  return {...row,id:id(row),orderNumber:order.order_number,customerCode:order.customer_code,
+  return {...row,id:id(row),canSupplement:supplement.has(row.identity.cuttingOrderId),orderNumber:order.order_number,customerCode:order.customer_code,
    actualFactoryDispatchAt:firstSent(row),factoryShippedOn:shipment?.shippedOn??null,
    expectedFactoryReturnDate:range?beijingCalendarDate(new Date(range.fromInclusive)):null,
    expectedFactoryReturnThrough:range?beijingCalendarDate(new Date(Date.parse(range.toExclusive)-1)):null,
@@ -59,8 +61,8 @@ export function parsePendingReceivingIdentity(raw:string):[string,string,string|
 
 export async function pendingReceivingSelection(db:DB,identity:NonNullable<ReturnType<typeof parsePendingReceivingIdentity>>){
  const [orderId,productionOrderId,factoryDecisionId,lineId,cuttingOrderId]=identity;
- const scope=(await pendingReceivingView(db,[orderId],{search:'',status:'open',page:1},JSON.stringify(identity))).items[0];
- if(!scope||scope.balance.status==='unresolved'||scope.balance.remaining===null||scope.balance.remaining===0)return null;
+ const scope=(await pendingReceivingView(db,[orderId],{search:'',status:'all',page:1},JSON.stringify(identity))).items[0];
+ if(!scope||scope.balance.status==='unresolved'||scope.balance.remaining===null||(scope.balance.remaining===0&&!scope.canSupplement))return null;
  const original=(await db.query<{style_no:string;actual_cut_count:number;receiving_batch_id:string|null;document_quantity:number|null;batch_count:number}>(`SELECT
    c.formal_style_no AS style_no,c.actual_cut_count::int,original.receiving_batch_id,original.document_quantity,original.batch_count
    FROM current_cutting_style_options c LEFT JOIN LATERAL (
@@ -72,5 +74,5 @@ export async function pendingReceivingSelection(db:DB,identity:NonNullable<Retur
  const row=original[0]!;
  return {orderId,productionOrderId,factoryDecisionId,lineId,cuttingOrderId,styleNo:row.style_no,
   receivingBatchId:row.receiving_batch_id,documentQuantity:row.document_quantity,actualCutCount:row.actual_cut_count,supplierName:scope.supplierName,poNumber:scope.poNumber,
-  color:scope.color,remaining:scope.balance.remaining};
+  contractNumber:scope.contractNumber,expectedQuantity:scope.expectedQuantity,color:scope.color,remaining:scope.balance.remaining};
 }
