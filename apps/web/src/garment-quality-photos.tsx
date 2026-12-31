@@ -5,7 +5,7 @@ import {createWebUrls} from '../url-contract.js';
 import {prepareImageUploadCandidate,uploadImageWithNormalizationRetry,isImageUploadCandidate} from './attachment-upload.js';
 import {localFileScope,uploadAttachmentWithRecovery} from './attachment-upload-recovery.js';
 import {digitalRequest} from './digital-production-api.js';
-import {designerAstryxCss} from './designer-astryx.js';
+import {ReceiptImagePicker} from './receipt-image-picker.js';
 
 type Scope={orderId:string;receiptId:string;quantityVersion:string};
 type Pending={file:File;key:string;preview:string;attachmentId?:string;error?:string};
@@ -55,9 +55,8 @@ export function useScopedQualityPhotos(origin:string,label:string){
   setFiles(current=>[...current,...added]);void upload(added);
  };
  const controls=<section className="dx-designer-astryx" lang="zh-CN" aria-label={label}>
-  <style>{designerAstryxCss}</style>
-  <label>质检报告图片（选填）<input type="file" accept="image/jpeg,image/png,image/webp" multiple disabled={busy}
-   onChange={event=>{select(Array.from(event.target.files??[]));event.currentTarget.value='';}}/></label>
+  <ReceiptImagePicker label="质检报告图片（选填）" accept="image/jpeg,image/png,image/webp"
+    count={files.length} limit={10} disabled={busy} onPick={images=>select(Array.from(images))}/>
   {error&&<p role="alert">{error}</p>}
   <ul>{files.map(file=><li key={file.key}><img width={84} height={64} style={{objectFit:'contain'}} src={file.preview} alt={file.file.name}/>
    <span>{file.file.name} · {file.attachmentId?'文件已就绪，尚未登记检查':file.error??'上传中'}</span>

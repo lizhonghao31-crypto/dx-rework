@@ -58,6 +58,7 @@ const taskTitle = todoTaskTitle;
 
 const categoryLabel = (todo: TodoResponse): string => {
   const labels: Record<string, string> = {
+    digital_garment_quality: todo.taskTitle ?? "成衣到仓质检",
     sourcing_schedule_contract_return: "改期合同待签回",
     sourcing_price_contract_return: "调价合同待签回",
     sourcing_price_owner_approve: "价格重新申请待审批",
@@ -348,7 +349,9 @@ export function MyTodosPage() {
           {todos.map((todo, index) => {
             const blocked = todo.status === "blocked_recipient";
             const order = todo.orderContext;
-            const orderSummary = todo.route.routeName === "cost_review" ? (todo.requiredRole==="owner_group"?"成本核价 · 待终审":"成本核价 · 待财务审核") : todo.route.contractReturn
+            const orderSummary = todo.category === "digital_garment_quality"
+              ? <>款号：{order?.styleNo ?? "未记录"}{order?.poNumbers?.length ? ` · PO：${order.poNumbers.join("、")}` : ""}<br/>{order?.status}</>
+              : todo.route.routeName === "cost_review" ? (todo.requiredRole==="owner_group"?"成本核价 · 待终审":"成本核价 · 待财务审核") : todo.route.contractReturn
               ? `款号：${order?.styleNo ?? "未填写"} · 加工厂：${todo.route.contractReturn.supplierName} · ${todo.route.contractReturn.source === "schedule_change" ? "改期" : "调价"}合同 V${todo.route.contractReturn.version}`
               : todo.route.transferContract
               ? `款号：${order?.styleNo ?? "未填写"} · 新加工厂：${todo.route.transferContract.supplierName} · 合同 V${todo.route.transferContract.version}`

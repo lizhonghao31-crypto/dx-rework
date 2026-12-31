@@ -8,6 +8,14 @@ export const deliveryNoteBasisLabels = {
 
 export type DeliveryNoteBasis = keyof typeof deliveryNoteBasisLabels;
 
+export const receiptSourceLabels = {
+  initial: "首次收货",
+  backfill: "历史补录",
+  other_factory: "其他工厂",
+  jiashun: "嘉顺",
+  legacy: "来源待确认",
+} as const;
+
 export type ReceivingDeliveryNote = Readonly<{
   receiptId: string;
   productionOrderId: string | null;

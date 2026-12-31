@@ -2363,7 +2363,7 @@ export class ReceivingService {
     status = "all",
   ): Promise<BoardResult> {
     this.assertBoardOperator(actor, "receiving:export");
-    const board = await this.board(startDate, endDate, query, status, 1, 50_001);
+    const board = await readReceivingBoard(this.database, startDate, endDate, query, status, 1, 50_001, undefined, {includeFactory: true});
     if (board.totalCount > 50_000) fail("导出订单超过50000条，请缩小筛选范围");
     const client = await this.database.connect();
     try {
