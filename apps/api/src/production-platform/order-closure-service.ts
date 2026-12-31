@@ -93,7 +93,11 @@ export class OrderClosureService{
    const coverage=packingQualityCoverage(line,quality,washing);line.effectivePackingQuantity=coverage.effectiveQuantity;
    if(line.packingQuantity!==null&&line.packingQuantity>0&&coverage.effectiveQuantity===null){
     const label=`${line.poNumber??'待补PO'} ${line.color}`;
-    outstanding.push(coverage.totals&&coverage.totals.inspected>=line.actualQuantity
+    if(coverage.gap?.kind==='short'){
+     const {receiptId,qualified,packed}=coverage.gap;
+     outstanding.push(`${label}：到仓批次${receiptId.slice(-6)}有效合格${qualified}，不足以覆盖本批装箱${packed}，交付数量待核对`);
+    }else if(coverage.gap)outstanding.push(`${label}：原装箱关联的收货批次或合格数量待核对`);
+    else outstanding.push(coverage.totals&&coverage.totals.inspected>=line.actualQuantity
      ?`${label}：有效合格${coverage.totals.qualified}，不足以覆盖原装箱${line.packingQuantity}，交付数量待核对`
      :`${label}：有效到仓质检覆盖尚未齐，原装箱${line.packingQuantity}的交付数量待核对`);
    }

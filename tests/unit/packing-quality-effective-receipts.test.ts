@@ -23,3 +23,16 @@ it('keeps zero packing known without inventing positive receipt, quality or wash
  expect(result.checks).toEqual([quality[0]!]);expect(result.totals).toEqual({received:0,inspected:0,qualified:0});expect(result.effectiveQuantity).toBe(0);
  expect(packingQualityCoverage(line,undefined,washing)).toMatchObject({totals:null,effectiveQuantity:null});
 });
+it('does not substitute another receipt for an explicitly packed quantity, including washing and quantity changes',()=>{
+ const first={...quality[1]!,quantityVersion:'v1',quantity:60,qualifiedQuantity:60};
+ const rest={...quality[2]!,quantityVersion:'v2',quantity:40,qualifiedQuantity:40};
+ const packed={...line,actualQuantity:100,packingQuantity:60};
+ const allocated={...packed,packingAllocations:[{receiptId:first.receiptId,quantityVersion:first.quantityVersion,quantity:60,actualTime:{precision:'unknown' as const}}]};
+ const short=[{...first,qualifiedQuantity:50},rest];
+ expect(packingQualityCoverage(packed,short).effectiveQuantity).toBe(60);
+ expect(packingQualityCoverage(allocated,short).effectiveQuantity).toBeNull();
+ expect(packingQualityCoverage(allocated,[first,rest],new Map([[first.receiptId,50]])).effectiveQuantity).toBeNull();
+ expect(packingQualityCoverage(allocated,[{...first,quantityVersion:'v3'},rest]).effectiveQuantity).toBeNull();
+ expect(packingQualityCoverage(allocated,[{...first,inspected:false},rest]).effectiveQuantity).toBeNull();
+ expect(packingQualityCoverage(allocated,[first,rest]).effectiveQuantity).toBe(60);
+});

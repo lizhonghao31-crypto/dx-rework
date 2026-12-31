@@ -3,7 +3,7 @@ import {NATIVE_CUT_SCOPE_ROWS_SQL,NATIVE_EMPTY_PACKING_SCOPE_SQL} from './journe
 import type {PoolClient} from 'pg';
 import type {DeliveryCalendarFilters,DeliverySummary} from '@dx-rework/contracts/delivery-calendar';
 import {RECEIVING_GROUP_PACKING_JOIN_SQL,digitalReceivingBaseSql} from '../receiving/receiving-quantity-query.js';
-import {packingQualityCoverageSql,effectivePackingQuantitySql} from './packing-quality-coverage.js';
+import {allocationCoveredSql,packingQualityCoverageSql,effectivePackingQuantitySql} from './packing-quality-coverage.js';
 import {readNativeReceiptExceptions} from '../receiving/native-receipt-qualification.js';
 
 export type DeliveryDebtSummary={overdue:DeliverySummary;beforeSelected:DeliverySummary;quantityUnknownPoCount:number};
@@ -23,7 +23,7 @@ export async function deliveryDebtSummary(db:PoolClient,orderIds:readonly string
    (SELECT sum(size.quantity) FROM digital_production_po_sizes size WHERE size.line_id=p.line_id) AS demand,
    CASE WHEN cutting.verified OR (${NATIVE_EMPTY_PACKING_SCOPE_SQL}) THEN CASE WHEN packed.packing_revision_id IS NULL THEN 0 ELSE packed.packing_quantity END ELSE NULL END AS raw_packed,
    received.current_actual_quantity AS native_received,
-   quality.received::numeric AS quality_received,quality.inspected::numeric AS quality_inspected,quality.qualified::numeric AS quality_qualified,
+   quality.received::numeric AS quality_received,quality.inspected::numeric AS quality_inspected,CASE WHEN ${allocationCoveredSql} THEN quality.qualified::numeric END AS quality_qualified,
    CASE WHEN reminder.value->>'kind'='offset' AND jsonb_typeof(reminder.value->'days')='number' THEN
     CASE WHEN (reminder.value->>'days')::numeric BETWEEN 0 AND 365 AND trunc((reminder.value->>'days')::numeric)=(reminder.value->>'days')::numeric
      THEN (reminder.value->>'days')::numeric::integer ELSE NULL END ELSE NULL END AS reminder_days,
@@ -33,7 +33,7 @@ export async function deliveryDebtSummary(db:PoolClient,orderIds:readonly string
   LEFT JOIN quality_totals quality ON quality.line_id=p.line_id AND quality.production_order_id=o.production_order_id
   LEFT JOIN LATERAL(SELECT array_agg(DISTINCT scope.child_id) FILTER(WHERE scope.child_id IS NOT NULL) AS ids,count(scope.child_id)=1 AND count(*)=1 AND bool_and(coalesce(scope.source_line_id=p.line_id,false)) AS verified FROM (${NATIVE_CUT_SCOPE_ROWS_SQL} WHERE po.line_id=p.line_id) scope) cutting ON true
   LEFT JOIN style_totals received ON received.group_key='cut:'||cutting.ids[1]::text AND cutting.verified
-  LEFT JOIN LATERAL(SELECT packing.packing_quantity,packing.packing_revision_id FROM (SELECT 'cut:'||cutting.ids[1]::text AS group_key) totals
+  LEFT JOIN LATERAL(SELECT packing.packing_quantity,packing.packing_revision_id,packing.packing_allocations FROM (SELECT 'cut:'||cutting.ids[1]::text AS group_key) totals
    ${RECEIVING_GROUP_PACKING_JOIN_SQL}
    WHERE cardinality(cutting.ids)=1) packed ON true
   LEFT JOIN LATERAL(SELECT snapshot.parameters_json->'order_shipping_reminder'->'value' AS value FROM digital_sla_order_snapshots snapshot WHERE snapshot.production_order_id=p.production_order_id ORDER BY snapshot.revision DESC LIMIT 1) reminder ON true
