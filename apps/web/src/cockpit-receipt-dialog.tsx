@@ -1,3 +1,4 @@
+import { deliveryNoteBasisLabels, type DeliveryNoteBasis } from "@dx-rework/contracts";
 import { useEffect, useState } from "react";
 import { Button } from "@dx-rework/ui";
 import { createWebUrls } from "../url-contract.js";
@@ -11,14 +12,15 @@ type ReceiptDetail = {
   status: string;
   closed: boolean;
   history: {
-    receipts: Array<{ receiptId: string; documentQuantity: number; actualQuantity: number; defectiveQuantity: number }>;
-    corrections: Array<{ id: string; at: string; by: string | null; documentQuantity: number; actualQuantity: number; defectiveQuantity: number }>;
+    receipts: Array<{ receiptId: string; deliveryNoteReceiptId?:string|null; deliveryNoteBasis?:DeliveryNoteBasis|null; wasteQuantity?:number|null; documentQuantity: number; actualQuantity: number; defectiveQuantity: number }>;
+    noteCorrections?: Array<{ id:string; previousBasis:DeliveryNoteBasis; basis:DeliveryNoteBasis; at:string; by:string|null }>;
+    corrections: Array<{ id: string; wasteQuantity?:number|null; at: string; by: string | null; documentQuantity: number; actualQuantity: number; defectiveQuantity: number }>;
     packing: Array<{ id: string; at: string; by: string | null; quantity: number }>;
     resolutions: Array<{ id: string; at: string; by: string | null; differenceType: string; result: string }>;
   } | null;
   lines: Array<{
     lineId: string; poNumber: string | null; color: string;
-    demand: number | null; received: number | null; documentQuantity: number | null; defectiveQuantity: number | null;
+    demand: number | null; received: number | null; documentQuantity: number | null; comparisonQuantity?:number|null; wasteQuantity?:number|null; defectiveQuantity: number | null;
     packingQuantity: number | null;
     receivingResolution: string | null;
     packingResolution: string | null; receiptCount: number; status: string;
@@ -73,7 +75,7 @@ export function CockpitReceiptDialog({ orderId, label, onClose, returnFocus }: {
         <ul>{current.lines.map(line => <li key={line.lineId}>
           <strong>PO {line.poNumber ?? "—"} · {line.color}</strong>
           <p>{line.status} · {quantity(line.received)}/{quantity(line.demand)} 件 · 收货 {line.receiptCount} 次</p>
-          <p>送货单 {quantity(line.documentQuantity)} · 次品 {quantity(line.defectiveQuantity)} · 装箱 {quantity(line.packingQuantity)}</p>
+          <p>送货单 {quantity(line.documentQuantity)}{line.comparisonQuantity!=null&&<> · 核对数量 {quantity(line.comparisonQuantity)}</>} · 次品 {quantity(line.defectiveQuantity)}{line.wasteQuantity!=null&&<> · 废布 {quantity(line.wasteQuantity)}</>} · 装箱 {quantity(line.packingQuantity)}</p>
           {line.pendingQualification?.map(row=><p key={row.receiptId}>原登记 {quantity(row.quantity)} 件待核 · {row.reason} · 未计入正式实收</p>)}
           {line.receivingResolution && <p>收货差异处理：{line.receivingResolution}</p>}
           {line.packingResolution && <p>装箱差异处理：{line.packingResolution}</p>}
@@ -83,8 +85,9 @@ export function CockpitReceiptDialog({ orderId, label, onClose, returnFocus }: {
         </li>)}</ul>
         {current.history && <details><summary>收货及处理历史</summary>
           <ul>
-            {current.history.receipts.map(row => <li key={row.receiptId}>原收货 · 送货单 {quantity(row.documentQuantity)} · 实收 {quantity(row.actualQuantity)} · 次品 {quantity(row.defectiveQuantity)}</li>)}
-            {current.history.corrections.map(row => <li key={row.id}>收货更正 · {observation(row.at)} · {row.by ?? "—"} · 送货单 {quantity(row.documentQuantity)} · 实收 {quantity(row.actualQuantity)} · 次品 {quantity(row.defectiveQuantity)}</li>)}
+            {current.history.receipts.map(row => <li key={row.receiptId}>原收货 · {row.deliveryNoteReceiptId?"沿用原送货单":`送货单 ${quantity(row.documentQuantity)}`}{row.deliveryNoteBasis&&`（${deliveryNoteBasisLabels[row.deliveryNoteBasis]}）`} · 实收 {quantity(row.actualQuantity)} · 次品 {quantity(row.defectiveQuantity)}{row.wasteQuantity!=null&&` · 废布 ${quantity(row.wasteQuantity)}`}</li>)}
+            {current.history.corrections.map(row => <li key={row.id}>收货更正 · {observation(row.at)} · {row.by ?? "—"} · 送货单 {quantity(row.documentQuantity)} · 实收 {quantity(row.actualQuantity)} · 次品 {quantity(row.defectiveQuantity)}{row.wasteQuantity!=null&&` · 废布 ${quantity(row.wasteQuantity)}`}</li>)}
+            {current.history.noteCorrections?.map(row => <li key={row.id}>送货单更正 · {observation(row.at)} · {row.by ?? "—"} · {deliveryNoteBasisLabels[row.previousBasis]} → {deliveryNoteBasisLabels[row.basis]}</li>)}
             {current.history.packing.map(row => <li key={row.id}>装箱记录 · {observation(row.at)} · {row.by ?? "—"} · {quantity(row.quantity)} 件</li>)}
             {current.history.resolutions.map(row => <li key={row.id}>{row.differenceType === "packing" ? "装箱差异" : "收货差异"} · {observation(row.at)} · {row.by ?? "—"} · {row.result}</li>)}
           </ul>

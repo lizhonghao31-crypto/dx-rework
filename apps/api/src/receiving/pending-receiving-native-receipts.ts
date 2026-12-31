@@ -1,3 +1,4 @@
+import {receiptQuantityVersionSql} from '../receiving/receiving-delivery-note.js';
 import type {PoolClient} from 'pg';
 import type {PendingReceivingReceipt} from './pending-receiving-scope.js';
 
@@ -16,7 +17,7 @@ export async function readPendingReceivingNativeReceipts(db:Pick<PoolClient,'que
  const records=new Map<string,PendingReceivingReceipt[]>();
  if(!orderIds.length)return records;
  const result=await db.query<NativeReceipt>(`SELECT cut.production_order_id AS "orderId",cut.line_id AS "lineId",cut.child_id AS "cuttingOrderId",
-  receipt.receipt_id AS "receiptId",COALESCE(correction.correction_id,receipt.receipt_id)::text AS "quantityVersion",
+  receipt.receipt_id AS "receiptId",${receiptQuantityVersionSql('receipt')} AS "quantityVersion",
   COALESCE(correction.actual_quantity,receipt.actual_quantity)::int AS "actualQuantity",
   execution.production_order_id AS "productionId",execution.factory_decision_id AS "factoryDecisionId",
   EXISTS(SELECT 1 FROM digital_production_child_lines native WHERE native.module='receiving' AND native.child_id=receipt.receipt_id

@@ -1,3 +1,5 @@
+import {deliveryNoteBasisLabels,deliveryNoteComparisonQuantity} from '@dx-rework/contracts';
+import {ReceivingDeliveryNoteField} from './receiving-delivery-note-field.js';
 import {PackingReceiptAllocationFields} from './packing-receipt-allocation-fields.js';
 import {useReceivingBoardRead,localDate} from "./receiving-board-read.js";
 import {useReceivingBoardEditSession} from "./receiving-board-edit-session.js";
@@ -80,6 +82,7 @@ function OrderBoardOriginal() {
     toggleHistory
   } = useReceivingBoardRead(targetBatchId,invalidTarget);
   const {
+    noteBasis,setNoteBasis,waste,setWaste,
     editing,setEditing,correctingReceipt,setCorrectingReceipt,deleting,setDeleting,
     editStyleNo,setEditStyleNo,editDocumentQuantity,setEditDocumentQuantity,editActualQuantity,setEditActualQuantity,
     editDefectiveQuantity,setEditDefectiveQuantity,editImages,setEditImages,receiptSource,setReceiptSource,
@@ -90,6 +93,18 @@ function OrderBoardOriginal() {
     submitDifference,openEdit,openReceiptCorrection,submitReceiptCorrection,submitCorrection,confirmDelete,
     recoveryActions,removeDifferenceImage
   } = useReceivingBoardEditSession(setRefreshToken);
+  const noteEditor = (item:BoardRow["receivingHistory"][number],actual:string,defective:string) => {
+    const good=Number(actual)-Number(defective);
+    const wasteCountNeeded=noteBasis==="including_waste"||noteBasis==="including_both"||item.wasteQuantity!=null;
+    const comparison=actual&&defective&&good>=0&&(waste||!wasteCountNeeded)
+      ?deliveryNoteComparisonQuantity(good,Number(defective),Number(waste),noteBasis):null;
+    return <>
+      <label>废布数量<input type="number" min="0" max="10000000" step="1" inputMode="numeric" required={wasteCountNeeded} placeholder="未记录" value={waste} disabled={mutationBusy} onChange={event=>setWaste(event.target.value)}/></label>
+      {item.deliveryNoteReceiptId?<p>沿用原送货单 · {deliveryNoteBasisLabels[item.deliveryNoteBasis]}</p>:
+        <ReceivingDeliveryNoteField value={noteBasis} disabled={mutationBusy} required={item.deliveryNoteBasis!=="unknown"} onChange={setNoteBasis}/>}
+      <p aria-live="polite">{noteBasis==="unknown"?"历史未记录包含项，沿用原实收核对":`正品 ${actual&&defective&&good>=0?quantity(good):"—"} 件 · 本次核对 ${comparison==null?"—":quantity(comparison)} 件`}</p>
+    </>;
+  };
   const [exportBusy, setExportBusy] = useState(false);
   const [attachmentViewer, setAttachmentViewer] = useState<Readonly<{
     attachments: readonly ReceivingAttachment[];
@@ -318,9 +333,11 @@ function OrderBoardOriginal() {
             </div>
             <div className="order-board-row__actual"><span>{row.nativeQualification?'原账登记':'实收'}</span><strong>{quantity(row.cumulativeActualQuantity)}件</strong>
              {row.nativeQualification&&<small>正式有效实收 {row.nativeQualification.effectiveQuantity===null?'暂无可计数量':`${quantity(row.nativeQualification.effectiveQuantity)}件`} · {row.nativeQualification.pendingReceiptCount} 笔待核</small>}</div>
-            <div className="order-board-row__defective"><span>次品</span><strong>{quantity(row.defectiveQuantity)}件</strong></div>
+            <div className="order-board-row__defective"><span>次品</span><strong>{quantity(row.defectiveQuantity)}件</strong>
+              {row.wasteQuantity!=null&&<small>废布 {quantity(row.wasteQuantity)}件</small>}</div>
             <div className="order-board-operation order-board-row__difference">
               <span>收货差异</span>
+              <small>核对 {quantity(row.comparisonQuantity)}件{!row.comparisonProven&&" · 含历史未记录项"}</small>
               <div>{differenceControl(row, "receiving")}</div>
             </div>
             <div className="order-board-operation order-board-row__packing">
@@ -343,7 +360,7 @@ function OrderBoardOriginal() {
         </Surface>
         {row.staleResolution ? <details className="order-board-stale-resolution"><summary>处理后数据已变化 · 待复核</summary>
           <p>旧处理对应当时快照，请按当前数量重新核对。原处理记录保留。</p>
-          {row.resolutionHistory?.map(record => <div key={record.resolutionId}><strong>{record.differenceType === "receiving" ? "收货" : "装箱"}历史差异 {signedQuantity(record.differenceQuantity)}</strong><span>{record.result} · {record.handledBy} · {historyDateTime(record.handledAt)}</span>
+          {row.resolutionHistory?.map(record => <div key={record.resolutionId}><strong>{record.differenceType === "receiving" ? "收货" : "装箱"}历史差异 {signedQuantity(record.differenceQuantity)}{record.comparisonQuantity!=null&&` · 核对 ${quantity(record.comparisonQuantity)}件`}</strong><span>{record.result} · {record.handledBy} · {historyDateTime(record.handledAt)}</span>
             {record.attachments?.length ? <button onClick={() => setAttachmentViewer({ attachments: record.attachments!, index: 0, title: "历史处理凭证" })}>查看处理凭证</button> : null}
           </div>)}
         </details> : null}
@@ -362,8 +379,8 @@ function OrderBoardOriginal() {
                 : item.receivingSource === "jiashun"
                   ? "嘉顺"
                   : item.receivingSource==='initial'?'首次收货':item.receivingSource==='backfill'?'历史补录':"来源待确认"}</span>
-              <span>本次送货单 <strong>{quantity(item.receiptDocumentQuantity)}件</strong></span>
-              <span>本次实收 <strong>{quantity(item.actualQuantity)}件</strong></span>
+              <span>{item.deliveryNoteReceiptId?"沿用原送货单":<span>本次送货单 <strong>{quantity(item.receiptDocumentQuantity)}件</strong></span>} · {deliveryNoteBasisLabels[item.deliveryNoteBasis]}</span>
+              <span>本次实收 <strong>{quantity(item.actualQuantity)}件</strong> · 次品 {quantity(item.defectiveQuantity)}{item.wasteQuantity!=null&&` · 废布 ${quantity(item.wasteQuantity)}`} · 核对 {quantity(item.comparisonQuantity)}</span>
               <span>累计实收 {quantity(item.cumulativeActualQuantity)}件</span>
               <span className="order-board-history__status">{item.pendingQualification?`待核 · ${item.pendingQualification}`:historyStatus}</span>
               <span>收货人 {item.receiverName}</span>
@@ -444,6 +461,7 @@ function OrderBoardOriginal() {
           {differenceEditing.type === "receiving"
             ? <div><dt>送货单数量</dt><dd>{quantity(differenceEditing.row.documentQuantity)}件</dd></div>
             : <div><dt>装箱数量</dt><dd>{differenceEditing.row.packingQuantity === null ? "-" : `${quantity(differenceEditing.row.packingQuantity)}件`}</dd></div>}
+          {differenceEditing.type==="receiving"&&<div><dt>核对数量</dt><dd>{quantity(differenceEditing.row.comparisonQuantity)}件</dd></div>}
           <div><dt>当前差异</dt><dd>{signedQuantity(differenceEditing.type === "receiving" ? differenceEditing.row.differenceQuantity : differenceEditing.row.packingDifferenceQuantity ?? 0)}</dd></div>
         </dl>
         {differenceEditing.resolution ? <div className="order-board-resolution-detail">
@@ -485,15 +503,16 @@ function OrderBoardOriginal() {
       <form className="order-board-dialog" aria-label="修正本次收货" onMouseDown={(event) => event.stopPropagation()} onSubmit={(event) => { event.preventDefault(); void submitReceiptCorrection(); }}>
         <h2>修正第{correctingReceipt.sequence}次收货</h2>
         <p>原始收货记录不会被覆盖，本次修正会单独保存操作人和时间。</p>
-        {correctingReceipt.receivingSource==='initial'||correctingReceipt.receivingSource==='backfill'?<p>收货来源：{correctingReceipt.receivingSource==='initial'?'首次收货':'历史补录'}（沿用原记录）</p>:<label>收货来源<select value={receiptSource} disabled={mutationBusy} onChange={(event) => setReceiptSource(event.target.value as "" | "jiashun" | "other_factory")}>
+        {correctingReceipt.receivingSource==='initial'||correctingReceipt.receivingSource==='backfill'?<p>收货来源：{correctingReceipt.receivingSource==='initial'?'首次收货':'历史补录'}（沿用原记录）</p>:<label>收货来源<select value={receiptSource} disabled={mutationBusy||Boolean(correctingReceipt.deliveryNoteReceiptId)} onChange={(event) => setReceiptSource(event.target.value as "" | "jiashun" | "other_factory")}>
           <option value="" disabled={correctingReceipt.receivingSource!=='legacy'}>{correctingReceipt.receivingSource==='legacy'?'沿用原来源（历史未分类）':'请选择收货来源'}</option>
           <option value="jiashun">嘉顺收货</option>
           <option value="other_factory">其他工厂收货</option>
         </select></label>}
         <div className="order-board-dialog__quantity-grid">
-          <label>本次送货单数量<input type="number" min="1" max="10000000" step="1" inputMode="numeric" value={receiptDocumentQuantity} disabled={mutationBusy} onChange={(event) => setReceiptDocumentQuantity(event.target.value)} /></label>
+          <label>本次送货单数量<input type="number" min="1" max="10000000" step="1" inputMode="numeric" value={receiptDocumentQuantity} disabled={mutationBusy||Boolean(correctingReceipt.deliveryNoteReceiptId)} onChange={(event) => setReceiptDocumentQuantity(event.target.value)} /></label>
           <label>本次实际收货数量<input type="number" min="0" max="10000000" step="1" inputMode="numeric" value={receiptActualQuantity} disabled={mutationBusy} onChange={(event) => setReceiptActualQuantity(event.target.value)} /></label>
           <label>本次次品数量<input type="number" min="0" max="10000000" step="1" inputMode="numeric" value={receiptDefectiveQuantity} disabled={mutationBusy} onChange={(event) => setReceiptDefectiveQuantity(event.target.value)} /></label>
+          {noteEditor(correctingReceipt,receiptActualQuantity,receiptDefectiveQuantity)}
         </div>
         {mutationMessage ? <p className="order-board-dialog__error" role="alert">{mutationMessage}{recoveryActions}</p> : null}
         <div className="order-board-dialog__actions">
@@ -514,6 +533,7 @@ function OrderBoardOriginal() {
           <label>送货单数量<input type="number" min="1" max="10000000" step="1" inputMode="numeric" value={editDocumentQuantity} disabled={mutationBusy} onChange={(event) => setEditDocumentQuantity(event.target.value)} /></label>
           <label>实际收货数量<input type="number" min="0" max="10000000" step="1" inputMode="numeric" value={editActualQuantity} disabled={mutationBusy} onChange={(event) => setEditActualQuantity(event.target.value)} /></label>
           <label>次品数量<input type="number" min="0" max="10000000" step="1" inputMode="numeric" value={editDefectiveQuantity} disabled={mutationBusy} onChange={(event) => setEditDefectiveQuantity(event.target.value)} /></label>
+          {editing.receiptCount===1&&editing.receivingHistory[0]&&noteEditor(editing.receivingHistory[0],editActualQuantity,editDefectiveQuantity)}
         </div>
         {editing.rootDeletable ? <label>替换送货单图片（可选，1–3张）
           <input

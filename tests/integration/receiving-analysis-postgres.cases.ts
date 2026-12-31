@@ -24,7 +24,7 @@ const url = process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL;
       delivery_note_quantity bigint,actual_quantity_adjustment bigint DEFAULT 0,defective_quantity_adjustment bigint DEFAULT 0,version int DEFAULT 1);
       CREATE TABLE receiving_receipts(receipt_id uuid PRIMARY KEY,receiving_batch_id uuid,received_at timestamptz,document_quantity bigint,actual_quantity bigint,defective_quantity bigint DEFAULT 0,receiving_source text DEFAULT 'jiashun',operation_event_id uuid);
       CREATE TABLE operation_events(entity_id text,action text,entity_type text,after_state jsonb,before_state jsonb,created_at timestamptz,event_id uuid DEFAULT gen_random_uuid());
-      CREATE TABLE receiving_receipt_corrections(correction_id uuid,receipt_id uuid,actual_quantity bigint,document_quantity bigint,receiving_source text,created_at timestamptz);
+      CREATE TABLE receiving_receipt_corrections(correction_id uuid,receipt_id uuid,actual_quantity bigint,document_quantity bigint,receiving_source text,created_at timestamptz,defective_quantity bigint,operation_event_id uuid);
       CREATE TABLE receiving_packing_revisions(packing_revision_id uuid,receiving_batch_id uuid,packing_quantity bigint,created_at timestamptz,operation_event_id uuid,recorded_by uuid);
       CREATE TABLE receiving_difference_resolutions(resolution_id uuid,receiving_batch_id uuid,difference_type text,document_quantity_snapshot bigint,
         actual_quantity_snapshot bigint,packing_revision_id uuid,packing_quantity_snapshot bigint,difference_quantity_snapshot bigint,result text,created_at timestamptz,operation_event_id uuid);
@@ -77,7 +77,7 @@ const url = process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL;
   });
   it("uses current explicit receipt revisions for downstream linkage without assigning batch corrections", async () => {
     const correction = randomUUID();
-    await database.query("INSERT INTO receiving_receipt_corrections VALUES($1,$2,65,200,'jiashun','2026-09-06')", [correction, receipt]);
+    await database.query("INSERT INTO receiving_receipt_corrections(correction_id,receipt_id,actual_quantity,document_quantity,receiving_source,created_at) VALUES($1,$2,65,200,'jiashun','2026-09-06')", [correction, receipt]);
     const rows = await database.query(RECEIVING_ANALYSIS_LINKS_SQL);
     const linked = rows.rows.find(row => row.receipt_id === receipt)!;
     expect(String(linked.actual_quantity)).toBe("65");
@@ -97,5 +97,34 @@ const url = process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL;
     const result = await readReceivingAnalysis(database, base, actor, {...query, q: "NO-MATCH"});
     expect(result.summary.totalCount).toBe(0); expect(result.summary.actualQuantity).toBe("0"); expect(result.items).toEqual([]);
     expect(new Date(result.asOf).getTime()).not.toBeNaN();
+  });
+  it("counts each delivery note once and uses only effective comparison facts at the selected date", async () => {
+    const id = randomUUID(), note = randomUUID(), addition = randomUUID();
+    const options = {startDate: "2026-08-01", endDate: "2026-08-01"};
+    const receive = async (receiptId: string, day: string, doc: number, actual: number, defects: number, fields: object, batchId = id) => {
+      const event = randomUUID();
+      await database.query("INSERT INTO operation_events(event_id,after_state,created_at) VALUES($1,$2,$3)", [event, fields, day]);
+      await database.query(`INSERT INTO receiving_receipts(receipt_id,receiving_batch_id,received_at,document_quantity,actual_quantity,defective_quantity,receiving_source,operation_event_id)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8)`, [receiptId, batchId, day, doc, actual, defects, batchId!==id ? "backfill" : receiptId === note ? "initial" : "other_factory", event]);
+    };
+    await database.query("INSERT INTO receiving_batches(receiving_batch_id,style_no,delivery_note_quantity) VALUES($1,'NOTE-PR12',197)", [id]);
+    await receive(note, "2026-08-01", 97, 60, 2, {deliveryNoteBasis:"excluding_defects",wasteQuantity:4});
+    await receive(randomUUID(), "2026-08-02", 97, 40, 1, {deliveryNoteReceiptId:note,wasteQuantity:1});
+    await receive(addition, "2026-08-03", 100, 100, 3, {deliveryNoteBasis:"including_defects",wasteQuantity:2});
+    const latest = () => readReceivingAnalysis(database, base, actor, {...options,q:"NOTE-PR12"});
+    expect((await readReceivingAnalysis(database, base, actor, options)).summary)
+      .toMatchObject({documentQuantity:"97",actualQuantity:"60",receivingDifference:"-39"});
+    expect((await latest()).summary).toMatchObject({documentQuantity:"197",actualQuantity:"200",comparisonQuantity:"197",wasteQuantity:"7",receivingDifference:"0"});
+    for(const [anchor,basis,expected] of [[note,"including_waste","5"],[addition,"including_both","7"]] as const) {
+      await database.query(`INSERT INTO operation_events(entity_id,entity_type,action,created_at,after_state)
+        VALUES($1,'receiving_receipt','receiving.delivery_note.basis_correct','2026-08-04',$2)`, [anchor,{deliveryNoteBasis:basis}]);
+      expect((await latest()).summary).toMatchObject({actualQuantity:"200",receivingDifference:expected});
+    }
+    const extra = randomUUID();
+    await database.query("INSERT INTO receiving_batches(receiving_batch_id,style_no,delivery_note_quantity) VALUES($1,'NOTE-PR12',10)", [extra]);
+    await receive(randomUUID(), "2026-08-05", 10, 10, 1, {deliveryNoteBasis:"including_defects",wasteQuantity:0}, extra);
+    expect((await latest()).summary).toMatchObject({documentQuantity:"207",actualQuantity:"210",comparisonQuantity:"214",receivingDifference:"7"});
+    expect((await readReceivingAnalysis(database, base, actor, {...options,endDate:"2026-08-03"})).summary)
+      .toMatchObject({documentQuantity:"197",actualQuantity:"200",comparisonQuantity:"197",receivingDifference:"0"});
   });
 });

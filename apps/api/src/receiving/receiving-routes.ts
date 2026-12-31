@@ -1,3 +1,6 @@
+import {deliveryNoteBasisLabels} from '@dx-rework/contracts';
+import type {DeliveryNoteBasis, DeliveryNoteBasisChange} from "@dx-rework/contracts";
+import {isDeliveryNoteBasis} from "./receiving-delivery-note.js";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { hasReceivingPackingRole, hasWarehouseReceivingRole } from "@dx-rework/contracts";
 import type {PackingTimeInput,PackingAllocationInput} from '@dx-rework/contracts';
@@ -29,6 +32,46 @@ const factorySelection=(body:Record<string,unknown>)=>({
  ...(body.productionOrderId===undefined?{}:{productionOrderId:batchId(String(body.productionOrderId))}),
  ...(body.factoryDecisionId===undefined?{}:{factoryDecisionId:body.factoryDecisionId===null?null:batchId(String(body.factoryDecisionId))}),
 });
+const readQuantities = (body: Record<string, unknown>) => {
+  if (body.goodQuantity === undefined) {
+    return {
+      actualQuantity: Number(body.actualQuantity),
+      defectiveQuantity: body.defectiveQuantity === undefined ? 0 : Number(body.defectiveQuantity),
+    };
+  }
+  const good = body.goodQuantity;
+  const defective = body.defectiveQuantity;
+  if (body.actualQuantity !== undefined || typeof good !== "number" || typeof defective !== "number"
+      || !Number.isInteger(good) || !Number.isInteger(defective) || good < 0 || defective < 0) {
+    throw new ApplicationError("VALIDATION_ERROR", "请分别填写有效的正品和次品数量", 400);
+  }
+  return { actualQuantity: good + defective, defectiveQuantity: defective };
+};
+
+const basisField = (value: unknown): { deliveryNoteBasis?: DeliveryNoteBasis } => {
+  if (!isDeliveryNoteBasis(value) || value === "unknown") throw new ApplicationError("VALIDATION_ERROR", "请选择送货单包含项", 400);
+  return { deliveryNoteBasis: value };
+};
+
+const basisChangeField = (value: unknown): { deliveryNoteBasisChange?: DeliveryNoteBasisChange } => {
+  if (value === undefined) return {};
+  if (!value || typeof value !== "object") throw new ApplicationError("VALIDATION_ERROR", "请选择送货单包含项", 400);
+  const { receiptId, expectedBasis, basis } = value as Record<string, unknown>;
+  if (typeof receiptId !== "string" || !isDeliveryNoteBasis(expectedBasis) || !isDeliveryNoteBasis(basis) || basis === "unknown") {
+    throw new ApplicationError("VALIDATION_ERROR", "请选择送货单包含项", 400);
+  }
+  return { deliveryNoteBasisChange: { receiptId: batchId(receiptId), expectedBasis, basis } };
+};
+
+
+const wasteField = (value: unknown) => {
+  if (value === undefined) return {};
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) {
+    throw new ApplicationError("VALIDATION_ERROR", "请填写有效的废布数量", 400);
+  }
+  return {wasteQuantity:value};
+};
+
 const createBody = (input: unknown): {
   pendingAllocation?:string;
   cuttingOrderId?: string;
@@ -36,6 +79,8 @@ const createBody = (input: unknown): {
   factoryDecisionId?:string|null;
   styleNo?: string;
   documentQuantity: number;
+  deliveryNoteBasis?: DeliveryNoteBasis;
+  wasteQuantity?: number;
   actualQuantity: number;
   defectiveQuantity: number;
   attachmentIds: readonly string[];
@@ -64,8 +109,9 @@ const createBody = (input: unknown): {
     ...(hasCuttingOrder ? { cuttingOrderId: batchId(body.cuttingOrderId as string) } : {}),
     ...(hasStyleNo ? { styleNo: (body.styleNo as string).trim() } : {}),
     documentQuantity: Number(body.documentQuantity),
-    actualQuantity: Number(body.actualQuantity),
-    defectiveQuantity: body.defectiveQuantity === undefined ? 0 : Number(body.defectiveQuantity),
+    ...basisField(body.deliveryNoteBasis),
+    ...wasteField(body.wasteQuantity),
+    ...readQuantities(body),
     attachmentIds: (body.attachmentIds as string[] | undefined) ?? [],
     ...(typeof body.receivedDate === "string" ? { receivedDate: body.receivedDate } : {}),
   };
@@ -75,6 +121,8 @@ const mutationBody = (input: unknown): {
   expectedVersion: number;
   styleNo: string;
   documentQuantity: number;
+  deliveryNoteBasisChange?: DeliveryNoteBasisChange;
+  wasteQuantity?: number;
   actualQuantity: number;
   defectiveQuantity?: number;
   attachmentIds?: readonly string[];
@@ -94,6 +142,8 @@ const mutationBody = (input: unknown): {
   }
   return {
     expectedVersion: Number(body.expectedVersion),
+    ...basisChangeField(body.deliveryNoteBasisChange),
+    ...wasteField(body.wasteQuantity),
     styleNo: body.styleNo,
     documentQuantity: Number(body.documentQuantity),
     actualQuantity: Number(body.actualQuantity),
@@ -110,6 +160,8 @@ const receiptCorrectionBody = (input: unknown): {
   expectedVersion: number;
   source?: "jiashun" | "other_factory";
   documentQuantity: number;
+  deliveryNoteBasisChange?: DeliveryNoteBasisChange;
+  wasteQuantity?: number;
   actualQuantity: number;
   defectiveQuantity: number;
 } => {
@@ -122,6 +174,8 @@ const receiptCorrectionBody = (input: unknown): {
   }
   return {
     expectedVersion: Number(body.expectedVersion),
+    ...basisChangeField(body.deliveryNoteBasisChange),
+    ...wasteField(body.wasteQuantity),
     ...(body.source===undefined?{}:{source:body.source}),
     documentQuantity: Number(body.documentQuantity),
     actualQuantity: Number(body.actualQuantity),
@@ -161,6 +215,7 @@ const packingBody = (input: unknown): {
 const resolutionBody = (input: unknown): {
   expectedVersion: number;
   expectedDocumentQuantity: number;
+  expectedComparisonQuantity?: number;
   expectedActualQuantity: number;
   expectedPackingRevisionId: string | null;
   differenceType: "receiving" | "packing";
@@ -184,6 +239,7 @@ const resolutionBody = (input: unknown): {
   return {
     expectedVersion: Number(body.expectedVersion),
     expectedDocumentQuantity: Number(body.expectedDocumentQuantity),
+    ...(body.expectedComparisonQuantity === undefined ? {} : {expectedComparisonQuantity:Number(body.expectedComparisonQuantity)}),
     expectedActualQuantity: Number(body.expectedActualQuantity),
     expectedPackingRevisionId: typeof body.expectedPackingRevisionId === "string"
       ? body.expectedPackingRevisionId
@@ -209,6 +265,8 @@ const repeatBody = (input: unknown): {
   receivingBatchId: string;
   source: "jiashun" | "other_factory";
   documentQuantity?: number;
+  deliveryNoteBasis?: DeliveryNoteBasis; deliveryNoteReceiptId?: string;
+  wasteQuantity?: number;
   actualQuantity: number;
   defectiveQuantity: number;
 } => {
@@ -226,7 +284,11 @@ const repeatBody = (input: unknown): {
   if (body.source !== "jiashun" && body.source !== "other_factory") {
     throw new ApplicationError("VALIDATION_ERROR", "请选择嘉顺收货或其他工厂收货", 400);
   }
-  if (body.source === "other_factory" && body.documentQuantity === undefined) {
+  if (body.deliveryNoteReceiptId !== undefined && (typeof body.deliveryNoteReceiptId !== "string"
+      || body.documentQuantity !== undefined || body.deliveryNoteBasis !== undefined)) {
+    throw new ApplicationError("VALIDATION_ERROR", "沿用送货单无需重填单据", 400);
+  }
+  if (body.source === "other_factory" && body.documentQuantity === undefined && body.deliveryNoteReceiptId === undefined) {
     throw new ApplicationError("VALIDATION_ERROR", "请填写本次送货单数量", 400);
   }
   return {
@@ -236,9 +298,12 @@ const repeatBody = (input: unknown): {
       : {}),
     receivingBatchId: batchId(body.receivingBatchId),
     source: body.source,
-    ...(body.source === "other_factory" ? { documentQuantity: Number(body.documentQuantity) } : {}),
-    actualQuantity: Number(body.actualQuantity),
-    defectiveQuantity: body.defectiveQuantity === undefined ? 0 : Number(body.defectiveQuantity),
+    ...(body.source === "other_factory" && body.deliveryNoteReceiptId === undefined ? { documentQuantity: Number(body.documentQuantity) } : {}),
+    ...(typeof body.deliveryNoteReceiptId === "string"
+      ? {deliveryNoteReceiptId:batchId(body.deliveryNoteReceiptId)}
+      : body.source === "other_factory" ? basisField(body.deliveryNoteBasis) : {}),
+    ...wasteField(body.wasteQuantity),
+    ...readQuantities(body),
   };
 };
 
@@ -321,7 +386,7 @@ export function registerReceivingRoutes(app: FastifyInstance, dependencies: Rece
 
   app.get<{ Querystring: { q?: string } }>("/receiving/repeat-options", async (request) => {
     await creator(request);
-    return { orders: await dependencies.service.listRepeatOptions(request.query.q ?? "") };
+    return { orders: await dependencies.service.listRepeatOptionsWithDeliveryNotes(request.query.q ?? "") };
   });
 
   app.get<{ Querystring: { q?: string } }>("/receiving/style-options", async (request) => {
@@ -407,7 +472,7 @@ export function registerReceivingRoutes(app: FastifyInstance, dependencies: Rece
         rows: [
           ["筛选范围", board.mode === "search" ? "全时间款号搜索" : `${board.startDate} 至 ${board.endDate}`, "状态", board.status],
           ["导出时间", new Date().toISOString(), "订单数", board.totalCount],
-          ["款号", "实裁数", "裁床登记人", "裁床登记时间", "送货单数量", "实收数量", "次品数量", "收货差异", "收货差异状态", "收货差异处理结果", "收货差异处理人", "收货差异处理时间", "装箱数量", "装箱差异", "装箱差异状态", "装箱差异处理结果", "装箱差异处理人", "装箱差异处理时间", "最近收货", "收货人"],
+          ["款号", "实裁数", "裁床登记人", "裁床登记时间", "送货单数量", "实收数量", "次品数量", "收货差异", "收货差异状态", "收货差异处理结果", "收货差异处理人", "收货差异处理时间", "装箱数量", "装箱差异", "装箱差异状态", "装箱差异处理结果", "装箱差异处理人", "装箱差异处理时间", "最近收货", "收货人", "核对数量", "废布数量", "核对依据"],
           ...board.rows.map((row) => [
             row.styleNo,row.actualCutCount,row.cuttingRecordedBy ?? "",row.cuttingRecordedAt ?? "",
             row.documentQuantity,row.cumulativeActualQuantity,row.defectiveQuantity,row.differenceQuantity,
@@ -416,7 +481,7 @@ export function registerReceivingRoutes(app: FastifyInstance, dependencies: Rece
             row.packingQuantity,row.packingDifferenceQuantity,
             row.packingDifferenceQuantity === null ? "未录入" : row.packingDifferenceQuantity === 0 ? "无差异" : resolutionStatus(row.packingDifferenceResolution),
             row.packingDifferenceResolution?.result ?? "",row.packingDifferenceResolution?.handledBy ?? "",row.packingDifferenceResolution?.handledAt ?? "",
-            row.lastReceivedAt,row.lastReceiverName,
+            row.lastReceivedAt,row.lastReceiverName,row.comparisonQuantity,row.wasteQuantity,row.comparisonProven?"按各送货单":"含历史未记录项，沿用原实收",
           ]),
         ],
       },
@@ -425,12 +490,12 @@ export function registerReceivingRoutes(app: FastifyInstance, dependencies: Rece
         rows: [
           ["筛选范围", board.mode === "search" ? "全时间款号搜索" : `${board.startDate} 至 ${board.endDate}`, "状态", board.status],
           ["导出时间", new Date().toISOString(), "订单数", board.totalCount],
-          ["款号", "收货次序", "来源", "本次送货单", "本次实收", "本次次品", "累计实收", "收货差异", "收货人", "收货时间"],
+          ["款号", "收货次序", "来源", "本次送货单", "本次实收", "本次次品", "累计实收", "收货差异", "收货人", "收货时间", "送货单包含", "本次正品", "本次废布", "本次核对数量"],
           ...board.rows.flatMap((row) => row.receivingHistory.map((item) => [
             row.styleNo,item.sequence,
             item.receivingSource === "other_factory" ? "其他工厂" : item.receivingSource === "jiashun" ? "嘉顺" : "来源待确认",
-            item.receiptDocumentQuantity,item.actualQuantity,item.defectiveQuantity,item.cumulativeActualQuantity,item.differenceQuantity,
-            item.receiverName,item.receivedAt,
+            item.deliveryNoteReceiptId?"沿用原送货单":item.receiptDocumentQuantity,item.actualQuantity,item.defectiveQuantity,item.cumulativeActualQuantity,item.differenceQuantity,
+            item.receiverName,item.receivedAt,deliveryNoteBasisLabels[item.deliveryNoteBasis],item.actualQuantity-item.defectiveQuantity,item.wasteQuantity,item.comparisonQuantity,
           ])),
         ],
       },

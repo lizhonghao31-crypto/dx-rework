@@ -1,3 +1,4 @@
+import {receiptQuantityVersionSql} from '../receiving/receiving-delivery-note.js';
 import type {Pool,PoolClient} from 'pg';
 import {bulkWashingInstalled,washingCoverageValidSql,washingRequiredSql} from './bulk-washing-coverage.js';
 import type {ClosureLine,ReceiptQualityFact} from '@dx-rework/contracts/order-closure';
@@ -33,8 +34,8 @@ export function packingQualityCoverage(line:PackingLine,quality:readonly Receipt
 export const packingQualityCoverageSql=(ordersParameter:'$1'|'$5',washing=false,except?:'$2'|'$13')=>`WITH current_receipt_quality AS (
  SELECT DISTINCT l.production_order_id,l.line_id,r.receipt_id,
   coalesce(c.actual_quantity,r.actual_quantity)::bigint AS quantity,
-  coalesce(c.correction_id,r.receipt_id)::text AS quantity_version,q.payload${washing?`,${washingRequiredSql('po')} AS washing_required,
- CASE WHEN w.plan_id=po.bulk_washing_plan_id AND ${washingCoverageValidSql('w',"coalesce(c.correction_id,r.receipt_id)::text")} THEN w.qualified ELSE NULL END AS washing_qualified`:''}
+  ${receiptQuantityVersionSql('r')} AS quantity_version,q.payload${washing?`,${washingRequiredSql('po')} AS washing_required,
+ CASE WHEN w.plan_id=po.bulk_washing_plan_id AND ${washingCoverageValidSql('w',receiptQuantityVersionSql('r'))} THEN w.qualified ELSE NULL END AS washing_qualified`:''}
  FROM digital_production_child_lines l JOIN receiving_receipts r ON r.receipt_id=l.child_id
  JOIN receiving_batches b USING(receiving_batch_id)
  ${washing?'JOIN digital_production_po_lines po ON po.line_id=l.line_id LEFT JOIN digital_bulk_washing_receipt_coverage w ON w.receipt_id=r.receipt_id':''}

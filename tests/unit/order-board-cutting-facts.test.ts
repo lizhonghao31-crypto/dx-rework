@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
 
 describe("order board cutting facts", () => {
-  it("projects current cutting facts without changing receiving difference formulas or KPIs", async () => {
+  it("projects cutting facts independently from delivery-note comparison, actual receipts and packing", async () => {
     const [service, filters, page, routes] = await Promise.all([
       readFile("apps/api/src/receiving/receiving-service.ts", "utf8"),
       readFile("apps/api/src/receiving/receiving-board-filters.ts", "utf8"),
@@ -21,7 +21,11 @@ describe("order board cutting facts", () => {
     expect(boardRead).toContain("cutting_user.display_name AS cutting_recorded_by");
     expect(boardRead).toContain("cutting_record.recorded_at AS cutting_recorded_at");
     expect(boardRead).toContain("actualCutCount: row.actual_cut_count == null ? null : Number(row.actual_cut_count)");
-    expect(boardRead).toContain("totals.cumulative_actual_quantity-totals.document_quantity AS difference_quantity");
+    expect(boardRead).toContain("totals.comparison_quantity-totals.document_quantity AS difference_quantity");
+    expect(quantityRead).toContain("sum(totals.cumulative_actual_quantity+totals.comparison_delta)");
+    expect(filters).toContain("packing.packing_quantity-totals.cumulative_actual_quantity AS packing_difference");
+    expect(routes).toContain("deliveryNoteBasisLabels[item.deliveryNoteBasis]");
+    expect(routes).toContain("item.wasteQuantity,item.comparisonQuantity");
     expect(page).toContain('<span>实裁数</span>');
     expect(page).toContain('<span>裁床登记人</span>');
     expect(page).toContain('row.actualCutCount === null ? "—"');

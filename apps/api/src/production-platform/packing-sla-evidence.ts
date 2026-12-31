@@ -1,3 +1,4 @@
+import {receivingNoteMatches} from '@dx-rework/contracts/order-closure';
 import type {OrderClosureSheet} from '@dx-rework/contracts/order-closure';
 import type {SlaNodeFact} from '@dx-rework/domain/digital-sla-plan';
 import {beijingCalendarDate} from '@dx-rework/contracts/digital-production';
@@ -11,7 +12,7 @@ export function packingSlaEvidence(sheet:OrderClosureSheet){
   const checks=[...new Map((sheet.quality?.filter(q=>q.lineId===line.lineId&&q.quantity>0)??[]).map(q=>[q.receiptId,q])).values()];
   const single=checks.length===1?checks[0]:null;
   const whole=line.packingReadiness?.whole;
-  const ready=whole?(whole.state==='ready'&&whole.ready.precision==='instant'?whole.ready.at:null):single?.inspected&&single.qualifiedQuantity===single.quantity&&single.completedAt&&line.actualQuantity===line.documentQuantity?single.completedAt:null;
+  const ready=whole?(whole.state==='ready'&&whole.ready.precision==='instant'?whole.ready.at:null):single?.inspected&&single.qualifiedQuantity===single.quantity&&single.completedAt&&receivingNoteMatches(line)?single.completedAt:null;
   const actual=line.packingActualTime;
   const end=actual?.precision==='instant'?actual.at:null;
   const covered=checks.length>0&&checks.reduce((sum,q)=>sum+q.quantity,0)>=line.orderedQuantity;

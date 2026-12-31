@@ -994,5 +994,25 @@
     "onlineCompatible": false,
     "rollback": "restart-previous-only-if-entire-history-unchanged",
     "triggerTables": []
+  },
+  {
+    "version": "0263_receiving_document_comparison",
+    "checksum": "06d3da87d5cfa7fb65eda46ff39650d9e48308ac31c7f48b4b36570810ed3989",
+    "strategy": "quiesce-backup-transactional-ddl",
+    "schema": "public",
+    "tables": [
+      "public.receiving_difference_resolutions"
+    ],
+    "functions": [
+      "public.guard_receiving_difference_resolution_insert()",
+      "public.original_garment_qc_problem_quantity(uuid,uuid,boolean)"
+    ],
+    "languages": [
+      "sql",
+      "plpgsql"
+    ],
+    "onlineCompatible": false,
+    "rollback": "restart-previous-only-if-entire-history-unchanged",
+    "triggerTables": []
   }
 ]

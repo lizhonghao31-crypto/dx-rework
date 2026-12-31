@@ -6,7 +6,7 @@ import {isImageAttachment,hasInvalidDeclaredImageError,isReceivingImageCandidate
 import {createClientRequestId} from "./client-request-id.js";
 import {createReceivingBoardMutation} from "./receiving-board-request.js";
 import type {BoardRow,ReceivingHistoryItem,DifferenceResolution} from "./receiving-board-types.js";
-import type {PackingTimeInput} from '@dx-rework/contracts';
+import type {DeliveryNoteBasis,PackingTimeInput} from '@dx-rework/contracts';
 const unresolvedReceiptMessage = "请先核对上次收货结果，再开始新的修改。";
 const {apiUrl}=createWebUrls(import.meta.env.BASE_URL);
 const uploadReplacementImage = async (source: File): Promise<string> => {
@@ -39,6 +39,19 @@ export function useReceivingBoardEditSession(setRefreshToken:Dispatch<SetStateAc
   const [editActualQuantity, setEditActualQuantity] = useState("");
 
   const [editDefectiveQuantity, setEditDefectiveQuantity] = useState("");
+
+  const [noteBasis,setNoteBasis]=useState<DeliveryNoteBasis>("unknown");
+  const [waste,setWaste]=useState("");
+  const editDeliveryNote = (receipt: ReceivingHistoryItem | undefined) => {
+    setNoteBasis(receipt?.deliveryNoteBasis ?? "unknown");
+    setWaste(receipt?.wasteQuantity == null ? "" : String(receipt.wasteQuantity));
+  };
+  const noteCorrection = (receipt: ReceivingHistoryItem | undefined) => receipt ? {
+    ...(waste!=="" ? {wasteQuantity:Number(waste)} : {}),
+    ...(!receipt.deliveryNoteReceiptId && noteBasis!==receipt.deliveryNoteBasis && noteBasis!=="unknown" ? {
+      deliveryNoteBasisChange:{receiptId:receipt.receiptId,expectedBasis:receipt.deliveryNoteBasis,basis:noteBasis},
+    } : {}),
+  } : {};
 
   const [editImages, setEditImages] = useState<readonly File[]>([]);
 
@@ -215,6 +228,7 @@ export function useReceivingBoardEditSession(setRefreshToken:Dispatch<SetStateAc
           expectedVersion: row.version,
           expectedDocumentQuantity: row.documentQuantity,
           expectedActualQuantity: row.cumulativeActualQuantity,
+          ...(differenceEditing.type==="receiving" ? {expectedComparisonQuantity:row.comparisonQuantity} : {}),
           expectedPackingRevisionId: row.packingRevisionId,
           differenceType: differenceEditing.type,
           result,
@@ -240,6 +254,7 @@ export function useReceivingBoardEditSession(setRefreshToken:Dispatch<SetStateAc
     if(boardMutation.current.hasUnknown()){setMutationMessage(unresolvedReceiptMessage);return;}
     setDeleting(null);
     setEditing(row);
+    editDeliveryNote(row.receiptCount===1 ? row.receivingHistory[0] : undefined);
     setEditStyleNo(row.styleNo);
     setEditDocumentQuantity(String(row.documentQuantity));
     setEditActualQuantity(String(row.currentActualQuantity));
@@ -253,6 +268,7 @@ export function useReceivingBoardEditSession(setRefreshToken:Dispatch<SetStateAc
     setEditing(null);
     setDeleting(null);
     setCorrectingReceipt(item);
+    editDeliveryNote(item);
     setReceiptSource(
       item.receivingSource === "jiashun" || item.receivingSource === "other_factory"
         ? item.receivingSource
@@ -279,6 +295,7 @@ export function useReceivingBoardEditSession(setRefreshToken:Dispatch<SetStateAc
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           expectedVersion: correctingReceipt.batchVersion,
+          ...noteCorrection(correctingReceipt),
           ...(!receiptSource&&['legacy','initial','backfill'].includes(correctingReceipt.receivingSource)?{}:{source:receiptSource}),
           documentQuantity: Number(receiptDocumentQuantity),
           actualQuantity: Number(receiptActualQuantity),
@@ -319,6 +336,7 @@ export function useReceivingBoardEditSession(setRefreshToken:Dispatch<SetStateAc
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           expectedVersion: editing.version,
+          ...noteCorrection(editing.receiptCount===1 ? editing.receivingHistory[0] : undefined),
           styleNo: editStyleNo,
           documentQuantity: Number(editDocumentQuantity),
           actualQuantity: Number(editActualQuantity),
@@ -383,6 +401,7 @@ export function useReceivingBoardEditSession(setRefreshToken:Dispatch<SetStateAc
  setDifferenceImages(current=>current.filter(item=>item!==image));
 };
   return {
+    noteBasis,setNoteBasis,waste,setWaste,
     editing,setEditing,correctingReceipt,setCorrectingReceipt,deleting,setDeleting,
     editStyleNo,setEditStyleNo,editDocumentQuantity,setEditDocumentQuantity,editActualQuantity,setEditActualQuantity,
     editDefectiveQuantity,setEditDefectiveQuantity,editImages,setEditImages,receiptSource,setReceiptSource,

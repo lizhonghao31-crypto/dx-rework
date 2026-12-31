@@ -1,7 +1,12 @@
+import {deliveryNoteBasisSql} from './receiving-delivery-note.js';
 import type {PoolClient} from 'pg';
 export type RepeatedReceivingSource = "jiashun" | "other_factory";
 export type ReceiptSource = "legacy" | "initial" | "backfill" | RepeatedReceivingSource;
 export type ReceivingDifferenceType = "receiving" | "packing";
+// Older resolutions predate comparison snapshots and used physical receipts.
+export const RECEIVING_COMPARISON_MATCH_SQL = `
+ COALESCE((to_jsonb(resolution)->>'comparison_quantity_snapshot')::bigint,resolution.actual_quantity_snapshot)=totals.comparison_quantity
+ AND resolution.difference_quantity_snapshot=totals.comparison_quantity-totals.document_quantity`;
 export const RECEIVING_GROUP_RESOLUTION_SCOPE_SQL = `EXISTS(
  SELECT 1 FROM scoped_batches resolution_batch
  WHERE resolution_batch.receiving_batch_id=resolution.receiving_batch_id
@@ -70,6 +75,8 @@ export type StyleOperationSnapshot = Readonly<{
   version: number;
   documentQuantity: number;
   actualQuantity: number;
+  comparisonQuantity: number;
+  comparisonProven: boolean;
   packingRevisionId: string | null;
   packingQuantity: number | null;
   packingScopeMergeEventIds?:readonly string[];
@@ -81,6 +88,9 @@ export type StyleOperationSnapshot = Readonly<{
   actualQuantityRevision: string;
 }>;
 
+export const receiptRevisionCutoff = "$3::text<>'' OR revision.created_at<(($2::date+1)::timestamp AT TIME ZONE 'Asia/Shanghai')";
+// Reuse the declaring receipt's choice even after a correction. Unknown historical
+// notes keep the original actual-based difference without inferring a choice.
 // Shared native aggregation; the digital adapter changes only the exact-ID scope.
 const receivingBoardBaseSql = (scope: string, except?:'$5'|'$13') => {
  // A mixed batch's old aggregate adjustment includes excluded receipts and
@@ -147,38 +157,63 @@ const receivingBoardBaseSql = (scope: string, except?:'$5'|'$13') => {
                 ),0)::bigint AS period_defective_adjustment
          FROM adjustment_events event
          GROUP BY event.receiving_batch_id
-       ), batch_totals AS (
+       ), receipt_facts AS (
+         SELECT r.*,coalesce(revision.actual_quantity,r.actual_quantity)::bigint AS effective_actual,
+                coalesce(revision.defective_quantity,r.defective_quantity)::bigint AS effective_defective,
+                coalesce(revision.document_quantity,r.document_quantity)::bigint AS effective_document,
+                coalesce(revision.receiving_source,r.receiving_source) AS effective_source,
+                revision.correction_id,
+                coalesce(correction.after_state#>>'{receiptAfter,wasteQuantity}',correction.after_state->>'wasteQuantity',
+                  event.after_state->>'wasteQuantity')::bigint AS waste_quantity,
+                event.after_state->>'deliveryNoteReceiptId' AS note_ref,
+                row_number() OVER (PARTITION BY r.receiving_batch_id ORDER BY r.received_at,r.receipt_id)=1 AS first_in_batch,
+                coalesce(event.after_state->>'deliveryNoteBasis','unknown')<>'unknown' AS explicit_note,
+                ${deliveryNoteBasisSql("r","event",receiptRevisionCutoff)} AS declared_basis,
+                ($3::text<>'' OR r.received_at<(($2::date+1)::timestamp AT TIME ZONE 'Asia/Shanghai')) AS through_end
+         FROM receiving_receipts r JOIN scoped_batches scope USING(receiving_batch_id)
+         LEFT JOIN operation_events event ON event.event_id=r.operation_event_id
+         LEFT JOIN LATERAL (
+           SELECT revision.* FROM receiving_receipt_corrections revision
+           WHERE revision.receipt_id=r.receipt_id AND (${receiptRevisionCutoff})
+           ORDER BY revision.created_at DESC,revision.correction_id DESC LIMIT 1
+         ) revision ON true
+         LEFT JOIN operation_events correction ON correction.event_id=revision.operation_event_id
+       ), delivery_receipts AS (
+         SELECT fact.*,coalesce(note.declared_basis,'unknown') AS basis,
+            CASE WHEN note.declared_basis IN ('including_waste','including_both')
+                   THEN coalesce(fact.waste_quantity,0) ELSE 0 END
+            -CASE WHEN note.declared_basis IN ('excluding_defects','including_waste')
+                   THEN fact.effective_defective ELSE 0 END AS comparison_delta
+         FROM receipt_facts fact
+         LEFT JOIN receipt_facts note ON note.receiving_batch_id=fact.receiving_batch_id
+          AND note.receipt_id::text=coalesce(fact.note_ref,fact.receipt_id::text)
+          AND note.note_ref IS NULL AND note.through_end
+       ), batch_amounts AS (
          SELECT r.receiving_batch_id,
                 scope.group_key,
                 scope.style_key,
                 scope.cutting_order_id,
+                bool_or(r.first_in_batch AND r.explicit_note) AS explicit_base,
                 (
                   CASE WHEN $3::text<>'' THEN batch.delivery_note_quantity
                     ELSE batch.delivery_note_quantity
                       -COALESCE(adjustments.all_document_adjustment,0)
                       +COALESCE(adjustments.through_end_document_adjustment,0)
                   END
-                  -COALESCE(sum(COALESCE(receipt_correction.document_quantity,r.document_quantity)) FILTER (
-                    WHERE COALESCE(receipt_correction.receiving_source,r.receiving_source)='other_factory'
-                      AND r.receipt_id<>(SELECT base.receipt_id
-                        FROM receiving_receipts base
-                        WHERE base.receiving_batch_id=r.receiving_batch_id
-                        ORDER BY base.received_at,base.receipt_id
-                        LIMIT 1)
+                  -COALESCE(sum(r.effective_document) FILTER (
+                    WHERE r.effective_source='other_factory' AND r.note_ref IS NULL
+                      AND NOT r.first_in_batch
                   ),0)
                 )::bigint AS base_document_quantity,
-                COALESCE(sum(COALESCE(receipt_correction.document_quantity,r.document_quantity)) FILTER (
-                  WHERE COALESCE(receipt_correction.receiving_source,r.receiving_source)='other_factory'
-                    AND r.receipt_id<>(SELECT base.receipt_id
-                      FROM receiving_receipts base
-                      WHERE base.receiving_batch_id=r.receiving_batch_id
-                      ORDER BY base.received_at,base.receipt_id
-                      LIMIT 1)
-                    AND (
-                      $3::text<>''
-                      OR r.received_at<(($2::date+1)::timestamp AT TIME ZONE 'Asia/Shanghai')
-                    )
+                COALESCE(sum(r.effective_document) FILTER (
+                  WHERE r.effective_source='other_factory' AND r.note_ref IS NULL
+                    AND NOT r.first_in_batch AND r.through_end
                 ),0)::bigint AS other_factory_document_increment,
+                coalesce(sum(r.comparison_delta) FILTER (WHERE r.through_end),0)::bigint AS comparison_delta,
+                bool_and(r.basis IN ('including_defects','excluding_defects') OR
+                   (r.basis IN ('including_waste','including_both') AND r.waste_quantity IS NOT NULL))
+                   FILTER (WHERE r.through_end) AS comparison_proven,
+                sum(r.waste_quantity) FILTER (WHERE r.through_end)::bigint AS waste_quantity,
                 min(r.received_at) AS first_received_at,
                 max(r.received_at) AS last_all_received_at,
                 max(r.received_at) FILTER (
@@ -233,23 +268,12 @@ const receivingBoardBaseSql = (scope: string, except?:'$5'|'$13') => {
                      )
                 ) AS last_received_at,
                 batch.version
-         FROM receiving_receipts r
+         FROM delivery_receipts r
          JOIN scoped_batches scope
            ON scope.receiving_batch_id=r.receiving_batch_id
          JOIN receiving_batches batch
            ON batch.receiving_batch_id=r.receiving_batch_id
           AND batch.deleted_at IS NULL
-         LEFT JOIN LATERAL (
-           SELECT correction.receiving_source,correction.document_quantity
-           FROM receiving_receipt_corrections correction
-           WHERE correction.receipt_id=r.receipt_id
-             AND (
-               $3::text<>''
-               OR correction.created_at<(($2::date+1)::timestamp AT TIME ZONE 'Asia/Shanghai')
-             )
-           ORDER BY correction.created_at DESC,correction.correction_id DESC
-           LIMIT 1
-         ) receipt_correction ON true
          LEFT JOIN correction_adjustments adjustments
            ON adjustments.receiving_batch_id=r.receiving_batch_id
          ${except?'LEFT JOIN mixed_batches mixed ON mixed.receiving_batch_id=r.receiving_batch_id':''}
@@ -261,6 +285,14 @@ const receivingBoardBaseSql = (scope: string, except?:'$5'|'$13') => {
                   adjustments.through_end_document_adjustment,adjustments.all_document_adjustment,
                   adjustments.period_defective_adjustment,adjustments.all_defective_adjustment
                   ${except?',mixed.receiving_batch_id':''}
+       ), batch_totals AS (
+         -- Legacy split deliveries share one base. Explicit notes, including backfills,
+         -- have separate bases. Root merges retain the surviving batch amount once.
+         SELECT amounts.*,CASE WHEN amounts.last_through_end_received_at IS NOT NULL AND
+          (amounts.explicit_base OR row_number() OVER (PARTITION BY amounts.group_key,amounts.explicit_base
+            ORDER BY amounts.first_received_at,amounts.receiving_batch_id)=1)
+           THEN amounts.base_document_quantity ELSE 0 END AS counted_base_document
+         FROM batch_amounts amounts
        ), quantity_changes AS (
          SELECT scope.group_key,event.event_id::text AS change_id,event.created_at AS changed_at,
            CASE WHEN receipt.actual_quantity<>0 THEN event.created_at END AS actual_changed_at
@@ -277,12 +309,24 @@ const receivingBoardBaseSql = (scope: string, except?:'$5'|'$13') => {
          WHERE event.entity_type='receiving_batch' AND event.action IN ('receiving.batch.correct','receiving.batch.merge')
            AND (event.action='receiving.batch.merge'
              OR event.after_state->'actualQuantity' IS DISTINCT FROM event.before_state->'actualQuantity'
-             OR event.after_state->'documentQuantity' IS DISTINCT FROM event.before_state->'documentQuantity')
+             OR event.after_state->'documentQuantity' IS DISTINCT FROM event.before_state->'documentQuantity'
+             OR (event.after_state?'wasteQuantity' AND
+               (event.after_state->'wasteQuantity' IS DISTINCT FROM event.before_state->'wasteQuantity'
+               OR event.after_state->'defectiveQuantity' IS DISTINCT FROM event.before_state->'defectiveQuantity'))
+             OR (event.after_state#>'{receiptAfter,wasteQuantity}' IS NOT NULL AND
+               (event.after_state#>'{receiptAfter,wasteQuantity}' IS DISTINCT FROM event.after_state#>'{receiptBefore,wasteQuantity}'
+               OR event.after_state->'defectiveQuantity' IS DISTINCT FROM event.before_state->'defectiveQuantity')))
            ${except?'AND NOT EXISTS(SELECT 1 FROM mixed_batches mixed WHERE mixed.receiving_batch_id=scope.receiving_batch_id)':''}
          ${except?`UNION ALL
          SELECT scope.group_key,retained.event_id::text,retained.created_at,CASE WHEN retained.actual_delta<>0 THEN retained.created_at END
          FROM retained_corrections retained JOIN scoped_batches scope USING(receiving_batch_id)
          WHERE retained.actual_delta<>0 OR retained.document_delta<>0`:''}
+         UNION ALL
+         SELECT scope.group_key,event.event_id::text,event.created_at,NULL::timestamptz
+         FROM delivery_receipts receipt JOIN scoped_batches scope USING(receiving_batch_id)
+         JOIN operation_events event ON event.entity_type='receiving_receipt' AND event.entity_id=receipt.receipt_id::text
+           AND event.action='receiving.delivery_note.basis_correct'
+         ${except?`WHERE receipt.receipt_id<>ALL(${except}::uuid[])`:''}
          UNION ALL
          SELECT scope.group_key,event.event_id::text,event.created_at,
            CASE WHEN (event.before_state->>'actualQuantity')::bigint<>0 THEN event.created_at END
@@ -293,13 +337,10 @@ const receivingBoardBaseSql = (scope: string, except?:'$5'|'$13') => {
          WHERE tombstone.deleted_at IS NOT NULL
        ), style_totals AS (
          SELECT totals.group_key,totals.style_key,
-                (
-                  (array_agg(
-                    totals.base_document_quantity
-                    ORDER BY totals.first_received_at,totals.receiving_batch_id
-                  ))[1]
-                  +sum(totals.other_factory_document_increment)
-                )::bigint AS document_quantity,
+                sum(totals.counted_base_document+totals.other_factory_document_increment)::bigint AS document_quantity,
+                sum(totals.cumulative_actual_quantity+totals.comparison_delta)::bigint AS comparison_quantity,
+                bool_and(totals.comparison_proven) AS comparison_proven,
+                sum(totals.waste_quantity)::bigint AS waste_quantity,
                 sum(totals.prior_actual_quantity)::bigint AS prior_actual_quantity,
                 sum(totals.actual_quantity)::bigint AS actual_quantity,
                 sum(totals.defective_quantity)::bigint AS defective_quantity,

@@ -1,3 +1,4 @@
+import {receiptQuantityVersionSql} from '../receiving/receiving-delivery-note.js';
 import type {PoolClient} from 'pg';
 import {PackingAllocationsInputSchema,type PackingAllocationInput} from '@dx-rework/contracts';
 import {ApplicationError} from '../platform/errors.js';
@@ -11,7 +12,7 @@ export async function packingReceiptAllocations(db:PoolClient,batchId:string,qua
  const rows=parsed.data!;
  if(rows.reduce((sum,row)=>sum+row.quantity,0)!==quantity)fail('明确关联的装箱数量合计须等于本次累计装箱数量');
  if(!rows.length)return [];
- const native=(await db.query(`SELECT r.receipt_id,coalesce(c.correction_id,r.receipt_id)::text AS quantity_version,coalesce(c.actual_quantity,r.actual_quantity)::bigint AS quantity
+ const native=(await db.query(`SELECT r.receipt_id,${receiptQuantityVersionSql('r')} AS quantity_version,coalesce(c.actual_quantity,r.actual_quantity)::bigint AS quantity
   FROM receiving_receipts r JOIN receiving_batches b USING(receiving_batch_id)
   JOIN receiving_batches original ON original.receiving_batch_id=$1 AND original.deleted_at IS NULL
   LEFT JOIN LATERAL(SELECT correction_id,actual_quantity FROM receiving_receipt_corrections WHERE receipt_id=r.receipt_id ORDER BY created_at DESC,correction_id DESC LIMIT 1)c ON true

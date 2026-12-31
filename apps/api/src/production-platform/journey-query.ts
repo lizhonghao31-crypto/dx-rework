@@ -1,3 +1,4 @@
+import {receivingNoteMatches} from '@dx-rework/contracts/order-closure';
 import {orderReviewProgress} from './cost-review-basis.js';
 import {accessoryReceiptSql} from './development-accessory-supplement.js';
 import {publishedInstructionRoundSql} from './development-board-published-basis.js';
@@ -924,7 +925,7 @@ export class DigitalJourneyQuery {
       // Capture the physical work before the untimed selector snapshot. The
       // original complete-order flag remains independent of this node's A.
       attachJourneyPackingNodeTime(packingNode,oid,closure,packingSlaEvidence(closure).facts,asOf);
-      setFact("quantity_difference",closure.lines.some(line=>line.receiptCount>0&&line.actualQuantity!==line.documentQuantity&&!line.receivingResolution||line.packingQuantity!==null&&line.packingQuantity!==line.actualQuantity&&!line.packingResolution)?"pending":"not_applicable",[closureRecord]);
+      setFact("quantity_difference",closure.lines.some(line=>line.receiptCount>0&&!receivingNoteMatches(line)&&!line.receivingResolution||line.packingQuantity!==null&&line.packingQuantity!==line.actualQuantity&&!line.packingResolution)?"pending":"not_applicable",[closureRecord]);
       if(closure.closed) {
         const original=(await db.query<{closed_by:string}>("SELECT closed_by FROM digital_order_closures WHERE production_order_id=$1",[oid])).rows[0]!;
         setFact("special_closure","completed",[closureRecord],closure.closed.closedAt,{id:original.closed_by,name:closure.closed.closedBy});

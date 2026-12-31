@@ -20,8 +20,12 @@ describe("PR-01 receiving fact layer", () => {
     expect(page).not.toMatch(/<input[^>]*(?:name|aria-label)=["']productionOrderId["']/);
     expect(page).toContain('FactoryReceiptSelector');
     expect(page).toContain('cuttingOrderId={selectedCuttingId}');
-    expect(page).toContain("送货单数量");
-    expect(page).toContain("实际收货数量");
+    const fields = await read("apps/web/src/receiving-quantities.tsx");
+    expect(page).toContain("<ReceivingQuantities");
+    expect(fields).toContain("送货单数量");
+    expect(fields).toContain("正品数量");
+    expect(fields).toContain("实际收货数量");
+    expect(fields).toContain("废布数量");
     expect(page).toContain("提交收货");
     expect(page).not.toContain("订单跟单");
     expect(page).not.toContain("供应商");
@@ -50,8 +54,10 @@ describe("PR-01 receiving fact layer", () => {
     expect(page).toContain("其他工厂收货");
     expect(page).toContain('source: repeatSource');
     const repeatSubmit = page.slice(page.indexOf("const submitRepeated"), page.indexOf("const submit ="));
-    expect(repeatSubmit).toContain('repeatSource === "other_factory"');
-    expect(repeatSubmit).toContain("documentQuantity: addedDocumentCount");
+    expect(page).toContain('repeatSource === "other_factory"');
+    expect(repeatSubmit).toContain("newNote ? { documentQuantity: Number(draft.document), deliveryNoteBasis: draft.basis }");
+    expect(repeatSubmit).toContain("selectedNote ? { deliveryNoteReceiptId: selectedNote.receiptId }");
+    expect(repeatSubmit).toContain("...result.quantities");
     expect(repeatSubmit).not.toContain("attachmentIds");
     expect(css).toContain(".receiving-repeat-start,.receiving-backfill-start");
     expect(css).toContain(".receiving-source-choice-jiashun{color:#c62828}");

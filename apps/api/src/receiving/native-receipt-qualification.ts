@@ -1,3 +1,4 @@
+import {receiptQuantityVersionSql} from '../receiving/receiving-delivery-note.js';
 import type {PoolClient} from 'pg';
 import {readWarehouseReturnScopesForOrders} from '../production-platform/warehouse-factory-dispatch-evidence.js';
 
@@ -44,7 +45,7 @@ export async function readNativeReceiptExceptions(db:Pick<PoolClient,'query'>,so
   )
   SELECT ref.production_order_id AS "orderId",ref.line_id AS "lineId",receipt.receipt_id AS "receiptId",
    receipt.receiving_batch_id AS "batchId",receipt.cutting_order_id AS "cuttingId",receipt.received_at AS "receivedAt",
-   coalesce(correction.correction_id,receipt.receipt_id)::text AS "quantityVersion",
+   ${receiptQuantityVersionSql('receipt')} AS "quantityVersion",
    coalesce(correction.actual_quantity,receipt.actual_quantity)::int AS "quantity",
    execution.child_id AS "productionId",original.factory_decision_id AS "factoryDecisionId",
    EXISTS(SELECT 1 FROM digital_production_child_lines line WHERE line.module='cutting' AND line.child_id=receipt.cutting_order_id

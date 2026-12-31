@@ -2,7 +2,7 @@ import {useCallback} from 'react';
 import {Button} from '@astryxdesign/core/Button';
 import {Link} from '@astryxdesign/core/Link';
 import {DigitalIdSchema} from '@dx-rework/contracts/digital-production';
-import {PackingActualTimeSchema} from '@dx-rework/contracts';
+import {deliveryNoteBasisLabels,PackingActualTimeSchema} from '@dx-rework/contracts';
 import {z} from 'zod';
 import {useForegroundRead} from './use-foreground-read.js';
 import {useForegroundWait} from './foreground-loading.js';
@@ -14,11 +14,13 @@ import type {CockpitDocumentSnapshot} from './cockpit-documents-model.js';
 
 const kinds=z.enum(['receipt','correction','packing','resolution']);
 const quantity=z.union([z.number().int().nonnegative(),z.string().regex(/^\d+$/)]);
-const amounts={documentQuantity:quantity,actualQuantity:quantity,defectiveQuantity:quantity};
+const basis=z.enum(["including_defects","including_waste","including_both","excluding_defects","unknown"]).catch("unknown");
+const amounts={documentQuantity:quantity,actualQuantity:quantity,defectiveQuantity:quantity,wasteQuantity:quantity.nullish(),deliveryNoteBasis:basis.nullish(),deliveryNoteReceiptId:DigitalIdSchema.nullish()};
 const registration={id:DigitalIdSchema,at:z.string(),by:z.string().nullable()};
 const historySchema=z.object({orderId:DigitalIdSchema,history:z.object({
  receipts:z.array(z.object({receiptId:DigitalIdSchema,batchId:DigitalIdSchema,receivedAt:z.string().nullable(),receivedDate:z.string().nullable().optional(),receivedBy:z.string().nullable(),...amounts})),
  corrections:z.array(z.object({...registration,...amounts})),
+ noteCorrections:z.array(z.object({...registration,previousBasis:basis,basis})).optional(),
  packing:z.array(z.object({...registration,quantity,actualTime:PackingActualTimeSchema})),
  resolutions:z.array(z.object({...registration,differenceType:z.enum(['receiving','packing']),result:z.string()})),
 }).nullable(),documents:z.array(z.object({id:DigitalIdSchema,filename:z.string(),entityId:DigitalIdSchema}))});
@@ -26,7 +28,9 @@ type Kind=z.infer<typeof kinds>;
 type OriginalFact={id:string;kind:Kind;label:string;at:string|null;dateOnly?:boolean;recordedAt?:string;by:string|null;facts:readonly (readonly [string,string])[]};
 type OriginalFile=z.infer<typeof historySchema>['documents'][number];
 const quantities=(row:z.infer<z.ZodObject<typeof amounts>>)=>[
- ['原送货单',`${row.documentQuantity} 件`],['实收',`${row.actualQuantity} 件`],['次品',`${row.defectiveQuantity} 件`],
+ ['原送货单',row.deliveryNoteReceiptId?'沿用原单':`${row.documentQuantity} 件`],['实收',`${row.actualQuantity} 件`],['次品',`${row.defectiveQuantity} 件`],
+ ...(row.wasteQuantity!=null?[['废布',`${row.wasteQuantity} 件`] as const]:[]),
+ ...(row.deliveryNoteBasis?[['送货单包含',deliveryNoteBasisLabels[row.deliveryNoteBasis]] as const]:[]),
 ] as const;
 
 const recordsPath=(orderId:string)=>`orders/${orderId}/receipt-summary?documentBindings=true`;
@@ -37,6 +41,7 @@ function originalRecords(orderId:string,input:unknown){
  const records:OriginalFact[]=!history?[]:[
   ...history.receipts.map(row=>({id:row.receiptId,kind:'receipt' as const,label:'原收货',at:row.receivedDate??row.receivedAt,dateOnly:Boolean(row.receivedDate),by:row.receivedBy,facts:quantities(row)})),
   ...history.corrections.map(row=>({id:row.id,kind:'correction' as const,label:'收货更正',at:row.at,by:row.by,facts:quantities(row)})),
+  ...(history.noteCorrections??[]).map(row=>({id:row.id,kind:'correction' as const,label:'送货单更正',at:row.at,by:row.by,facts:[['原包含项',deliveryNoteBasisLabels[row.previousBasis]],['更正后',deliveryNoteBasisLabels[row.basis]]] as const})),
   ...history.packing.map(row=>({id:row.id,kind:'packing' as const,label:'装箱记录',
    at:row.actualTime.precision==='instant'?row.actualTime.at:row.actualTime.precision==='date'?row.actualTime.date:null,
    dateOnly:row.actualTime.precision==='date',recordedAt:row.at,by:row.by,facts:[['装箱数量',`${row.quantity} 件`]] as const})),

@@ -1,7 +1,10 @@
+import {receiptQuantityVersionSql} from './receiving-delivery-note.js';
+import {receiptRevisionCutoff} from './receiving-quantity-query.js';
+import type {DeliveryNoteBasis} from '@dx-rework/contracts';
 import {packingActualTime,PackingAllocationsSchema,type PackingAllocation,type PackingActualTime} from '@dx-rework/contracts';
 import type {Pool} from "pg";
 import {ApplicationError} from "../platform/errors.js";
-import {RECEIVING_PACKING_SCOPE_UNRESOLVED_SQL,RECEIVING_GROUP_RESOLUTION_SCOPE_SQL,RECEIVING_GROUP_PACKING_JOIN_SQL,RECEIVING_BOARD_BASE_SQL,RECEIVING_BATCH_BOARD_BASE_SQL,type ReceiptSource,type ReceivingDifferenceType} from "./receiving-quantity-query.js";
+import {RECEIVING_PACKING_SCOPE_UNRESOLVED_SQL,RECEIVING_COMPARISON_MATCH_SQL,RECEIVING_GROUP_RESOLUTION_SCOPE_SQL,RECEIVING_GROUP_PACKING_JOIN_SQL,RECEIVING_BOARD_BASE_SQL,RECEIVING_BATCH_BOARD_BASE_SQL,type ReceiptSource,type ReceivingDifferenceType} from "./receiving-quantity-query.js";
 import {RECEIVING_BOARD_FILTERS_SQL} from "./receiving-board-filters.js";
 import {readNativeReceiptExceptions} from './native-receipt-qualification.js';
 import {readNativeReceivingTotals} from './native-receiving-totals.js';
@@ -29,6 +32,10 @@ type ReceivingHistoryItem = Readonly<{
   sequence: number;
   documentQuantity: number;
   receiptDocumentQuantity: number;
+  deliveryNoteReceiptId: string | null;
+  deliveryNoteBasis: DeliveryNoteBasis;
+  wasteQuantity: number | null;
+  comparisonQuantity: number;
   receivingSource: ReceiptSource;
   actualQuantity: number;
   defectiveQuantity: number;
@@ -49,6 +56,9 @@ type BoardRow = Readonly<{
   actualQuantity: number;
   defectiveQuantity: number;
   currentActualQuantity: number;
+  comparisonQuantity: number;
+  comparisonProven: boolean;
+  wasteQuantity: number | null;
   nativeQualification?:{effectiveQuantity:number|null;pendingReceiptCount:number};
   currentDefectiveQuantity: number;
   cumulativeActualQuantity: number;
@@ -67,7 +77,7 @@ type BoardRow = Readonly<{
   receivingDifferenceResolution: DifferenceResolution | null;
   packingDifferenceResolution: DifferenceResolution | null;
   staleResolution: boolean;
-  resolutionHistory: readonly (DifferenceResolution & { differenceType: ReceivingDifferenceType; differenceQuantity: number })[];
+  resolutionHistory: readonly (DifferenceResolution & { differenceType: ReceivingDifferenceType; comparisonQuantity: number|null; differenceQuantity: number })[];
   receiptCount: number;
   batchCount: number;
   receivingHistory: readonly ReceivingHistoryItem[];
@@ -192,7 +202,7 @@ export async function readReceivingBoard(
         : [startDate, endDate, needle, status, pageSize, offset];
       const rowsResult = await client.query<{
       stale_resolution: boolean;
-      resolution_history: { resolutionId: string; differenceType: ReceivingDifferenceType; differenceQuantity: number; result: string; handledBy: string; handledAt: string; attachments: {attachmentId: string; filename: string}[] }[];
+      resolution_history: { resolutionId: string; differenceType: ReceivingDifferenceType; comparisonQuantity: number|null; differenceQuantity: number; result: string; handledBy: string; handledAt: string; attachments: {attachmentId: string; filename: string}[] }[];
       receiving_batch_id: string;
       group_key:string;
       style_no: string;
@@ -202,6 +212,9 @@ export async function readReceivingBoard(
       actual_quantity: string;
       defective_quantity: string;
       current_actual_quantity: string;
+      comparison_quantity: string;
+      comparison_proven: boolean;
+      waste_quantity: string | null;
       current_defective_quantity: string;
       cumulative_actual_quantity: string;
       difference_quantity: string;
@@ -246,6 +259,7 @@ export async function readReceivingBoard(
        SELECT totals.stale_resolution,
               COALESCE((SELECT jsonb_agg(jsonb_build_object('resolutionId',r.resolution_id,
                 'differenceType',r.difference_type,'differenceQuantity',r.difference_quantity_snapshot,
+                'comparisonQuantity',to_jsonb(r)->'comparison_quantity_snapshot',
                 'result',r.result,'handledBy',u.display_name,'handledAt',r.created_at,
                 'attachments',COALESCE((SELECT jsonb_agg(jsonb_build_object('attachmentId',a.attachment_id,'filename',a.original_filename))
                   FROM attachments a WHERE a.entity_type='receiving_difference_resolution' AND a.entity_id=r.resolution_id::text AND a.status='ready'),'[]'::jsonb))
@@ -256,7 +270,8 @@ export async function readReceivingBoard(
               totals.prior_actual_quantity,totals.actual_quantity,totals.defective_quantity,
               totals.current_actual_quantity,totals.current_defective_quantity,
               totals.cumulative_actual_quantity,
-              totals.cumulative_actual_quantity-totals.document_quantity AS difference_quantity,
+              totals.comparison_quantity,totals.comparison_proven,totals.waste_quantity,
+              totals.comparison_quantity-totals.document_quantity AS difference_quantity,
               packing.packing_revision_id,packing.packing_quantity,packing.packing_actual_time,packing.packing_allocations,${RECEIVING_PACKING_SCOPE_UNRESOLVED_SQL} AS packing_scope_unresolved,
               packing_user.display_name AS packing_recorded_by,
               packing.created_at AS packing_recorded_at,
@@ -322,7 +337,7 @@ export async function readReceivingBoard(
            AND resolution.difference_type='receiving'
            AND resolution.document_quantity_snapshot=totals.document_quantity
            AND resolution.actual_quantity_snapshot=totals.cumulative_actual_quantity
-           AND resolution.difference_quantity_snapshot=totals.cumulative_actual_quantity-totals.document_quantity
+           AND ${RECEIVING_COMPARISON_MATCH_SQL}
            AND COALESCE((SELECT event.after_state->>'quantityRevision' FROM operation_events event WHERE event.event_id=resolution.operation_event_id)=totals.receiving_quantity_revision,
             totals.receiving_quantity_changed_at IS NULL OR resolution.created_at>=totals.receiving_quantity_changed_at)
          ORDER BY resolution.created_at DESC,resolution.resolution_id DESC
@@ -416,57 +431,43 @@ export async function readReceivingBoard(
                     'receivingBatchId',history.receiving_batch_id,
                     'batchVersion',history.batch_version,
                     'sequence',history.sequence,
-                    'documentQuantity',totals.document_quantity,
+                    'documentQuantity',history.cumulative_document_quantity,
                     'receiptDocumentQuantity',history.document_quantity,
+                    'deliveryNoteReceiptId',history.note_ref,'deliveryNoteBasis',history.basis,
+                    'wasteQuantity',history.waste_quantity,'comparisonQuantity',history.comparison_quantity,
                     'receivingSource',history.receiving_source,
                     'actualQuantity',history.actual_quantity,
                     'defectiveQuantity',history.defective_quantity,
                     'cumulativeActualQuantity',history.cumulative_actual_quantity,
-                    'differenceQuantity',history.cumulative_actual_quantity-totals.document_quantity,
+                    'differenceQuantity',history.cumulative_comparison_quantity-history.cumulative_document_quantity,
                     'receivedAt',history.received_at,
                     'receiverName',history.receiver_name
                   )
                   ORDER BY history.received_at DESC,history.receipt_id DESC
                 ) AS items
          FROM (
-           SELECT receipt.receipt_id,receipt.receiving_batch_id,coalesce(correction.correction_id,receipt.receipt_id)::text AS quantity_version,
+           SELECT receipt.receipt_id,receipt.receiving_batch_id,${receiptQuantityVersionSql("receipt",receiptRevisionCutoff)} AS quantity_version,
                   history_batch.version AS batch_version,
-                  COALESCE(correction.document_quantity,receipt.document_quantity)::bigint AS document_quantity,
-                  COALESCE(correction.receiving_source,receipt.receiving_source) AS receiving_source,
-                  COALESCE(correction.actual_quantity,receipt.actual_quantity)::bigint AS actual_quantity,
-                  COALESCE(correction.defective_quantity,receipt.defective_quantity)::bigint AS defective_quantity,
-                  receipt.received_at,
-                  users.display_name AS receiver_name,
-                  row_number() OVER (
-                    ORDER BY receipt.received_at,receipt.receipt_id
-                  )::int AS sequence,
-                  sum(COALESCE(correction.actual_quantity,receipt.actual_quantity)) OVER (
-                    ORDER BY receipt.received_at,receipt.receipt_id
-                    ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
-                  )::bigint AS cumulative_actual_quantity
-           FROM receiving_receipts receipt
+                  receipt.effective_document AS document_quantity,receipt.effective_source AS receiving_source,
+                  receipt.effective_actual AS actual_quantity,receipt.effective_defective AS defective_quantity,
+                  receipt.note_ref,receipt.basis,receipt.waste_quantity,
+                  receipt.effective_actual+receipt.comparison_delta AS comparison_quantity,
+                  receipt.received_at,users.display_name AS receiver_name,
+                  row_number() OVER history AS sequence,
+                  (sum(receipt.effective_actual) OVER history)::bigint AS cumulative_actual_quantity,
+                  (sum(receipt.effective_actual+receipt.comparison_delta) OVER history)::bigint AS cumulative_comparison_quantity,
+                  sum(CASE WHEN receipt.first_in_batch THEN history_scope.counted_base_document
+                   WHEN receipt.note_ref IS NULL AND receipt.effective_source='other_factory' THEN receipt.effective_document
+                   ELSE 0 END) OVER history AS cumulative_document_quantity
+           FROM delivery_receipts receipt
            JOIN receiving_batches history_batch
              ON history_batch.receiving_batch_id=receipt.receiving_batch_id
             AND history_batch.deleted_at IS NULL
-           JOIN scoped_batches history_scope
+           JOIN batch_totals history_scope
              ON history_scope.receiving_batch_id=receipt.receiving_batch_id
-           LEFT JOIN LATERAL (
-             SELECT item.correction_id,item.document_quantity,item.actual_quantity,item.defective_quantity,item.receiving_source
-             FROM receiving_receipt_corrections item
-             WHERE item.receipt_id=receipt.receipt_id
-               AND (
-                 $3::text<>''
-                 OR item.created_at<(($2::date+1)::timestamp AT TIME ZONE 'Asia/Shanghai')
-               )
-             ORDER BY item.created_at DESC,item.correction_id DESC
-             LIMIT 1
-           ) correction ON true
            JOIN app_users users ON users.id=receipt.received_by
-           WHERE history_scope.group_key=totals.group_key
-             AND (
-               $3::text<>''
-               OR receipt.received_at<(($2::date+1)::timestamp AT TIME ZONE 'Asia/Shanghai')
-             )
+           WHERE history_scope.group_key=totals.group_key AND receipt.through_end
+           WINDOW history AS (ORDER BY receipt.received_at,receipt.receipt_id ROWS UNBOUNDED PRECEDING)
          ) history
        ) receiving_history ON true
        ORDER BY totals.difference_rank ASC,totals.absolute_difference DESC,
@@ -500,6 +501,9 @@ export async function readReceivingBoard(
       actualQuantity: Number(row.actual_quantity),
       defectiveQuantity: Number(row.defective_quantity),
       currentActualQuantity: Number(row.current_actual_quantity),
+      comparisonQuantity: Number(row.comparison_quantity),
+      comparisonProven: row.comparison_proven,
+      wasteQuantity: row.waste_quantity===null?null:Number(row.waste_quantity),
       ...(pendingReceiptCount?{nativeQualification:{effectiveQuantity:effective.get(row.group_key)??null,pendingReceiptCount}}:{}),
       currentDefectiveQuantity: Number(row.current_defective_quantity),
       cumulativeActualQuantity: Number(row.cumulative_actual_quantity),
