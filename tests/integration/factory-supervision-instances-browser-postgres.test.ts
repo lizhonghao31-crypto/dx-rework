@@ -2720,5 +2720,5 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
    const saved=(await f.db.query('SELECT packing_revision_id,recorded_by,packing_quantity::int FROM receiving_packing_revisions WHERE receiving_batch_id=ANY($1::uuid[]) ORDER BY packing_quantity',[rows.map(row=>row.receivingBatchId)])).rows;
    expect(saved).toEqual([first,corrected,second,third].map((r,i)=>({packing_revision_id:r.packingRevisionId,recorded_by:[packer.id,f.root.actorId,tail.actorId,f.root.actorId][i],packing_quantity:7+i})));
   }finally{for(const t of tabs)await t.close();}
- });
+ },240_000); // Three independent bulk orders and five role sessions share this test budget.
 });

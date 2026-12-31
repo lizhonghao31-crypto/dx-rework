@@ -12,7 +12,8 @@ describe("business action readiness contract", () => {
     expect(initiation).toContain("const submissionIssue =");
     expect(initiation).toContain("const complete = submissionIssue === null;");
     expect(initiation).toContain("await alertInApp(submissionIssue");
-    expect(initiation).toContain('disabled={busy || uploading || (Boolean(reworkOrderId) && !order)}');
+    const guarded = 'disabled={busy || uploading || !!imageRetry || submitted || (Boolean(reworkOrderId) && !order)}';
+    expect(initiation.split(guarded).length - 1).toBe(2);
     expect(initiation).not.toContain("busy || uploading || !complete");
 
     expect(tailInspection).toContain('title: "整查数量暂不能提交"');

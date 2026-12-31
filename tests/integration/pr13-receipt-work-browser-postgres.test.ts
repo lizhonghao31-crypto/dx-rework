@@ -131,7 +131,11 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect(sheet.lines[0]!.reworks.map(r=>r.receiptId)).toEqual([receiptId]);
    const persisted=await h.db.query('SELECT status,tail_inspection_required,rework_quantity FROM rework_orders WHERE rework_order_id=$1',[draft.reworkOrderId]);
    expect(persisted.rows).toEqual([{status:'pending_process_configuration',tail_inspection_required:false,rework_quantity:null}]);
-  }finally{await tab.close();}
+  }finally{
+   // The original form can still be fetching its thumbnails after the save.
+   try{await tab.context.unrouteAll({behavior:'wait'});}
+   finally{await tab.close();}
+  }
  });
  it('opens both inspected receipts independently and protects against replay and reinspection',async()=>{
   const f=h.f,qc=f.people.qc!,closure=new OrderClosureService(f.db);
