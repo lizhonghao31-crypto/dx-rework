@@ -309,6 +309,17 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    const edit=page.getByRole('dialog'),replacement=edit.locator('input[type=file]');
    await replacement.setInputFiles({name:'TEST-replacement.png',mimeType:'image/png',buffer:await sharp({create:{width:20,height:20,channels:3,background:'blue'}}).png().toBuffer()});
    await edit.getByText('已选 1/3 张',{exact:true}).waitFor();
+   for(const width of [1363,390]){
+    await page.setViewportSize({width,height:936});
+    const summary=edit.locator('p[aria-live]').filter({hasText:'本次核对'});
+    await summary.waitFor();
+    expect.soft(await summary.evaluate(el=>{
+     const range=document.createRange();range.selectNodeContents(el);
+     return new Set([...range.getClientRects()].filter(rect=>rect.width>1).map(rect=>Math.round(rect.top))).size;
+    })).toBe(1);
+    await page.screenshot({path:join(evidence,'root-correction-'+width+'.png')});
+   }
+   await page.setViewportSize({width:1440,height:1003});
    expect(await replacement.isVisible()).toBe(false);
    await edit.getByRole('button',{name:'移除',exact:true}).click();
    await edit.getByText('不选择新图则保留当前图片。',{exact:true}).waitFor();
@@ -404,6 +415,12 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    if(!shipped)expect.soft(await row.innerText()).toContain('未登记发货');
    await row.getByRole('link',{name:'收货',exact:true}).click();
    await page.getByText('已锁定原收货范围',{exact:false}).waitFor();
+   if(over)for(const width of [1363,390]){
+    await page.setViewportSize({width,height:936});
+    expect.soft(await page.getByRole('link',{name:'查看订单回货',exact:true}).count()).toBe(1);
+    await page.screenshot({path:join(evidence,'receiving-link-'+width+'.png')});
+   }
+   await page.setViewportSize({width:1165,height:1003});
    expect(await page.getByLabel('正式款号',{exact:true}).isDisabled()).toBe(true);
    expect(await page.getByLabel('正品数量',{exact:true}).inputValue()).toBe('');
    await page.getByLabel('送货单数量',{exact:true}).fill(over?'60':'4');await page.getByRole('radio',{name:'都不包含',exact:true}).check();
@@ -418,6 +435,14 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     expect(await page.getByText(/待收 40 件/).count()).toBe(0);
     expect((await garmentQuality(f.db,o.id)).map(r=>r.quantity)).toEqual([60]);
     await page.screenshot({path:join(evidence,'first-60-for-40.png'),fullPage:true});
+    const path=base+'/ui/orders?view=pending&q='+encodeURIComponent(po);
+    await page.goto(path);
+    await page.getByText(/当前筛选下没有|超收 20 件/).first().waitFor();
+    expect.soft(await row.count()).toBe(0);
+    await page.screenshot({path:join(evidence,'open-after-60.png')});
+    await page.goto(path+'&status=all');await row.getByText('超收 20 件').waitFor();
+    expect(await row.getByRole('link',{name:'补收',exact:true}).count()).toBe(1);
+    await page.screenshot({path:join(evidence,'all-after-60.png')});
     return;
    }
    expect((await response.json()).receivedBy).toBe(f.people[role]!.actorId);
@@ -581,8 +606,8 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect((await production.receiptSummary(f.root,productionId,factoryDecisionId)).shipment?.receipts.map(r=>r.receiptId)).toEqual([receiptId]);
    const final=await closure.read(f.root,o.id);
    expect(final.collection).toMatchObject({expected:100,received:50,remaining:50});
-   expect(final.quality.find(r=>r.receiptId===receiptId)).toMatchObject({inspected:true,qualifiedQuantity:20});
-   expect(final.quality.find(r=>r.receiptId===originalReceipt)).toMatchObject({inspected:false,quantity:20});
+   expect(final.quality.find(r=>r.receiptId===receiptId)).toMatchObject({inspected:true,qualifiedQuantity:20,supplierName:'TEST split after dispatch'});
+   expect(final.quality.find(r=>r.receiptId===originalReceipt)).toMatchObject({inspected:false,quantity:20,supplierName:'TEST anchor factory'});
    const exporter=await open(ids.push(receivingBatchId)-1,'root',1440);
    try{
     const workbook=await exporter.page.request.get(base+'/api/receiving/board/export?q='+encodeURIComponent(style));

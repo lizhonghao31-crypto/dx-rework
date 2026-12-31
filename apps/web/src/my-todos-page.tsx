@@ -350,7 +350,7 @@ export function MyTodosPage() {
             const blocked = todo.status === "blocked_recipient";
             const order = todo.orderContext;
             const orderSummary = todo.category === "digital_garment_quality"
-              ? <>款号：{order?.styleNo ?? "未记录"}{order?.poNumbers?.length ? ` · PO：${order.poNumbers.join("、")}` : ""}<br/>{order?.status}</>
+              ? <>款号：{order?.styleNo ?? "未记录"}{order?.poNumbers?.length ? ` · PO：${order.poNumbers.join("、")}` : ""}<br/>{order?.supplierName??"加工厂未记录"} · {order?.status}</>
               : todo.route.routeName === "cost_review" ? (todo.requiredRole==="owner_group"?"成本核价 · 待终审":"成本核价 · 待财务审核") : todo.route.contractReturn
               ? `款号：${order?.styleNo ?? "未填写"} · 加工厂：${todo.route.contractReturn.supplierName} · ${todo.route.contractReturn.source === "schedule_change" ? "改期" : "调价"}合同 V${todo.route.contractReturn.version}`
               : todo.route.transferContract

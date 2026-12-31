@@ -1,3 +1,4 @@
+import { receiptFactoryNames } from './receipt-factory-names.js';
 import {receiptQuantityVersionSql} from './receiving-delivery-note.js';
 import {receiptRevisionCutoff} from './receiving-quantity-query.js';
 import type {DeliveryNoteBasis} from '@dx-rework/contracts';
@@ -476,21 +477,9 @@ export async function readReceivingBoard(
                 totals.last_received_at DESC,totals.style_key ASC,totals.group_key ASC`,
       pageWindowParameters,
     );
-    // Export only. Never infer a factory from style, receipt source, or the
-    // latest transfer. Keep each name in this same RR snapshot, off the totals join.
-    const factories = new Map<string, string>();
-    if (options?.includeFactory && rowsResult.rows.length &&
-        (await client.query("SELECT to_regclass('sourcing_effective_receipt_links') AS relation")).rows[0]?.relation) {
-      const receiptIds = rowsResult.rows.flatMap(row => row.receiving_history.map(item => item.receiptId));
-      const names = await client.query<{receipt_id: string; name: string}>(`
-        SELECT link.receipt_id, min(factory.supplier_name_snapshot) AS name
-        FROM sourcing_effective_receipt_links link
-        JOIN sourcing_production_factory_orders factory ON factory.production_order_id=link.production_order_id
-          AND factory.factory_decision_id IS NOT DISTINCT FROM link.factory_decision_id
-        WHERE link.receipt_id=ANY($1::uuid[])
-        GROUP BY link.receipt_id HAVING count(*)=1`, [receiptIds]);
-      for (const row of names.rows) factories.set(row.receipt_id, row.name);
-    }
+    const factories = options?.includeFactory
+      ? await receiptFactoryNames(client, rowsResult.rows.flatMap(row => row.receiving_history.map(item => item.receiptId)))
+      : new Map<string, string>();
     const cuts=rowsResult.rows.flatMap(row=>row.group_key.startsWith('cut:')?[row.group_key.slice(4)]:[]);
     const uncutBatches=rowsResult.rows.filter(row=>!row.group_key.startsWith('cut:')).flatMap(row=>[row.receiving_batch_id,...row.receiving_history.map(item=>item.receivingBatchId)]);
     const exceptions=[...await readNativeReceiptExceptions(client,{cutIds:cuts}),...await readNativeReceiptExceptions(client,{batchIds:uncutBatches})];
