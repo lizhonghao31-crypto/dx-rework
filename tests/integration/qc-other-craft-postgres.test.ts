@@ -6,6 +6,7 @@ import {
   CreateSupplierSchema,
 } from "@dx-rework/contracts";
 import pg from "pg";
+import { ownedPostgresSchema, createOwnedPostgresSchema, releaseOwnedPostgresSchema } from "../helpers/owned-postgres-schema.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { AccessMasterDataService } from "../../apps/api/src/access/service.js";
@@ -58,7 +59,7 @@ const inspectionReport = {
 };
 
 runWithPostgres("QC other craft PostgreSQL closure", () => {
-  const schema = `qc_other_craft_${randomUUID().replaceAll("-", "")}`;
+  const schema = ownedPostgresSchema("qc_other_craft");
   const adminPool = new Pool({ connectionString: databaseUrl! });
   const database = new Pool({
     connectionString: databaseUrl!,
@@ -104,7 +105,7 @@ runWithPostgres("QC other craft PostgreSQL closure", () => {
   const ie = () => actor(ids.ie, ["ie_reviewer"], "process:review");
 
   beforeAll(async () => {
-    await adminPool.query(`CREATE SCHEMA ${schema}`);
+    await createOwnedPostgresSchema(adminPool, schema);
     const manifest = JSON.parse(await readFile(
       new URL("../../apps/api/src/platform/migration-manifest.json", import.meta.url),
       "utf8",
@@ -172,7 +173,7 @@ runWithPostgres("QC other craft PostgreSQL closure", () => {
 
   afterAll(async () => {
     await database.end();
-    await adminPool.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
+    await releaseOwnedPostgresSchema(adminPool, schema);
     await adminPool.end();
   });
 
@@ -187,7 +188,7 @@ runWithPostgres("QC other craft PostgreSQL closure", () => {
     return initiation.createDraft(qc(), {
       styleNo: `TEST-CRAFT-${randomUUID().slice(0, 8)}`, orderQuantity: 100,
       merchandiserUserId: ids.merchandiser, processingFactory: supplier ? { type: "supplier", supplierId: supplier.supplierId } : { type: "own_factory" },
-      tailInspectionRequired: true, specialProcessType: "other_craft", otherCraftDescription: description,
+      reworkQuantity: 10, tailInspectionRequired: true, specialProcessType: "other_craft", otherCraftDescription: description,
       tailInspectionCostBearer: bearer, inspectionReport, attachmentIds: [attachmentId],
     }, randomUUID());
   };
@@ -297,10 +298,10 @@ runWithPostgres("QC other craft PostgreSQL closure", () => {
     expect(tasks.tasks).toHaveLength(3);
     expect(tasks.tasks.find(task => task.executionKind === "tail_inspection")?.processName).toBe(`其他工艺：${description}`);
     expect((await database.query("SELECT count(*)::int n FROM current_process_catalog WHERE process_name=$1", [description])).rows[0].n).toBe(0);
-    await reportAll(id, 10);
+    await reportAll(id, 6);
     const n05 = await review.get(tailAudit(), id);
     expect(n05).toMatchObject({ specialProcessType: "other_craft", otherCraftDescription: description, reworkStatus: "pending_order_review" });
-    expect(n05.processes.map(process => [process.completedQuantity, process.tailCheckedQuantity, process.complete])).toEqual([[10, 10, true], [8, 10, true]]);
+    expect(n05.processes.map(process => [process.completedQuantity, process.tailCheckedQuantity, process.complete])).toEqual([[10, 6, true], [8, 6, true]]);
     const confirmed = await review.approve(tailAudit(), id, {
       expectedOrderVersion: n05.orderVersion,
       finalQuantities: items.filter(item => item.executionKind === "worker").map((item, i) => ({ configurationItemId: item.configurationItemId, finalConfirmedQuantity: i === 0 ? 10 : 8 })),
@@ -311,7 +312,7 @@ runWithPostgres("QC other craft PostgreSQL closure", () => {
     const special = (await database.query(`SELECT item.process_name,report.group_amount::text,report.settlement_quantity::text
       FROM rework_work_reports report JOIN rework_process_configuration_items item USING(configuration_item_id)
       WHERE report.rework_order_id=$1 AND item.execution_kind='tail_inspection'`, [id])).rows;
-    expect(special).toEqual([{ process_name: `其他工艺：${description}`, group_amount: "35.00000000", settlement_quantity: "10.00" }]);
+    expect(special).toEqual([{ process_name: `其他工艺：${description}`, group_amount: "21.00000000", settlement_quantity: "6.00" }]);
     const responsibility = new ResponsibilityDeterminationService(database);
     const input = {
       expectedOrderVersion: done.value.orderVersion, expectedCurrentDeterminationVersion: null,
@@ -326,14 +327,14 @@ runWithPostgres("QC other craft PostgreSQL closure", () => {
     const priced = await responsibility.saveDraft(actor(ids.owner, ["owner_group"], "responsibility:determine"), id, input, randomUUID());
     expect(priced.value).toMatchObject({ specialProcessType: "other_craft", otherCraftDescription: description });
     const craftProcess = priced.value.determination!.processes.find(process => process.configurationItemId === items[2]!.configurationItemId)!;
-    expect(craftProcess).toMatchObject({ processName: `其他工艺：${description}`, baseAmount: "35.00000000", responsibilityAmount: bearer === "processing_factory" ? "42.00" : "35.00" });
+    expect(craftProcess).toMatchObject({ processName: `其他工艺：${description}`, baseAmount: "21.00000000", responsibilityAmount: bearer === "processing_factory" ? "25.20" : "21.00" });
   });
 
-  it("blocks excess ordinary counts and waives the special process without losing its snapshot or settling invalid reports", async () => {
+  it("keeps ordinary counts independent and waives the special process without losing its snapshot or settling invalid reports", async () => {
     const { id } = await activate();
     await reportAll(id, 9);
     const n05 = await review.get(tailAudit(), id);
-    expect(n05.processes.map(process => process.complete)).toEqual([false, true]);
+    expect(n05.processes.map(process => process.complete)).toEqual([true, true]);
     await expect(review.approve(tailAudit(), id, { expectedOrderVersion: n05.orderVersion, finalQuantities: [], processPrices: [], temporaryCoefficients: [] }, randomUUID())).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
     const who = actor(ids.owner, ["owner_group"], "tail_inspection:waive");
     const waived = await initiation.waiveTailInspection(who, id, { expectedVersion: n05.orderVersion, reason: "测试样本无需该工艺" }, randomUUID());

@@ -62,6 +62,10 @@ try {
     if (plan.version === '0241_release_recovery_structure' && plan.schema === 'public'
       && plan.checksum === '8837ae8b1792f1016788cf6f3188c22e8b9f671a17e09be578d568b252ceda23') {
       created.add('public.sourcing_factory_remaining_lines(uuid,uuid)');
+      created.add('public.rework_original_quantity_bound(uuid)');
+      created.add('public.sourcing_production_factory_transfer_lines');
+      created.add('public.sourcing_production_factory_orders');
+      created.add('public.original_garment_qc_problem_quantity(uuid,uuid,boolean)');
       created.add('public.guard_sourcing_factory_transfer_line()');
       created.add('public.digital_production_po_lines');
       created.add('public.digital_po_date_changes');
@@ -81,6 +85,14 @@ try {
       created.add('public.digital_budget_image_copies');
       created.add('public.digital_budget_quote_conversions');
       created.add('public.guard_customer_quotation_budget_publication()');
+    }
+    if (plan.version === '0245_warehouse_receipt_dispatch' && plan.schema === 'public'
+      && plan.checksum === '40f444de3a15cf79fc97a60a64f547b186949a00fa77fd24ad0ddfe2211c6090') {
+      created.add('public.guard_warehouse_transfer_correction()');
+    }
+    if (plan.version === '0249_sourcing_settlement_schedule' && plan.schema === 'public'
+      && plan.checksum === 'e4681624ca8583c8f64ab81ae30ce084940843b15079dd4ae6d844706df08db6') {
+      created.add('public.sourcing_execution_settlements(uuid)');
     }
     if (plan.version === '0255_cost_handoff' && plan.schema === 'public'
       && plan.checksum === 'f7806c108a80c08909d6e510ae3b7143dfa4cd42c57b2283eaa933b40bf366f0') {

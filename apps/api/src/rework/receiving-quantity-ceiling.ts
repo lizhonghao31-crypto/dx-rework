@@ -3,7 +3,7 @@ import type { Pool, PoolClient } from "pg";
 import { ApplicationError } from "../platform/errors.js";
 
 type QueryClient = Pick<Pool, "query"> | Pick<PoolClient, "query">;
-type QuantityFact = Readonly<{ label: string; quantity: number }>;
+type QuantityFact = Readonly<{ label: string; quantity: number; configurationItemId?: string; workReportId?: string }>;
 
 export const sourceReceivingQuantityCeilingError = (cause: unknown): ApplicationError | null => {
   if (!cause || typeof cause !== "object") return null;
@@ -32,6 +32,38 @@ export const ensureWithinSourceReceivingActualQuantity = async (
   reworkOrderId: string,
   facts: readonly QuantityFact[],
 ): Promise<void> => {
+  // All reporting paths hold the order lock. Take the batch lock before
+  // reading the first ceiling, in the same transaction as the report.
+  const scoped = facts.filter((fact) => fact.configurationItemId);
+  if (scoped.length) {
+    const batch = await client.query(
+      `SELECT 1 FROM rework_orders w JOIN receiving_batches b ON b.receiving_batch_id=w.source_receiving_batch_id
+       WHERE w.rework_order_id=$1 AND w.rework_kind='qc_rework' AND w.source_craft_qc_check_id IS NULL
+       FOR SHARE OF b`, [reworkOrderId],
+    );
+    if (batch.rowCount) {
+      const rows = await client.query<{cap:string; reported:string; retained:string; incoming:string}>(
+        `WITH changes AS (
+           SELECT * FROM jsonb_to_recordset($2::jsonb)
+             AS change("configurationItemId" uuid, "workReportId" uuid, quantity numeric)
+         ), totals AS (
+           SELECT "configurationItemId" id,sum(quantity) incoming,
+                  coalesce(sum(rework_work_report_effective_quantity("workReportId"))
+                    FILTER (WHERE "workReportId" IS NOT NULL),0) replacing
+           FROM changes GROUP BY "configurationItemId"
+         )
+         SELECT rework_good_limit($1) cap,reported,reported-replacing retained,incoming
+         FROM totals CROSS JOIN LATERAL (
+           SELECT coalesce(rework_reported_item_quantity($1,totals.id),0) reported
+         ) previous WHERE reported-replacing+incoming>rework_good_limit($1) LIMIT 1`,
+        [reworkOrderId, JSON.stringify(scoped)],
+      );
+      const excess = rows.rows[0];
+      if (excess) throw new ApplicationError("VALIDATION_ERROR",
+        `这道工序已报 ${Number(excess.reported)} 件，还能报 ${Math.max(0,Number(excess.cap)-Number(excess.reported))} 件`,400);
+      return;
+    }
+  }
   const row = (await client.query<{quantity:string|null;unit?:string}>(
     "SELECT quantity::text AS quantity,unit FROM rework_original_quantity_bound($1)",[reworkOrderId],
   )).rows[0];

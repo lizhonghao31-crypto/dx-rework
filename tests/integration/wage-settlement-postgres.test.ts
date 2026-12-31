@@ -60,6 +60,8 @@ const url=process.env.TEST_DATABASE_URL;
    CREATE TABLE rework_wage_month_close_lines(closure_line_id uuid PRIMARY KEY,closure_id uuid,wage_item_id uuid,line_type text,
     person_id uuid,person_name_snapshot text,person_type_snapshot text,rework_no_snapshot text,style_no_snapshot text,process_name_snapshot text,
     quantity_snapshot numeric,unit_snapshot text,unit_price_snapshot numeric,assignment_mode text,final_amount numeric);`);
+  await db.query('CREATE TABLE rework_process_configuration_items(configuration_item_id uuid PRIMARY KEY,special_process_type text,process_name text,custom_process_name text)');
+  await db.query((await readFile(new URL("../../apps/api/migrations/0238_qc_frozen_wage_process_name.sql",import.meta.url),"utf8")).split("DO $migration$")[0]!);
   await db.query(await readFile(new URL("../../apps/api/migrations/0171_wage_settlement_marks.sql",import.meta.url),"utf8"));
   await db.query(await readFile(new URL("../../apps/api/migrations/0174_finance_wage_access.sql",import.meta.url),"utf8"));
   await db.query(`CREATE TABLE pattern_room_orders(order_id uuid PRIMARY KEY,deleted_at timestamptz);
@@ -80,6 +82,22 @@ const url=process.env.TEST_DATABASE_URL;
   await insertLine(person,"internal","2026-09-11T16:00:00Z");
  },testExecutionConfig.correctnessTimeoutMs);
  afterAll(async()=>{await db.end();await dropOwnedPostgresSchema(admin,schema);await admin.end();});
+ it("uses only the worker configuration name for matched current and locked wage snapshots in exports",async()=>{
+  const name="挑出布痕品，整烫",stored="其他工艺："+name,c=randomUUID();
+  await db.query("INSERT INTO rework_process_configuration_items VALUES($1,'other_craft',$2,$3)",[c,stored,name]);
+  const a=await insertLine(person,"employee","2026-09-24T08:30:00Z"),b=await insertLine(sameName,"employee","2026-09-24T08:30:00Z",true);
+  const old=await insertLine(person,"employee","2026-09-24T08:30:00Z");
+  await db.query("UPDATE rework_wage_items SET configuration_item_id=$1,process_name_snapshot=$2 WHERE wage_item_id in ($3,$4)",[c,stored,a,b]);
+  await db.query("UPDATE rework_wage_items SET configuration_item_id=$1,process_name_snapshot='其他工艺：历史名称' WHERE wage_item_id=$2",[c,old]);
+  await db.query("UPDATE rework_wage_month_close_lines SET process_name_snapshot=$1 WHERE wage_item_id=$2",[stored,b]);
+  const query={from:"2026-09-24",to:"2026-09-24",wageSource:"order_rework" as const,limit:500};
+  const r=await service.report(actor(),"wages",query);
+  const x=await new ReportExportService(service,db,"frozen-wage-name").export(actor(),"wages",query);
+  expect(r.rows.map(i=>i.processName).sort()).toEqual([name,name,"其他工艺：历史名称"].sort());
+  expect(x.content.toString("utf8")).not.toContain(stored);
+  expect(x.content.toString("utf8")).toContain("其他工艺：历史名称");
+  expect((await db.query("SELECT process_name_snapshot FROM rework_wage_month_close_lines WHERE wage_item_id=$1",[b])).rows[0].process_name_snapshot).toBe(stored);
+ });
  it("uses the whole filtered range, distinguishes same-name people and includes both date boundaries",async()=>{
   const report=await service.report(actor(),"wages",filters);
   expect(report.rows).toHaveLength(500);expect(report.truncated).toBe(true);

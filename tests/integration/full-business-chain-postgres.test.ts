@@ -77,6 +77,7 @@ import { ReworkInitiationService } from "../../apps/api/src/rework/service.js";
 import { ReworkSupplyContextService } from "../../apps/api/src/rework/supply-context-service.js";
 import { TailInspectionService } from "../../apps/api/src/rework/tail-inspection-service.js";
 import { ReworkV2SubmissionService } from "../../apps/api/src/rework/v2-submission-service.js";
+import { ensureWithinSourceReceivingActualQuantity } from "../../apps/api/src/rework/receiving-quantity-ceiling.js";
 import { WorkReportingService } from "../../apps/api/src/rework/work-reporting-service.js";
 import { OperationEventRepository, type TrustedActorContext } from "../../apps/api/src/tools/repositories.js";
 import { TodoProjectionService } from "../../apps/api/src/todos/projection-service.js";
@@ -3318,7 +3319,8 @@ runWithPostgres("current-schema N01-N11 business chain", () => {
     }
     const receipt = await new ReceivingService(database, undefined, undefined, undefined, { allowLegacyStyleInput: true }).create(
       actor(ids.receivingWarehouse, ["warehouse_receiver"], "receiving:create"),
-      { styleNo, documentQuantity: 9, actualQuantity: 9, attachmentIds: [receiptImageId] }, randomUUID(),
+      // Initial 8 + 2 are valid before the first report is returned for correction.
+      { styleNo, documentQuantity: 10, actualQuantity: 10, attachmentIds: [receiptImageId] }, randomUUID(),
     );
     const draft = await initiation.createDraft(qc(), {
       receivingBatchId: receipt.value.receivingBatchId, styleNo, orderQuantity: 9,
@@ -3451,13 +3453,22 @@ runWithPostgres("current-schema N01-N11 business chain", () => {
     if(listed.reworkStatus==="in_progress") await work.completeExecution(tailAssign(),orderId,{expectedOrderVersion:listed.orderVersion},randomUUID());
     let view=await wholeOrder.get(tailAudit(),orderId);
     expect(view).toMatchObject({reworkStatus:"pending_order_review",processes:[expect.objectContaining({completedQuantity:5,originalCompletedQuantity:5})]});
-    // Both individual quantities remain within 100; only the per-process total is excessive.
-    await wholeOrder.correctReportQuantity(tailAudit(),reports[0]!,{expectedOrderVersion:view.orderVersion,effectiveQuantity:99,reason:"隔离复现甲99加乙2"},randomUUID());
+    // The legacy whole-batch path must keep the ceiling from the first report too.
+    const source = (await database.query("SELECT r.receipt_id,b.version FROM receiving_receipts r JOIN receiving_batches b USING(receiving_batch_id) WHERE b.receiving_batch_id=$1",[receipt.value.receivingBatchId])).rows[0];
+    await receiving.correctReceipt(actor(ids.patternRoot,["root_superuser"],"receiving:correct"),source.receipt_id,
+      {expectedVersion:source.version,actualQuantity:95,documentQuantity:100,defectiveQuantity:0});
+    expect((await database.query("SELECT rework_good_limit($1)::int ceiling",[orderId])).rows[0]).toEqual({ceiling:100});
+    // An excess now fails at the correction itself. No version bump or extra revision.
+    await expect(wholeOrder.correctReportQuantity(tailAudit(),reports[0]!,{expectedOrderVersion:view.orderVersion,effectiveQuantity:99,reason:"隔离复现甲99加乙2"},randomUUID()))
+      .rejects.toMatchObject({code:"VALIDATION_ERROR",statusCode:400,message:"这道工序已报 5 件，还能报 95 件"});
+    expect(await wholeOrder.get(tailAudit(),orderId)).toMatchObject({orderVersion:view.orderVersion,processes:[expect.objectContaining({completedQuantity:5,originalCompletedQuantity:5})]});
+    await wholeOrder.correctReportQuantity(tailAudit(),reports[0]!,{expectedOrderVersion:view.orderVersion,effectiveQuantity:97,reason:"核实甲97加乙2"},randomUUID());
     view=await wholeOrder.get(tailAudit(),orderId);
-    expect(view.processes[0]).toMatchObject({completedQuantity:101,originalCompletedQuantity:5});
+    expect(view.processes[0]).toMatchObject({completedQuantity:99,originalCompletedQuantity:5});
     const input={expectedOrderVersion:view.orderVersion,finalQuantities:[{configurationItemId:item.configurationItemId,finalConfirmedQuantity:101}],temporaryCoefficients:[]};
     await expect(wholeOrder.approve(worker(),orderId,input,randomUUID())).rejects.toMatchObject({statusCode:403});
-    await expect(wholeOrder.approve(tailAudit(),orderId,input,randomUUID())).rejects.toMatchObject({code:"VALIDATION_ERROR",statusCode:400,message:`工序“${item.processName}”有效报数合计 101 件不能超过本次实收数量 100 件`});
+    // Historical effective totals are still checked independently at N05.
+    await expect(ensureWithinSourceReceivingActualQuantity(database,orderId,[{label:`工序“${item.processName}”有效报数合计 101 件`,quantity:101}])).rejects.toMatchObject({code:"VALIDATION_ERROR",statusCode:400,message:`工序“${item.processName}”有效报数合计 101 件不能超过本次实收数量 100 件`});
     expect((await wholeOrder.get(tailAudit(),orderId))).toMatchObject({reworkStatus:"pending_order_review",orderVersion:view.orderVersion});
     expect((await database.query("SELECT count(*)::int AS count FROM rework_tail_completion_confirmations WHERE rework_order_id=$1",[orderId])).rows[0]).toEqual({count:0});
     expect((await database.query("SELECT status,version FROM rework_orders WHERE rework_order_id=$1",[orderId])).rows[0]).toEqual({status:"pending_order_review",version:view.orderVersion});
@@ -3466,7 +3477,7 @@ runWithPostgres("current-schema N01-N11 business chain", () => {
     view=await wholeOrder.get(tailAudit(),orderId);
     expect(view.processes[0]).toMatchObject({completedQuantity:100,originalCompletedQuantity:5});
     expect((await database.query("SELECT actual_quantity::int AS quantity FROM rework_work_reports WHERE work_report_id=ANY($1::uuid[]) ORDER BY actual_quantity",[reports])).rows).toEqual([{quantity:2},{quantity:3}]);
-    expect((await database.query("SELECT effective_quantity::int AS quantity FROM rework_work_report_quantity_revisions WHERE work_report_id=$1 ORDER BY revision_version",[reports[0]])).rows).toEqual([{quantity:99},{quantity:98}]);
+    expect((await database.query("SELECT effective_quantity::int AS quantity FROM rework_work_report_quantity_revisions WHERE work_report_id=$1 ORDER BY revision_version",[reports[0]])).rows).toEqual([{quantity:97},{quantity:98}]);
     const confirmed=await wholeOrder.approve(tailAudit(),orderId,{...input,expectedOrderVersion:view.orderVersion,finalQuantities:[{configurationItemId:item.configurationItemId,finalConfirmedQuantity:100}]},randomUUID());
     expect(confirmed.value.reworkStatus).toBe("pending_final_quantity_ie_review");
     expect((await database.query("SELECT worker_reported_quantity::int AS worker,final_confirmed_quantity::int AS final FROM rework_tail_completion_quantities q JOIN rework_tail_completion_confirmations c USING(confirmation_id) WHERE c.rework_order_id=$1",[orderId])).rows).toEqual([{worker:100,final:100}]);
@@ -3491,7 +3502,8 @@ runWithPostgres("current-schema N01-N11 business chain", () => {
     }
     const receipt = await new ReceivingService(database, undefined, undefined, undefined, { allowLegacyStyleInput: true }).create(
       actor(ids.receivingWarehouse, ["warehouse_receiver"], "receiving:create"),
-      { styleNo, documentQuantity: 9, actualQuantity: 9, attachmentIds: [receiptImageId] }, randomUUID(),
+      // 8 + 2 must fit before returning the first report. The original QC problem is only 9.
+      { styleNo, documentQuantity: 10, actualQuantity: 10, attachmentIds: [receiptImageId] }, randomUUID(),
     );
     const draft = await initiation.createDraft(qc(), {
       receivingBatchId: receipt.value.receivingBatchId, styleNo, orderQuantity: 9,
