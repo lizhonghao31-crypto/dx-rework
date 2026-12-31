@@ -8,6 +8,8 @@ import {createHash,randomUUID} from 'node:crypto';
 import {mkdir,mkdtemp} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
+import {createServer} from 'node:http';
+import {once} from 'node:events';
 import type {Page} from 'playwright-core';
 import {afterAll,beforeAll,describe,expect,it,vi} from 'vitest';
 import {beijingCalendarDate} from '@dx-rework/contracts/digital-production';
@@ -67,17 +69,30 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const {orderId,receipts,style}=await fixture(),qc=h.f.people.qc!,receiptId=receipts[0]!;
   const directory='/ui/digital-production?workspace=quality&kind=garment&status=all&search='+encodeURIComponent(style);
   const tab=await h.open(qc.actorId,1363,{},'/ui/my-tasks'),page=tab.page;
+  // Keep real authorization and HTTP redirects. Serve only the signed TEST
+  // bytes on loopback so a navigation can cancel a thumbnail like a real GET.
+  const storage=h.f.storage,issued=new Map<string,string>();
+  const images=createServer((req,res)=>{
+   const key=issued.get(req.url??''),bytes=key&&storage.objectBytes.get(key);
+   if(req.method!=='GET'||!key||!bytes){res.writeHead(404);res.end();return;}
+   res.writeHead(200,{'content-type':storage.objects.get(key)!.mimeType});
+   res.end(Buffer.from(bytes));
+  });
+  images.listen(0,'127.0.0.1');
+  await once(images,'listening');
+  const address=images.address();
+  if(!address||typeof address==='string')throw Error('Missing TEST image port');
+  const original=storage.createDownloadGrant.bind(storage);
+  const grants=vi.spyOn(storage,'createDownloadGrant').mockImplementation(async(key,options)=>{
+   const grant=await original(key,options),target=new URL(grant.downloadUrl);
+   if(target.origin!=='https://private.example.test'||decodeURIComponent(target.pathname.slice(1))!==key
+     ||!storage.signed.some(g=>g.method==='GET'&&g.objectKey===key))throw Error('Missing original image grant');
+   const path='/'+randomUUID();
+   issued.set(path,key);
+   return {...grant,downloadUrl:'http://127.0.0.1:'+address.port+path};
+  });
   try{
    page.setDefaultTimeout(30000);
-   await tab.context.route(/\/quality\/garment\/receipts\/[^/]+\/(?:style\/|[^/]+\/history\/[^/]+\/attachments\/)/,async route=>{
-    const grant=await route.fetch({maxRedirects:0});
-    expect(grant.status()).toBe(302);
-    const target=new URL(grant.headers().location!);
-    expect(target.origin).toBe('https://private.example.test');
-    const key=decodeURIComponent(target.pathname.slice(1));
-    expect(h.f.storage.signed.some(g=>g.method==='GET'&&g.objectKey===key)).toBe(true);
-    await route.fulfill({status:200,contentType:h.f.storage.objects.get(key)!.mimeType,body:Buffer.from(h.f.storage.objectBytes.get(key)!)});
-   });
    await page.goto(h.base+directory);
    const row=page.locator('a[href*="qualityReceipt='+receiptId+'"]');
    await row.first().waitFor();
@@ -109,6 +124,9 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await page.getByText('已带入本次质检报告',{exact:true}).waitFor();
    const draft={reworkOrderId:new URL(page.url()).searchParams.get('draftId')!};
    await expect.poll(()=>page.getByAltText('原质检报告 1').evaluate(el=>(el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+   const granted=h.requests.filter(r=>r.session===tab.session&&r.method==='GET'&&r.status===302&&r.path.includes('/quality/garment/receipts/'+receiptId+'/'));
+   expect(granted.some(r=>r.path.includes('/style/'))).toBe(true);
+   expect(granted.some(r=>r.path.includes('/history/')&&r.path.includes('/attachments/'))).toBe(true);
    await page.getByRole('radio',{name:'否',exact:true}).check();
    await capture(page,'rework-reported');
    const submitted=page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/'+draft.reworkOrderId+'/submit-v2'));
@@ -132,9 +150,13 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    const persisted=await h.db.query('SELECT status,tail_inspection_required,rework_quantity FROM rework_orders WHERE rework_order_id=$1',[draft.reworkOrderId]);
    expect(persisted.rows).toEqual([{status:'pending_process_configuration',tail_inspection_required:false,rework_quantity:null}]);
   }finally{
-   // The original form can still be fetching its thumbnails after the save.
    try{await tab.context.unrouteAll({behavior:'wait'});}
-   finally{await tab.close();}
+   finally{
+    grants.mockRestore();
+    images.close();
+    images.closeAllConnections();
+    await tab.close();
+   }
   }
  });
  it('opens both inspected receipts independently and protects against replay and reinspection',async()=>{

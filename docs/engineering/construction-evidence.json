@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "202ce6de5a42f8e96e6ab6be016cef9c7e9a2ebc",
-  "sourceFingerprint": "44dfbf1cd5701457f137e4d12c7999066ce9e1646d26e8b05449a4f1da5641bf",
+  "sourceFingerprint": "eb68224114d7b6114cafafa5570bd3eb81c3a3c34fff77532649537b3377d2c9",
   "risk": "full",
   "checks": [
     {
@@ -81,8 +81,8 @@
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/m01-production-statistics-postgres.test.ts tests/integration/effective-packing-postgres.test.ts -t preserves\\ effective\\ cumulative2\\|records\\ actual\\ packing --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-pr12/qc13/afterfix.json",
-      "testedHead": "a47fcfff1236c2511f54c47e444731c8e0461924",
-      "sourceFingerprint": "450cf33cd6f23f82e0df19efe5653d937c60f3d4179ad62e5014b22de34132d1",
+      "testedHead": "d5500b5cd23ea576c73fd3250a1af3805253e12f",
+      "sourceFingerprint": "44dfbf1cd5701457f137e4d12c7999066ce9e1646d26e8b05449a4f1da5641bf",
       "cwd": "/tmp/dx-pr12/b13/src",
       "startedAt": "2026-12-31T17:04:26.269Z",
       "endedAt": "2026-12-31T17:05:19.878Z",
@@ -110,44 +110,11 @@
       "inputFingerprint": "2a3e8e552c855ff6f977f46514c1f3f4b3a407557e9deec09541a9c59d1403fd"
     },
     {
-      "id": "retest",
-      "kind": "tests",
-      "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-technical-postgres.test.ts tests/integration/pr13-receipt-work-browser-postgres.test.ts -t R5\\ creates\\ a\\ separate\\ native\\ whole\\ remake\\|opens\\ the\\ exact\\ receipt\\ report --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-pr12/qc13/retest.json",
-      "testedHead": "a47fcfff1236c2511f54c47e444731c8e0461924",
-      "sourceFingerprint": "450cf33cd6f23f82e0df19efe5653d937c60f3d4179ad62e5014b22de34132d1",
-      "cwd": "/tmp/dx-pr12/b13/src",
-      "startedAt": "2026-12-31T17:03:20.941Z",
-      "endedAt": "2026-12-31T17:04:12.448Z",
-      "exitCode": 0,
-      "passed": 4,
-      "failed": 0,
-      "skipped": 70,
-      "log": "/tmp/dx-pr12/qc13/retest.json",
-      "logSha256": "aea621b95ff869cdeb88d51c191fdbf17d9d3aa4c5e002664b3ddc6a73faf86c",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "aea621b95ff869cdeb88d51c191fdbf17d9d3aa4c5e002664b3ddc6a73faf86c"
-        }
-      ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原检查与报告的图片已请求并验证后再关闭浏览器。头版复版原业务工资查询按测试实际发生日期核对，原金额、笔数与导出不变。",
-      "inputPaths": [
-        "apps",
-        "scripts",
-        "packages",
-        "tests/helpers",
-        "tests/integration/development-technical-postgres.test.ts",
-        "tests/integration/pr13-receipt-work-browser-postgres.test.ts"
-      ],
-      "inputFingerprint": "1034e0aba14e3101dc36eb9eb9257b583ad434e9b1f845db16268d7c30db8ea3"
-    },
-    {
       "id": "packroles",
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/factory-supervision-instances-browser-postgres.test.ts -t retains\\ 0240\\ first\\ packing\\ rights --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-pr12/qc13/packroles.json",
-      "testedHead": "a47fcfff1236c2511f54c47e444731c8e0461924",
+      "testedHead": "d5500b5cd23ea576c73fd3250a1af3805253e12f",
       "sourceFingerprint": "44dfbf1cd5701457f137e4d12c7999066ce9e1646d26e8b05449a4f1da5641bf",
       "cwd": "/tmp/dx-pr12/b13/src",
       "startedAt": "2026-12-31T17:15:30.052Z",
@@ -164,7 +131,39 @@
           "sha256": "93922a9ef64c2bb3410002f2fde19f8ffb9ff30291b4b22bcf36faaaa8cd12ce"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。三个独立收货批次验证仓管、主管、包装、尾部和 Root 原始装箱及订正权限。只给测试造单与五个浏览器会话预留耗时，实际办理不变。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。三个独立收货批次验证仓管、主管、包装、尾部和 Root 原始装箱及订正权限。只给测试造单与五个浏览器会话预留耗时，实际办理不变。",
+      "inputPaths": [
+        "apps",
+        "scripts",
+        "packages",
+        "tests/helpers",
+        "tests/integration/factory-supervision-instances-browser-postgres.test.ts"
+      ],
+      "inputFingerprint": "1aeb33179c4852422feeb75f9c4dd3bcea46e3e8e9a279e082c10bc47c53eb31"
+    },
+    {
+      "id": "loopback",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/pr13-receipt-work-browser-postgres.test.ts -t opens\\ the\\ exact\\ receipt\\ report --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-pr12/qc13/loopback.json",
+      "testedHead": "d5500b5cd23ea576c73fd3250a1af3805253e12f",
+      "sourceFingerprint": "eb68224114d7b6114cafafa5570bd3eb81c3a3c34fff77532649537b3377d2c9",
+      "cwd": "/tmp/dx-pr12/b13/src",
+      "startedAt": "2026-12-31T17:40:52.309Z",
+      "endedAt": "2026-12-31T17:41:23.479Z",
+      "exitCode": 0,
+      "passed": 1,
+      "failed": 0,
+      "skipped": 2,
+      "log": "/tmp/dx-pr12/qc13/loopback.json",
+      "logSha256": "661a248ee8341047a12efe628ba3d9a281ae82f3d59e224ac6e36947d7be9236",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "661a248ee8341047a12efe628ba3d9a281ae82f3d59e224ac6e36947d7be9236"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。从原成衣检查到返工提交，浏览器真实跟随授权跳转，测试对象存储仅提供已签发的原款图和本次报告。"
     }
   ],
   "rules": [
@@ -259,8 +258,8 @@
         "rerules",
         "guards",
         "afterfix",
-        "retest",
-        "packroles"
+        "packroles",
+        "loopback"
       ],
       "newTests": [
         "tests/acceptance/m01-current-production-native-browser.ts",
