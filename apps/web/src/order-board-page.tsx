@@ -1,3 +1,4 @@
+import type {ReceiptWorkStage} from '@dx-rework/contracts/production-readiness';
 import {receivingTime} from './receiving-time.js';
 import {deliveryNoteBasisLabels,deliveryNoteComparisonQuantity,receiptSourceLabels} from '@dx-rework/contracts';
 import {ReceiptImagePicker} from './receipt-image-picker.js';
@@ -46,9 +47,14 @@ const historyDateTime = (value: string): string => receivingTime(value,{
 const quantity = (value: number): string => formatBusinessDecimal(value);
 const signedQuantity = (value: number): string => `${value > 0 ? "+" : ""}${quantity(value)}件`;
 
-const reworkLabel = (status: ReworkStatus,finishing=false,readonly=false): string => {
+const reworkLabel = (status: ReworkStatus,finishing=false,readonly=false,stage?:ReceiptWorkStage|null): string => {
   if(readonly&&status==='draft')return finishing?'做尾草稿':'返工草稿';
-  if(finishing)return status==='draft'?'继续填写做尾':status==='completed'?'做尾结束':'正在做尾';
+  if(finishing){
+    if(status==='draft')return '继续填写做尾';
+    if(status==='completed')return '做尾结束';
+    if(stage==='configure')return '待配置工序';
+    return stage==='finishing'?'正在做尾':'查看做尾单';
+  }
   if (status === "draft") return "继续填写";
   if (status === "active") return "正在返工";
   if (status === "completed") return "返工结束";
@@ -152,7 +158,8 @@ function OrderBoardOriginal() {
 
   const reworkControl = (row: BoardRow) => {
     const className = "order-board-rework-link";
-    const label = reworkLabel(row.reworkStatus,row.receivingHistory.find(item=>item.work?.orderId===row.reworkOrderId)?.work?.finishing,!canInitiate&&!canInitiateFinishing);
+    const work=row.receivingHistory.find(item=>item.work?.orderId===row.reworkOrderId)?.work;
+    const label = reworkLabel(row.reworkStatus,work?.finishing,!canInitiate&&!canInitiateFinishing,work?.stage);
     if (row.reworkStatus === null) return null;
     if (row.reworkOrderId && (canInitiate || canInitiateFinishing)) {
       return <a className={className} href={pageUrl(`ui/tasks/${row.reworkOrderId}`)}>{label}</a>;
@@ -363,7 +370,7 @@ function OrderBoardOriginal() {
           {[...row.receivingHistory].reverse().map((item) => {
             const first=item.deliveryNoteReceiptId?row.receivingHistory.find(r=>r.receiptId===item.deliveryNoteReceiptId):null;
             const basis={including_defects:'含次品，不含废片',including_waste:'含废片，不含次品',including_both:'含次品和废片',excluding_defects:'都不包含',unknown:'历史未记录'}[item.deliveryNoteBasis];
-            const work=item.work,workLabel=reworkLabel(work?.status??null,work?.finishing,!canInitiate&&!canInitiateFinishing);
+            const work=item.work,workLabel=reworkLabel(work?.status??null,work?.finishing,!canInitiate&&!canInitiateFinishing,work?.stage);
             const historyTone = item.differenceQuantity < 0 ? "short" : item.differenceQuantity > 0 ? "extra" : "even";
             const historyStatus = item.differenceQuantity < 0
               ? `少收${quantity(Math.abs(item.differenceQuantity))}件`

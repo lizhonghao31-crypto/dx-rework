@@ -1,3 +1,8 @@
+import {CreateWorkReportSchema,SaveProcessConfigurationSchema} from '@dx-rework/contracts';
+import {ProcessConfigurationService} from '../../apps/api/src/rework/process-configuration-service.js';
+import {ProcessWorkerPlanService} from '../../apps/api/src/rework/process-worker-plan-service.js';
+import {WorkReportingService} from '../../apps/api/src/rework/work-reporting-service.js';
+import {WholeOrderReviewService} from '../../apps/api/src/rework/whole-order-review-service.js';
 import {ensureWithinSourceReceivingActualQuantity,sourceReceivingActualQuantity} from '../../apps/api/src/rework/receiving-quantity-ceiling.js';
 import {randomUUID} from 'node:crypto';
 import {mkdir,mkdtemp} from 'node:fs/promises';
@@ -77,11 +82,35 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     await link.waitFor();expect(await link.innerText()).toBe('发起返工');
     if(index===0){
      await capture(page,'arrival');
+     expect(await page.locator('.desktop-navigation a[href*="kind=finishing"]').count()).toBe(0);
+     expect(await page.locator('.quality-count').filter({hasText:'问题 10 件'}).count()).toBe(0);
      const root=await h.open(f.root.actorId,1165,{},directory.slice(h.base.length),true);
      try{
       await root.page.locator('a[href*="qualityReceipt='+receiptId+'"]').waitFor();
-      expect(await root.page.locator('.quality-tabs button').count()).toBe(4);
+      const group=root.page.locator('.desktop-navigation details').filter({has:root.page.locator('summary strong',{hasText:'质量中心'})});
+      expect(await group.count()).toBe(1);
+      expect(await group.locator('a').count()).toBe(4);
+      expect(await group.locator('[aria-current=page]').innerText()).toContain('成衣到仓检查');
+      expect(await root.page.locator('.quality-tabs button').count()).toBe(0);
       await capture(root.page,'quality-all');
+      await root.page.setViewportSize({width:390,height:844});
+      const drawer=root.page.locator('.mobile-primary-navigation__more');
+      await drawer.locator('summary[aria-label="更多导航"]').click();
+      const mobile=drawer.locator('details').filter({has:root.page.locator('summary strong',{hasText:'质量中心'})});
+      expect(await mobile.locator('a').count()).toBe(4);
+      await expect.poll(()=>mobile.locator('a[aria-current=page] .dx-nav-item').evaluate(a=>getComputedStyle(a).backgroundColor)).toBe('rgb(19, 86, 205)');
+      await mobile.locator('summary').scrollIntoViewIfNeeded();
+      await root.page.screenshot({path:join(evidence,'menu-390.png')});
+      await mobile.locator('a[href*="kind=finishing"]').click();
+      await root.page.getByRole('region',{name:'本厂做尾清单'}).waitFor();
+      expect(new URL(root.page.url()).searchParams.get('kind')).toBe('finishing');
+      await root.page.setViewportSize({width:1363,height:900});
+      await group.locator('a[href*="kind=factory"]').click();
+      await root.page.getByRole('region',{name:'驻厂 QC 报告清单'}).waitFor();
+      await group.locator('a[href*="kind=craft"]').click();
+      await root.page.getByRole('region',{name:'工艺回仓质检原任务'}).waitFor();
+      await group.locator('a[href*="kind=garment"]').click();
+      await root.page.getByRole('region',{name:'成衣到仓检查清单'}).waitFor();
      }finally{await root.close();}
     }
     const opened=page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/rework-orders/garment-quality/drafts'));
@@ -138,6 +167,41 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await page.screenshot({path:join(evidence,tag+'-'+width+'.png'),fullPage:true});
    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
   }
+ }
+ // Advance only the split factory's 20. The two other receipts must stay unstarted.
+ async function exerciseTail(id:string,check:(stage:string|null)=>Promise<void>){
+  const {db,f}=h,config=new ProcessConfigurationService(db),plan=new ProcessWorkerPlanService(db);
+  const tail={...f.people['tail-supervisor']!,authorizationCapability:'process:configure',authorizationCapabilities:['process:configure','work:assign']};
+  const ie={...f.people.ie!,authorizationCapability:'process:review',authorizationCapabilities:['process:review']};
+  const worker={...f.people['worker-a']!,authorizationCapability:'work:report',authorizationCapabilities:['work:report']};
+  const person=(await db.query('SELECT person_id FROM business_people WHERE app_user_id=$1',[worker.actorId])).rows[0].person_id;
+  const version=(await db.query('SELECT version FROM rework_orders WHERE rework_order_id=$1',[id])).rows[0].version;
+  const saved=await config.saveDraft(tail,id,SaveProcessConfigurationSchema.parse({expectedOrderVersion:version,items:[
+   {source:'custom',customProcessName:'整理',plannedQuantity:20,pricingUnit:'piece',unitPrice:1},
+  ]}),randomUUID());
+  const active=saved.value.configuration!,configurationItemId=active.items[0]!.configurationItemId;
+  const expected={expectedOrderVersion:saved.value.orderVersion,expectedConfigurationVersion:active.configurationVersion};
+  const assign={...tail,authorizationCapability:'work:assign'};
+  await plan.save(assign,id,{...expected,configurationId:active.configurationId,assignments:[{configurationItemId,memberIds:[person]}]},randomUUID());
+  const queued=await config.submit(tail,id,expected,randomUUID());
+  await check(null);
+  const approved=await config.review(ie,id,{expectedOrderVersion:queued.value.orderVersion,expectedConfigurationVersion:queued.value.configuration!.configurationVersion,decision:'approved'},randomUUID());
+  await check(null);
+  await plan.activateAfterIeApproval(id,approved.value.configuration!.configurationVersion,randomUUID());
+  await check('正在做尾');
+  const reporting=new WorkReportingService(db),tasks=await reporting.list(assign,id);
+  await reporting.submitReport(worker,tasks.tasks[0]!.workTaskId,CreateWorkReportSchema.parse({
+   expectedOrderVersion:tasks.orderVersion,actualQuantity:20,completedAt:businessNow().toISOString(),
+  }),randomUUID());
+  const review=new WholeOrderReviewService(db),auditor={...tail,authorizationCapability:'submission:audit',authorizationCapabilities:['submission:audit']};
+  const pending=await review.get(auditor,id);
+  expect(pending.reworkStatus).toBe('pending_order_review');
+  const confirm=await review.approve(auditor,id,{expectedOrderVersion:pending.orderVersion,
+   finalQuantities:[{configurationItemId,finalConfirmedQuantity:20}],processPrices:[{configurationItemId,unitPrice:1}],temporaryCoefficients:[]},randomUUID());
+  await check(null);
+  const finish=await review.reviewFinalQuantity(ie,id,{expectedOrderVersion:confirm.value.orderVersion,decision:'approved'},randomUUID());
+  expect(finish.value.reworkStatus).toBe('completed');
+  await check('已完成');
  }
  it('tail supervisor opens the exact receipt without needing QC; the other notes and factory remain independent',async()=>{
   const f=h.f,tail=f.people['tail-supervisor']!;
@@ -219,7 +283,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await page.goto(h.base+'/ui/orders?receivingBatchId='+receivingBatchId);
    await page.getByRole('button',{name:/第3次收货/}).click();
    const entries=page.locator('.order-board-history__entry');
-   expect(await page.getByRole('link',{name:/发起返工|本厂做尾/}).count()).toBe(0);
+   expect(await page.locator('.order-board-item').getByRole('link',{name:/发起返工|本厂做尾/}).count()).toBe(0);
    expect(await page.locator('.order-board-row__defective').innerText()).toContain('2 件 / 3 片');
    expect(await entries.count()).toBe(3);
    expect(await entries.nth(0).innerText()).toContain('少收40件');
@@ -228,11 +292,31 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect(await entries.nth(1).innerText()).toContain('累计实收 100件');
    expect(await entries.nth(2).innerText()).toContain('TEST 另一家厂');
    expect(await entries.nth(2).innerText()).toContain('累计实收 120件');
-   expect(await entries.getByRole('link',{name:'正在做尾'}).count()).toBe(3);
+   expect(await entries.getByRole('link',{name:'待配置工序'}).count()).toBe(3);
+   expect(await entries.getByText('正在做尾').count()).toBe(0);
    await capture(page,'board');
    await page.goto(h.base+directory);
    await list.getByRole('link',{name:'查看原单'}).first().waitFor();
    expect(await list.getByRole('link',{name:'查看原单'}).count()).toBe(3);
+   expect(await list.getByText('待配置工序',{exact:true}).count()).toBe(3);
+   await capture(page,'tail-config');
+   const id=(await f.db.query('SELECT rework_order_id FROM rework_orders WHERE source_receipt_id=$1',[receipts[2]])).rows[0].rework_order_id;
+   await exerciseTail(id,async stage=>{
+    await page.goto(h.base+directory);
+    const item=list.getByRole('row').filter({has:page.locator('a[href$="/ui/tasks/'+id+'"]')});
+    await item.waitFor();
+    expect(await list.getByText('待配置工序',{exact:true}).count()).toBe(2);
+    if(!stage){expect(await item.locator('.dx-badge').count()).toBe(0);return;}
+    await item.getByText(stage,{exact:true}).waitFor();
+    expect(await item.locator('.dx-badge--'+(stage==='已完成'?'success':'danger')).count()).toBe(1);
+    await capture(page,stage==='已完成'?'tail-done':'tail-active');
+   });
+   expect(await page.locator('.desktop-navigation a[href*="workspace=quality"]').count()).toBe(1);
+   await page.goto(h.base+'/ui/digital-production?workspace=quality&kind=garment');
+   await page.getByText('无权查看此模块。',{exact:true}).waitFor();
+   expect(await list.count()).toBe(0);
+   await page.goto(h.base+'/ui/digital-production?workspace=quality');
+   await list.waitFor();
   }finally{await tab.close();}
  });
 });

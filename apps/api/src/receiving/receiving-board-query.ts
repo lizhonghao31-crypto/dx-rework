@@ -1,3 +1,5 @@
+import {receiptWorkStage} from '../rework/receipt-work-stage.js';
+import type {ReceiptWorkStage} from '@dx-rework/contracts/production-readiness';
 import {hasReceiptBinding} from '../rework/receipt-source-quantity.js';
 import { receiptFactoryNames } from './receipt-factory-names.js';
 import {beijingCalendarDate} from '@dx-rework/contracts/digital-production';
@@ -30,7 +32,7 @@ type ReworkStatus = "draft" | "active" | "completed" | null;
 type ReceivingHistoryItem = Readonly<{
   poNumber?: string;
   color?: string;
-  work?:{orderId:string;status:ReworkStatus;finishing:boolean};
+  work?:{orderId:string;status:ReworkStatus;finishing:boolean;stage?:ReceiptWorkStage|null};
   receiptId: string;
   quantityVersion?:string;
   receivingBatchId: string;
@@ -500,7 +502,7 @@ export async function readReceivingBoard(
         WHERE r.receipt_id=ANY($1::uuid[])`,[receipts]);
       for(const row of links.rows)scopes.set(row.receipt_id,{
         ...(row.po_number?{poNumber:row.po_number}:{}),...(row.color?{color:row.color}:{}),
-        ...(row.rework_order_id?{work:{orderId:row.rework_order_id,status:lifecycle(row.status),finishing:row.rework_kind==='inhouse_finishing'}}:{}),
+        ...(row.rework_order_id?{work:{stage:receiptWorkStage(row.rework_kind,row.status),orderId:row.rework_order_id,status:lifecycle(row.status),finishing:row.rework_kind==='inhouse_finishing'}}:{}),
       });
     }
     const cuts=rowsResult.rows.flatMap(row=>row.group_key.startsWith('cut:')?[row.group_key.slice(4)]:[]);

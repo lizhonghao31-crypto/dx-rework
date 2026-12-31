@@ -18,6 +18,7 @@ import {cachedVerifiedSession} from './auth-session.js';
 import { canAccessDigitalProduction } from "./platform-modules.js";
 import { navigateInternalPage } from "./internal-navigation.js";
 import { DigitalTasksPanel } from "./digital-production-tasks-panel.js";
+import { factoryTaskHref } from "./factory-task-target.js";
 import { digitalTaskView } from "./digital-task-view.js";
 import { digitalRequest } from "./digital-production-api.js";
 import type { DigitalAccessOptions } from "./digital-production-access-panel.js";
@@ -186,6 +187,12 @@ function TaskDetail({ id }: { id: string }) {
     return()=>controller.abort();
   },[id,attempt]);
   const taskView=digitalTaskView(window.location.search);
+  const query=new URLSearchParams(window.location.search);
+  const assignedVisit=task?.taskKind==='factory_production_qc'&&task.canExecute&&!task.canManage&&!task.paused&&task.state==='ready'&&
+    !query.has('taskView')&&query.get('todo')===id&&query.getAll('todo').length===1?
+    factoryTaskHref(urls.pageUrl('ui/digital-production'),task,digitalDetailClosePath(window.location.search,urls.base)):null;
+  useEffect(()=>{if(assignedVisit)void navigateInternalPage(assignedVisit+'&todo='+id,{replace:true});},[assignedVisit,id]);
+  if(assignedVisit)return <p role="status">正在打开原厂单…</p>;
   const warehouseTab=task?.taskKind==='warehouse_preshrink'||task?.taskKind==='warehouse_dispatch'
     ?warehouseWorkbenchReturnTab(digitalDetailClosePath(window.location.search,urls.base),urls.base):null;
   if(task?.orderId&&(task.taskKind==='bulk_pattern'||task.taskKind==='warehouse_preshrink'&&(warehouseTab==='preshrink'||warehouseTab==='orders'))&&taskView!=='correct'){

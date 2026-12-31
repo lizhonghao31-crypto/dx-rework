@@ -2,6 +2,7 @@ import {currentCraftRanges,checkedRange} from './production-craft-scope.js';
 import {productionLines} from './production-change-scope.js';
 import {directCraftLimits} from './factory-step-ledger.js';
 import {craftStepIdentity,type CraftStepChoice} from '@dx-rework/contracts/digital-craft';
+import {qcExecutionScopes} from './qc-progress-evidence.js';
 import {startQcTrackingFromDispatch} from './qc-production-progress-service.js';
 import {businessNow,ContextBusinessClock} from '../acceptance-clock/business-time.js';
 import {factoryReturnLogistics} from './factory-return-logistics.js';
@@ -600,7 +601,11 @@ export class FactoryFlowService{
   if((await db.query("SELECT 1 FROM digital_production_resource_lifecycle WHERE (resource_kind='order' AND resource_id=$1 OR resource_kind='source' AND resource_id=$2) AND state<>'active'",[id,s.gate.order.source_id])).rowCount)fail('本单已暂停或取消，保留原检查事实');
   if((await db.query('SELECT 1 FROM digital_order_closures WHERE production_order_id=$1',[id])).rowCount)fail('本单已结案，保留原检查事实');
   await db.query(`SELECT c.sourcing_case_id FROM sourcing_cases c JOIN digital_production_child_links l ON l.module='sourcing' AND l.child_id=c.sourcing_case_id WHERE l.production_order_id=$1 FOR UPDATE OF c`,[id]);
-  const scopes=(await factoryProductionScopes(db,id)).filter(r=>r.factory_decision_id===input.factoryDecisionId);
+  // The plant can retain the same decision and PO after a partial
+  // transfer. New paired submissions must still refer to that allocation.
+  const execution=input.submissionId?(await qcExecutionScopes(db,id)).find(e=>e.rows[0].factory_decision_id===input.factoryDecisionId):undefined;
+  if(input.submissionId&&(!execution||execution.scopeRevision!==input.expectedScopeRevision))fail('QC指派或工厂 PO 范围已变化，请核对最新范围');
+  const scopes=execution?.rows??(await factoryProductionScopes(db,id)).filter(r=>r.factory_decision_id===input.factoryDecisionId);
   if(new Set(input.checks.map(c=>c.lineId)).size!==input.checks.length||input.checks.some(c=>!scopes.some(r=>r.line_id===c.lineId)))fail('检查范围不属于当前加工厂的有效PO范围');
   this.checkSubmission(submitted,request.occurredAt,scopes[0]?.dispatched_at);
   if(input.checks.some(c=>c.result==='需处理'&&!c.problem.trim()))fail('不合格检查须保留具体质量问题');
@@ -608,9 +613,22 @@ export class FactoryFlowService{
   if(!task||task.state==='cancelled')fail('工厂检查任务已取消或尚未建立');
   const photos=input.checks.flatMap(check=>check.attachmentIds??[]);
   if(!await exactUnboundQualityPhotos(db,actor.actorId,photos))fail('检查图片须由本人上传并可用，不可跨PO或复用原检查图片');
+  if(input.submissionId&&input.submissionId!==key)fail('工厂检查的原提交编号不一致');
+  if(photos.length){
+   if((await db.query('SELECT 1 FROM digital_qc_progress_uploads WHERE attachment_id=ANY($1::uuid[])',[photos])).rowCount)
+    fail('进度照不能作为质检照，请从本次检查选择图片');
+   const uploads=await db.query(`SELECT key,response FROM digital_production_commands WHERE actor_id=$1 AND command='factory-inspection:upload' AND key=ANY($2::text[])`,[actor.actorId,photos]);
+   for(const check of input.checks)for(const attachmentId of check.attachmentIds??[]){
+    const source=uploads.rows.find(row=>row.key===attachmentId)?.response;
+    // An old open form may still own a pre-upgrade unscoped image. New
+    // visits and every scoped upload must match this exact plant and PO.
+    if(source?source.orderId!==id||source.productionId!==scopes[0].production_order_id||source.factoryDecisionId!==input.factoryDecisionId||source.lineId!==check.lineId:input.submissionId)
+     fail('检查图片不属于本厂本次 PO，请在原行核对');
+   }
+  }
   const eventId=randomUUID(),checks=input.checks.map(c=>({...c,allocationQuantity:Number(scopes.find(r=>r.line_id===c.lineId).quantity)}));
   await db.query(`INSERT INTO digital_production_task_events(event_id,task_id,resource_kind,resource_id,event_kind,actor_id,occurred_at,time_quality,payload)
-   VALUES($1,$2,'order',$3,'factory_garment_qc',$4,$5,'现场登记',$6)`,[eventId,task.task_id,id,actor.actorId,input.occurredAt,JSON.stringify({productionId:scopes[0].production_order_id,factoryDecisionId:input.factoryDecisionId,checks,note:input.note})]);
+   VALUES($1,$2,'order',$3,'factory_garment_qc',$4,$5,'现场登记',$6)`,[eventId,task.task_id,id,actor.actorId,input.occurredAt,JSON.stringify({productionId:scopes[0].production_order_id,factoryDecisionId:input.factoryDecisionId,...(input.submissionId?{submissionId:input.submissionId}:{}),checks,note:input.note})]);
   if(photos.length)await db.query('UPDATE attachments SET entity_type=$1,entity_id=$2,updated_at=CURRENT_TIMESTAMP WHERE attachment_id=ANY($3::uuid[])',[factoryInspectionQualityAttachment,eventId,photos]);
   const after=await factoryProductionFacts(db,id);
   if(after.complete&&task.state!=='completed'){
@@ -650,6 +668,11 @@ export class FactoryFlowService{
  async authorizeQcUploadFinalization(actor:TrustedActorContext,id:string,attachmentId:string,scope?:FactoryReturnQcPhotoScope,db:DB=this.database){
   await this.authorizeUpload(actor,id,scope,db);
   await assertFactoryReturnQcPhotoOrigin(db,attachmentId,scope?{...scope,orderId:id,uploaderId:actor.actorId}:null,this.requireQcUploadScope);
+ }
+ async recordInspectionUpload(db:PoolClient,actor:TrustedActorContext,attachmentId:string,scope:{orderId:string;productionId:string;factoryDecisionId:string|null;lineId:string}){
+  const source=JSON.stringify(scope);
+  await db.query(`INSERT INTO digital_production_commands(actor_id,command,key,payload_hash,response)
+   VALUES($1,'factory-inspection:upload',$2,$3,$4)`,[actor.actorId,attachmentId,createHash('sha256').update(source).digest('hex'),source]);
  }
  async authorizeProductionQcPhoto(actor:TrustedActorContext,id:string,ref:{productionId:string;factoryDecisionId:string|null;lineId:string}){
   const db=await this.database.connect();

@@ -1,3 +1,4 @@
+import {receiptWorkStage} from './receipt-work-stage.js';
 import type {Pool,PoolClient} from 'pg';
 import type {FinishingReceipt,ReceiptDirectoryQuery} from '@dx-rework/contracts/production-readiness';
 import {acceptanceBusinessContext} from '../acceptance-clock/business-time.js';
@@ -53,7 +54,7 @@ export async function finishingReceipts(pool:Pool,actorId:string,input:ReceiptDi
   const items=selected.slice((input.page-1)*15,input.page*15).map((row):FinishingReceipt=>({
    receiptId:row.receipt_id,batchId:row.receiving_batch_id,styleNo:row.style_no,poNumber:row.po_number,color:row.color,
    factoryName:row.factory_name,quantity:row.quantity,...receiptTime(row.received_at,row.after_state),
-   work:row.rework_order_id?{orderId:row.rework_order_id,number:row.rework_no,kind:row.rework_kind,
+   work:row.rework_order_id?{stage:receiptWorkStage(row.rework_kind,row.status),orderId:row.rework_order_id,number:row.rework_no,kind:row.rework_kind,
      canResume:row.status==='draft'&&row.own&&row.rework_kind==='inhouse_finishing',wholeBatch:!row.bound}:null
   }));
   await db.query('COMMIT');

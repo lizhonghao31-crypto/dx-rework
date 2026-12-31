@@ -180,3 +180,35 @@
     left: calc(50% - 10px);
   }
 }
+
+/* This submenu is a list of destinations, not four more bottom-bar icons. */
+.mobile-primary-navigation__drawer .quality-group {
+  border-radius: 12px;
+  background: #fff;
+  padding: 6px;
+  margin: 8px 0;
+  color: #183451;
+}
+.mobile-primary-navigation__drawer .quality-group summary {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 12px;
+  color: #1756bb;
+}
+.mobile-primary-navigation__drawer .quality-group summary small,
+.mobile-primary-navigation__drawer .quality-group .dx-nav-item > b {display: none;}
+.mobile-primary-navigation__drawer .quality-group .primary-navigation {border: 0; margin: 0; padding: 0; gap: 2px;}
+.mobile-primary-navigation__drawer .quality-group .dx-nav-item {
+  display: flex;
+  min-height: 44px;
+  justify-content: flex-start;
+  align-items: center;
+  padding: 8px 12px 8px 40px;
+  background: transparent;
+  color: #183451;
+  border: 0;
+}
+.mobile-primary-navigation__drawer .quality-group .dx-nav-item.is-active {background: #1356cd; color: #fff;}
+.mobile-primary-navigation__drawer .quality-group .primary-navigation__copy strong {color: inherit;font-size:15px;}

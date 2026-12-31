@@ -1,3 +1,4 @@
+import {InspectionStatus,WorkStatus} from './quality-status.js';
 import {useEffect,useState} from 'react';
 import type {FinishingReceipt,QualityDirectoryItem} from '@dx-rework/contracts/production-readiness';
 import {createWebUrls} from '../url-contract.js';
@@ -31,8 +32,7 @@ function ReceiptRow({row,route}:{row:FinishingReceipt|QualityDirectoryItem;route
  const time=row.receivedAt?new Date(row.receivedAt).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}):row.receivedDate??'日期待核';
  const action=tail?row.work?row.work.canResume?'继续办理':'查看原单':'本厂做尾':
   !row.inspected?'去检查':row.hasWork?'查看进度':row.result==='problem'?'发起返工':'查看记录';
- const state=tail?row.work?((row.work.wholeBatch?'原整批 · ':'')+(row.work.kind==='inhouse_finishing'?'做尾单 ':'返工单 ')+(row.work.number??'草稿')):'待办理':
-  !row.inspected?'待检查':row.hasWork?'已有原单':row.qualifiedQuantity==null?'已检查':row.result==='problem'?'问题 '+(row.quantity-row.qualifiedQuantity)+' 件':'已检查';
+ const work=tail?row.work:null;
  return <div role="row" className="quality-row">
   <div role="cell" className="quality-style"><b>{style}</b>{!tail&&<small>{row.customerCode}</small>}</div>
   <div role="cell" className="quality-supplier">{supplier}</div>
@@ -40,7 +40,8 @@ function ReceiptRow({row,route}:{row:FinishingReceipt|QualityDirectoryItem;route
   <div role="cell" className="quality-time">{time}{!tail&&row.dueAt&&<small>原期限 {new Date(row.dueAt).toLocaleDateString('zh-CN',{timeZone:'Asia/Shanghai'})}</small>}</div>
   <div role="cell" className="quality-count">
    <b><span>实收 </span>{row.quantity} 件</b>
-   <small>{state}</small>
+   <div className="quality-state">{tail?<WorkStatus stage={work?.stage}/>:<InspectionStatus row={row}/>}</div>
+   {work&&<small>{work.wholeBatch?'原整批 · ':''}{work.kind==='inhouse_finishing'?'做尾单 ':'返工单 '}{work.number??'草稿'}</small>}
    {!tail&&row.qualifiedQuantity!=null&&<small>合格 {row.qualifiedQuantity} 件</small>}
   </div>
   <div role="cell" className="quality-act">
@@ -74,7 +75,7 @@ export function ReceiptDirectory({route,update}:{route:QualityWorkbenchRoute;upd
    </select>
    <button type="submit">搜索</button>
   </form>
-  <div className="quality-sub"><h2>{label}</h2>{data&&<span>{data.total} 笔收货</span>}</div>
+  {data&&<div className="quality-sub"><span>{data.total} 笔收货</span></div>}
   {!pending&&result.error&&<p role="alert">{result.error} <button onClick={()=>setRetry(value=>value+1)}>重试读取</button></p>}
   {data&&(data.items.length===0?<p>没有符合条件的收货记录。</p>:<div role="table" aria-label={label} className="quality-receipts">
    <div role="row" className="quality-row quality-head">

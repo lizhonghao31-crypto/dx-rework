@@ -20,11 +20,11 @@ export function registerQcProductionProgressRoutes(app:FastifyInstance,dependenc
  app.post(`${base}/adopt`,async request=>service.adopt(await actor(request,true),id(request),parse(QcAdoptSupervisionSchema,request.body),key(request)));
  app.get(`${base}/upload-limits`,async request=>{const target=parse(scope,request.query);await service.authorizeUpload(await actor(request,true),id(request),target.factoryDecisionId??null,target.scopeRevision);return attachments.uploadLimits();});
  app.post(`${base}/upload-intents`,async request=>{
-  const input=parse(z.object({factoryDecisionId:z.string().uuid().nullable(),scopeRevision:z.string().regex(/^[0-9a-f]{64}$/),upload:CreateUploadIntentSchema}).strict(),request.body),trusted=await actor(request,true),orderId=id(request);
+  const input=parse(z.object({factoryDecisionId:z.string().uuid().nullable(),lineId:z.uuid().optional(),scopeRevision:z.string().regex(/^[0-9a-f]{64}$/),upload:CreateUploadIntentSchema}).strict(),request.body),trusted=await actor(request,true),orderId=id(request);
   await service.authorizeUpload(trusted,orderId,input.factoryDecisionId,input.scopeRevision);
   if(!['image/jpeg','image/png','image/webp'].includes(input.upload.mimeType))throw new ApplicationError('VALIDATION_ERROR','现场照片仅支持JPG、PNG、WebP',400);
   const intent=await attachments.createUploadIntent(trusted,input.upload);
-  await service.registerUpload(trusted,orderId,input.factoryDecisionId,input.scopeRevision,intent.attachmentId);return intent;
+  await service.registerUpload(trusted,orderId,input.factoryDecisionId,input.scopeRevision,intent.attachmentId,input.lineId);return intent;
  });
  app.post(`${base}/attachments/:attachmentId/finalize`,async request=>{const trusted=await actor(request,true),attachmentId=id(request,'attachmentId');await service.authorizePendingUpload(trusted,id(request),attachmentId);return attachments.finalize(trusted,attachmentId);});
  app.get(`${base}/attachments/:attachmentId`,async(request,reply)=>{const trusted=await actor(request),attachmentId=id(request,'attachmentId'),orderId=id(request);const grant=await attachments.createDownloadIntent(trusted,attachmentId,()=>service.canDownload(trusted,orderId,attachmentId),'inline');return reply.redirect(grant.downloadUrl);});

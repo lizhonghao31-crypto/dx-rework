@@ -17,7 +17,9 @@ import {DocumentEntryScope,DocumentEntry} from "./document-entry-scope.js";
 import { SearchableSelect } from "./search-select.js";
 import { customerPoDateLabel } from "./digital-workspace-copy.js";
 import "./factory-flow-panel.css";
-import { productionWorkspaceDomainHref } from "./digital-detail-route.js";
+import { digitalDetailClosePath,productionWorkspaceDomainHref } from "./digital-detail-route.js";
+import {productionReportingHref} from './production-display-context.js';
+import {navigateInternalPage} from './internal-navigation.js';
 import {useContext,useEffect,useMemo,useRef,useState} from 'react';
 import {Button,Surface} from '@dx-rework/ui';
 import type {FactoryFlowSheet,FactoryReturnQcPhotoScope} from '@dx-rework/contracts/factory-flow';
@@ -47,6 +49,10 @@ function CurrentFactoryFlowPanel({orderId,shipSample,onClose,inspection,warehous
  const search=window.location.search,target=useMemo<FactoryTaskTarget>(()=>warehouseDispatchTask?{action:'dispatch' as const,lineId:null,error:null}:factoryTaskTarget(search),[search,warehouseDispatchTask]);
  const {sheet,people,loading,readError,peopleError,reload,accept:setSheet}=useFactoryFlowRead(orderId,target.action!=='washing'&&!target.error);
  const busy=working||loading||Boolean(disableDispatch);
+ // The old QC links identify a native factory via its decision, never via
+ // supplier name. Keep the original supervisor assignment/history surface.
+ const visitHref=!warehouseDispatchTask&&!inspection&&!embedded&&!shipSample&&sheet&&factoryVisitHref(sheet,target,search);
+ useEffect(()=>{if(visitHref)void navigateInternalPage(visitHref,{replace:true});},[visitHref]);
  const [images,setImages]=useState<Record<string,string[]>>({}),writing=useRef(false),pending=useRef<{payload:string;key:string}|null>(null);
  // A selection change may leave an upload running in its original batch. The
  // existing page-leave guard still protects that write without disabling batch switching.
@@ -115,6 +121,7 @@ function CurrentFactoryFlowPanel({orderId,shipSample,onClose,inspection,warehous
   {preparationId:sheet.preparationId,stepRef:null,returnFactId:sheet.currentReturn.factId,lineId}:null;
  const wholeImages=(lineId:string)=>{const scope=wholePhotoScope(lineId);return scope?images[factoryQcPhotoKey(scope)]??[]:[];};
  useEffect(()=>{if(embedded||!sheet||target.error||target.lineId&&!sheet.lines.some(line=>line.lineId===target.lineId))return;const elementId=target.lineId?`factory-qc-line-${target.lineId}`:`factory-${target.action}`;const frame=window.requestAnimationFrame(()=>document.getElementById(elementId)?.scrollIntoView({block:'start'}));return()=>window.cancelAnimationFrame(frame);},[sheet?.revision,target,embedded]);
+ if(visitHref)return <Surface><a href={visitHref}>打开本厂生产进度</a></Surface>;
  if(target.error)return <Surface><Button onClick={()=>void guarded(onClose)}>返回这张订单</Button><p role="alert">{target.error}</p></Surface>;
  if(target.action==='washing')return <DocumentGuardContext.Provider value={guards}><Surface className="factory-flow"><Button onClick={()=>void guarded(onClose)}>返回</Button><h2>大货洗水</h2><BulkWashingPanel orderId={orderId} initialOpen target={{lineId:target.lineId,reference:target.washingWindow??null,factoryId:target.factoryId}}/></Surface></DocumentGuardContext.Provider>;
  if(target.error||sheet&&target.lineId&&!sheet.lines.some(line=>line.lineId===target.lineId))return <Surface><Button onClick={onClose}>返回这张订单</Button><p role="alert">{target.error||"本单不存在指定PO，请从原订单刷新进入"}</p></Surface>;
@@ -228,4 +235,24 @@ function CurrentFactoryFlowPanel({orderId,shipSample,onClose,inspection,warehous
  {Boolean(sheet.productionChecks?.length)&&<FactoryProductionQcPanel sheet={sheet} busy={busy} paused={paused} open={target.action==='productionQc'} save={save}/>}
  <p><a href={productionWorkspaceDomainHref(`${urls.pageUrl("ui/digital-production")}?closure=${orderId}`,window.location.search)}>查看原回货、返工、装箱与结案</a></p><details><summary>船样记录</summary>{sampleForm}</details><details><summary>事实与检查历史</summary>{sheet.facts.map(f=><p key={f.factId} id={`fact-${f.factId}`}>{f.kind} · {f.actorName} · {f.occurredAt?new Date(f.occurredAt).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'}):'真实时间未知'} · {String(f.payload.note??'')}{f.payload.trackingNumber?` · 快递单号 ${String(f.payload.trackingNumber)}`:''}</p>)}{sheet.checks.map(c=><section key={c.checkId} id={`check-${c.checkId}`}><p>{sheet.lines.find(l=>l.lineId===c.lineId)?.poNumber||"待补PO"} / {sheet.lines.find(l=>l.lineId===c.lineId)?.color} · {c.returnFactId===sheet.currentReturn?.factId?"本次回仓":"历史回仓"} · {c.result} · {c.checkedBy} · {new Date(c.checkedAt).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'})}</p><p>{c.problem} {c.treatment}</p>{c.attachmentIds.map(a=><a key={a} href={urls.apiUrl(`digital-production/${base}/attachments/${a}`)} target="_blank" rel="noreferrer">查看检查图片</a>)}</section>)}
  </details></div>}</section><BulkWashingPanel orderId={orderId}/></Surface></DocumentEntryScope></DocumentGuardContext.Provider>;
+}
+
+function factoryVisitHref(sheet:FactoryFlowSheet,target:FactoryTaskTarget,search:string){
+ if(!sheet.canProductionQc||sheet.canManage||target.error||!['productionQc','productionProgress'].includes(target.action))return null;
+ const query=new URLSearchParams(search),quality=qualityRecordTarget(query);
+ if(query.get('factory')!==sheet.orderId||quality===null||query.getAll('factoryDecisionId').length>1)return null;
+ const ref=quality?.kind==='factory'?quality:null;
+ const rows=(sheet.productionChecks??[]).filter(c=>(!ref||c.productionId===ref.productionId)&&(!target.lineId||target.lineId===c.lineId));
+ const todo=query.getAll('todo').length===1?query.get('todo'):null;
+ const task=sheet.tasks.find(row=>row.taskKind==='factory_production_qc');
+ const explicit=ref||query.has('factoryDecisionId')||todo&&todo!==task?.taskId;
+ const expected=ref?ref.factoryDecisionId:query.get('factoryDecisionId');
+ const check=explicit?rows.find(c=>c.factoryDecisionId===expected):rows.find(c=>!c.inspected)??rows[0];
+ if(!check)return null;
+ const path=productionReportingHref(check.productionId,check.factoryDecisionId,digitalDetailClosePath(search,import.meta.env.BASE_URL));
+ if(!path)return null;
+ const url=new URL(path,location.origin);
+ url.searchParams.set('qcLine',check.lineId);
+ if(todo)url.searchParams.set('todo',todo);
+ return url.pathname+url.search;
 }

@@ -82,6 +82,16 @@ export class QcProductionProgressService{
    const quantity=archive.quantity==null?null:Number(archive.quantity);
    archivedExecutions.push({productionId:archive.production_order_id,factoryDecisionId:archive.factory_decision_id,supplierName:archive.supplier_name_snapshot,currentQuantity:quantity!==null&&Number.isSafeInteger(quantity)&&quantity>=0?quantity:null,records:records.map(r=>this.mapRecord(r))});
   }
+  // Photo supplements retain an empty observation list. The original upload
+  // receipt identifies which PO of a multi-PO progress record was supplemented.
+  const supplements=executions.flatMap(e=>e.records.filter(r=>r.kind==='photos'));
+  if(supplements.length){
+   const scopes=await db.query(`SELECT c.key,c.response->>'lineId' AS line_id FROM digital_production_commands c
+    JOIN attachments a ON a.attachment_id::text=c.key AND a.uploaded_by=c.actor_id
+    WHERE c.command=$1 AND a.attachment_id=ANY($2::uuid[])`,['qc-progress:'+id+':upload',supplements.map(r=>r.attachmentIds[0])]);
+   const byPhoto=new Map(scopes.rows.map(r=>[r.key,r.line_id]));
+   for(const record of supplements){const line=byPhoto.get(record.attachmentIds[0]);if(line)record.lineId=line;}
+  }
   return {archivedExecutions,viewerId:actor.actorId,orderId:id,asOf:time.now,canManage:isDigitalLeader(actor)&&await memberCanWriteModule(db,actor.actorId,'sourcing'),canRecord:executions.some(e=>e.canRecord),paused:lifecycle.paused||lifecycle.closed,
    qcUserId:task?.assignee_id??null,qcName:task?.assignee_name??null,qualityLeadId:settings?.quality_lead_id??null,qualityLeadName:settings?.lead_name??null,settingsVersion:Number(settings?.version??0),executions};
  }
@@ -128,12 +138,19 @@ export class QcProductionProgressService{
    }
    const current=Number((await db.query('SELECT coalesce(max(revision),0)::int AS revision FROM digital_qc_progress_records WHERE tracking_id=$1',[tracking.tracking_id])).rows[0].revision);
    if(current!==input.expectedProgressRevision)conflict('已有新进度或照片记录，本次未覆盖，请读取最新内容');
-   if(input.kind==='photos'&&!(await db.query("SELECT 1 FROM digital_qc_progress_records WHERE tracking_id=$1 AND record_id=$2 AND kind='progress'",[tracking.tracking_id,input.relatedProgressRecordId])).rowCount)conflict('补传照片须有本工厂原进度记录');
+   if(input.kind==='photos'){
+    const original=(await db.query("SELECT observations FROM digital_qc_progress_records WHERE tracking_id=$1 AND record_id=$2 AND kind='progress'",[tracking.tracking_id,input.relatedProgressRecordId])).rows[0];
+    if(!original||input.lineId&&!original.observations.some((o:{lineId:string})=>o.lineId===input.lineId))conflict('补传照片须有本工厂原进度记录');
+   }
    const dispatchedAt=new Date(first.dispatched_at).getTime();
    if(input.collectedAt&&(now.getTime()<dispatchedAt||request.collectedAt&&(Date.parse(request.collectedAt)>now.getTime()||Date.parse(request.collectedAt)<dispatchedAt)))
     conflict('采集时间不能晚于当前或早于原派单事实');
-   const observations=input.observations.map(o=>{const line=group.rows.find(r=>r.line_id===o.lineId);if(!line)conflict('观察PO不属于当前工厂范围');return {...o,allocationQuantity:Number(line.quantity),position:Number(line.position)};});
-   const images=await db.query("SELECT attachment_id FROM attachments JOIN digital_qc_progress_uploads claim USING(attachment_id) WHERE claim.production_order_id=$3 AND claim.factory_decision_id IS NOT DISTINCT FROM $4::uuid AND attachment_id=ANY($1::uuid[]) AND uploaded_by=$2 AND status='ready' AND entity_type IS NULL AND entity_id IS NULL AND mime_type IN ('image/jpeg','image/png','image/webp') FOR UPDATE",[input.attachmentIds,actor.actorId,id,input.factoryDecisionId]);
+   const observations=input.observations.map(o=>{const line=group.rows.find(r=>r.line_id===o.lineId);if(!line)conflict('观察PO不属于当前工厂范围');return {...o,...(input.lineId?{submissionId:input.submissionId}:{}),allocationQuantity:Number(line.quantity),position:Number(line.position)};});
+   const images=await db.query("SELECT attachment_id FROM attachments JOIN digital_qc_progress_uploads claim USING(attachment_id) WHERE claim.production_order_id=$3 AND claim.factory_decision_id IS NOT DISTINCT FROM $4::uuid AND ($5::text IS NULL OR claim.scope_revision=$5) AND attachment_id=ANY($1::uuid[]) AND uploaded_by=$2 AND status='ready' AND entity_type IS NULL AND entity_id IS NULL AND mime_type IN ('image/jpeg','image/png','image/webp') FOR UPDATE",[input.attachmentIds,actor.actorId,id,input.factoryDecisionId,input.lineId?input.expectedScopeRevision:null]);
+   if(input.attachmentIds.length){
+    const claims=await db.query(`SELECT response->>'lineId' AS line_id FROM digital_production_commands WHERE actor_id=$1 AND command=$2 AND key=ANY($3::text[])`,[actor.actorId,'qc-progress:'+id+':upload',input.attachmentIds]);
+    if(claims.rows.some(r=>(r.line_id??undefined)!==input.lineId)||input.lineId&&claims.rowCount!==input.attachmentIds.length)conflict('现场照片不属于本次选择的 PO');
+   }
    if(images.rowCount!==input.attachmentIds.length)conflict('现场照片须由本人上传且已就绪，不能借用其它单据或未完成附件');
    const recordId=randomUUID(),reported=observations.filter(o=>o.additionalFinishedQuantity!==undefined).map(o=>({observation:o,reportId:randomUUID()})),reportIds=reported.map(r=>r.reportId);
    const criticalEvents=new Set(input.criticalEvents);
@@ -169,13 +186,13 @@ export class QcProductionProgressService{
   const sheet=await this.read(actor,id),execution=sheet.executions.find(e=>e.factoryDecisionId===factory);
   if(!execution)conflict('当前工厂范围已不存在，请从订单重新进入');if(!execution.canRecord)digitalForbidden();if(execution.scopeRevision!==scopeRevision)conflict('工厂范围或QC指派已变化，请读取最新内容后上传');
  }
- async registerUpload(actor:TrustedActorContext,id:string,factory:string|null,scopeRevision:string,attachmentId:string){
-  return this.transaction(actor,id,'upload',{factory,scopeRevision,attachmentId},attachmentId,async db=>{
-   const group=await this.currentGroup(db,id,factory,scopeRevision);if(!await this.eligible(db,actor,group.rows[0].production_order_id,factory))digitalForbidden();
+ async registerUpload(actor:TrustedActorContext,id:string,factory:string|null,scopeRevision:string,attachmentId:string,lineId?:string){
+  return this.transaction(actor,id,'upload',{factory,scopeRevision,attachmentId,lineId},attachmentId,async db=>{
+   const group=await this.currentGroup(db,id,factory,scopeRevision);if(lineId&&!group.rows.some(r=>r.line_id===lineId))conflict('现场照片不属于当前工厂 PO');if(!await this.eligible(db,actor,group.rows[0].production_order_id,factory))digitalForbidden();
    if(!isRootActor(actor)&&!await new DigitalProductionAccessPolicy(db).lockActiveRole(actor.actorId,'quality_control'))digitalForbidden();
   },async db=>{
    const image=(await db.query("SELECT attachment_id FROM attachments WHERE attachment_id=$1 AND uploaded_by=$2 AND status IN ('pending','ready') AND entity_type IS NULL AND entity_id IS NULL AND mime_type IN ('image/jpeg','image/png','image/webp') FOR UPDATE",[attachmentId,actor.actorId])).rows[0];if(!image)conflict('该图片不是当前账号的可用待办附件');
-   await db.query('INSERT INTO digital_qc_progress_uploads(attachment_id,production_order_id,factory_decision_id,scope_revision,actor_id) VALUES($1,$2,$3,$4,$5)',[attachmentId,id,factory,scopeRevision,actor.actorId]);return {attachmentId,registered:true as const};
+   await db.query('INSERT INTO digital_qc_progress_uploads(attachment_id,production_order_id,factory_decision_id,scope_revision,actor_id) VALUES($1,$2,$3,$4,$5)',[attachmentId,id,factory,scopeRevision,actor.actorId]);return {attachmentId,registered:true as const,...(lineId?{lineId}:{})};
   });
  }
  async authorizePendingUpload(actor:TrustedActorContext,id:string,attachmentId:string){
