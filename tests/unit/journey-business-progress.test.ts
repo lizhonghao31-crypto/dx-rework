@@ -117,6 +117,15 @@ it('P01-06: I cumulative 1→2 with one inspected receipt and packing 2 retains 
 it('P01-07: F global receipt/QC/packing 2 of 4 stays known with two missing; factory attribution stays unknown',()=>{
   expect(journeyBusinessQuantities(closure(2,2,2,4))).toMatchObject({factoryAttribution:'unknown',lines:[{received:2,inspected:2,qualityGap:0,packed:2,remainingReceipt:2,remainingShipment:2}]});
 });
+it.each(['qualified','unqualified'] as const)('keeps %s result-only inspections covered without inventing qualified units',result=>{
+  const sheet=closure(40,16,24);
+  const original=sheet.quality![0]!;
+  sheet.quality!.push({...original,receiptId:'receipt-2',quantity:24,qualifiedQuantity:null,result});
+  const projected=journeyBusinessQuantities(sheet);
+  expect(projected.lines[0]).toMatchObject({received:40,inspected:40,qualified:null,qualityConflict:false,qualityGap:0,packed:24,effectivePacked:24,remainingShipment:16});
+  sheet.quality![1]!.inspected=false;
+  expect(journeyBusinessQuantities(sheet).lines[0]).toMatchObject({inspected:16,qualified:16,qualityGap:24});
+});
 it('quality reads that are absent remain unknown; duplicate receipt identities do not multiply coverage',()=>{
   const value=closure(2,1,2);value.quality!.push({...value.quality![0]!});expect(journeyBusinessQuantities(value).lines[0]!.inspected).toBe(1);
   delete value.quality;expect(journeyBusinessQuantities(value).lines[0]).toMatchObject({inspected:null,qualified:null,qualityGap:null});

@@ -460,6 +460,7 @@ function CurrentReworkDetailPage({
   const reworkOrderId = providedReworkOrderId ?? orderIdFromLocation();
   const [state, setState] = useState<LoadState>({ kind: "loading" });
   const [currentUser, setCurrentUser] = useState<AuthorizedUser | null>(null);
+  const [supplement,setSupplement]=useState<{orderId:string;version:number}|null>(null);
   const [selectedImage, setSelectedImage] = useState<ReworkAttachment | null>(null);
  const [readingFilename, setReadingFilename] = useState<string | null>(null);
   const [defectDialogOpen, setDefectDialogOpen] = useState(false);
@@ -708,7 +709,7 @@ function CurrentReworkDetailPage({
     }
     if (selected.key === "initiation" && detail.status === "draft") {
       return initiationAccess.canEditDraft
-        ? <ReworkInitiationForm reworkOrderId={detail.reworkOrderId} embedded onOrderChanged={() => { void syncAfterNodeAction(); }} />
+        ? <ReworkInitiationForm reworkOrderId={detail.reworkOrderId} embedded imageRevision={supplement?.orderId===detail.reworkOrderId?supplement.version:0} onOrderChanged={() => { void syncAfterNodeAction(); }} />
         : <NodePermissionNotice node={selected} message={initiationOwnershipNotice} />;
     }
     if (selected.key === "initiation" && detail.status === "pending_process_configuration") {
@@ -799,7 +800,10 @@ function CurrentReworkDetailPage({
                     reworkOrderId={detail.reworkOrderId}
                     expectedVersion={detail.version}
                     currentAttachmentCount={detail.attachments.filter((attachment) => attachment.entityType === "rework_order").length}
-                    onUploaded={async () => { const current=await load();if(!current)throw Error('原订单尚未读取');return {reworkOrderId:current.reworkOrderId,version:current.version}; }}
+                    onUploaded={async () => { const current=await load();if(!current)throw Error('原订单尚未读取');
+                      if(current.reworkOrderId===detail.reworkOrderId&&current.version===detail.version+1)
+                        setSupplement({orderId:current.reworkOrderId,version:current.version});
+                      return {reworkOrderId:current.reworkOrderId,version:current.version}; }}
                   />
                 )}
                 <span className="rework-governed-image-count">{formatBusinessDecimal(imageAttachments.length)} 张</span>

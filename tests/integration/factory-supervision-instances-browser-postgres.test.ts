@@ -630,31 +630,42 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
    const firstLink=tab.page.url();
    expect(new URL(firstLink).searchParams.get('qualityReceipt')).toBe(intake.value.receiptId);
    expect(new URL(firstLink).searchParams.get('qualityQuantityVersion')).toBe(intake.value.receiptId);
-   const inspect=tab.page.getByRole('region',{name:'本批原质检',exact:true});await inspect.getByText('本批实收 280 件 · 待检查',{exact:true}).waitFor();
-   await inspect.getByText('登记本批到仓质检',{exact:true}).click();
-   await inspect.getByLabel('检查时间',{exact:true}).selectOption('now');
-   await inspect.getByLabel('本批合格数量',{exact:true}).fill('260');
-   await inspect.getByLabel('质量问题／处理说明',{exact:true}).fill('TEST twenty garments require attention');
-   const checked=tab.page.waitForResponse(response=>response.request().method()==='POST'&&new URL(response.url()).pathname.endsWith(`/orders/${original.id}/closure/quality`));
-   await inspect.getByRole('button',{name:'保存到仓质检',exact:true}).click();const result=await checked;
+   const inspect=tab.page.getByRole('region',{name:'本批原质检',exact:true});
+   await inspect.getByText('280 件',{exact:true}).waitFor();
+   expect(await inspect.getByLabel('本批合格数量',{exact:true}).count()).toBe(0);
+   expect(await inspect.getByLabel('检查时间',{exact:true}).count()).toBe(0);
+   // Preserve coverage of legacy reports with a quantified problem. A new
+   // report on the corrected receipt below must never infer such a quantity.
+   const result=await tab.context.request.post(h.base+'/api/digital-production/orders/'+original.id+'/closure/quality',{
+    headers:{'idempotency-key':randomUUID()},data:{receiptId:intake.value.receiptId,quantityVersion:intake.value.receiptId,
+     qualifiedQuantity:260,timeMode:'now',problem:'TEST twenty garments require attention'},
+   });
    expect(result.status(),await result.text()).toBe(200);
-   expect(result.request().postDataJSON()).toMatchObject({receiptId:intake.value.receiptId,quantityVersion:intake.value.receiptId,qualifiedQuantity:260});
    const checkedGarment={orderId:original.id,receiptId:intake.value.receiptId,quantityVersion:intake.value.receiptId,eventId:(await result.json()).eventId as string};
-   await expect(readGarmentReworkSource(f.db,qc,checkedGarment)).resolves.toMatchObject({receivingBatchId:intake.value.receivingBatchId,
+   // The generic fixture actor only carries production-view capabilities.
+   // Use the real session for the separate rework role/capability checks.
+   const session=(await (await tab.context.request.get(h.base+'/api/auth/me')).json()).user;
+   expect(session.id).toBe(qc.actorId);
+   expect(session.businessRoles).toContain('quality_control');
+   expect(session.capabilities).toContain('rework:initiate');
+   const initiator={...qc,actorRoles:session.businessRoles,authorizationCapabilities:session.capabilities,authorizationCapability:'rework:initiate'};
+   await expect(readGarmentReworkSource(f.db,{...initiator,authorizationCapabilities:[]},checkedGarment)).rejects.toMatchObject({statusCode:403});
+   await expect(readGarmentReworkSource(f.db,initiator,checkedGarment)).resolves.toMatchObject({receivingBatchId:intake.value.receivingBatchId,
     lineId:line.lineId,sourceEventId:checkedGarment.eventId,quantity:20});
    await expect(readGarmentReworkSource(f.db,warehouse,checkedGarment)).rejects.toMatchObject({statusCode:403});
-   await expect(readGarmentReworkSource(f.db,qc,{...checkedGarment,eventId:randomUUID()})).rejects.toMatchObject({statusCode:409});
-   await inspect.getByText('本批实收 280 件 · 已检查，合格 260',{exact:true}).waitFor();
+   await expect(readGarmentReworkSource(f.db,initiator,{...checkedGarment,eventId:randomUUID()})).rejects.toMatchObject({statusCode:409});
+   await tab.page.reload();
+   await inspect.getByText('不合格 · 原检查合格 260 件',{exact:true}).waitFor();
    const draftResponse=tab.page.waitForResponse(response=>response.request().method()==='POST'&&new URL(response.url()).pathname.endsWith('/rework-orders/garment-quality/drafts'));
-   await inspect.getByRole('button',{name:'按本批问题发起返工',exact:true}).click();
+   await inspect.getByRole('button',{name:'发起返工',exact:true}).click();
    const entered=await draftResponse;
    expect(entered.status(),await entered.text()).toBe(201);
    expect(entered.request().postDataJSON()).toEqual(checkedGarment);
    const draftKey=entered.request().headers()['idempotency-key']!;
    const draft=await entered.json();
    expect(draft).toMatchObject({receivingBatchId:intake.value.receivingBatchId,reworkQuantity:20,status:'draft'});
-   const reworkLink=inspect.getByRole('link',{name:'查看原成衣返工单',exact:true});await reworkLink.waitFor();
-   expect(await reworkLink.getAttribute('href')).toContain(`/ui/tasks/${draft.reworkOrderId}`);
+   await tab.page.waitForURL(url=>url.pathname==='/ui/qc/new'&&url.searchParams.get('draftId')===draft.reworkOrderId);
+   await tab.page.getByText('280 件',{exact:true}).waitFor();
    const retry=await tab.context.request.post(`${h.base}/api/rework-orders/garment-quality/drafts`,{
     headers:{'idempotency-key':randomUUID()},data:checkedGarment,
    });
@@ -669,14 +680,17 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
    await expect(ensureWithinSourceReceivingActualQuantity(f.db,draft.reworkOrderId,[{label:'实际返工',quantity:21}])).rejects.toMatchObject({statusCode:400});
    expect(await originalBalance()).toEqual(balance);
    const second=await receiving.createRepeated(receiver,{receivingBatchId:intake.value.receivingBatchId,cuttingOrderId:cut,productionOrderId:production,factoryDecisionId:null,source:'other_factory',documentQuantity:2,actualQuantity:2},randomUUID());
-   await expect(readGarmentReworkSource(f.db,qc,{...checkedGarment,receiptId:second.value.receiptId,quantityVersion:second.value.receiptId})).rejects.toMatchObject({statusCode:409});
-   expect(await inspect.getByText('本批实收 2 件',{exact:false}).count()).toBe(0);
-   await tab.page.getByRole('button',{name:'返回来源',exact:true}).click();
+   await expect(readGarmentReworkSource(f.db,initiator,{...checkedGarment,receiptId:second.value.receiptId,quantityVersion:second.value.receiptId})).rejects.toMatchObject({statusCode:409});
+   await tab.page.goto(firstLink);
+   const continueDraft=inspect.getByRole('link',{name:'继续办理',exact:true});
+   expect(new URL((await continueDraft.getAttribute('href'))!,tab.page.url()).searchParams.get('draftId')).toBe(draft.reworkOrderId);
+   expect(await inspect.getByText('2 件',{exact:true}).count()).toBe(0);
+   await inspect.getByRole('link',{name:'返回清单',exact:true}).click();
    const remaining=queue.getByRole('link',{name:'去检查',exact:true});
    expect(new URL((await remaining.getAttribute('href'))!,tab.page.url()).searchParams.get('qualityReceipt')).toBe(second.value.receiptId);
    const version=Number((await f.db.query('SELECT version FROM receiving_batches WHERE receiving_batch_id=$1',[intake.value.receivingBatchId])).rows[0].version);
    await receiving.correctReceipt({...f.root,authorizationCapability:'receiving:correct',authorizationCapabilities:['receiving:correct']},intake.value.receiptId,{expectedVersion:version,documentQuantity:280,actualQuantity:270,defectiveQuantity:0});
-   await expect(readGarmentReworkSource(f.db,qc,checkedGarment)).rejects.toMatchObject({statusCode:409});
+   await expect(readGarmentReworkSource(f.db,initiator,checkedGarment)).rejects.toMatchObject({statusCode:409});
    const staleDraft=await tab.context.request.post(`${h.base}/api/rework-orders/garment-quality/drafts`,{
     headers:{'idempotency-key':randomUUID()},data:checkedGarment,
    });
@@ -697,13 +711,13 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
    expect((await f.db.query('SELECT status FROM rework_orders WHERE rework_order_id=$1',[draft.reworkOrderId])).rows[0]?.status).toBe('draft');
    await tab.page.goto(firstLink);
    await tab.page.getByRole('alert').filter({hasText:'本批实收或数量版本已变化'}).waitFor();
-   expect(await tab.page.getByRole('button',{name:'保存到仓质检',exact:true}).count()).toBe(0);
-   await tab.page.getByRole('button',{name:'返回来源',exact:true}).click();
+   expect(await inspect.getByRole('button',{name:/^(不)?合格$/}).count()).toBe(0);
+   await inspect.getByRole('link',{name:'返回清单',exact:true}).click();
    await remaining.first().waitFor();
    await expect.poll(()=>remaining.count()).toBe(2);
    const refreshed=new URL((await remaining.filter({hasText:'去检查'}).first().getAttribute('href'))!,tab.page.url());
    const entries=await remaining.evaluateAll(links=>links.map(link=>(link as HTMLAnchorElement).href));
-   expect(refreshed.searchParams.get('closure')).toBe(original.id);
+   expect(refreshed.searchParams.get('orderId')).toBe(original.id);
    const exact=entries.map(entry=>new URL(entry).searchParams).find(params=>params.get('qualityReceipt')===intake.value.receiptId)!;
    expect(exact.get('qualityQuantityVersion')).not.toBe(intake.value.receiptId);
    const cancel=await tab.context.request.post(`${h.base}/api/rework-orders/${draft.reworkOrderId}/cancel`,{
@@ -715,51 +729,53 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
    // version as the quality directory, leaving the second delivery alone.
    const myTasks=h.base+'/ui/my-tasks?module=digital_production&q='+encodeURIComponent(style);
    await tab.page.goto(myTasks);
-   const arrivals=tab.page.locator('a.my-todo-row[href*="closure="]');
+   const arrivals=tab.page.locator('a.my-todo-row[href*="qualityReceipt="]');
    await arrivals.first().waitFor();
    await expect.poll(()=>arrivals.count()).toBe(2);
    const correctedTask=arrivals.filter({hasText:'本批实收270件'}),secondTask=arrivals.filter({hasText:'本批实收2件'});
    expect(await correctedTask.innerText()).toContain(line.color+' · 本批实收270件 · 到仓 '+new Date(intake.value.receivedAt).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false}));
    expect(await secondTask.getAttribute('href')).toContain('qualityReceipt='+second.value.receiptId);
    await correctedTask.click();
-   for(const key of ['closure','qualityReceipt','qualityQuantityVersion']){
+   for(const key of ['workspace','kind','qualityReceipt','qualityQuantityVersion']){
     expect(new URL(tab.page.url()).searchParams.get(key)).toBe(new URL(refreshedEntry).searchParams.get(key));
    }
-   await inspect.getByText('本批数量已更正，需核对原检查范围',{exact:true}).click();
-   await inspect.getByLabel('检查时间',{exact:true}).selectOption('now');
-   await inspect.getByLabel('本批合格数量',{exact:true}).fill('250');
-   await inspect.getByLabel('质量问题／处理说明',{exact:true}).fill('TEST original QC report for twenty affected garments');
-   await inspect.getByLabel('质检报告图片（选填）',{exact:true}).setInputFiles(await routeIsolatedQualityPhotos(tab.context,f.storage));
-   await inspect.getByText(/文件已就绪，尚未登记检查/).waitFor();
-   expect(await inspect.getByText('已选 1/10 张',{exact:true}).count()).toBe(1);
-   expect(await inspect.getByLabel('质检报告图片（选填）',{exact:true}).isVisible()).toBe(false);
-   const reportRecorded=tab.page.waitForResponse(response=>response.request().method()==='POST'&&new URL(response.url()).pathname.endsWith(`/orders/${original.id}/closure/quality`));
-   await inspect.getByRole('button',{name:'保存到仓质检',exact:true}).click();
+   await inspect.getByText('270 件',{exact:true}).waitFor();
+   await inspect.getByText('历史检查（1）',{exact:true}).click();
+   await inspect.getByText('不合格 · 原检查合格 260 件',{exact:true}).waitFor();
+   const upload=inspect.getByLabel('上传质检报告',{exact:true});
+   await upload.setInputFiles(await routeIsolatedQualityPhotos(tab.context,f.storage));
+   await inspect.getByText(/· 已上传/).waitFor();
+   expect(await inspect.getByText('拍照或选择图片 · 1/10',{exact:true}).count()).toBe(1);
+   await inspect.getByRole('button',{name:'不合格',exact:true}).click();
+   await tab.page.getByText('是否发起返工？',{exact:true}).waitFor();
+   const reportRecorded=tab.page.waitForResponse(response=>response.request().method()==='POST'&&new URL(response.url()).pathname.endsWith('/quality/garment/receipts/'+intake.value.receiptId));
+   const recoveredDraft=tab.page.waitForResponse(response=>response.request().method()==='POST'&&new URL(response.url()).pathname.endsWith('/rework-orders/garment-quality/drafts'));
+   await tab.page.getByRole('button',{name:'是',exact:true}).click();
    const reportResponse=await reportRecorded;
    expect(reportResponse.status(),await reportResponse.text()).toBe(200);
    const reportAttachmentId=reportResponse.request().postDataJSON().attachmentIds[0] as string;
    const reportEventId=(await reportResponse.json()).eventId as string;
    expect(reportEventId).not.toBe(checkedGarment.eventId);
-   await inspect.getByRole('link',{name:'查看原质检图片 1',exact:true}).waitFor();
-   const recoveredDraft=tab.page.waitForResponse(response=>response.request().method()==='POST'&&new URL(response.url()).pathname.endsWith('/rework-orders/garment-quality/drafts'));
-   await inspect.getByRole('button',{name:'按本批问题发起返工',exact:true}).click();
+   expect(reportResponse.request().postDataJSON()).toEqual({result:'unqualified',expectedEventId:checkedGarment.eventId,
+    quantityVersion:exact.get('qualityQuantityVersion'),attachmentIds:[reportAttachmentId]});
    const recovered=await recoveredDraft;
    expect(recovered.status(),await recovered.text()).toBe(201);
    const active=await recovered.json();
-   expect(active).toMatchObject({reworkQuantity:20,attachmentIds:[]});
-   await inspect.getByRole('link',{name:'查看原成衣返工单',exact:true}).click();
-   await tab.page.getByText('可沿用原质检报告',{exact:true}).waitFor();
+   expect(active).toMatchObject({reworkQuantity:null,attachmentIds:[]});
+   await tab.page.waitForURL(url=>url.pathname==='/ui/qc/new'&&url.searchParams.get('draftId')===active.reworkOrderId);
+   await tab.page.getByText('已带入本次质检报告',{exact:true}).waitFor();
+   expect(await tab.page.getByAltText('原质检报告 1',{exact:true}).getAttribute('src')).toContain('/history/'+reportEventId+'/attachments/'+reportAttachmentId);
    await tab.page.getByRole('radio',{name:'否',exact:true}).check();
    const submitted=tab.page.waitForResponse(response=>response.request().method()==='POST'&&new URL(response.url()).pathname.endsWith(`/rework-orders/${active.reworkOrderId}/submit-v2`));
    await tab.page.getByRole('button',{name:'提交返工',exact:true}).click();
    await tab.page.getByRole('button',{name:'确认',exact:true}).click();
    const submittedResponse=await submitted;
    expect(submittedResponse.status(),await submittedResponse.text()).toBe(200);
-   expect(await submittedResponse.json()).toMatchObject({reworkOrderId:active.reworkOrderId,status:'pending_process_configuration',reworkQuantity:20,attachmentIds:[]});
+   expect(await submittedResponse.json()).toMatchObject({reworkOrderId:active.reworkOrderId,status:'pending_process_configuration',reworkQuantity:null,attachmentIds:[]});
    expect((await f.db.query('SELECT entity_type,entity_id FROM attachments WHERE attachment_id=$1',[reportAttachmentId])).rows).toEqual([
     {entity_type:'digital_garment_receipt_qc',entity_id:reportEventId}]);
    expect((await f.db.query('SELECT source_garment_qc_event_id,rework_quantity FROM rework_orders WHERE rework_order_id=$1',[active.reworkOrderId])).rows).toEqual([
-    {source_garment_qc_event_id:reportEventId,rework_quantity:20}]);
+    {source_garment_qc_event_id:reportEventId,rework_quantity:null}]);
    await tab.page.goto(myTasks);
    await secondTask.waitFor();
    expect(await arrivals.count()).toBe(1);

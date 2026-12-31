@@ -65,18 +65,20 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const directory=`/ui/digital-production?workspace=quality&kind=garment&status=completed&search=${encodeURIComponent(task.identity!.designStyleNo)}`;
   const tab=await h.open(qc.actorId,1165,{},directory,true);
   try{
-   const entry=tab.page.getByRole('row').filter({hasText:'280 件'}).getByRole('link',{name:'发起返工',exact:true});
-   await entry.click();
-   expect(new URL(tab.page.url()).searchParams.get('qualityReceipt')).toBe(receipt.receiptId);
-   const inspect=tab.page.getByRole('region',{name:'本批成衣原返工',exact:true});
+   const row=tab.page.getByRole('row').filter({hasText:'280 件'});
+   const check=row.getByRole('link',{name:'查看记录',exact:true});
+   const href=new URL((await check.getAttribute('href'))!,tab.page.url());
+   expect(href.searchParams.get('qualityReceipt')).toBe(receipt.receiptId);
+   expect(href.searchParams.get('qualityQuantityVersion')).toBe(receipt.receiptId);
+   await row.getByText('不合格 · 合格 260 件',{exact:true}).waitFor();
    const native=tab.page.waitForResponse(response=>response.request().method()==='POST'&&new URL(response.url()).pathname===path);
-   await inspect.getByRole('button',{name:'按本批问题发起返工',exact:true}).click();
+   await row.getByRole('button',{name:'发起返工',exact:true}).click();
    const result=await native;expect(result.status(),await result.text()).toBe(201);
    expect(result.request().postDataJSON()).toEqual(body);
    const key=result.request().headers()['idempotency-key']!,draft=await result.json();
    expect(draft).toMatchObject({receivingBatchId:receipt.receivingBatchId,reworkQuantity:20,status:'draft'});
-   const detail=inspect.getByRole('link',{name:'查看原成衣返工单',exact:true});await detail.waitFor();
-   const href=await detail.getAttribute('href');expect(href).toContain(`/ui/tasks/${draft.reworkOrderId}`);
+   await tab.page.waitForURL(url=>url.pathname==='/ui/qc/new'&&url.searchParams.get('draftId')===draft.reworkOrderId);
+   await tab.page.getByText('280 件',{exact:true}).waitFor();
    const post=(data:typeof body,idempotencyKey=randomUUID())=>tab.context.request.post(h.base+path,{headers:{'idempotency-key':idempotencyKey},data});
    const replay=await post(body,key);expect(replay.status()).toBe(201);expect(replay.headers()['idempotency-replayed']).toBe('true');
    expect((await replay.json()).reworkOrderId).toBe(draft.reworkOrderId);
@@ -90,7 +92,10 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     WHERE l.production_order_id=$1`,[order.id])).rows;
    expect(links).toEqual([{rework_order_id:draft.reworkOrderId,source_garment_qc_event_id:checked.eventId,source_receiving_batch_id:receipt.receivingBatchId,line_id:line.lineId}]);
    expect(await facts()).toEqual(preserved);
-   await tab.page.getByRole('button',{name:'返回来源',exact:true}).click();await tab.page.locator('a[href*="qualityReceipt='+receipt.receiptId+'"]').filter({hasText:'查看进度'}).waitFor();
+   await tab.page.getByRole('link',{name:'返回清单',exact:true}).click();
+   const detail=row.getByRole('link',{name:'继续办理',exact:true});
+   expect(new URL((await detail.getAttribute('href'))!,tab.page.url()).searchParams.get('draftId')).toBe(draft.reworkOrderId);
+   expect(new URL((await check.getAttribute('href'))!,tab.page.url()).searchParams.get('qualityReceipt')).toBe(receipt.receiptId);
    expect(new URL(tab.page.url()).searchParams.get('search')).toBe(task.identity!.designStyleNo);
   }finally{await tab.close();}
   if(!secondBatch){

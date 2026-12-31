@@ -16,7 +16,7 @@ const activeRole=(roles:ReadonlySet<string>,role:string)=>roles.has(role)||role=
 /** Native, request-local inputs to the existing technical read policy. These
  * are not saved in the shared model. Batch loading avoids per-mother policy
  * queries while a role, assignment or preparation change remains live. */
-export async function readJourneySelectionAccess(db:PoolClient,actor:TrustedActorContext,resources:readonly BusinessTimeScope[]){
+export async function readJourneySelectionAccess(db:Pick<PoolClient,'query'>,actor:TrustedActorContext,resources:readonly BusinessTimeScope[]){
  const context=acceptanceBusinessContext(),accepted=!context||await context.acceptsActor(actor.actorId);
  const liveRoles=new Set<string>(accepted?(await db.query<{role_code:string}>(`SELECT DISTINCT a.role_code FROM app_users u
   JOIN user_role_assignments a ON a.user_id=u.id AND a.revoked_at IS NULL

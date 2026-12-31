@@ -13,7 +13,7 @@ describe('shared business destinations',()=>{
   expect(todoDestination(route)).toBe('/ui/digital-production?todo='+todoId+'&closure='+entityId);
   const garmentQuality={receiptId:'33333333-3333-4333-8333-333333333333',quantityVersion:'44444444-4444-4444-8444-444444444444'};
   const target={...route,garmentQuality},link=todoRouteHref(target);
-  expect(link).toBe(todoDestination(route)+'&qualityReceipt='+garmentQuality.receiptId+'&qualityQuantityVersion='+garmentQuality.quantityVersion);
+  expect(link).toBe('/ui/digital-production?todo='+todoId+'&workspace=quality&kind=garment&qualityReceipt='+garmentQuality.receiptId+'&qualityQuantityVersion='+garmentQuality.quantityVersion);
   expect(buildTodoDeepLink('/pilot/',target)).toBe('/pilot'+link);
   expect(()=>todoDestination({...route,garmentQuality:{...garmentQuality,quantityVersion:''}})).toThrow();
  });

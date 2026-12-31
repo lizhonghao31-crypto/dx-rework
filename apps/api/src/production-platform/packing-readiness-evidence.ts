@@ -1,3 +1,4 @@
+import {receiptPackingLimit,usesReceiptForPacking} from './packing-quality-coverage.js';
 import {receivingNoteMatches} from '@dx-rework/contracts/order-closure';
 import type {ClosureLine,ReceiptQualityFact} from '@dx-rework/contracts/order-closure';
 import type {BulkWashingScopeView} from '@dx-rework/contracts/bulk-washing';
@@ -21,7 +22,9 @@ export function packingReadinessEvidence(line:ClosureLine,quality:readonly Recei
    occurred:parts.length&&parts.every(part=>part.completedAt)?instant(parts.map(part=>part.completedAt!).sort().at(-1)):unknown});
  }
  const conditions=(q:ReceiptQualityFact):PackingReadinessCondition[]=>{
-  const result:PackingReadinessCondition[]=[{reference:`receipt:${q.receiptId}:quantity:${q.quantityVersion}:qc:${q.packingReadyRef??q.eventId??'missing'}:verified:${q.verificationEventId??'none'}`,complete:q.inspected&&q.qualifiedQuantity===q.quantity,
+  const result:PackingReadinessCondition[]=[usesReceiptForPacking(q)?
+   {reference:`receipt:${q.receiptId}:quantity:${q.quantityVersion}`,complete:true,occurred:instant(q.receivedAt)}:
+   {reference:`receipt:${q.receiptId}:quantity:${q.quantityVersion}:qc:${q.packingReadyRef??q.eventId??'missing'}:verified:${q.verificationEventId??'none'}`,complete:q.inspected&&q.qualifiedQuantity===q.quantity,
    occurred:Object.hasOwn(q,'packingReadyAt')?instant(q.packingReadyAt):['现场登记','已核实'].includes(q.timeQuality??'')?instant(q.completedAt):unknown}];
   if(washing?.has(q.receiptId)){
    const scopes=washScopes.filter(scope=>scope.lineId===line.lineId&&(scope.scopeId===`receipt:${q.receiptId}`||scope.receipts?.some(receipt=>receipt.receiptId===q.receiptId)));
@@ -40,9 +43,9 @@ export function packingReadinessEvidence(line:ClosureLine,quality:readonly Recei
  };
  const verified=line.cutScope!=='unresolved'&&checks.reduce((sum,q)=>sum+q.quantity,0)===line.actualQuantity;
  const whole=packingScopeReadiness({scope:'whole_po',scopeRef:`po:${line.lineId}`,observedAt,expectedQuantity:verified?line.orderedQuantity:null,receivedQuantity:line.actualQuantity,
-  qualifiedQuantity:checks.reduce((sum,q)=>sum+(q.inspected?q.qualifiedQuantity:0),0),conditions:[...common,...checks.flatMap(conditions)]});
+  qualifiedQuantity:checks.reduce((sum,q)=>sum+receiptPackingLimit(q),0),conditions:[...common,...checks.flatMap(conditions)]});
  const receipts=checks.map(q=>({receiptId:q.receiptId,quantityVersion:q.quantityVersion,readiness:packingScopeReadiness({scope:'receipt_allocation',scopeRef:`receipt:${q.receiptId}:quantity:${q.quantityVersion}`,observedAt,
-  expectedQuantity:verified?q.quantity:null,receivedQuantity:q.quantity,qualifiedQuantity:q.inspected?q.qualifiedQuantity:0,
+  expectedQuantity:verified?q.quantity:null,receivedQuantity:q.quantity,qualifiedQuantity:receiptPackingLimit(q),
   conditions:[...conditions(q),...common.map(condition=>line.reworks.length?{...condition,occurred:unknown}:condition)]})}));
  return {whole,receipts};
 }

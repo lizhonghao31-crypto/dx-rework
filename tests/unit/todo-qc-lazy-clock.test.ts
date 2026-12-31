@@ -11,10 +11,25 @@ const fixtures=vi.hoisted(()=>({rows:[] as Array<{task_id:string;event_id:string
  plans:vi.fn(async()=>new Map()),
 }));
 vi.mock('../../apps/api/src/production-platform/factory-production-facts.js',()=>({factoryProductionFactsForOrders:fixtures.factoryFacts}));
-vi.mock('../../apps/api/src/production-platform/garment-sla-evidence.js',()=>({garmentSlaEvidence:async(_db:unknown,id:string)=>({quality:[{receiptId:fixtures.rows.find(row=>row.order_id===id)!.receipt_id,inspected:false,quantityVersion:2,quantity:5,receivedAt:'2026-11-08T00:00:00Z'}],windows:[{receiptId:fixtures.rows.find(row=>row.order_id===id)!.receipt_id,deadline:'2026-11-10T00:00:00Z',startedAt:'2026-11-08T00:00:00Z',warningAt:null}]})}));
+vi.mock('../../apps/api/src/production-platform/garment-receipt-source.js',()=>({
+ readGarmentReceipts:async()=>fixtures.rows.map(row=>({
+  receiptId:row.receipt_id,orderId:row.order_id||null,quantityVersion:row.receipt_id,quantity:5,designStyleNo:row.design_style_no,
+  receivedAt:row.recorded_at.toISOString(),dueAt:'2026-11-10T00:00:00Z',warningAt:null,todoId:row.event_id||null,
+  createdAt:row.recorded_at.toISOString(),canRecord:true,inspected:false,
+ })),
+}));
 vi.mock('../../apps/api/src/production-platform/sla-plan-repository.js',()=>({SlaPlanRepository:class{latestPlans=fixtures.plans;}}));
 afterEach(()=>{vi.restoreAllMocks();fixtures.factoryFacts.mockClear();fixtures.plans.mockClear();});
 describe('QC candidate display clocks are deferred',()=>{
+ it('does not issue tasks for a native receipt lacking the original order or registration event',async()=>{
+  const actor={actorId:randomUUID(),actorRoles:['quality_control'],authorizationCapability:'todo:view',requestId:'TEST-no-task'};
+  const row={task_id:randomUUID(),production_order_id:randomUUID(),receipt_id:randomUUID(),created_at:new Date('2026-11-08T00:00:00Z'),recorded_at:new Date('2026-11-08T00:00:00Z'),
+   assignee_id:actor.actorId,design_style_no:'TEST-native'};
+  fixtures.rows=[{...row,order_id:'',event_id:randomUUID()},{...row,order_id:randomUUID(),event_id:''}];
+  const read=vi.fn();
+  expect(await garmentQualityTodos({} as Pool,actor,{read} as unknown as BusinessClock)).toEqual([]);
+  expect(read).not.toHaveBeenCalled();
+ });
  it.each(['factory','garment'] as const)('%s keeps all31 candidates and deadlines but reads clocks only for the selected15',async kind=>{
   const actor={actorId:randomUUID(),actorRoles:['quality_control'],authorizationCapability:'todo:view',requestId:'TEST-QC-lazy'};
   vi.spyOn(DigitalProductionAccessPolicy.prototype,'activeRole').mockResolvedValue(true);vi.spyOn(DigitalProductionAccessPolicy.prototype,'allowed').mockResolvedValue(true);

@@ -1036,5 +1036,23 @@
     "triggerTables": [
       "public.rework_orders"
     ]
+  },
+  {
+    "version": "0265_garment_receipt_inspection",
+    "checksum": "6222cc299c266254ae011bcaab264899f4ae43500414e94dd2752b55ad8a7555",
+    "strategy": "quiesce-backup-transactional-ddl",
+    "schema": "public",
+    "tables": [],
+    "functions": [
+      "public.garment_rework_has_original_report(uuid)",
+      "public.guard_original_garment_quality_rework()",
+      "public.rework_original_quantity_bound(uuid)"
+    ],
+    "languages": [
+      "sql",
+      "plpgsql"
+    ],
+    "onlineCompatible": false,
+    "rollback": "restart-previous-only-if-entire-history-unchanged"
   }
 ]

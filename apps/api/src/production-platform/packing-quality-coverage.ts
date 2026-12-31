@@ -33,18 +33,28 @@ export function effectivePackingQuantity(packed:number|null,received:number,qual
   ||packed>received||packed>quality.qualified)return null;
  return packed;
 }
+// An inspection opinion is not a quantity. Only legacy numeric checks constrain
+// a receipt further than its own physical quantity (and any washing coverage).
+export function usesReceiptForPacking(check:ReceiptQualityFact){
+ return (!check.inspected&&check.eventId===null&&!check.priorInspection)
+  ||(check.inspected&&check.qualifiedQuantity===null&&!!check.result);
+}
+export function receiptPackingLimit(check:ReceiptQualityFact){
+ return usesReceiptForPacking(check)?check.quantity:check.inspected?check.qualifiedQuantity??0:0;
+}
 export function packingQualityCoverage(line:PackingLine,quality:readonly ReceiptQualityFact[]|undefined,washing?:ReadonlyMap<string,number|null>){
  const checks=[...new Map((quality??[]).filter(check=>check.lineId===line.lineId).map(check=>[check.receiptId,check])).values()];
  // Zero is an effective native correction, not missing positive quality. Keep
  // its original row visible, but it has no current pieces requiring washing.
  const effective=checks.filter(check=>check.quantity>0);
- const qualified=(check:ReceiptQualityFact)=>Math.min(check.qualifiedQuantity,washing?.get(check.receiptId)??check.qualifiedQuantity);
+ const qualified=(check:ReceiptQualityFact)=>Math.min(receiptPackingLimit(check),washing?.get(check.receiptId)??check.quantity);
+ const eligible=(check:ReceiptQualityFact)=>check.inspected||usesReceiptForPacking(check);
  const totals=quality===undefined||effective.some(check=>washing?.has(check.receiptId)&&washing.get(check.receiptId)===null)?null:{received:effective.reduce((sum,check)=>sum+check.quantity,0),
-  inspected:effective.filter(check=>check.inspected).reduce((sum,check)=>sum+check.quantity,0),
-  qualified:effective.filter(check=>check.inspected).reduce((sum,check)=>sum+qualified(check),0)};
+  inspected:effective.filter(eligible).reduce((sum,check)=>sum+check.quantity,0),
+  qualified:effective.filter(eligible).reduce((sum,check)=>sum+qualified(check),0)};
  const gap=line.packingAllocations?allocationGap(line.packingQuantity,line.packingAllocations,
   Object.fromEntries(effective.map(check=>[check.receiptId,{version:check.quantityVersion,
-   qualified:check.inspected&&washing?.get(check.receiptId)!==null?qualified(check):null}]))):null;
+   qualified:eligible(check)&&washing?.get(check.receiptId)!==null?qualified(check):null}]))):null;
  return {checks,totals,gap,effectiveQuantity:line.cutScope==='unresolved'||gap?null:effectivePackingQuantity(line.packingQuantity,line.actualQuantity,totals)};
 }
 
@@ -67,13 +77,13 @@ export const packingQualityCoverageSql=(ordersParameter:'$1'|'$5',washing=false,
  WHERE l.module='receiving' AND l.production_order_id=ANY(${ordersParameter}::uuid[]) AND b.deleted_at IS NULL
  ${except?`AND r.receipt_id<>ALL(${except}::uuid[])`:''}
 ), checked_receipt_quality AS (
- SELECT *,coalesce(payload->>'quantityVersion'=quantity_version AND payload->'quantity'=to_jsonb(quantity)
+ SELECT *,payload IS NULL OR coalesce(payload->>'quantityVersion'=quantity_version AND payload->'quantity'=to_jsonb(quantity)
   AND CASE WHEN jsonb_typeof(payload->'qualifiedQuantity')='number'
    THEN (payload->>'qualifiedQuantity')::numeric BETWEEN 0 AND quantity
     AND trunc((payload->>'qualifiedQuantity')::numeric)=(payload->>'qualifiedQuantity')::numeric
-   ELSE false END,false) AS inspected FROM current_receipt_quality
+   ELSE payload->>'result' IN ('qualified','unqualified') AND NOT (payload ? 'qualifiedQuantity') END,false) AS inspected FROM current_receipt_quality
 ), receipt_limits AS (
- SELECT *,CASE WHEN inspected AND quantity>0 THEN ${washing?"least((payload->>'qualifiedQuantity')::numeric,CASE WHEN washing_required THEN washing_qualified ELSE quantity END)":"(payload->>'qualifiedQuantity')::numeric"} END AS allowed
+ SELECT *,CASE WHEN inspected AND quantity>0 THEN ${washing?"least(coalesce((payload->>'qualifiedQuantity')::numeric,quantity),CASE WHEN washing_required THEN washing_qualified ELSE quantity END)":"coalesce((payload->>'qualifiedQuantity')::numeric,quantity)"} END AS allowed
  FROM checked_receipt_quality
 )
 SELECT production_order_id,line_id,sum(quantity)::text AS received,

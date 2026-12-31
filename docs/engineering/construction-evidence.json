@@ -1,228 +1,247 @@
 {
   "version": 1,
-  "base": "12379fe599b9f908b66a01f4f9970f9191a250f7",
-  "sourceFingerprint": "1b99372b68a8e7ad03e1fb1b6f82c531659ec75a63b3038e950d4562bd4b573b",
+  "base": "202ce6de5a42f8e96e6ab6be016cef9c7e9a2ebc",
+  "sourceFingerprint": "8f61fcb84127292e3557cc503f931533b8deec82272464d76c5cb251dca59648",
   "risk": "full",
   "checks": [
     {
-      "id": "visit",
+      "id": "arrival",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/factory-supervision-instances-browser-postgres.test.ts -t uses\\ one\\ assigned\\ QC\\|uses\\ the\\ original\\ assigned\\ quality\\|pairs\\ factory\\ visits\\|posts\\ two\\ exact\\ warehouse\\ craft --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-pr12/b13/visit.json",
-      "testedHead": "4f5500c852cc5e85d453a32627fa266c2161391e",
-      "sourceFingerprint": "1b99372b68a8e7ad03e1fb1b6f82c531659ec75a63b3038e950d4562bd4b573b",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/pr13-receipt-work-browser-postgres.test.ts tests/integration/factory-supervision-instances-browser-postgres.test.ts -t opens\\ the\\ exact\\ receipt\\ report\\|opens\\ both\\ inspected\\|tail\\ supervisor\\ opens\\ the\\ exact\\|uses\\ the\\ original\\ assigned\\ quality\\ form --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-pr12/qc13/arrival.json",
+      "testedHead": "202ce6de5a42f8e96e6ab6be016cef9c7e9a2ebc",
+      "sourceFingerprint": "8f61fcb84127292e3557cc503f931533b8deec82272464d76c5cb251dca59648",
       "cwd": "/tmp/dx-pr12/b13/src",
-      "startedAt": "2026-12-31T14:24:45.767Z",
-      "endedAt": "2026-12-31T14:27:30.593Z",
+      "startedAt": "2026-12-31T16:05:53.412Z",
+      "endedAt": "2026-12-31T16:08:40.325Z",
       "exitCode": 0,
       "passed": 4,
       "failed": 0,
-      "skipped": 24,
-      "log": "/tmp/dx-pr12/b13/visit.json",
-      "logSha256": "75376a834e186547b7cca541bfce0fc5c40f4cd24708d1672611bb03def8d4c1",
+      "skipped": 27,
+      "log": "/tmp/dx-pr12/qc13/arrival.json",
+      "logSha256": "6c743e1cee312d4f1cc6c638a7557841570229c242164a757dbdbb8fc4c89b69",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "75376a834e186547b7cca541bfce0fc5c40f4cd24708d1672611bb03def8d4c1"
+          "sha256": "6c743e1cee312d4f1cc6c638a7557841570229c242164a757dbdbb8fc4c89b69"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。驻厂 QC 原待办、转厂、多 PO、组合提交失败恢复、照片与问答、原发货及仓库读回。 原二次工艺实收检查、返回和分片。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。普通成衣质检、尾部主管和驻厂 QC 的真实浏览器入口，分厂分批、原表和直达链接。"
     },
     {
-      "id": "authority",
+      "id": "native",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/qc-progress-retirement-postgres.test.ts tests/unit/digital-notification-position.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-pr12/b13/authority.json",
-      "testedHead": "4f5500c852cc5e85d453a32627fa266c2161391e",
-      "sourceFingerprint": "1b99372b68a8e7ad03e1fb1b6f82c531659ec75a63b3038e950d4562bd4b573b",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/pr13-receipt-work-browser-postgres.test.ts tests/integration/original-quality-rework-startup-browser-postgres.test.ts -t opens\\ the\\ exact\\ receipt\\ report\\|opens\\ exact\\ garment\\ QC\\ rework --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-pr12/qc13/native.json",
+      "testedHead": "202ce6de5a42f8e96e6ab6be016cef9c7e9a2ebc",
+      "sourceFingerprint": "8f61fcb84127292e3557cc503f931533b8deec82272464d76c5cb251dca59648",
       "cwd": "/tmp/dx-pr12/b13/src",
-      "startedAt": "2026-12-31T14:28:56.822Z",
-      "endedAt": "2026-12-31T14:30:42.248Z",
+      "startedAt": "2026-12-31T16:10:09.611Z",
+      "endedAt": "2026-12-31T16:12:23.851Z",
       "exitCode": 0,
-      "passed": 16,
+      "passed": 3,
       "failed": 0,
-      "skipped": 0,
-      "log": "/tmp/dx-pr12/b13/authority.json",
-      "logSha256": "fd04476b14af38e80dbddec55afb311a180a86645f6a626e047be6e0f63ac61a",
+      "skipped": 4,
+      "log": "/tmp/dx-pr12/qc13/native.json",
+      "logSha256": "cd71508c541a23d4fd364e5ea6c9c21bbdc8a7a7dc79f90d57568a32142b6adb",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "fd04476b14af38e80dbddec55afb311a180a86645f6a626e047be6e0f63ac61a"
+          "sha256": "cd71508c541a23d4fd364e5ea6c9c21bbdc8a7a7dc79f90d57568a32142b6adb"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。驻厂 QC 指派和退场、提醒位置。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。实收单质检报告与返工复用，原质检返工入口继续办理。"
     },
     {
-      "id": "menu",
+      "id": "packpg",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/pr13-receipt-work-browser-postgres.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-pr12/b13/menu.json",
-      "testedHead": "4f5500c852cc5e85d453a32627fa266c2161391e",
-      "sourceFingerprint": "1b99372b68a8e7ad03e1fb1b6f82c531659ec75a63b3038e950d4562bd4b573b",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/effective-packing-postgres.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-pr12/qc13/packpg.json",
+      "testedHead": "202ce6de5a42f8e96e6ab6be016cef9c7e9a2ebc",
+      "sourceFingerprint": "8f61fcb84127292e3557cc503f931533b8deec82272464d76c5cb251dca59648",
       "cwd": "/tmp/dx-pr12/b13/src",
-      "startedAt": "2026-12-31T14:27:30.598Z",
-      "endedAt": "2026-12-31T14:28:56.817Z",
+      "startedAt": "2026-12-31T16:06:20.680Z",
+      "endedAt": "2026-12-31T16:07:45.207Z",
       "exitCode": 0,
-      "passed": 2,
+      "passed": 10,
       "failed": 0,
       "skipped": 0,
-      "log": "/tmp/dx-pr12/b13/menu.json",
-      "logSha256": "f336581325ce90bd0348d6839d0102f146cae8a06c04ed4d49fba577061307b3",
+      "log": "/tmp/dx-pr12/qc13/packpg.json",
+      "logSha256": "5540a1dbac49f14757f467585610d669d90a07cf12890babece25cd010899cbd",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "f336581325ce90bd0348d6839d0102f146cae8a06c04ed4d49fba577061307b3"
+          "sha256": "5540a1dbac49f14757f467585610d669d90a07cf12890babece25cd010899cbd"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。从电脑及手机菜单进入四模块，复用原草稿、核验不同收货批次和另一厂从待配置、启动、实际报数至核量完成，仓库和普通质检不能代办。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。跨批装箱保护、现有按量复检、更正恢复及新收货检查不拦装箱。"
     },
     {
-      "id": "shell",
+      "id": "rules",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/unit/role-navigation-source.test.ts tests/unit/mobile-bottom-navigation.test.ts tests/unit/navigation-icons.test.ts tests/unit/finance-navigation-hierarchy.test.ts tests/unit/platform-permission-navigation-hub.test.ts tests/unit/v1-prelaunch-receiving-rework-contract.test.ts tests/unit/v2-workspace-navigation.test.ts tests/unit/workflow-navigation-access-contract.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-pr12/b13/shell.json",
-      "testedHead": "4f5500c852cc5e85d453a32627fa266c2161391e",
-      "sourceFingerprint": "1b99372b68a8e7ad03e1fb1b6f82c531659ec75a63b3038e950d4562bd4b573b",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/unit/packing-actual-time.test.ts tests/unit/packing-quality-effective-receipts.test.ts tests/unit/packing-readiness-evidence.test.ts tests/unit/packing-scope-readiness.test.ts tests/unit/packing-sla-evidence.test.ts tests/unit/garment-receipt-web.test.ts tests/unit/journey-business-progress.test.ts tests/unit/m01-production-statistics.test.ts tests/unit/todo-destination-parity.test.ts tests/unit/todo-qc-lazy-clock.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-pr12/qc13/rules.json",
+      "testedHead": "202ce6de5a42f8e96e6ab6be016cef9c7e9a2ebc",
+      "sourceFingerprint": "8f61fcb84127292e3557cc503f931533b8deec82272464d76c5cb251dca59648",
       "cwd": "/tmp/dx-pr12/b13/src",
-      "startedAt": "2026-12-31T14:25:21.253Z",
-      "endedAt": "2026-12-31T14:25:26.072Z",
+      "startedAt": "2026-12-31T16:10:21.270Z",
+      "endedAt": "2026-12-31T16:10:41.958Z",
       "exitCode": 0,
-      "passed": 36,
+      "passed": 110,
       "failed": 0,
       "skipped": 0,
-      "log": "/tmp/dx-pr12/b13/shell.json",
-      "logSha256": "5194dac40935b1ab343e052cb249b212cd9ffde311bd9ee18d9ff850f7f856f8",
+      "log": "/tmp/dx-pr12/qc13/rules.json",
+      "logSha256": "f1369280115b937c157928de008f4d95b74133a30225e36cb16b16146459d891",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "5194dac40935b1ab343e052cb249b212cd9ffde311bd9ee18d9ff850f7f856f8"
+          "sha256": "f1369280115b937c157928de008f4d95b74133a30225e36cb16b16146459d891"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。核对原桌面、手机、财务和岗位导航、收货按钮及原单链接。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。座舱、统计、工序、任务与装箱取数回归。"
+    },
+    {
+      "id": "m01",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/m01-current-production-native-browser-postgres.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-pr12/qc13/m01.json",
+      "testedHead": "202ce6de5a42f8e96e6ab6be016cef9c7e9a2ebc",
+      "sourceFingerprint": "8f61fcb84127292e3557cc503f931533b8deec82272464d76c5cb251dca59648",
+      "cwd": "/tmp/dx-pr12/b13/src",
+      "startedAt": "2026-12-31T16:14:15.758Z",
+      "endedAt": "2026-12-31T16:16:18.526Z",
+      "exitCode": 0,
+      "passed": 13,
+      "failed": 0,
+      "skipped": 0,
+      "log": "/tmp/dx-pr12/qc13/m01.json",
+      "logSha256": "d06d9182b7b8465e69d5762875cd4d2e62ca90141d13c23568758b0ec0ea7f7b",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "d06d9182b7b8465e69d5762875cd4d2e62ca90141d13c23568758b0ec0ea7f7b"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。当前生产原始浏览器与导出，实装且未检查的原分厂记录、旧数量复检恢复和返回原筛选。"
     }
   ],
   "rules": [
     {
-      "source": "第二批 PR13-B，按 Eric 批准的五张两批方案。",
-      "rule": "生产进度页一次选厂单和 PO，支持只报进度、只报质量、一起提交、补图和只重存失败部分。保留多 PO 原合报和完工发货。质量中心驻厂 QC 报告只读。 质量中心独立一级，电脑手机直接进各自模块，沿用原权限；状态取同一笔原单。做尾发起后待配置工序，任务真正启动才红色，核量完成显示已完成。返工不展示自动推算的问题件数。",
-      "initialization": "原进度和检查分别存储，照片按同次提交和工厂、PO 归属，旧资料继续按原记录回看。",
-      "dateAndPermission": "驻厂 QC 仍须原指派。出厂意见可空、可取消，仅作记录，不改变检查、时效、完工或发货。",
-      "expectation": "待办和旧链接到原厂单，检查单独提交不加产量，真失败只补质检，丢回执不重复累加；30 张、跨厂切换、选否仍发货、仓库待收。 仅原质检范围可读写，尾部主管仍可直接做尾。分厂、分批未启动任务不标红，旧链接、草稿及原办理保留。",
+      "source": "按批准的 PR13 整改方案，第 3 张，第一批验收待第 4 张合并。",
+      "rule": "质量中心从有效收货取工厂、款色和原资料，登记及格或不及格与报告，不录合格件数。不及格后可直接开原返工表，保留旧草稿、原单和原通知。新检查不作为装箱条件。",
+      "initialization": "0265 保留既有按数量检查、返工和装箱历史，新检查绑定实际收货及当次有效记录，不给旧单补造记录。",
+      "dateAndPermission": "仅原质检岗位按原收货办理，原图片依原读权查看，补录日期、历史凭证、合同价格和财务不动。",
+      "expectation": "从原质量中心实办上传、提交、打开对应返工单，核图片与既有选择、重复和越权保护。新检查与旧数字记录分开核对，复检不能借同款另一笔补数。",
       "reads": [
-        "apps/api/src/production-platform/qc-progress-evidence.ts",
-        "apps/api/src/production-platform/garment-quality.ts",
-        "apps/web/src/quality-center.tsx",
-        "apps/web/src/quality-workbench-route.ts",
         "apps/api/src/receiving/receipt-factory-names.ts",
-        "apps/api/migrations/0261_assigned_qc_execution.sql",
-        "apps/api/src/rework/process-worker-plan-service.ts",
-        "apps/api/src/rework/whole-order-review-service.ts",
-        "apps/api/src/rework/v2-submission-service.ts"
+        "apps/api/src/receiving/receiving-date.ts",
+        "apps/api/migrations/0262_factory_receipt_scope.sql",
+        "apps/api/migrations/0263_receiving_document_comparison.sql",
+        "apps/api/src/production-platform/receiving-summary.ts"
       ],
       "oldTests": [
-        "tests/integration/qc-progress-retirement-postgres.test.ts",
-        "tests/unit/digital-notification-position.test.ts",
-        "tests/unit/finance-navigation-hierarchy.test.ts",
-        "tests/unit/mobile-bottom-navigation.test.ts"
+        "tests/integration/effective-packing-postgres.test.ts",
+        "tests/integration/pr13-receipt-work-browser-postgres.test.ts",
+        "tests/integration/factory-supervision-instances-browser-postgres.test.ts",
+        "tests/integration/original-quality-rework-startup-browser-postgres.test.ts",
+        "tests/integration/m01-current-production-native-browser-postgres.test.ts"
       ],
       "writes": [
-        "apps/api/src/production-platform/factory-flow-routes.ts",
-        "apps/api/src/production-platform/factory-flow-service.ts",
-        "apps/api/src/production-platform/factory-production-facts.ts",
-        "apps/api/src/production-platform/qc-production-progress-routes.ts",
-        "apps/api/src/production-platform/qc-production-progress-service.ts",
+        "apps/api/migrations/0265_garment_receipt_inspection.sql",
+        "apps/api/src/platform/migration-manifest.json",
+        "apps/api/src/production-platform/bulk-washing-service.ts",
+        "apps/api/src/production-platform/garment-inspection-routes.ts",
+        "apps/api/src/production-platform/garment-inspection-service.ts",
+        "apps/api/src/production-platform/garment-quality-todos.ts",
+        "apps/api/src/production-platform/garment-quality.ts",
+        "apps/api/src/production-platform/garment-receipt-source.ts",
+        "apps/api/src/production-platform/journey-business-progress.ts",
+        "apps/api/src/production-platform/journey-selection-access.ts",
+        "apps/api/src/production-platform/packing-quality-coverage.ts",
+        "apps/api/src/production-platform/packing-readiness-evidence.ts",
+        "apps/api/src/production-platform/packing-sla-evidence.ts",
+        "apps/api/src/production-platform/production-statistics-query.ts",
         "apps/api/src/production-platform/quality-center-garment-directory.ts",
-        "apps/api/src/receiving/receiving-board-query.ts",
+        "apps/api/src/production-platform/task-routes.ts",
+        "apps/api/src/production-platform/task-service.ts",
+        "apps/api/src/rework/draft-attachments.ts",
         "apps/api/src/rework/finishing-receipts.ts",
-        "apps/api/src/rework/receipt-work-stage.ts",
-        "apps/web/src/components.tsx",
-        "apps/web/src/digital-notification-position.ts",
-        "apps/web/src/digital-production-page.tsx",
-        "apps/web/src/factory-flow-panel.tsx",
-        "apps/web/src/factory-qc-report.tsx",
-        "apps/web/src/factory-visit-command.ts",
-        "apps/web/src/factory-visit-photos.tsx",
-        "apps/web/src/factory-visit.css",
-        "apps/web/src/factory-visit.tsx",
-        "apps/web/src/navigation-icons.tsx",
-        "apps/web/src/order-board-page.tsx",
-        "apps/web/src/production-reporting-page.tsx",
-        "apps/web/src/qc-production-progress-panel.tsx",
+        "apps/api/src/rework/garment-draft-entry.ts",
+        "apps/api/src/rework/service.ts",
+        "apps/api/src/rework/v2-draft-routes.ts",
+        "apps/api/src/rework/v2-draft-service.ts",
+        "apps/web/src/App.tsx",
+        "apps/web/src/garment-original-rework.tsx",
+        "apps/web/src/garment-quality-form.tsx",
+        "apps/web/src/garment-quality-photos.tsx",
+        "apps/web/src/garment-receipt-card.tsx",
+        "apps/web/src/garment-receipt.css",
+        "apps/web/src/legacy-garment-quality-form.tsx",
+        "apps/web/src/order-closure-panel.tsx",
         "apps/web/src/quality-access.ts",
-        "apps/web/src/quality-center.css",
         "apps/web/src/quality-center.tsx",
-        "apps/web/src/quality-directory-table.tsx",
         "apps/web/src/quality-status.tsx",
+        "apps/web/src/quality-workbench-route.ts",
         "apps/web/src/receipt-directory.tsx",
-        "apps/web/src/receiving-board-types.ts",
-        "apps/web/src/shell-navigation.css",
-        "packages/contracts/src/factory-flow.ts",
+        "apps/web/src/rework-detail-page.tsx",
+        "apps/web/src/rework-form.tsx",
+        "apps/web/src/rework-v2-form.tsx",
+        "packages/contracts/src/index.ts",
+        "packages/contracts/src/order-closure.ts",
         "packages/contracts/src/production-readiness.ts",
-        "packages/contracts/src/qc-production-progress.ts",
+        "packages/contracts/src/production-statistics.ts",
+        "packages/contracts/src/todo-destination.ts",
+        "packages/domain/src/production-statistics.ts",
+        "scripts/deploy/acceptance-migration-requirements.json",
+        "scripts/deploy/main-maintenance-plans.json",
+        "tests/acceptance/m01-current-production-native-browser.ts",
+        "tests/integration/effective-packing-postgres.test.ts",
         "tests/integration/factory-supervision-instances-browser-postgres.test.ts",
+        "tests/integration/original-quality-rework-startup-browser-postgres.test.ts",
         "tests/integration/pr13-receipt-work-browser-postgres.test.ts",
-        "apps/api/src/production-platform/factory-flow-routes.ts#productionQc",
-        "apps/api/src/production-platform/factory-flow-service.ts#productionQc",
-        "apps/api/src/production-platform/factory-flow-service.ts#recordQcUpload",
-        "apps/api/src/production-platform/qc-production-progress-routes.ts#submit",
-        "apps/api/src/production-platform/qc-production-progress-service.ts#submit"
+        "tests/unit/garment-receipt-web.test.ts",
+        "tests/unit/journey-business-progress.test.ts",
+        "tests/unit/m01-production-statistics.test.ts",
+        "tests/unit/packing-quality-effective-receipts.test.ts",
+        "tests/unit/todo-destination-parity.test.ts",
+        "tests/unit/todo-qc-lazy-clock.test.ts"
       ],
       "checks": [
-        "visit",
-        "authority",
-        "menu",
-        "shell"
+        "arrival",
+        "native",
+        "packpg",
+        "rules",
+        "m01"
       ],
       "newTests": [
+        "tests/acceptance/m01-current-production-native-browser.ts",
+        "tests/integration/effective-packing-postgres.test.ts",
         "tests/integration/factory-supervision-instances-browser-postgres.test.ts",
-        "tests/integration/pr13-receipt-work-browser-postgres.test.ts"
+        "tests/integration/original-quality-rework-startup-browser-postgres.test.ts",
+        "tests/integration/pr13-receipt-work-browser-postgres.test.ts",
+        "tests/unit/garment-receipt-web.test.ts",
+        "tests/unit/journey-business-progress.test.ts",
+        "tests/unit/m01-production-statistics.test.ts",
+        "tests/unit/packing-quality-effective-receipts.test.ts",
+        "tests/unit/todo-destination-parity.test.ts",
+        "tests/unit/todo-qc-lazy-clock.test.ts"
       ]
     }
   ],
   "authorizationScope": [
     {
-      "path": "apps/api/src/production-platform/factory-flow-routes.ts",
-      "action": "modified",
-      "kind": "core-write",
-      "symbols": [
-        "productionQc"
-      ],
-      "behavior": "原请求透传检查及照片范围。"
-    },
-    {
-      "path": "apps/api/src/production-platform/factory-flow-service.ts",
-      "action": "modified",
-      "kind": "core-write",
-      "symbols": [
-        "productionQc",
-        "recordQcUpload"
-      ],
-      "behavior": "原工厂检查处理选填意见、当次范围和照片，原有授权和检查条件不变。"
-    },
-    {
-      "path": "apps/api/src/production-platform/qc-production-progress-routes.ts",
-      "action": "modified",
-      "kind": "core-write",
-      "symbols": [
-        "submit"
-      ],
-      "behavior": "原进度请求透传照片所属 PO。"
-    },
-    {
-      "path": "apps/api/src/production-platform/qc-production-progress-service.ts",
-      "action": "modified",
-      "kind": "core-write",
-      "symbols": [
-        "submit"
-      ],
-      "behavior": "保留产量命令及重放约束，按当次厂单与 PO 校验范围和图片。"
-    },
-    {
-      "path": "apps/api/src/receiving/receiving-board-query.ts",
-      "action": "modified",
-      "kind": "read-only",
+      "path": "apps/api/migrations/0265_garment_receipt_inspection.sql",
+      "action": "added",
+      "kind": "migration",
       "symbols": [],
-      "behavior": "按既有岗位和原单范围读取四模块菜单和原收货逐批进度，不修改原审核、计薪及操作权限。"
+      "behavior": "迁移及清单用于按实收记录成衣检查结论和报告，保留旧数字检查与原角色，旧记录不补写。"
+    },
+    {
+      "path": "apps/api/src/platform/migration-manifest.json",
+      "action": "modified",
+      "kind": "migration",
+      "symbols": [],
+      "behavior": "迁移及清单用于按实收记录成衣检查结论和报告，保留旧数字检查与原角色，旧记录不补写。"
     }
   ]
 }

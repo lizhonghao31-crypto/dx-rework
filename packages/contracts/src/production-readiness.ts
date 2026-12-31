@@ -259,6 +259,8 @@ export const QualityDirectoryQuerySchema=QualityNativeTaskQuerySchema.omit({kind
 export type QualityDirectoryQuery=z.infer<typeof QualityDirectoryQuerySchema>;
 export type ReceiptWorkStage='configure'|'finishing'|'reworking'|'done';
 export type QualityDirectoryItem={
+ styleImageUrl?:string|null;work?:FinishingReceipt['work'];receiptNumber?:number|null;
+ canInitiate?:boolean;canRecord?:boolean;eventId?:string|null;merchandiserName?:string|null;styleNo?:string;
  workStage?:ReceiptWorkStage|null;
  color?:string|null;receivedAt?:string|null;receivedDate?:string|null;hasWork?:boolean;
  id:string;orderId:string;designStyleNo:string|null;customerCode:string|null;
@@ -271,7 +273,23 @@ export type QualityDirectoryItem={
 export const ReceiptDirectoryQuerySchema=QualityDirectoryQuerySchema.extend({status:z.enum(['open','completed','all']).default('all')});
 export type ReceiptDirectoryQuery=z.infer<typeof ReceiptDirectoryQuerySchema>;
 export type FinishingReceipt={
+ sourceImageAttachmentId?:string|null;merchandiserName?:string|null;
  receiptId:string;batchId:string;styleNo:string;poNumber:string|null;color:string|null;
  factoryName:string|null;quantity:number;receivedAt:string|null;receivedDate:string|null;
  work:{stage?:ReceiptWorkStage|null;orderId:string;number:string|null;kind:'inhouse_finishing'|'qc_rework';canResume:boolean;wholeBatch:boolean}|null;
+};
+
+export const GarmentInspectionSchema=z.object({
+ quantityVersion:z.uuid(),expectedEventId:z.uuid().nullable(),result:z.enum(['qualified','unqualified']),
+ attachmentIds:z.array(z.uuid()).min(1,'请上传检查报告').max(10).refine(ids=>new Set(ids).size===ids.length,'检查图片不可重复'),
+}).strict();
+export type GarmentInspectionInput=z.infer<typeof GarmentInspectionSchema>;
+export type GarmentInspection={
+ eventId:string;quantityVersion:string;result:GarmentInspectionInput['result'];attachmentIds:string[];
+ operator:string|null;completedAt:string|null;qualifiedQuantity:number|null;problem:string;
+};
+export type GarmentReceiptDetail=Omit<FinishingReceipt,'work'> & {
+ orderId:string|null;quantityVersion:string;receiptNumber:number|null;styleImageUrl:string|null;merchandiserName:string|null;
+ precision:'date'|'instant';inspection:GarmentInspection|null;history:GarmentInspection[];previousEventId:string|null;
+ work:FinishingReceipt['work'];canRecord:boolean;canInitiate:boolean;canResume:boolean;
 };

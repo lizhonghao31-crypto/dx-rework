@@ -80,11 +80,12 @@ export function todoDestination(descriptor:TodoRouteDescriptor):string {
       break;
     case "digital_production_closure":
       path = "/ui/digital-production";
-      query.set("closure", route.entityId);
       if (route.garmentQuality) {
+        query.set("workspace", "quality");
+        query.set("kind", "garment");
         query.set("qualityReceipt", route.garmentQuality.receiptId);
         query.set("qualityQuantityVersion", route.garmentQuality.quantityVersion);
-      }
+      } else query.set("closure", route.entityId);
       break;
     case "digital_production_task":
       path = "/ui/digital-production";

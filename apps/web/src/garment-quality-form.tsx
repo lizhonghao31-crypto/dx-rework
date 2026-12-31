@@ -1,31 +1,130 @@
-import {useRef,useState} from 'react';
-import {Button} from '@dx-rework/ui';
-import type {ReceiptQualityFact,ReceiptQuality,ReceiptQualityVerification} from '@dx-rework/contracts/order-closure';
+import {navigateInternalPage} from './internal-navigation.js';
+import {useEffect,useRef,useState} from 'react';
+import type {GarmentReceiptDetail,GarmentInspection,GarmentInspectionInput} from '@dx-rework/contracts/production-readiness';
+import type {GarmentReworkSource} from '@dx-rework/contracts/order-closure';
+import {createWebUrls} from '../url-contract.js';
 import {digitalRequest,DigitalRequestError} from './digital-production-api.js';
 import {createClientRequestId} from './client-request-id.js';
 import {useDigitalDetailNavigationGuard} from './use-digital-detail-navigation-guard.js';
-import {OriginalGarmentQualityPhotos,useGarmentQualityPhotos} from './garment-quality-photos.js';
-export function qualityCompletionTime(value:string){const date=new Date(`${value}+08:00`);if(!value||!Number.isFinite(date.getTime()))throw new Error('请填写有效的北京时间');return date.toISOString();}
-export function GarmentQualityForm({orderId,receipt,onSaved,canVerify=false}:{orderId:string;receipt:ReceiptQualityFact;canVerify?:boolean;onSaved:()=>Promise<void>}){
- const [timeMode,setTimeMode]=useState<'reported'|'now'>('reported');
- const [error,setError]=useState(''),[busy,setBusy]=useState(false),[uncertain,setUncertain]=useState(false),writing=useRef(false);
- const pending=useRef<{body:ReceiptQuality|ReceiptQualityVerification;path:string;key:string}|null>(null);
- const photos=useGarmentQualityPhotos({orderId,receiptId:receipt.receiptId,quantityVersion:receipt.quantityVersion});
- useDigitalDetailNavigationGuard(uncertain||photos.dirty,busy||photos.busy,writing,'质检提交结果或报告图片尚未确认保存，仍要离开？');
- const submit=async(body?:ReceiptQuality|ReceiptQualityVerification,verify=false)=>{
-  if(writing.current)return;if(body&&!uncertain)pending.current={body,path:`orders/${orderId}/closure/quality${verify?'/verify-time':''}`,key:createClientRequestId()};if(!pending.current)return;
+import {garmentPhotoUrl,useGarmentQualityPhotos} from './garment-quality-photos.js';
+import {GarmentReceiptCard,garmentStyleSrc} from './garment-receipt-card.js';
+import {GarmentOriginalRework,garmentDraftPath,requestGarmentDraft} from './garment-original-rework.js';
+import {confirmInApp} from './system-dialog.js';
+
+const urls=createWebUrls(import.meta.env.BASE_URL);
+export {qualityCompletionTime} from './legacy-garment-quality-form.js';
+type Target={receiptId:string;quantityVersion:string;orderId?:string|undefined;back?:string|undefined;onClose?:()=>void};
+export function matchesReceipt(source:GarmentReceiptDetail,target:Target){
+ return source.receiptId===target.receiptId&&source.quantityVersion===target.quantityVersion&&
+  (!target.orderId||source.orderId===target.orderId)&&source.quantity>0;
+}
+function InspectionRecord({row,receiptId}:{row:GarmentInspection;receiptId:string}){
+ return <article className="garment-record">
+  <h3>{row.result==='qualified'?'合格':'不合格'}{row.qualifiedQuantity!=null&&` · 原检查合格 ${row.qualifiedQuantity} 件`}</h3>
+  <p>{row.operator} {row.completedAt&&new Date(row.completedAt).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'})}</p>
+  {row.problem&&<p>{row.problem}</p>}
+  {row.attachmentIds.length?<div className="garment-pictures">{row.attachmentIds.map((id,i)=>{
+   const src=garmentPhotoUrl({receiptId,quantityVersion:row.quantityVersion},row.eventId,id);
+   return <a key={id} href={src} target="_blank" rel="noreferrer"><img src={src} alt={`原质检图片 ${i+1}`}/></a>;
+  })}</div>:<p>原检查未附报告图片</p>}
+ </article>;
+}
+
+type Pending={step:'inspect';key:string;body:GarmentInspectionInput;start:boolean}|
+ {step:'draft';key:string;source:GarmentReworkSource};
+export function GarmentQualityForm({receiptId,quantityVersion,orderId,back,onClose}:Target){
+ const path='quality/garment/receipts/'+receiptId;
+ const [source,setSource]=useState<GarmentReceiptDetail|null>(null),[refresh,setRefresh]=useState(0);
+ const [error,setError]=useState(''),[busy,setBusy]=useState(false),[next,setNext]=useState('');
+ const [retry,setRetry]=useState<Pending['step']|null>(null),[recheck,setRecheck]=useState(false);
+ const writing=useRef(false),pending=useRef<Pending|null>(null);
+ const photos=useGarmentQualityPhotos({receiptId,quantityVersion});
+ const blocked=busy||!!next||photos.busy;
+ useDigitalDetailNavigationGuard(!next&&(!!retry||photos.dirty),busy||photos.busy,writing,'质检提交结果或报告图片尚未确认保存，仍要离开？');
+ useEffect(()=>{
+  const abort=new AbortController(),signal=abort.signal;
+  setError('');setSource(null);
+  void digitalRequest<GarmentReceiptDetail>(path,'GET',undefined,undefined,{signal}).then(value=>{
+   if(signal.aborted)return;
+   if(!matchesReceipt(value,{receiptId,quantityVersion,orderId}))throw Error('本批实收或数量版本已变化，请返回质量中心重新读取。');
+   setSource(value);
+  }).catch(reason=>{if(!signal.aborted)setError(reason instanceof Error?reason.message:'读取原检查失败');});
+  return()=>abort.abort();
+ },[receiptId,quantityVersion,orderId,path,refresh]);
+ useEffect(()=>{
+  if(next==='close')onClose?.();
+  else if(next)void navigateInternalPage(next,{replace:true});
+ },[next,onClose]);
+ const save=async(result?:GarmentInspectionInput['result'])=>{
+  if(writing.current||!source||blocked||photos.inFlight.current)return;
+  if(result&&(photos.unready||!photos.attachmentIds.length||!source.canRecord||pending.current))return;
   writing.current=true;setBusy(true);setError('');
-  try{const attempt=pending.current,value=await digitalRequest<{eventId:string;receiptId:string}>(attempt.path,'POST',attempt.body,attempt.key);
-   if(!value.eventId||value.receiptId!==receipt.receiptId)throw new Error('质检提交回执不完整');
-   pending.current=null;setUncertain(false);if(!attempt.path.endsWith('/verify-time'))photos.clear();
-   try{await onSaved();}catch{setError('质检已保存。请刷新查看最新资料。');}
-  }catch(e){const unknown=!(e instanceof DigitalRequestError)||e.resultUnknown;setUncertain(unknown);setError(e instanceof Error?e.message:'提交失败');}
-  finally{writing.current=false;setBusy(false);}
+  try{
+   if(result){
+    const start=result==='unqualified'&&source.canInitiate&&!source.work&&await confirmInApp(
+     '选「是」进入返工单，刚上传的报告会一起带过去。选「否」只保存这次检查。',
+     {title:'是否发起返工？',confirmLabel:'是',cancelLabel:'否',className:'garment-dialog'});
+    pending.current={step:'inspect',start,key:createClientRequestId(),
+     body:{quantityVersion,expectedEventId:source.previousEventId,result,attachmentIds:photos.attachmentIds}};
+   }
+   const attempt=pending.current;
+   if(attempt?.step==='inspect'){
+    const saved=await digitalRequest<{eventId:string;receiptId:string}>(path,'POST',attempt.body,attempt.key);
+    if(!saved.eventId||saved.receiptId!==receiptId)throw Error('质检提交回执不完整');
+    photos.clear();
+    pending.current=null;setRetry(null);
+    if(!attempt.start){
+     if(back)try{sessionStorage.setItem('garment-result:'+back,'检查已保存 · '+(attempt.body.result==='qualified'?'合格':'不合格'));}catch{/* 保存不依赖浏览器缓存 */}
+     setNext(back??'close');return;
+    }
+    pending.current={step:'draft',key:createClientRequestId(),source:{orderId:source.orderId,receiptId,quantityVersion,eventId:saved.eventId}};
+   }
+   // The check is committed. If creating the draft fails, retry this second step alone.
+   const draft=pending.current;
+   if(draft?.step==='draft'){
+    const id=await requestGarmentDraft(draft.source,draft.key);
+    pending.current=null;setRetry(null);setNext(garmentDraftPath(id,back));
+   }
+  }catch(reason){
+   const draft=pending.current?.step==='draft';
+   const unknown=!(reason instanceof DigitalRequestError)||reason.resultUnknown;
+   if(!draft&&!unknown)pending.current=null;
+   setRetry(pending.current?.step??null);
+   setError((draft?'检查已保存，返工单未确认。':'')+(reason instanceof Error?reason.message:'请核对原提交。'));
+  }finally{writing.current=false;setBusy(false);}
  };
- return <details><summary>{receipt.inspected?`本批已检查 · 合格 ${receipt.qualifiedQuantity} / ${receipt.quantity}`:receipt.priorInspection?'本批数量已更正，需核对原检查范围':'登记本批到仓质检'}</summary>
- {receipt.problem&&<p>{receipt.problem}</p>}<OriginalGarmentQualityPhotos orderId={orderId} receipt={receipt}/>{error&&<p role="alert">{error}</p>}
- {uncertain?<><p role="status">回执未确认，请核对原提交，勿重复登记。</p><Button disabled={busy} onClick={()=>void submit()}>核对原质检提交</Button></>:<form onSubmit={e=>{e.preventDefault();if(photos.busy||photos.unready)return;const data=new FormData(e.currentTarget);void submit({receiptId:receipt.receiptId,quantityVersion:receipt.quantityVersion,qualifiedQuantity:Number(data.get('qualified')),...(timeMode==='now'?{timeMode:'now'}:{occurredAt:qualityCompletionTime(String(data.get('at')??''))}),problem:String(data.get('problem')??''),...(photos.attachmentIds.length?{attachmentIds:photos.attachmentIds}:{})});}}><fieldset disabled={busy}><legend>到仓质检</legend><div className="factory-batch-scope"><label>检查时间<select aria-label="检查时间" value={timeMode} onChange={event=>setTimeMode(event.target.value as typeof timeMode)}><option value="reported">补录实际时间</option><option value="now">现在检查完成</option></select></label>{timeMode==='reported'&&<label>检查完成时间（北京时间）<input name="at" type="datetime-local" step="0.001" required/></label>}<label>本批合格数量<input name="qualified" type="number" min="0" max={receipt.quantity} required defaultValue={receipt.inspected?receipt.qualifiedQuantity:receipt.quantity}/></label></div><label>质量问题／处理说明<input name="problem" maxLength={2000}/></label>{photos.controls}<Button type="submit" disabled={photos.busy||photos.unready}>保存到仓质检</Button></fieldset></form>}
- {receipt.inspected&&receipt.completedAt&&<p>检查实际时间 {new Date(receipt.completedAt).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'})} · {receipt.timeQuality??'时间待核实'}</p>}
- {canVerify&&receipt.inspected&&receipt.completedAt&&receipt.eventId&&!['现场登记','已核实'].includes(receipt.timeQuality??'')&&!uncertain&&<form onSubmit={event=>{event.preventDefault();const data=new FormData(event.currentTarget);void submit({receiptId:receipt.receiptId,quantityVersion:receipt.quantityVersion,eventId:receipt.eventId!,occurredAt:receipt.completedAt!,reason:String(data.get('reason')??'')},true);}}><fieldset disabled={busy}><legend>核实原检查时间</legend><p>只核对这条记录的实际时间，不改合格数，也不重新质检。</p><label>核实依据<input name="reason" required maxLength={2000}/></label><Button type="submit">核实原检查时间</Button></fieldset></form>}
- </details>;
+ const inspection=source?.inspection,work=source?.work,canEdit=source?.canRecord&&(!inspection||recheck);
+ const history=source?.history.filter(row=>row.eventId!==inspection?.eventId)??[];
+ return <section className="garment-check" aria-label="本批原质检">
+  <header><h1>成衣到仓检查</h1>{back?<a href={back}>返回清单</a>:<button type="button" disabled={blocked} onClick={onClose}>返回来源</button>}</header>
+  {error&&<p role="alert">{error}</p>}
+  {!source&&!error&&<p role="status">正在读取原实收及检查…</p>}
+  {!source&&error&&<button onClick={()=>setRefresh(n=>n+1)}>刷新原实绩</button>}
+  {source&&<>
+   <section><GarmentReceiptCard source={source} image={garmentStyleSrc(source.styleImageUrl,receiptId)}/></section>
+   {!inspection&&!source.canRecord&&<p role="status">待检查</p>}
+   {inspection&&<section>
+    <InspectionRecord receiptId={receiptId} row={inspection}/>
+    {!canEdit&&!retry&&<div className="garment-actions">
+     {source.canRecord&&<button type="button" onClick={()=>setRecheck(true)}>重新检查</button>}
+     {!work&&source.canInitiate&&inspection.result==='unqualified'&&<GarmentOriginalRework
+       source={{receiptId,quantityVersion,orderId:source.orderId,eventId:inspection.eventId}} back={back}/>}
+    </div>}
+   </section>}
+   {work&&<section>{work.kind==='qc_rework'?'返工单':'做尾单'} {work.number??'草稿'} · <a
+     href={source.canResume&&work.kind==='qc_rework'?garmentDraftPath(work.orderId,back):urls.pageUrl('ui/tasks/'+work.orderId)}>
+     {source.canResume&&work.kind==='qc_rework'?'继续办理':work.kind==='qc_rework'?'查看原成衣返工单':'查看原做尾单'}</a></section>}
+   {canEdit&&!retry&&!next&&<>
+    <section><h2>质检报告 <span aria-label="必填" className="garment-required">*</span></h2><fieldset disabled={busy}>{photos.controls}</fieldset></section>
+    <section><h2>检查结果</h2>
+     <div className="garment-result">{(['qualified','unqualified'] as const).map(value=><button key={value}
+      type="button" disabled={blocked||photos.unready||!photos.attachmentIds.length} onClick={()=>void save(value)}>
+      {value==='qualified'?'合格':'不合格'}</button>)}</div>
+    </section>
+   </>}
+   {retry&&<button type="button" disabled={blocked} onClick={()=>void save()}>{retry==='draft'?'继续发起返工':'核对原质检提交'}</button>}
+   {!!history.length&&<details><summary>历史检查（{history.length}）</summary>
+    {history.map(item=><InspectionRecord key={item.eventId} row={item} receiptId={receiptId}/>)}</details>}
+  </>}
+ </section>;
 }

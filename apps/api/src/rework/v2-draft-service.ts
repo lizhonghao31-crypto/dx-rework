@@ -1,3 +1,5 @@
+import {syncDraftAttachments} from "./draft-attachments.js";
+import {garmentDraftEntry} from "./garment-draft-entry.js";
 import {activeReworkFactory,originalCraftSupplierId} from "./original-craft-supplier.js";
 import { createHash } from "node:crypto";
 
@@ -117,7 +119,7 @@ export class ReworkV2DraftService {
   async save(
     actor: TrustedActorContext,
     reworkOrderId: string,
-    input: SaveReworkV2Draft,
+    input: SaveReworkV2Draft | {expectedVersion:number;attachmentIds:string[]},
     idempotencyKey: string,
   ): Promise<Readonly<{ value: ReworkOrderResponse; reused: boolean }>> {
     this.ensureInitiator(actor);
@@ -149,7 +151,7 @@ export class ReworkV2DraftService {
     client: PoolClient,
     actor: TrustedActorContext,
     reworkOrderId: string,
-    input: SaveReworkV2Draft,
+    input: SaveReworkV2Draft | {expectedVersion:number;attachmentIds:string[]},
   ): Promise<ReworkOrderResponse> {
     const current = await this.lockAccessible(client, actor, reworkOrderId);
     if (current.status !== "draft") {
@@ -157,6 +159,19 @@ export class ReworkV2DraftService {
     }
     if (current.version !== input.expectedVersion) {
       throw new ApplicationError("CONFLICT", "返工单已被更新，请刷新后重试", 409);
+    }
+    if ('attachmentIds' in input) {
+      if (!current.source_garment_qc_event_id) throw new ApplicationError("VALIDATION_ERROR","请使用原单的上传入口",400);
+      const before = await this.auditState(client, current);
+      const eventId = await this.events.append(client, actor, {
+        action: "rework.draft.update",entityType:"rework_order",entityId:reworkOrderId,
+        before,after:{...before,attachmentIds:input.attachmentIds,version:current.version+1},
+      });
+      await this.setAuditContext(client,eventId,actor.requestId);
+      await syncDraftAttachments(client,actor.actorId,reworkOrderId,input.attachmentIds);
+      await client.query(`UPDATE rework_orders SET updated_by=$2,version=version+1,updated_at=CURRENT_TIMESTAMP
+        WHERE rework_order_id=$1`,[reworkOrderId,actor.actorId]);
+      return this.dto(client,await this.getAccessible(client,actor,reworkOrderId));
     }
     if (input.merchandiserUserId) await this.ensureActiveMerchandiser(client, input.merchandiserUserId);
     const nextFactory = await this.resolveFactory(client, input.processingFactory, originalCraftSupplierId(current));
@@ -375,6 +390,7 @@ export class ReworkV2DraftService {
       reworkNo: row.rework_no,
       status: row.status,
       reworkKind: row.rework_kind,
+      ...(row.source_garment_qc_event_id?{garmentEntry:await garmentDraftEntry(client,row.rework_order_id)}:{}),
       ...(originalQualityReportAvailable!==undefined?{originalQualityReportAvailable}:{}),
       styleNo: row.style_no,
       customerSupplyCode: row.customer_supply_code,

@@ -1,4 +1,5 @@
 import { IdempotencyKeySchema, ReworkOrderResponseSchema } from "@dx-rework/contracts";
+import { z } from "zod";
 import { SaveReworkV2DraftSchema } from "@dx-rework/contracts/rework-supply-context";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 
@@ -78,7 +79,9 @@ export function registerReworkV2DraftRoutes(
       const result = await dependencies.service.save(
         await actor(request),
         reworkOrderId(request),
-        SaveReworkV2DraftSchema.parse(request.body),
+        z.union([SaveReworkV2DraftSchema,z.object({
+          expectedVersion:z.number().int().positive(),attachmentIds:z.array(z.uuid()).max(30),
+        }).strict()]).parse(request.body),
         idempotencyKey(request),
       );
       if (result.reused) void reply.header("idempotency-replayed", "true");

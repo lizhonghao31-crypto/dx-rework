@@ -4,7 +4,7 @@ import {ProcessWorkerPlanService} from '../../apps/api/src/rework/process-worker
 import {WorkReportingService} from '../../apps/api/src/rework/work-reporting-service.js';
 import {WholeOrderReviewService} from '../../apps/api/src/rework/whole-order-review-service.js';
 import {ensureWithinSourceReceivingActualQuantity,sourceReceivingActualQuantity} from '../../apps/api/src/rework/receiving-quantity-ceiling.js';
-import {randomUUID} from 'node:crypto';
+import {createHash,randomUUID} from 'node:crypto';
 import {mkdir,mkdtemp} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
@@ -31,7 +31,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
  beforeAll(async()=>{
   evidence=process.env.M01_SETTINGS_NATIVE_EVIDENCE??await mkdtemp(join(tmpdir(),'dx-receipt-work-'));
   await mkdir(evidence,{recursive:true});
-  h=await supplychainSettingsBrowser(url!,await mkdtemp(join(evidence,'dx-receipt-app-')),{fullApp:true,strictFactoryQcPhotos:true});
+  h=await supplychainSettingsBrowser(url!,await mkdtemp(join(evidence,'dx-receipt-app-')),{fullApp:true,strictFactoryQcPhotos:true,workbenchNumberedCreation:true,cutting:true,originalCraftRework:true,merchandiserWorkbench:true});
   configureTimelineAdoption(h.db,'fixed_v2');
  });
  afterAll(async()=>{if(h){try{await h.writeEvidence();}finally{await h.dispose();}}});
@@ -43,19 +43,19 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const cutter={...f.people['cutting-worker']!,authorizationCapability:'cutting:records:create',authorizationCapabilities:['cutting:records:create']};
   const cut=(await f.db.query('SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1',[o.caseId])).rows[0]!.cutting_order_id;
   await o.cutting.record(cutter,cut,{pieceCount:1,actualCutCount:120,attachmentIds:[await f.image(cutter)]},randomUUID());
-  const state=await flow.read(f.root,o.id),day=beijingCalendarDate(businessNow());
+  const state=await flow.read(f.root,o.id);
   await flow.dispatch(warehouse,o.id,{expectedRevision:state.revision,supplierId:f.supplierId,occurredAt:businessNow().toISOString(),note:'TEST original dispatch'},randomUUID());
   const sent=await flow.read(f.root,o.id),production=sent.productionId!,task=sent.tasks.find(row=>row.taskKind==='factory_production_qc')!;
   await new DigitalProductionTaskService(f.db).reassign(f.root,task.taskId,f.people.qc!.actorId,randomUUID());
-  await reports.report(f.root,production,{position:1,businessDate:day,quantity:100},randomUUID());
+  await reports.report(f.root,production,{position:1,businessDate:beijingCalendarDate(businessNow()),quantity:100},randomUUID());
   const supplier=await f.access.createSupplier(f.root,CreateSupplierSchema.parse({supplierCode:'TEST-'+randomUUID().slice(0,8).toUpperCase(),supplierType:'factory',supplierName:'TEST 另一家厂'+randomUUID().slice(0,4),address:'TEST',contractEntityName:'TEST',partyBRepresentative:'TEST',payeeName:'TEST',bankAccount:'TEST0002',bankName:'TEST',changeReason:'TEST separate receipts'}));
   await f.sourcing.requestFactoryChange(f.people['production-management']!,o.caseId,{supplierId:supplier.supplierId,unitPrice:'6',changeReason:'TEST 20 to another factory'},randomUUID());
   const request=(await f.sourcing.getCurrentFactoryChange({...f.root,authorizationCapability:'sourcing:view'},o.caseId)).item!;
   const changed=await f.sourcing.decideFactoryChange(f.people.owner!,o.caseId,request.factoryChangeRequestId,{decision:'approved',verificationReason:'TEST separate receipts'},randomUUID());
   const decision=changed.value.decision!.sourcingDecisionId;
-  await reports.report(f.root,production,{position:1,factoryDecisionId:decision,businessDate:day,quantity:20},randomUUID());
+  await reports.report(f.root,production,{position:1,factoryDecisionId:decision,businessDate:beijingCalendarDate(businessNow()),quantity:20},randomUUID());
   for(const id of [null,decision])for(const action of ['complete','ship'] as const)
-   await reports.execute(f.root,production,action,{factoryDecisionId:id,businessDate:day,confirmed:true},randomUUID());
+   await reports.execute(f.root,production,action,{factoryDecisionId:id,businessDate:beijingCalendarDate(businessNow()),confirmed:true},randomUUID());
   const common={cuttingOrderId:cut,productionOrderId:production,factoryDecisionId:null,defectiveQuantity:0,wasteQuantity:0,deliveryNoteBasis:'excluding_defects' as const};
   const a=(await service.create(receiver,{...common,deliveryNoteBasis:'including_defects',defectiveQuantity:2,wasteQuantity:1,documentQuantity:100,actualQuantity:60,attachmentIds:[await f.image(receiver)]},randomUUID())).value;
   const receivingBatchId=a.receivingBatchId;
@@ -63,6 +63,76 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const c=(await service.createRepeated(receiver,{...common,receivingBatchId,source:'other_factory',factoryDecisionId:decision,documentQuantity:20,actualQuantity:20},randomUUID())).value;
   return {orderId:o.id,po:sent.lines[0]!.poNumber,style:task.identity!.designStyleNo,receivingBatchId,receipts:[a,b,c].map(r=>r.receiptId),supplier:supplier.supplierId};
  }
+ it('opens the exact receipt report and submits the existing rework form without counting qualified pieces',async()=>{
+  const {orderId,receipts,style}=await fixture(),qc=h.f.people.qc!,receiptId=receipts[0]!;
+  const directory='/ui/digital-production?workspace=quality&kind=garment&status=all&search='+encodeURIComponent(style);
+  const tab=await h.open(qc.actorId,1363,{},'/ui/my-tasks'),page=tab.page;
+  try{
+   page.setDefaultTimeout(30000);
+   await tab.context.route(/\/quality\/garment\/receipts\/[^/]+\/(?:style\/|[^/]+\/history\/[^/]+\/attachments\/)/,async route=>{
+    const grant=await route.fetch({maxRedirects:0});
+    expect(grant.status()).toBe(302);
+    const target=new URL(grant.headers().location!);
+    expect(target.origin).toBe('https://private.example.test');
+    const key=decodeURIComponent(target.pathname.slice(1));
+    expect(h.f.storage.signed.some(g=>g.method==='GET'&&g.objectKey===key)).toBe(true);
+    await route.fulfill({status:200,contentType:h.f.storage.objects.get(key)!.mimeType,body:Buffer.from(h.f.storage.objectBytes.get(key)!)});
+   });
+   await page.goto(h.base+directory);
+   const row=page.locator('a[href*="qualityReceipt='+receiptId+'"]');
+   await row.first().waitFor();
+   await page.screenshot({path:join(evidence,'arrival-list.png')});
+   await row.first().click();
+   await page.locator('input[type=file]').first().waitFor({state:'attached'});
+   await expect.poll(()=>page.getByAltText('源订单款图').evaluate(el=>(el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+   await capture(page,'arrival-check');
+   await page.screenshot({path:join(evidence,'arrival-check.png')});
+   expect(await page.getByLabel('上传质检报告').count()).toBe(1);
+   expect(await page.getByLabel(/合格数量|合格件数/).count()).toBe(0);
+   const file={name:'report.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64')};
+   await tab.context.route('https://private.example.test/**',async route=>{
+    const request=route.request();if(request.method()!=='POST')return route.abort();
+    const form=await new Response(request.postDataBuffer(),{headers:{'content-type':request.headers()['content-type']!}}).formData();
+    const key=String(form.get('key')),file=form.get('file') as File,bytes=new Uint8Array(await file.arrayBuffer()),sha256=createHash('sha256').update(bytes).digest('hex');
+    expect(h.f.storage.signed.some(grant=>grant.method==='POST'&&grant.objectKey===key)).toBe(true);
+    await h.f.storage.writeImmutable(key,bytes,{mimeType:file.type,sha256});
+    await route.fulfill({status:204,headers:{'access-control-allow-origin':'*'}});
+   });
+   await page.getByLabel('上传质检报告').setInputFiles(file);
+   await page.getByRole('button',{name:'不合格',exact:true}).click();
+   const opened=page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/rework-orders/garment-quality/drafts'));
+   await page.getByRole('button',{name:'是',exact:true}).click();
+   const response=await opened;
+   expect(response.status()).toBe(201);
+   expect(response.request().postDataJSON()).toMatchObject({orderId,receiptId});
+   await page.getByRole('button',{name:'提交返工',exact:true}).waitFor();
+   await page.getByText('已带入本次质检报告',{exact:true}).waitFor();
+   const draft={reworkOrderId:new URL(page.url()).searchParams.get('draftId')!};
+   await expect.poll(()=>page.getByAltText('原质检报告 1').evaluate(el=>(el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+   await page.getByRole('radio',{name:'否',exact:true}).check();
+   await capture(page,'rework-reported');
+   const submitted=page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/'+draft.reworkOrderId+'/submit-v2'));
+   await page.getByRole('button',{name:'提交返工',exact:true}).click();
+   await page.locator('[data-system-dialog-kind="confirm"] button').last().click();
+   const submittedResponse=await submitted;
+   expect(submittedResponse.status()).toBe(200);
+   await page.waitForURL(url=>url.searchParams.get('kind')==='garment'&&url.searchParams.get('search')===style&&url.searchParams.get('status')==='all');
+   for(const [n,id] of receipts.slice(1).entries()){
+    await page.locator('a[href*="qualityReceipt='+id+'"]').first().click();
+    await page.getByLabel('上传质检报告').setInputFiles({...file,name:'TEST-check-'+n+'.png'});
+    await page.getByRole('button',{name:n?'不合格':'合格',exact:true}).click();
+    if(n)await page.getByRole('button',{name:'否',exact:true}).click();
+    await page.waitForURL(url=>url.searchParams.get('kind')==='garment'&&url.searchParams.get('search')===style&&url.searchParams.get('status')==='all');
+   }
+   const proof=await h.db.query("SELECT payload->>'receiptId' receipt,payload->>'result' result,payload ? 'qualifiedQuantity' numeric_check FROM digital_production_task_events WHERE resource_id=$1 AND event_kind='garment_receipt_qc'",[orderId]);
+   expect(proof.rows).toHaveLength(3);
+   expect(proof.rows).toEqual(expect.arrayContaining(receipts.map((receipt,i)=>({receipt,result:i===1?'qualified':'unqualified',numeric_check:false}))));
+   const sheet=await new OrderClosureService(h.db).read(h.f.root,orderId);
+   expect(sheet.lines[0]!.reworks.map(r=>r.receiptId)).toEqual([receiptId]);
+   const persisted=await h.db.query('SELECT status,tail_inspection_required,rework_quantity FROM rework_orders WHERE rework_order_id=$1',[draft.reworkOrderId]);
+   expect(persisted.rows).toEqual([{status:'pending_process_configuration',tail_inspection_required:false,rework_quantity:null}]);
+  }finally{await tab.close();}
+ });
  it('opens both inspected receipts independently and protects against replay and reinspection',async()=>{
   const f=h.f,qc=f.people.qc!,closure=new OrderClosureService(f.db);
   const {orderId,receipts,style}=await fixture();
@@ -79,7 +149,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     const body={orderId,receiptId,quantityVersion:receiptId,eventId};
     await page.goto(directory);
     const link=page.locator('a[href*="qualityReceipt='+receiptId+'"]');
-    await link.waitFor();expect(await link.innerText()).toBe('发起返工');
+    await link.waitFor();expect(await link.innerText()).toBe('查看记录');
     if(index===0){
      await capture(page,'arrival');
      expect(await page.locator('.desktop-navigation a[href*="kind=finishing"]').count()).toBe(0);
@@ -114,12 +184,15 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
      }finally{await root.close();}
     }
     const opened=page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/rework-orders/garment-quality/drafts'));
-    await link.click();
-    await page.getByRole('button',{name:'按本批问题发起返工',exact:true}).click();
+    await page.getByRole('row').filter({has:link}).getByRole('button',{name:'发起返工',exact:true}).click();
     const response=await opened;
-    expect(response.status(),await response.text()).toBe(201);
+    expect(response.status()).toBe(201);
     expect(response.request().postDataJSON()).toEqual(body);
-    drafts.push(await response.json());
+    await page.waitForURL(url=>url.pathname==='/ui/qc/new'&&url.searchParams.has('draftId'));
+    const draftId=new URL(page.url()).searchParams.get('draftId')!;
+    const saved=await h.db.query('SELECT rework_quantity FROM rework_orders WHERE rework_order_id=$1 AND source_garment_qc_event_id=$2',[draftId,eventId]);
+    expect(saved.rowCount).toBe(1);
+    drafts.push({reworkOrderId:draftId,reworkQuantity:saved.rows[0].rework_quantity});
     const replay=await tab.context.request.post(h.base+'/api/rework-orders/garment-quality/drafts',{headers:{'idempotency-key':randomUUID()},data:body});
     expect((await replay.json()).reworkOrderId).toBe(drafts[index].reworkOrderId);
    }
@@ -134,7 +207,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect(retry.status(),await retry.text()).toBe(409);
    await page.goto(directory);
    await page.locator('a[href*="qualityReceipt='+receiptId+'"]').click();
-   await page.getByRole('link',{name:'查看原成衣返工单'}).waitFor();
+   await page.getByRole('link',{name:'继续办理'}).waitFor();
    expect(await page.getByRole('button',{name:'按本批问题发起返工'}).count()).toBe(0);
    const warehouse=await h.open(f.people.warehouse!.actorId,1165,{},'/ui/orders',true);
    try{
@@ -303,7 +376,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    const id=(await f.db.query('SELECT rework_order_id FROM rework_orders WHERE source_receipt_id=$1',[receipts[2]])).rows[0].rework_order_id;
    await exerciseTail(id,async stage=>{
     await page.goto(h.base+directory);
-    const item=list.getByRole('row').filter({has:page.locator('a[href$="/ui/tasks/'+id+'"]')});
+    const item=list.getByRole('row').filter({has:page.locator('a[href*="/ui/tasks/'+id+'"]')});
     await item.waitFor();
     expect(await list.getByText('待配置工序',{exact:true}).count()).toBe(2);
     if(!stage){expect(await item.locator('.dx-badge').count()).toBe(0);return;}

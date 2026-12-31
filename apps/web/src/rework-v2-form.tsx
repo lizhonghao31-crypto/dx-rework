@@ -1,5 +1,6 @@
+import {navigateInternalPage} from './internal-navigation.js';
 import {beginForegroundWait} from "./foreground-loading.js";
-import {feedbackFetch,feedbackJson} from "./request-response-feedback.js";
+import {feedbackFetch,feedbackJson,unknownWriteResult} from "./request-response-feedback.js";
 import "./rework-governed.css";
 import { currentModuleCanWrite } from "./member-module-policy.js";
 import { formatBusinessDecimal } from "@dx-rework/contracts/business-display";
@@ -44,6 +45,9 @@ import {
 import { SearchSelect } from "./search-select.js";
 import { alertInApp, confirmInApp } from "./system-dialog.js";
 import "./rework-v2-form.css";
+import { GarmentReceiptCard } from "./garment-receipt-card.js";
+import { garmentPhotoUrl } from "./garment-quality-photos.js";
+import { digitalDetailReturnUrl } from "./digital-detail-route.js";
 
 const { apiUrl, pageUrl } = createWebUrls(import.meta.env.BASE_URL);
 const LOCAL_N01_DRAFT_KEY = "dx-rework:n01-local-draft:v1";
@@ -75,6 +79,7 @@ type ReworkInitiationV2FormProps = Readonly<{
   history?: ReadonlyArray<{label:string;value:string|null}>;
   embedded?: boolean;
   existingAttachmentCount?: number;
+  imageRevision?: number;
   onOrderChanged?: () => Promise<void> | void;
 }>;
 
@@ -215,6 +220,9 @@ const restoredImage = (image: StoredImage): UploadedImage => ({
   previewUrl: apiUrl(`tools/attachments/${image.attachmentId}/download?mode=preview`),
 });
 
+const boundReports=(draft:ReworkOrderResponse)=>draft.attachmentIds.map((attachmentId,index)=>
+  restoredImage({attachmentId,filename:`返工报告 ${index+1}`,mimeType:"image/*"}));
+
 const factoryValue = (order: ReworkOrderResponse): string => {
   if (order.processingFactory?.type === "own_factory") return "own_factory";
   if (order.processingFactory?.type === "supplier") return `supplier:${order.processingFactory.supplierId}`;
@@ -264,6 +272,7 @@ export function ReworkInitiationV2Form({
   reworkOrderId,
   embedded = false,
   existingAttachmentCount = 0,
+  imageRevision,
   onOrderChanged,
   history,
 }: ReworkInitiationV2FormProps = {}) {
@@ -288,6 +297,8 @@ export function ReworkInitiationV2Form({
   });
   const [order, setOrder] = useState<ReworkOrderResponse | null>(null);
   const [images, setImages] = useState<UploadedImage[]>(() => localDraftSeed?.images.map(restoredImage) ?? []);
+  const [imageRetry,setImageRetry] = useState<{images:UploadedImage[];key:string;version:number}|null>(null);
+  const [submitted,setSubmitted]=useState(false);
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [message, setMessage] = useState(
@@ -301,6 +312,7 @@ export function ReworkInitiationV2Form({
   );
   const pendingSave = useRef<PendingSave | null>(null);
   const pendingSubmit = useRef<PendingSubmitAttempt | null>(null);
+  const submitting=useRef(false);
   const previewUrls = useRef<string[]>([]);
 
   useEffect(() => {
@@ -338,6 +350,11 @@ export function ReworkInitiationV2Form({
         setOptions(core);
         setSupplyOptions(supply);
         setOrder(draft);
+        if(draft.garmentEntry){
+          setFixedFactory(Boolean(factoryValue(draft)));
+          setSourceImageAttachmentId(draft.garmentEntry.sourceImageAttachmentId);
+          setImages(boundReports(draft));
+        }
         setForm({
           styleNo: draft.styleNo ?? "",
           factory: factoryValue(draft),
@@ -346,10 +363,10 @@ export function ReworkInitiationV2Form({
           specialProcessType: draft.specialProcessType ?? (draft.tailInspectionRequired ? "inspection" : "none"),
           otherCraftDescription: draft.otherCraftDescription ?? "",
           tailInspectionCostBearer: draft.tailInspectionCostBearer ?? "",
-          washingSupplierId: context.washingSupplier?.supplierId ?? "",
-          embroiderySupplierId: context.embroiderySupplier?.supplierId ?? "",
-          fabricSupplierId: context.fabricSupplier?.supplierId ?? "",
-          embroideryMerchandiserUserId: context.embroideryMerchandiserUserId ?? "",
+          washingSupplierId: context.washingSupplier?.supplierId ?? supply.embroideryWashingSuppliers.find(item=>item.supplierId===draft.garmentEntry?.washingSupplierId)?.supplierId ?? "",
+          embroiderySupplierId: context.embroiderySupplier?.supplierId ?? supply.embroideryWashingSuppliers.find(item=>item.supplierId===draft.garmentEntry?.embroiderySupplierId)?.supplierId ?? "",
+          fabricSupplierId: context.fabricSupplier?.supplierId ?? supply.fabricSuppliers.find(item=>item.supplierId===draft.garmentEntry?.fabricSupplierId)?.supplierId ?? "",
+          embroideryMerchandiserUserId: context.embroideryMerchandiserUserId ?? supply.embroideryWashingMerchandisers.find(item=>item.userId===draft.garmentEntry?.embroideryMerchandiserUserId)?.userId ?? "",
         });
         setMessage(draft.originalQualityReportAvailable ? '草稿已读取 · 可沿用原质检报告' : `草稿已读取 · 当前已有 ${formatBusinessDecimal(draft.attachmentIds.length)} 份报告`);
       }).catch((error: unknown) => {
@@ -415,6 +432,22 @@ export function ReworkInitiationV2Form({
     previewUrls.current.forEach((url) => URL.revokeObjectURL(url));
     previewUrls.current = [];
   }, []);
+
+  // The original order sidebar also permits uploads. Refresh its report ids and version
+  // without resetting unsaved selections in the initiation form.
+  useEffect(()=>{
+    if(!embedded||!order||!imageRevision||imageRevision!==order.version+1)return;
+    const abort=new AbortController();
+    void request(`rework-orders/${order.reworkOrderId}/draft-v2`,ReworkOrderResponseSchema,{signal:abort.signal})
+      .then(updated=>{
+        if(abort.signal.aborted||updated.reworkOrderId!==order.reworkOrderId||updated.version!==imageRevision)return;
+        setOrder(updated);
+        if(updated.garmentEntry)setImages(boundReports(updated));
+        pendingSave.current=null;pendingSubmit.current=null;
+        setMessage("已更新报告图片");
+      }).catch(reason=>{if(!abort.signal.aborted)setMessage(reason instanceof Error?reason.message:"请刷新原单核对报告");});
+    return()=>abort.abort();
+  },[embedded,imageRevision,order]);
 
   const availableImageCount = reworkOrderId
     ? order?.attachmentIds.length ?? existingAttachmentCount
@@ -560,7 +593,7 @@ export function ReworkInitiationV2Form({
   };
 
   const save = async (): Promise<void> => {
-    if (busy || uploading) return;
+    if (busy || uploading || imageRetry || submitted || submitting.current) return;
     setBusy(true);
     try {
       if (!reworkOrderId && !order) {
@@ -582,13 +615,14 @@ export function ReworkInitiationV2Form({
   };
 
   const submit = async (): Promise<void> => {
-    if (busy || uploading) return;
+    if (busy || uploading || imageRetry || submitted || submitting.current) return;
     if (submissionIssue) {
       setMessage(submissionIssue);
       await alertInApp(submissionIssue, { title: "返工单暂不能提交", confirmLabel: "知道了" });
       return;
     }
-    if (!(await confirmInApp(isFinishing ? "确认提交本厂做尾？" : "确认提交返工单？"))) return;
+    submitting.current=true;
+    if (!(await confirmInApp(isFinishing ? "确认提交本厂做尾？" : "确认提交返工单？"))) {submitting.current=false;return;}
     setBusy(true);
     setMessage("正在提交返工…");
     try {
@@ -617,23 +651,54 @@ export function ReworkInitiationV2Form({
       );
       pendingSubmit.current = null;
       setOrder(submitted);
-      clearLocalN01Draft();
+      setSubmitted(true);
+      if(!reworkOrderId&&!isFinishing)clearLocalN01Draft();
       if (embedded) {
         setMessage(`已提交 ${submitted.reworkNo ?? "返工单"}`);
         await onOrderChanged?.();
       } else {
+        const back=order?.garmentEntry?digitalDetailReturnUrl(new URLSearchParams(window.location.search).get('returnTo'),import.meta.env.BASE_URL):null;
+        if(back){
+          try{sessionStorage.setItem('garment-result:'+back,'已提交返工单 '+(submitted.reworkNo??''));}catch{/* 保存不依赖浏览器缓存 */}
+          await navigateInternalPage(back,{replace:true});
+          return;
+        }
         setMessage(`已提交 ${submitted.reworkNo ?? "返工单"}，正在进入订单详情…`);
         window.setTimeout(() => window.location.assign(pageUrl(`ui/tasks/${submitted.reworkOrderId}`)), 250);
       }
     } catch (error: unknown) {
       setMessage(error instanceof Error ? error.message : "提交返工失败");
     } finally {
+      submitting.current=false;
       setBusy(false);
     }
   };
 
+  const bindReports=async(attempt:NonNullable<typeof imageRetry>)=>{
+    if(!order?.garmentEntry)return;
+    const attachmentIds=attempt.images.map(image=>image.attachmentId);
+    setUploading(true);
+    try{
+      const saved=await request(`rework-orders/${order.reworkOrderId}/draft-v2`,ReworkOrderResponseSchema,{
+        method:"PUT",headers:{"idempotency-key":attempt.key},
+        body:JSON.stringify({expectedVersion:attempt.version,attachmentIds}),
+      });
+      if(saved.reworkOrderId!==order.reworkOrderId||saved.version!==attempt.version+1||
+         saved.attachmentIds.length!==attachmentIds.length||!attachmentIds.every(id=>saved.attachmentIds.includes(id))){
+        throw new Error("未取得本单报告保存回执");
+      }
+      setOrder(saved);setImageRetry(null);setImages(attempt.images);
+      pendingSave.current=null;pendingSubmit.current=null;
+      setMessage(attachmentIds.length?"已更新返工报告":saved.originalQualityReportAvailable?"已恢复原质检报告":"已移除返工报告");
+      if(embedded)try{await onOrderChanged?.();}catch{setMessage("报告已保存，请刷新原单查看最新资料");}
+    }catch(reason){
+      setImageRetry(unknownWriteResult(reason)?attempt:null);
+      setMessage(reason instanceof Error?reason.message:"请核对本单返工报告");
+    }finally{setUploading(false);}
+  };
+
   const uploadFiles = async (files: FileList | null): Promise<void> => {
-    if (!files || files.length === 0 || uploading || busy || embedded) return;
+    if (!files || files.length === 0 || uploading || busy || imageRetry || submitted || (embedded && !order?.garmentEntry)) return;
     const selected = Array.from(files);
     if (images.length + selected.length > MAX_REWORK_ATTACHMENTS) {
       setMessage(`每张返工单最多上传 ${MAX_REWORK_ATTACHMENTS} 张报告图片`);
@@ -727,6 +792,10 @@ export function ReworkInitiationV2Form({
           });
         },
       );
+      if(order?.garmentEntry){
+        await bindReports({images:[...images,...uploaded],key:createClientRequestId(),version:order.version});
+        return;
+      }
       setImages((current) => [...current, ...uploaded]);
       pendingSave.current = null;
       pendingSubmit.current = null;
@@ -739,6 +808,10 @@ export function ReworkInitiationV2Form({
   };
 
   const removeImage = (attachmentId: string): void => {
+    if(order?.garmentEntry){
+      if(!busy&&!uploading&&!imageRetry&&!submitted)void bindReports({images:images.filter(image=>image.attachmentId!==attachmentId),key:createClientRequestId(),version:order.version});
+      return;
+    }
     setImages((current) => {
       const removed = current.find((image) => image.attachmentId === attachmentId);
       if (removed && previewUrls.current.includes(removed.previewUrl)) {
@@ -760,25 +833,36 @@ export function ReworkInitiationV2Form({
     label: supplier.supplierName,
   })), [supplyOptions.fabricSuppliers]);
 
+  const entry=order?.garmentEntry;
+  const originalReports=entry&&order?.originalQualityReportAvailable&&!images.length?entry.originalReportIds:[];
+  const card=entry??(isFinishing&&receipt?{
+    ...receipt,styleNo:form.styleNo,
+    factoryName:options.factories.find(f=>`supplier:${f.supplierId}`===form.factory)?.supplierName??(form.factory==='own_factory'?'本厂':null),
+    merchandiserName:options.merchandisers.find(m=>m.userId===form.merchandiserUserId)?.displayName??null,
+  }:null);
+  const sourceId=entry?.receiptId??receiptId;
+  const sourceImage=sourceImageAttachmentId&&sourceId?apiUrl(`digital-production/quality/garment/receipts/${sourceId}/style/${sourceImageAttachmentId}`):null;
+  const back=embedded?null:digitalDetailReturnUrl(new URLSearchParams(window.location.search).get('returnTo'),import.meta.env.BASE_URL);
   if (!history && moduleWritable !== true) return <Surface><p>{moduleWritable === null ? "正在读取操作权限…" : "当前账号仅可查看返工订单。"}</p>{reworkOrderId ? <a href={pageUrl(`ui/tasks/${reworkOrderId}`)}>查看订单详情</a> : null}</Surface>;
-  return <div data-dx-ui="governed" className={`rework-v2-page rework-governed${embedded ? " is-embedded" : ""}`}>
+  return <div data-dx-ui="governed" className={`rework-v2-page rework-governed${card?" garment-linked":""}${embedded ? " is-embedded" : ""}`}>
     {!embedded ? <div className="rework-v2-heading">
       <div>
         <h1>{isFinishing ? "本厂做尾" : "发起返工"}</h1>
-        <p>{receipt?<>{receipt.poNumber} · {receipt.color} · {receipt.receivedAt?new Date(receipt.receivedAt).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'}):receipt.receivedDate??'日期待核'} · 本笔实收 {receipt.quantity} 件</>:isFinishing ? "沿用订单回货与源单资料发起做尾。" : "只填返工真正需要的资料；款号由订单回货自动带入。"}</p>
+        {back&&<a href={back}>返回清单</a>}
+        {!entry&&<p>{receipt?<>{receipt.poNumber} · {receipt.color} · {receipt.receivedAt?new Date(receipt.receivedAt).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'}):receipt.receivedDate??'日期待核'} · 本笔实收 {receipt.quantity} 件</>:isFinishing ? "沿用订单回货与源单资料发起做尾。" : "只填返工真正需要的资料；款号由订单回货自动带入。"}</p>}
       </div>
       <StatusBadge tone={complete ? "success" : "info"}>{complete ? "可以提交" : "填写中"}</StatusBadge>
     </div> : null}
 
     <Surface className="rework-v2-core">
-      <div className="rework-v2-section-heading">
+      {card?<GarmentReceiptCard source={card} image={sourceImage}/>:<div className="rework-v2-section-heading">
         <div><h2>{embedded ? "返工核心资料" : "核心资料"}</h2><p><strong>*</strong> 为必填；其他资料按实际情况补充。</p></div>
         {embedded ? <StatusBadge tone={availableImageCount || order?.originalQualityReportAvailable ? "success" : "info"}>{order?.originalQualityReportAvailable ? '可沿用原质检报告' : `${formatBusinessDecimal(availableImageCount)} 份报告`}</StatusBadge> : null}
-      </div>
+      </div>}
       <div className="rework-v2-grid">
-        <label><span>款号 <b>*</b></span><input value={history ? historicalValue("款号") : form.styleNo} disabled={Boolean(history) || busy || Boolean(receivingBatchId || order?.receivingBatchId)} readOnly={Boolean(receivingBatchId || order?.receivingBatchId)} onChange={(event) => { setForm({ ...form, styleNo: event.target.value }); pendingSubmit.current = null; }} placeholder="从订单回货自动带入" /></label>
-        <label><span>加工厂 <b>*</b></span><div className="rework-v2-control">{history ? <input readOnly value={historicalValue("加工厂")} /> : <FactorySearch factories={options.factories} value={form.factory} disabled={busy||fixedFactory||Boolean(isFinishing&&order)} onChange={(factory) => { setForm({ ...form, factory, tailInspectionCostBearer: factory === "own_factory" && form.tailInspectionCostBearer === "processing_factory" ? "" : form.tailInspectionCostBearer }); pendingSubmit.current = null; }} />}</div></label>
-        <label><span>订单跟单 <b>*</b></span><div className="rework-v2-control">{history ? <input readOnly value={historicalValue("订单跟单")} /> : <SearchSelect options={options.merchandisers.map((item) => ({ value: item.userId, label: item.displayName }))} value={form.merchandiserUserId} placeholder="搜索订单跟单" emptyText="没有匹配的订单跟单" disabled={busy||Boolean(isFinishing&&order)} onChange={(merchandiserUserId) => { setForm({ ...form, merchandiserUserId }); pendingSubmit.current = null; }} />}</div></label>
+        {!card&&<label><span>款号 <b>*</b></span><input value={history ? historicalValue("款号") : form.styleNo} disabled={Boolean(history) || busy || Boolean(receivingBatchId || order?.receivingBatchId)} readOnly={Boolean(receivingBatchId || order?.receivingBatchId)} onChange={(event) => { setForm({ ...form, styleNo: event.target.value }); pendingSubmit.current = null; }} placeholder="从订单回货自动带入" /></label>}
+        {(!card||!(fixedFactory||isFinishing&&order))&&<label><span>加工厂 <b>*</b></span><div className="rework-v2-control">{history ? <input readOnly value={historicalValue("加工厂")} /> : <FactorySearch factories={options.factories} value={form.factory} disabled={busy||fixedFactory||Boolean(isFinishing&&order)} onChange={(factory) => { setForm({ ...form, factory, tailInspectionCostBearer: factory === "own_factory" && form.tailInspectionCostBearer === "processing_factory" ? "" : form.tailInspectionCostBearer }); pendingSubmit.current = null; }} />}</div></label>}
+        {(!card||!card.merchandiserName||!form.merchandiserUserId)&&<label><span>订单跟单 <b>*</b></span><div className="rework-v2-control">{history ? <input readOnly value={historicalValue("订单跟单")} /> : <SearchSelect options={options.merchandisers.map((item) => ({ value: item.userId, label: item.displayName }))} value={form.merchandiserUserId} placeholder="搜索订单跟单" emptyText="没有匹配的订单跟单" disabled={busy||Boolean(isFinishing&&order)} onChange={(merchandiserUserId) => { setForm({ ...form, merchandiserUserId }); pendingSubmit.current = null; }} />}</div></label>}
         {!isFinishing ? <fieldset className="rework-v2-tail-choice" disabled={busy || Boolean(history)}>
           <legend>是否需要整查？</legend>
           <label><input type="radio" name="tailInspectionRequired" checked={displayedMode === "inspection"} onChange={() => { setForm({ ...form, specialProcessType: "inspection", tailInspectionRequired: true }); pendingSubmit.current = null; }} />是</label>
@@ -801,7 +885,7 @@ export function ReworkInitiationV2Form({
           <label><span>印绣花跟单</span><div className="rework-v2-control">{history ? <input readOnly value={historicalValue("印绣花跟单")} /> : <SearchSelect options={supplyOptions.embroideryWashingMerchandisers.map((item) => ({ value: item.userId, label: item.displayName }))} value={form.embroideryMerchandiserUserId} placeholder="没有可留空" emptyText="没有匹配的印绣花跟单" disabled={busy} onChange={(embroideryMerchandiserUserId) => { setForm({ ...form, embroideryMerchandiserUserId }); pendingSubmit.current = null; }} />}</div></label>
         </div>
       </details> : null}
-      {isFinishing && sourceImageAttachmentId ? <div className="rework-v2-image-grid">
+      {isFinishing && !sourceImage && sourceImageAttachmentId ? <div className="rework-v2-image-grid">
         <a href={apiUrl(`tools/attachments/${sourceImageAttachmentId}/download?mode=preview`)} target="_blank" rel="noreferrer">
           <img src={apiUrl(`tools/attachments/${sourceImageAttachmentId}/download?mode=preview`)} alt="源订单款图" />
         </a>
@@ -809,19 +893,26 @@ export function ReworkInitiationV2Form({
       {order?.hasOtherOpenStyleOrder ? <p className="rework-v2-same-style-warning">同款号存在其他未完结单；系统仅提示，不会自动合并</p> : null}
     </Surface>
 
-    {!embedded && !isFinishing ? <Surface className="rework-v2-images">
+    {(!embedded || entry) && !isFinishing && !history ? <Surface className="rework-v2-images">
       <div className="rework-v2-section-heading">
-        <div><h2>上传报告 <b>*</b></h2><p>至少 1 张，最多 {MAX_REWORK_ATTACHMENTS} 张；支持 JPEG / PNG / WebP。</p></div>
-        <StatusBadge tone={images.length ? "success" : "info"}>{images.length}/{MAX_REWORK_ATTACHMENTS}</StatusBadge>
+        <div><h2>上传报告 <b>*</b></h2><p>{originalReports.length?"更换仅用于本张返工单，原质检报告保留。":<>至少 1 张，最多 {MAX_REWORK_ATTACHMENTS} 张；支持 JPEG / PNG / WebP。</>}</p></div>
+        {originalReports.length?<StatusBadge tone="success">已带入本次质检报告</StatusBadge>:<StatusBadge tone={images.length ? "success" : "info"}>{images.length}/{MAX_REWORK_ATTACHMENTS}</StatusBadge>}
       </div>
+      {entry&&originalReports.length>0&&<div className="garment-pictures">
+        {originalReports.map((id,i)=>{
+          const src=garmentPhotoUrl(entry,entry.eventId,id);
+          return <a key={id} href={src} target="_blank" rel="noreferrer"><img src={src} alt={`原质检报告 ${i+1}`}/>预览</a>;
+        })}
+      </div>}
+      {imageRetry&&<button type="button" disabled={uploading} onClick={()=>void bindReports(imageRetry)}>重新保存报告</button>}
       <label className="rework-v2-upload">
-        <span>{uploading ? "正在上传…" : "＋ 上传报告"}</span>
-        <input type="file" accept="image/*" multiple disabled={busy || uploading || images.length >= MAX_REWORK_ATTACHMENTS} onChange={(event) => { void uploadFiles(event.target.files); event.target.value = ""; }} />
+        <span>{uploading ? "正在上传…" : originalReports.length?"更换":"＋ 上传报告"}</span>
+        <input type="file" accept="image/*" multiple disabled={busy || uploading || !!imageRetry || submitted || !!reworkOrderId&&!order || images.length >= MAX_REWORK_ATTACHMENTS} onChange={(event) => { void uploadFiles(event.target.files); event.target.value = ""; }} />
       </label>
       {images.length ? <div className="rework-v2-image-grid">
         {images.map((image) => <article key={image.attachmentId}>
           <a href={image.previewUrl} target="_blank" rel="noreferrer"><img src={image.previewUrl} alt={image.filename} /></a>
-          <button type="button" disabled={busy || uploading} onClick={() => removeImage(image.attachmentId)}>移除</button>
+          <button type="button" disabled={busy || uploading || !!imageRetry || submitted} onClick={() => removeImage(image.attachmentId)}>移除</button>
         </article>)}
       </div> : null}
     </Surface> : null}
@@ -830,7 +921,7 @@ export function ReworkInitiationV2Form({
       <div className="rework-v2-actions">
         {!isFinishing ? <Button
           type="button"
-          disabled={busy || uploading || (Boolean(reworkOrderId) && !order)}
+          disabled={busy || uploading || !!imageRetry || submitted || (Boolean(reworkOrderId) && !order)}
           onClick={(event) => {
             event.preventDefault();
             event.stopPropagation();
@@ -840,7 +931,7 @@ export function ReworkInitiationV2Form({
         <Button
           type="button"
           variant="primary"
-          disabled={busy || uploading || (Boolean(reworkOrderId) && !order)}
+          disabled={busy || uploading || !!imageRetry || submitted || (Boolean(reworkOrderId) && !order)}
           onClick={() => void submit()}
         >{isFinishing ? "提交做尾" : "提交返工"}</Button>
       </div>

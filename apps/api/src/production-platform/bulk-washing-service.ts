@@ -49,7 +49,7 @@ async function assembleWashingSheet(db:WashingDB,orderId:string,plans:WashingPla
  const observed=observationAt??businessNow().toISOString(),termination=await journeyTermination(db,{kind:'order',id:orderId},observed);
  const inputs=[...receipts.map(r=>({scopeId:`receipt:${r.receiptId}`,lineId:r.lineId,factoryDecisionId:null,quantityVersion:r.quantityVersion,quantity:r.quantity,
   label:`收货批次 ${r.receiptId.slice(0,8)}`,receivedAt:r.receivedAt,availableAt:r.receivedAt??(r.receivedDate?`${r.receivedDate}T00:00:00+08:00`:null),mode:'after_receipt' as const,
-  allowedSend:r.inspected?r.qualifiedQuantity:0})),...factories.map(r=>({scopeId:`factory:${r.production_order_id}:${r.factory_decision_id??'original'}:${r.line_id}`,
+  allowedSend:r.inspected?r.qualifiedQuantity??(r.result==='qualified'?r.quantity:0):0})),...factories.map(r=>({scopeId:`factory:${r.production_order_id}:${r.factory_decision_id??'original'}:${r.line_id}`,
   lineId:r.line_id as string,factoryDecisionId:r.factory_decision_id as string|null,quantity:Number(r.quantity),quantityVersion:washingHash([r.production_order_id,r.factory_decision_id,r.sourcing_decision_id,r.line_id,Number(r.quantity)]),
   label:`${r.supplier_name_snapshot} · ${r.po_number??r.color}`,receivedAt:null,availableAt:r.dispatched_at?new Date(r.dispatched_at).toISOString():null,mode:'factory' as const,allowedSend:0}))];
  const selected=[];

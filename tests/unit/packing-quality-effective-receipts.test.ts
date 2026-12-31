@@ -36,3 +36,14 @@ it('does not substitute another receipt for an explicitly packed quantity, inclu
  expect(packingQualityCoverage(allocated,[{...first,inspected:false},rest]).effectiveQuantity).toBeNull();
  expect(packingQualityCoverage(allocated,[first,rest]).effectiveQuantity).toBe(60);
 });
+it('uses actual allocated units independently of new receipt inspection opinions without inventing a passed count',()=>{
+ const received={...quality[1]!,quantity:2,quantityVersion:'v1',eventId:null,priorInspection:false,inspected:false,qualifiedQuantity:0};
+ const named={...line,packingAllocations:[{receiptId:received.receiptId,quantityVersion:'v1',quantity:2,actualTime:{precision:'unknown' as const}}]};
+ for(const check of [received,...(['qualified','unqualified'] as const).map(result=>({...received,result,eventId:'record',qualifiedQuantity:null,inspected:true}))]){
+  const coverage=packingQualityCoverage(named,[check]);
+  expect(coverage.effectiveQuantity).toBe(2);
+  expect(coverage.checks[0]).toEqual(check);
+  expect(packingQualityCoverage(named,[check],new Map([[check.receiptId,null]])).effectiveQuantity).toBeNull();
+ }
+ expect(packingQualityCoverage(named,[{...received,eventId:'old',priorInspection:true}]).effectiveQuantity).toBeNull();
+});
