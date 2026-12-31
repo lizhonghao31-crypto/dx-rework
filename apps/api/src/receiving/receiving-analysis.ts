@@ -1,3 +1,4 @@
+import {backfillDateSql} from './receiving-date.js';
 import {RECEIVING_PACKING_SCOPE_UNRESOLVED_SQL,RECEIVING_GROUP_PACKING_JOIN_SQL,RECEIVING_COMPARISON_MATCH_SQL,RECEIVING_GROUP_RESOLUTION_SCOPE_SQL} from './receiving-quantity-query.js';
 import { ReceivingAnalysisQuerySchema, ReceivingAnalysisResponseSchema } from "@dx-rework/contracts";
 import type { Pool } from "pg";
@@ -8,13 +9,14 @@ import { productionNotExcluded } from "../sourcing/production-visibility.js";
 // Shared explicit receipt relationship for PR11/12. Never infer an order from a style/name.
 // Batch-level adjustments cannot be assigned to individual production orders by guessing.
 export const RECEIVING_ANALYSIS_LINKS_SQL = `SELECT receipt.receipt_id,receipt.receiving_batch_id,
- receipt.received_at,COALESCE(correction.actual_quantity,receipt.actual_quantity)::bigint AS actual_quantity,
+ receipt.received_at,${backfillDateSql('receipt','creation')} AS received_date,COALESCE(correction.actual_quantity,receipt.actual_quantity)::bigint AS actual_quantity,
  correction.correction_id,link.production_order_id,(to_jsonb(link)->>'factory_decision_id')::uuid AS factory_decision_id,
  batch.deleted_at IS NOT NULL AS archived,
  EXISTS(SELECT 1 FROM sourcing_production_exclusions exclusion
    WHERE exclusion.production_order_id=link.production_order_id) AS excluded
  FROM receiving_receipts receipt JOIN receiving_batches batch USING(receiving_batch_id)
  LEFT JOIN sourcing_effective_receipt_links link USING(receipt_id)
+ LEFT JOIN operation_events creation ON creation.event_id=receipt.operation_event_id
  LEFT JOIN LATERAL (SELECT item.actual_quantity,item.correction_id FROM receiving_receipt_corrections item
    WHERE item.receipt_id=receipt.receipt_id ORDER BY item.created_at DESC,item.correction_id DESC LIMIT 1) correction ON true`;
 
@@ -89,7 +91,7 @@ export async function readReceivingAnalysis(database: Pool, baseSql: string, act
         f.receiving_handled AS "receivingHandled",f.packing_handled AS "packingHandled",
         ARRAY(SELECT receiving_batch_id FROM scoped_batches WHERE group_key=f.group_key ORDER BY receiving_batch_id) AS "batchIds",
         COALESCE((SELECT jsonb_agg(jsonb_build_object(
-          'receiptId',receipt.receipt_id,'receivingBatchId',receipt.receiving_batch_id,'receivedAt',receipt.received_at,
+          'receiptId',receipt.receipt_id,'receivingBatchId',receipt.receiving_batch_id,'receivedAt',coalesce(to_jsonb(receipt.received_date),to_jsonb(receipt.received_at)),
           'documentQuantity',receipt.effective_document::text,
           'deliveryNoteReceiptId',receipt.note_ref,'deliveryNoteBasis',receipt.basis,
           'defectiveQuantity',receipt.effective_defective::text,'wasteQuantity',receipt.waste_quantity::text,

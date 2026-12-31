@@ -1,3 +1,4 @@
+import {backfillDateSql} from './receiving-date.js';
 import {deliveryNoteBasisSql} from './receiving-delivery-note.js';
 import type {PoolClient} from 'pg';
 export type RepeatedReceivingSource = "jiashun" | "other_factory";
@@ -174,6 +175,7 @@ const receivingBoardBaseSql = (scope: string, except?:'$5'|'$13') => {
                 coalesce(correction.after_state#>>'{receiptAfter,wasteQuantity}',correction.after_state->>'wasteQuantity',
                   event.after_state->>'wasteQuantity')::bigint AS waste_quantity,
                 event.after_state->>'deliveryNoteReceiptId' AS note_ref,
+                ${backfillDateSql('r','event')} AS received_date,
                 row_number() OVER (PARTITION BY r.receiving_batch_id ORDER BY r.received_at,r.receipt_id)=1 AS first_in_batch,
                 coalesce(event.after_state->>'deliveryNoteBasis','unknown')<>'unknown' AS explicit_note,
                 ${deliveryNoteBasisSql("r","event",receiptRevisionCutoff)} AS declared_basis,

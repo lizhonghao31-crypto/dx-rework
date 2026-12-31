@@ -1,4 +1,5 @@
 import { receiptFactoryNames } from './receipt-factory-names.js';
+import {beijingCalendarDate} from '@dx-rework/contracts/digital-production';
 import {receiptQuantityVersionSql} from './receiving-delivery-note.js';
 import {receiptRevisionCutoff} from './receiving-quantity-query.js';
 import type {DeliveryNoteBasis} from '@dx-rework/contracts';
@@ -443,7 +444,7 @@ export async function readReceivingBoard(
                     'defectiveQuantity',history.defective_quantity,
                     'cumulativeActualQuantity',history.cumulative_actual_quantity,
                     'differenceQuantity',history.cumulative_comparison_quantity-history.cumulative_document_quantity,
-                    'receivedAt',history.received_at,
+                    'receivedAt',coalesce(to_jsonb(history.received_date),to_jsonb(history.received_at)),
                     'receiverName',history.receiver_name
                   )
                   ORDER BY history.received_at DESC,history.receipt_id DESC
@@ -455,7 +456,7 @@ export async function readReceivingBoard(
                   receipt.effective_actual AS actual_quantity,receipt.effective_defective AS defective_quantity,
                   receipt.note_ref,receipt.basis,receipt.waste_quantity,
                   receipt.effective_actual+receipt.comparison_delta AS comparison_quantity,
-                  receipt.received_at,users.display_name AS receiver_name,
+                  receipt.received_at,receipt.received_date,users.display_name AS receiver_name,
                   row_number() OVER history AS sequence,
                   (sum(receipt.effective_actual) OVER history)::bigint AS cumulative_actual_quantity,
                   (sum(receipt.effective_actual+receipt.comparison_delta) OVER history)::bigint AS cumulative_comparison_quantity,
@@ -494,6 +495,7 @@ export async function readReceivingBoard(
     const affectedCuts=[...new Set(exceptions.flatMap(row=>row.cuttingId?[row.cuttingId]:[]))];
     const effective=new Map((await readNativeReceivingTotals(client,affectedCuts,exceptions.map(row=>row.receiptId))).map(row=>[row.group_key,Number(row.current_actual_quantity)]));
     const allRows: BoardRow[] = rowsResult.rows.map((row) => {
+     const latestDay=beijingCalendarDate(row.last_received_at);
      const batchHistory=new Set([row.receiving_batch_id,...row.receiving_history.map(item=>item.receivingBatchId)]);
      const pendingReceiptCount=new Set([...(affected.get(row.group_key)??[]),...[...batchHistory].flatMap(id=>[...(affected.get('batch:'+id)??[])])]).size;
      return {
@@ -554,7 +556,9 @@ export async function readReceivingBoard(
         cumulativeActualQuantity: Number(item.cumulativeActualQuantity),
         differenceQuantity: Number(item.differenceQuantity),
       })),
-      lastReceivedAt: row.last_received_at.toISOString(),
+      // If several receipts share the latest day and one lacks a clock, the latest time is unknown.
+      lastReceivedAt: row.receiving_history.some(item=>item.receivedAt===latestDay)
+        ? latestDay : row.last_received_at.toISOString(),
       lastReceiverName: row.last_receiver_name,
       reworkOrderId: row.rework_order_id,
       reworkStatus: lifecycle(row.rework_status),

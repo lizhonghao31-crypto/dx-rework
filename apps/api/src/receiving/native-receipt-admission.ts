@@ -1,10 +1,11 @@
+import {dispatchedByReceipt} from './receiving-date.js';
 import type {PoolClient} from 'pg';
 import {ApplicationError} from '../platform/errors.js';
 import {pendingReceivingForAuthorizedOrders} from './pending-receiving-original-allocation.js';
 import {assertWholeOrderActive} from '../production-platform/whole-order-visibility.js';
 import {NATIVE_RECEIVING_MANAGED_SQL} from './native-receipt-qualification.js';
 
-type NativeInput={receiptRevision?:string;cuttingOrderId?:string;productionOrderId?:string;factoryDecisionId?:string|null;styleNo:string;receivedAt:string};
+type NativeInput={receiptRevision?:string;cuttingOrderId?:string;productionOrderId?:string;factoryDecisionId?:string|null;styleNo:string;receivedAt:string;receivedDate?:string|null};
 type Association={expected:number;received:number;orderId:string;productionOrderId:string;factoryDecisionId:string|null;lineId:string};
 
 const conflict=(message:string):never=>{throw new ApplicationError('CONFLICT',message,409);};
@@ -57,7 +58,7 @@ export async function admitNativeReceipt(db:PoolClient,input:NativeInput):Promis
  const matches=scopes.filter(row=>(!input.productionOrderId||row.identity.productionId===input.productionOrderId)&&
   (input.factoryDecisionId===undefined||row.factoryDecisionId===input.factoryDecisionId)&&
   row.balance.status!=='unresolved'&&row.balance.remaining!==null&&(row.balance.remaining>0||!!input.receiptRevision)&&
-  row.eligibleFrom<=actual);
+  dispatchedByReceipt(row.eligibleFrom,actual,input.receivedDate));
  if(matches.length!==1)return conflict('工厂或收货记录已变更，请返回原待收货核对');
  const selected=matches[0]!;
  return {expected:selected.expectedQuantity!,received:selected.balance.received!,orderId:root.id,productionOrderId:selected.identity.productionId,factoryDecisionId:selected.factoryDecisionId,lineId:selected.identity.lineId};

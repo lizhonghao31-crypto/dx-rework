@@ -1,3 +1,4 @@
+import {receivingTime} from './receiving-time.js';
 import { SearchableSelect } from "./search-select.js";
 import { factoryReceiptKey, loadFactoryReceiptOptions } from "./factory-receipt-options.js";
 import { useEffect, useState } from "react";
@@ -78,7 +79,7 @@ export function ProductionReceiptSummary({productionOrderId,refreshKey,factoryDe
  if(error)return <p role="alert">{error}</p>;if(!data)return null;
  return <Surface className="sourcing-list-card"><h2>发货与实际回货</h2><p>{data.shippedOn?`${data.shippedOn} 已发货 · `:null}首款 {data.firstStyleNo}{data.expectedQuantity===null?null:` · 预计 ${data.expectedQuantity} 件`}</p>
   <p>发货不代表仓库已收货。以下为仓库关联的实收记录；批次汇总调整仍以订单回货页面为准。</p>
-  {data.receipts.length?data.receipts.map(r=><p key={r.receiptId}>{new Date(r.receivedAt).toLocaleString("zh-CN",{timeZone:"Asia/Shanghai"})} · {r.pendingQualification?'原登记':'实收'} {r.actualQuantity} 件{r.archived?" · 批次已归档":r.pendingQualification?` · 待核，未计入有效实收 · ${r.pendingQualification}`:""}</p>):<p>尚无关联的实际收货记录。</p>}
+  {data.receipts.length?data.receipts.map(r=><p key={r.receiptId}>{receivingTime(r.receivedAt)} · {r.pendingQualification?'原登记':'实收'} {r.actualQuantity} 件{r.archived?" · 批次已归档":r.pendingQualification?` · 待核，未计入有效实收 · ${r.pendingQualification}`:""}</p>):<p>尚无关联的实际收货记录。</p>}
  </Surface>;
 }
 
