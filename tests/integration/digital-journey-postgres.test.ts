@@ -901,8 +901,8 @@ const databaseUrl=process.env.TEST_DATABASE_URL;
     const series=new SeriesPlanService(db),closure=new OrderClosureService(db);
     expect(await series.read(pmcActor,id)).toMatchObject({canEditSeries:false,canApply:false,canRequest:false});
     expect(await series.read(managerActor,id)).toMatchObject({canApply:true,canRequest:true});
-    expect(await closure.read(pmcActor,id)).toMatchObject({canClose:false,canRecordQuality:false,canOpenReceiving:true,canOpenRework:true});
-    await expect(closure.close(pmcActor,id,{reason:'TEST pure PMC cannot close',expectedRevision:'a'.repeat(64)},randomUUID())).rejects.toMatchObject({statusCode:403});
+    expect(await closure.read(pmcActor,id)).toMatchObject({canRecordQuality:false,canOpenReceiving:true,canOpenRework:true});
+    expect(closure).not.toHaveProperty('close');expect(await closure.read(pmcActor,id)).not.toHaveProperty('canClose');
     expect((await db.query("SELECT plan_json FROM digital_sla_plans WHERE production_order_id=$1 ORDER BY revision",[id])).rows).toEqual(before);
   },testExecutionConfig.correctnessTimeoutMs);
 

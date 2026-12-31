@@ -12,7 +12,7 @@ type Pending={file:File;key:string;preview:string;attachmentId?:string;error?:st
 const path=(scope:Scope)=>`orders/${scope.orderId}/closure/quality/${scope.receiptId}/${scope.quantityVersion}`;
 const {apiUrl}=createWebUrls(import.meta.env.BASE_URL);
 
-export function OriginalGarmentQualityPhotos({orderId,receipt}:{orderId:string;receipt:ReceiptQualityFact}){
+export function OriginalGarmentQualityPhotos({orderId,receipt}:{orderId:string;receipt:Pick<ReceiptQualityFact,'receiptId'|'quantityVersion'|'eventId'|'attachmentIds'>}){
  if(!receipt.eventId||!receipt.attachmentIds?.length)return null;
  const origin=path({orderId,receiptId:receipt.receiptId,quantityVersion:receipt.quantityVersion});
  return <ul aria-label="原到仓质检报告">{receipt.attachmentIds.map((id,i)=><li key={id}><a href={apiUrl(`digital-production/${origin}/history/${receipt.eventId}/attachments/${id}`)} target="_blank" rel="noreferrer">查看原质检图片 {i+1}</a></li>)}</ul>;

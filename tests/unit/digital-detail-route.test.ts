@@ -42,6 +42,15 @@ describe("legacy digital detail compatibility", () => {
     expect(digitalDetailRoute(search).kind).toBe('invalid');
     expect(digitalDetailReturnUrl('/ui/digital-production'+search,'/')).toBeNull();
   });
+  it('keeps exact original references and rejects mixed order and receipt targets',()=>{
+    for(const kind of ['order','closure']){
+      expect(digitalDetailRoute(`?${kind}=${id}&originalReceiving=receipt&originalReceivingId=${id}`)).toEqual({kind,id});
+      expect(digitalDetailRoute(`?${kind}=${id}&originalEvent=${id}&originalReceivingId=${id}`).kind).toBe('invalid');
+      expect(digitalDetailRoute(`?${kind}=${id}&originalEvent=${id}&bulk=${other}`).kind).toBe('invalid');
+    }
+    expect(digitalDetailRoute(`?closure=${id}&order=${id}`).kind).toBe('invalid');
+    expect(digitalDetailRoute(`?closure=${id}&originalReceivingId=${id}&qualityReceipt=${id}&qualityQuantityVersion=${id}`).kind).toBe('invalid');
+  });
   it.each(["closure", "factory", "bulk", "instruction", "budget", "arrangement", "development", "task", "order", "shortLead"])("opens exact %s without a homepage", kind => {
     expect(digitalDetailRoute(`?${kind}=${id}`)).toEqual({ kind, id });
   });

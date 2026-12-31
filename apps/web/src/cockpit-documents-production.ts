@@ -13,7 +13,7 @@ const reworkOriginalLabels:Record<FinanceNodeKey,string>={
  quantity_adjustment:'数量调整',responsibility:'责任判定',owner_signature:'老板签字',
  settlement_ledger:'责任台账',settlement_followup:'扣款跟进',
 };
-const originalRead=async(order:OrderJourney,domain:'bulk-preparation'|'factory-flow'|'closure',read:CockpitDocumentReader,signal:AbortSignal)=>{const data=row(await read(`digital-production/orders/${order.orderId}/${domain}`,signal));sameEntity(data,'orderId',order.orderId!,'原单资料');return data;};
+const originalRead=async(order:OrderJourney,domain:'bulk-preparation'|'factory-flow'|'receipt-facts',read:CockpitDocumentReader,signal:AbortSignal)=>{const data=row(await read(`digital-production/orders/${order.orderId}/${domain}`,signal));sameEntity(data,'orderId',order.orderId!,'原单资料');return data;};
 function materialEntries(data:Row,oid:string,source=false):CockpitDocumentEntry[]{
  if(source){const resource=row(data.resource);check(resource.kind==='source'&&resource.id===oid);}else sameEntity(data,'orderId',oid,'物料资料');const history=checkedRows(data.history,f=>textValue(f.recordId)&&positiveValue(f.version)&&typeof f.valid==='boolean');
  return history.map(f=>({id:`material:${f.recordId}:${f.version}`,label:`${preparationMaterialLabels[f.kind as keyof typeof preparationMaterialLabels]??'原物料记录'} v${f.version} · ${f.valid?(f.state==='ready'?'已登记备齐':f.state==='partial'?'部分到位':f.state==='withdrawn'?'已撤回':'待核实'):'原版待核对'}`,
@@ -109,17 +109,31 @@ export async function factoryDirectory(order:OrderJourney,read:CockpitDocumentRe
  if(kind==='factory')for(const q of checkedRows(sheet.checks,q=>textValue(q.checkId)&&Array.isArray(q.attachmentIds)))entries.push({id:str(q.checkId),label:`工艺检查 · ${q.result}`,at:str(q.checkedAt),by:str(q.checkedBy),url:original('factory',oid),originalUrl:originalEvent('check',q.checkId),note:[lineLabel(order,str(q.lineId)),str(q.problem),str(q.treatment)].filter(Boolean).join('；'),files:strings(q.attachmentIds).map((id,i)=>file(id,`检查图片 ${i+1}`,`digital-production/orders/${oid}/factory-flow/attachments/${encodeURIComponent(id)}`))});
  return result(entries,kind==='factory_history'?'原历史只读，不计当前待办、进度分母或结案条件。':'原工艺收发、复查及仓库实际发厂记录。');
 }
-export async function receivingDirectory(order:OrderJourney,read:CockpitDocumentReader,signal:AbortSignal,kind:'receiving'|'packing'|'closure'):Promise<CockpitDocumentResult>{
- if(!order.orderId)return {state:'not_applicable',entries:[]};const oid=order.orderId,sheet=await originalRead(order,'closure',read,signal);requireFields(sheet,['lines','closed']);const lines=checkedRows(sheet.lines,l=>textValue(l.lineId)&&nullableText(l.receivingBatchId));check(sheet.closed===null||typeof sheet.closed==='object');
- if(kind==='closure'){const closed=row(sheet.closed);return closed.closedAt?result([{id:`closure:${oid}`,label:'本期特殊结案记录',url:original('closure',oid),at:str(closed.closedAt),by:str(closed.closedBy),note:str(closed.reason),children:strings(closed.outstanding).map((label,i)=>({id:`outstanding:${i}`,label}))}]):{state:'unknown',entries:[{sourceOnly:true,id:`closure-source:${oid}`,label:'查看本期结案依据与待核事项',url:original('closure',oid),note:'来源入口不代表已结案'}],note:'当前结案条件沿原收尾页，不用目录记录数判定完成。'};}
- const ids=[...new Set(lines.map(l=>str(l.receivingBatchId)).filter(Boolean))],entries:CockpitDocumentEntry[]=ids.map(id=>({sourceOnly:true,id,label:lines.filter(l=>l.receivingBatchId===id).map(l=>lineLabel(order,str(l.lineId))).join(' / '),url:original('closure',oid),note:'按需读取此批原实收/装箱记录；批次关联不等于已经登记本动作',load:{kind:kind==='packing'?'packing':'receiving',path:`receiving/batches/${id}/document-history`,id}}));
+export async function receivingDirectory(order:OrderJourney,read:CockpitDocumentReader,signal:AbortSignal,kind:'receiving'|'packing'):Promise<CockpitDocumentResult>{
+ if(!order.orderId)return {state:'not_applicable',entries:[]};const oid=order.orderId,sheet=await originalRead(order,'receipt-facts',read,signal);requireFields(sheet,['lines','closed']);const lines=checkedRows(sheet.lines,l=>textValue(l.lineId)&&nullableText(l.receivingBatchId));check(sheet.closed===null||typeof sheet.closed==='object');
+ const orderUrl=original('order',oid);
+ const ids=[...new Set(lines.map(l=>str(l.receivingBatchId)).filter(Boolean))];
+ const entries:CockpitDocumentEntry[]=ids.map(id=>{
+  const batchLines=lines.filter(l=>l.receivingBatchId===id);
+  const anchor=batchLines.length===1?(kind==='packing'?'packing-':'line-')+str(batchLines[0]!.lineId):kind==='packing'?'packing':'receipts';
+  return {sourceOnly:true,id,label:batchLines.map(l=>lineLabel(order,str(l.lineId))).join(' / '),url:orderUrl+'#'+anchor,
+   note:'按需读取此批原实收/装箱记录；批次关联不等于已经登记本动作',load:{kind,path:`receiving/batches/${id}/document-history`,id}};
+ });
  if(kind==='receiving'){
-  if(sheet.quality!==undefined)for(const q of checkedRows(sheet.quality,q=>textValue(q.receiptId)&&typeof q.inspected==='boolean'))entries.push({id:`quality:${q.receiptId}`,label:`到仓成衣QC · ${q.inspected?'本批范围已检查':q.priorInspection?'数量变更，原检查待复核':'待检查'}`,at:str(q.completedAt),by:str(q.operator),url:original('closure',oid),note:`${lineLabel(order,str(q.lineId))} · 实收 ${q.quantity??'未核'}件${q.inspected?` · 本批合格 ${q.qualifiedQuantity}件`:''}；${str(q.problem)}`});
+  const closed=row(sheet.closed);
+  if(closed.closedAt)entries.push({id:`closure:${oid}`,label:'历史特殊结案记录',url:orderUrl+'#special-closure',at:str(closed.closedAt),
+   by:str(closed.closedBy),note:str(closed.reason),children:strings(closed.outstanding).map((label,i)=>({id:`outstanding:${i}`,label}))});
+  if(sheet.quality!==undefined)for(const q of checkedRows(sheet.quality,q=>textValue(q.receiptId)&&typeof q.inspected==='boolean')){
+   const resultText=q.qualifiedQuantity!=null?`本批合格 ${q.qualifiedQuantity}件`:q.result==='qualified'?'合格':q.result==='unqualified'?'不合格':'';
+   entries.push({id:`quality:${q.receiptId}`,label:`到仓成衣QC · ${q.inspected?'本批范围已检查':q.priorInspection?'数量变更，原检查待复核':'待检查'}`,
+    at:str(q.completedAt),by:str(q.operator),url:orderUrl+'#receipt-'+str(q.receiptId),
+    note:[lineLabel(order,str(q.lineId)),str(q.supplierName),`实收 ${q.quantity??'未核'}件`,q.inspected?resultText:'',str(q.problem)].filter(Boolean).join(' · ')});
+  }
   // Separate factory inspection collection, not the cutting-craft checks array.
   entries.push({sourceOnly:true,id:'factory-garment-checks',label:'工厂成衣检查记录',load:{kind:'factory_garment_checks',path:`digital-production/orders/${oid}/factory-flow`,id:oid}});
   entries.push({sourceOnly:true,id:'receipt-quality-history',label:'到仓成衣检查历史（展开读取）',load:{kind:'order_events_quality',path:`digital-production/orders/${oid}/closure/history`,id:oid}});
  }
- return {...result(entries),state:kind==='receiving'&&rows(sheet.quality).length?'created':'unknown',note:kind==='packing'?'按需查看真实装箱及差异记录；批次关联不是装箱完成，责任签字和财务不是装箱前提。':'按原实收批次及有效数量版本查看；目录入口不代表已经产生原单。'};
+ return {...result(entries),state:kind==='receiving'&&(rows(sheet.quality).length||row(sheet.closed).closedAt)?'created':'unknown',note:kind==='packing'?'按需查看真实装箱及差异记录；批次关联不是装箱完成，责任签字和财务不是装箱前提。':'按原实收批次及有效数量版本查看；目录入口不代表已经产生原单。'};
 }
 export async function reworkDirectory(order:OrderJourney):Promise<CockpitDocumentResult>{
  const linked=records(order,'rework');return linked.length?result(linked.map(r=>({id:r.id,label:'QC返工 / 本厂做尾原单',url:r.url!,load:{kind:'rework',path:`rework-orders/${r.id}/business-detail`,originalPath:`rework-orders/${r.id}/business-detail?originalNodes=true`,id:r.id}}))):{state:'unknown',entries:[],note:'当前没有可读取的关联返工单；不据此推定不存在或要求新建。'};
@@ -141,10 +155,11 @@ export async function loadProductionEntry(entry:CockpitDocumentEntry,read:Cockpi
   sameEntity(data,'orderId',l.id,'历史资料');const family=l.kind==='order_events_fabric'?'fabric':'receipt_quality';check(data.family===family&&(data.nextBeforeId===null||textValue(data.nextBeforeId)));const items=checkedRows(data.items,h=>textValue(h.eventId)&&textValue(h.kind));
   const children:CockpitDocumentEntry[]=items.map(h=>{
    const p=row(h.payload);
+   const originalUrl=original(family==='fabric'?'bulk':'order',l.id)+'&'+new URLSearchParams({originalEvent:str(h.eventId)});
    return {id:str(h.eventId),label:h.kind==='bulk_fabric_report'?'原验布报告':h.kind==='bulk_fabric_decision'?'原质量处理决定':h.kind==='garment_receipt_qc_time_verified'?'原到仓检查时间核实':'原到仓成衣检查',
     at:str(h.occurredAt)||str(h.recordedAt),by:str(h.operatorName),
-    originalUrl:original(family==='fabric'?'bulk':'closure',l.id)+'&'+new URLSearchParams({originalEvent:str(h.eventId)}),
-    note:[str(p.material),str(p.result),p.allowUse===undefined?'':p.allowUse?'当次允许使用':'当次继续处理',p.qualifiedQuantity===undefined?'':`当次合格 ${p.qualifiedQuantity}件`,str(p.note),str(p.problem),str(p.reason),'历史记录，当前有效性见原单'].filter(Boolean).join('；')};
+    originalUrl,...(family==='receipt_quality'?{url:originalUrl}:{}),
+    note:[str(p.material),p.result==='qualified'?'合格':p.result==='unqualified'?'不合格':str(p.result),p.allowUse===undefined?'':p.allowUse?'当次允许使用':'当次继续处理',p.qualifiedQuantity==null?'':`当次合格 ${p.qualifiedQuantity}件`,str(p.note),str(p.problem),str(p.reason),'历史记录，当前有效性见原单'].filter(Boolean).join('；')};
   });
   if(data.nextBeforeId)children.push({id:`older:${data.nextBeforeId}`,label:'读取更早记录',load:{...l,path:l.path.split('?')[0]+`?beforeId=${encodeURIComponent(str(data.nextBeforeId))}`}});
   return {...entry,load:undefined,children,note:items.length?'原事实按实际登记顺序保留，未重新推定历史有效性':'原集合尚无可见历史记录'};

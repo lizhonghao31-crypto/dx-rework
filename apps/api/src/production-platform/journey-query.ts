@@ -47,7 +47,8 @@ import {savedDevelopmentRoute} from "./development-sla-enrollment.js";
 import { bulkCockpitProgress } from "./cockpit-progress.js";
 import { JOURNEY_NODES, journeyDefinition } from "./journey-catalog.js";
 import { appendJourneyInstance, journeyCompletion, journeyStages, selectJourneys,selectJourneySelections,journeyMatchesMetadata,journeyMatchesSearch,type JourneySelection } from "./journey-projection.js";
-import {journeyCandidateClock,readJourneyCandidateVisibility,readJourneyCommercialMetadata,readJourneySearchMetadata,readJourneyStyleIdentity,readJourneyDisplayId,type JourneyCandidate as Candidate,type JourneySearchMetadata} from './journey-search-metadata.js';
+import {orderReceiptDestination} from '@dx-rework/contracts/todo-destination';
+import {journeyInspectionUrl,journeyCandidateClock,readJourneyCandidateVisibility,readJourneyCommercialMetadata,readJourneySearchMetadata,readJourneyStyleIdentity,readJourneyDisplayId,type JourneyCandidate as Candidate,type JourneySearchMetadata} from './journey-search-metadata.js';
 import type { DevelopmentDocument } from "@dx-rework/contracts/digital-development";
 import { journeyReworkHistoryUrl } from "./journey-rework-record.js";
 import { readOrderPoDeliveryDates } from "./po-delivery-query.js";
@@ -917,25 +918,29 @@ export class DigitalJourneyQuery {
       else {
         requirementEvidence.set('rework',{applicability:'applicable',completed:reworks.every(value=>value.status==='completed'),reason:'按本单全部有效做尾或返工记录核对，不含工资是否结清',instanceIds:reworks.map(value=>value.reworkId)});
       }
-      const closureRecord=record("closure",oid,`/ui/digital-production?closure=${oid}`);
+      // Keep the aggregate evidence identity and unfiltered PO scope for native
+      // packing and timing. Only its navigation target varies by record.
+      const evidence=(url:string)=>record("closure",oid,url);
+      const receipts=evidence(orderReceiptDestination(oid,'receipts'));
       const received=closure.collection?.status==='已收齐';
-      const receiptNode=setFact("receipts",received?"completed":closure.lines.some(line=>line.receiptCount>0)?"active":"uncreated",[closureRecord],received?closure.receivingSpan?.collectedAt??null:null);
+      const receiptNode=setFact("receipts",received?"completed":closure.lines.some(line=>line.receiptCount>0)?"active":"uncreated",[receipts],received?closure.receivingSpan?.collectedAt??null:null);
       if(received&&!receiptNode.actualAt&&closure.receivingSpan?.collectedDate){receiptNode.actualDate=closure.receivingSpan.collectedDate;receiptNode.actualQuality='verified';}
-      const packingNode=setFact("packing",closure.stage==="本期装箱完成"?"completed":closure.lines.some(line=>line.packingRevisionId)?"active":"uncreated",[closureRecord]);
+      const packingNode=setFact("packing",closure.stage==="本期装箱完成"?"completed":closure.lines.some(line=>line.packingRevisionId)?"active":"uncreated",[evidence(orderReceiptDestination(oid,'packing'))]);
       // Capture the physical work before the untimed selector snapshot. The
       // original complete-order flag remains independent of this node's A.
       attachJourneyPackingNodeTime(packingNode,oid,closure,packingSlaEvidence(closure).facts,asOf);
-      setFact("quantity_difference",closure.lines.some(line=>line.receiptCount>0&&!receivingNoteMatches(line)&&!line.receivingResolution||line.packingQuantity!==null&&line.packingQuantity!==line.actualQuantity&&!line.packingResolution)?"pending":"not_applicable",[closureRecord]);
+      setFact("quantity_difference",closure.lines.some(line=>line.receiptCount>0&&!receivingNoteMatches(line)&&!line.receivingResolution||line.packingQuantity!==null&&line.packingQuantity!==line.actualQuantity&&!line.packingResolution)?"pending":"not_applicable",[receipts]);
       if(closure.closed) {
         const original=(await db.query<{closed_by:string}>("SELECT closed_by FROM digital_order_closures WHERE production_order_id=$1",[oid])).rows[0]!;
-        setFact("special_closure","completed",[closureRecord],closure.closed.closedAt,{id:original.closed_by,name:closure.closed.closedBy});
+        setFact("special_closure","completed",[evidence(orderReceiptDestination(oid,'special-closure'))],closure.closed.closedAt,{id:original.closed_by,name:closure.closed.closedBy});
       }
       else replace("special_closure",emptyNode("special_closure","not_applicable"));
       for(const line of closure.lines)for(const rework of line.reworks){const node=emptyNode("rework",rework.status==="completed"?"completed":rework.status==="cancelled"?"cancelled":"active");node.instanceId=rework.reworkId;node.records=[{...record("rework",rework.reworkId,closure.canOpenRework?`/ui/tasks/${rework.reworkId}`:null),lineId:line.lineId}];appendJourneyInstance(baseNodes,node);}
       if(currentPrep&&gates.instruction&&gates.source)progress.bulk=bulkCockpitProgress({preshrink:bulk.preshrink??"",secondaryCraft:gates.instruction.document.secondaryCraft==="沿用开发"?gates.source.document.craft:gates.instruction.document.secondaryCraft,externalCutting:gates.approval?.cutting_process==="outsourced",tasks:taskDtos.filter(task=>{const raw=visibleTasks.find(item=>item.task_id===task.taskId);return raw?.route_instance_id===currentPrep||(task.taskKind==='bulk_ship_sample'&&raw?.route_instance_id===oid);}),received,packed:closure.stage==="本期装箱完成",specialClosed:Boolean(closure.closed)});
       for(const key of ["receiving_inspection","rework_review","responsibility"]) {const node=emptyNode(key,"unavailable");node.unavailableReason="fact_not_recorded";replace(key,node);}
       const arrivalChecks=closure.quality?.filter(q=>q.quantity>0)??[];
-      if(arrivalChecks.length)setFact('receiving_inspection',arrivalChecks.every(q=>q.inspected)&&closure.lines.every(l=>l.actualQuantity>=l.orderedQuantity)?'completed':'active',[closureRecord],arrivalChecks.every(q=>q.completedAt)?new Date(Math.max(...arrivalChecks.map(q=>Date.parse(q.completedAt!)))).toISOString():null);
+      if(arrivalChecks.length)setFact('receiving_inspection',arrivalChecks.every(q=>q.inspected)&&closure.lines.every(l=>l.actualQuantity>=l.orderedQuantity)?'completed':'active',
+        [arrivalChecks.length===1?evidence(journeyInspectionUrl(closure,arrivalChecks[0]!)):receipts],arrivalChecks.every(q=>q.completedAt)?new Date(Math.max(...arrivalChecks.map(q=>Date.parse(q.completedAt!)))).toISOString():null);
       if(!actor||closure.canOpenRework)for(const line of closure.lines)for(const rework of line.reworks) {
         const url=`/ui/tasks/${rework.reworkId}`;
         const append=(key:string,state:JourneyState,id:string,actualAt:string|null,ownerId:string|null,recordUrl:string|null)=>{

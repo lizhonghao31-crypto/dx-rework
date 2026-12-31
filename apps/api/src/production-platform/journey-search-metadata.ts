@@ -1,6 +1,9 @@
 import type {PoolClient} from 'pg';
 import type {BusinessTimeScope} from '@dx-rework/domain/business-clock';
 import type {JourneyRecord,OrderJourney} from '@dx-rework/contracts/digital-production-journey';
+import type {OrderClosureSheet,ReceiptQualityFact} from '@dx-rework/contracts/order-closure';
+import {garmentReceiptDestination,orderReceiptDestination} from '@dx-rework/contracts/todo-destination';
+import {canOpenOrderReceiving} from './receiving-summary.js';
 import type {TrustedActorContext} from '../tools/repositories.js';
 import {canReadProductionReporting,productionVisibilityArgs,productionVisibilityFor} from '../sourcing/production-reporting-service.js';
 import {DigitalProductionAccessPolicy,isDigitalManagementReader,isDigitalTechnicalManager} from './access-policy.js';
@@ -56,6 +59,15 @@ export async function readJourneyStyleIdentity(db:PoolClient,{source,order}:Jour
   temporaryStyleNo:chosen.temporary_style_no,customer:chosen.customer_code,creator,designer};
 }
 
+// Legacy numeric rechecks and timestamp verification remain on the original
+// receipt. Other authorized readers and closed orders keep read-only evidence.
+export function journeyInspectionUrl(sheet:OrderClosureSheet,check:ReceiptQualityFact){
+ const legacy=check.inspected&&check.qualifiedQuantity!=null;
+ return sheet.canRecordQuality&&!sheet.closed&&check.quantity>0&&!legacy
+  ?garmentReceiptDestination(sheet.orderId,check)
+  :orderReceiptDestination(sheet.orderId,`receipt-${check.receiptId}`);
+}
+
 export async function readJourneyCommercialMetadata(db:PoolClient,actor:TrustedActorContext|null,{order}:JourneyCandidate,{orderAccess,fullOrder}:Visibility,people?:Merchandisers):Promise<Commercial>{
  const oid=order?.production_order_id;
  const lines=orderAccess&&oid?(await db.query<OrderJourney['lines'][number]>(`SELECT l.line_id AS id,l.po_number AS po,l.color,l.formal_style_no AS "formalStyleNo",l.temporary_style_no AS "temporaryStyleNo",coalesce(sum(s.quantity),0)::int AS "orderedQuantity"
@@ -74,7 +86,7 @@ export async function readJourneyCommercialMetadata(db:PoolClient,actor:TrustedA
   sourcing=children.find(child=>child.module==='sourcing');
   sourcingFields=sourcing&&sourcingAllowed?(await db.query<SourcingFields>(`SELECT source.style_name_snapshot,source.erp_order_no,current.status
    FROM sourcing_cases source JOIN current_sourcing_cases current USING(sourcing_case_id) WHERE source.sourcing_case_id=$1 AND source.deleted_at IS NULL`,[sourcing.child_id])).rows[0]:null;
-  const closureAllowed=!actor||actor.actorRoles.some(role=>['root_superuser','owner_group','production_management','pmc','order_merchandiser','warehouse_receiver','warehouse_supervisor','quality_control'].includes(role));
+  const receiptLinksAllowed=!actor||canOpenOrderReceiving(actor.actorRoles);
   const childLines=(await db.query<{module:string;child_id:string;line_id:string}>('SELECT module,child_id,line_id FROM digital_production_child_lines WHERE production_order_id=$1 ORDER BY module,line_id,child_id',[oid])).rows;
   for(const child of children){
    let url:string|null=null;
@@ -84,8 +96,8 @@ export async function readJourneyCommercialMetadata(db:PoolClient,actor:TrustedA
     const allowed=!actor||(await db.query(`SELECT production.production_order_id FROM sourcing_production_orders production JOIN sourcing_cases source_case USING(sourcing_case_id) WHERE production.production_order_id=$5 AND ${productionVisibilityFor(actor)}`,[...productionVisibilityArgs(actor),child.child_id])).rowCount;
     if(allowed)url=`/ui/production-dashboard/${child.child_id}`;
    }
-   if(child.module==='rework'&&closureAllowed)url=`/ui/tasks/${child.child_id}`;
-   if(child.module==='receiving'&&closureAllowed)url=`/ui/digital-production?closure=${oid}#receipt-${child.child_id}`;
+   if(child.module==='rework'&&receiptLinksAllowed)url=`/ui/tasks/${child.child_id}`;
+   if(child.module==='receiving'&&receiptLinksAllowed)url=orderReceiptDestination(oid,`receipt-${child.child_id}`);
    if(!url)continue;
    const ids=childLines.filter(line=>line.module===child.module&&line.child_id===child.child_id).map(line=>line.line_id);
    for(const lineId of ids.length?ids:[null])links.push({domain:child.module,id:child.child_id,url,version:null,lineId,mode:'read'});

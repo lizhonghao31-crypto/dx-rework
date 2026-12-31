@@ -25,7 +25,6 @@ export const COCKPIT_DOCUMENT_CATEGORIES=[
  {key:'order',label:'订购信息、PO与日期历史',stage:'creation',node:'order_information'},
  {key:'ship_sample',label:'船样与快递记录',stage:'production',node:'bulk_ship_sample'},
  {key:'rework',label:'QC返工与本厂做尾',stage:'receiving',node:'rework'},
- {key:'closure',label:'本期结案依据',stage:'receiving',node:'special_closure'},
  {key:'factory_history',label:'旧工厂收料清点历史（已退役）',stage:'production',node:'production_reporting',retired:true},
 ] as const satisfies ReadonlyArray<{key:string;label:string;stage:JourneyStageKey;node:string;retired?:boolean}>;
 export type CockpitDocumentCategory=typeof COCKPIT_DOCUMENT_CATEGORIES[number]['key'];

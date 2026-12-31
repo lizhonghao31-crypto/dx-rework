@@ -15,7 +15,7 @@ const metadata=(path:string):unknown=>{
  if(path.endsWith('/qc-progress'))return {orderId:oid,executions:[],archivedExecutions:[]};
  if(path.endsWith('/quotation'))return {quoteId:null,resource:{kind:path.includes('/sources/')?'source':'order',id:path.includes('/sources/')?sid:oid},version:0,versions:[],rows:[],fullCost:true};
  if(path.includes('/technical/history'))return {sourceId:sid,roundNumber:1,scopeRef:'整款',items:[],nextBeforeVersion:null,effective:null,contextAvailable:false,adoptedArtifact:null};
- if(path.endsWith('/closure'))return {orderId:oid,lines:[],closed:null};
+ if(path.endsWith('/receipt-facts'))return {orderId:oid,lines:[],closed:null};
  if(path===`digital-production/orders/${oid}`)return {productionOrderId:oid,version:1,lines:[]};
  throw Error(`Unexpected original reader ${path}`);
 };

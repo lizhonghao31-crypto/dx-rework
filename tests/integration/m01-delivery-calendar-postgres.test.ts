@@ -1,3 +1,4 @@
+import {archivedSpecialClosure} from '../helpers/archived-special-closure.js';
 import {randomUUID} from 'node:crypto';
 import Fastify from 'fastify';
 import {beforeAll,afterAll,describe,it,expect,vi} from 'vitest';
@@ -166,7 +167,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const supplier=await f.access.createSupplier(f.root,CreateSupplierSchema.parse({supplierCode:'TEST-'+randomUUID().slice(0,8).toUpperCase(),supplierType:'factory',supplierName:'TEST calendar transfer B',address:'TEST',contractEntityName:'TEST',partyBRepresentative:'TEST',payeeName:'TEST',bankAccount:'TEST0007',bankName:'TEST',changeReason:'TEST actual full transfer'}));
   await f.advance(scene,'2026-11-03T10:00:00+08:00');await run(async()=>{await f.sourcing.requestFactoryChange(f.people['production-management']!,ready.caseId,{supplierId:supplier.supplierId,unitPrice:'6',changeReason:'TEST full transfer before factory production'},randomUUID());const request=(await f.sourcing.getCurrentFactoryChange({...f.root,authorizationCapability:'sourcing:view'},ready.caseId)).item!;await f.sourcing.decideFactoryChange(f.people.owner!,ready.caseId,request.factoryChangeRequestId,{decision:'approved',verificationReason:'TEST current A zero'},randomUUID());});
   const scopes=await factoryProductionScopes(f.db,ready.id,{includeZero:true});expect(scopes.find(row=>row.supplier_id===f.supplierId)!.quantity).toBe(0);const filters=DeliveryCalendarFiltersSchema.parse({search:order.designStyleNo}),current=await run(()=>query.day(f.root,filters,due));expect(current.total).toBe(1);expect(current.daySummary).toMatchObject({orderedQty:100,packedQty:0,pendingQty:100});expect(current.items[0]!.lineId).toBe(lineId);
-  const closure=new OrderClosureService(f.db);await run(async()=>{const before=await closure.read(f.root,ready.id);expect(before.canClose).toBe(true);await closure.close(f.root,ready.id,{expectedRevision:before.revision,reason:'TEST native special closure without shipment'},randomUUID());});
+  const closure=new OrderClosureService(f.db);await run(async()=>{const before=await closure.read(f.root,ready.id);expect(before).not.toHaveProperty('canClose');await archivedSpecialClosure(f.db,f.root,ready.id,'TEST native special closure without shipment');});
   expect((await run(()=>query.day(f.root,filters,due))).total).toBe(0);const closed=await run(()=>query.day(f.root,{...filters,scope:'excluded'},due));expect(closed.items).toHaveLength(1);expect(closed.items[0]).toMatchObject({scopeStatus:'special_closed',orderedQty:100,packedQty:0,pendingQty:100});
  });
 });

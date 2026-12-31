@@ -1,7 +1,7 @@
 import {afterEach,describe,it,expect,vi} from 'vitest';
 import {downloadReportExport} from '../../apps/web/src/reporting/reporting-client.js';
 import {instructionRequest} from '../../apps/web/src/production-instruction-panel.js';
-import {closureRequest} from '../../apps/web/src/order-closure-panel.js';
+import {readReceiptFacts} from '../../apps/web/src/order-receipt-facts.js';
 import {initialInstruction} from '@dx-rework/contracts/production-instruction';
 import {buildWorkbook} from '../../apps/api/src/reporting/xlsx-workbook.js';
 const id='00000000-0000-4000-8000-000000000001';
@@ -20,18 +20,27 @@ describe('actual synchronous export feedback',()=>{
  });
  it('keeps a cancelled GET distinct from an uncertain write',async()=>{const controller=new AbortController();controller.abort();const fetch=vi.fn();vi.stubGlobal('fetch',fetch);await expect(downloadReportExport('rework_overview',{},controller.signal)).rejects.toMatchObject({name:'AbortError'});expect(fetch).not.toHaveBeenCalled();});
 });
-describe('actual instruction and closure receipt boundaries',()=>{
+describe('actual instruction and receipt boundaries',()=>{
  const instruction={order:{productionOrderId:id,lines:[]},document:initialInstruction(),version:1,canEdit:true,cutStarted:false};
- const closure={orderId:id,revision:'a'.repeat(64),productionId:null,stage:'等待回货与装箱',lines:[],outstanding:[],canClose:true,canOpenReceiving:false,canOpenRework:false,canOpenWages:false,closed:null,shipmentStatus:'未知',customerReceiptStatus:'未知'};
+ const facts={orderId:id,lines:[],outstanding:[],canOpenReceiving:false,canOpenWages:false,closed:null};
  it('preserves a historical instruction extension and rejects an incomplete successful write',async()=>{
   const historical={...instruction,document:{...instruction.document,legacyNote:'TEST保留旧扩展'}};vi.stubGlobal('fetch',vi.fn().mockResolvedValueOnce(Response.json(historical)).mockResolvedValueOnce(Response.json({})));
   expect(await instructionRequest(`orders/${id}/instruction?version=1`)).toEqual(historical);
   await expect(instructionRequest(`orders/${id}/instruction`,'PUT',{expectedVersion:0,document:instruction.document},'TEST-original')).rejects.toMatchObject({status:200,code:'INVALID_RESPONSE',resultUnknown:true});
  });
- it('distinguishes a valid open closure from a malformed or mismatched close acknowledgement',async()=>{
-  vi.stubGlobal('fetch',vi.fn().mockResolvedValueOnce(Response.json(closure)).mockResolvedValueOnce(Response.json({...closure,orderId:'00000000-0000-4000-8000-000000000002'})).mockResolvedValueOnce(Response.json(closure)));
-  expect(await closureRequest(`orders/${id}/closure`)).toEqual(closure);
-  await expect(closureRequest(`orders/${id}/closure`)).rejects.toMatchObject({code:'INVALID_RESPONSE'});
-  await expect(closureRequest(`orders/${id}/closure`,'POST',{reason:'TEST结案原因',expectedRevision:closure.revision},'TEST-original')).rejects.toMatchObject({resultUnknown:true});
+ it('reads only the exact order receipt history, including frozen records, rejecting incomplete facts',async()=>{
+  const history={...facts,closed:{closedAt:'2026-10-20T12:00:00Z',closedBy:'TEST原主管',reason:'TEST原原因',outstanding:['TEST未完']}};
+  const fetch=vi.fn().mockResolvedValueOnce(Response.json(facts)).mockResolvedValueOnce(Response.json(history))
+   .mockResolvedValueOnce(Response.json({...facts,orderId:'00000000-0000-4000-8000-000000000002'}))
+   .mockResolvedValueOnce(Response.json({...facts,closed:{reason:'TEST缺时间'}}));
+  vi.stubGlobal('fetch',fetch);
+  expect(await readReceiptFacts(id)).toEqual(facts);
+  expect(await readReceiptFacts(id)).toEqual(history);
+  await expect(readReceiptFacts(id)).rejects.toMatchObject({code:'INVALID_RESPONSE'});
+  await expect(readReceiptFacts(id)).rejects.toMatchObject({code:'INVALID_RESPONSE'});
+  for(const [url,init] of fetch.mock.calls){
+   expect(url).toBe(`/api/digital-production/orders/${id}/receipt-facts`);
+   expect(init.method).toBe('GET');
+  }
  });
 });

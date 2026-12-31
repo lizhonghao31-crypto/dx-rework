@@ -25,6 +25,8 @@ import type { DigitalAccessOptions } from "./digital-production-access-panel.js"
 import { createClientRequestId } from "./client-request-id.js";
 import {ProductionReadinessPanel} from "./production-readiness-panel.js";
 import { canAttachHistoricalSource, digitalDetailClosePath, digitalDetailRoute, digitalLandingPath } from "./digital-detail-route.js";
+import {qualityRecordTarget} from './quality-workbench-route.js';
+import {ReceivingOriginalRecord,readReceivingOriginalSearch} from './receiving-original-records.js';
 import {readTechnicalOriginalSearch} from './technical-original-route.js';
 import {readWarehouseWorkbenchRoute,warehouseWorkbenchReturnTab} from './warehouse-workbench-route.js';
 import "./pattern-room.css";
@@ -47,7 +49,8 @@ const OrderHistoryOriginal=lazyBusinessPage(()=>import('./order-history-original
 const ProductionOriginalReader=lazyBusinessPage(()=>import('./production-original-reader.js').then(module=>({default:module.ProductionOriginalReader})),{shellOnError:false});
 const TaskWorkbenchSample=lazyBusinessPage(()=>import('./task-workbench-sample.js').then(module=>({default:module.TaskWorkbenchSample})),{shellOnError:false});
 const DigitalPatternWorkspace=lazyBusinessPage(()=>import('./digital-pattern-workspace.js').then(module=>({default:module.DigitalPatternWorkspace})),{shellOnError:false});
-const OrderClosurePanel=lazyBusinessPage(()=>import('./order-closure-panel.js').then(module=>({default:module.OrderClosurePanel})),{shellOnError:false});
+const OrderReceiptFacts=lazyBusinessPage(()=>import('./order-receipt-facts.js').then(module=>({default:module.OrderReceiptFacts})),{shellOnError:false});
+const GarmentQualityForm=lazyBusinessPage(()=>import('./garment-quality-form.js').then(module=>({default:module.GarmentQualityForm})),{shellOnError:false});
 const FactoryFlowPanel=lazyBusinessPage(()=>import('./factory-flow-panel.js').then(module=>({default:module.FactoryFlowPanel})),{shellOnError:false});
 const BulkPreparationPanel=lazyBusinessPage(()=>import('./bulk-preparation-panel.js').then(module=>({default:module.BulkPreparationPanel})),{shellOnError:false});
 
@@ -79,7 +82,12 @@ function LegacyLanding() {
   return error ? <p role="alert">{error}</p> : <p role="status">正在打开工作台…</p>;
 }
 
-function OrderDetail({ id }: { id: string }) {
+function OrderDetail({ id,receiptAnchor }: { id: string;receiptAnchor:string }) {
+  const [showReceipts,setShowReceipts]=useState(Boolean(receiptAnchor));
+  const receipts=<details id="receipts" open={Boolean(receiptAnchor)} onToggle={event=>{if(event.currentTarget.open)setShowReceipts(true);}}>
+    <summary>回货与装箱</summary>
+    {(showReceipts||receiptAnchor)&&<OrderReceiptFacts orderId={id} anchor={receiptAnchor}/>}
+  </details>;
   const [order, setOrder] = useState<DigitalOrder | null>(null), [access, setAccess] = useState<DigitalAccessOptions | null>(null), [error, setError] = useState("");
   const [attempt,setAttempt]=useState(0);
   useForegroundWait((!order||!access)&&!error?`digital-order:${id}:${attempt}`:undefined);
@@ -96,7 +104,7 @@ function OrderDetail({ id }: { id: string }) {
     });
     return()=>controller.abort();
   },[id,attempt]);
-  if(error)return <><Button onClick={()=>void closeDetail()}>返回</Button><p role="alert">{error}</p><Button onClick={()=>setAttempt(value=>value+1)}>重新读取</Button></>;
+  if(error)return <><Button onClick={()=>void closeDetail()}>返回</Button><p role="alert">{error}</p><Button onClick={()=>setAttempt(value=>value+1)}>重新读取</Button>{receiptAnchor&&receipts}</>;
   if (!order) return <p role="status">正在读取原订单…</p>;
   if (!access) return <p role="status">正在读取原订单权限…</p>;
   const detailUrl = (kind: string, value: string) => `${urls.pageUrl("ui/digital-production")}?${kind}=${encodeURIComponent(value)}&returnTo=${encodeURIComponent(window.location.pathname + window.location.search)}`;
@@ -106,7 +114,6 @@ function OrderDetail({ id }: { id: string }) {
       <a className="dx-button dx-button--secondary" href={detailUrl("instruction", id)}>大货制单与客户交期</a>
       <a className="dx-button dx-button--secondary" href={detailUrl("bulk", id)}>产前准备</a>
       <a className="dx-button dx-button--secondary" href={detailUrl("factory", id)}>裁后工艺与发厂</a>
-      <a className="dx-button dx-button--secondary" href={detailUrl("closure", id)}>回货与结案</a>
       {(access.manage||access.roles.some(role=>['sample_designer','order_merchandiser'].includes(role)))&&<a className="dx-button dx-button--secondary" href={detailUrl('timeOrder',id)}>本单时效</a>}
       {order.sourceId && <a className="dx-button dx-button--secondary" href={detailUrl("development", order.sourceId)}>查看开发单</a>}
     </div>
@@ -121,6 +128,7 @@ function OrderDetail({ id }: { id: string }) {
         <div><dt>尺码与数量</dt><dd>{line.sizes.map(size => `${size.size}：${size.quantity.toLocaleString()}`).join(" / ")}</dd></div>
       </dl></section>)}
     </Surface>
+    {receipts}
     {canAttachHistoricalSource(order, access) && <HistoricalSourceAttach key={order.productionOrderId} order={order} onAttached={setOrder} />}
   </>;
 }
@@ -217,9 +225,19 @@ function DigitalProductionPageContent() {
     case "timeOrder": detail = <OrderTimeRequestPage key={route.id} resource={{kind:'order',id:route.id}} onClose={()=>void closeDetail()}/>; break;
     case "timeSource": detail = <OrderTimeRequestPage key={route.id} resource={{kind:'source',id:route.id}} onClose={()=>void closeDetail()}/>; break;
     case "shortLead": detail = <ShortLeadWorkspace key={route.id} sourceId={route.id} onClose={()=>void closeDetail()}/>; break;
-    case "closure": detail = new URLSearchParams(location.search).has('originalEvent')?
-      <OrderHistoryOriginal orderId={route.id} domain="closure" onClose={()=>void closeDetail()}/>:
-      <OrderClosurePanel orderId={route.id} onClose={() => void closeDetail()} />; break;
+    case "order":
+    case "closure": {
+      const query=new URLSearchParams(location.search);
+      const original=readReceivingOriginalSearch(location.search),quality=qualityRecordTarget(query);
+      const hash=location.hash.slice(1);
+      const anchor=/^(receipts|packing|special-closure|(line|packing|receipt)-.+)$/i.test(hash)?hash:route.kind==='closure'?'receipts':'';
+      detail=original!==undefined?<ReceivingOriginalRecord orderId={route.id} target={original} onClose={()=>void closeDetail()}/>:
+       query.has('originalEvent')?<OrderHistoryOriginal orderId={route.id} domain="closure" onClose={()=>void closeDetail()}/>:
+       quality?.kind==='garment'?<GarmentQualityForm key={route.id+quality.receiptId+quality.quantityVersion} orderId={route.id}
+        receiptId={quality.receiptId} quantityVersion={quality.quantityVersion} onClose={()=>void closeDetail()}/>:
+       <OrderDetail key={route.id} id={route.id} receiptAnchor={anchor}/>;
+      break;
+    }
     case "factory": detail = new URLSearchParams(window.location.search).get('warehouseCraft')==='1'?
       <WarehouseCraftWork key={route.id} orderId={route.id} onClose={()=>void closeDetail()}/>:<FactoryFlowPanel orderId={route.id} onClose={() => void closeDetail()} />; break;
     case "materialSource":
@@ -247,7 +265,6 @@ function DigitalProductionPageContent() {
     case "budget": detail = route.original?<ProductionOriginalReader key={`${route.kind}:${route.id}`} reference={{kind:route.kind,orderId:route.id,version:route.version!}} onClose={()=>void closeDetail()}/>:<OrderDocumentContainer key={`${route.kind}:${route.id}:${route.version}`} initial={{kind:route.kind,id:route.id,version:route.version}} onClose={() => void closeDetail()} />; break;
     case 'quotationSource':
     case 'quotationOrder': detail=<ProductionOriginalReader key={`${route.kind}:${route.id}`} reference={{kind:'quotation',resource:{kind:route.kind==='quotationSource'?'source':'order',id:route.id},quoteId:route.quoteId!,version:route.version!}} onClose={()=>void closeDetail()}/>;break;
-    case "order": detail = <OrderDetail id={route.id} />; break;
     case "arrangement": detail = <DevelopmentArrangementPage sourceId={route.id} round={route.version} onClose={() => void closeDetail()} />; break;
     case "development": detail = readTechnicalOriginalSearch(window.location.search)!==undefined?
       <DevelopmentTechnicalOriginal key={route.id} sourceId={route.id} onClose={()=>void closeDetail()}/>:

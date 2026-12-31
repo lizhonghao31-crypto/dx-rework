@@ -169,10 +169,10 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await inspection.page.screenshot({path:join(h.evidence,`rewash-${mode}-qc-390.png`),fullPage:true});
   }finally{await inspection.context.close();}
  });
- it('verifies only the exact original reported arrival-QC time and records explicit now in the original closure App',async()=>{
+ it('verifies only the exact original reported arrival-QC time and records explicit now from an existing closure link',async()=>{
   const before=(await garmentQuality(h.db,orderId))[0]!,tab=await h.open(h.f.root.actorId,390,{},`/ui/digital-production?closure=${orderId}`);
   try{
-   const page=tab.page;await page.getByRole('heading',{name:'回货、返工与本期结案',exact:true}).waitFor();
+   const page=tab.page;await page.locator('details#receipts[open] > summary').waitFor();
    await page.getByText(`本批已检查 · 合格 ${before.qualifiedQuantity} / ${before.quantity}`,{exact:true}).click();
    await page.getByRole('textbox',{name:'核实依据',exact:true}).fill('TEST checked the original arrival inspection occurrence');
    const verified=page.waitForResponse(response=>response.url().endsWith('/closure/quality/verify-time')&&response.request().method()==='POST');

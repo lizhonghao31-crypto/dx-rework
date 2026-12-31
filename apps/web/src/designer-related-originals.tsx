@@ -51,7 +51,7 @@ function originalHref(entry:CockpitDocumentEntry,returnTo:string){
    target.searchParams.has('development')&&target.searchParams.has('originalTechnical')&&target.searchParams.has('originalTechnicalId')||
    (target.searchParams.has('materialSource')||target.searchParams.has('materialOrder'))&&target.searchParams.has('originalMaterial')&&target.searchParams.has('originalMaterialVersion')||
    Boolean(entry.originalUrl)&&z.string().uuid().safeParse(target.searchParams.get('task')).success&&target.searchParams.get('taskView')==='read'&&target.searchParams.size===2||
-   (target.searchParams.has('bulk')||target.searchParams.has('closure'))&&z.string().uuid().safeParse(target.searchParams.get('originalEvent')).success
+   (target.searchParams.has('bulk')||target.searchParams.has('order')||target.searchParams.has('closure'))&&z.string().uuid().safeParse(target.searchParams.get('originalEvent')).success
   )))return '';
  return digitalChildDetailHref(target.pathname+target.search,returnTo,urls.base);
 }
@@ -89,7 +89,8 @@ const exactKind=(key:ReaderCategory|null)=>originalVersionKinds.find(kind=>kind=
 const catalogueCategory=(key:ReaderCategory|null)=>COCKPIT_VISIBLE_DOCUMENT_CATEGORIES.find(item=>item.key===key)?.key??null;
 
 function readDocumentSelection(query:URLSearchParams,order:OrderJourney):{stage:JourneyStageKey;category:ReaderCategory|null}{
- const chosen=designerRelatedCategories.find(item=>item.key===query.get('originalCategory')&&item.stage===query.get('originalStage'));
+ const key=query.get('originalCategory');
+ const chosen=designerRelatedCategories.find(item=>item.key===(key==='closure'?'receiving':key)&&item.stage===query.get('originalStage'));
  const stage=JOURNEY_STAGES.find(item=>item.key===query.get('originalStage'))?.key;
  if(chosen&&stage)return {stage,category:chosen.key};
  if(stage)return {stage,category:null};

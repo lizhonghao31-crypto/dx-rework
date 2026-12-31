@@ -11,7 +11,7 @@ export const cockpitPerson=(person:JourneyNode["owner"],status?:JourneyNode['own
 export const cockpitNodeOwner=(node:JourneyNode)=>node.owner?cockpitPerson(node.owner,node.ownerStatus):node.responsibilityRole??cockpitPerson(null,node.ownerStatus);
 export const cockpitNodeTone=(node:JourneyNode):Tone=>cockpitOwnStatus(node)?.tone??(node.risks.includes("overdue")?"danger":node.risks.includes("due_soon")?"warning":node.state==="completed"||node.state==="inherited"?"success":node.state==="active"?"info":"neutral");
 export const cockpitNodeStatus=(node:JourneyNode)=>cockpitOwnStatus(node)?.text??(node.state==="completed"?"已完成":node.state==="inherited"||node.state==="unavailable"?nodeStatus(node):journeyStateLabels[node.state]+(node.risks.includes("overdue")?" · 逾期":node.risks.includes("due_soon")?" · 临期":""));
-const recordLabels:Record<string,string>={task:"节点记录",development:"开发单",order:"订购信息",instruction:"大货制单",budget:"预算",sourcing:"外发审批 / 合同",cutting:"裁床实裁",receiving:"回货记录",closure:"回货与结案",production:"实际生产记录",preparation:"产前准备",rework:"返工记录",development_material:"面辅料记录"};
+const recordLabels:Record<string,string>={task:"节点记录",development:"开发单",order:"订购信息",instruction:"大货制单",budget:"预算",sourcing:"外发审批 / 合同",cutting:"裁床实裁",receiving:"回货记录",closure:"回货及装箱凭据",production:"实际生产记录",preparation:"产前准备",rework:"返工记录",development_material:"面辅料记录"};
 export const cockpitRecordLabel=(record:JourneyRecord)=>recordLabels[record.domain]??"业务记录";
 /** Submitting an unfinished result is normal work, rather than an activation blocker. */
 export const cockpitVisibleBlockers=(node:JourneyNode)=>node.blockers.filter(blocker=>!blocker.key.startsWith('completion:'));

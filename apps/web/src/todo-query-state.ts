@@ -18,6 +18,8 @@ export function todoReturnPath(search:string):string | null {
  return todoQueryPath(readTodoQuery(target.slice(target.indexOf("?")+1)));
 }
 export function withTodoReturn(target:string,source:TodoQueryState):string {
- const separator=target.includes("?")?"&":"?";
- return `${target}${separator}returnTo=${encodeURIComponent(todoQueryPath(source))}`;
+ const index=target.indexOf('#');
+ const path=index<0?target:target.slice(0,index),hash=index<0?'':target.slice(index);
+ const separator=path.includes("?")?"&":"?";
+ return `${path}${separator}returnTo=${encodeURIComponent(todoQueryPath(source))}${hash}`;
 }

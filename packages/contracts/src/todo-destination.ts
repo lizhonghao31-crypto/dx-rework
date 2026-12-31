@@ -1,4 +1,15 @@
 import {TodoRouteDescriptorSchema,type TodoRouteDescriptor} from "./todos.js";
+type ReceiptAnchor="receipts"|"packing"|"special-closure"|`receipt-${string}`|`line-${string}`|`packing-${string}`;
+export function orderReceiptDestination(order:string,anchor:ReceiptAnchor,todo?:string):string {
+  const query=new URLSearchParams({...(todo?{todo}:{}),order});
+  return `/ui/digital-production?${query}#${anchor}`;
+}
+export function garmentReceiptDestination(orderId:string,receipt:NonNullable<TodoRouteDescriptor["garmentQuality"]>,todo?:string):string {
+  const query=new URLSearchParams({...(todo?{todo}:{}),workspace:"quality",kind:"garment",
+    qualityReceipt:receipt.receiptId,qualityQuantityVersion:receipt.quantityVersion,orderId});
+  return `/ui/digital-production?${query}`;
+}
+
 /** Validated destination shared by API notifications and browser todos. */
 export function todoDestination(descriptor:TodoRouteDescriptor):string {
   const route = TodoRouteDescriptorSchema.parse(descriptor);
@@ -79,14 +90,10 @@ export function todoDestination(descriptor:TodoRouteDescriptor):string {
       }else if(route.developmentRound)query.set("round",String(route.developmentRound));
       break;
     case "digital_production_closure":
-      path = "/ui/digital-production";
-      if (route.garmentQuality) {
-        query.set("workspace", "quality");
-        query.set("kind", "garment");
-        query.set("qualityReceipt", route.garmentQuality.receiptId);
-        query.set("qualityQuantityVersion", route.garmentQuality.quantityVersion);
-      } else query.set("closure", route.entityId);
-      break;
+      // The stored task key survives. A generic old task cannot select a receipt.
+      return route.garmentQuality
+        ? garmentReceiptDestination(route.entityId,route.garmentQuality,route.todoId)
+        : orderReceiptDestination(route.entityId,"receipts",route.todoId);
     case "digital_production_task":
       path = "/ui/digital-production";
       query.set("task", route.entityId);

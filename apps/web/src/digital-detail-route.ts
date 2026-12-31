@@ -23,8 +23,14 @@ export type DigitalDetailRoute = { kind: "landing" } | { kind: "invalid"; messag
 /** Preserve compound-link priority; malformed history never opens current editable data. */
 export function digitalDetailRoute(search: string): DigitalDetailRoute {
   const query = new URLSearchParams(search);
+  const originalReceipt=query.has('originalReceiving')||query.has('originalReceivingId');
+  if(query.has('order')&&query.has('closure')||
+    query.has('originalEvent')&&(query.has('order')||query.has('closure'))&&domains.filter(kind=>query.has(kind)).length!==1||
+    originalReceipt&&(
+    (!query.has('order')&&!query.has('closure'))||domains.filter(kind=>query.has(kind)).length!==1||query.has('originalEvent')))
+    return {kind:'invalid',message:'原收货凭据范围无效，请从原订单重新打开'};
   const quality=qualityRecordTarget(query);
-  if(quality===null||quality&&(domains.filter(kind=>query.has(kind)).length!==1||query.has('originalEvent')))
+  if(quality===null||quality&&(originalReceipt||domains.filter(kind=>query.has(kind)).length!==1||query.has('originalEvent')))
     return {kind:'invalid',message:'质检对象或数量版本无效，请返回质量中心重新读取'};
   const warehouseCraft=warehouseCraftTarget(query);
   if(warehouseCraft===null||warehouseCraft&&(quality!==undefined||domains.filter(kind=>query.has(kind)).length!==1||query.has('originalEvent')))
