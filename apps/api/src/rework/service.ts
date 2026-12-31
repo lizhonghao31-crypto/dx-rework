@@ -1,3 +1,5 @@
+import type {ReceiptDirectoryQuery} from '@dx-rework/contracts/production-readiness';
+import {finishingReceipts,finishingSource} from './finishing-receipts.js';
 import {activeReworkFactory,originalCraftSupplierId} from "./original-craft-supplier.js";
 import {reworkTransitionRejection} from "../platform/business-rejection-guidance.js";
 import {linkDigitalRework} from "../production-platform/receiving-link-adapter.js";
@@ -47,6 +49,7 @@ type FactoryState = Readonly<{
 }> | null;
 type CreateReworkDraftWithReceivingBatch = CreateReworkDraft & Readonly<{
   receivingBatchId?: string;
+  receiptId?:string;
 }>;
 type ReceivingReworkEntry = Readonly<{
   receivingBatchId: string;
@@ -55,6 +58,7 @@ type ReceivingReworkEntry = Readonly<{
   merchandiserUserId: string | null;
   sourceImageAttachmentId: string | null;
   existingReworkOrderId?: string | null;
+  receipt?:{poNumber:string|null;color:string|null;quantity:number;receivedAt:string|null;receivedDate:string|null};
 }>;
 type ReworkDraftSource = Readonly<{
   receivingBatchId: string | null;
@@ -167,7 +171,12 @@ export class ReworkInitiationService {
     private readonly todoService?: TodoService,
   ) {}
 
-  async getReceivingEntry(receivingBatchId: string, finishingActor?: TrustedActorContext): Promise<ReceivingReworkEntry> {
+  async listFinishingReceipts(actor:TrustedActorContext,input:ReceiptDirectoryQuery){
+    this.ensureFinishingInitiator(actor);
+    return finishingReceipts(this.database,actor.actorId,input);
+  }
+
+  async getReceivingEntry(receivingBatchId: string, finishingActor?: TrustedActorContext, receiptId?:string): Promise<ReceivingReworkEntry> {
     if (finishingActor) this.ensureFinishingInitiator(finishingActor);
     const digitalSource = (await this.database.query<{ relation: string | null }>(
       "SELECT to_regclass('digital_production_child_links') AS relation",
@@ -199,6 +208,7 @@ export class ReworkInitiationService {
                 SELECT 1
                 FROM rework_orders existing_order
                 WHERE existing_order.source_receiving_batch_id=batch.receiving_batch_id
+                  ${receiptId?'AND (rework_receipt_identity(existing_order) IS NULL OR rework_receipt_identity(existing_order)=$2)':''}
                   AND existing_order.status NOT IN ('cancelled','deleted')
               ) AS has_existing_rework,
               snapshot.supplier_id AS processing_factory_supplier_id,
@@ -218,7 +228,7 @@ export class ReworkInitiationService {
        ${digitalSourceJoins}
        WHERE batch.receiving_batch_id=$1
          AND batch.deleted_at IS NULL`,
-      [receivingBatchId],
+      receiptId?[receivingBatchId,receiptId]:[receivingBatchId],
     );
     const row = result.rows[0];
     if (!row) throw new ApplicationError("NOT_FOUND", "收货批次不存在", 404);
@@ -228,19 +238,22 @@ export class ReworkInitiationService {
         `SELECT rework_order_id FROM rework_orders
          WHERE source_receiving_batch_id=$1 AND status='draft'
            AND rework_kind='inhouse_finishing' AND created_by=$2
+           ${receiptId?'AND rework_receipt_identity(rework_orders)=$3':"AND to_jsonb(rework_orders)->>'source_receipt_id' IS NULL"}
          ORDER BY created_at DESC LIMIT 1`,
-        [receivingBatchId, finishingActor.actorId],
+        receiptId?[receivingBatchId,finishingActor.actorId,receiptId]:[receivingBatchId, finishingActor.actorId],
       );
       existingReworkOrderId = existing.rows[0]?.rework_order_id ?? null;
     }
     if (row.has_existing_rework && !existingReworkOrderId) {
       throw new ApplicationError("CONFLICT", "该收货批次已有返工单，不能重复发起", 409);
     }
+    const receipt=finishingActor&&receiptId?await finishingSource(this.database,receivingBatchId,receiptId,Boolean(existingReworkOrderId)):null;
     return {
       receivingBatchId,
       ...(existingReworkOrderId ? { existingReworkOrderId } : {}),
+      ...(receipt?{receipt:{poNumber:receipt.po_number,color:receipt.color,quantity:receipt.quantity,...receipt.time}}:{}),
       styleNo: row.style_no.trim().toUpperCase(),
-      processingFactorySupplierId: row.processing_factory_supplier_id,
+      processingFactorySupplierId: receipt ? receipt.supplier_id : row.processing_factory_supplier_id,
       merchandiserUserId: row.merchandiser_user_id,
       sourceImageAttachmentId: row.source_image_attachment_id,
     };
@@ -295,10 +308,12 @@ export class ReworkInitiationService {
           throw new ApplicationError('CONFLICT','原外厂返修尚未完成或剩余范围已更新，请刷新原检查',409);
         if(originalCraft.quantity>scope.available)throw new ApplicationError('VALIDATION_ERROR',`原工艺问题剩余可返工 ${scope.available} 片`,400);
       }
+      const receiptId=originalGarment?.receiptId??(kind==='inhouse_finishing'?input.receiptId:undefined);
       const garment=originalGarment?await this.lockGarmentDraftSource(client,actor,originalGarment):null;
       if(garment){
         const active=(await client.query<{rework_order_id:string;source_garment_qc_event_id:string|null;created_by:string}>(`SELECT rework_order_id,source_garment_qc_event_id,created_by FROM rework_orders
-          WHERE source_receiving_batch_id=$1 AND status NOT IN ('cancelled','deleted')`,[garment.receivingBatchId])).rows;
+          WHERE source_receiving_batch_id=$1 AND status NOT IN ('cancelled','deleted')
+            AND (rework_receipt_identity(rework_orders) IS NULL OR rework_receipt_identity(rework_orders)=$2)`,[garment.receivingBatchId,receiptId])).rows;
         if(active.length===1&&active[0]?.source_garment_qc_event_id===garment.sourceEventId&&active[0].created_by===actor.actorId)
           return this.getOwnedWithClient(client,actor.actorId,active[0].rework_order_id);
         if(active.length)throw new ApplicationError('CONFLICT','该收货批次已有返工，请查看原单，不能重复发起',409);
@@ -307,8 +322,16 @@ export class ReworkInitiationService {
       const sourceReceivingBatch = craft?{receivingBatchId:null,styleNo:craft.source.styleNo}:await this.resolveSourceReceivingBatch(
         client,
         garment?.receivingBatchId??input.receivingBatchId,
-        input.styleNo,
+        input.styleNo,receiptId,
       );
+      if(kind==='inhouse_finishing'&&!receiptId&&sourceReceivingBatch.receivingBatchId&&
+         (await client.query("SELECT 1 FROM receiving_receipts WHERE receiving_batch_id=$1 OFFSET 1 LIMIT 1",[sourceReceivingBatch.receivingBatchId])).rowCount)
+        throw new ApplicationError('CONFLICT','该批次有多笔收货，请到质量中心选择本次实收',409);
+      if(kind==='inhouse_finishing'&&receiptId&&sourceReceivingBatch.receivingBatchId){
+        const source=await finishingSource(client,sourceReceivingBatch.receivingBatchId,receiptId);
+        if(source.supplier_id&&(input.processingFactory?.type!=='supplier'||input.processingFactory.supplierId!==source.supplier_id))
+          throw new ApplicationError('CONFLICT','加工厂与该笔实收不一致，请刷新原记录',409);
+      }
       const merchandiserUserId=craft?craft.source.merchandiserId:garment?garment.merchandiserId:input.merchandiserUserId??null;
       const factoryInput=craft?(originalCraft?.execution==="factory"?{type:"supplier" as const,supplierId:craft.evidence.factoryId}:{type:"own_factory" as const}):
         garment?.factorySupplierId?{type:'supplier' as const,supplierId:garment.factorySupplierId}:input.processingFactory??null;
@@ -324,7 +347,7 @@ export class ReworkInitiationService {
         reworkKind: kind,
         ...(craft&&originalCraft?{originalCraftQuality:{checkId:craft.evidence.checkId,unit:"片",execution:originalCraft.execution},craftScope:originalCraft.scope}:{}),
         ...(garment?{garmentQualitySource:originalGarment}:{}),
-        receivingBatchId: sourceReceivingBatch.receivingBatchId,
+        receivingBatchId: sourceReceivingBatch.receivingBatchId,...(receiptId?{receiptId}:{}),
         styleNo: sourceReceivingBatch.styleNo,
         customerSupplyCode: input.customerSupplyCode ?? null,
         factoryStyleNo: input.factoryStyleNo ?? null,
@@ -364,8 +387,8 @@ export class ReworkInitiationService {
            processing_factory_supplier_version,rework_reason,rework_process,
            problem_part,problem_description,rework_quantity,tail_inspection_required,
            tail_inspection_cost_bearer,tail_inspection_cost_bearer_source,inspection_report,
-           source_receiving_batch_id,created_by,updated_by,special_process_type,other_craft_description${kind === "inhouse_finishing" ? ",rework_kind" : ""}${craft?",source_craft_qc_check_id,craft_rework_execution,craft_rework_after_id":""}${garment?',source_garment_qc_event_id':''}
-         ) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$21,$22,$23${kind === "inhouse_finishing" ? ",$24" : ""}${craft?",$24,$25,$26":""}${garment?',$24':''})`,
+           source_receiving_batch_id,created_by,updated_by,special_process_type,other_craft_description${kind === "inhouse_finishing" ? ",rework_kind" : ""}${craft?",source_craft_qc_check_id,craft_rework_execution,craft_rework_after_id":""}${garment?',source_garment_qc_event_id':''}${receiptId?',source_receipt_id':''}
+         ) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$21,$22,$23${kind === "inhouse_finishing" ? ",$24" : ""}${craft?",$24,$25,$26":""}${garment?',$24':''}${receiptId?',$25':''})`,
         [
           reworkOrderId,
           next.styleNo,
@@ -392,7 +415,7 @@ export class ReworkInitiationService {
           next.otherCraftDescription,
           ...(kind === "inhouse_finishing" ? [kind] : []),
           ...(craft?[craft.evidence.checkId,originalCraft!.execution,originalCraft!.continueAfterReworkId??null]:[]),
-          ...(garment?[garment.sourceEventId]:[]),
+          ...(garment?[garment.sourceEventId]:[]),...(receiptId?[receiptId]:[]),
         ],
       );
       if(garment&&originalGarment)await linkNewDigitalChild(client,{module:'rework',childId:reworkOrderId,
@@ -417,6 +440,7 @@ export class ReworkInitiationService {
     client: PoolClient,
     receivingBatchId: string | undefined,
     requestedStyleNo: string | null | undefined,
+    receiptId?:string,
   ): Promise<ReworkDraftSource> {
     if (!receivingBatchId) {
       const normalizedStyleNo = requestedStyleNo?.trim().toUpperCase() ?? "";
@@ -458,13 +482,14 @@ export class ReworkInitiationService {
               EXISTS(
                 SELECT 1 FROM rework_orders existing_order
                 WHERE existing_order.source_receiving_batch_id=batch.receiving_batch_id
+                  ${receiptId?'AND (rework_receipt_identity(existing_order) IS NULL OR rework_receipt_identity(existing_order)=$2)':''}
                   AND existing_order.status NOT IN ('cancelled','deleted')
               ) AS has_existing_rework
        FROM receiving_batches batch
        WHERE batch.receiving_batch_id=$1
          AND batch.deleted_at IS NULL
        FOR UPDATE`,
-      [receivingBatchId],
+      receiptId?[receivingBatchId,receiptId]:[receivingBatchId],
     );
     const row = batch.rows[0];
     if (!row) throw new ApplicationError("NOT_FOUND", "收货批次不存在", 404);

@@ -95,7 +95,9 @@ describe("zero-role Root UI entry contract", () => {
     const boardRead = await readFile(new URL("../../apps/web/src/receiving-board-read.ts", import.meta.url), "utf8");
     expect(board).toContain("useReceivingBoardRead(targetBatchId,invalidTarget)");
     expect(boardRead).toContain('setCanInitiate(moduleCanWrite(session.user, "rework") && (isRoot || roles.includes("owner_group") || qualityControl))');
-    expect(board).toContain('pageUrl("ui/qc/new")');
+    expect(board).not.toContain('pageUrl("ui/qc/new")');
+    const directory=await readFile('apps/web/src/receipt-directory.tsx','utf8');
+    expect(directory).toContain('pageUrl("ui/qc/new")');
     expect(routes).toContain('actorRoles.push("root_superuser")');
     expect(routes).toContain('actorRoles.push("quality_control")');
     expect(routes).toContain('authorizationCapabilities.push("rework:initiate")');

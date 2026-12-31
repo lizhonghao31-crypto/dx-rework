@@ -9,7 +9,7 @@ import {workbenchBoardLabel} from './development-workbench-board-brief.js';
 import {ProductionReadinessService} from './production-readiness-service.js';
 import {continuingNativeCraftTasks,craftDisplayKinds,visibleDevelopmentCraftSteps} from './development-board-craft-continuity.js';
 import {activeIndependentCraftTasks,prepareIndependentCraftPosition,type CraftAttemptPosition} from './development-independent-craft-tasks.js';
-import type {QualityDirectoryItem,QualityDirectoryQuery,WarehouseNativeTaskQuery} from '@dx-rework/contracts/production-readiness';
+import type {QualityDirectoryItem,ReceiptDirectoryQuery,WarehouseNativeTaskQuery} from '@dx-rework/contracts/production-readiness';
 import {qualityCenterFactoryDirectory} from './quality-center-factory-directory.js';
 import {qualityCenterGarmentDirectory} from './quality-center-garment-directory.js';
 import {qualityCenterCraftDirectory} from './quality-center-craft-directory.js';
@@ -1155,8 +1155,8 @@ export class DigitalProductionTaskService {
     await db.query('COMMIT');return {items,page,total:target.total};
     }catch(error){await db.query('ROLLBACK');throw error;}finally{db.release();}
   }
-  async qualityDirectory(actor:TrustedActorContext,kind:'craft'|'factory'|'garment',input:QualityDirectoryQuery){
-    if(kind==='craft')return qualityCenterCraftDirectory(this.database,actor,input);
+  async qualityDirectory(actor:TrustedActorContext,kind:'craft'|'factory'|'garment',input:ReceiptDirectoryQuery){
+    if(kind==='craft')return qualityCenterCraftDirectory(this.database,actor,{...input,status:input.status==='completed'?'completed':'open'});
     if(kind==='garment')return qualityCenterGarmentDirectory(this.database,actor,input);
     const actual=await qualityCenterFactoryDirectory(this.database,actor,{...input,status:input.status==='completed'?'inspected':'open'});
     const items=actual.items.map((row):QualityDirectoryItem=>({id:row.id,orderId:row.orderId,

@@ -4,6 +4,10 @@ export type ReworkStatus = "draft" | "active" | "completed" | null;
 export type BoardStatus = "all" | "normal" | "extra" | "short" | "multiple" | "receiving_difference" | "packing_difference" | "missing_packing" | "pending" | "handled" | "stale";
 
 export type ReceivingHistoryItem = Readonly<{
+  factoryName?: string;
+  poNumber?: string;
+  color?: string;
+  work?:{orderId:string;status:ReworkStatus;finishing:boolean};
   receiptId: string;
   quantityVersion?:string;
   receivingBatchId: string;

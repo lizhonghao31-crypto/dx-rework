@@ -129,13 +129,14 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
  it.each([
    {title:"发起返工",kind:null,endpoint:"receiving-entry"},
    {title:"本厂做尾",kind:"inhouse_finishing",endpoint:"finishing/receiving-entry"},
- ])("opens $title from the original receiving board with the exact batch id",async ({title,kind,endpoint})=>{
+ ])("removes $title on the board but keeps existing links with the exact batch id",async ({title,kind,endpoint})=>{
   const {context,page}=await open(0);
   try {
    const batchId=ids[0]!;
    const body=page.waitForResponse(response=>
     new URL(response.url()).pathname===`/api/rework-orders/${endpoint}/${batchId}`&&response.request().method()==="GET");
-   await page.getByRole("link",{name:title,exact:true}).click();
+   expect(await page.getByRole("link",{name:title,exact:true}).count()).toBe(0);
+   await page.goto(base+"/ui/qc/new?receivingBatchId="+batchId+(kind?"&kind="+kind:""));
    await page.getByRole("heading",{name:title,exact:true}).waitFor();
    const opened=new URL(page.url());
    expect(opened.pathname).toBe("/ui/qc/new");

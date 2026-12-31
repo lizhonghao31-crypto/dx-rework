@@ -68,6 +68,7 @@ type ReceivingReworkEntry = Readonly<{
   merchandiserUserId: string | null;
   sourceImageAttachmentId: string | null;
   existingReworkOrderId?: string | null;
+  receipt?:{poNumber:string|null;color:string|null;quantity:number;receivedAt:string|null;receivedDate:string|null};
 }>;
 type ReworkInitiationV2FormProps = Readonly<{
   reworkOrderId?: string;
@@ -247,6 +248,7 @@ const ReceivingReworkEntrySchema: ApiSchema<ReceivingReworkEntry> = {
     }
     return {
       receivingBatchId: row.receivingBatchId,
+      ...(row.receipt?{receipt:row.receipt as NonNullable<ReceivingReworkEntry['receipt']>}:{}),
       styleNo: row.styleNo,
       processingFactorySupplierId: typeof row.processingFactorySupplierId === "string"
         ? row.processingFactorySupplierId : null,
@@ -267,6 +269,9 @@ export function ReworkInitiationV2Form({
 }: ReworkInitiationV2FormProps = {}) {
   const isFinishing = !reworkOrderId && !embedded
     && new URLSearchParams(window.location.search).get("kind") === "inhouse_finishing";
+  const receiptId=isFinishing?new URLSearchParams(window.location.search).get("receiptId"):null;
+  const [fixedFactory,setFixedFactory]=useState(false);
+  const [receipt,setReceipt]=useState<ReceivingReworkEntry['receipt']>();
   const [moduleWritable, setModuleWritable] = useState<boolean | null>(null);
   const [sourceImageAttachmentId, setSourceImageAttachmentId] = useState<string | null>(null);
   useEffect(() => { if(history) return; let active = true; void currentModuleCanWrite("rework").then(value => { if (active) setModuleWritable(value); }).catch(() => { if (active) setModuleWritable(false); }); return () => { active = false; }; }, []);
@@ -356,12 +361,13 @@ export function ReworkInitiationV2Form({
         coreOptions,
         optionalOptions,
         request(
-          `rework-orders/${isFinishing ? "finishing/" : ""}receiving-entry/${encodeURIComponent(receivingBatchId)}`,
+          `rework-orders/${isFinishing ? "finishing/" : ""}receiving-entry/${encodeURIComponent(receivingBatchId)}${receiptId!==null?"?"+new URLSearchParams({receiptId}):""}`,
           ReceivingReworkEntrySchema,
           { signal: controller.signal },
         ),
       ]).then(async ([core, supply, receivingEntry]) => {
         if (!active) return;
+        setReceipt(receivingEntry.receipt);
         if (isFinishing && receivingEntry.existingReworkOrderId) {
           const existing = await request(
             `rework-orders/finishing/drafts/${receivingEntry.existingReworkOrderId}`,
@@ -369,6 +375,13 @@ export function ReworkInitiationV2Form({
           );
           if (!active) return;
           setOrder(existing);
+          setSourceImageAttachmentId(receivingEntry.sourceImageAttachmentId);
+          setOptions(core);
+          setForm(current=>({...current,styleNo:existing.styleNo??receivingEntry.styleNo,
+            factory:factoryValue(existing),
+            merchandiserUserId:existing.merchandiserUserId??''}));
+          setMessage("已恢复这笔收货的做尾草稿");
+          return;
         }
         setSourceImageAttachmentId(receivingEntry.sourceImageAttachmentId);
         setOptions(core);
@@ -385,6 +398,7 @@ export function ReworkInitiationV2Form({
           factory: linkedFactory || current.factory,
           merchandiserUserId: linkedMerchandiser || current.merchandiserUserId,
         }));
+        setFixedFactory(Boolean(receiptId&&linkedFactory));
         setMessage(linkedFactory && linkedMerchandiser
           ? "已从源订单自动带入款号、加工厂和订单跟单"
           : "已从订单回货读取款号；未能确认的资料请补充");
@@ -395,7 +409,7 @@ export function ReworkInitiationV2Form({
     }
 
     return()=>{active=false;controller.abort();finish();};
-  }, [receivingBatchId, reworkOrderId, isFinishing]);
+  }, [receivingBatchId, reworkOrderId, isFinishing,receiptId]);
 
   useEffect(() => () => {
     previewUrls.current.forEach((url) => URL.revokeObjectURL(url));
@@ -441,7 +455,7 @@ export function ReworkInitiationV2Form({
   const fingerprint = (): string => JSON.stringify({
     reworkOrderId: reworkOrderId ?? null,
     reworkKind: isFinishing ? "inhouse_finishing" : "qc_rework",
-    receivingBatchId: receivingBatchId ?? null,
+    receivingBatchId: receivingBatchId ?? null,receiptId,
     styleNo: form.styleNo.trim(),
     factory: form.factory,
     merchandiserUserId: form.merchandiserUserId,
@@ -531,7 +545,7 @@ export function ReworkInitiationV2Form({
               method: "POST",
               headers: { "idempotency-key": key },
               body: JSON.stringify({
-                receivingBatchId,
+                receivingBatchId,...(receiptId!==null?{receiptId}:{}),
                 ...payload,
               }),
             },
@@ -751,7 +765,7 @@ export function ReworkInitiationV2Form({
     {!embedded ? <div className="rework-v2-heading">
       <div>
         <h1>{isFinishing ? "本厂做尾" : "发起返工"}</h1>
-        <p>{isFinishing ? "沿用订单回货与源单资料发起做尾。" : "只填返工真正需要的资料；款号由订单回货自动带入。"}</p>
+        <p>{receipt?<>{receipt.poNumber} · {receipt.color} · {receipt.receivedAt?new Date(receipt.receivedAt).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'}):receipt.receivedDate??'日期待核'} · 本笔实收 {receipt.quantity} 件</>:isFinishing ? "沿用订单回货与源单资料发起做尾。" : "只填返工真正需要的资料；款号由订单回货自动带入。"}</p>
       </div>
       <StatusBadge tone={complete ? "success" : "info"}>{complete ? "可以提交" : "填写中"}</StatusBadge>
     </div> : null}
@@ -763,8 +777,8 @@ export function ReworkInitiationV2Form({
       </div>
       <div className="rework-v2-grid">
         <label><span>款号 <b>*</b></span><input value={history ? historicalValue("款号") : form.styleNo} disabled={Boolean(history) || busy || Boolean(receivingBatchId || order?.receivingBatchId)} readOnly={Boolean(receivingBatchId || order?.receivingBatchId)} onChange={(event) => { setForm({ ...form, styleNo: event.target.value }); pendingSubmit.current = null; }} placeholder="从订单回货自动带入" /></label>
-        <label><span>加工厂 <b>*</b></span><div className="rework-v2-control">{history ? <input readOnly value={historicalValue("加工厂")} /> : <FactorySearch factories={options.factories} value={form.factory} disabled={busy} onChange={(factory) => { setForm({ ...form, factory, tailInspectionCostBearer: factory === "own_factory" && form.tailInspectionCostBearer === "processing_factory" ? "" : form.tailInspectionCostBearer }); pendingSubmit.current = null; }} />}</div></label>
-        <label><span>订单跟单 <b>*</b></span><div className="rework-v2-control">{history ? <input readOnly value={historicalValue("订单跟单")} /> : <SearchSelect options={options.merchandisers.map((item) => ({ value: item.userId, label: item.displayName }))} value={form.merchandiserUserId} placeholder="搜索订单跟单" emptyText="没有匹配的订单跟单" disabled={busy} onChange={(merchandiserUserId) => { setForm({ ...form, merchandiserUserId }); pendingSubmit.current = null; }} />}</div></label>
+        <label><span>加工厂 <b>*</b></span><div className="rework-v2-control">{history ? <input readOnly value={historicalValue("加工厂")} /> : <FactorySearch factories={options.factories} value={form.factory} disabled={busy||fixedFactory||Boolean(isFinishing&&order)} onChange={(factory) => { setForm({ ...form, factory, tailInspectionCostBearer: factory === "own_factory" && form.tailInspectionCostBearer === "processing_factory" ? "" : form.tailInspectionCostBearer }); pendingSubmit.current = null; }} />}</div></label>
+        <label><span>订单跟单 <b>*</b></span><div className="rework-v2-control">{history ? <input readOnly value={historicalValue("订单跟单")} /> : <SearchSelect options={options.merchandisers.map((item) => ({ value: item.userId, label: item.displayName }))} value={form.merchandiserUserId} placeholder="搜索订单跟单" emptyText="没有匹配的订单跟单" disabled={busy||Boolean(isFinishing&&order)} onChange={(merchandiserUserId) => { setForm({ ...form, merchandiserUserId }); pendingSubmit.current = null; }} />}</div></label>
         {!isFinishing ? <fieldset className="rework-v2-tail-choice" disabled={busy || Boolean(history)}>
           <legend>是否需要整查？</legend>
           <label><input type="radio" name="tailInspectionRequired" checked={displayedMode === "inspection"} onChange={() => { setForm({ ...form, specialProcessType: "inspection", tailInspectionRequired: true }); pendingSubmit.current = null; }} />是</label>

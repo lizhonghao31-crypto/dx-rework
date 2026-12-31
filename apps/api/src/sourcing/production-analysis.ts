@@ -1,3 +1,4 @@
+import {hasReceiptBinding} from '../rework/receipt-source-quantity.js';
 import {beijingCalendarDate} from '@dx-rework/contracts/digital-production';
 import {ProductionAnalysisResponseSchema, type ProductionAnalysisQuery, type SourcingProductionOrder} from "@dx-rework/contracts";
 import type {PoolClient} from "pg";
@@ -35,7 +36,7 @@ function byExecution<T extends Execution>(rows:readonly T[]){
 type Receipt = Execution & {receipt_id:string;receiving_batch_id:string;actual_quantity:string;received_at:Date;received_date:string|null;correction_id:string|null;archived:boolean;excluded:boolean};
 type ReceiptSummary = Execution & {quantity:string;first_at:Date|null;first_date:string|null;archived_count:number;batch_ids:string[]|null};
 type Batch = {receiving_batch_id:string;unallocated:string;order_count:number;unlinked_count:number};
-type Quality = Execution & {rework_order_id:string;rework_no:string|null;rework_quantity:string|null;status:string};
+type Quality = Execution & {bound_batch:string|null;rework_order_id:string;rework_no:string|null;rework_quantity:string|null;status:string};
 type Timing = Execution & {completed_on:string|null;completed_at:Date|null;shipped_on:string|null;shipped_at:Date|null;shipped_quantity:string|null};
 type Alert = Execution & {alert_id:string;kind:"behind"|"high_risk"|"stale";opened_at:Date;resolved_at:Date|null;read_at:Date|null;next_report_at:Date|null;next_report_on:string|null};
 
@@ -93,13 +94,19 @@ export async function readProductionAnalysis(client: PoolClient, allVisibleOrder
   if (qualityAllowed) {
     if (!actor.actorRoles.includes("root_superuser")) await client.query("SELECT access_authorized_actor_roles($1,$2)",[actor.actorId,"dashboard:management:read"]);
     const unambiguous = batches.rows.filter(batch=>batch.order_count===1 && batch.unlinked_count===0).map(batch=>batch.receiving_batch_id);
+    const binding=await hasReceiptBinding(client)
+      ?'rework_receipt_identity(rework)':'NULL::uuid';
     const qualityScope=`FROM rework_orders rework JOIN receiving_receipts receipt ON receipt.receiving_batch_id=rework.source_receiving_batch_id
+      JOIN receiving_batches b ON b.receiving_batch_id=receipt.receiving_batch_id AND b.deleted_at IS NULL
       JOIN sourcing_effective_receipt_links link USING(receipt_id)
       JOIN unnest($2::uuid[],$3::uuid[]) selected(production_order_id,factory_decision_id)
         ON selected.production_order_id=link.production_order_id AND selected.factory_decision_id IS NOT DISTINCT FROM (to_jsonb(link)->>'factory_decision_id')::uuid
-      WHERE rework.source_receiving_batch_id=ANY($1::uuid[]) AND rework.status NOT IN ('draft','cancelled','deleted')`;
+      WHERE (${binding}=receipt.receipt_id OR (${binding} IS NULL AND rework.source_receiving_batch_id=ANY($1::uuid[])))
+        AND rework.status NOT IN ('draft','cancelled','deleted')`;
     qualityCount=(await client.query<{count:number}>(`SELECT count(DISTINCT rework.rework_order_id)::int AS count ${qualityScope}`,[unambiguous,ids,factories])).rows[0]!.count;
-    const result=await client.query<Quality>(`SELECT DISTINCT link.production_order_id,selected.factory_decision_id,rework.rework_order_id,rework.rework_no,rework.rework_quantity::text,rework.status
+    const result=await client.query<Quality>(`SELECT DISTINCT link.production_order_id,selected.factory_decision_id,
+      CASE WHEN ${binding} IS NOT NULL THEN rework.source_receiving_batch_id END AS bound_batch,
+      rework.rework_order_id,rework.rework_no,rework.rework_quantity::text,rework.status
       ${qualityScope} ORDER BY rework.rework_order_id`,[unambiguous,pageIds,pageFactories]);
     qualityByExecution=byExecution(result.rows);
   }
@@ -126,7 +133,7 @@ export async function readProductionAnalysis(client: PoolClient, allVisibleOrder
       archivedReceiptCount:receipt?.archived_count??0,unallocatedBatchCount,
       receipts:rows.map(row=>({receiptId:row.receipt_id,receivingBatchId:row.receiving_batch_id,actualQuantity:String(row.actual_quantity),receivedAt:row.received_date??iso(row.received_at)!,correctionId:row.correction_id,archived:row.archived})),
       quality:qualityAllowed ? {reworkOrderCount:orderQuality.length,orders:orderQuality.map(row=>({reworkOrderId:row.rework_order_id,reworkNo:row.rework_no,quantity:row.rework_quantity,status:row.status})),
-        ambiguousBatchCount:batchIds.filter(id=>{const batch=byBatch.get(id);return !!batch && (batch.order_count!==1 || batch.unlinked_count!==0);}).length} : null,
+        ambiguousBatchCount:batchIds.filter(id=>{const batch=byBatch.get(id);return !!batch && (batch.unlinked_count!==0 || batch.order_count!==1&&!orderQuality.some(q=>q.bound_batch===id));}).length} : null,
       alerts:(alertsByExecution.get(key)??[]).map(row=>({alertId:row.alert_id,kind:row.kind,firstObservedAt:iso(row.opened_at)!,closedAt:iso(row.resolved_at),readAt:iso(row.read_at),nextReportAt:iso(row.next_report_at),nextReportBusinessDate:row.next_report_on})),
     };
   });

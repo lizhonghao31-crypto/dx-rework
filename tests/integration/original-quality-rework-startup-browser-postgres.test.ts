@@ -65,7 +65,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const directory=`/ui/digital-production?workspace=quality&kind=garment&status=completed&search=${encodeURIComponent(task.identity!.designStyleNo)}`;
   const tab=await h.open(qc.actorId,1165,{},directory,true);
   try{
-   const entry=tab.page.getByRole('row').filter({hasText:'280 件'}).getByRole('link',{name:'查看原检查',exact:true});
+   const entry=tab.page.getByRole('row').filter({hasText:'280 件'}).getByRole('link',{name:'发起返工',exact:true});
    await entry.click();
    expect(new URL(tab.page.url()).searchParams.get('qualityReceipt')).toBe(receipt.receiptId);
    const inspect=tab.page.getByRole('region',{name:'本批成衣原返工',exact:true});
@@ -90,7 +90,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     WHERE l.production_order_id=$1`,[order.id])).rows;
    expect(links).toEqual([{rework_order_id:draft.reworkOrderId,source_garment_qc_event_id:checked.eventId,source_receiving_batch_id:receipt.receivingBatchId,line_id:line.lineId}]);
    expect(await facts()).toEqual(preserved);
-   await tab.page.getByRole('button',{name:'返回来源',exact:true}).click();await entry.waitFor();
+   await tab.page.getByRole('button',{name:'返回来源',exact:true}).click();await tab.page.locator('a[href*="qualityReceipt='+receipt.receiptId+'"]').filter({hasText:'查看进度'}).waitFor();
    expect(new URL(tab.page.url()).searchParams.get('search')).toBe(task.identity!.designStyleNo);
   }finally{await tab.close();}
   if(!secondBatch){
@@ -185,7 +185,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   await order.cutting.record(cutter,cut,{pieceCount:1,actualCutCount:quantity,attachmentIds:[await f.image(cutter)]},randomUUID());
   const flow=new FactoryFlowService(f.db,readQualityWarehouseCraftOccupation),initial=await flow.read(f.root,order.id),step=initial.craftSteps![0]!,lineId=initial.lines[0]!.lineId;
   const logistics=initial.tasks.find(task=>task.taskKind==='process_logistics'&&task.stepRef===step.stepId)!;
-  const motion={preparationId:order.preparationId,taskId:logistics.taskId,stepRef:step.stepId,factoryId:craftSupplierId,lines:[{lineId,quantity}],occurredAt:businessNow().toISOString(),note:'TEST original returned craft pieces'};
+  const motion={preparationId:order.preparationId,taskId:logistics.taskId,stepRef:step.stepId,factoryId:craftSupplierId,lines:[{lineId,quantity}],note:'TEST original returned craft pieces'};
   const sent=await flow.warehouseCraftMotion(warehouse,order.id,{...motion,kind:'send',sourceFactId:null,expectedRevision:initial.revision},randomUUID());
   const sendFact=sent.facts.find(fact=>fact.kind==='工艺发出')!;
   const moved=async(amount:number,revision:number)=>flow.warehouseCraftMotion(warehouse,order.id,{...motion,lines:[{lineId,quantity:amount}],

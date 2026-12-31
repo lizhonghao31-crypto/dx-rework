@@ -2442,7 +2442,7 @@ export class ReceivingService {
     pageSizeInput = 15,
     targetBatchId?: string,
   ): Promise<BoardResult> {
-    return readReceivingBoard(this.database, startDateInput, endDateOrQuery, query, statusInput, pageInput, pageSizeInput, targetBatchId);
+    return readReceivingBoard(this.database, startDateInput, endDateOrQuery, query, statusInput, pageInput, pageSizeInput, targetBatchId, {includeFactory:true,includeReceiptWork:true});
   }
 
 }

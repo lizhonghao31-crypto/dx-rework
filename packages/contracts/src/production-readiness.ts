@@ -257,9 +257,19 @@ export const QualityNativeTaskQuerySchema=z.object({
 export type QualityNativeTaskQuery=z.infer<typeof QualityNativeTaskQuerySchema>;
 export const QualityDirectoryQuerySchema=QualityNativeTaskQuerySchema.omit({kind:true});
 export type QualityDirectoryQuery=z.infer<typeof QualityDirectoryQuerySchema>;
-export type QualityDirectoryItem={id:string;orderId:string;designStyleNo:string|null;customerCode:string|null;
+export type QualityDirectoryItem={
+ color?:string|null;receivedAt?:string|null;receivedDate?:string|null;hasWork?:boolean;
+ id:string;orderId:string;designStyleNo:string|null;customerCode:string|null;
  poNumber:string|null;supplierName:string|null;quantity:number;qualifiedQuantity:number|null;dueAt:string|null;inspected:boolean;
  result:'passed'|'problem'|null;
  source:{kind:'factory';factoryDecisionId:string|null;productionId:string;lineId:string}|{kind:'garment';receiptId:string;quantityVersion:string}
  |{kind:'craft';stepRef:string|null;returnFactId:string;lineId:string;taskId:string};
+};
+
+export const ReceiptDirectoryQuerySchema=QualityDirectoryQuerySchema.extend({status:z.enum(['open','completed','all']).default('all')});
+export type ReceiptDirectoryQuery=z.infer<typeof ReceiptDirectoryQuerySchema>;
+export type FinishingReceipt={
+ receiptId:string;batchId:string;styleNo:string;poNumber:string|null;color:string|null;
+ factoryName:string|null;quantity:number;receivedAt:string|null;receivedDate:string|null;
+ work:{orderId:string;number:string|null;kind:'inhouse_finishing'|'qc_rework';canResume:boolean;wholeBatch:boolean}|null;
 };

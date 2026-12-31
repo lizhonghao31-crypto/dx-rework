@@ -1014,5 +1014,27 @@
     "onlineCompatible": false,
     "rollback": "restart-previous-only-if-entire-history-unchanged",
     "triggerTables": []
+  },
+  {
+    "version": "0264_rework_receipt_scope",
+    "checksum": "8f7f3d013fbde28d7c491c6cdde01e22207905f28864d3d6fff2c980bb471a8a",
+    "strategy": "quiesce-backup-transactional-ddl",
+    "schema": "public",
+    "tables": [
+      "public.rework_orders"
+    ],
+    "functions": [
+      "public.bind_rework_receiving_batch_on_insert()",
+      "public.rework_source_receiving_actual_quantity(uuid)"
+    ],
+    "languages": [
+      "sql",
+      "plpgsql"
+    ],
+    "onlineCompatible": false,
+    "rollback": "restart-previous-only-if-entire-history-unchanged",
+    "triggerTables": [
+      "public.rework_orders"
+    ]
   }
 ]

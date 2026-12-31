@@ -1,3 +1,4 @@
+import {ReceiptDirectoryQuerySchema} from '@dx-rework/contracts/production-readiness';
 import { requestValidationMessage } from "@dx-rework/contracts/validation-language";
 import { FinanceNodeParamsSchema } from "@dx-rework/contracts/reporting";
 import {OriginalCraftReworkDraftSchema} from '@dx-rework/contracts/factory-flow';
@@ -242,12 +243,20 @@ export function registerReworkRoutes(app: FastifyInstance, dependencies: ReworkH
     };
   };
 
-  app.get<{ Params: { receivingBatchId: string } }>(
+  app.get("/rework-orders/finishing/receipts",async(request,reply)=>{
+    const actor=await finishingActor(request);
+    reply.header('cache-control','private, no-store');
+    return dependencies.service.listFinishingReceipts(actor,parse(ReceiptDirectoryQuerySchema,request.query));
+  });
+  app.get<{ Params: { receivingBatchId: string };Querystring:{receiptId?:string} }>(
     "/rework-orders/finishing/receiving-entry/:receivingBatchId",
     async (request) => {
       const trustedActor = await finishingActor(request);
       if (!UUID_PATTERN.test(request.params.receivingBatchId)) throw new ApplicationError("VALIDATION_ERROR", "提交资料格式不正确，请检查关联记录和填写内容", 400);
-      return dependencies.service.getReceivingEntry(request.params.receivingBatchId, trustedActor);
+      const {receiptId}=request.query;
+      if(receiptId!==undefined&&(typeof receiptId!=='string'||!UUID_PATTERN.test(receiptId)))
+        throw new ApplicationError("VALIDATION_ERROR","请选择有效收货记录",400);
+      return dependencies.service.getReceivingEntry(request.params.receivingBatchId, trustedActor, receiptId);
     },
   );
   app.get("/rework-orders/finishing/initiation-options", async (request) =>
@@ -255,8 +264,11 @@ export function registerReworkRoutes(app: FastifyInstance, dependencies: ReworkH
   app.get<{ Params: { reworkOrderId: string } }>("/rework-orders/finishing/drafts/:reworkOrderId", async (request) =>
     dependencies.service.getFinishingDraft(await finishingActor(request), parse(ReworkOrderParamsSchema, request.params).reworkOrderId));
   app.post("/rework-orders/finishing/drafts", async (request, reply) => {
-    const input = parse(CreateReworkDraftWithReceivingBatchSchema, request.body);
-    const result = await dependencies.service.createDraft(await finishingActor(request), input, idempotencyKey(request), "inhouse_finishing");
+    const {receiptId,...body}=(request.body??{}) as Record<string,unknown>;
+    if(receiptId!==undefined&&(typeof receiptId!=='string'||!UUID_PATTERN.test(receiptId)))
+      throw new ApplicationError("VALIDATION_ERROR","请选择有效收货记录",400);
+    const input = parse(CreateReworkDraftWithReceivingBatchSchema, body);
+    const result = await dependencies.service.createDraft(await finishingActor(request), {...input,...(receiptId?{receiptId}:{})}, idempotencyKey(request), "inhouse_finishing");
     if (result.reused) void reply.header("idempotency-replayed", "true");
     return reply.code(201).send(result.value);
   });

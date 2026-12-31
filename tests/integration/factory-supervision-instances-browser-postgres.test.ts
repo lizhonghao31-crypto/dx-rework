@@ -389,8 +389,8 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
    await plant.getByText('没有符合条件的检查记录。',{exact:true}).waitFor();
    expect(new URL(tab.page.url()).searchParams.get('search')).toBe(style);
    await tab.page.goto(h.base+pagePath.replace('kind=factory','kind=garment'));
-   const queue=tab.page.getByRole('region',{name:'成衣到仓检查清单',exact:true}),row=queue.getByRole('row').filter({hasText:'280 件 / 待核'});
-   await row.getByRole('link',{name:'办理本批检查',exact:true}).click();
+   const queue=tab.page.getByRole('region',{name:'成衣到仓检查清单',exact:true}),row=queue.getByRole('row').filter({hasText:'280 件'});
+   await row.getByRole('link',{name:'去检查',exact:true}).click();
    const firstLink=tab.page.url();
    expect(new URL(firstLink).searchParams.get('qualityReceipt')).toBe(intake.value.receiptId);
    expect(new URL(firstLink).searchParams.get('qualityQuantityVersion')).toBe(intake.value.receiptId);
@@ -436,7 +436,7 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
    await expect(readGarmentReworkSource(f.db,qc,{...checkedGarment,receiptId:second.value.receiptId,quantityVersion:second.value.receiptId})).rejects.toMatchObject({statusCode:409});
    expect(await inspect.getByText('本批实收 2 件',{exact:false}).count()).toBe(0);
    await tab.page.getByRole('button',{name:'返回来源',exact:true}).click();
-   const remaining=queue.getByRole('link',{name:'办理本批检查',exact:true});
+   const remaining=queue.getByRole('link',{name:'去检查',exact:true});
    expect(new URL((await remaining.getAttribute('href'))!,tab.page.url()).searchParams.get('qualityReceipt')).toBe(second.value.receiptId);
    const version=Number((await f.db.query('SELECT version FROM receiving_batches WHERE receiving_batch_id=$1',[intake.value.receivingBatchId])).rows[0].version);
    await receiving.correctReceipt({...f.root,authorizationCapability:'receiving:correct',authorizationCapabilities:['receiving:correct']},intake.value.receiptId,{expectedVersion:version,documentQuantity:280,actualQuantity:270,defectiveQuantity:0});
@@ -464,7 +464,7 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
    expect(await tab.page.getByRole('button',{name:'保存到仓质检',exact:true}).count()).toBe(0);
    await tab.page.getByRole('button',{name:'返回来源',exact:true}).click();
    await expect.poll(()=>remaining.count()).toBe(2);
-   const refreshed=new URL((await remaining.filter({hasText:'办理本批检查'}).first().getAttribute('href'))!,tab.page.url());
+   const refreshed=new URL((await remaining.filter({hasText:'去检查'}).first().getAttribute('href'))!,tab.page.url());
    const entries=await remaining.evaluateAll(links=>links.map(link=>(link as HTMLAnchorElement).href));
    expect(refreshed.searchParams.get('closure')).toBe(original.id);
    const exact=entries.map(entry=>new URL(entry).searchParams).find(params=>params.get('qualityReceipt')===intake.value.receiptId)!;
