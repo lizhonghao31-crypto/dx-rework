@@ -147,6 +147,9 @@ const receivingBoardBaseSql = (scope: string, except?:'$5'|'$13') => {
                 ),0)::bigint AS through_end_actual_adjustment,
                 COALESCE(sum(event.actual_delta),0)::bigint AS all_actual_adjustment,
                 COALESCE(sum(event.defective_delta),0)::bigint AS all_defective_adjustment,
+                COALESCE(sum(event.defective_delta) FILTER (
+                  WHERE event.created_at<(($2::date+1)::timestamp AT TIME ZONE 'Asia/Shanghai')
+                ),0)::bigint AS through_end_defective_adjustment,
                 COALESCE(sum(event.document_delta) FILTER (
                   WHERE event.created_at<(($2::date+1)::timestamp AT TIME ZONE 'Asia/Shanghai')
                 ),0)::bigint AS through_end_document_adjustment,
@@ -157,9 +160,9 @@ const receivingBoardBaseSql = (scope: string, except?:'$5'|'$13') => {
                 ),0)::bigint AS period_defective_adjustment
          FROM adjustment_events event
          GROUP BY event.receiving_batch_id
-       ), receipt_facts AS (
-         SELECT r.*,coalesce(revision.actual_quantity,r.actual_quantity)::bigint AS effective_actual,
-                coalesce(revision.defective_quantity,r.defective_quantity)::bigint AS effective_defective,
+       ), receipt_versions AS (
+         SELECT r.*,coalesce(revision.actual_quantity,r.actual_quantity)::bigint AS revised_actual,
+                coalesce(revision.defective_quantity,r.defective_quantity)::bigint AS revised_defective,
                 coalesce(revision.document_quantity,r.document_quantity)::bigint AS effective_document,
                 coalesce(revision.receiving_source,r.receiving_source) AS effective_source,
                 revision.correction_id,
@@ -178,6 +181,28 @@ const receivingBoardBaseSql = (scope: string, except?:'$5'|'$13') => {
            ORDER BY revision.created_at DESC,revision.correction_id DESC LIMIT 1
          ) revision ON true
          LEFT JOIN operation_events correction ON correction.event_id=revision.operation_event_id
+       ), legacy_remainders AS (
+         -- Before 0138 the batch alone carried corrections. Remove deltas already
+         -- represented by individual revisions, as of the selected business day.
+         SELECT r.receiving_batch_id,
+           count(*) FILTER (WHERE NOT r.explicit_note AND r.note_ref IS NULL) AS originals,
+           (${actualAdjustment})-sum(r.revised_actual-r.actual_quantity)
+             -CASE WHEN $3::text='' THEN coalesce(adjustments.all_actual_adjustment-adjustments.through_end_actual_adjustment,0) ELSE 0 END AS actual,
+           (${defectiveAdjustment})-sum(r.revised_defective-r.defective_quantity)
+             -CASE WHEN $3::text='' THEN coalesce(adjustments.all_defective_adjustment-adjustments.through_end_defective_adjustment,0) ELSE 0 END AS defective
+         FROM receipt_versions r JOIN receiving_batches batch USING(receiving_batch_id)
+         LEFT JOIN correction_adjustments adjustments USING(receiving_batch_id)
+         ${except?'LEFT JOIN mixed_batches mixed USING(receiving_batch_id)':''}
+         WHERE r.through_end ${except?`AND r.receipt_id<>ALL(${except}::uuid[])`:''}
+         GROUP BY r.receiving_batch_id,batch.receiving_batch_id,adjustments.all_actual_adjustment,adjustments.through_end_actual_adjustment,
+           adjustments.all_defective_adjustment,adjustments.through_end_defective_adjustment${except?',mixed.receiving_batch_id':''}
+         HAVING bool_or(NOT r.explicit_note AND r.note_ref IS NULL AND r.correction_id IS NULL)
+       ), receipt_facts AS (
+         -- A batch-only correction has no individual attribution across multiple old notes.
+         SELECT r.*,(r.revised_actual+coalesce(legacy.actual,0))::bigint AS effective_actual,
+           (r.revised_defective+coalesce(legacy.defective,0))::bigint AS effective_defective
+         FROM receipt_versions r LEFT JOIN legacy_remainders legacy ON legacy.receiving_batch_id=r.receiving_batch_id
+           AND legacy.originals=1 AND NOT r.explicit_note AND r.note_ref IS NULL AND r.correction_id IS NULL AND r.through_end
        ), delivery_receipts AS (
          SELECT fact.*,coalesce(note.declared_basis,'unknown') AS basis,
             CASE WHEN note.declared_basis IN ('including_waste','including_both')

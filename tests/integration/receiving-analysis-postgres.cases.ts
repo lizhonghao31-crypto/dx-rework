@@ -98,6 +98,22 @@ const url = process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL;
     expect(result.summary.totalCount).toBe(0); expect(result.summary.actualQuantity).toBe("0"); expect(result.items).toEqual([]);
     expect(new Date(result.asOf).getTime()).not.toBeNaN();
   });
+  it("keeps the legacy batch defect adjustment when only the delivery note basis changes",async()=>{
+    const id=randomUUID(),note=randomUUID(),receiptEvent=randomUUID();
+    await database.query("INSERT INTO receiving_batches(receiving_batch_id,style_no,delivery_note_quantity,defective_quantity_adjustment) VALUES($1,'LEGACY-NOTE',95,-5)",[id]);
+    await database.query("INSERT INTO operation_events(event_id,after_state,created_at) VALUES($1,'{}','2026-08-01')",[receiptEvent]);
+    await database.query("INSERT INTO receiving_receipts VALUES($1,$2,'2026-08-01',95,100,10,'initial',$3)",[note,id,receiptEvent]);
+    await database.query(`INSERT INTO operation_events(entity_id,entity_type,action,created_at,before_state,after_state)
+      VALUES($1,'receiving_batch','receiving.batch.correct','2026-08-02','{"defectiveQuantity":10}','{"defectiveQuantity":5}'),
+            ($2,'receiving_receipt','receiving.delivery_note.basis_correct','2026-08-03','{}','{"deliveryNoteBasis":"excluding_defects"}')`,[id,note]);
+    const read=(day:string)=>readReceivingAnalysis(database,base,actor,{startDate:"2026-08-01",endDate:day});
+    expect((await read("2026-08-02")).summary).toMatchObject({actualQuantity:"100",comparisonQuantity:"100"});
+    const current=await read("2026-08-03");
+    expect(current.summary).toMatchObject({actualQuantity:"100",comparisonQuantity:"95",receivingDifference:"0"});
+    expect(current.items[0]?.receipts[0]).toMatchObject({defectiveQuantity:"5",comparisonQuantity:"95"});
+    await database.query("DELETE FROM receiving_receipts WHERE receiving_batch_id=$1",[id]);
+    await database.query("DELETE FROM receiving_batches WHERE receiving_batch_id=$1",[id]);
+  });
   it("counts each delivery note once and uses only effective comparison facts at the selected date", async () => {
     const id = randomUUID(), note = randomUUID(), addition = randomUUID();
     const options = {startDate: "2026-08-01", endDate: "2026-08-01"};

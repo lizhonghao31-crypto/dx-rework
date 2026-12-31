@@ -1,56 +1,56 @@
 {
   "version": 1,
   "base": "ddae96d08b7349e10316098577957d9d3aacc1eb",
-  "sourceFingerprint": "454c4a91ec21d5f99f0430c12dd8e5817830017c3929de879d97454080eaf521",
+  "sourceFingerprint": "8829d2382b09c088a34b0b17eee509d9c85320bbd00fd66dc5927ae716b0789b",
   "risk": "full",
   "checks": [
     {
-      "id": "receipt",
+      "id": "compare",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/receiving-board-native-browser-postgres.test.ts tests/integration/receiving-postgres.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-pr12/a/receipt.json",
-      "testedHead": "ddae96d08b7349e10316098577957d9d3aacc1eb",
-      "sourceFingerprint": "454c4a91ec21d5f99f0430c12dd8e5817830017c3929de879d97454080eaf521",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/receiving-postgres.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-pr12/a/compare.json",
+      "testedHead": "e4e19eecff5745db55ce02abcb55983000cae7f2",
+      "sourceFingerprint": "8829d2382b09c088a34b0b17eee509d9c85320bbd00fd66dc5927ae716b0789b",
       "cwd": "/tmp/dx-pr12/a/src",
-      "startedAt": "2026-12-31T01:45:44.187Z",
-      "endedAt": "2026-12-31T01:48:09.298Z",
+      "startedAt": "2026-12-31T01:55:06.804Z",
+      "endedAt": "2026-12-31T01:55:23.116Z",
       "exitCode": 0,
-      "passed": 60,
+      "passed": 46,
       "failed": 0,
       "skipped": 0,
-      "log": "/tmp/dx-pr12/a/receipt.json",
-      "logSha256": "5fe1a7370db22c0bb90cd13cf7c41ca1bc347a1877267dd9e12f24c088da31a6",
+      "log": "/tmp/dx-pr12/a/compare.json",
+      "logSha256": "4169ada32779a48a93e2b6b2fd61fde8bf2ac58274166d521c50c6f720be574d",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "5fe1a7370db22c0bb90cd13cf7c41ca1bc347a1877267dd9e12f24c088da31a6"
+          "sha256": "4169ada32779a48a93e2b6b2fd61fde8bf2ac58274166d521c50c6f720be574d"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原仓管及兼岗尾部主管、订单跟单、Root 用 Chromium 和真实数据库办理。核单据、差异处理、Excel、分厂、权限、历史更正及数量版本。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。历史单据与数量的有效版本验证，含 0138 前旧批次 100 件次品 10 订正 5，以及实收、对单、复收、差异、分厂、返工、关联装箱核对。"
     },
     {
-      "id": "migration",
+      "id": "ui",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/unit/order-board-receiving-attachments.test.ts tests/unit/pending-receiving-scope.test.ts tests/unit/receiving-analysis.test.ts tests/unit/receiving-board-feedback.test.ts tests/unit/receiving-board-operations-contract.test.ts tests/unit/receiving-board-pagination.test.ts tests/unit/receiving-board-session.test.ts tests/unit/receiving-defective-quantity.test.ts tests/unit/receiving-dialog.test.ts tests/unit/receiving-forecast.test.ts tests/unit/receiving-image-upload.test.ts tests/unit/receiving-pr01-contract.test.ts tests/unit/receiving-quantity-ceiling.test.ts tests/unit/receiving-source.test.ts tests/unit/receiving-span.test.ts tests/unit/receiving-summary.test.ts tests/unit/v1-prelaunch-receiving-batch-propagation.test.ts tests/unit/v1-prelaunch-receiving-rework-contract.test.ts tests/unit/v1-root-uat-receiving-backfill.test.ts tests/unit/order-board-cutting-facts.test.ts tests/unit/order-board-global-style-search.test.ts tests/unit/order-board-receiving-attachments.test.ts tests/unit/order-board-root-actions-layout.test.ts tests/unit/packing-actual-time.test.ts tests/unit/packing-quality-effective-receipts.test.ts tests/unit/packing-readiness-evidence.test.ts tests/unit/packing-scope-readiness.test.ts tests/unit/packing-sla-evidence.test.ts tests/unit/current-migration-manifest-checksum.test.ts tests/unit/acceptance-maintenance-generator.test.ts tests/unit/recovery244-update.test.ts tests/integration/acceptance-maintenance-postgres.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-pr12/a/migration.json",
-      "testedHead": "ddae96d08b7349e10316098577957d9d3aacc1eb",
-      "sourceFingerprint": "454c4a91ec21d5f99f0430c12dd8e5817830017c3929de879d97454080eaf521",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/receiving-board-native-browser-postgres.test.ts -t 757-piece\\|effective\\ comparison\\|post-dispatch\\ split\\|requires\\ a\\ warehouse\\ role\\|denies\\ warehouse\\ creation --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-pr12/a/ui.json",
+      "testedHead": "e4e19eecff5745db55ce02abcb55983000cae7f2",
+      "sourceFingerprint": "8829d2382b09c088a34b0b17eee509d9c85320bbd00fd66dc5927ae716b0789b",
       "cwd": "/tmp/dx-pr12/a/src",
-      "startedAt": "2026-12-31T01:45:31.204Z",
-      "endedAt": "2026-12-31T01:46:02.905Z",
+      "startedAt": "2026-12-31T01:55:23.122Z",
+      "endedAt": "2026-12-31T01:56:32.239Z",
       "exitCode": 0,
-      "passed": 149,
+      "passed": 4,
       "failed": 0,
-      "skipped": 0,
-      "log": "/tmp/dx-pr12/a/migration.json",
-      "logSha256": "c27fb9a13366a89a845ad577b855b8e2f153bc12566b6c7fa8d6f70e771f04e9",
+      "skipped": 11,
+      "log": "/tmp/dx-pr12/a/ui.json",
+      "logSha256": "1e02d94880bad9e4de79b9ef750ed62fd744968d3cefad0b36e5d96137fdc774",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "c27fb9a13366a89a845ad577b855b8e2f153bc12566b6c7fa8d6f70e771f04e9"
+          "sha256": "1e02d94880bad9e4de79b9ef750ed62fd744968d3cefad0b36e5d96137fdc774"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。按当前迁移清单检查升级入口与维护权限，验原收货看板操作、历史读取、装箱时效和旧权限。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。Chromium 原入口核对 757 实收、差异去处理及 Excel，新旧单据混合、工厂与权限读回。"
     }
   ],
   "rules": [
@@ -141,8 +141,8 @@
         "apps/web/src/receiving-board-edit-session.tsx#submitCorrection"
       ],
       "checks": [
-        "receipt",
-        "migration"
+        "compare",
+        "ui"
       ],
       "newTests": [
         "tests/integration/receiving-analysis-postgres.cases.ts",
