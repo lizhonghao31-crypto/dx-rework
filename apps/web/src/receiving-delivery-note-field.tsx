@@ -2,7 +2,8 @@ import { useId } from "react";
 import { deliveryNoteBasisLabels, type DeliveryNoteBasis } from "@dx-rework/contracts";
 import "./receiving-delivery-note-field.css";
 
-export function ReceivingDeliveryNoteField({ value, disabled, onChange, required = true }: {
+export function ReceivingDeliveryNoteField({ value, quantity, disabled, onChange, required = true }: {
+  quantity?: string;
   value: DeliveryNoteBasis | null;
   disabled: boolean;
   required?: boolean;
@@ -20,7 +21,7 @@ export function ReceivingDeliveryNoteField({ value, disabled, onChange, required
     </label>
   );
   return <div className="receiving-note-basis" role="radiogroup" aria-label="送货单包含" aria-required={required}>
-    <div>送货单包含{required && <span aria-hidden="true">*</span>}</div>
+    <div>{quantity!==undefined ? (quantity ? `这 ${quantity} 件里算进了哪些？` : "送货单数量里算进了哪些？") : "送货单包含"}{required && <span aria-hidden="true">*</span>}</div>
     <div className="receiving-note-choices">
       {option("including_defects")}
       {option("including_waste")}

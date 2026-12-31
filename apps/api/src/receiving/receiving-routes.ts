@@ -258,6 +258,7 @@ const batchId = (input: string): string => {
 };
 
 const repeatBody = (input: unknown): {
+  receiptRevision?:string;
   pendingAllocation?:string;
   cuttingOrderId?: string;
   productionOrderId?:string;
@@ -297,6 +298,7 @@ const repeatBody = (input: unknown): {
       ? { cuttingOrderId: batchId(body.cuttingOrderId) }
       : {}),
     receivingBatchId: batchId(body.receivingBatchId),
+    ...(body.receiptRevision===undefined?{}:{receiptRevision:String(body.receiptRevision)}),
     source: body.source,
     ...(body.source === "other_factory" && body.deliveryNoteReceiptId === undefined ? { documentQuantity: Number(body.documentQuantity) } : {}),
     ...(typeof body.deliveryNoteReceiptId === "string"

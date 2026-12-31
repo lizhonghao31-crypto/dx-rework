@@ -40,6 +40,7 @@ export async function pendingReceivingForAuthorizedOrders(db:Pick<PoolClient,'qu
    (row.cuttingId===null||row.cuttingId===identity.cuttingOrderId)&&(!row.productionId||
     row.productionId===identity.productionId&&row.factoryDecisionId===factoryDecisionId));
   return [{identity,factoryDecisionId,expectedQuantity,eligibleFrom:Math.min(...facts.map(f=>Date.parse(f.eligibleAt))),balance:needsQualification?{...balance,status:'unresolved' as const,received:null,remaining:null,difference:null}:balance,
+   contractNumber:matched.length===1?matched[0].contract_number as string|null:null,
    supplierId:matched.length===1?matched[0].supplier_id as string:null,
    supplierName:matched.length===1?matched[0].supplier_name_snapshot as string|null:null,
    poNumber:matched.length===1?matched[0].po_number as string|null:null,

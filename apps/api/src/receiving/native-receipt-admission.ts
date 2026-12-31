@@ -4,8 +4,8 @@ import {pendingReceivingForAuthorizedOrders} from './pending-receiving-original-
 import {assertWholeOrderActive} from '../production-platform/whole-order-visibility.js';
 import {NATIVE_RECEIVING_MANAGED_SQL} from './native-receipt-qualification.js';
 
-type NativeInput={cuttingOrderId?:string;productionOrderId?:string;factoryDecisionId?:string|null;styleNo:string;receivedAt:string};
-type Association={orderId:string;productionOrderId:string;factoryDecisionId:string|null;lineId:string};
+type NativeInput={receiptRevision?:string;cuttingOrderId?:string;productionOrderId?:string;factoryDecisionId?:string|null;styleNo:string;receivedAt:string};
+type Association={expected:number;received:number;orderId:string;productionOrderId:string;factoryDecisionId:string|null;lineId:string};
 
 const conflict=(message:string):never=>{throw new ApplicationError('CONFLICT',message,409);};
 
@@ -45,6 +45,8 @@ export async function admitNativeReceipt(db:PoolClient,input:NativeInput):Promis
  await db.query('SELECT pg_advisory_xact_lock(hashtext($1))',[`cutting:${input.cuttingOrderId}`]);
  await db.query('SELECT production_order_id FROM digital_production_orders WHERE production_order_id=$1 FOR UPDATE',[root.id]);
  await assertWholeOrderActive(db,'order',root.id);
+ if((await db.query('SELECT 1 FROM digital_order_closures WHERE production_order_id=$1',[root.id])).rowCount)
+  return conflict('订单已结案，不能追加收货');
  // Serialize against factoryTransferLines before reading the balance.
  await db.query(`SELECT p.production_order_id FROM sourcing_production_orders p
    JOIN cutting_orders cut USING(sourcing_case_id) WHERE cut.cutting_order_id=$1 FOR UPDATE OF p`,[input.cuttingOrderId]);
@@ -54,9 +56,9 @@ export async function admitNativeReceipt(db:PoolClient,input:NativeInput):Promis
  if(scopes.length>1&&input.factoryDecisionId===undefined)return conflict('该裁单有多家工厂，请选择本次到货工厂');
  const matches=scopes.filter(row=>(!input.productionOrderId||row.identity.productionId===input.productionOrderId)&&
   (input.factoryDecisionId===undefined||row.factoryDecisionId===input.factoryDecisionId)&&
-  row.balance.status!=='unresolved'&&row.balance.remaining!==null&&row.balance.remaining>0&&
+  row.balance.status!=='unresolved'&&row.balance.remaining!==null&&(row.balance.remaining>0||!!input.receiptRevision)&&
   row.eligibleFrom<=actual);
- if(matches.length!==1)return conflict('该裁单尚无唯一有效的仓库发厂记录或当前收货余量，请返回原待收货核对');
+ if(matches.length!==1)return conflict('工厂或收货记录已变更，请返回原待收货核对');
  const selected=matches[0]!;
- return {orderId:root.id,productionOrderId:selected.identity.productionId,factoryDecisionId:selected.factoryDecisionId,lineId:selected.identity.lineId};
+ return {expected:selected.expectedQuantity!,received:selected.balance.received!,orderId:root.id,productionOrderId:selected.identity.productionId,factoryDecisionId:selected.factoryDecisionId,lineId:selected.identity.lineId};
 }

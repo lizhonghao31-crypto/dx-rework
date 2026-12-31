@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import type { Pool } from "pg";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { emptyReceiptDraft, readReceiptDraft, ReceivingQuantities } from "../../apps/web/src/receiving-quantities.js";
+import { emptyReceiptDraft, readReceiptDraft, suggestReceipt, ReceivingQuantities } from "../../apps/web/src/receiving-quantities.js";
 import { describe, expect, it, vi } from "vitest";
 
 import { RECEIVING_BOARD_BASE_SQL } from "../../apps/api/src/receiving/receiving-quantity-query.js";
@@ -84,5 +84,26 @@ describe("receiving defective quantity", () => {
     expect(fields).not.toContain('checked=""');
     expect(boardPage).toContain("<span>次品</span><strong>{quantity(row.defectiveQuantity)}件</strong>");
     expect(boardStyles).toContain("repeat(7,minmax(82px,1fr))");
+  });
+});
+
+describe("amount shown on the selected delivery note",()=>{
+  it.each([
+    ["excluding_defects",757,773],["including_defects",741,757],
+    ["including_waste",752,768],["including_both",736,752],
+  ] as const)("counts only the declared items for %s",(basis,good,actual)=>{
+    const raw={...emptyReceiptDraft,basis,document:"757",defective:"16",waste:"5"};
+    for(const total of [false,true]){
+      const draft=suggestReceipt({...raw,total},basis,757);
+      expect(draft.entered).toBe(String(total?actual:good));
+      expect(readReceiptDraft(draft,basis,true)).toMatchObject({comparison:757,difference:0,alternate:total?good:actual});
+      const manual={...draft,manual:true,entered:"741"};
+      expect(suggestReceipt(manual,"including_both",999)).toEqual(manual);
+    }
+  });
+  it("never guesses an old note or fills a paid-off balance twice",()=>{
+    for(const due of [undefined,0,-1])expect(suggestReceipt(emptyReceiptDraft,"excluding_defects",due).entered).toBe("");
+    expect(suggestReceipt(emptyReceiptDraft,"unknown",757).entered).toBe("");
+    expect(suggestReceipt(emptyReceiptDraft,null,757).entered).toBe("");
   });
 });

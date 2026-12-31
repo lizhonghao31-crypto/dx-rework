@@ -14,7 +14,7 @@ import {designerAstryxCss} from './designer-astryx.js';
 type Filter='open'|'all'|'collected';
 type Row={id:string;orderNumber:string|null;customerCode:string|null;supplierName:string|null;poNumber:string|null;color:string|null;
  factoryShippedOn:string|null;expectedFactoryReturnDate:string|null;expectedFactoryReturnThrough:string|null;estimateExpired:boolean;expectedQuantity:number|null;factoryShipmentRecorded:boolean;
- balance:{status:'pending'|'collected'|'unresolved'|'over_received';received:number|null;remaining:number|null;
+ canSupplement:boolean;balance:{status:'pending'|'collected'|'unresolved'|'over_received';received:number|null;remaining:number|null;
   difference:number|null;dispatches:ReadonlyArray<{factId:string}>}};
 type Page={items:Row[];page:number;total:number};
 const urls=createWebUrls(import.meta.env.BASE_URL);
@@ -83,11 +83,11 @@ export function PendingReceivingBoard(){
    {key:'expectedQuantity',header:'应回 / 已收 / 待收',renderCell:row=><>{quantity(row.expectedQuantity)} / {quantity(row.balance.received)} / {quantity(row.balance.remaining)}</>},
    {key:'balance',header:'状态',renderCell:row=>row.balance.status==='unresolved'?'范围待核':row.balance.status==='collected'?'已收足':row.balance.status==='over_received'?`超收 ${quantity(row.balance.difference)}`:'待收货'},
    {key:'id',header:'操作',renderCell:row=>{
-    if(row.balance.status!=='pending')return '—';
+    if(row.balance.status!=='pending'&&!row.canSupplement)return '—';
     const href=urls.pageUrl('/ui/receiving?'+new URLSearchParams({pendingAllocation:row.id,returnTo:boardPath}));
     return <span data-receiving-return={row.id}><Link type="inherit" href={href} onClick={()=>{
      try{sessionStorage.setItem(returnMemory,JSON.stringify({path:boardPath,id:row.id,top:window.scrollY}));}catch{/* return URL still preserves filters */}
-    }}>收货</Link></span>;
+    }}>{row.balance.status==='pending'?'收货':'补收'}</Link></span>;
    }},
   ]}/></div>:null}
   <ListPagination page={page} total={visible?.data?.total??null} totalPages={visible?.data?Math.max(1,Math.ceil(visible.data.total/15)):null}

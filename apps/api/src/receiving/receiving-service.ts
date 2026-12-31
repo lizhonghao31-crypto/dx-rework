@@ -1,11 +1,11 @@
-import {deliveryNoteComparisonQuantity, type DeliveryNoteBasis,type DeliveryNoteBasisChange} from "@dx-rework/contracts";
-import {isDeliveryNoteBasis,loadDeliveryNotes,receiptQuantityVersionSql,receiptWasteSql} from "./receiving-delivery-note.js";
+import {deliveryNoteComparisonQuantity, type ReceivingDeliveryNote, type DeliveryNoteBasis,type DeliveryNoteBasisChange} from "@dx-rework/contracts";
+import {REPEATABLE_BATCH_SQL,isDeliveryNoteBasis,loadDeliveryNotes,receiptQuantityVersionSql,receiptWasteSql} from "./receiving-delivery-note.js";
 import {readReceivingBoard,type BoardResult} from "./receiving-board-query.js";
 import {invalidatePackingAliasCandidates} from './packing-alias-invalidation.js';
 import {normalizePackingTime,resolvePackingTime} from './packing-actual-time.js';
 import {packingReceiptAllocations} from './packing-receipt-allocations.js';
 import type {PackingTimeInput,PackingActualTime,PackingAllocationInput} from '@dx-rework/contracts';
-import {RECEIVING_BATCH_BOARD_BASE_SQL,RECEIVING_PACKING_SCOPE_UNRESOLVED_SQL,RECEIVING_GROUP_PACKING_JOIN_SQL,RECEIVING_BOARD_BASE_SQL,type RepeatedReceivingSource,type ReceiptSource,type ReceivingDifferenceType,type StyleOperationSnapshot} from "./receiving-quantity-query.js";
+import {RECEIVING_NOTE_OPTIONS_SQL,RECEIVING_BATCH_BOARD_BASE_SQL,RECEIVING_PACKING_SCOPE_UNRESOLVED_SQL,RECEIVING_GROUP_PACKING_JOIN_SQL,RECEIVING_BOARD_BASE_SQL,type RepeatedReceivingSource,type ReceiptSource,type ReceivingDifferenceType,type StyleOperationSnapshot} from "./receiving-quantity-query.js";
 export {RECEIVING_BOARD_BASE_SQL,RECEIVING_BATCH_BOARD_BASE_SQL,DIGITAL_RECEIVING_BASE_SQL} from "./receiving-quantity-query.js";
 import {businessNow,ContextBusinessClock} from '../acceptance-clock/business-time.js';
 import {linkDigitalReceipt} from "../production-platform/receiving-link-adapter.js";
@@ -55,6 +55,7 @@ type ResolveReceivingDifferenceInput = Readonly<{
 }>;
 
 type CreateRepeatedReceivingInput = Readonly<{
+  receiptRevision?: string;
   deliveryNoteBasis?: DeliveryNoteBasis; wasteQuantity?: number; deliveryNoteReceiptId?: string;
   pendingAllocation?: string;
   cuttingOrderId?: string;
@@ -82,6 +83,7 @@ type CreateReceivingInput = Readonly<{
 }>;
 
 type NormalizedCreateReceivingInput = Readonly<{
+  receiptRevision?: string;
   deliveryNoteBasis?: DeliveryNoteBasis; wasteQuantity?: number; deliveryNoteReceiptId?: string;
   cuttingOrderId?: string;
   productionOrderId?: string;
@@ -135,6 +137,7 @@ type RepeatReceivingOption = Readonly<{
 }>;
 
 type ReceivingReceipt = Readonly<{
+  balance?: {expected:number;received:number};
   receiptId: string;
   receivingBatchId: string;
   styleNo: string;
@@ -407,6 +410,7 @@ export class ReceivingService {
           ...(input.productionOrderId ? { productionOrderId: input.productionOrderId } : {}),
       ...(input.factoryDecisionId!==undefined?{factoryDecisionId:normalizeOptionalUuid(input.factoryDecisionId,"分厂标识")}:{ }),
           receivingBatchId: input.receivingBatchId,
+          receiptRevision: input.receiptRevision,
           source, ...note,
           ...(documentQuantity === undefined ? {} : { documentQuantity }),
           actualQuantity,
@@ -418,8 +422,7 @@ export class ReceivingService {
         const storedBatch = await client.query<{ cutting_order_id: string | null }>(
           `SELECT cutting_order_id
            FROM receiving_batches
-           WHERE receiving_batch_id=$1 AND deleted_at IS NULL
-           FOR SHARE`,
+           WHERE receiving_batch_id=$1 AND deleted_at IS NULL`,
           [input.receivingBatchId],
         );
         const storedCuttingOrderId = storedBatch.rows[0]?.cutting_order_id
@@ -437,6 +440,13 @@ export class ReceivingService {
           input.receivingBatchId,
           cutting?.cuttingOrderId,
         );
+        // repeatReceivingBatch locks the batch. Check inside idempotency so a lost
+        // response replays the original result, but a second stale form cannot add it again.
+        if(input.receiptRevision!==undefined){
+          const current=(await this.repeatStates(client,[target.receivingBatchId])).get(target.receivingBatchId);
+          if(!current || current.receiptRevision!==input.receiptRevision)
+            return fail('原单已更新，请重新打开核对已收数量',409,'CONFLICT');
+        }
         if (cutting && normalizeStyleNo(cutting.styleNo) !== normalizeStyleNo(target.styleNo)) {
           fail("已裁正式款号与所选多次收货订单不一致，请重新选择", 409, "CONFLICT");
         }
@@ -463,6 +473,7 @@ export class ReceivingService {
             defectiveQuantity,
             attachmentIds: [],
             receivedDate: null,
+            ...(input.receiptRevision?{receiptRevision:input.receiptRevision}:{}),
             receivingSource: source,
           }, target.receivingBatchId),
         };
@@ -1167,36 +1178,7 @@ export class ReceivingService {
          FROM receiving_batches batch
          WHERE batch.receiving_batch_id=$1
            AND batch.cutting_order_id=$2
-           AND batch.deleted_at IS NULL
-           AND NOT EXISTS(
-             SELECT 1 FROM receiving_receipts receipt
-             JOIN operation_events event ON event.event_id=receipt.operation_event_id
-             WHERE receipt.receiving_batch_id=batch.receiving_batch_id
-               AND event.after_state->>'backfilled'='true'
-           )
-           AND NOT EXISTS(
-             SELECT 1 FROM rework_orders rework
-             WHERE rework.source_receiving_batch_id=batch.receiving_batch_id
-               AND (
-                 rework.status='completed'
-                 OR EXISTS(
-                   SELECT 1 FROM operation_events event
-                   WHERE event.entity_type='rework_order'
-                     AND event.entity_id=rework.rework_order_id::text
-                     AND event.after_state->>'status'='completed'
-                 )
-               )
-           )
-           AND EXISTS(
-             SELECT 1 FROM attachments attachment
-             WHERE attachment.entity_type='receiving_batch'
-               AND attachment.entity_id=batch.receiving_batch_id::text
-               AND attachment.status='ready'
-               AND NOT EXISTS(
-                 SELECT 1 FROM receiving_attachment_retirements retired
-                 WHERE retired.attachment_id=attachment.attachment_id
-               )
-           )
+           AND ${REPEATABLE_BATCH_SQL}
            AND batch.receiving_batch_id=(
              SELECT latest.receiving_batch_id
              FROM receiving_batches latest
@@ -1621,6 +1603,7 @@ export class ReceivingService {
         styleNo:input.styleNo,operationEventId:eventId,receivedAt:row.received_at.toISOString()});
     }
     return {
+      ...(native?{balance:{expected:native.expected,received:native.received+input.actualQuantity}}:{}),
       receiptId: row.receipt_id,
       receivingBatchId: row.receiving_batch_id,
       styleNo: row.style_no,
@@ -1662,10 +1645,43 @@ export class ReceivingService {
     }));
   }
 
+  private async repeatStates(client: PoolClient, ids: string[]) {
+    const notes = await loadDeliveryNotes(client, ids);
+    const states = new Map<string,{receiptRevision:string; deliveryNotes:ReceivingDeliveryNote[];comparedByNote:Record<string,number>}>();
+    if(!ids.length)return states;
+    const facts=await client.query(`${RECEIVING_NOTE_OPTIONS_SQL}
+      SELECT receiving_batch_id, receipt_id, correction_id, note_ref, basis, effective_actual,
+        comparison_delta, waste_quantity, effective_source, effective_document, first_in_batch
+      FROM delivery_receipts WHERE receiving_batch_id=ANY($3::text::uuid[])
+      ORDER BY receiving_batch_id,receipt_id`,['2000-01-01','2999-12-31',ids]);
+    for(const id of ids){
+      const deliveryNotes=notes.get(id)??[];
+      const rows=facts.rows.filter(row=>row.receiving_batch_id===id);
+      const comparedByNote:Record<string,number>={};
+      // An old unlinked continuation cannot be assigned to a paper note by guesswork.
+      if(rows.every(r=>r.note_ref || deliveryNotes.some(n=>n.receiptId===r.receipt_id))){
+        for(const note of deliveryNotes){
+          const items=rows.filter(r=>(r.note_ref??r.receipt_id)===note.receiptId);
+          if(items.length&&note.basis!=='unknown'&&items.every(r=>r.basis===note.basis&&
+            (r.waste_quantity!==null||!['including_both','including_waste'].includes(r.basis))))
+            comparedByNote[note.receiptId]=items.reduce((sum,r)=>sum+Number(r.effective_actual)+Number(r.comparison_delta),0);
+        }
+      }
+      states.set(id,{deliveryNotes,comparedByNote,receiptRevision:hash('receipt.revision',{id,deliveryNotes,rows})});
+    }
+    return states;
+  }
+
   async listRepeatOptionsWithDeliveryNotes(query: string): Promise<readonly RepeatReceivingOption[]> {
     const targets = await this.listRepeatOptions(query);
-    const notes = await loadDeliveryNotes(this.database, targets.map((target) => target.receivingBatchId));
-    return targets.map((target) => ({ ...target, deliveryNotes: notes.get(target.receivingBatchId) ?? [] }));
+    if(!targets.length)return [];
+    const client=await this.database.connect();
+    try{
+      await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+      const states=await this.repeatStates(client,targets.map(t=>t.receivingBatchId));
+      await client.query('COMMIT');
+      return targets.map(target=>({...target,...states.get(target.receivingBatchId)!}));
+    }catch(error){await client.query('ROLLBACK');throw error;}finally{client.release();}
   }
 
   async listRepeatOptions(query = ""): Promise<readonly RepeatReceivingOption[]> {
@@ -2399,8 +2415,8 @@ export class ReceivingService {
       await this.activePendingReceiver(client,actor);
       const item=await pendingReceivingSelection(client,identity);
       if(!item)return fail('原待收范围已变更或尚未发回，请刷新列表',409,'CONFLICT');
-      const deliveryNotes=item.receivingBatchId?(await loadDeliveryNotes(client,[item.receivingBatchId])).get(item.receivingBatchId)??[]:[];
-      await client.query('COMMIT');return {...item,deliveryNotes};
+      const state=item.receivingBatchId?(await this.repeatStates(client,[item.receivingBatchId])).get(item.receivingBatchId)!:{deliveryNotes:[]};
+      await client.query('COMMIT');return {...item,...state};
     }catch(error){await client.query('ROLLBACK');throw error;}finally{client.release();}
   }
   async pending(actor:TrustedActorContext,input:{search:string;page:number;status:'open'|'all'|'collected'}){

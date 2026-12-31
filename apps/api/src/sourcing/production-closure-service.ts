@@ -1,3 +1,4 @@
+import { supplementCuts } from '../receiving/receiving-delivery-note.js';
 import {pendingReceivingForAuthorizedOrders} from '../receiving/pending-receiving-original-allocation.js';
 import type {TodoSelection,TodoSelectionKey} from '../todos/selection.js';
 import {todoContentToken} from '../todos/content-reads.js';
@@ -205,10 +206,12 @@ export class ProductionClosureService {
     .filter(row=>row.identity.cuttingOrderId===input.cuttingOrderId);
    if(scopes.length){
     const summaries=await this.receipts([...new Set(scopes.map(row=>row.identity.productionId))]);
+    const extras=await supplementCuts(this.database,scopes.filter(row=>row.balance.remaining===0).map(row=>row.identity.cuttingOrderId));
     const options=scopes.flatMap(row=>{
+     if(row.balance.remaining===0&&!extras.has(row.identity.cuttingOrderId))return [];
      const item=summaries.find(s=>s.productionOrderId===row.identity.productionId&&s.factoryDecisionId===row.factoryDecisionId);
-     if(!item||row.balance.status!=='pending'||![item.firstStyleNo,item.supplierName].some(t=>t.toUpperCase().includes(q.toUpperCase())))return [];
-     return [{...item,cuttingOrderIds:[input.cuttingOrderId],expectedQuantity:row.expectedQuantity}];
+     if(!item||row.balance.status==='unresolved'||![item.firstStyleNo,item.supplierName].some(t=>t.toUpperCase().includes(q.toUpperCase())))return [];
+     return [{...item,remainingQuantity:row.balance.remaining,cuttingOrderIds:[input.cuttingOrderId],expectedQuantity:row.expectedQuantity}];
     });
     return ProductionExpectedReceiptsSchema.parse({items:options.slice((page-1)*15,page*15),page,totalCount:options.length});
    }
