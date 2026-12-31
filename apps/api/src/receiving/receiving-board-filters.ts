@@ -1,17 +1,17 @@
-import {RECEIVING_PACKING_SCOPE_UNRESOLVED_SQL,RECEIVING_GROUP_PACKING_JOIN_SQL,RECEIVING_GROUP_RESOLUTION_SCOPE_SQL} from './receiving-quantity-query.js';
+import {RECEIVING_PACKING_SCOPE_UNRESOLVED_SQL,RECEIVING_GROUP_PACKING_JOIN_SQL,RECEIVING_COMPARISON_MATCH_SQL,RECEIVING_GROUP_RESOLUTION_SCOPE_SQL} from './receiving-quantity-query.js';
 // Same snapshot predicates as the original card actions; shared by summary and page queries.
 export const RECEIVING_BOARD_FILTERS_SQL = `, board_facts AS (
- SELECT totals.*,totals.cumulative_actual_quantity-totals.document_quantity AS difference_quantity,
- abs(totals.cumulative_actual_quantity-totals.document_quantity) AS absolute_difference,
- CASE WHEN totals.cumulative_actual_quantity<totals.document_quantity THEN 0
- WHEN totals.cumulative_actual_quantity>totals.document_quantity THEN 1 ELSE 2 END AS difference_rank,
+ SELECT totals.*,totals.comparison_quantity-totals.document_quantity AS difference_quantity,
+ abs(totals.comparison_quantity-totals.document_quantity) AS absolute_difference,
+ CASE WHEN totals.comparison_quantity<totals.document_quantity THEN 0
+ WHEN totals.comparison_quantity>totals.document_quantity THEN 1 ELSE 2 END AS difference_rank,
  packing.packing_quantity-totals.cumulative_actual_quantity AS packing_difference,
  packing.packing_revision_id IS NULL AND NOT ${RECEIVING_PACKING_SCOPE_UNRESOLVED_SQL} AND totals.cumulative_actual_quantity>0 AS missing_packing,
  ${RECEIVING_PACKING_SCOPE_UNRESOLVED_SQL} AS packing_scope_unresolved,
  EXISTS(SELECT 1 FROM receiving_difference_resolutions resolution WHERE ${RECEIVING_GROUP_RESOLUTION_SCOPE_SQL}
  AND resolution.difference_type='receiving' AND resolution.document_quantity_snapshot=totals.document_quantity
  AND resolution.actual_quantity_snapshot=totals.cumulative_actual_quantity
- AND resolution.difference_quantity_snapshot=totals.cumulative_actual_quantity-totals.document_quantity
+ AND ${RECEIVING_COMPARISON_MATCH_SQL}
  AND COALESCE((SELECT event.after_state->>'quantityRevision' FROM operation_events event WHERE event.event_id=resolution.operation_event_id)=totals.receiving_quantity_revision,
             totals.receiving_quantity_changed_at IS NULL OR resolution.created_at>=totals.receiving_quantity_changed_at)) AS receiving_handled,
  EXISTS(SELECT 1 FROM receiving_difference_resolutions resolution WHERE ${RECEIVING_GROUP_RESOLUTION_SCOPE_SQL}

@@ -1,3 +1,4 @@
+import {receiptQuantityVersionSql} from '../receiving/receiving-delivery-note.js';
 import {slaApplications,appliedSlaWindow} from './sla-applied-window.js';
 import {businessNow} from '../acceptance-clock/business-time.js';
 import {validateDigitalSlaSnapshot} from '@dx-rework/contracts/digital-sla';
@@ -56,7 +57,7 @@ export async function lockOriginalGarmentReworkOrder(db:PoolClient,actor:Trusted
 export async function garmentQuality(db:DB,orderId:string,except?:readonly string[]){
  const excluded=except??(await readNativeReceiptExceptions(db,{orderIds:[orderId]})).map(row=>row.receiptId);
  const rows=(await db.query(`SELECT l.line_id,r.receipt_id,r.receiving_batch_id,r.cutting_order_id,r.received_at,e.after_state,
-  coalesce(c.actual_quantity,r.actual_quantity)::bigint AS quantity,coalesce(c.correction_id,r.receipt_id)::text AS quantity_version,
+  coalesce(c.actual_quantity,r.actual_quantity)::bigint AS quantity,${receiptQuantityVersionSql('r')} AS quantity_version,
   q.event_id,q.occurred_at,q.time_quality,q.payload,q.actor_id,u.display_name,verification.event_id AS verification_event_id,availability.event_id AS availability_event_id,availability.occurred_at AS availability_at,snapshot.snapshot_id,snapshot.rule_version,snapshot.parameters_json
   FROM digital_production_child_lines l JOIN receiving_receipts r ON r.receipt_id=l.child_id JOIN receiving_batches b USING(receiving_batch_id)
   JOIN operation_events e ON e.event_id=r.operation_event_id
@@ -65,19 +66,19 @@ export async function garmentQuality(db:DB,orderId:string,except?:readonly strin
    AND payload->>'receiptId'=r.receipt_id::text ORDER BY recorded_at DESC,event_id DESC LIMIT 1)q ON true
   LEFT JOIN LATERAL(SELECT v.event_id FROM digital_production_task_events v WHERE v.resource_kind='order' AND v.resource_id=l.production_order_id
    AND v.event_kind='garment_receipt_qc_time_verified' AND v.corrects_event_id=q.event_id AND v.time_quality='已核实' AND v.occurred_at=q.occurred_at
-   AND v.payload->>'receiptId'=r.receipt_id::text AND v.payload->>'quantityVersion'=coalesce(c.correction_id,r.receipt_id)::text
+   AND v.payload->>'receiptId'=r.receipt_id::text AND v.payload->>'quantityVersion'=${receiptQuantityVersionSql('r')}
    ORDER BY v.recorded_at DESC,v.event_id DESC LIMIT 1)verification ON true
   LEFT JOIN LATERAL(SELECT old.event_id,old.occurred_at FROM digital_production_task_events old
    WHERE old.resource_kind='order' AND old.resource_id=l.production_order_id AND old.event_kind='garment_receipt_qc'
-    AND old.payload->>'receiptId'=r.receipt_id::text AND old.payload->>'quantityVersion'=coalesce(c.correction_id,r.receipt_id)::text
+    AND old.payload->>'receiptId'=r.receipt_id::text AND old.payload->>'quantityVersion'=${receiptQuantityVersionSql('r')}
     AND old.payload->'quantity'=to_jsonb(coalesce(c.actual_quantity,r.actual_quantity)::bigint)
     AND old.payload->'qualifiedQuantity'=old.payload->'quantity' AND old.occurred_at IS NOT NULL
     AND (old.time_quality IN ('现场登记','已核实') OR EXISTS(SELECT 1 FROM digital_production_task_events v WHERE v.event_kind='garment_receipt_qc_time_verified'
      AND v.resource_kind='order' AND v.resource_id=l.production_order_id AND v.corrects_event_id=old.event_id AND v.occurred_at=old.occurred_at AND v.time_quality='已核实'
-     AND v.payload->>'quantityVersion'=coalesce(c.correction_id,r.receipt_id)::text))
+     AND v.payload->>'quantityVersion'=${receiptQuantityVersionSql('r')}))
     AND NOT EXISTS(SELECT 1 FROM digital_production_task_events later WHERE later.resource_kind='order' AND later.resource_id=l.production_order_id
      AND later.event_kind='garment_receipt_qc' AND later.payload->>'receiptId'=r.receipt_id::text
-     AND later.payload->>'quantityVersion'=coalesce(c.correction_id,r.receipt_id)::text AND (later.recorded_at,later.event_id)>(old.recorded_at,old.event_id)
+     AND later.payload->>'quantityVersion'=${receiptQuantityVersionSql('r')} AND (later.recorded_at,later.event_id)>(old.recorded_at,old.event_id)
      AND later.payload->'qualifiedQuantity' IS DISTINCT FROM later.payload->'quantity')
    ORDER BY old.occurred_at,old.recorded_at,old.event_id LIMIT 1)availability ON true
   LEFT JOIN app_users u ON u.id=q.actor_id

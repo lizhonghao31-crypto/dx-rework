@@ -55,6 +55,7 @@ export class CockpitReceiptService {
         const status=unresolved.length?'实收待核':!receiptCount?'暂无收货记录':received==null?'实收待核':received<line.demand?'部分收货':'已收齐';
         return {lineId:line.lineId,poNumber:line.poNumber,color:line.color,
           demand:line.demand,received,receiptCount,status,documentQuantity:numberOrNull(aggregate?.document_quantity),
+          comparisonQuantity:numberOrNull(aggregate?.comparison_quantity),wasteQuantity:numberOrNull(aggregate?.waste_quantity),
           ...(unresolved.length?{pendingQualification:unresolved.map(({receiptId,quantityVersion,quantity,reason})=>({receiptId,quantityVersion,quantity,reason}))}:{}),
           defectiveQuantity:numberOrNull(aggregate?.current_defective_quantity)??(own.length?own.reduce((n,row)=>n+row.defectiveQuantity,0):null),
           packingQuantity:numberOrNull(aggregate?.packing_quantity),
@@ -76,7 +77,7 @@ export class CockpitReceiptService {
       const closed=Boolean((await db.query(
         'SELECT 1 FROM digital_order_closures WHERE production_order_id=$1 LIMIT 1',[orderId])).rowCount);
       return {orderId,status,closed,totals:{demand,received,remaining:differences?.remaining??null,excess:differences?.excess??null},
-        lines,history:history?{receipts:history.receipts,corrections:history.corrections,packing:history.packing,resolutions:history.resolutions}:null,documents};
+        lines,history:history?{receipts:history.receipts,corrections:history.corrections,noteCorrections:history.noteCorrections,packing:history.packing,resolutions:history.resolutions}:null,documents};
     });
   }
 }

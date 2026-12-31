@@ -1,3 +1,4 @@
+import {receivingNoteMatches} from '@dx-rework/contracts/order-closure';
 import type {ClosureLine,ReceiptQualityFact} from '@dx-rework/contracts/order-closure';
 import type {BulkWashingScopeView} from '@dx-rework/contracts/bulk-washing';
 import {packingScopeReadiness,type PackingReadinessCondition} from './packing-scope-readiness.js';
@@ -13,7 +14,7 @@ export function packingReadinessEvidence(line:ClosureLine,quality:readonly Recei
  washing:ReadonlyMap<string,number|null>|undefined,washScopes:readonly BulkWashingScopeView[],reworks:readonly Rework[]):NonNullable<ClosureLine['packingReadiness']>{
  const checks=[...new Map(quality.filter(q=>q.lineId===line.lineId&&q.quantity>0).map(q=>[q.receiptId,q])).values()];
  const common:PackingReadinessCondition[]=[];
- if(line.actualQuantity!==line.documentQuantity)common.push({reference:line.receivingResolutionRef??`receiving:${line.lineId}:difference`,complete:Boolean(line.receivingResolution),occurred:instant(line.receivingResolutionAt)});
+ if(!receivingNoteMatches(line))common.push({reference:line.receivingResolutionRef??`receiving:${line.lineId}:difference`,complete:Boolean(line.receivingResolution),occurred:instant(line.receivingResolutionAt)});
  for(const work of line.reworks.filter(work=>work.status!=='cancelled')){
   const parts=reworks.filter(part=>part.reworkId===work.reworkId);
   common.push({reference:parts.map(part=>part.evidence).join(',')||`rework:${work.reworkId}:physical-scope-unknown`,complete:parts.length>0?parts.every(part=>part.complete):work.status==='completed',

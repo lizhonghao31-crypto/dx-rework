@@ -1,3 +1,4 @@
+import {receiptQuantityVersionSql} from '../receiving/receiving-delivery-note.js';
 import type {BulkWashingSheet} from '@dx-rework/contracts/bulk-washing';
 import {washingPlans,type WashingDB} from './bulk-washing-repository.js';
 import {garmentQuality} from './garment-quality.js';
@@ -51,7 +52,7 @@ export const washingRequiredSql=(po:string)=>`(${po}.bulk_washing_plan_id IS NOT
   WHERE wp.line_id=${po}.line_id AND we.kind IN ('send','factory_start') AND NOT EXISTS(
    SELECT 1 FROM digital_bulk_washing_events v WHERE v.production_order_id=we.production_order_id AND v.scope_id=we.scope_id AND v.kind='void' AND v.payload->>'factId'=we.event_id::text))))`;
 export async function readWashingCoverage(db:WashingDB,orderId:string){
- const rows=(await db.query(`SELECT r.receipt_id,CASE WHEN w.plan_id=p.bulk_washing_plan_id AND ${washingCoverageValidSql('w',"coalesce(c.correction_id,r.receipt_id)::text")} THEN w.qualified ELSE NULL END AS qualified
+ const rows=(await db.query(`SELECT r.receipt_id,CASE WHEN w.plan_id=p.bulk_washing_plan_id AND ${washingCoverageValidSql('w',receiptQuantityVersionSql('r'))} THEN w.qualified ELSE NULL END AS qualified
   FROM digital_production_child_lines l JOIN receiving_receipts r ON r.receipt_id=l.child_id
   JOIN digital_production_po_lines p ON p.line_id=l.line_id
   LEFT JOIN LATERAL(SELECT correction_id FROM receiving_receipt_corrections WHERE receipt_id=r.receipt_id ORDER BY created_at DESC,correction_id DESC LIMIT 1)c ON true

@@ -1,3 +1,4 @@
+import type {DeliveryNoteBasis} from '@dx-rework/contracts';
 import type {PackingActualTime,PackingAllocation} from '@dx-rework/contracts';
 export type ReworkStatus = "draft" | "active" | "completed" | null;
 export type BoardStatus = "all" | "normal" | "extra" | "short" | "multiple" | "receiving_difference" | "packing_difference" | "missing_packing" | "pending" | "handled" | "stale";
@@ -10,6 +11,10 @@ export type ReceivingHistoryItem = Readonly<{
   sequence: number;
   documentQuantity: number;
   receiptDocumentQuantity: number;
+  deliveryNoteReceiptId: string | null;
+  deliveryNoteBasis: DeliveryNoteBasis;
+  wasteQuantity: number | null;
+  comparisonQuantity: number;
   receivingSource: "legacy" | "initial" | "backfill" | "jiashun" | "other_factory";
   actualQuantity: number;
   defectiveQuantity: number;
@@ -37,6 +42,9 @@ export type BoardRow = Readonly<{
   actualQuantity: number;
   defectiveQuantity: number;
   currentActualQuantity: number;
+  comparisonQuantity: number;
+  comparisonProven: boolean;
+  wasteQuantity: number | null;
   nativeQualification?:{effectiveQuantity:number|null;pendingReceiptCount:number};
   currentDefectiveQuantity: number;
   cumulativeActualQuantity: number;
@@ -55,7 +63,7 @@ export type BoardRow = Readonly<{
   receivingDifferenceResolution: DifferenceResolution | null;
   packingDifferenceResolution: DifferenceResolution | null;
   staleResolution?: boolean;
-  resolutionHistory?: readonly (DifferenceResolution & { differenceType: "receiving" | "packing"; differenceQuantity: number })[];
+  resolutionHistory?: readonly (DifferenceResolution & { differenceType: "receiving" | "packing"; comparisonQuantity?: number|null; differenceQuantity: number })[];
   receiptCount: number;
   receivingHistory: readonly ReceivingHistoryItem[];
   lastReceivedAt: string;

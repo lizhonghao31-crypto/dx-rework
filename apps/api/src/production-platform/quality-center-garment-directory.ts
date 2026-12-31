@@ -1,3 +1,4 @@
+import {receiptQuantityVersionSql} from '../receiving/receiving-delivery-note.js';
 import type {Pool} from 'pg';
 import type {QualityDirectoryItem,QualityDirectoryQuery} from '@dx-rework/contracts/production-readiness';
 import {isRootActor} from '../access/business-authority.js';
@@ -53,7 +54,7 @@ export async function qualityCenterGarmentDirectory(pool:Pool,actor:TrustedActor
    LEFT JOIN LATERAL (SELECT correction_id,actual_quantity FROM receiving_receipt_corrections
      WHERE receipt_id=r.receipt_id ORDER BY created_at DESC,correction_id DESC LIMIT 1) c ON true
    CROSS JOIN LATERAL (SELECT coalesce(c.actual_quantity,r.actual_quantity)::bigint AS value,
-     coalesce(c.correction_id,r.receipt_id)::text AS version) quantity
+     ${receiptQuantityVersionSql('r')} AS version) quantity
    LEFT JOIN LATERAL (SELECT payload FROM digital_production_task_events e WHERE e.resource_kind='order' AND e.resource_id=scope.order_id
      AND e.event_kind='garment_receipt_qc' AND e.payload->>'receiptId'=r.receipt_id::text ORDER BY recorded_at DESC,event_id DESC LIMIT 1) q ON true
    LEFT JOIN LATERAL (SELECT s.snapshot_id,s.rule_version,s.parameters_json FROM digital_production_task_events e

@@ -1,3 +1,4 @@
+import {receiptQuantityVersionSql} from "../../apps/api/src/receiving/receiving-delivery-note.js";
 import { releaseSqlUrl } from '../helpers/release-history.mjs';
 import { ownedPostgresSchema, createOwnedPostgresSchema, releaseOwnedPostgresSchema } from "../helpers/owned-postgres-schema.js";
 import "./receiving-analysis-postgres.cases.js";
@@ -338,6 +339,8 @@ runWithPostgres("receiving fact PostgreSQL contracts", () => {
     await database.query("ALTER TABLE receiving_batches ADD COLUMN cutting_order_id uuid");
     await migration("0234_receiving_packing_cutting_group.sql");
     await database.query(await readFile(new URL("../../apps/api/migrations/0240_receiving_packing_roles.sql",import.meta.url),"utf8"));
+    // This focused schema excludes digital garment orders and their rework function.
+    await database.query((await readFile(new URL("../../apps/api/migrations/0263_receiving_document_comparison.sql",import.meta.url),"utf8")).split("-- Preserve the physical")[0]!);
     await database.query("INSERT INTO app_users(id,display_name,enabled) VALUES($1,'包装测试',true)",[packerId]);
     await database.query("INSERT INTO identity_mappings(id,user_id,provider,corp_id,provider_user_id,union_id,active,employed,last_verified_at) VALUES($1,$2,'dingtalk','corp',$3,$3,true,true,CURRENT_TIMESTAMP)",[randomUUID(),packerId,`test-${packerId}`]);
     await database.query("INSERT INTO user_role_assignments(assignment_id,user_id,role_code,granted_by,grant_reason) VALUES($1,$2,'packing_worker',$2,'receiving fixture')",[randomUUID(),packerId]);
@@ -889,6 +892,43 @@ runWithPostgres("receiving fact PostgreSQL contracts", () => {
     await service.recordPacking(packingRecorder(),{receivingBatchId:first.value.receivingBatchId,expectedVersion:original.version,expectedPackingRevisionId:null,packingQuantity:9},randomUUID());
     const history=await service.documentHistory(first.value.receivingBatchId);expect(history.batchIds).toEqual([first.value.receivingBatchId]);expect(history.receipts.map(item=>item.receiptId)).toContain(first.value.receiptId);expect(history.receipts.map(item=>item.receiptId)).not.toContain(unrelated.value.receiptId);expect(history.packing).toHaveLength(1);expect(history.files).toHaveLength(1);expect(history.files[0]?.filename).toBeTruthy();
     await expect(service.documentHistory(randomUUID())).rejects.toMatchObject({statusCode:404});
+  });
+  it('uses the original document for a split receipt, with four independent inclusion choices and stable physical versions',async()=>{
+    const styleNo="TEST-2-NOTES", board=async()=>(await service.board(businessDate(),businessDate(),styleNo)).rows[0]!;
+    const first=await service.create(receiver(),{styleNo,documentQuantity:102,deliveryNoteBasis:"including_both",
+      actualQuantity:60,defectiveQuantity:2,wasteQuantity:1,attachmentIds:[await readyImage()]},randomUUID());
+    const {receiptId,receivingBatchId}=first.value;
+    const input={receivingBatchId,source:"other_factory" as const,deliveryNoteReceiptId:receiptId,actualQuantity:40,defectiveQuantity:1,wasteQuantity:1};
+    const key=randomUUID(), who=receiver();
+    const second=await service.createRepeated(who,input,key);
+    expect(second.value.differenceQuantity).toBe(0);
+    expect((await service.createRepeated(who,input,key)).reused).toBe(true);
+    const versions=async()=>(await database.query(`SELECT ${receiptQuantityVersionSql('r')} AS v FROM receiving_receipts r WHERE receipt_id=$1`,[receiptId])).rows[0].v;
+    expect(await versions()).toBe(receiptId);
+    for (const [from,to,compared] of [
+      ['including_both','including_waste',99],['including_waste','excluding_defects',97],
+      ['excluding_defects','including_defects',100],['including_defects','including_both',102],
+    ] as const) {
+      const before=await board();
+      const edit=await service.correctReceipt(rootCorrector(),receiptId,{expectedVersion:before.version,
+        documentQuantity:102,actualQuantity:60,defectiveQuantity:2,wasteQuantity:1,
+        deliveryNoteBasisChange:{receiptId,expectedBasis:from,basis:to}});
+      expect(edit.differenceQuantity).toBe(compared-102);
+      expect(await board()).toMatchObject({cumulativeActualQuantity:100,comparisonQuantity:compared,wasteQuantity:2,documentQuantity:102,differenceQuantity:compared-102});
+      expect(await versions()).toBe(receiptId);
+    }
+    const edit=async(actualQuantity:number,wasteQuantity:number)=>service.correctReceipt(rootCorrector(),receiptId,{
+      expectedVersion:(await board()).version,documentQuantity:103,actualQuantity,defectiveQuantity:2,wasteQuantity});
+    await edit(60,2);
+    expect(await versions()).toBe(receiptId);
+    expect(await board()).toMatchObject({comparisonQuantity:103,wasteQuantity:3,documentQuantity:103,differenceQuantity:0});
+    await edit(59,2);
+    const changed=await versions();
+    expect(changed).not.toBe(receiptId);
+    await edit(60,2);
+    expect([changed,receiptId]).not.toContain(await versions());
+    await expect(service.createRepeated(receiver(),{...input,deliveryNoteReceiptId:second.value.receiptId},randomUUID())).rejects.toMatchObject({statusCode:409});
+    expect(await board()).toMatchObject({cumulativeActualQuantity:100,differenceQuantity:0});
   });
   it('serializes stale difference submissions and allows a new quantity episode even when values return',async()=>{
     const created=await service.create(receiver(),{styleNo:'TEST-R3-STALE',documentQuantity:10,actualQuantity:11,attachmentIds:[await readyImage()]},randomUUID());

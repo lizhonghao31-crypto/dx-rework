@@ -7811,7 +7811,7 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
       expect(await cutting.canDownload(actor("cutting:orders:view"), { entityType: "cutting_record", entityId: recorded.record.cuttingRecordId, mimeType: "image/png" })).toBe(true);
       const receiptPhoto = await readyCuttingSheet(supervisorId);
       const receipt = await app.inject({ method: "POST", url: "/receiving/receipts", headers: { "idempotency-key": randomUUID() },
-        payload: { cuttingOrderId: order.cuttingOrderId, documentQuantity: 20, actualQuantity: 19, defectiveQuantity: 1, attachmentIds: [receiptPhoto] } });
+        payload: { cuttingOrderId: order.cuttingOrderId, deliveryNoteBasis: "including_defects", documentQuantity: 20, actualQuantity: 19, defectiveQuantity: 1, attachmentIds: [receiptPhoto] } });
       expect(receipt.statusCode, receipt.body).toBe(201);
       const receiptData = receipt.json();
       expect(receiptData.receivedBy).toBe(supervisorId);

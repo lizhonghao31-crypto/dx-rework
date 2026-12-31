@@ -20,7 +20,8 @@ describe("order board global style search", () => {
     expect(boardRead).toContain("$3::text<>''");
     expect(quantityRead).toContain("strpos(upper(btrim(batch.style_no)),$3)>0");
     expect(quantityRead).toContain("receipt.received_at>=($1::date::timestamp AT TIME ZONE 'Asia/Shanghai')");
-    expect(boardRead).toContain("receipt.received_at<(($2::date+1)::timestamp AT TIME ZONE 'Asia/Shanghai')");
+    expect(quantityRead).toContain("r.received_at<(($2::date+1)::timestamp AT TIME ZONE 'Asia/Shanghai')) AS through_end");
+    expect(boardRead).toContain("history_scope.group_key=totals.group_key AND receipt.through_end");
     expect(routes).toContain("status?: string;");
     expect(routes).toContain("request.query.status ?? \"all\"");
     expect(page).toContain("useReceivingBoardRead(targetBatchId,invalidTarget)");

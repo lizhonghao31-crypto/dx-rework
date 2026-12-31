@@ -1,12 +1,39 @@
 import { readFile } from "node:fs/promises";
 
 import type { Pool } from "pg";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { emptyReceiptDraft, readReceiptDraft, ReceivingQuantities } from "../../apps/web/src/receiving-quantities.js";
 import { describe, expect, it, vi } from "vitest";
 
 import { RECEIVING_BOARD_BASE_SQL } from "../../apps/api/src/receiving/receiving-quantity-query.js";
 import { ReceivingService } from "../../apps/api/src/receiving/receiving-service.js";
 
 describe("receiving defective quantity", () => {
+  it("keeps garment counts identical across all inclusion choices and both input modes", () => {
+    const draft = { ...emptyReceiptDraft, entered: "97", defective: "3", waste: "2", document: "102" };
+    const totals = { ...draft, total: true, entered: "100" };
+    for (const [basis, comparison] of [
+      ["including_defects", 100], ["including_waste", 99], ["including_both", 102], ["excluding_defects", 97],
+    ] as const) {
+      const good = readReceiptDraft(draft, basis, true);
+      const total = readReceiptDraft(totals, basis, true);
+      expect(good.quantities).toEqual({ goodQuantity: 97, defectiveQuantity: 3, wasteQuantity: 2 });
+      expect(total.quantities).toEqual({ actualQuantity: 100, defectiveQuantity: 3, wasteQuantity: 2 });
+      expect(good.alternate).toBe(100);
+      expect(total.alternate).toBe(97);
+      for (const result of [good, total]) {
+        expect(result).toMatchObject({ error: null, comparison, difference: comparison - 102 });
+      }
+    }
+    expect(readReceiptDraft(draft, null, true).error).toBeTruthy();
+    expect(readReceiptDraft(draft, "unknown", true).error).toBeTruthy();
+    expect(readReceiptDraft(draft, "unknown", false)).toMatchObject({ error: null, comparison: null, difference: null });
+    expect(readReceiptDraft(draft, "including_defects", false)).toMatchObject({ comparison: 100, difference: null });
+    expect(readReceiptDraft({ ...totals, entered: "2" }, "including_waste", true).error).toContain("次品数量不能超过");
+    expect(readReceiptDraft({ ...draft, waste: "-1" }, "including_both", true).error).toContain("废布数量");
+  });
+
   it("rejects a defective count above actual receipt quantity before opening a transaction", async () => {
     const connect = vi.fn();
     const service = new ReceivingService({ connect } as unknown as Pool);
@@ -46,12 +73,15 @@ describe("receiving defective quantity", () => {
     expect(RECEIVING_BOARD_BASE_SQL).toMatch(
       /sum\(r\.defective_quantity\)\+\(?batch\.defective_quantity_adjustment\)?\)::bigint AS current_defective_quantity/,
     );
-    expect(receivingPage.indexOf("<span>次品数量</span>")).toBeGreaterThan(
-      receivingPage.indexOf("<span>实际收货数量</span>"),
-    );
-    expect(receivingPage.indexOf("<span>次品数量</span>")).toBeLessThan(
-      receivingPage.indexOf("<span>送货单图片</span>"),
-    );
+    expect(receivingPage).toMatch(/\{quantities\}\s*<div className="receiving-images">[\s\S]*?送货单图片/);
+    const fields = renderToStaticMarkup(createElement(ReceivingQuantities, {
+      draft: emptyReceiptDraft, update: () => {}, newNote: true, repeat: false, disabled: false,
+      result: readReceiptDraft(emptyReceiptDraft, null, true),
+    }));
+    expect(fields).toMatch(/正品数量.*次品数量.*废布数量/);
+    expect(fields.match(/type="radio"/g)).toHaveLength(4);
+    expect(fields).not.toContain('value="unknown"');
+    expect(fields).not.toContain('checked=""');
     expect(boardPage).toContain("<span>次品</span><strong>{quantity(row.defectiveQuantity)}件</strong>");
     expect(boardStyles).toContain("repeat(7,minmax(82px,1fr))");
   });

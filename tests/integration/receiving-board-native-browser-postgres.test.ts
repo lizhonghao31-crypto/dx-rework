@@ -48,7 +48,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   app=buildApp({config,auth,checkDatabase:async()=>undefined,getAppliedSchemaHistory:async()=>null,access:{authenticate,root,service:f.access},receiving:{authenticate,root,service:receiving},rework:{authenticate,root,service:new ReworkInitiationService(f.db,"anchor-test")},
    tools:{authenticate,isRootUser:id=>root.isRootUser(id),attachments:f.attachments,exports:new ExportJobService(f.db),canDownloadBoundAttachment:(actor,binding)=>receiving.canDownloadBoundAttachment(actor,binding)}});
   registerProductionClosureRoutes(app,{authenticate,root,service:new ProductionClosureService(f.db,root)});await app.ready();
-  for(const role of ["root","warehouse","tail-supervisor"])tokens.set(role,(await auth.loginMobile(mintAcceptanceLoginCode(role,secret))).token);
+  for(const role of ["root","warehouse","tail-supervisor","merchandiser"])tokens.set(role,(await auth.loginMobile(mintAcceptanceLoginCode(role,secret))).token);
   loginTail=async()=>{ tokens.set("tail-supervisor",(await auth.loginMobile(mintAcceptanceLoginCode("tail-supervisor",secret))).token); };
   const warehouse={...f.people.warehouse!,authorizationCapability:"receiving:create",authorizationCapabilities:["receiving:create"]};
   for(let index=0;index<4;index++){
@@ -162,6 +162,104 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     await route.fulfill({status:204,headers:{'access-control-allow-origin':'*'}});
    });
  };
+ it('reconciles a 757-piece receipt through the warehouse and the original difference action',async()=>{
+  const o=await f.bulkReady('无',undefined,1,undefined,{quantity:757}),factory=new FactoryFlowService(f.db),warehouse=f.people.warehouse!;
+  const cut=(await f.db.query('SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1',[o.caseId])).rows[0].cutting_order_id;
+  const cutter={...f.people['cutting-worker']!,authorizationCapability:'cutting:records:create',authorizationCapabilities:['cutting:records:create']};
+  await o.cutting.record(cutter,cut,{pieceCount:1,actualCutCount:757,attachmentIds:[await f.image(cutter)]},randomUUID());
+  const state=await factory.read(f.root,o.id),now=new Date();
+  await factory.dispatch(warehouse,o.id,{expectedRevision:state.revision,supplierId:f.supplierId,occurredAt:now.toISOString(),note:'TEST original shipment for pending receiving'},randomUUID());
+  const {page,context}=await open(1,'warehouse',390);
+  try{
+   await bindReceiptStorage(context);
+   await page.getByRole('link',{name:'＋ 仓库收货',exact:true}).click();
+   await page.getByRole('button',{name:'点击收货',exact:true}).click();
+   const style=(await f.db.query('SELECT formal_style_no FROM current_cutting_style_options WHERE cutting_order_id=$1',[cut])).rows[0].formal_style_no;
+   const options=page.waitForResponse(r=>r.url().includes('/production-closure/expected-receipts?')&&new URL(r.url()).searchParams.get('cuttingOrderId')===cut);
+   await page.locator('input[type=search]').fill(style);
+   expect((await options).status()).toBe(200);
+   for(const deliveryNoteBasis of [undefined,'unknown']){
+    const invalid=await page.request.post(base+'/api/receiving/receipts',{headers:{'idempotency-key':randomUUID()},data:{
+     cuttingOrderId:cut,documentQuantity:757,deliveryNoteBasis,goodQuantity:741,defectiveQuantity:16,wasteQuantity:0}});
+    expect(invalid.status(),await invalid.text()).toBe(400);
+    expect(await invalid.text()).toContain('请选择送货单包含项');
+   }
+   await page.getByLabel('送货单数量',{exact:true}).fill('757');
+   expect(await page.getByRole('radio').count()).toBe(4);
+   await page.getByRole('radio',{name:'都不包含',exact:true}).check();
+   await page.getByLabel('正品数量',{exact:true}).fill('741');
+   await page.getByLabel('次品数量',{exact:true}).fill('16');
+   await page.getByLabel('废布数量',{exact:true}).fill('0');
+   await page.locator('input[type=file]').setInputFiles({name:'TEST-slip.png',mimeType:'image/png',buffer:await sharp({create:{width:28,height:21,channels:3,background:'white'}}).png().toBuffer()});
+   await page.screenshot({path:join(evidence,'delivery-note-390.png'),fullPage:true});
+   const posted=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/receiving/receipts'&&r.request().method()==='POST');
+   await page.getByRole('button',{name:'提交收货',exact:true}).click();
+   const receipt=await posted;expect(receipt.status(),await receipt.text()).toBe(201);
+   const result=await receipt.json();expect(result).toMatchObject({actualQuantity:757,defectiveQuantity:16,differenceQuantity:-16});
+   const responsible=await open(ids.push(result.receivingBatchId)-1,'merchandiser');
+   try{
+    const next=responsible.page;
+    await next.getByRole('button',{name:'去处理',exact:true}).click();
+    await next.getByLabel('处理结果',{exact:true}).fill('核对原单少16件');
+    const resolved=next.waitForResponse(r=>r.url().includes('/difference-resolutions')&&r.request().method()==='POST');
+    await next.getByRole('button',{name:'提交处理',exact:true}).click();
+    const saved=await resolved;expect(saved.status(),await saved.text()).toBe(201);
+    expect((await f.db.query('SELECT actual_quantity_snapshot::int a,document_quantity_snapshot::int d,difference_quantity_snapshot::int delta FROM receiving_difference_resolutions WHERE receiving_batch_id=$1',[result.receivingBatchId])).rows).toEqual([{a:757,d:757,delta:-16}]);
+    await next.reload();await next.locator('.order-board-row').waitFor();
+    expect(await next.getByRole('button',{name:'去处理',exact:true}).count()).toBe(0);
+   }finally{await responsible.context.close();}
+  }finally{await context.close();}
+ });
+ it('exports the effective comparison and real receipts separately for excluded defects and mixed notes',async()=>{
+  const receiving=new ReceivingService(f.db,undefined,undefined,new ProductionClosureService(f.db),{allowLegacyStyleInput:true});
+  const warehouse={...f.people.warehouse!,authorizationCapability:"receiving:create",authorizationCapabilities:["receiving:create"]};
+  const key='TEST-XLSX-'+randomUUID().slice(0,8).toUpperCase();
+  const first=await receiving.create(warehouse,{styleNo:key+'-SINGLE',documentQuantity:757,actualQuantity:757,
+   defectiveQuantity:16,wasteQuantity:0,deliveryNoteBasis:'excluding_defects',attachmentIds:[await f.image(warehouse)]},randomUUID());
+  const mixed=await receiving.create(warehouse,{styleNo:key+'-MIXED',documentQuantity:100,actualQuantity:100,
+   defectiveQuantity:3,wasteQuantity:2,deliveryNoteBasis:'including_defects',attachmentIds:[await f.image(warehouse)]},randomUUID());
+  const second=await receiving.createRepeated(warehouse,{receivingBatchId:mixed.value.receivingBatchId,source:'other_factory',
+   documentQuantity:97,actualQuantity:100,defectiveQuantity:3,wasteQuantity:1,deliveryNoteBasis:'excluding_defects'},randomUUID());
+  const {context,page}=await open(ids.push(first.value.receivingBatchId)-1,'root',1440);
+  try{
+   await page.goto(base+'/ui/orders');
+   const fetched=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/receiving/board'&&new URL(r.url()).searchParams.get('q')===key);
+   await page.getByPlaceholder('快速搜索款号').fill(key);
+   expect((await fetched).status()).toBe(200);
+   await page.getByText(key+'-MIXED',{exact:true}).waitFor();
+   const downloading=page.waitForEvent("download");
+   await page.locator(".order-board-export-button").click();
+   const workbook=join(evidence,'delivery-note-review.xlsx');
+   await (await downloading).saveAs(workbook);
+   const {readSheet}=await import('read-excel-file/node');
+   const summary=await readSheet(workbook,'订单汇总'),details=await readSheet(workbook,'收货明细');
+   expect(summary.slice(3).map(row=>[row[0],...row.slice(4,8),...row.slice(20,22)])).toEqual([
+    [key+'-SINGLE',757,757,16,-16,741,0],[key+'-MIXED',197,200,6,0,197,3],
+   ]);
+   expect(details.slice(3).map(row=>[row[0],row[3],row[4],row[7],...row.slice(10,14)])).toEqual([
+    [key+'-SINGLE',757,757,-16,'都不包含',741,0,741],
+    [key+'-MIXED',97,100,0,'都不包含',97,1,97],[key+'-MIXED',100,100,0,'次品',97,2,100],
+   ]);
+   await page.getByRole('button',{name:/第2次收货/}).click();
+   await page.locator('.order-board-history__entry').filter({hasText:'第2次收货'}).getByRole('button',{name:'修正本次'}).click();
+   const dialog=page.getByRole('dialog');
+   await dialog.getByRole('radio',{name:'次品+废布',exact:true}).check();
+   await dialog.getByLabel('废布数量',{exact:true}).fill('2');
+   const saved=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/receiving/receipts/'+second.value.receiptId+'/corrections');
+   await dialog.getByRole('button',{name:'保存修正',exact:true}).click();
+   expect((await saved).status()).toBe(200);
+   const today=beijingCalendarDate(new Date()),yesterday=beijingCalendarDate(new Date(Date.now()-86400000));
+   await receiving.create(warehouse,{styleNo:key+'-MIXED',documentQuantity:10,actualQuantity:10,receivedDate:yesterday,
+    defectiveQuantity:1,wasteQuantity:0,deliveryNoteBasis:'including_defects',attachmentIds:[await f.image(warehouse)]},randomUUID());
+   const board=await receiving.board(today,today,key+'-MIXED');
+   expect(board.rows[0]).toMatchObject({documentQuantity:207,cumulativeActualQuantity:210,comparisonQuantity:212,differenceQuantity:5});
+   expect(board.rows[0]!.receivingHistory).toMatchObject([
+    {receiptId:second.value.receiptId,documentQuantity:207,comparisonQuantity:102,differenceQuantity:5},
+    {receiptId:mixed.value.receiptId,documentQuantity:110,comparisonQuantity:100,differenceQuantity:0},
+    {documentQuantity:10,comparisonQuantity:10,differenceQuantity:0}
+   ]);
+  }finally{await context.close();}
+ });
  const receivePending=async(shipped:boolean,role="warehouse",fromCut=false)=>{
   const o=await f.bulkReady('无'),factory=new FactoryFlowService(f.db),reporting=new ProductionReportingService(f.db),warehouse=f.people.warehouse!;
   const cut=(await f.db.query('SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1',[o.caseId])).rows[0].cutting_order_id;
@@ -189,11 +287,14 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     expect((await result.json()).items).toMatchObject([{productionOrderId:productionId,cuttingOrderIds:[cut]}]);
     expect((await page.request.get(base+'/api/production-closure/expected-receipts')).status()).toBe(200);
     await page.getByLabel('送货单数量',{exact:true}).fill('4');
-    await page.getByLabel('实际收货数量',{exact:true}).fill('4');
+    await page.getByRole('radio',{name:'都不包含',exact:true}).check();
+   await page.getByRole('button',{name:'按总数填',exact:true}).click();
+   await page.getByLabel('实际收货数量',{exact:true}).fill('4');
     await page.locator('input[type=file]').setInputFiles({name:'TEST-cut.png',mimeType:'image/png',buffer:await sharp({create:{width:26,height:20,channels:3,background:'blue'}}).png().toBuffer()});
     const posted=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/receiving/receipts'&&r.request().method()==='POST');
     await page.getByRole('button',{name:'提交收货',exact:true}).click();
     const receipt=await posted;expect(receipt.status(),await receipt.text()).toBe(201);
+    expect((await receipt.json()).receivedBy).toBe(f.people[role]!.actorId);
     expect(receipt.request().postDataJSON()).toMatchObject({cuttingOrderId:cut,actualQuantity:4});
     expect(await garmentQuality(f.db,o.id)).toMatchObject([{receiptId:(await receipt.json()).receiptId,quantity:4}]);
     return;
@@ -206,11 +307,14 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await row.getByRole('link',{name:'收货',exact:true}).click();
    await page.getByText('已锁定原收货范围',{exact:false}).waitFor();
    expect(await page.getByLabel('正式款号',{exact:true}).isDisabled()).toBe(true);
-   expect(await page.getByLabel('实际收货数量',{exact:true}).inputValue()).toBe('');
-   await page.getByLabel('送货单数量',{exact:true}).fill('4');await page.getByLabel('实际收货数量',{exact:true}).fill('4');
+   expect(await page.getByLabel('正品数量',{exact:true}).inputValue()).toBe('');
+   await page.getByLabel('送货单数量',{exact:true}).fill('4');await page.getByRole('radio',{name:'都不包含',exact:true}).check();
+   await page.getByRole('button',{name:'按总数填',exact:true}).click();
+   await page.getByLabel('实际收货数量',{exact:true}).fill('4');
    await page.locator('input[type=file]').setInputFiles({name:'TEST-original-receipt.png',mimeType:'image/png',buffer:await sharp({create:{width:20,height:20,channels:3,background:'white'}}).png().toBuffer()});
    const posted=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/receiving/receipts'&&response.request().method()==='POST');
    await page.getByRole('button',{name:'提交收货',exact:true}).click();const response=await posted;expect(response.status(),await response.text()).toBe(201);
+   expect((await response.json()).receivedBy).toBe(f.people[role]!.actorId);
    expect(response.request().postDataJSON()).toMatchObject({cuttingOrderId:cut,productionOrderId:productionId,factoryDecisionId:null,actualQuantity:4,pendingAllocation:expect.any(String)});
    await page.getByRole('link',{name:'返回待收货',exact:true}).click();
    await row.getByText('10 件 / 4 件 / 6 件',{exact:true}).waitFor();
@@ -218,7 +322,11 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await expect.poll(()=>row.getByRole('link',{name:'收货',exact:true}).evaluate(node=>document.activeElement===node)).toBe(true);
    await row.getByRole('link',{name:'收货',exact:true}).press('Enter');
    await page.getByRole('button',{name:'其他工厂收货',exact:true}).click();
-   await page.getByLabel('本次送货单数量',{exact:true}).fill('3');await page.getByLabel('实际收货数量',{exact:true}).fill('3');
+   const notes=page.getByLabel('本次使用的送货单',{exact:true});
+   if(await notes.count())await notes.selectOption('new');
+   await page.getByLabel('本次送货单数量',{exact:true}).fill('3');await page.getByRole('radio',{name:'都不包含',exact:true}).check();
+   await page.getByRole('button',{name:'按总数填',exact:true}).click();
+   await page.getByLabel('实际收货数量',{exact:true}).fill('3');
    const repeat=page.waitForResponse(res=>new URL(res.url()).pathname==='/api/receiving/repeat-receipts'&&res.request().method()==='POST');
    await page.getByRole('button',{name:'提交多次收货',exact:true}).click();const repeatResult=await repeat;
    expect(repeatResult.status(),await repeatResult.text()).toBe(201);
@@ -284,6 +392,8 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    const result=await options;expect(result.status(),await result.text()).toBe(200);
    const {items}=await result.json();
    await page.getByLabel('送货单数量',{exact:true}).fill('20');
+   await page.getByRole('radio',{name:'都不包含',exact:true}).check();
+   await page.getByRole('button',{name:'按总数填',exact:true}).click();
    await page.getByLabel('实际收货数量',{exact:true}).fill('20');
    await page.locator('input[type=file]').setInputFiles({name:'TEST-split-receipt.png',mimeType:'image/png',buffer:await sharp({create:{width:26,height:20,channels:3,background:'blue'}}).png().toBuffer()});
    const factoryChoice=page.getByRole('combobox',{name:'本次到货加工厂',exact:true});
@@ -309,6 +419,9 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    const inspection=await garmentQuality(f.db,o.id);
    expect(inspection.map(r=>[r.receiptId,r.quantity]).sort()).toEqual([[blue.value.receiptId,10],[receiptId,20]].sort());
    await new GarmentQualityService(f.db).record(f.people.qc!,o.id,{receiptId,quantityVersion:inspection.find(r=>r.receiptId===receiptId)!.quantityVersion,qualifiedQuantity:20,problem:'',timeMode:'now'},randomUUID());
+   await expect(service.createRepeated(receiver,{receivingBatchId,cuttingOrderId:cut,productionOrderId:productionId,
+     factoryDecisionId:null,source:'other_factory',deliveryNoteReceiptId:receiptId,actualQuantity:1,wasteQuantity:0},randomUUID()))
+     .rejects.toMatchObject({statusCode:409,message:'请重新选择本厂的原送货单'});
    const list=await service.pending(receiver,{page:1,search:po,status:'all'});
    expect(list.total).toBe(2);
    expect(list.items.find(row=>!row.factoryDecisionId)).toMatchObject({expectedQuantity:20,balance:{actualDispatched:20,received:0,remaining:20}});
@@ -331,7 +444,11 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect.soft(await split.innerText()).toContain(day+'\n已到仓');
    await original.getByRole('link',{name:'收货',exact:true}).click();
    await page.getByRole('button',{name:'其他工厂收货',exact:true}).click();
-   await page.getByLabel('本次送货单数量',{exact:true}).fill('20');await page.getByLabel('实际收货数量',{exact:true}).fill('20');
+   const notes=page.getByLabel('本次使用的送货单',{exact:true});
+   if(await notes.count())await notes.selectOption('new');
+   await page.getByLabel('本次送货单数量',{exact:true}).fill('20');await page.getByRole('radio',{name:'都不包含',exact:true}).check();
+   await page.getByRole('button',{name:'按总数填',exact:true}).click();
+   await page.getByLabel('实际收货数量',{exact:true}).fill('20');
    const next=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/receiving/repeat-receipts'&&r.request().method()==='POST');
    await page.getByRole('button',{name:'提交多次收货',exact:true}).click();
    const repeat=await next;expect(repeat.status(),await repeat.text()).toBe(201);
@@ -380,6 +497,29 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect((await me.json()).user.businessRoles).toEqual(["tail_supervisor"]);
   }finally{await stale.close();}
   await loginTail();
+ });
+ it('does not grant warehouse creation to an isolated packing worker',async()=>{
+  const role='tail-supervisor',userId=f.people[role]!.actorId;
+  const admin={...f.root,authorizationCapability:"access:admin",requestId:randomUUID()};
+  const assignment=async(code:string)=>(await f.db.query("SELECT assignment_id FROM user_role_assignments WHERE user_id=$1 AND role_code=$2 AND revoked_at IS NULL",[userId,code])).rows[0].assignment_id;
+  await f.access.assignRole(admin,{userId,roleCode:'packing_worker',reason:'TEST isolated packing'});
+  try{
+   await f.access.revokeRole({...admin,requestId:randomUUID()},await assignment('tail_supervisor'),'TEST isolate packing role');
+   await loginTail();
+   const {context,page}=await open(0,role);
+   try {
+    expect((await (await page.request.get(base+'/api/auth/me')).json()).user.businessRoles).toEqual(['packing_worker']);
+    expect(await page.getByRole('link',{name:'＋ 仓库收货',exact:true}).count()).toBe(0);
+    expect((await page.request.get(base+'/api/receiving/pending')).status()).toBe(403);
+    const attempt=await page.request.post(base+'/api/receiving/receipts',{headers:{'idempotency-key':randomUUID()},data:{
+      styleNo:'TEST-packing-denied',documentQuantity:10,deliveryNoteBasis:'including_defects',goodQuantity:9,defectiveQuantity:1,wasteQuantity:0}});
+    expect(attempt.status(),await attempt.text()).toBe(403);
+   }finally{await context.close();}
+  }finally{
+   await f.access.assignRole({...admin,requestId:randomUUID()},{userId,roleCode:'tail_supervisor',reason:'TEST restore original role'});
+   await f.access.revokeRole({...admin,requestId:randomUUID()},await assignment('packing_worker'),'TEST end packing role');
+   await loginTail();
+  }
  });
  it('opens the actual pending factory scope and receives against the pinned original picking identity as warehouse',()=>receivePending(true));
  it('receives two warehouse lots without a factory shipment or completion record',()=>receivePending(false));

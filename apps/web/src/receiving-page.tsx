@@ -2,7 +2,9 @@ import {uploadAttachmentWithRecovery,toolsAttachmentApi,localFileScope} from "./
 import {feedbackFetch,feedbackJson} from "./request-response-feedback.js";
 import { LogoutButton } from "./session-exit.js";
 import {FactoryReceiptSelector} from "./production-closure-ui.js";
-import type {ProductionReceivingSummary} from "@dx-rework/contracts";
+import { deliveryNoteBasisLabels, type ProductionReceivingSummary, type ReceivingDeliveryNote } from "@dx-rework/contracts";
+import { emptyReceiptDraft, readReceiptDraft, ReceivingQuantities, type ReceiptDraft } from "./receiving-quantities.js";
+import { ReceivingDialog } from "./receiving-dialog.js";
 import { formatBusinessDecimal } from "@dx-rework/contracts/business-display";
 import { Button, Surface } from "@dx-rework/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -21,8 +23,8 @@ import { mapWithConcurrency } from "./concurrency.js";
 import { useDebouncedValue } from "./use-debounced-value.js";
 import { hasExistingReceivingSource } from "./receiving-source.js";
 import {pendingReceivingReturn,type PendingReceivingSelection} from './pending-receiving-entry.js';
-import "./receiving-page.css";
 import "./legacy-ui.css";
+import "./receiving-page.css";
 
 const { apiUrl, pageUrl } = createWebUrls(import.meta.env.BASE_URL);
 const MAX_RECEIVING_IMAGES = 3;
@@ -47,7 +49,8 @@ type CuttingOption = Readonly<{
   styleConflictCount: number;
 }>;
 type CuttingOptions = Readonly<{ orders: readonly CuttingOption[] }>;
-type RepeatOrder = Readonly<{
+type DeliveryNotes = { deliveryNotes: readonly ReceivingDeliveryNote[] };
+type RepeatOrder = Readonly<DeliveryNotes & {
   receivingBatchId: string;
   documentQuantity: number;
   styleNo: string;
@@ -136,9 +139,9 @@ export function ReceivingPage() {
   const [factorySelection,setFactorySelection]=useState<{scope:string;shipment:ProductionReceivingSummary|null}|null>(null);
   const [selectedCutting, setSelectedCutting] = useState<CuttingOption | null>(null);
   const [cuttingSearching, setCuttingSearching] = useState(false);
-  const [documentQuantity, setDocumentQuantity] = useState("");
-  const [actualQuantity, setActualQuantity] = useState("");
-  const [defectiveQuantity, setDefectiveQuantity] = useState("0");
+  const [draft, setDraft] = useState(emptyReceiptDraft);
+  const [noteReceiptId, setNoteReceiptId] = useState("");
+  const [preview, setPreview] = useState<{ image: SelectedImage; trigger: HTMLButtonElement } | null>(null);
   const [images, setImages] = useState<readonly SelectedImage[]>([]);
   const [styleMenuOpen, setStyleMenuOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -159,6 +162,22 @@ export function ReceivingPage() {
     :factoryShipment?{productionOrderId:factoryShipment.productionOrderId,factoryDecisionId:factoryShipment.factoryDecisionId??null}:{};
   const pendingKey = useRef<string | null>(null);
   const submitting = useRef(false);
+  const updateDraft = (change: Partial<ReceiptDraft>) => {
+    setDraft(current => ({ ...current, ...change }));
+    pendingKey.current = null;
+  };
+  // The same cut can be received from multiple factories. A null factory decision identifies
+  // the original factory of a specific production order, never a wildcard.
+  const notes = (selectedRepeatOrder?.deliveryNotes ?? []).filter(note =>
+    note.productionOrderId === (factoryInput.productionOrderId ?? null)
+    && note.factoryDecisionId === (factoryInput.factoryDecisionId ?? null));
+  const noteSelection = noteReceiptId || (notes.length === 1 ? notes[0]!.receiptId : "");
+  const selectedNote = notes.find(note => note.receiptId === noteSelection);
+  const newNote = !repeat || Boolean(selectedRepeatOrder && !awaitingFactory
+    && repeatSource === "other_factory" && (!notes.length || noteSelection === "new"));
+  const result = readReceiptDraft(draft, newNote ? draft.basis : selectedNote?.basis ?? null, newNote);
+  const missingBasis = newNote ? !draft.basis || draft.basis === "unknown" : !selectedNote;
+
   const uploadedIds = useRef(new Map<string, string>());
   const previewUrls = useRef(new Set<string>());
 
@@ -166,14 +185,14 @@ export function ReceivingPage() {
     if(!pendingAllocation)return;
     const abort=new AbortController();
     setPendingError('');
-    void requestJson<PendingReceivingSelection>('receiving/pending/selection?'+new URLSearchParams({scope:pendingAllocation}).toString(),{method:'GET',signal:abort.signal}).then(data=>{
+    void requestJson<PendingReceivingSelection & DeliveryNotes>('receiving/pending/selection?'+new URLSearchParams({scope:pendingAllocation}).toString(),{method:'GET',signal:abort.signal}).then(data=>{
       if(abort.signal.aborted)return;
       setPendingScope(data);
       const selected={cuttingOrderId:data.cuttingOrderId,styleNo:data.styleNo,color:data.color,supplierName:data.supplierName??'工厂待核',actualCutCount:data.actualCutCount,styleConflictCount:1};
       setStyleNo(data.styleNo);setSelectedCutting(selected);
       if(data.receivingBatchId){
         if(data.documentQuantity===null)throw Error('送货单数量待核对，请查看原收货记录。');
-        setRepeat(true);setRepeatQuery(data.styleNo);setSelectedRepeatOrder({...selected,receivingBatchId:data.receivingBatchId,documentQuantity:data.documentQuantity});
+        setRepeat(true);setRepeatQuery(data.styleNo);setSelectedRepeatOrder({...selected,deliveryNotes:data.deliveryNotes,receivingBatchId:data.receivingBatchId,documentQuantity:data.documentQuantity});
       }
       setOpen(true);
     }).catch(error=>{if(!abort.signal.aborted)setPendingError(error instanceof Error?error.message:'未能加载待收货明细。');});
@@ -262,6 +281,7 @@ export function ReceivingPage() {
   }, []);
 
   const clearImages = () => {
+    setPreview(null);
     setImages((current) => {
       for (const image of current) {
         URL.revokeObjectURL(image.previewUrl);
@@ -280,9 +300,8 @@ export function ReceivingPage() {
       setCuttingOptionsQuery("");
       setSelectedCutting(null);
     }
-    setDocumentQuantity("");
-    setActualQuantity("");
-    setDefectiveQuantity("0");
+    setDraft(emptyReceiptDraft);
+    setNoteReceiptId("");
     clearImages();
     setStyleMenuOpen(false);
   };
@@ -322,16 +341,11 @@ export function ReceivingPage() {
   };
 
   const submitRepeated = async () => {
-    const actualCount = Number(actualQuantity);
-    const defectiveCount = Number(defectiveQuantity);
-    const addedDocumentCount = Number(documentQuantity);
     if(awaitingFactory||(pendingAllocation&&!pendingScope))return;
     if (!repeatSource) { setMessage("请先选择嘉顺收货或其他工厂收货"); return; }
     if (!selectedRepeatOrder) { setMessage("请先搜索并选择要追加收货的订单"); return; }
-    if (repeatSource === "other_factory" && (!/^\d+$/.test(documentQuantity) || addedDocumentCount <= 0)) { setMessage("送货单数量请填大于 0 的整数。"); return; }
-    if (!/^\d+$/.test(actualQuantity) || actualCount < 0) { setMessage("实收数量请填 0 或正整数。"); return; }
-    if (!/^\d+$/.test(defectiveQuantity) || defectiveCount < 0) { setMessage("次品数量请填 0 或正整数。"); return; }
-    if (defectiveCount > actualCount) { setMessage("次品数量不能超过实际收货数量"); return; }
+    if (!newNote && !selectedNote) { setMessage("请选择本次使用的送货单。"); return; }
+    if (result.error) { setMessage(result.error); return; }
 
     if(submitting.current)return;
     submitting.current=true;setBusy(true);
@@ -349,9 +363,9 @@ export function ReceivingPage() {
             : {}),
           receivingBatchId: selectedRepeatOrder.receivingBatchId,
           source: repeatSource,
-          ...(repeatSource === "other_factory" ? { documentQuantity: addedDocumentCount } : {}),
-          actualQuantity: actualCount,
-          defectiveQuantity: defectiveCount,
+          ...(selectedNote ? { deliveryNoteReceiptId: selectedNote.receiptId } : {}),
+          ...(newNote ? { documentQuantity: Number(draft.document), deliveryNoteBasis: draft.basis } : {}),
+          ...result.quantities,
         }),
       });
       pendingKey.current = null;
@@ -377,14 +391,8 @@ export function ReceivingPage() {
   const submit = async () => {
     if(awaitingFactory||(pendingAllocation&&!pendingScope))return;
     const trimmedStyle = (selectedCutting?.styleNo ?? styleNo).trim();
-    const documentCount = Number(documentQuantity);
-    const actualCount = Number(actualQuantity);
-    const defectiveCount = Number(defectiveQuantity);
     if (!trimmedStyle) { setMessage("款号不能为空"); return; }
-    if (!/^\d+$/.test(documentQuantity) || documentCount <= 0) { setMessage("送货单数量请输入大于0的整数"); return; }
-    if (!/^\d+$/.test(actualQuantity) || actualCount < 0) { setMessage("实收数量请填 0 或正整数。"); return; }
-    if (!/^\d+$/.test(defectiveQuantity) || defectiveCount < 0) { setMessage("次品数量请填 0 或正整数。"); return; }
-    if (defectiveCount > actualCount) { setMessage("次品数量不能超过实际收货数量"); return; }
+    if (result.error) { setMessage(result.error); return; }
     if (backfill && receivedDate !== businessDateDaysAgo(1) && receivedDate !== businessDateDaysAgo(2)) {
       setMessage("补录仅支持昨天和前天");
       return;
@@ -434,9 +442,9 @@ export function ReceivingPage() {
           ...(selectedCutting
             ? { cuttingOrderId: selectedCutting.cuttingOrderId }
             : { styleNo: trimmedStyle }),
-          documentQuantity: documentCount,
-          actualQuantity: actualCount,
-          defectiveQuantity: defectiveCount,
+          documentQuantity: Number(draft.document),
+          deliveryNoteBasis: draft.basis,
+          ...result.quantities,
           attachmentIds,
           ...(backfill ? { receivedDate } : {}),
         },key);
@@ -444,15 +452,7 @@ export function ReceivingPage() {
       pendingKey.current = null;
       const sign = receipt.differenceQuantity > 0 ? "+" : "";
       setMessage(`${backfill ? "补录" : "收货"}成功 · 次品 ${formatBusinessDecimal(receipt.defectiveQuantity)} 件 · 差异 ${sign}${formatBusinessDecimal(receipt.differenceQuantity)} 件`);
-      setStyleNo("");
-      setCuttingOptions([]);
-      setCuttingOptionsQuery("");
-      setSelectedCutting(null);
-      setDocumentQuantity("");
-      setActualQuantity("");
-      setDefectiveQuantity("0");
-      clearImages();
-      setStyleMenuOpen(false);
+      clearNormalDraft();
       setOpen(false);
       setBackfill(false);
     } catch (cause) {
@@ -475,12 +475,41 @@ export function ReceivingPage() {
   const selectedFactoryName=factoryShipment?.supplierName??(awaitingFactory?null:repeat?selectedRepeatOrder?.supplierName:selectedCutting?.supplierName);
   const factorySelector=factoryScope&&selectedCuttingId?<FactoryReceiptSelector key={factoryScope}
     cuttingOrderId={selectedCuttingId} shipment={factoryShipment} disabled={busy} onUnambiguous={acceptOnlyFactory}
-    onSelect={shipment=>{setFactorySelection(shipment?{scope:factoryScope,shipment}:null);pendingKey.current=null;}}/>:null;
+    onSelect={shipment=>{setNoteReceiptId("");setFactorySelection(shipment?{scope:factoryScope,shipment}:null);pendingKey.current=null;}}/>:null;
 
-  return <main className="receiving-shell receiving-governed" data-legacy-ui="receiving"><div className="frontline-session-exit"><LogoutButton /></div>
-    <a className="dx-button dx-button--secondary receiving-order-link" href={pageUrl("/ui/orders?returnTo=%2Fui%2Freceiving")}>查看订货回货</a>
+  const quantities = <ReceivingQuantities draft={draft} disabled={busy} repeat={repeat}
+    newNote={newNote} result={result} update={updateDraft} />;
+  const searchIcon = <svg viewBox="0 0 24 24" aria-hidden="true">
+    <circle cx="10.5" cy="10.5" r="7" /><path d="m16 16 5 5" />
+  </svg>;
+  const source = repeat ? selectedRepeatOrder : selectedCutting;
+  const origin = <>
+    {factorySelector}
+    {selectedFactoryName && <div className="receiving-fixed-factory">
+      本次到货加工厂<span>{selectedFactoryName}</span>
+    </div>}
+  </>;
+  const summary = source ? <p className="receiving-meta">
+    {source.color && <span className="receiving-color">{source.color}</span>}
+    {selectedFactoryName && <span className="receiving-factory-name">{selectedFactoryName}</span>}
+    {source.actualCutCount !== undefined && <span>裁单合计实裁 {formatBusinessDecimal(source.actualCutCount)} 件</span>}
+  </p> : (repeat ? repeatSearching : cuttingSearching) && <p className="receiving-repeat-hint">正在搜索…</p>;
+
+  return <main className="receiving-shell receiving-governed" data-legacy-ui="receiving">
+    <header className="receiving-header">
+      <div className="receiving-brand">
+        <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7 12 2l9 5v10l-9 5-9-5zM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5v4" /></svg></span>
+        达兴 · 仓库收货
+      </div>
+      <div className="receiving-nav">
+        <a className="receiving-order-link" href={pageUrl("/ui/orders?returnTo=%2Fui%2Freceiving")}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2" /><path d="M9 2h6v4H9zM9 11h6M9 15h5" /></svg>
+          查看订货回货
+        </a>
+        <LogoutButton />
+      </div>
+    </header>
     <section className="receiving-hero">
-      <div className="receiving-brand">达兴 · 仓库收货</div>
       {pendingReturn&&<a href={pendingReturn}>返回待收货</a>}
       {pendingScope&&<p className="receiving-repeat-selected">已锁定原收货范围 · {pendingScope.supplierName??'工厂待核'} · {pendingScope.poNumber??'PO 待核'} · 待收 {pendingScope.remaining} 件</p>}
       {pendingAllocation&&!open ? (pendingError?<p role="alert">{pendingError} <Button variant="secondary" onClick={()=>retryPending(v=>v+1)}>重新读取</Button></p>:!pendingScope?<p role="status">读取原待收货范围…</p>:null) : !open ? (
@@ -496,8 +525,8 @@ export function ReceivingPage() {
             setRepeatQuery("");
             setRepeatOrders([]);
             setSelectedRepeatOrder(null);
-            setActualQuantity("");
-            setDefectiveQuantity("0");
+            setDraft(emptyReceiptDraft);
+            setNoteReceiptId("");
             setOpen(true);
             setMessage("");
           }}>
@@ -512,10 +541,10 @@ export function ReceivingPage() {
           <h1>多次收货</h1>
           <p className="receiving-repeat-hint">请选择本次收货来源</p>
           {message ? <p className="receiving-message" role="status">{message}</p> : null}
-          <button className="receiving-source-choice receiving-source-choice-jiashun" type="button" onClick={() => { setRepeatSource("jiashun"); setDocumentQuantity(""); setMessage(""); }}>
+          <button className="receiving-source-choice receiving-source-choice-jiashun" type="button" onClick={() => { setRepeatSource("jiashun"); setDraft(emptyReceiptDraft); setMessage(""); }}>
             嘉顺收货
           </button>
-          <button className="receiving-source-choice receiving-source-choice-other" type="button" onClick={() => { setRepeatSource("other_factory"); setDocumentQuantity(""); setMessage(""); }}>
+          <button className="receiving-source-choice receiving-source-choice-other" type="button" onClick={() => { setRepeatSource("other_factory"); setDraft(emptyReceiptDraft); setMessage(""); }}>
             其他工厂收货
           </button>
           <button className="receiving-cancel" type="button" onClick={() => { setRepeat(false); setOpen(false); }}>返回</button>
@@ -523,74 +552,80 @@ export function ReceivingPage() {
       ) : repeat ? (
         <Surface className="receiving-form-card">
           <h1>{repeatSource === "jiashun" ? "嘉顺多次收货" : "其他工厂多次收货"}</h1>
-          <label className="receiving-field">
-            <span>款号</span>
-            <div className="receiving-style-input">
-              <input
-                type="search"
-                autoComplete="off"
-                inputMode="text"
-                placeholder="输入完整款号或末尾至少4位"
-                value={repeatQuery}
-                disabled={busy||Boolean(pendingScope)}
-                onFocus={() => setRepeatMenuOpen(true)}
-                onBlur={() => window.setTimeout(() => setRepeatMenuOpen(false), 120)}
-                onChange={(event) => {
-                  setRepeatQuery(event.target.value);
-                  setRepeatOrders([]);
-                  setRepeatOptionsQuery("");
-                  setSelectedRepeatOrder(null);
-                  setRepeatMenuOpen(true);
-                  pendingKey.current = null;
-                }}
-              />
-              {repeatMenuOpen && repeatOptionsQuery === repeatQuery.trim().toUpperCase() && repeatOrders.length > 0 ? <div className="receiving-style-menu" role="listbox">
-                {repeatOrders.map((order) => <button
-                  className="receiving-repeat-option"
-                  type="button"
-                  key={`${order.receivingBatchId}:${order.cuttingOrderId}`}
-                  onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => {
-                    setRepeatQuery(order.styleNo);
-                    setSelectedRepeatOrder(order);
-                    setRepeatMenuOpen(false);
+          <div className="receiving-origin">
+            <label className="receiving-field">
+              <span>款号</span>
+              <div className="receiving-style-input">
+                {searchIcon}
+                <input
+                  aria-label="款号"
+                  type="search"
+                  autoComplete="off"
+                  inputMode="text"
+                  placeholder="输入完整款号或末尾至少4位"
+                  value={repeatQuery}
+                  disabled={busy||Boolean(pendingScope)}
+                  onFocus={() => setRepeatMenuOpen(true)}
+                  onBlur={() => window.setTimeout(() => setRepeatMenuOpen(false), 120)}
+                  onChange={(event) => {
+                    setNoteReceiptId("");
+                    setRepeatQuery(event.target.value);
+                    setRepeatOrders([]);
+                    setRepeatOptionsQuery("");
+                    setSelectedRepeatOrder(null);
+                    setRepeatMenuOpen(true);
                     pendingKey.current = null;
                   }}
-                ><strong>{order.styleNo}</strong><small>{order.cuttingOrderId && order.supplierName && order.actualCutCount !== undefined
-                  ? `${order.supplierName}${order.color ? ` · ${order.color}` : ""} · 实裁 ${formatBusinessDecimal(order.actualCutCount)} 件 · 原送货单 ${formatBusinessDecimal(order.documentQuantity)} 件`
-                  : `原送货单 ${formatBusinessDecimal(order.documentQuantity)} 件`}</small></button>)}
-              </div> : null}
-            </div>
-          </label>
-          {selectedRepeatOrder ? <p className="receiving-repeat-selected">已选择 {selectedRepeatOrder.styleNo}{selectedRepeatOrder.cuttingOrderId && selectedRepeatOrder.supplierName && selectedRepeatOrder.actualCutCount !== undefined
-            ? `${selectedFactoryName?` · ${selectedFactoryName}`:""}${selectedRepeatOrder.color ? ` · ${selectedRepeatOrder.color}` : ""} · 裁单合计实裁 ${formatBusinessDecimal(selectedRepeatOrder.actualCutCount)} 件`
-            : ""} · 原送货单 {formatBusinessDecimal(selectedRepeatOrder.documentQuantity)} 件</p> : repeatSearching ? (
-            <p className="receiving-repeat-hint">正在搜索…</p>
-          ) : null}
-          {factorySelector}
-          {repeatSource === "other_factory" ? <label className="receiving-field">
-            <span>本次送货单数量</span>
-            <input type="number" min="1" step="1" inputMode="numeric" placeholder="0" value={documentQuantity} disabled={busy} onChange={(event) => { setDocumentQuantity(event.target.value); pendingKey.current = null; }} />
-          </label> : null}
-          <label className="receiving-field">
-            <span>实际收货数量</span>
-            <input type="number" min="0" step="1" inputMode="numeric" placeholder="0" value={actualQuantity} disabled={busy} onChange={(event) => { setActualQuantity(event.target.value); pendingKey.current = null; }} />
-          </label>
-          <label className="receiving-field">
-            <span>次品数量</span>
-            <input type="number" min="0" step="1" inputMode="numeric" placeholder="0" value={defectiveQuantity} disabled={busy} onChange={(event) => { setDefectiveQuantity(event.target.value); pendingKey.current = null; }} />
-          </label>
+                />
+                {repeatMenuOpen && repeatOptionsQuery === repeatQuery.trim().toUpperCase() && repeatOrders.length > 0 ? <div className="receiving-style-menu" role="listbox">
+                  {repeatOrders.map((order) => <button
+                    className="receiving-repeat-option"
+                    type="button"
+                    key={`${order.receivingBatchId}:${order.cuttingOrderId}`}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => {
+                      setNoteReceiptId("");
+                      setRepeatQuery(order.styleNo);
+                      setSelectedRepeatOrder(order);
+                      setRepeatMenuOpen(false);
+                      pendingKey.current = null;
+                    }}
+                  ><strong>{order.styleNo}</strong><small>{order.cuttingOrderId && order.supplierName && order.actualCutCount !== undefined
+                    ? `${order.supplierName}${order.color ? ` · ${order.color}` : ""} · 实裁 ${formatBusinessDecimal(order.actualCutCount)} 件 · 原送货单 ${formatBusinessDecimal(order.documentQuantity)} 件`
+                    : `原送货单 ${formatBusinessDecimal(order.documentQuantity)} 件`}</small></button>)}
+                </div> : null}
+              </div>
+            </label>
+            {origin}
+          </div>
+          {summary}
+          {selectedRepeatOrder && !awaitingFactory && notes.length > 0 && <label className="receiving-field receiving-repeat-document">
+            <span>本次使用的送货单</span>
+            <select aria-label="本次使用的送货单" disabled={busy} value={noteSelection}
+              onChange={event => { setNoteReceiptId(event.target.value); pendingKey.current = null; }}>
+              {notes.length > 1 && <option value="">请选择送货单</option>}
+              {notes.map((note, index) => <option key={note.receiptId} value={note.receiptId}>
+                {index === 0 ? "原送货单" : `第 ${index + 1} 张送货单`} · {formatBusinessDecimal(note.documentQuantity)} 件 · {deliveryNoteBasisLabels[note.basis]}
+              </option>)}
+              {repeatSource === "other_factory" && <option value="new">本次另有送货单</option>}
+            </select>
+          </label>}
+          {repeatSource === "jiashun" && !awaitingFactory && selectedRepeatOrder && !notes.length &&
+            <p role="alert">本厂没有可沿用的送货单。</p>}
+          {quantities}
           {message ? <p className="receiving-message" role="status">{message}</p> : null}
           <div className="receiving-form-actions">
           <button className="receiving-cancel" type="button" disabled={busy} onClick={() => {
             pendingKey.current = null;
+            setNoteReceiptId("");
+            setDraft(emptyReceiptDraft);
             setRepeatSource(null);
             setRepeatQuery("");
             setRepeatOrders([]);
             setSelectedRepeatOrder(null);
             setOpen(false);
           }}>返回</button>
-          <Button variant="primary" className="receiving-submit" disabled={busy||awaitingFactory} onClick={() => void submitRepeated()}>{busy ? "提交中…" : "提交多次收货"}</Button>
+          <Button variant="primary" className="receiving-submit" disabled={busy||awaitingFactory||missingBasis} onClick={() => void submitRepeated()}>{busy ? "提交中…" : "提交多次收货"}</Button>
           </div>
         </Surface>
       ) : (
@@ -607,84 +642,83 @@ export function ReceivingPage() {
               onChange={(event) => { setReceivedDate(event.target.value); pendingKey.current = null; }}
             />
           </label> : null}
-          <label className="receiving-field">
-            <span>正式款号</span>
-            <div className="receiving-style-input">
-              <input
-                type="search"
-                autoComplete="off"
-                inputMode="text"
-                placeholder="输入完整款号或末尾至少4位"
-                value={styleNo}
-                disabled={busy||Boolean(pendingScope)}
-                onFocus={() => setStyleMenuOpen(true)}
-                onBlur={() => window.setTimeout(() => setStyleMenuOpen(false), 120)}
-                onChange={(event) => {
-                  setStyleNo(event.target.value);
-                  setSelectedCutting(null);
-                  setCuttingOptions([]);
-                  setCuttingOptionsQuery("");
-                  setStyleMenuOpen(true);
-                  pendingKey.current = null;
-                }}
-              />
-              {styleMenuOpen && cuttingOptionsQuery === styleNo.trim().toUpperCase() && cuttingOptions.length > 0 ? <div className="receiving-style-menu" role="listbox">
-                {cuttingOptions.map((item) => <button
-                  type="button"
-                  key={item.cuttingOrderId}
-                  onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => {
-                    setStyleNo(item.styleNo);
-                    setSelectedCutting(item);
-                    setStyleMenuOpen(false);
+          <div className="receiving-origin">
+            <label className="receiving-field">
+              <span>正式款号</span>
+              <div className="receiving-style-input">
+                {searchIcon}
+                <input
+                  aria-label="正式款号"
+                  type="search"
+                  autoComplete="off"
+                  inputMode="text"
+                  placeholder="输入完整款号或末尾至少4位"
+                  value={styleNo}
+                  disabled={busy||Boolean(pendingScope)}
+                  onFocus={() => setStyleMenuOpen(true)}
+                  onBlur={() => window.setTimeout(() => setStyleMenuOpen(false), 120)}
+                  onChange={(event) => {
+                    setStyleNo(event.target.value);
+                    setSelectedCutting(null);
+                    setCuttingOptions([]);
+                    setCuttingOptionsQuery("");
+                    setStyleMenuOpen(true);
                     pendingKey.current = null;
                   }}
-                ><strong>{item.styleNo}</strong><small>{item.supplierName}{item.color ? ` · ${item.color}` : ""} · 实裁 {formatBusinessDecimal(item.actualCutCount)} 件{item.styleConflictCount > 1 ? " · 同款号多条，请核对工厂/颜色" : ""}</small></button>)}
-              </div> : null}
-            </div>
-          </label>
-          {selectedCutting ? <p className="receiving-repeat-selected">已选择 {selectedCutting.styleNo}{selectedFactoryName?` · ${selectedFactoryName}`:""}{selectedCutting.color ? ` · ${selectedCutting.color}` : ""} · 裁单合计实裁 {formatBusinessDecimal(selectedCutting.actualCutCount)} 件</p> : cuttingSearching ? (
-            <p className="receiving-repeat-hint">正在搜索…</p>
-          ) : null}
-          {factorySelector}
-          <label className="receiving-field">
-            <span>送货单数量</span>
-            <input type="number" min="1" step="1" inputMode="numeric" placeholder="0" value={documentQuantity} disabled={busy} onChange={(event) => { setDocumentQuantity(event.target.value); pendingKey.current = null; }} />
-          </label>
-          <label className="receiving-field">
-            <span>实际收货数量</span>
-            <input type="number" min="0" step="1" inputMode="numeric" placeholder="0" value={actualQuantity} disabled={busy} onChange={(event) => { setActualQuantity(event.target.value); pendingKey.current = null; }} />
-          </label>
-          <label className="receiving-field">
-            <span>次品数量</span>
-            <input type="number" min="0" step="1" inputMode="numeric" placeholder="0" value={defectiveQuantity} disabled={busy} onChange={(event) => { setDefectiveQuantity(event.target.value); pendingKey.current = null; }} />
-          </label>
+                />
+                {styleMenuOpen && cuttingOptionsQuery === styleNo.trim().toUpperCase() && cuttingOptions.length > 0 ? <div className="receiving-style-menu" role="listbox">
+                  {cuttingOptions.map((item) => <button
+                    type="button"
+                    key={item.cuttingOrderId}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => {
+                      setStyleNo(item.styleNo);
+                      setSelectedCutting(item);
+                      setStyleMenuOpen(false);
+                      pendingKey.current = null;
+                    }}
+                  ><strong>{item.styleNo}</strong><small>{item.supplierName}{item.color ? ` · ${item.color}` : ""} · 实裁 {formatBusinessDecimal(item.actualCutCount)} 件{item.styleConflictCount > 1 ? " · 同款号多条，请核对工厂/颜色" : ""}</small></button>)}
+                </div> : null}
+              </div>
+            </label>
+            {origin}
+          </div>
+          {summary}
+          {quantities}
           <div className="receiving-images">
             <div className="receiving-images-heading">
-              <span>送货单图片</span>
-              <small>{backfill ? "补录订单必须上传送货单图片，最多3张" : "首次收货必传，最多3张；同款追加收货可复用已上传单据"}</small>
+              <span>送货单图片<span aria-hidden="true">*</span></span>
+              <small>{backfill ? "补录必传，最多 3 张" : "首次必传，最多 3 张"}</small>
             </div>
-            <label className="receiving-image-upload">
-              <span>{images.length >= MAX_RECEIVING_IMAGES ? "已达3张" : "＋ 选择图片"}</span>
-              <input
-                type="file"
-                accept="image/*"
-                multiple
-                disabled={busy || images.length >= MAX_RECEIVING_IMAGES}
-                onChange={(event) => { selectImages(event.target.files); event.target.value = ""; }}
-              />
-            </label>
-            {images.length ? <div className="receiving-image-list">
-              {images.map((image, index) => <article key={`${image.file.name}-${image.file.lastModified}-${index}`}>
-                <img src={image.previewUrl} alt={`送货单图片 ${index + 1}`} />
+            <div className="receiving-image-list">
+              {images.map((image, index) => <article key={image.previewUrl}>
+                <button type="button" onClick={event => setPreview({ image, trigger: event.currentTarget })}>
+                  <img src={image.previewUrl} alt="" />
+                  <span>送货单 {index + 1}<small>点击预览</small></span>
+                </button>
                 <button type="button" disabled={busy} onClick={() => removeImage(index)}>移除</button>
               </article>)}
-            </div> : null}
+              <label className="receiving-image-upload">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h4l2-3h6l2 3h4v13H3z" /><circle cx="12" cy="13" r="4" /></svg>
+                {images.length >= MAX_RECEIVING_IMAGES ? "已达3张" : "选择图片"}
+                <input
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  disabled={busy || images.length >= MAX_RECEIVING_IMAGES}
+                  onChange={(event) => { selectImages(event.target.files); event.target.value = ""; }}
+                />
+              </label>
+            </div>
+            {preview && <ReceivingDialog title="送货单预览" returnFocus={preview.trigger} onClose={() => setPreview(null)}>
+              <img src={preview.image.previewUrl} alt={preview.image.file.name} />
+              <Button variant="secondary" onClick={() => setPreview(null)}>关闭</Button>
+            </ReceivingDialog>}
           </div>
           {message ? <p className="receiving-message" role="status">{message}</p> : null}
           <div className="receiving-form-actions">
-          <button className="receiving-cancel" type="button" disabled={busy} onClick={() => { pendingKey.current = null; clearImages(); setBackfill(false); setOpen(false); }}>返回</button>
-          <Button variant="primary" className="receiving-submit" disabled={busy||awaitingFactory} onClick={() => void submit()}>{busy ? "提交中…" : backfill ? "提交补录" : "提交收货"}</Button>
+          <button className="receiving-cancel" type="button" disabled={busy} onClick={() => { updateDraft({ basis: null }); clearImages(); setBackfill(false); setOpen(false); }}>返回</button>
+          <Button variant="primary" className="receiving-submit" disabled={busy||awaitingFactory||missingBasis} onClick={() => void submit()}>{busy ? "提交中…" : backfill ? "提交补录" : "提交收货"}</Button>
           </div>
         </Surface>
       )}

@@ -1,3 +1,4 @@
+import {receivingNoteMatches} from '@dx-rework/contracts/order-closure';
 import {publishedInstructionRoundSql} from './development-board-published-basis.js';
 import {effectiveDevelopmentSourceSql} from './development-source-lifecycle.js';
 import {wholeOrderActiveSql} from './whole-order-visibility.js';
@@ -119,7 +120,7 @@ SELECT o.production_order_id AS "orderId",s.source_id AS "sourceId",
           const closure = await new OrderClosureService(this.database).read(actor,row.orderId,db);
           if(cuttingProcess)progress = bulkCockpitProgress({preshrink:(await readBulkPreshrinkRequirement(db,preparation)).requirement??'',secondaryCraft:preparation.document.secondaryCraft==='沿用开发'?preparation.source_document.craft:preparation.document.secondaryCraft,externalCutting:cuttingProcess==='outsourced',
             tasks:tasks.filter(t=>routeIds.has(t.taskId)),specialClosed:Boolean(closure.closed),packed:closure.stage==='本期装箱完成',
-            received:closure.lines.length>0&&closure.lines.every(l=>l.receiptCount>0&&l.actualQuantity>=l.orderedQuantity&&(l.actualQuantity===l.documentQuantity||Boolean(l.receivingResolution)))});
+            received:closure.lines.length>0&&closure.lines.every(l=>l.receiptCount>0&&l.actualQuantity>=l.orderedQuantity&&(receivingNoteMatches(l)||Boolean(l.receivingResolution)))});
         }
       }
       const lines = row.orderId && await policy.allowed(actor,"order",row.orderId,"technical") ? (await db.query(`SELECT l.line_id AS id,l.po_number AS po,l.color,coalesce(sum(s.quantity),0)::int AS quantity

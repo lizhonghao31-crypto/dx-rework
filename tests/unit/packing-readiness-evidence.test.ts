@@ -15,6 +15,8 @@ it('uses the exact current scope and preserves missing, future, date-only and un
  expect(read({...line,actualQuantity:5}).whole.state).toBe('unknown');
  expect(read({...line,cutScope:'unresolved'}).whole.state).toBe('unknown');
  expect(read({...line,documentQuantity:5,receivingResolution:null}).whole.state).toBe('not_ready');
+ expect(read({...line,documentQuantity:5,comparisonQuantity:5,wasteQuantity:1}).whole.state).toBe('ready');
+ expect(read({...line,documentQuantity:4,comparisonQuantity:3}).whole.state).toBe('not_ready');
  expect(read({...line,documentQuantity:5,receivingResolution:'TEST approved',receivingResolutionAt:at(4),receivingResolutionRef:'TEST original resolution'}).whole.ready).toEqual({precision:'instant',at:at(4)});
 });
 it('does not borrow an unrelated or incomplete wash or use a financial rework completion as physical readiness',()=>{

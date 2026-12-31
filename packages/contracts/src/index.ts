@@ -1428,3 +1428,5 @@ export * from "./work-analysis.js";
 export * from './order-responsibility-revision.js';
 
 export type * from "./fixed-schedule-progress.js";
+
+export * from "./receiving-delivery-note.js";

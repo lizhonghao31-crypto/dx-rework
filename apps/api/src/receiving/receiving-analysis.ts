@@ -1,4 +1,4 @@
-import {RECEIVING_PACKING_SCOPE_UNRESOLVED_SQL,RECEIVING_GROUP_PACKING_JOIN_SQL,RECEIVING_GROUP_RESOLUTION_SCOPE_SQL} from './receiving-quantity-query.js';
+import {RECEIVING_PACKING_SCOPE_UNRESOLVED_SQL,RECEIVING_GROUP_PACKING_JOIN_SQL,RECEIVING_COMPARISON_MATCH_SQL,RECEIVING_GROUP_RESOLUTION_SCOPE_SQL} from './receiving-quantity-query.js';
 import { ReceivingAnalysisQuerySchema, ReceivingAnalysisResponseSchema } from "@dx-rework/contracts";
 import type { Pool } from "pg";
 import { ApplicationError } from "../platform/errors.js";
@@ -29,13 +29,13 @@ export async function readReceivingAnalysis(database: Pool, baseSql: string, act
     const facts = `${baseSql}, analysis_facts AS (
       SELECT totals.*,action.receiving_batch_id,action.version,
         packing.packing_revision_id,packing.packing_quantity,${RECEIVING_PACKING_SCOPE_UNRESOLVED_SQL} AS packing_scope_unresolved,
-        totals.cumulative_actual_quantity-totals.document_quantity AS receiving_difference,
+        totals.comparison_quantity-totals.document_quantity AS receiving_difference,
         packing.packing_quantity-totals.cumulative_actual_quantity AS packing_difference,
         EXISTS(SELECT 1 FROM receiving_difference_resolutions resolution
           WHERE ${RECEIVING_GROUP_RESOLUTION_SCOPE_SQL} AND resolution.difference_type='receiving'
             AND resolution.document_quantity_snapshot=totals.document_quantity
             AND resolution.actual_quantity_snapshot=totals.cumulative_actual_quantity
-            AND resolution.difference_quantity_snapshot=totals.cumulative_actual_quantity-totals.document_quantity
+            AND ${RECEIVING_COMPARISON_MATCH_SQL}
             AND COALESCE((SELECT event.after_state->>'quantityRevision' FROM operation_events event WHERE event.event_id=resolution.operation_event_id)=totals.receiving_quantity_revision,
             totals.receiving_quantity_changed_at IS NULL OR resolution.created_at>=totals.receiving_quantity_changed_at)) AS receiving_handled,
         EXISTS(SELECT 1 FROM receiving_difference_resolutions resolution
@@ -60,6 +60,8 @@ export async function readReceivingAnalysis(database: Pool, baseSql: string, act
     const summary = await client.query(`${facts}
       SELECT transaction_timestamp() AS as_of,count(*)::int AS "totalCount",
         COALESCE(sum(batch_count),0)::text AS "batchCount",
+        COALESCE(sum(comparison_quantity),0)::text AS "comparisonQuantity",
+        sum(waste_quantity)::text AS "wasteQuantity",coalesce(bool_and(comparison_proven),true) AS "comparisonProven",
         COALESCE(sum(document_quantity),0)::text AS "documentQuantity",
         COALESCE(sum(cumulative_actual_quantity),0)::text AS "actualQuantity",
         COALESCE(sum(receiving_difference),0)::text AS "receivingDifference",
@@ -81,14 +83,18 @@ export async function readReceivingAnalysis(database: Pool, baseSql: string, act
       SELECT * FROM filtered ORDER BY abs(receiving_difference) DESC,style_key,group_key,receiving_batch_id LIMIT 15 OFFSET $5)
       SELECT f.receiving_batch_id AS "receivingBatchId",f.style_key AS "styleNo",f.version,
         f.document_quantity::text AS "documentQuantity",f.cumulative_actual_quantity::text AS "actualQuantity",
+        f.comparison_quantity::text AS "comparisonQuantity",f.waste_quantity::text AS "wasteQuantity",f.comparison_proven AS "comparisonProven",
         f.receiving_difference::text AS "receivingDifference",f.packing_revision_id AS "packingRevisionId",
         f.packing_quantity::text AS "packingQuantity",f.packing_difference::text AS "packingDifference",
         f.receiving_handled AS "receivingHandled",f.packing_handled AS "packingHandled",
         ARRAY(SELECT receiving_batch_id FROM scoped_batches WHERE group_key=f.group_key ORDER BY receiving_batch_id) AS "batchIds",
         COALESCE((SELECT jsonb_agg(jsonb_build_object(
           'receiptId',receipt.receipt_id,'receivingBatchId',receipt.receiving_batch_id,'receivedAt',receipt.received_at,
-          'documentQuantity',COALESCE(correction.document_quantity,receipt.document_quantity)::text,
-          'actualQuantity',COALESCE(correction.actual_quantity,receipt.actual_quantity)::text,'correctionId',correction.correction_id,
+          'documentQuantity',receipt.effective_document::text,
+          'deliveryNoteReceiptId',receipt.note_ref,'deliveryNoteBasis',receipt.basis,
+          'defectiveQuantity',receipt.effective_defective::text,'wasteQuantity',receipt.waste_quantity::text,
+          'comparisonQuantity',(receipt.effective_actual+receipt.comparison_delta)::text,
+          'actualQuantity',receipt.effective_actual::text,'correctionId',receipt.correction_id,
           'productionOrderId',production.production_order_id,'supplierId',production.supplier_id,
           'supplierName',production.supplier_name_snapshot,'contractNumber',sourcing_contract_display_number(production.sourcing_contract_document_id,production.contract_number),
           'excluded',link.production_order_id IS NOT NULL AND production.production_order_id IS NULL,
@@ -98,11 +104,7 @@ export async function readReceivingAnalysis(database: Pool, baseSql: string, act
               AND attachment.mime_type LIKE 'image/%' AND NOT EXISTS(SELECT 1 FROM receiving_attachment_retirements retired
                 WHERE retired.attachment_id=attachment.attachment_id)),'[]'::jsonb)
           ) ORDER BY receipt.received_at,receipt.receipt_id)
-          FROM receiving_receipts receipt JOIN scoped_batches batch USING(receiving_batch_id)
-          LEFT JOIN LATERAL (SELECT item.correction_id,item.actual_quantity,item.document_quantity
-            FROM receiving_receipt_corrections item WHERE item.receipt_id=receipt.receipt_id
-              AND ($3<>'' OR item.created_at<(($2::date+1)::timestamp AT TIME ZONE 'Asia/Shanghai'))
-            ORDER BY item.created_at DESC,item.correction_id DESC LIMIT 1) correction ON true
+          FROM delivery_receipts receipt JOIN scoped_batches batch USING(receiving_batch_id)
           LEFT JOIN sourcing_effective_receipt_links link USING(receipt_id)
           LEFT JOIN sourcing_production_factory_orders production ON production.production_order_id=link.production_order_id AND production.factory_decision_id IS NOT DISTINCT FROM link.factory_decision_id AND ${productionNotExcluded}
           WHERE batch.group_key=f.group_key AND ($3<>'' OR receipt.received_at<(($2::date+1)::timestamp AT TIME ZONE 'Asia/Shanghai'))),'[]'::jsonb) AS receipts,
@@ -114,6 +116,7 @@ export async function readReceivingAnalysis(database: Pool, baseSql: string, act
         COALESCE((SELECT jsonb_agg(jsonb_build_object('resolutionId',resolution.resolution_id,
           'receivingBatchId',resolution.receiving_batch_id,'type',resolution.difference_type,
           'documentQuantity',resolution.document_quantity_snapshot::text,'actualQuantity',resolution.actual_quantity_snapshot::text,
+          'comparisonQuantity',to_jsonb(resolution)->>'comparison_quantity_snapshot',
           'packingQuantity',resolution.packing_quantity_snapshot::text,'differenceQuantity',resolution.difference_quantity_snapshot::text,
           'packingRevisionId',resolution.packing_revision_id,'result',resolution.result,'handledAt',resolution.created_at)
           ORDER BY resolution.created_at DESC,resolution.resolution_id DESC)
