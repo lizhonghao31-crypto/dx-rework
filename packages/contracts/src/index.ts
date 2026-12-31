@@ -960,14 +960,14 @@ export const RejectWorkReportSchema = z.object({
 }).strict();
 export const CorrectWorkReportQuantitySchema = z.object({
   expectedOrderVersion: z.number().int().positive(),
-  effectiveQuantity: z.number().int().positive(),
+  effectiveQuantity: z.number().int().positive(), expectedCorrectionVersion: z.number().int().nonnegative().optional(),
 }).strict();
 export const CorrectWorkReportQuantitiesSchema = z.object({
   expectedOrderVersion: z.number().int().positive(),
   configurationItemId: IdSchema,
   corrections: z.array(z.object({
     workReportId: IdSchema,
-    effectiveQuantity: z.number().int().positive(),
+    effectiveQuantity: z.number().int().positive(), expectedCorrectionVersion: z.number().int().nonnegative().optional(),
   }).strict()).min(1).max(200),
 }).strict().superRefine((value, context) => {
   const reportIds = value.corrections.map((correction) => correction.workReportId);
@@ -976,6 +976,10 @@ export const CorrectWorkReportQuantitiesSchema = z.object({
   }
 });
 export const ReviewWholeOrderSchema = z.object({
+  expectedReportVersions: z.array(z.object({
+    workReportId: IdSchema,
+    version: z.number().int().nonnegative(),
+  }).strict()).optional(),
   expectedOrderVersion: z.number().int().positive(),
   processPrices: z.array(z.object({
     configurationItemId: IdSchema,
@@ -1073,6 +1077,7 @@ export const WholeOrderReviewResponseSchema = z.object({
   orderVersion: z.number().int().positive(),
   canReview: z.boolean(),
   canIeReview: z.boolean(),
+  canCorrectDuringReporting: z.boolean().optional(),
   canAdjustQuantity: z.boolean(),
   canConfirmQuantity: z.boolean(),
   canReviewQuantityIncrease: z.boolean(),

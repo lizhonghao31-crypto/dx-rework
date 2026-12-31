@@ -14,6 +14,7 @@ import type {Page} from 'playwright-core';
 import {afterAll,beforeAll,describe,expect,it,vi} from 'vitest';
 import {beijingCalendarDate} from '@dx-rework/contracts/digital-production';
 import {CreateSupplierSchema} from '@dx-rework/contracts';
+import {verifyReceipt027} from '../acceptance/garment-rework-report-browser.js';
 import {supplychainSettingsBrowser} from '../acceptance/supplychain-settings-browser.js';
 import {configureTimelineAdoption} from '../../apps/api/src/production-platform/fixed-timeline-mode.js';
 import {FactoryFlowService} from '../../apps/api/src/production-platform/factory-flow-service.js';
@@ -37,7 +38,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   configureTimelineAdoption(h.db,'fixed_v2');
  });
  afterAll(async()=>{if(h){try{await h.writeEvidence();}finally{await h.dispose();}}});
- async function fixture(){
+ async function fixture(verify027=false){
   const f=h.f,o=await f.bulkReady('无',undefined,1,f.sourcing,{quantity:120,compactStyle:true});
   const flow=new FactoryFlowService(f.db),reports=new ProductionReportingService(f.db),warehouse=f.people.warehouse!;
   const service=new ReceivingService(f.db,undefined,undefined,new ProductionClosureService(f.db));
@@ -59,12 +60,17 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   for(const id of [null,decision])for(const action of ['complete','ship'] as const)
    await reports.execute(f.root,production,action,{factoryDecisionId:id,businessDate:beijingCalendarDate(businessNow()),confirmed:true},randomUUID());
   const common={cuttingOrderId:cut,productionOrderId:production,factoryDecisionId:null,defectiveQuantity:0,wasteQuantity:0,deliveryNoteBasis:'excluding_defects' as const};
-  const a=(await service.create(receiver,{...common,deliveryNoteBasis:'including_defects',defectiveQuantity:2,wasteQuantity:1,documentQuantity:100,actualQuantity:60,attachmentIds:[await f.image(receiver)]},randomUUID())).value;
+  const a=(await service.create(receiver,{...common,deliveryNoteBasis:'including_defects',defectiveQuantity:verify027?0:2,wasteQuantity:1,documentQuantity:100,actualQuantity:verify027?4:60,attachmentIds:[await f.image(receiver)]},randomUUID())).value;
   const receivingBatchId=a.receivingBatchId;
-  const b=(await service.createRepeated(receiver,{...common,deliveryNoteBasis:undefined,receivingBatchId,source:'jiashun',deliveryNoteReceiptId:a.receiptId,actualQuantity:40,wasteQuantity:2},randomUUID())).value;
-  const c=(await service.createRepeated(receiver,{...common,receivingBatchId,source:'other_factory',factoryDecisionId:decision,documentQuantity:20,actualQuantity:20},randomUUID())).value;
+  const b=(await service.createRepeated(receiver,{...common,deliveryNoteBasis:undefined,receivingBatchId,source:'jiashun',deliveryNoteReceiptId:a.receiptId,actualQuantity:verify027?96:40,wasteQuantity:2},randomUUID())).value;
+  const c=(await service.createRepeated(receiver,{...common,receivingBatchId,source:'other_factory',factoryDecisionId:decision,documentQuantity:verify027?4:20,actualQuantity:verify027?4:20,
+    ...(verify027?{deliveryNoteBasis:'including_defects' as const,defectiveQuantity:1}:{})},randomUUID())).value;
   return {orderId:o.id,po:sent.lines[0]!.poNumber,style:task.identity!.designStyleNo,receivingBatchId,receipts:[a,b,c].map(r=>r.receiptId),supplier:supplier.supplierId};
  }
+ it('027 keeps old numeric QC and new conclusion-only reports separate in one PO and pays each original piece once',async()=>{
+  const {orderId,receivingBatchId,receipts,supplier}=await fixture(true);
+  await verifyReceipt027(h,orderId,receivingBatchId,receipts[0]!,receipts[2]!,supplier);
+ });
  it('opens the exact receipt report and submits the existing rework form without counting qualified pieces',async()=>{
   const {orderId,receipts,style}=await fixture(),qc=h.f.people.qc!,receiptId=receipts[0]!;
   const directory='/ui/digital-production?workspace=quality&kind=garment&status=all&search='+encodeURIComponent(style);

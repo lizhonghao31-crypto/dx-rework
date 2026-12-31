@@ -1,3 +1,4 @@
+import {verifyGarmentCounts} from '../acceptance/garment-rework-counts.js';
 import {bindFixtureCraftApprover,createCraftSupplier} from '../helpers/secondary-craft-approval-fixture.js';
 import {createHash,randomUUID} from 'node:crypto';
 import {mkdtemp} from 'node:fs/promises';
@@ -6,6 +7,7 @@ import {tmpdir} from 'node:os';
 import {afterAll,beforeAll,describe,expect,it,vi} from 'vitest';
 import {beijingCalendarDate} from '@dx-rework/contracts/digital-production';
 import {craftStepIdentity} from '@dx-rework/contracts/digital-craft';
+import {reportGarmentRework} from "../acceptance/garment-rework-report-browser.js";
 import {supplychainSettingsBrowser} from '../acceptance/supplychain-settings-browser.js';
 import {configureTimelineAdoption} from '../../apps/api/src/production-platform/fixed-timeline-mode.js';
 import {FactoryFlowService} from '../../apps/api/src/production-platform/factory-flow-service.js';
@@ -330,5 +332,9 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    try{expect((await denied.context.request.post(h.base+path,{headers:{'idempotency-key':randomUUID()},data:payload})).status()).toBe(403);}
    finally{await denied.close();}
   }finally{await tab.close();}
+ });
+ it('freezes first garment report ceiling and serializes edits and competing workers',async()=>verifyGarmentCounts(h));
+ it.each([false,true])('checks garment reporting through correction, tail and IE (other craft: %s)', async other => {
+  await reportGarmentRework(h,other);
  });
 });

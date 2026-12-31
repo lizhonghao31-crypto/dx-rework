@@ -676,3 +676,27 @@
   font-weight: 600;
   line-height: 1.35;
 }
+
+.work-reporting-page .n04-correction {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--dx-v2-space-2);
+  font-size: 13px;
+}
+
+.work-reporting-page .n04-correction .dx-field {
+  min-width: 0;
+  flex: 1 1 9rem;
+  max-width: 14rem;
+}
+
+.work-reporting-page .n04-correction .dx-button {
+  min-height: 44px;
+  white-space: nowrap;
+}
+
+@media (max-width: 600px) {
+  .work-reporting-page .n04-correction > span { flex-basis: 100%; }
+}

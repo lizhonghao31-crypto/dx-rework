@@ -36,13 +36,13 @@ type OrderRow = Readonly<{
   style_no: string | null; order_no: string | null; merchandiser_user_id: string | null;
   processing_factory_type: "own_factory" | "supplier" | null; processing_factory_supplier_id: string | null;
   processing_factory_supplier_version: number | null; problem_part: string | null;
-  problem_description: string | null; rework_quantity: number | null; tail_inspection_required: boolean;
+  receipt_scoped?: boolean; problem_description: string | null; rework_quantity: number | null; tail_inspection_required: boolean;
   special_process_type?: "none" | "inspection" | "other_craft" | null;
   other_craft_description?: string | null;
 }>;
 type PlanRow = Readonly<{
   configuration_item_id: string; process_name: string; pricing_unit: "piece" | "hour";
-  planned_quantity: string; original_completed_quantity: string; completed_quantity: string;
+  independent: boolean; planned_quantity: string; original_completed_quantity: string; completed_quantity: string;
   original_tail_checked_quantity: string; tail_checked_quantity: string; unit_price: string | null;
 }>;
 type TemporaryWorkerRow = Readonly<{
@@ -131,23 +131,31 @@ export class WholeOrderReviewService {
       await this.ensureOrderWide(actor, "tail_supervisor", "submission:audit", order);
       this.ensureOrderVersion(order, input.expectedOrderVersion);
       if (order.status !== "pending_order_review") error("本单尚未进入尾部最终数量确认；请尾部在本单执行进度核对原返工与整查任务，前序办理完成后再核量", 409, "INVALID_STATE_TRANSITION");
+      if (order.receipt_scoped && input.expectedReportVersions) {
+        const expected = new Map(input.expectedReportVersions.map((item) => [item.workReportId, item.version]));
+        const actual = await this.reports(client, reworkOrderId);
+        if (expected.size !== actual.length || actual.some((item) => expected.get(item.workReportId) !== (item.correctionVersion ?? 0))) {
+          error("报数已更新，请刷新后再核对", 409, "CONFLICT");
+        }
+      }
       const externalRepair = order.craft_rework_execution === "factory" ? await readExternalCraftRepairProof(client, reworkOrderId) : null;
       if (order.craft_rework_execution === "factory" && !externalRepair?.physicalCompletedAt) {
         error("原外厂返修范围尚未得到完整实际回仓依据", 409, "INVALID_STATE_TRANSITION");
       }
-      const plans = await this.plans(client, reworkOrderId);
+      const plans = await this.plans(client, reworkOrderId, order.special_process_type === "other_craft");
       if (!externalRepair && (plans.length === 0 || plans.some((plan) => plan.unit_price === null))) {
         error("每道工序必须完成 IE 核价后才能确认最终数量", 409, "INVALID_STATE_TRANSITION");
       }
       if (externalRepair && (plans.length || input.processPrices?.length || input.temporaryCoefficients.length)) {
         error("原纯外厂返修不包含本厂工序单价或临时工工资", 409, "INVALID_STATE_TRANSITION");
       }
-      const submittedPrices = input.processPrices ?? plans.map((plan) => ({
+      const ordinary = plans.filter((plan) => !plan.independent);
+      const submittedPrices = input.processPrices ?? ordinary.map((plan) => ({
         configurationItemId: plan.configuration_item_id,
         unitPrice: numberValue(plan.unit_price!),
       }));
       const submittedPriceIds = new Set(submittedPrices.map((price) => price.configurationItemId));
-      const expectedPriceIds = new Set(plans.map((plan) => plan.configuration_item_id));
+      const expectedPriceIds = new Set(ordinary.map((plan) => plan.configuration_item_id));
       if (submittedPriceIds.size !== expectedPriceIds.size
         || [...expectedPriceIds].some((value) => !submittedPriceIds.has(value))) {
         error("最终价格必须完整覆盖当前生效的每道工序", 400, "VALIDATION_ERROR");
@@ -155,13 +163,13 @@ export class WholeOrderReviewService {
       const finalPrices = plans.map((plan) => ({
         configurationItemId: plan.configuration_item_id,
         originalUnitPrice: numberValue(plan.unit_price!),
-        proposedUnitPrice: submittedPrices.find((price) => price.configurationItemId === plan.configuration_item_id)!.unitPrice,
+        proposedUnitPrice: plan.independent ? numberValue(plan.unit_price!) : submittedPrices.find((price) => price.configurationItemId === plan.configuration_item_id)!.unitPrice,
       }));
       await ensureWithinSourceReceivingActualQuantity(client, reworkOrderId, plans.flatMap((plan) => [
         { label: `工序“${plan.process_name}”有效报数合计 ${numberValue(plan.completed_quantity)} 件`, quantity: numberValue(plan.completed_quantity) },
         { label: `工序“${plan.process_name}”整查报数合计 ${numberValue(plan.tail_checked_quantity)} 件`, quantity: numberValue(plan.tail_checked_quantity) },
       ]));
-      await this.assertTailReconciliation(client, reworkOrderId, order.tail_inspection_required, specialProcessLabel({ specialProcessType: order.special_process_type }));
+      await this.assertTailReconciliation(client, reworkOrderId, order.tail_inspection_required && order.special_process_type !== "other_craft", specialProcessLabel({ specialProcessType: order.special_process_type }));
       const finalQuantities = plans.map((plan) => ({
         configurationItemId: plan.configuration_item_id,
         finalConfirmedQuantity: numberValue(plan.completed_quantity),
@@ -439,7 +447,7 @@ export class WholeOrderReviewService {
         error("每道工序必须在 N03 完成 IE 核价后才能核量", 409, "INVALID_STATE_TRANSITION");
       }
       if (plans.length === 0) error("当前返工单没有 IE 已核价工序", 409, "INVALID_STATE_TRANSITION");
-      await this.assertTailReconciliation(client, reworkOrderId, order.tail_inspection_required, specialProcessLabel({ specialProcessType: order.special_process_type }));
+      await this.assertTailReconciliation(client, reworkOrderId, order.tail_inspection_required && order.special_process_type !== "other_craft", specialProcessLabel({ specialProcessType: order.special_process_type }));
       const temporaryWorkers = await this.temporaryWorkers(client, reworkOrderId);
       const submittedCoefficientKeys = new Set(input.temporaryCoefficients.map((item) => `${item.configurationItemId}:${item.personId}`));
       const expectedCoefficientKeys = new Set(temporaryWorkers.map((worker) => `${worker.configuration_item_id}:${worker.person_id}`));
@@ -664,9 +672,9 @@ export class WholeOrderReviewService {
       const order = await this.order(client, row.rework_order_id, true);
       await this.ensureOrderWide(actor, "tail_supervisor", "submission:audit", order);
       this.ensureOrderVersion(order, input.expectedOrderVersion);
-      if (order.status !== "pending_order_review") error("只有 N05 尾部最终数量确认可以修正有效上数", 409, "INVALID_STATE_TRANSITION");
+      if (order.status !== "pending_order_review" && !(order.status === "in_progress" && order.receipt_scoped)) error("本单当前不能修正报数", 409, "INVALID_STATE_TRANSITION");
       await ensureWithinSourceReceivingActualQuantity(client, row.rework_order_id, [{
-        label: "修正后的返工工序数量", quantity: input.effectiveQuantity,
+        label: "修正后的返工工序数量", quantity: input.effectiveQuantity, configurationItemId: row.configuration_item_id, workReportId,
       }]);
       if (row.rejected) error("已驳回的上数记录不能再修正", 409, "CONFLICT");
       const members = await client.query<{ person_id: string | null; member_count: number }>(
@@ -685,6 +693,9 @@ export class WholeOrderReviewService {
          WHERE work_report_id=$1 ORDER BY revision_version DESC LIMIT 1`,
         [workReportId],
       )).rows[0];
+      if (input.expectedCorrectionVersion !== undefined && input.expectedCorrectionVersion !== (latestCorrection?.revision_version ?? 0)) {
+        error("这笔报数已修正，请刷新后核对", 409, "CONFLICT");
+      }
       const previousEffectiveQuantity = numberValue(latestCorrection?.effective_quantity ?? row.actual_quantity);
       if (previousEffectiveQuantity === input.effectiveQuantity) {
         error("修正后的有效数量没有变化", 409, "CONFLICT");
@@ -746,11 +757,11 @@ export class WholeOrderReviewService {
       const order = await this.order(client, reworkOrderId, true);
       await this.ensureOrderWide(actor, "tail_supervisor", "submission:audit", order);
       this.ensureOrderVersion(order, input.expectedOrderVersion);
-      if (order.status !== "pending_order_review") {
-        error("只有 N05 尾部最终数量确认可以修正有效上数", 409, "INVALID_STATE_TRANSITION");
+      if (order.status !== "pending_order_review" && !(order.status === "in_progress" && order.receipt_scoped)) {
+        error("本单当前不能修正报数", 409, "INVALID_STATE_TRANSITION");
       }
       await ensureWithinSourceReceivingActualQuantity(client, reworkOrderId, input.corrections.map((correction) => ({
-        label: "修正后的返工工序数量", quantity: correction.effectiveQuantity,
+        label: "修正后的返工工序数量", quantity: correction.effectiveQuantity, configurationItemId: input.configurationItemId, workReportId: correction.workReportId,
       })));
 
       const members = await client.query<{ work_task_id: string; person_id: string | null; member_count: number }>(
@@ -784,6 +795,9 @@ export class WholeOrderReviewService {
           error("历史集体报数无法拆分到个人，请使用原有驳回流程", 409, "CONFLICT");
         }
         const latestCorrection = latestByReport.get(correction.workReportId);
+        if (correction.expectedCorrectionVersion !== undefined && correction.expectedCorrectionVersion !== (latestCorrection?.revision_version ?? 0)) {
+          error("这笔报数已修正，请刷新后核对", 409, "CONFLICT");
+        }
         const previousEffectiveQuantity = numberValue(latestCorrection?.effective_quantity ?? row.actual_quantity);
         if (previousEffectiveQuantity === correction.effectiveQuantity) {
           error("批量修正包含未变化的有效数量", 409, "CONFLICT");
@@ -1088,7 +1102,9 @@ export class WholeOrderReviewService {
       ? await readExternalCraftRepairProof(client, order.rework_order_id) : undefined;
     return {
       reworkOrderId: order.rework_order_id, reworkStatus: order.status as WholeOrderReviewResponse["reworkStatus"], orderVersion: order.version,
-      ...permissions, unifiedExecutionRequired, tailInspectionRequired: order.tail_inspection_required,
+      ...permissions, unifiedExecutionRequired,
+      canCorrectDuringReporting: permissions.canReview && !configurationItemId && order.status === "in_progress" && order.receipt_scoped === true,
+      tailInspectionRequired: order.tail_inspection_required,
       specialProcessType: order.special_process_type ?? null,
       otherCraftDescription: order.other_craft_description ?? null,
       processes: plans.filter((plan) => !configurationItemId || plan.configuration_item_id === configurationItemId).map((plan) => ({
@@ -1096,8 +1112,8 @@ export class WholeOrderReviewService {
         plannedQuantity: numberValue(plan.planned_quantity),
         originalCompletedQuantity: numberValue(plan.original_completed_quantity), completedQuantity: numberValue(plan.completed_quantity),
         originalTailCheckedQuantity: numberValue(plan.original_tail_checked_quantity), tailCheckedQuantity: numberValue(plan.tail_checked_quantity),
-        countGap: order.tail_inspection_required ? numberValue(plan.completed_quantity) - numberValue(plan.tail_checked_quantity) : 0,
-        complete: order.tail_inspection_required
+        countGap: order.tail_inspection_required && order.special_process_type !== "other_craft" ? numberValue(plan.completed_quantity) - numberValue(plan.tail_checked_quantity) : 0,
+        complete: order.tail_inspection_required && order.special_process_type !== "other_craft"
           ? numberValue(plan.completed_quantity) > 0
             && numberValue(plan.tail_checked_quantity) > 0
             && numberValue(plan.completed_quantity) <= numberValue(plan.tail_checked_quantity)
@@ -1190,16 +1206,17 @@ export class WholeOrderReviewService {
     return result.rows;
   }
 
-  private async plans(client: Pick<Pool, "query"> | PoolClient, reworkOrderId: string): Promise<PlanRow[]> {
+  private async plans(client: Pick<Pool, "query"> | PoolClient, reworkOrderId: string, includeIndependent = false): Promise<PlanRow[]> {
     const usesUnifiedTailReports = await this.usesUnifiedTailReports(client, reworkOrderId);
     const result = await client.query<PlanRow>(
       `SELECT item.configuration_item_id,item.process_name,item.pricing_unit,item.unit_price,
+              item.special_process_type IS NOT DISTINCT FROM 'other_craft' AS independent,
               item.planned_quantity::text AS planned_quantity,
               COALESCE(completed.original_quantity,0)::text AS original_completed_quantity,
               COALESCE(completed.effective_quantity,0)::text AS completed_quantity,
-              COALESCE(CASE WHEN $2::boolean
+              COALESCE(CASE WHEN $3 THEN 0 WHEN $2::boolean
                 THEN unified_tail.original_quantity ELSE legacy_tail.quantity END,0)::text AS original_tail_checked_quantity,
-              COALESCE(CASE WHEN $2::boolean
+              COALESCE(CASE WHEN $3 THEN 0 WHEN $2::boolean
                 THEN unified_tail.effective_quantity ELSE legacy_tail.quantity END,0)::text AS tail_checked_quantity
        FROM rework_process_configurations configuration
        JOIN rework_process_configuration_items item ON item.configuration_id=configuration.configuration_id
@@ -1233,9 +1250,9 @@ export class WholeOrderReviewService {
            AND report_item.configuration_item_id=item.configuration_item_id
        ) legacy_tail ON true
        WHERE configuration.rework_order_id=$1 AND configuration.status='approved'
-         AND item.execution_kind='worker'
+         AND (item.execution_kind='worker' OR ($3 AND item.special_process_type='other_craft'))
        ORDER BY item.position,item.configuration_item_id`,
-      [reworkOrderId, usesUnifiedTailReports],
+      [reworkOrderId, usesUnifiedTailReports, includeIndependent],
     );
     return result.rows;
   }
@@ -1654,7 +1671,10 @@ export class WholeOrderReviewService {
 
   private async order(client: Pick<Pool, "query"> | PoolClient, reworkOrderId: string, locked: boolean): Promise<OrderRow> {
     const result = await client.query<OrderRow>(
-      `SELECT rework_order_id,rework_no,status,version,rework_kind,style_no,order_no,merchandiser_user_id,processing_factory_type,processing_factory_supplier_id,processing_factory_supplier_version,problem_part,problem_description,rework_quantity,tail_inspection_required,special_process_type,other_craft_description,to_jsonb(rework_orders)->>'craft_rework_execution' AS craft_rework_execution FROM rework_orders WHERE rework_order_id=$1 AND status<>'deleted'${locked ? " FOR UPDATE" : ""}`,
+      `SELECT rework_order_id,rework_no,status,version,rework_kind,style_no,order_no,merchandiser_user_id,processing_factory_type,processing_factory_supplier_id,processing_factory_supplier_version,problem_part,problem_description,rework_quantity,tail_inspection_required,special_process_type,other_craft_description,
+              (rework_kind='qc_rework' AND source_receiving_batch_id IS NOT NULL
+               AND to_jsonb(rework_orders)->>'source_craft_qc_check_id' IS NULL) AS receipt_scoped,
+              to_jsonb(rework_orders)->>'craft_rework_execution' AS craft_rework_execution FROM rework_orders WHERE rework_order_id=$1 AND status<>'deleted'${locked ? " FOR UPDATE" : ""}`,
       [reworkOrderId],
     );
     return result.rows[0] ?? error("返工单不存在", 404, "NOT_FOUND");

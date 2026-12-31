@@ -677,7 +677,11 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
    expect(duplicate.status()).toBe(409);
    expect((await f.db.query('SELECT source_garment_qc_event_id,rework_quantity FROM rework_orders WHERE rework_order_id=$1',[draft.reworkOrderId])).rows).toEqual([
     expect.objectContaining({source_garment_qc_event_id:checkedGarment.eventId,rework_quantity:20})]);
-   await expect(ensureWithinSourceReceivingActualQuantity(f.db,draft.reworkOrderId,[{label:'实际返工',quantity:21}])).rejects.toMatchObject({statusCode:400});
+   // The inspection found 20 problems, but this receipt has 280 good garments.
+   const checkReport=(quantity:number)=>ensureWithinSourceReceivingActualQuantity(f.db,draft.reworkOrderId,[{label:'实际返工',quantity}]);
+   await expect(checkReport(21)).resolves.toBeUndefined();
+   await expect(checkReport(280)).resolves.toBeUndefined();
+   await expect(checkReport(281)).rejects.toMatchObject({statusCode:400});
    expect(await originalBalance()).toEqual(balance);
    const second=await receiving.createRepeated(receiver,{receivingBatchId:intake.value.receivingBatchId,cuttingOrderId:cut,productionOrderId:production,factoryDecisionId:null,source:'other_factory',documentQuantity:2,actualQuantity:2},randomUUID());
    await expect(readGarmentReworkSource(f.db,initiator,{...checkedGarment,receiptId:second.value.receiptId,quantityVersion:second.value.receiptId})).rejects.toMatchObject({statusCode:409});

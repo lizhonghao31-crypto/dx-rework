@@ -1002,6 +1002,7 @@
     {"version": "0262_factory_receipt_scope", "checksum": "516259287123cd58627fe1b267514060ca3357cfdc971455c3bedf9334344c0a"},
     {"version": "0263_receiving_document_comparison", "checksum": "06d3da87d5cfa7fb65eda46ff39650d9e48308ac31c7f48b4b36570810ed3989"},
     {"version": "0264_rework_receipt_scope", "checksum": "8f7f3d013fbde28d7c491c6cdde01e22207905f28864d3d6fff2c980bb471a8a"},
-    {"version": "0265_garment_receipt_inspection", "checksum": "6222cc299c266254ae011bcaab264899f4ae43500414e94dd2752b55ad8a7555"}
+    {"version": "0265_garment_receipt_inspection", "checksum": "6222cc299c266254ae011bcaab264899f4ae43500414e94dd2752b55ad8a7555"},
+    {"version": "0266_rework_good_quantity", "checksum": "5e13e6d3e1036e5deb684ace433bb74efd4b04111e9644d2ad52d4a1a2825707"}
   ]
 }

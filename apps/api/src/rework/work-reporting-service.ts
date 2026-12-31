@@ -630,7 +630,7 @@ export class WorkReportingService {
       const reportingActor: TrustedActorContext = { ...actor, authorizationCapability: reportingCapability! };
       if (!Number.isInteger(input.actualQuantity)) error("返工执行报数只能填写整数件数", 400, "VALIDATION_ERROR");
       await ensureWithinSourceReceivingActualQuantity(client, task.rework_order_id, [{
-        label: `${task.process_name}工序报数`, quantity: input.actualQuantity,
+        label: `${task.process_name}工序报数`, quantity: input.actualQuantity, configurationItemId: task.configuration_item_id,
       }]);
       const existing = await client.query<{ work_report_id: string; quantity: string }>(
         `SELECT report.work_report_id,report.actual_quantity AS quantity
@@ -746,7 +746,7 @@ export class WorkReportingService {
         if (order.status !== "in_progress") error("当前返工单不在完成数量登记节点", 409, "INVALID_STATE_TRANSITION");
         if (order.version !== input.expectedOrderVersion) error("返工单已被其他操作更新，请刷新后重试");
         await ensureWithinSourceReceivingActualQuantity(client, reworkOrderId, lockedTasks.map(({ input: report, task }) => ({
-          label: `${task.process_name}工序报数`, quantity: report.actualQuantity,
+          label: `${task.process_name}工序报数`, quantity: report.actualQuantity, configurationItemId: task.configuration_item_id,
         })));
 
         const membersResult = await client.query<PersonRow & { work_task_id: string }>(

@@ -1292,5 +1292,24 @@
     "creates": [],
     "execute": [],
     "sequences": []
+  },
+  "0266_rework_good_quantity": {
+    "checksum": "5e13e6d3e1036e5deb684ace433bb74efd4b04111e9644d2ad52d4a1a2825707",
+    "tables": [
+      "rework_work_reports",
+      "rework_work_report_quantity_revisions"
+    ],
+    "functions": [
+      "guard_rework_source_receiving_quantity_ceiling",
+      "rework_original_quantity_bound",
+      "guard_rework_work_report_quantity_revision",
+      "rework_craft_quantity_ceiling"
+    ],
+    "references": [],
+    "insert": [],
+    "update": [],
+    "creates": [],
+    "execute": [],
+    "sequences": []
   }
 }

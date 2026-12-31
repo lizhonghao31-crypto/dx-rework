@@ -1,6 +1,6 @@
 import {beginForegroundWait} from "./foreground-loading.js";
 import {SUBMISSION_RECOVERY_WINDOW_MS} from "./submission-attempt.js";
-import {feedbackFetch,feedbackJson,feedbackNoContent,unknownWriteResult} from "./request-response-feedback.js";
+import {RequestFeedbackError,feedbackFetch,feedbackJson,feedbackNoContent,unknownWriteResult} from "./request-response-feedback.js";
 import { specialProcessLabel } from "@dx-rework/contracts";
 import { moduleCanWrite } from "./member-module-policy.js";
 import {
@@ -10,6 +10,8 @@ import {
   WorkTaskResponseSchema,
   WorkReportResponseSchema,
   WorkReportsBatchResponseSchema,
+  WholeOrderReviewResponseSchema,
+  type WholeOrderReviewResponse,
   type ReworkWorkTasksResponse,
 } from "@dx-rework/contracts";
 import { formatBusinessCurrency, formatBusinessDecimal } from "@dx-rework/contracts/business-display";
@@ -24,6 +26,7 @@ import { canAdjustActiveWorkforce, canAssignWork, type WorkReportingUser } from 
 import { reportsArePersisted } from "./work-reporting-submission.js";
 import { alertInApp } from "./system-dialog.js";
 import { IePrecountCell, type IePrecountOverview } from "./ie-precount-cell.js";
+import { ActiveReportCorrection, individualReports, type ActiveCorrections } from "./active-report-correction.js";
 import { WholeOrderReviewPanel } from "./whole-order-review-panel.js";
 import "./work-reporting-form.css";
 
@@ -123,7 +126,9 @@ function ManagerWorkerProgressRow({
   task,
   writable,
   onRemove,
+  corrections,
 }: Readonly<{
+  corrections?: ActiveCorrections;
   task: Task;
   writable: boolean;
   onRemove?: () => void;
@@ -137,6 +142,9 @@ function ManagerWorkerProgressRow({
     </div>
     <div className="n04-progress-fact"><small>状态</small><StatusBadge tone={completed ? "success" : writable ? "warning" : "info"}>{completed ? "已完成" : writable ? "待上报" : "未完成"}</StatusBadge></div>
     <div className="n04-progress-fact n04-progress-fact--quantity"><small>上报数量</small><b className={completed ? "is-completed" : ""}>{completed ? `${formatBusinessDecimal(task.submittedQuantity)}件` : "—"}</b></div>
+    {corrections && individualReports(task, corrections.review).map(report =>
+      <ActiveReportCorrection key={report.workReportId + ":" + report.correctionVersion} report={report}
+        busy={corrections.busy} save={corrections.save} />)}
     <ReturnedReportContext task={task} />
   </div>;
 }
@@ -151,7 +159,9 @@ function ManagerProcessProgressGroup({
   onToggle,
   onIePrecountChanged,
   onRemoveTask,
+  corrections,
 }: Readonly<{
+  corrections?: ActiveCorrections;
   group: ProgressProcessGroup;
   reworkOrderId: string;
   writable: boolean;
@@ -167,6 +177,10 @@ function ManagerProcessProgressGroup({
   const incompleteCount = group.tasks.length - completedCount;
   const workerCount = group.tasks.reduce((total, task) => total + task.members.length, 0);
   const submittedTotal = group.tasks.reduce((total, task) => total + task.submittedQuantity, 0);
+  const processReports = corrections?.review.reports.filter(report =>
+    report.configurationItemId === group.configurationItemId && !report.rejected);
+  const correctedTotal = processReports?.some(report => report.corrected)
+    ? processReports.reduce((total, report) => total + report.effectiveQuantity, 0) : null;
   const allCompleted = incompleteCount === 0;
   const detailId = `n04-process-${group.configurationItemId}`;
 
@@ -176,7 +190,9 @@ function ManagerProcessProgressGroup({
         <strong>{group.processName}</strong>
         <span><small>人员</small><b>{formatBusinessDecimal(workerCount)}人</b></span>
         <span><small>完成</small><b>{formatBusinessDecimal(completedCount)}/{formatBusinessDecimal(group.tasks.length)}</b></span>
-        <span><small>上报合计</small><b>{formatBusinessDecimal(submittedTotal)}件</b></span>
+        {correctedTotal === null
+          ? <span><small>上报合计</small><b>{formatBusinessDecimal(submittedTotal)}件</b></span>
+          : <span><small>有效合计</small><b>{formatBusinessDecimal(correctedTotal)}件</b></span>}
         <StatusBadge tone={allCompleted ? "success" : "warning"}>{allCompleted ? "已完成" : `未完成 ${formatBusinessDecimal(incompleteCount)}`}</StatusBadge>
       </button>
       {iePrecounts && group.tasks.some(task => task.executionKind === "worker") ? <IePrecountCell
@@ -193,6 +209,7 @@ function ManagerProcessProgressGroup({
         key={task.workTaskId}
         task={task}
         writable={writable}
+        {...(corrections ? { corrections } : {})}
         {...(removableTaskIds.has(task.workTaskId) ? { onRemove: () => onRemoveTask(task) } : {})}
       />)}
     </div> : null}
@@ -250,6 +267,9 @@ export function WorkReportingForm({
   const [isRoot, setIsRoot] = useState(false);
   const [moduleWritable, setModuleWritable] = useState(false);
   const [reviewEligible, setReviewEligible] = useState(false);
+  const [canReadCorrections, setCanReadCorrections] = useState(false);
+  const [activeReview, setActiveReview] = useState<WholeOrderReviewResponse | null>(null);
+  const correctionAttempt = useRef<{ body: string; key: string } | null>(null);
   const [canUseIeExecutionFacts, setCanUseIeExecutionFacts] = useState(false);
   const [reviewReadDeniedForOrder, setReviewReadDeniedForOrder] = useState<string | null>(null);
   const [expandedProcesses, setExpandedProcesses] = useState<Record<string, boolean>>({});
@@ -325,6 +345,8 @@ export function WorkReportingForm({
       const root = session.user.isRoot === true;
       const taskReadable = canReadWorkFacts(session.user) || iePrecounts !== undefined;
       const orderReviewable = canReviewOrder(session.user);
+      setCanReadCorrections(writable && !frontlineContext && (root ||
+        (session.user.businessRoles?.includes("tail_supervisor") === true && session.user.capabilities.includes("submission:audit"))));
       setCanUseIeExecutionFacts(session.user.isRoot !== true
         && session.user.businessRoles?.includes("ie_reviewer") === true
         && session.user.capabilities.includes("process:review"));
@@ -358,6 +380,49 @@ export function WorkReportingForm({
     }).finally(finish);
     return()=>{live=false;finish();};
   }, [reworkOrderId, taskMode]);
+
+  useEffect(() => {
+    setActiveReview(null);
+    if (history || !canReadCorrections || !reworkOrderId || data?.reworkOrderId !== reworkOrderId
+      || data.reworkStatus !== "in_progress" || !data.tasks.some(task => task.mode === "individual" && task.submittedQuantity > 0)) return;
+    let live = true;
+    void request(`rework-orders/${reworkOrderId}/whole-order-review`, WholeOrderReviewResponseSchema.parse)
+      .then(review => {
+        if (live && review.canCorrectDuringReporting && review.canReview && review.reworkStatus === "in_progress"
+          && review.reworkOrderId === reworkOrderId && review.orderVersion === data.orderVersion) setActiveReview(review);
+      })
+      .catch(error => {
+        if (live && !(error instanceof RequestFeedbackError && error.status === 403))
+          setMessage("报数修正资料读取失败，请刷新后重试。");
+      });
+    return () => { live = false; };
+  }, [data, canReadCorrections, reworkOrderId, history]);
+
+  const saveCorrection: ActiveCorrections["save"] = async (report, effectiveQuantity) => {
+    if (busy || history || !canReadCorrections || !activeReview?.canCorrectDuringReporting
+      || data?.reworkStatus !== "in_progress" || data.reworkOrderId !== reworkOrderId
+      || data.orderVersion !== activeReview.orderVersion) return;
+    const body = JSON.stringify({ expectedOrderVersion: activeReview.orderVersion,
+      configurationItemId: report.configurationItemId, corrections: [{ workReportId: report.workReportId, expectedCorrectionVersion: report.correctionVersion ?? 0, effectiveQuantity }] });
+    const key = correctionAttempt.current?.body === body ? correctionAttempt.current.key : createClientRequestId();
+    correctionAttempt.current = { body, key };
+    setBusy(true);
+    try {
+      const updated = await request(`rework-orders/${reworkOrderId}/work-report-quantity-corrections`, WholeOrderReviewResponseSchema.parse,
+        { method: "POST", headers: { "idempotency-key": key }, body });
+      correctionAttempt.current = null;
+      if (currentOrder.current !== reworkOrderId) return;
+      setActiveReview(updated);
+      setMessage(`已保存${report.members[0]!.displayName}的有效数量 ${formatBusinessDecimal(effectiveQuantity)} 件，原报数已保留。`);
+      if (updated.orderVersion !== data.orderVersion) await reload().catch(() => setMessage("修正已保存，请刷新查看最新报数。"));
+    } catch (error) {
+      if (currentOrder.current !== reworkOrderId) return;
+      if (!unknownWriteResult(error)) correctionAttempt.current = null;
+      setMessage(error instanceof Error ? error.message : "数量修正未保存。");
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const choosePeopleType = (type: "internal" | "temporary") => {
     setPeopleType(type);
@@ -730,6 +795,9 @@ export function WorkReportingForm({
               [group.configurationItemId]: current[group.configurationItemId] !== true,
             }))}
             onRemoveTask={setRemovalTask}
+            {...(!history && activeReview && workReportingWritable && activeReview.reworkOrderId === reworkOrderId
+              && activeReview.orderVersion === data.orderVersion
+              ? { corrections: { review: activeReview, busy, save: saveCorrection } } : {})}
             {...(iePrecounts ? {
               iePrecounts,
               onIePrecountChanged: async () => { await reload(); await onOrderChanged?.(); },

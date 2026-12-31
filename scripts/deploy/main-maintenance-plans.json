@@ -1054,5 +1054,31 @@
     ],
     "onlineCompatible": false,
     "rollback": "restart-previous-only-if-entire-history-unchanged"
+  },
+  {
+    "version": "0266_rework_good_quantity",
+    "checksum": "5e13e6d3e1036e5deb684ace433bb74efd4b04111e9644d2ad52d4a1a2825707",
+    "strategy": "quiesce-backup-transactional-ddl",
+    "schema": "public",
+    "tables": [
+      "public.rework_work_reports",
+      "public.rework_work_report_quantity_revisions"
+    ],
+    "functions": [
+      "public.guard_rework_source_receiving_quantity_ceiling()",
+      "public.rework_original_quantity_bound(uuid)",
+      "public.guard_rework_work_report_quantity_revision()",
+      "public.rework_craft_quantity_ceiling(uuid)"
+    ],
+    "languages": [
+      "sql",
+      "plpgsql"
+    ],
+    "onlineCompatible": false,
+    "rollback": "restart-previous-only-if-entire-history-unchanged",
+    "triggerTables": [
+      "public.rework_work_reports",
+      "public.rework_work_report_quantity_revisions"
+    ]
   }
 ]
