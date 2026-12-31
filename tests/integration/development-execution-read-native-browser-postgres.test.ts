@@ -3151,7 +3151,10 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect(await page.locator('dt').allTextContents()).toEqual(['原送货单','实收','次品','废片']);
    expect(await page.locator('dd').allTextContents()).toEqual(['8 件','7 件','1 件','0 片']);
    const selected=new URL(page.url());
-   expect(selected.searchParams.get('closure')).toBe(ready.id);
+   expect(selected.searchParams.get('order')).toBe(ready.id);
+   expect(selected.searchParams.get('originalReceiving')).toBe('correction');
+   expect(selected.searchParams.get('originalReceivingId')).toBe(correctedReceipt.id);
+   expect(selected.searchParams.has('closure')).toBe(false);
    const signedDesigner=await browser.newContext();
    try{
     await signedDesigner.addCookies([{name:'dx_rework_session',value:await loginRole('sample-designer'),url:base}]);

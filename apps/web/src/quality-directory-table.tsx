@@ -10,14 +10,14 @@ import {digitalChildDetailHref} from './digital-detail-route.js';
 import {useForegroundWait} from './foreground-loading.js';
 import {ListPagination} from './list-pagination.js';
 import {useInternalReturnScroll} from './use-internal-return-scroll.js';
-import {qualityWorkbenchPath,type QualityWorkbenchRoute} from './quality-workbench-route.js';
+import {garmentReceiptPath,qualityWorkbenchPath,type QualityWorkbenchRoute} from './quality-workbench-route.js';
 type Page={page:number;total:number;items:QualityDirectoryItem[]};
 function qualityEntry(row:QualityDirectoryItem,route:QualityWorkbenchRoute){
  const {source}=row,base=import.meta.env.BASE_URL;
  if(source.kind==='factory')return '';
- const params=new URLSearchParams(source.kind==='craft'?{factory:row.orderId,factoryAction:'qc',qualityReturn:source.returnFactId,
-  qualityStep:source.stepRef??'original',qualityTask:source.taskId,line:source.lineId}:
-  {closure:row.orderId,qualityReceipt:source.receiptId,qualityQuantityVersion:source.quantityVersion});
+ if(source.kind==='garment')return garmentReceiptPath(source.receiptId,source.quantityVersion,base,qualityWorkbenchPath(route,base),row.orderId||undefined);
+ const params=new URLSearchParams({factory:row.orderId,factoryAction:'qc',qualityReturn:source.returnFactId,
+  qualityStep:source.stepRef??'original',qualityTask:source.taskId,line:source.lineId});
  return digitalChildDetailHref('/ui/digital-production?'+params,qualityWorkbenchPath(route,base),base);
 }
 export function QualityDirectoryTable({route,update}:{route:QualityWorkbenchRoute;update:(next:QualityWorkbenchRoute)=>void}){

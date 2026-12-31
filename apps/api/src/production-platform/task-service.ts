@@ -1041,11 +1041,6 @@ export class DigitalProductionTaskService {
       policyVersion: currentPolicy.version as number, timeQuality: (responsibility?.quality??(effective?.sla_basis?(effective.sla_basis.timeQuality??(effective.entered_at?'现场登记':'缺失')):task.entered_quality)) as DigitalTimeQuality, completedTimeQuality: task.completed_quality as DigitalTimeQuality,
       blockedReason: task.blocked_reason as string | null, canExecute: !readOnly && !paused && !await this.executionBlock(db,resource) && (capabilities?capabilities.execute:await policy.allowed(actor,"task",id,"execute")) };
   }
-  async cancelForSpecialClosureWithClient(client:PoolClient,actor:TrustedActorContext,orderId:string,reason:string){
-    if(!(await client.query('SELECT 1 FROM digital_order_closures WHERE production_order_id=$1 AND closed_by=$2',[orderId,actor.actorId])).rowCount)digitalForbidden();
-    const rows=(await client.query("SELECT t.task_id FROM digital_production_tasks t JOIN digital_production_task_access a USING(task_id) WHERE a.production_order_id=$1 AND t.state NOT IN ('completed','cancelled') FOR UPDATE OF t",[orderId])).rows;
-    for(const row of rows){await client.query("UPDATE digital_production_tasks SET state='cancelled',blocked_reason=$2,terminal_recorded_at=CURRENT_TIMESTAMP WHERE task_id=$1",[row.task_id,`特殊结案：${reason}`]);await this.event(client,actor,row.task_id,{kind:'order',id:orderId},'cancelled',businessNow().toISOString(),'现场登记',{reason,specialClosure:true});}
-  }
   async reassignWithClient(client:PoolClient,actor:TrustedActorContext,id:string,assigneeId:string){
     await assertAcceptanceAssignee(assigneeId);
     const task=await this.task(client,id,true);if(task.task_kind==='development_size_review')fail('原尺寸复核已停用，仅保留历史记录');if(task.task_kind==='development_patch')fail('补做归属须随原计件执行段派工或转交');if(task.state==='cancelled'||task.state==='completed'&&(task.task_kind!=='factory_production_qc'||!(await factoryProductionScopes(client,task.production_order_id)).some(scope=>scope.execution_status==='in_production')))fail("已结束任务不可改派");

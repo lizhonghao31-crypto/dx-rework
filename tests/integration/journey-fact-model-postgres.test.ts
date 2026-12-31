@@ -1,3 +1,4 @@
+import {archivedSpecialClosure} from '../helpers/archived-special-closure.js';
 import {randomUUID} from 'node:crypto';
 import {afterAll,beforeAll,beforeEach,describe,expect,it,vi} from 'vitest';
 import {testExecutionConfig} from '../../scripts/test-execution-config.mjs';
@@ -433,8 +434,8 @@ function reduceSelection(result:Omit<JourneyCompleteResult,'items'>&{items:reado
    const flow=new FactoryFlowService(f.db),state=await flow.read(f.root,ready.id);
    await flow.dispatch(f.people.warehouse!,ready.id,{expectedRevision:state.revision,occurredAt:'2026-11-09T08:00:00.789Z',supplierId:f.supplierId,note:'TEST original dispatch enters production'},randomUUID());
    const before=await closure.read(f.root,ready.id);
-   expect(before.canClose).toBe(true);
-   const closed=await closure.close(f.root,ready.id,{expectedRevision:before.revision,reason:'TEST administrative termination preserves outstanding quantities'},randomUUID());
+   expect(before).not.toHaveProperty('canClose');
+   const closed=await archivedSpecialClosure(f.db,f.root,ready.id,'TEST administrative termination preserves outstanding quantities');
    expect(closed.closed?.closedAt).toBe('2026-11-09T08:00:00.789Z');
    const model=(await repo.buildOne({kind:'order',id:ready.id})).model;
    expect(model.termination).toMatchObject({kind:'special_closure',at:'2026-11-09T08:00:00.789Z',scopeRef:`order:${ready.id}`});

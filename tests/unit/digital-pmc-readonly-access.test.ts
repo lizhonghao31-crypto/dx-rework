@@ -1,4 +1,5 @@
 import {describe, expect, it, vi} from 'vitest';
+import Fastify from 'fastify';
 import type {Pool, PoolClient} from 'pg';
 import type {BudgetDocument} from '@dx-rework/contracts/digital-budget';
 import {PatternWorkspaceFilterSchema} from '@dx-rework/contracts/digital-development-workspace';
@@ -8,6 +9,8 @@ import {DigitalProductionAccessPolicy, isDigitalLeader, isDigitalManagementReade
 import {assertSlaSettingsActor, assertSlaSettingsReadActor} from '../../apps/api/src/production-platform/sla-settings-authority.js';
 import {SeriesPlanService} from '../../apps/api/src/production-platform/series-plan-service.js';
 import {DigitalQuotationService} from '../../apps/api/src/production-platform/quotation-service.js';
+import {registerOrderClosureRoutes} from '../../apps/api/src/production-platform/order-closure-routes.js';
+import {DigitalProductionIdentityService} from '../../apps/api/src/production-platform/identity-service.js';
 import {OrderClosureService} from '../../apps/api/src/production-platform/order-closure-service.js';
 import {DevelopmentWorkspaceQuery} from '../../apps/api/src/production-platform/development-workspace-query.js';
 import {DigitalJourneyQuery} from '../../apps/api/src/production-platform/journey-query.js';
@@ -263,10 +266,12 @@ describe('PMC pattern board reads keep original dispatch boundary', () => {
 const RECEIPT = '77777777-7777-4777-8777-777777777777';
 const BATCH = '88888888-8888-4888-8888-888888888888';
 const REWORK = '99999999-9999-4999-8999-999999999999';
-function closureDatabase(roles: string[]) {
+function closureDatabase(roles: string[], historical = false) {
   const receivedAt = '2026-10-24T08:00:00.000Z';
   return database(roles, (sql, values) => {
     if (sql.startsWith('SELECT * FROM digital_production_orders ')) return values[0] === ORDER ? [order()] : [];
+    if (sql === "SELECT to_regclass('digital_preparation_responsibilities') AS relation" ||
+        sql === "SELECT to_regclass('digital_bulk_preparations') AS relation") return [{relation: null}];
     if (sql.startsWith('SELECT p.*,(')&&sql.includes('packing_absence_proven')) return [{line_id: ROW, po_number: 'TEST-PMC-PO', color: '黑', total_quantity: '10', cutting_id: TASK}];
     if (sql === "SELECT to_regclass('digital_production_child_lines') AS relation") return [{relation:'digital_production_child_lines'}];
     if (sql === "SELECT to_regclass('sourcing_effective_receipt_links') AS relation") return [{relation: 'sourcing_effective_receipt_links'}];
@@ -329,10 +334,13 @@ function closureDatabase(roles: string[]) {
       receipt_id: RECEIPT, received_at: receivedAt, actual_quantity: '3', event_id: RECEIPT,
       created_at: receivedAt, after_state: {}, deleted_at: null,
     }];
+    if (sql.startsWith('SELECT c.*,u.display_name FROM digital_order_closures c')) return historical ? [{
+      reason: 'TEST 已冻结', outstanding: ['TEST 当时未完成'], display_name: 'TEST 主管', closed_at: receivedAt,
+      source_revision: 'a'.repeat(64),
+    }] : [];
     if (sql.startsWith('SELECT e.event_id,e.payload,e.recorded_at AS application_recorded_at,s.*')
       || sql.startsWith('SELECT t.task_id,t.node_key,t.state,')
       || sql.startsWith('SELECT 1 FROM digital_production_task_access a JOIN digital_production_tasks t')
-      || sql.startsWith('SELECT c.*,u.display_name FROM digital_order_closures c')
       || sql.startsWith('SELECT * FROM receiving_receipt_corrections ')
       || sql.startsWith('SELECT * FROM digital_sla_order_snapshots ')
       || sql.startsWith('SELECT s.production_order_id,s.factory_decision_id,s.shipped_on::text')
@@ -346,11 +354,11 @@ describe('PMC closure reads retain native links without acquiring closure or QC 
     const pmcDb = closureDatabase(['pmc']), managerDb = closureDatabase(['production_management']);
     const readonly = await new OrderClosureService(pmcDb.pool).read(actor('pmc'), ORDER);
     const manager = await new OrderClosureService(managerDb.pool).read(actor('production_management'), ORDER);
-    expect(manager.canClose).toBe(true);
-    expect(readonly).toEqual({...manager, canClose: false});
+    expect(manager).not.toHaveProperty('canClose');
+    expect(readonly).toEqual(manager);
     expect(readonly.factoryDeliveries).toMatchObject([{productionId:QUOTE,lineId:ROW,delivered:true,received:3,remaining:7,collected:false,status:'unknown'}]);
     expect(readonly).toMatchObject({
-      canOpenReceiving: true, canOpenRework: true, canClose: false, canRecordQuality: false,
+      canOpenReceiving: true, canOpenRework: true, canRecordQuality: false,
       collection: {expected: 10, received: 3, remaining: 7},
       lines: [{lineId: ROW, receivingBatchId: BATCH,
         receipts: [{receiptId: RECEIPT, actualQuantity: 3, defectiveQuantity: 1}],
@@ -362,23 +370,70 @@ describe('PMC closure reads retain native links without acquiring closure or QC 
   });
 
   it.each([
-    {roles: ['pmc', 'pattern_room_worker'], active: ['pmc', 'pattern_room_worker'], close: false, quality: false},
-    {roles: ['pmc', 'production_management'], active: ['pmc', 'production_management'], close: true, quality: false},
-    {roles: ['pmc', 'production_management'], active: ['pmc'], close: false, quality: false},
-    {roles: ['pmc', 'quality_control'], active: ['pmc', 'quality_control'], close: false, quality: true},
-    {roles: ['pmc', 'quality_control'], active: ['pmc'], close: false, quality: false},
-  ])('retains only original live write roles for $roles, active=$active', async ({roles, active, close, quality}) => {
+    {roles: ['pmc', 'pattern_room_worker'], active: ['pmc', 'pattern_room_worker'], quality: false},
+    {roles: ['pmc', 'production_management'], active: ['pmc', 'production_management'], quality: false},
+    {roles: ['pmc', 'production_management'], active: ['pmc'], quality: false},
+    {roles: ['pmc', 'quality_control'], active: ['pmc', 'quality_control'], quality: true},
+    {roles: ['pmc', 'quality_control'], active: ['pmc'], quality: false},
+  ])('retains only original live write roles for $roles, active=$active', async ({roles, active, quality}) => {
     const db = closureDatabase(active);
     const result = await new OrderClosureService(db.pool).read(actor(...roles), ORDER);
     expect(result.quality.map(row => row.supplierName)).toEqual([quality ? 'TEST-PMC-FACTORY' : undefined]);
-    expect(result).toMatchObject({canOpenReceiving: true, canOpenRework: true, canClose: close, canRecordQuality: quality});
+    expect(result).not.toHaveProperty('canClose');
+    expect(result).toMatchObject({canOpenReceiving: true, canOpenRework: true, canRecordQuality: quality});
   });
 
-  it('rejects pure PMC closure and quality commands before command replay or mutation', async () => {
+  it('serves only authorized receipt facts and retires both full-sheet methods even for managers', async () => {
+    const db = closureDatabase(['production_management']);
+    const app = Fastify();
+    const base = '/digital-production/orders/' + ORDER;
+    registerOrderClosureRoutes(app, {
+      service: new DigitalProductionIdentityService(db.pool, false), creationEnabled: false,
+      authenticate: async () => ({id: ACTOR, displayName: 'TEST', businessRoles: ['production_management'], capabilities: ['digital_production:view']}),
+    }, new OrderClosureService(db.pool));
+    try {
+      expect((await app.inject({method: 'GET', url: base + '/closure'})).statusCode).toBe(404);
+      expect((await app.inject({method: 'POST', url: base + '/closure', payload: {reason: 'TEST', expectedRevision: 'a'.repeat(64)}})).statusCode).toBe(404);
+      expect(db.query).not.toHaveBeenCalled();
+      const facts = await app.inject({method: 'GET', url: base + '/receipt-facts'});
+      expect(facts.statusCode).toBe(200);
+      expect(facts.headers['cache-control']).toBe('no-store');
+      expect(facts.json()).toMatchObject({orderId: ORDER, closed: null, collection: {expected: 10, received: 3, remaining: 7}});
+      expect((await app.inject({method: 'GET', url: '/digital-production/orders/' + OTHER + '/receipt-facts'})).statusCode).toBe(404);
+      expect(db.query.mock.calls.some(([sql]) => /^(INSERT|UPDATE|DELETE)\b/.test(sql))).toBe(false);
+    } finally { await app.close(); }
+  });
+
+  it('denies the same frozen order to an unrelated worker before reading its receiving or closure history', async () => {
+    const db = closureDatabase(['pattern_room_worker'], true);
+    await expect(new OrderClosureService(db.pool).receiptFacts(actor('pattern_room_worker'), ORDER)).rejects.toMatchObject({statusCode: 404});
+    expect(db.query.mock.calls.some(([sql]) => /FROM (digital_order_closures|receiving_receipts)/.test(sql))).toBe(false);
+    expect(db.release).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the real frozen record separate from current receipt facts and preserves order visibility', async () => {
+    const db = closureDatabase(['pmc', 'quality_control'], true);
+    const service = new OrderClosureService(db.pool);
+    const viewer = actor('pmc', 'quality_control');
+    const facts = await service.receiptFacts(viewer, ORDER);
+    expect(facts).toMatchObject({
+      closed: {reason: 'TEST 已冻结', outstanding: ['TEST 当时未完成'], closedBy: 'TEST 主管', closedAt: '2026-10-24T08:00:00.000Z'},
+      collection: {expected: 10, received: 3, remaining: 7}, canRecordQuality: false,
+    });
+    expect(facts.outstanding).not.toEqual(facts.closed?.outstanding);
+    await expect(service.receiptFacts(viewer, OTHER)).rejects.toMatchObject({statusCode: 404});
+    expect(db.release).toHaveBeenCalledTimes(2);
+    expect(db.query.mock.calls.some(([sql]) => /^(INSERT|UPDATE|DELETE)\b/.test(sql))).toBe(false);
+  });
+
+  it('exposes receipt facts without a closure command and rejects pure PMC quality mutations', async () => {
     const db = closureDatabase(['pmc']), service = new OrderClosureService(db.pool), pmc = actor('pmc');
-    const sheet = await service.read(pmc, ORDER);
-    await expect(service.close(pmc, ORDER, {expectedRevision: sheet.revision, reason: 'TEST PMC cannot close'}, 'pmc-close'))
-      .rejects.toMatchObject({statusCode: 403});
+    const facts = await service.receiptFacts(pmc, ORDER);
+    expect(service).not.toHaveProperty('close');
+    for (const key of ['stage', 'revision', 'canClose', 'factoryDeliveries']) expect(facts).not.toHaveProperty(key);
+    expect(facts).toMatchObject({closed: null, canOpenReceiving: true, canOpenWages: false, canRecordQuality: false,
+      lines: [{reworks: [{reworkId: REWORK, canView: true}]}], collection: {expected: 10, received: 3, remaining: 7}});
+    expect(facts.quality?.[0]).not.toHaveProperty('supplierName');
     await expect(service.recordQuality(pmc, ORDER, {
       receiptId: RECEIPT, quantityVersion: RECEIPT, occurredAt: '2026-10-24T09:00:00.000Z', qualifiedQuantity: 3, problem: '',
     }, 'pmc-quality')).rejects.toMatchObject({statusCode: 403});
@@ -471,7 +526,7 @@ describe('PMC Journey linked records and timing remain read projections', () => 
     expect(pmc.items).toHaveLength(1);
     expect(pmc.items).toEqual(manager.items);
     expect(pmc.items[0]!.links).toEqual([
-      {domain: 'receiving', id: RECEIPT, url: `/ui/digital-production?closure=${ORDER}#receipt-${RECEIPT}`, version: null, lineId: ROW, mode: 'read'},
+      {domain: 'receiving', id: RECEIPT, url: `/ui/digital-production?order=${ORDER}#receipt-${RECEIPT}`, version: null, lineId: ROW, mode: 'read'},
       {domain: 'rework', id: REWORK, url: `/ui/tasks/${REWORK}`, version: null, lineId: ROW, mode: 'read'},
     ]);
     expect(pmc.canManagePolicies).toBe(false);

@@ -1,3 +1,4 @@
+import {archivedSpecialClosure} from '../helpers/archived-special-closure.js';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {mkdtemp,writeFile} from 'node:fs/promises';
@@ -52,8 +53,8 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   });
   await f.advance(scene,'2026-11-17T13:00:00.000Z');
   await f.runtime.run(scene,f.root,async()=>{
-   const closure=new OrderClosureService(f.db),before=await closure.read(f.root,orderId);
-   await closure.close(f.root,orderId,{expectedRevision:before.revision,reason:'TEST special closure of real unfinished warehouse QC'},randomUUID());
+   expect(await new OrderClosureService(f.db).read(f.root,orderId)).not.toHaveProperty('canClose');
+   await archivedSpecialClosure(f.db,f.root,orderId,'TEST special closure of real unfinished warehouse QC');
   });
   for(const now of ['2026-11-17T13:00:00.000Z','2026-11-18T13:00:00.000Z']){
    if(now.endsWith('18T13:00:00.000Z'))await f.advance(scene,now);

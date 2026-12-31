@@ -13,7 +13,7 @@ export async function loadExtendedCockpitCategory(order:OrderJourney,key:Cockpit
  if(key==='qc_progress')return qcDirectory(order,read,signal);
  if(key==='preparation')return preparationDirectory(order,read,signal);
  if(key==='factory'||key==='factory_history'||key==='ship_sample')return factoryDirectory(order,read,signal,key);
- if(key==='receiving'||key==='packing'||key==='closure')return receivingDirectory(order,read,signal,key);
+ if(key==='receiving'||key==='packing')return receivingDirectory(order,read,signal,key);
  if(key==='rework')return reworkDirectory(order);
 }
 export async function loadExtendedCockpitEntry(entry:CockpitDocumentEntry,read:CockpitDocumentReader,signal:AbortSignal){

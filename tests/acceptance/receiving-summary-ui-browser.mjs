@@ -23,12 +23,18 @@ try{
   assert.ok(dateOnlyReceipt,'real fixture must retain an explicitly date-only receipt');
   await page.getByText(`${dateOnlyReceipt.receivedDate}（仅日期）`,{exact:false}).first().waitFor();
   assert.equal(await page.getByRole('button',{name:/出货|寄样/}).count(),0);
-  await page.getByText('本批数量已更正，需核对原检查范围',{exact:true}).first().click();
-  const form=page.locator('form').filter({has:page.getByText('到仓质检',{exact:true})}).first();
-  await form.locator('input[type=datetime-local]').fill(new Date(Date.now()+8*3600000-60000).toISOString().slice(0,16));
-  await form.locator('input[name=qualified]').fill('1');await form.locator('input[name=problem]').fill('TEST余量按原返工处理');
-  await form.getByRole('button',{name:'保存到仓质检'}).click();await page.waitForFunction(()=>window.qualityRequests.length===1);
-  const submitted=await page.evaluate(()=>window.qualityRequests[0]);assert.equal(submitted.qualifiedQuantity,1);assert.ok(submitted.quantityVersion);assert.ok(submitted.receiptId);
+  const prior=input.quality.find(row=>!row.inspected&&row.priorInspection);
+  assert.ok(prior,'real fixture must retain a corrected batch with an earlier inspection');
+  const scope=page.locator('#receipt-'+prior.receiptId);
+  await scope.getByText('本批数量已更正，需核对原检查范围',{exact:false}).waitFor();
+  const link=await scope.getByRole('link',{name:'去检查'}).getAttribute('href');
+  const target=new URL(link,page.url()).searchParams;
+  assert.equal(target.get('kind'),'garment');assert.equal(target.get('workspace'),'quality');
+  assert.equal(target.get('qualityReceipt'),prior.receiptId);
+  assert.equal(target.get('qualityQuantityVersion'),prior.quantityVersion);
+  assert.equal(target.get('orderId'),input.orderId);
+  assert.equal(await scope.locator('input[name=qualified]').count(),0);
+  assert.equal(await page.evaluate(()=>window.qualityRequests.length),0);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
   await page.screenshot({path:join(evidence,`receiving-summary-${width}.png`),fullPage:true});results.push({width,read:true,overflow:false});await page.close();
  }

@@ -77,7 +77,7 @@ export function ReceivingOriginalDirectory({orderId,category,returnTo,session}:{
  const visible=read.value.records.filter(item=>category==='packing'?item.kind==='packing'||item.kind==='resolution':item.kind==='receipt'||item.kind==='correction');
  if(!visible.length)return <p>暂无相关收货原记录。</p>;
  return <><ul>{visible.map(item=>{
-  const href=digitalChildDetailHref('/ui/digital-production?'+new URLSearchParams({closure:orderId,originalReceiving:item.kind,originalReceivingId:item.id}),returnTo,import.meta.env.BASE_URL);
+  const href=digitalChildDetailHref('/ui/digital-production?'+new URLSearchParams({order:orderId,originalReceiving:item.kind,originalReceivingId:item.id}),returnTo,import.meta.env.BASE_URL);
   return <li key={`${item.kind}:${item.id}`}><Link href={href}>{item.label} · {dateText(item)}</Link>{item.by&&<> · {item.by}</>}</li>;
  })}</ul>{category==='receiving'&&<OriginalFiles label="原收货批次凭证" files={read.value.batchFiles}/>}</>;
 }

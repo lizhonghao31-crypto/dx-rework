@@ -11,6 +11,9 @@ describe("todo query return and merchandiser search",()=>{
    expect(todoReturnPath(search)).toBe(todoQueryPath(source));
    expect(reworkReturnPath(search,null,true)).toBe(todoQueryPath(source));
   }
+  const anchored=new URL(withTodoReturn('/ui/digital-production?order=one#receipt-two',source),'https://local.invalid');
+  expect(anchored.hash).toBe('#receipt-two');
+  expect(todoReturnPath(anchored.search)).toBe(todoQueryPath(source));
   expect(readTodoQuery(todoQueryPath(source).split("?")[1]!)).toEqual(source);
  });
  it("rejects unrelated return paths and bounds untrusted query parameters",()=>{

@@ -1,239 +1,271 @@
 {
   "version": 1,
-  "base": "2fffad6952cf152a8117bf2e78aa3122201bf0ce",
-  "sourceFingerprint": "55d26e73ce59455a919da20c1a90a466b44813bf84f46609f291399473486972",
+  "base": "6a507097cda01ea521b47681c67835fba4ef4833",
+  "sourceFingerprint": "b1e0cad38cf21fb7b33b32324c7fc9e5b8f275a8ba8b377906aec314ebf52273",
   "risk": "full",
   "checks": [
     {
-      "id": "combinedchain",
+      "id": "oldverify",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/full-business-chain-postgres.test.ts tests/integration/qc-other-craft-postgres.test.ts -t returned-report\\ lifecycle\\|P03\\ legacy\\ linked\\ rework\\|rework\\ order\\|multi-worker\\|P07/P08\\ development\\ routes\\|QC\\ other\\ craft\\ PostgreSQL\\ closure --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-pr12/c13/combinedchain.json",
-      "testedHead": "2fffad6952cf152a8117bf2e78aa3122201bf0ce",
-      "sourceFingerprint": "55d26e73ce59455a919da20c1a90a466b44813bf84f46609f291399473486972",
-      "cwd": "/tmp/dx-pr12/c13/src",
-      "startedAt": "2026-12-31T18:50:44.497Z",
-      "endedAt": "2026-12-31T18:52:15.144Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/bulk-washing-browser-postgres.test.ts -t keeps\\ Root\\ time\\ verification\\|verifies\\ only\\ the\\ exact\\ original\\ reported\\ arrival --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-pr12/last13/oldverify.json",
+      "testedHead": "8f277b2d23d5004ac7182ddaf129a01ad52a8a99",
+      "sourceFingerprint": "b1e0cad38cf21fb7b33b32324c7fc9e5b8f275a8ba8b377906aec314ebf52273",
+      "cwd": "/tmp/dx-pr12/qc13/red-base",
+      "startedAt": "2026-12-31T20:19:25.570Z",
+      "endedAt": "2026-12-31T20:20:01.765Z",
       "exitCode": 0,
-      "passed": 17,
+      "passed": 2,
       "failed": 0,
-      "skipped": 50,
-      "log": "/tmp/dx-pr12/c13/combinedchain.json",
-      "logSha256": "f775ac86d9ab32bb47835d7f075e939c56737b1cf19dbe573014353233d9eaa8",
+      "skipped": 7,
+      "log": "/tmp/dx-pr12/last13/oldverify.json",
+      "logSha256": "0dd42be22beb30e8d029aee396a7a48c7a794dfd0eba2a171fea1ad3379b9f50",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "f775ac86d9ab32bb47835d7f075e939c56737b1cf19dbe573014353233d9eaa8"
+          "sha256": "0dd42be22beb30e8d029aee396a7a48c7a794dfd0eba2a171fea1ad3379b9f50"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。多人上限、历史订正、退回重报、原工艺核量及计薪。只筛选本次受影响的原案例。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。历史已结与未结两张原单，浏览器核实原检查时间。服务端同一原记录核验 Root 可读、无权角色拒绝，不重开质检。"
     },
     {
-      "id": "linkedafterbatch",
+      "id": "boundaryhistory",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/pr13-receipt-work-browser-postgres.test.ts -t 027\\ keeps\\ old\\ numeric\\ QC\\|opens\\ the\\ exact\\ receipt\\ report --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-pr12/c13/linkedafterbatch.json",
-      "testedHead": "2fffad6952cf152a8117bf2e78aa3122201bf0ce",
-      "sourceFingerprint": "55d26e73ce59455a919da20c1a90a466b44813bf84f46609f291399473486972",
-      "cwd": "/tmp/dx-pr12/c13/src",
-      "startedAt": "2026-12-31T18:50:48.106Z",
-      "endedAt": "2026-12-31T18:52:41.091Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/sourcing-pr03-postgres.test.ts -t P14\\ reads\\ empty\\|SLA08\\ keeps\\ collected\\|P01-06\\ keeps\\|P13/P14\\ whole-order --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-pr12/last13/boundaryhistory.json",
+      "testedHead": "130874bb48f5572006359cef1ca16e085a2ef21e",
+      "sourceFingerprint": "ce6fada85b09f57ab65ebb90df7b21ee120e7b7af9e19fb9439eb75b88112d93",
+      "cwd": "/tmp/dx-pr12/qc13/red-base",
+      "startedAt": "2026-12-31T19:36:22.553Z",
+      "endedAt": "2026-12-31T19:37:40.299Z",
+      "exitCode": 0,
+      "passed": 9,
+      "failed": 0,
+      "skipped": 150,
+      "log": "/tmp/dx-pr12/last13/boundaryhistory.json",
+      "logSha256": "c222bbe46566c2c69a87b5d24c91b3eea9263fb33bfb628ba086a53a0893a5bd",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "c222bbe46566c2c69a87b5d24c91b3eea9263fb33bfb628ba086a53a0893a5bd"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。旧档、整单与部分收齐、原凭证、订正及预计收齐。",
+      "inputFingerprint": "4a4b8882b584ad3eeb6c5bc8de54f0d2005da9ccc9879bd4c10c0d3b08b9670d",
+      "inputPaths": [
+        "apps",
+        "packages",
+        "scripts",
+        "tests/helpers",
+        "tests/integration/sourcing-pr03-postgres.test.ts"
+      ]
+    },
+    {
+      "id": "readonlyentry",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/unit/digital-pmc-readonly-access.test.ts tests/unit/garment-receipt-web.test.ts tests/unit/m01-time-consumers.test.ts tests/unit/journey-receiving-links.test.ts tests/unit/digital-detail-route.test.ts tests/unit/todo-destination-parity.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-pr12/last13/readonlyentry.json",
+      "testedHead": "130874bb48f5572006359cef1ca16e085a2ef21e",
+      "sourceFingerprint": "ce6fada85b09f57ab65ebb90df7b21ee120e7b7af9e19fb9439eb75b88112d93",
+      "cwd": "/tmp/dx-pr12/qc13/red-base",
+      "startedAt": "2026-12-31T19:36:28.012Z",
+      "endedAt": "2026-12-31T19:36:41.401Z",
+      "exitCode": 0,
+      "passed": 124,
+      "failed": 0,
+      "skipped": 0,
+      "log": "/tmp/dx-pr12/last13/readonlyentry.json",
+      "logSha256": "c8597d6646380a963fc3d58e940b210d74e67d40fb424e0ca2bde3066c4e6378",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "c8597d6646380a963fc3d58e940b210d74e67d40fb424e0ca2bde3066c4e6378"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。读旧单、旧链接和待办直达、操作权限、角色和上下游时间。",
+      "inputFingerprint": "7664564cac80ad7e844366b941ec16bdb952425844280e1236d1ba2b4ea55da1",
+      "inputPaths": [
+        "apps",
+        "packages",
+        "scripts",
+        "tests/helpers",
+        "tests/unit/digital-pmc-readonly-access.test.ts",
+        "tests/unit/garment-receipt-web.test.ts",
+        "tests/unit/m01-time-consumers.test.ts",
+        "tests/unit/journey-receiving-links.test.ts",
+        "tests/unit/digital-detail-route.test.ts",
+        "tests/unit/todo-destination-parity.test.ts"
+      ]
+    },
+    {
+      "id": "currentview",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/pr13-receipt-work-browser-postgres.test.ts -t opens\\ the\\ exact\\ receipt\\ report\\|opens\\ both\\ inspected\\ receipts --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-pr12/last13/currentview.json",
+      "testedHead": "130874bb48f5572006359cef1ca16e085a2ef21e",
+      "sourceFingerprint": "fc83486f98fab102fdf1f480f357a1baf42163732711768d107db6e20e3b2c16",
+      "cwd": "/tmp/dx-pr12/qc13/red-base",
+      "startedAt": "2026-12-31T19:38:45.470Z",
+      "endedAt": "2026-12-31T19:39:44.907Z",
       "exitCode": 0,
       "passed": 2,
       "failed": 0,
       "skipped": 2,
-      "log": "/tmp/dx-pr12/c13/linkedafterbatch.json",
-      "logSha256": "5f64c5cb54025ec90065d581d70ef519250c8c0a8cb992183b1e3deabdebd500",
+      "log": "/tmp/dx-pr12/last13/currentview.json",
+      "logSha256": "270cad70806004f669fce1290905a4c9c2ffa6cbfe9ff61e6043eda2e34b15b2",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "5f64c5cb54025ec90065d581d70ef519250c8c0a8cb992183b1e3deabdebd500"
+          "sha256": "270cad70806004f669fce1290905a4c9c2ffa6cbfe9ff61e6043eda2e34b15b2"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。真实浏览器按厂和收货明细打开旧 027 对照与新结论，工人报数到主管、IE 和原工资记录。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原入口按收货笔打开，核对记录和提交后回看、待办及既有授权。",
+      "inputFingerprint": "de31af566fa8fdee16b5bf05a10be001541011eb87972118c580db48a0c7f1e4",
+      "inputPaths": [
+        "apps",
+        "packages",
+        "scripts",
+        "tests/helpers",
+        "tests/integration/pr13-receipt-work-browser-postgres.test.ts"
+      ]
     },
     {
-      "id": "batchok",
+      "id": "receivingoriginal",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/unit/work-reporting-batch-performance.test.ts tests/unit/receiving-quantity-ceiling.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-pr12/c13/batchok.json",
-      "testedHead": "2fffad6952cf152a8117bf2e78aa3122201bf0ce",
-      "sourceFingerprint": "55d26e73ce59455a919da20c1a90a466b44813bf84f46609f291399473486972",
-      "cwd": "/tmp/dx-pr12/c13/src",
-      "startedAt": "2026-12-31T18:50:39.202Z",
-      "endedAt": "2026-12-31T18:50:40.942Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-execution-read-native-browser-postgres.test.ts -t opens\\ exact\\ native\\ cutting\\,\\ receiving\\,\\ ship-sample\\,\\ QC\\ and\\ production-report\\ originals --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-pr12/last13/receivingoriginal.json",
+      "testedHead": "085469c46894d833c5577a542ec3c5bf7e56af9e",
+      "sourceFingerprint": "b1e0cad38cf21fb7b33b32324c7fc9e5b8f275a8ba8b377906aec314ebf52273",
+      "cwd": "/tmp/dx-pr12/qc13/red-base",
+      "startedAt": "2026-12-31T20:08:29.052Z",
+      "endedAt": "2026-12-31T20:10:00.303Z",
       "exitCode": 0,
-      "passed": 11,
+      "passed": 1,
       "failed": 0,
-      "skipped": 0,
-      "log": "/tmp/dx-pr12/c13/batchok.json",
-      "logSha256": "7a14ff7a21886a9388eff342e0d7517580eba59997d241f74b8ae850bf369d70",
+      "skipped": 64,
+      "log": "/tmp/dx-pr12/last13/receivingoriginal.json",
+      "logSha256": "b3b20f78fbfb5df36da48387e7b789711325026b83fce0c2243595a6c6e622e6",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "7a14ff7a21886a9388eff342e0d7517580eba59997d241f74b8ae850bf369d70"
+          "sha256": "b3b20f78fbfb5df36da48387e7b789711325026b83fce0c2243595a6c6e622e6"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原批量服务的 50 单 400 份分摊，保留十四次上限、同单重试、无权、回滚和超量检查。锁收货批次后用新语句检查多人报数。"
-    },
-    {
-      "id": "linkedviews",
-      "kind": "tests",
-      "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/unit/garment-report-correction.test.ts tests/unit/work-reporting.test.ts tests/unit/quantity-information-hierarchy.test.ts tests/unit/business-facing-workflow-ui.test.ts tests/unit/whole-order-review-live-refresh.test.ts tests/unit/rework-node-history.test.ts tests/unit/optional-tail-inspection.test.ts tests/unit/v1-prelaunch-frontline-minimal.test.ts tests/unit/historical-node-write-boundary.test.ts tests/unit/whole-inspection-quantity-ceiling.test.ts tests/unit/work-assignment-usability.test.ts tests/unit/v1-prelaunch-effective-quantity.test.ts tests/unit/action-readiness-contract.test.ts tests/unit/mobile-bottom-navigation.test.ts tests/unit/order-detail-information-architecture.test.ts tests/unit/ui-prototype.test.ts tests/unit/rework-business-detail-attachment-authorization.test.ts tests/unit/current-migration-manifest-checksum.test.ts tests/unit/migration-history.test.ts tests/unit/migration-execution-compatibility.test.ts tests/unit/acceptance-maintenance-generator.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/dx-pr12/c13/linkedviews.json",
-      "testedHead": "2fffad6952cf152a8117bf2e78aa3122201bf0ce",
-      "sourceFingerprint": "55d26e73ce59455a919da20c1a90a466b44813bf84f46609f291399473486972",
-      "cwd": "/tmp/dx-pr12/c13/src",
-      "startedAt": "2026-12-31T18:51:06.362Z",
-      "endedAt": "2026-12-31T18:51:16.788Z",
-      "exitCode": 0,
-      "passed": 109,
-      "failed": 0,
-      "skipped": 0,
-      "log": "/tmp/dx-pr12/c13/linkedviews.json",
-      "logSha256": "7ae61dd29cc9031f78e6d14c65d2d25122c35f12e1243217fc00c9c5e9dbb56e",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "7ae61dd29cc9031f78e6d14c65d2d25122c35f12e1243217fc00c9c5e9dbb56e"
-        }
-      ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原手机报数、主管操作、旧单、附件权限与 0240 升级用例，另在真实旧库核升级。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原工作台按批进入收货更正。核对原订单、类型、实际更正记录、原凭证及无权角色 404。返回来源再读原质检和装箱记录。"
     }
   ],
   "rules": [
     {
-      "source": "第一批验收包含的第 4 张 PR13-C，按 Eric 批准的五张两批方案。",
-      "rule": "同笔同工序按多人有效数合计，首笔报数保存时固定实收正品上限。尾部主管在原单能先纠错，保留原报数。各工序独立核量，按原核定数及原价算工资。",
-      "initialization": "0266 不回写旧报数或工资。原仓库更正不追算已报，保留原始数量、有效版本、复核和结算历史。",
-      "dateAndPermission": "原报数和尾部纠错权限不扩大，旧页和并发保护，原责任时间不变。已有工序名称按原冻结信息读取。",
-      "expectation": "55 件先报 50，第二人报 10 被拦，主管核实改为 45 后第二人能报 10；核并发、退回重报、独立工序 10/8/6 的 47 元及工资导出。 旧检查与新检查的上限均认本批实收正品，验证同工序报数 1＋2 允许、累计 5 拒绝和原工资。",
+      "source": "Eric 已批准按五张两批执行，最后一张清理原独立回货与结案的入口和办理。",
+      "rule": "删除独立办理及写接口，原单在原权限下读收货、质检、有效装箱和历史记录。原待办、旧链接和下游查询仍能回到相应原单。",
+      "initialization": "沿用 0266，无新迁移。原已结案历史保留，旧特殊结案不重开。短装与未完成订单不得误关。",
+      "dateAndPermission": "按原岗位访问，不开放新的办理权限，无权读取仍拒绝。原时间和单据保持不变。",
+      "expectation": "核对原收货、质检、返工、装箱、交付日历与座舱回看，含未完成、旧特殊结案、分厂与待办直达。",
       "reads": [
-        "apps/api/src/rework/receipt-source-quantity.ts",
-        "apps/api/migrations/0264_rework_receipt_scope.sql",
-        "apps/api/migrations/0237_qc_independent_craft_quantities.sql",
-        "apps/api/migrations/0087_effective_work_report_quantity.sql",
-        "apps/api/src/receiving/receiving-service.ts",
-        "apps/api/migrations/0265_garment_receipt_inspection.sql"
+        "apps/api/src/production-platform/order-closure-service.ts",
+        "apps/api/src/production-platform/task-service.ts",
+        "apps/web/src/order-receipt-facts.tsx",
+        "apps/web/src/receiving-original-records.tsx",
+        "packages/contracts/src/order-closure.ts"
       ],
       "oldTests": [
-        "tests/integration/finance-wage-access-postgres.test.ts",
-        "tests/integration/wage-period-pages-postgres.test.ts",
-        "tests/unit/work-reporting.test.ts"
+        "tests/integration/m01-delivery-calendar-postgres.test.ts",
+        "tests/integration/sourcing-pr03-postgres.test.ts",
+        "tests/integration/m01-production-statistics-postgres.test.ts",
+        "tests/integration/pr13-receipt-work-browser-postgres.test.ts"
       ],
       "writes": [
-        "apps/api/migrations/0266_rework_good_quantity.sql",
-        "apps/api/src/platform/migration-manifest.json",
-        "apps/api/src/reporting/wage-report-selection.ts",
-        "apps/api/src/rework/receiving-quantity-ceiling.ts",
-        "apps/api/src/rework/whole-order-review-service.ts",
-        "apps/api/src/rework/work-reporting-service.ts",
-        "apps/api/src/wages/wage-export-service.ts",
-        "apps/api/src/wages/wage-service.ts",
-        "apps/web/src/active-report-correction.tsx",
-        "apps/web/src/rework-detail-page.tsx",
-        "apps/web/src/styles.css",
-        "apps/web/src/whole-order-review-panel.tsx",
-        "apps/web/src/work-reporting-form.css",
-        "apps/web/src/work-reporting-form.tsx",
-        "packages/contracts/src/index.ts",
-        "scripts/deploy/acceptance-migration-requirements.json",
-        "scripts/deploy/check-main-maintenance-plan.mjs",
-        "scripts/deploy/main-maintenance-plans.json",
-        "tests/acceptance/garment-rework-counts.ts",
-        "tests/acceptance/garment-rework-report-browser.ts",
-        "tests/integration/factory-supervision-instances-browser-postgres.test.ts",
-        "tests/integration/full-business-chain-postgres.test.ts",
-        "tests/integration/original-quality-rework-startup-browser-postgres.test.ts",
-        "tests/integration/pr13-receipt-work-browser-postgres.test.ts",
-        "tests/integration/qc-other-craft-postgres.test.ts",
-        "tests/integration/wage-settlement-postgres.test.ts",
-        "tests/unit/garment-report-correction.test.ts",
-        "tests/unit/work-reporting-batch-performance.test.ts",
-        "apps/api/src/rework/whole-order-review-service.ts#correctReportQuantities",
-        "apps/api/src/rework/whole-order-review-service.ts#correctReportQuantity",
-        "apps/api/src/rework/whole-order-review-service.ts#approve",
-        "apps/api/src/rework/whole-order-review-service.ts#reviewFinalQuantity",
-        "apps/api/src/rework/work-reporting-service.ts#submitReport",
-        "apps/api/src/rework/work-reporting-service.ts#submitReportsBatch"
+        "apps/api/src/production-platform/journey-query.ts",
+        "apps/api/src/production-platform/journey-search-metadata.ts",
+        "apps/api/src/production-platform/node-materials.ts",
+        "apps/api/src/production-platform/order-closure-routes.ts",
+        "apps/api/src/production-platform/order-closure-service.ts",
+        "apps/api/src/production-platform/task-service.ts",
+        "apps/web/src/cockpit-document-catalog.ts",
+        "apps/web/src/cockpit-documents-extended.ts",
+        "apps/web/src/cockpit-documents-production.ts",
+        "apps/web/src/cockpit-node-rows.tsx",
+        "apps/web/src/current-production-po-dialog.tsx",
+        "apps/web/src/designer-related-originals.tsx",
+        "apps/web/src/development-workspace-return.tsx",
+        "apps/web/src/digital-detail-route.ts",
+        "apps/web/src/digital-production-page.tsx",
+        "apps/web/src/document-feedback-projections.ts",
+        "apps/web/src/factory-flow-panel.tsx",
+        "apps/web/src/garment-quality-photos.tsx",
+        "apps/web/src/legacy-garment-quality-form.tsx",
+        "apps/web/src/order-closure-panel.tsx",
+        "apps/web/src/order-history-original.tsx",
+        "apps/web/src/order-receipt-facts.tsx",
+        "apps/web/src/quality-directory-table.tsx",
+        "apps/web/src/receiving-original-records.tsx",
+        "apps/web/src/todo-query-state.ts",
+        "packages/contracts/src/order-closure.ts",
+        "packages/contracts/src/todo-destination.ts",
+        "tests/acceptance/document-recovery-feedback-browser.mjs",
+        "tests/acceptance/m01-current-production-native-browser.ts",
+        "tests/acceptance/receiving-summary-ui-browser.mjs",
+        "tests/fixtures/cockpit-document-production-page.tsx",
+        "tests/fixtures/document-recovery-feedback.tsx",
+        "tests/fixtures/node-materials-page.tsx",
+        "tests/fixtures/receiving-summary-ui.tsx",
+        "tests/helpers/archived-special-closure.ts",
+        "tests/helpers/order-closure-fixture.ts",
+        "tests/integration/accessory-stock-postgres.test.ts",
+        "tests/integration/bulk-washing-browser-postgres.test.ts",
+        "tests/integration/development-execution-read-native-browser-postgres.test.ts",
+        "tests/integration/digital-journey-postgres.test.ts",
+        "tests/integration/journey-fact-model-postgres.test.ts",
+        "tests/integration/m01-delivery-calendar-postgres.test.ts",
+        "tests/integration/m01-production-statistics-postgres.test.ts",
+        "tests/integration/sourcing-pr03-postgres.test.ts",
+        "tests/integration/terminal-quality-projections-browser-postgres.test.ts",
+        "tests/unit/cockpit-document-new-sources.test.ts",
+        "tests/unit/cockpit-document-snapshot.test.ts",
+        "tests/unit/digital-detail-route.test.ts",
+        "tests/unit/digital-pmc-readonly-access.test.ts",
+        "tests/unit/journey-receiving-links.test.ts",
+        "tests/unit/m01-time-consumers.test.ts",
+        "tests/unit/platform-feedback-recovery.test.ts",
+        "tests/unit/todo-destination-parity.test.ts",
+        "tests/unit/todo-query-state.test.ts"
       ],
       "checks": [
-        "combinedchain",
-        "linkedafterbatch",
-        "batchok",
-        "linkedviews"
+        "oldverify",
+        "boundaryhistory",
+        "readonlyentry",
+        "currentview",
+        "receivingoriginal"
       ],
       "newTests": [
-        "tests/acceptance/garment-rework-counts.ts",
-        "tests/acceptance/garment-rework-report-browser.ts",
-        "tests/integration/factory-supervision-instances-browser-postgres.test.ts",
-        "tests/integration/full-business-chain-postgres.test.ts",
-        "tests/integration/original-quality-rework-startup-browser-postgres.test.ts",
-        "tests/integration/pr13-receipt-work-browser-postgres.test.ts",
-        "tests/integration/qc-other-craft-postgres.test.ts",
-        "tests/integration/wage-settlement-postgres.test.ts",
-        "tests/unit/garment-report-correction.test.ts",
-        "tests/unit/work-reporting-batch-performance.test.ts"
+        "tests/acceptance/document-recovery-feedback-browser.mjs",
+        "tests/acceptance/m01-current-production-native-browser.ts",
+        "tests/acceptance/receiving-summary-ui-browser.mjs",
+        "tests/fixtures/cockpit-document-production-page.tsx",
+        "tests/fixtures/document-recovery-feedback.tsx",
+        "tests/fixtures/node-materials-page.tsx",
+        "tests/fixtures/receiving-summary-ui.tsx",
+        "tests/helpers/archived-special-closure.ts",
+        "tests/helpers/order-closure-fixture.ts",
+        "tests/integration/accessory-stock-postgres.test.ts",
+        "tests/integration/bulk-washing-browser-postgres.test.ts",
+        "tests/integration/development-execution-read-native-browser-postgres.test.ts",
+        "tests/integration/digital-journey-postgres.test.ts",
+        "tests/integration/journey-fact-model-postgres.test.ts",
+        "tests/integration/m01-delivery-calendar-postgres.test.ts",
+        "tests/integration/m01-production-statistics-postgres.test.ts",
+        "tests/integration/sourcing-pr03-postgres.test.ts",
+        "tests/integration/terminal-quality-projections-browser-postgres.test.ts",
+        "tests/unit/cockpit-document-new-sources.test.ts",
+        "tests/unit/cockpit-document-snapshot.test.ts",
+        "tests/unit/digital-detail-route.test.ts",
+        "tests/unit/digital-pmc-readonly-access.test.ts",
+        "tests/unit/journey-receiving-links.test.ts",
+        "tests/unit/m01-time-consumers.test.ts",
+        "tests/unit/platform-feedback-recovery.test.ts",
+        "tests/unit/todo-destination-parity.test.ts",
+        "tests/unit/todo-query-state.test.ts"
       ]
-    }
-  ],
-  "authorizationScope": [
-    {
-      "path": "apps/api/migrations/0266_rework_good_quantity.sql",
-      "action": "added",
-      "kind": "migration",
-      "symbols": [],
-      "behavior": "原报数和尾部纠错权限不扩大，旧页和并发保护，原责任时间不变。已有工序名称按原冻结信息读取。"
-    },
-    {
-      "path": "apps/api/src/platform/migration-manifest.json",
-      "action": "modified",
-      "kind": "migration",
-      "symbols": [],
-      "behavior": "原报数和尾部纠错权限不扩大，旧页和并发保护，原责任时间不变。已有工序名称按原冻结信息读取。"
-    },
-    {
-      "path": "apps/api/src/rework/receiving-quantity-ceiling.ts",
-      "action": "modified",
-      "kind": "read-only",
-      "symbols": [],
-      "behavior": "原报数和尾部纠错权限不扩大，旧页和并发保护，原责任时间不变。已有工序名称按原冻结信息读取。"
-    },
-    {
-      "path": "apps/api/src/rework/whole-order-review-service.ts",
-      "action": "modified",
-      "kind": "core-write",
-      "symbols": [
-        "correctReportQuantities",
-        "correctReportQuantity",
-        "approve",
-        "reviewFinalQuantity"
-      ],
-      "behavior": "主管按原单纠错并核量，保留原始报数及工资核算链。"
-    },
-    {
-      "path": "apps/api/src/rework/work-reporting-service.ts",
-      "action": "modified",
-      "kind": "core-write",
-      "symbols": [
-        "submitReport",
-        "submitReportsBatch"
-      ],
-      "behavior": "同工序合计使用实收正品，工人仍只能报自己的任务。"
-    },
-    {
-      "path": "apps/api/src/wages/wage-export-service.ts",
-      "action": "modified",
-      "kind": "read-only",
-      "symbols": [],
-      "behavior": "原报数和尾部纠错权限不扩大，旧页和并发保护，原责任时间不变。已有工序名称按原冻结信息读取。"
-    },
-    {
-      "path": "apps/api/src/wages/wage-service.ts",
-      "action": "modified",
-      "kind": "read-only",
-      "symbols": [],
-      "behavior": "原报数和尾部纠错权限不扩大，旧页和并发保护，原责任时间不变。已有工序名称按原冻结信息读取。"
     }
   ]
 }

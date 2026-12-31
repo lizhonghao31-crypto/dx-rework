@@ -5,8 +5,8 @@ import type {JourneyNode,JourneyTiming,OrderJourney} from '@dx-rework/contracts/
 import {JourneyTimingWindows,JourneySlaDetails,nodeTargetLabel,slaTargetLabel} from '../../apps/web/src/journey-sla-details.js';
 import {cockpitPerson} from '../../apps/web/src/cockpit-node-rows.js';
 import {businessDateLabel,forecastBasisLabels} from '../../apps/web/src/cockpit-business-dates.js';
-import {closureWorkQuantityLabel} from '../../apps/web/src/order-closure-panel.js';
-import {closureFeedbackProjection} from '../../apps/web/src/document-feedback-projections.js';
+import {receiptAnchorExists,receiptWorkQuantityLabel} from '../../apps/web/src/order-receipt-facts.js';
+import {receiptFactsProjection} from '../../apps/web/src/document-feedback-projections.js';
 import {nodeStatus} from '../../apps/web/src/digital-journey-cockpit-model.js';
 import {cockpitOwnStatus} from '../../apps/web/src/cockpit-fixed-schedule.js';
 
@@ -52,10 +52,20 @@ it('P02-11/13: partial dates retain their coverage, plan sources and Beijing dat
 
 it('P02-09: normal finishing, original registered quantity and effective process quantity are distinct',()=>{
  const row={reworkId:'TEST',reworkNo:null,status:'in_progress',problem:'',quantity:null,wageItemCount:0,businessSummary:{kind:'qc_rework' as const,processes:[{configurationItemId:'TEST process',processName:'绣花',executionKind:'worker',reportedQuantity:1,reportIds:['TEST report']}]}};
- expect(closureWorkQuantityLabel(row)).toContain('原单登记返工量 尚未记录');
- expect(closureWorkQuantityLabel({...row,quantity:2,businessSummary:{kind:'inhouse_finishing',processes:[]}})).toBe('普通做尾 · 原单登记量 2（不作为不良返工量）');
- const sheet={orderId:'TEST',revision:'a'.repeat(64),stage:'等待回货与装箱',lines:[{lineId:'TEST line',poNumber:'TEST PO',color:'黑',orderedQuantity:10,actualQuantity:1,documentQuantity:1,defectiveQuantity:0,receiptCount:1,packingQuantity:null,receivingBatchId:null,receipts:[],reworks:[row]}],outstanding:[],canClose:false,canOpenReceiving:true,canOpenRework:true,canOpenWages:false,closed:null,shipmentStatus:'未知',customerReceiptStatus:'未知'};
- const parsed=closureFeedbackProjection.parse(sheet);
+ expect(receiptWorkQuantityLabel(row)).toContain('原单登记返工量 尚未记录');
+ expect(receiptWorkQuantityLabel({...row,quantity:2,businessSummary:{kind:'inhouse_finishing',processes:[]}})).toBe('普通做尾 · 原单登记量 2（不作为不良返工量）');
+ const sheet={orderId:'TEST',lines:[{lineId:'TEST line',poNumber:'TEST PO',color:'黑',orderedQuantity:10,actualQuantity:1,documentQuantity:1,defectiveQuantity:0,receiptCount:1,packingQuantity:null,receivingBatchId:null,receipts:[],reworks:[row]}],outstanding:[],canOpenReceiving:true,canOpenWages:false,closed:null};
+ const parsed=receiptFactsProjection.parse(sheet);
  expect(parsed.lines[0]!.reworks[0]!.businessSummary!.processes[0]!.reportedQuantity).toBe(1);
- expect(closureFeedbackProjection.safeParse({...sheet,lines:[{...sheet.lines[0],reworks:[{...row,businessSummary:{kind:'qc_rework',processes:{}}}]}]}).success).toBe(false);
+ expect(receiptFactsProjection.safeParse({...sheet,lines:[{...sheet.lines[0],reworks:[{...row,businessSummary:{kind:'qc_rework',processes:{}}}]}]}).success).toBe(false);
+});
+
+it('keeps the original receipt, PO, packing and historical anchors distinct from batch IDs',()=>{
+ const line={lineId:'line',poNumber:null,color:'黑',orderedQuantity:24,cuttingId:null,receivingBatchId:'whole-batch',
+  actualQuantity:24,documentQuantity:24,defectiveQuantity:0,receiptCount:1,packingQuantity:24,packingRevisionId:'revision',
+  receivingResolution:null,packingResolution:null,reworks:[],receipts:[{receiptId:'first',receivedAt:null,actualQuantity:24,defectiveQuantity:0}]};
+ const facts={orderId:'TEST',lines:[line],outstanding:[],canOpenReceiving:true,canOpenWages:false,closed:null};
+ for(const anchor of ['receipts','receipt-first','line-line','packing','packing-line'])expect(receiptAnchorExists(facts,anchor)).toBe(true);
+ for(const anchor of ['special-closure','receipt-whole-batch','receipt-another','line-wrong','packing-wrong'])expect(receiptAnchorExists(facts,anchor)).toBe(false);
+ expect(receiptAnchorExists({...facts,closed:{reason:'TEST',closedBy:'TEST',closedAt:'2026-12-31T00:00:00Z',outstanding:[]}},'special-closure')).toBe(true);
 });

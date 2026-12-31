@@ -13,6 +13,8 @@ import {DigitalBudgetService} from './budget-service.js';
 import {QcProductionProgressService} from './qc-production-progress-service.js';
 import {DigitalProductionAccessPolicy} from './access-policy.js';
 import {developmentDocumentRow} from './development-round-repository.js';
+import {orderReceiptDestination} from '@dx-rework/contracts/todo-destination';
+import {journeyInspectionUrl} from './journey-search-metadata.js';
 import {OrderClosureService} from './order-closure-service.js';
 import {BulkPreparationService} from './bulk-preparation-service.js';
 
@@ -116,15 +118,17 @@ export async function readNodeMaterials(pool:Pool,db:PoolClient,actor:TrustedAct
    }
   }
   if(['receipts','receiving_inspection','packing','quantity_difference'].includes(key)&&order.orderId){
-   const closure=await new OrderClosureService(pool).read(actor,order.orderId,db),url=`/ui/digital-production?closure=${order.orderId}`;
+   const closure=await new OrderClosureService(pool).read(actor,order.orderId,db);
    for(const line of closure.lines.filter(l=>order.lines.some(o=>o.id===l.lineId))){
-    const lineScope=`${line.poNumber??'未补 PO'} · ${line.color}`,refs=[record('closure',order.orderId,url,null,line.lineId)];
+    const lineScope=`${line.poNumber??'未补 PO'} · ${line.color}`,refs=[record('closure',order.orderId,orderReceiptDestination(order.orderId,`line-${line.lineId}`),null,line.lineId)];
     add({id:'receipts-'+line.lineId,label:'仓库真实回货数量',purpose:'input',applicability:'required',state:line.receiptCount?'present':'missing',reason:line.receiptCount?`原实收 ${line.actualQuantity} 件，单据 ${line.documentQuantity} 件；数量订正与差异沿原仓库规则。`:'尚无真实回货记录，不用工厂到料清点或进度照片代替。',role:'仓管',owner:null,scope:lineScope,records:refs,expectedAt:null,expectedPrecision:'missing'});
     if(key!=='receipts'){
      const checks=(closure.quality??[]).filter(q=>q.lineId===line.lineId),allChecked=checks.length>0&&checks.every(q=>q.inspected);
-     add({id:'quality-'+line.lineId,label:'原成衣质检记录',purpose:'input',applicability:'required',state:allChecked?'present':checks.some(q=>q.priorInspection)?'stale':line.receiptCount?'missing':'unknown',reason:allChecked?'已有对应实收数量版本的原质检；可装数量及处理依据仍沿原规则，不把进度照片当合格。':'当前实收数量版本尚无完整原质检依据；原办理保留质量与数量校验。',role:'QC',owner:null,scope:lineScope,records:refs,expectedAt:null,expectedPrecision:'missing'});
+     add({id:'quality-'+line.lineId,label:'原成衣质检记录',purpose:'input',applicability:'required',state:allChecked?'present':checks.some(q=>q.priorInspection)?'stale':line.receiptCount?'missing':'unknown',reason:allChecked?'已有对应实收数量版本的原质检；可装数量及处理依据仍沿原规则，不把进度照片当合格。':'当前实收数量版本尚无完整原质检依据；原办理保留质量与数量校验。',role:'QC',owner:null,scope:lineScope,
+      records:checks.length?checks.map(check=>record('receiving',check.receiptId,journeyInspectionUrl(closure,check),null,line.lineId)):refs,expectedAt:null,expectedPrecision:'missing'});
     }
-    if(key==='packing')add({id:'packing-'+line.lineId,label:'装箱及数量差异原记录',purpose:'output',applicability:'required',state:line.packingRevisionId?'present':'missing',reason:line.packingRevisionId?`原装箱 ${line.packingQuantity} 件。`+'责任判定、老板责任签字及财务不新增为装箱前提。':'尚无装箱实绩，请从原仓库入口办理；不等待责任签字或财务结算。',role:'仓管',owner:null,scope:lineScope,records:refs,expectedAt:null,expectedPrecision:'missing'});
+    if(key==='packing')add({id:'packing-'+line.lineId,label:'装箱及数量差异原记录',purpose:'output',applicability:'required',state:line.packingRevisionId?'present':'missing',reason:line.packingRevisionId?`原装箱 ${line.packingQuantity} 件。`+'责任判定、老板责任签字及财务不新增为装箱前提。':'尚无装箱实绩，请从原仓库入口办理；不等待责任签字或财务结算。',role:'仓管',owner:null,scope:lineScope,
+     records:[record('closure',order.orderId,orderReceiptDestination(order.orderId,`packing-${line.lineId}`),null,line.lineId)],expectedAt:null,expectedPrecision:'missing'});
    }
   }
   if(!rows.length)for(const [i,r]of sourceRecords(node.records).entries())add({id:'original-'+i,label:labels[r.domain]??node.label,state:node.state==='completed'?'present':'unknown',reason:node.state==='completed'?'原节点已有完成记录；资料内容和附件仍从原单查看，不以链接存在推断全部资料齐全。':'可进入原页面核对；链接本身不证明原件已存在、完整或有效。',versionLabel:r.version===null?null:`原记录 v${r.version}`,records:[r]});

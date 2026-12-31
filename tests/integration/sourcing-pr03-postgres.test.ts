@@ -1,3 +1,4 @@
+import {archivedSpecialClosure} from '../helpers/archived-special-closure.js';
 import {precutoverFactoryCase,previousProcurement} from '../helpers/precutover-factory-case.js';
 import scheduleMigration from "../../apps/api/migrations/0249_sourcing_settlement_schedule.sql";
 import { TodoService } from "../../apps/api/src/todos/service.js";
@@ -4837,7 +4838,7 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
     expect((await database.query("SELECT 1 FROM digital_production_child_links WHERE production_order_id=$1 AND module IN ('sourcing','cutting','receiving','production')", [order.productionOrderId])).rowCount).toBe(0);
     for (const actor of [designer, managerActor(), merchandiserActor()]) {
       const sheet = await closure.read(actor, order.productionOrderId);
-      expect(sheet).toMatchObject({ stage: "等待回货与装箱", productionId: null, canClose: false, closed: null });
+      expect(sheet).toMatchObject({ stage: "等待回货与装箱", productionId: null, closed: null });expect(sheet).not.toHaveProperty("canClose");
       expect(sheet.lines).toHaveLength(2);
       expect(sheet.lines.map(line => line.orderedQuantity)).toEqual([137, 63]);
       for (const line of sheet.lines) expect(line).toMatchObject({
@@ -5021,9 +5022,9 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
     expect((await database.query("SELECT count(*)::int n FROM digital_production_task_events WHERE resource_id=$1 AND event_kind='garment_receipt_qc'",[ready.id])).rows[0].n).toBe(1);
     const finalSheet=await closure.read(root,ready.id);
     if(process.env.SLA_CLOSURE_UI_INPUT)await writeFile(process.env.SLA_CLOSURE_UI_INPUT,JSON.stringify(corrected));
-    await expect(closure.close(ready.people.warehouse_receiver!,ready.id,{reason:'TEST普通仓库不能审批结案',expectedRevision:finalSheet.revision},randomUUID())).rejects.toMatchObject({statusCode:403});
-    expect((await closure.read(ownerActor(),ready.id)).canClose).toBe(true);
-    const closed=await closure.close(ownerActor(),ready.id,{reason:'TEST老板保留未清质量/数量事项特殊结案',expectedRevision:finalSheet.revision},randomUUID());
+    expect(closure).not.toHaveProperty('close');
+    expect(finalSheet).not.toHaveProperty('canClose');
+    const closed=await archivedSpecialClosure(database,ownerActor(),ready.id,'TEST老板保留未清质量/数量事项特殊结案');
     expect(closed.closed).not.toBeNull();expect(closed.collection!.status).toBe('待收齐');expect(closed.lines[0]!.packingRevisionId).toBe(corrected.lines[0]!.packingRevisionId);
   });
 
@@ -5059,7 +5060,7 @@ runWithPostgres("sourcing PR03-PR05 PostgreSQL business chain", () => {
     const corrected=(await receiving.board('2000-01-01','2999-12-31',style)).rows[0]!;
     await receiving.recordPacking({...root,authorizationCapability:'receiving:packing_manage'},{receivingBatchId:corrected.receivingBatchId,expectedVersion:corrected.version,expectedPackingRevisionId:null,packingQuantity:2},randomUUID());
     sheet=await closure.read(root,ready.id);
-    await closure.close(ownerActor(),ready.id,{reason:'TEST历史允许特殊结案仍保留数量与质量缺口',expectedRevision:sheet.revision},randomUUID());
+    await archivedSpecialClosure(database,ownerActor(),ready.id,'TEST历史允许特殊结案仍保留数量与质量缺口');
     const original=(await database.query('SELECT actual_quantity FROM receiving_receipts WHERE receipt_id=$1',[receipt.value.receiptId])).rows[0];
     expect(Number(original.actual_quantity)).toBe(1);
     const query=new DigitalJourneyQuery(database),projected=await query.read(root,ready.id);

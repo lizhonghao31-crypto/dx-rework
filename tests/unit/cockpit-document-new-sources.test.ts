@@ -179,6 +179,7 @@ it('reads factory garment inspection history separately from craft-QC and keeps 
 it('labels original QC time verification as verification and does not manufacture another quality result',async()=>{
  const loaded=await entry({id:'receipt-quality-history',label:'TEST history',load:{kind:'order_events_quality',path:`digital-production/orders/${oid}/closure/history`,id:oid}},async()=>({orderId:oid,family:'receipt_quality',nextBeforeId:null,items:[{eventId:'TEST verified',kind:'garment_receipt_qc_time_verified',occurredAt:'2026-11-01T00:00:00.123Z',recordedAt:'2026-11-02T00:00:00.456Z',operatorName:'TEST Root',payload:{reason:'TEST original time independently checked'}}]}),signal);
  expect(loaded.children?.[0]).toMatchObject({label:'原到仓检查时间核实',at:'2026-11-01T00:00:00.123Z'});
+ expect(loaded.children?.[0]?.url).toBe(`/ui/digital-production?order=${oid}&originalEvent=TEST+verified`);
  expect(loaded.children?.[0]?.note).toContain('TEST original time independently checked');expect(loaded.children?.[0]?.note).not.toContain('当次合格');
 });
 it('rejects a mismatched receiving/packing group and preserves date-only precision',async()=>{
@@ -192,11 +193,30 @@ it('filters only authorized, already-loaded metadata and never mutates original 
  const original=[{id:'record',label:'尺寸',children:[{id:'photo',label:'历史',files:[{id:'file',name:'TEST超长原凭证'.repeat(20),path:'private/path'}]}]}];const filtered=filterDocumentEntries(original,'超长');expect(filtered[0]?.children).toHaveLength(1);expect(filterDocumentEntries(original,'未载入')).toEqual([]);expect(original[0]!.children).toHaveLength(1);
 });
 
-it('does not promote a source-only closure/quality entry into an existing business record while aggregating pages',async()=>{
- const read:CockpitDocumentReader=async()=>({orderId:oid,lines:[],closed:null,quality:[]});
- for(const key of ['closure','receiving'] as const){const data=await loadCockpitDirectoryPages(order,key,read,signal);expect(data.state).toBe('unknown');expect(data.entries.every(e=>e.sourceOnly)).toBe(true);}
+it('has no empty closure category and reads the frozen record only from the matching order',async()=>{
+ expect(COCKPIT_DOCUMENT_CATEGORIES.map(c=>c.key)).not.toContain('closure');
+ const read:CockpitDocumentReader=async path=>{
+  expect(path).toBe(`digital-production/orders/${oid}/receipt-facts`);
+  return {orderId:oid,lines:[],closed:null,quality:[]};
+ };
+ const data=await loadCockpitDirectoryPages(order,'receiving',read,signal);
+ expect(data.state).toBe('unknown');expect(data.entries.every(e=>e.sourceOnly)).toBe(true);
+ expect(data.entries.map(e=>e.label).join('')).not.toContain('结案');
+ const historical=await category(order,'receiving',async()=>({orderId:oid,lines:[],quality:[],
+  closed:{closedAt:'2026-12-19T11:02:03Z',closedBy:'测试主管',reason:'历史原因',outstanding:['保留原未完项']}}),signal);
+ expect(historical.entries[0]).toMatchObject({at:'2026-12-19T11:02:03Z',by:'测试主管',note:'历史原因',
+  children:[{label:'保留原未完项'}],url:`/ui/digital-production?order=${oid}#special-closure`});
 });
-
+it('links both factories and the packing line without fabricating an accepted quantity',async()=>{
+ const read=async()=>({orderId:oid,closed:null,lines:[{lineId:line,receivingBatchId:'TEST-batch'}],
+  quality:['厂甲','厂乙'].map((supplierName,i)=>({receiptId:'receipt'+i,supplierName,lineId:line,quantity:20,
+   inspected:true,result:i?'unqualified':'qualified',qualifiedQuantity:null}))});
+ const receipt=await category(order,'receiving',read,signal),packing=await category(order,'packing',read,signal);
+ expect(receipt.entries.filter(e=>e.id.startsWith('quality:')).map(e=>e.url)).toEqual([0,1].map(i=>`/ui/digital-production?order=${oid}#receipt-receipt${i}`));
+ expect(receipt.entries[2]?.note).toContain('厂乙 · 实收 20件 · 不合格');
+ expect(receipt.entries[1]?.note).not.toContain('null');
+ expect(packing.entries[0]?.url).toBe(`/ui/digital-production?order=${oid}#packing-${line}`);
+});
 it('keeps actual customer approval date distinct from registration in original document history',async()=>{
  const make=(known:boolean)=>async()=>({sourceId:sid,roundNumber:1,scopeRef:'整款',enrolled:true,items:[{commentId:'customer-date',version:1,isFinal:true,decision:'approved',occurredAt:null,occurredDate:known?'2026-11-09':null,recordedAt:'2026-11-15T03:00:00Z'}],nextBeforeVersion:null});
  const dated=await category(order,'customer_final_approval',make(true),signal),unknown=await category(order,'customer_final_approval',make(false),signal);

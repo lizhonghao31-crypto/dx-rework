@@ -1,7 +1,6 @@
 import {hasReceiptBinding} from '../rework/receipt-source-quantity.js';
 import {receiptFactoryNames} from '../receiving/receipt-factory-names.js';
 import {receivingNoteMatches} from '@dx-rework/contracts/order-closure';
-import {releaseSourceStock} from './accessory-stock.js';
 import {readWashingCoverage} from './bulk-washing-coverage.js';
 import {readNativePackingHeads} from '../receiving/receiving-quantity-query.js';
 import {packingQualityCoverage} from './packing-quality-coverage.js';
@@ -23,23 +22,19 @@ import {factoryDeliveryReadings} from './factory-delivery-reading.js';
 import {factoryProductionScopes,factoryProductionFacts} from './factory-production-facts.js';
 import {ReworkBusinessDetailService} from "../rework/rework-business-detail-service.js";
 import {hasFinanceWageRole} from "@dx-rework/contracts/finance-access";
-import {createHash,randomUUID} from 'node:crypto';
+import {createHash} from 'node:crypto';
 import type {Pool,PoolClient} from 'pg';
-import type {ClosureLine,OrderClosureSheet,SpecialClosure} from '@dx-rework/contracts/order-closure';
+import type {ClosureLine,OrderClosureSheet,OrderReceiptFacts} from '@dx-rework/contracts/order-closure';
 import type {TrustedActorContext} from '../tools/repositories.js';
-import {ApplicationError} from '../platform/errors.js';
-import {DigitalProductionAccessPolicy,digitalForbidden} from './access-policy.js';
+import {DigitalProductionAccessPolicy} from './access-policy.js';
 import {readNativeReceivingTotals} from '../receiving/native-receiving-totals.js';
 import {readNativeReceiptExceptions} from '../receiving/native-receipt-qualification.js';
-import {DigitalProductionTaskService} from './task-service.js';
 import {CockpitReceiptService} from './cockpit-receipt-service.js';
 type DB=Pick<Pool|PoolClient,'query'>;
-const fail=(message:string):never=>{throw new ApplicationError('DIGITAL_CLOSURE_CONFLICT',message,409);};
 const hash=(value:unknown)=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 export class OrderClosureService{
  readonly cockpitReceipts:CockpitReceiptService;
  constructor(private readonly database:Pool){this.cockpitReceipts=new CockpitReceiptService(database);}
- private async canClose(db:DB,actor:TrustedActorContext){if(actor.actorRoles.includes('root_superuser')&&(await db.query('SELECT access_is_root_actor($1) AS allowed',[actor.actorId])).rows[0]?.allowed)return true;const policy=new DigitalProductionAccessPolicy(db);for(const role of ['production_management','owner_group'])if(actor.actorRoles.includes(role)&&await policy.activeRole(actor.actorId,role))return true;return false;}
  async recordQuality(actor:TrustedActorContext,id:string,input:ReceiptQuality,key:string){return new GarmentQualityService(this.database).record(actor,id,input,key);}
  async authorizeQualityUpload(actor:TrustedActorContext,orderId:string,receiptId:string,quantityVersion:string){return new GarmentQualityService(this.database).authorizeUpload(actor,orderId,receiptId,quantityVersion);}
  async canReadQualityPhoto(actor:TrustedActorContext,orderId:string,ref:{receiptId:string;quantityVersion:string;eventId:string;attachmentId:string}){return canReadExactOriginalQualityPhoto(this.database,actor,{kind:'garment-receipt',orderId,...ref});}
@@ -48,6 +43,22 @@ export class OrderClosureService{
  async read(actor:TrustedActorContext,id:string,db:DB=this.database):Promise<OrderClosureSheet>{
   await new DigitalProductionAccessPolicy(db).assert(actor,'order',id,'technical');
   return this.project(actor,id,db);
+ }
+ async receiptFacts(actor:TrustedActorContext,id:string):Promise<OrderReceiptFacts>{
+  const db=await this.database.connect();
+  try{
+   await db.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+   const {orderId,closed,lines,quality,canRecordQuality,canVerifyQualityTime,canOpenReceiving,canOpenWages,
+    collection,receivingForecast,receivingSpan,outstanding}=await this.read(actor,id,db);
+   // A historical closure stops recording, not verification of the original time.
+   // Use the same current Root authority as GarmentQualityService.verifyTime.
+   const mayVerify=Boolean(canVerifyQualityTime&&(await db.query(
+    'SELECT access_is_root_actor($1) AS allowed',[actor.actorId])).rows[0]?.allowed);
+   await db.query('COMMIT');
+   return {orderId,closed,lines,quality:quality??[],canRecordQuality:!closed&&Boolean(canRecordQuality),
+    canVerifyQualityTime:mayVerify,canOpenReceiving,canOpenWages,outstanding,
+    ...(collection?{collection}:{}),...(receivingForecast?{receivingForecast}:{}),...(receivingSpan?{receivingSpan}:{})};
+  }catch(error){await db.query('ROLLBACK');throw error;}finally{db.release();}
  }
  /** Internal facts only. No route calls this entry; readers still authorize in read(). */
  async readFactsWithClient(id:string,db:PoolClient):Promise<OrderClosureSheet>{return this.project(null,id,db);}
@@ -120,27 +131,6 @@ export class OrderClosureService{
   const canRecordQuality=Boolean(actor&&(roles.includes('root_superuser')||roles.includes('quality_control')&&await new DigitalProductionAccessPolicy(db).activeRole(actor.actorId,'quality_control')));
   // Display data only. Keep it outside the closure revision and all quantity versions.
   const names=canRecordQuality?await receiptFactoryNames(db,quality.map(q=>q.receiptId)):null;
-  return {canVerifyQualityTime:Boolean(actor&&roles.includes('root_superuser')),factoryDeliveries,receivingForecast:await receivingForecast(db,id,collection.expected,collection.received,now),quality:names?quality.map(q=>({...q,supplierName:names.get(q.receiptId)??null})):quality,canRecordQuality,orderId:id,revision,productionId:native?.child_id??null,stage:closed?'特殊结案':lines.length>0&&lines.every(l=>l.packingRevisionId&&l.packingQuantity!==null&&l.packingQuantity>=l.orderedQuantity)&&outstanding.length===0?'本期装箱完成':'等待回货与装箱',lines,outstanding,canClose:Boolean(actor&&!closed&&native&&outstanding.length>0&&await this.canClose(db,actor)),canOpenReceiving:canOpenOrderReceiving(roles),canOpenRework:roles.some(r=>['root_superuser','owner_group','production_management','pmc','quality_control','order_merchandiser'].includes(r)),canOpenWages:Boolean(actor&&(roles.includes('root_superuser')||hasFinanceWageRole(roles)&&(actor.authorizationCapabilities??[]).includes('wage:view'))),closed:closed?{reason:closed.reason,outstanding:closed.outstanding,closedBy:closed.display_name,closedAt:new Date(closed.closed_at).toISOString()}:null,collection,receivingSpan:span,shipmentStatus:collection.shipmentStatus,customerReceiptStatus:'未知'};
- }
- async close(actor:TrustedActorContext,id:string,input:SpecialClosure,key:string){
-  if(!input.reason.trim()||input.reason.length>2000)fail('特殊结案必须填写具体原因');if(!/^[A-Za-z0-9._:-]{1,128}$/.test(key))fail('缺少有效操作标识');
-  const db=await this.database.connect();try{await db.query('BEGIN');await db.query("SELECT pg_advisory_xact_lock(hashtextextended('digital-production-task-lifecycle-v1',0))");if(!await this.canClose(db,actor))digitalForbidden();await new DigitalProductionAccessPolicy(db).assert(actor,'order',id,'technical');
-   const command=`closure:${id}`,payloadHash=hash(input),prior=(await db.query('SELECT * FROM digital_production_commands WHERE actor_id=$1 AND command=$2 AND key=$3',[actor.actorId,command,key])).rows[0];if(prior){if(prior.payload_hash!==payloadHash)fail('操作标识已用于不同内容');await db.query('COMMIT');return prior.response as OrderClosureSheet;}
-   // A rare, short finalization barrier: native writers use several unrelated locks.
-   // SHARE blocks every insert/update/delete (including new reworks and wage links)
-   // until the immutable snapshot commits, without changing native writer permissions.
-   // Acquire before the mother-order lock; do not also take native style/cutting
-   // locks, which writers may already hold while waiting to insert their facts.
-   await db.query('LOCK TABLE receiving_batches, receiving_receipts, receiving_receipt_corrections, receiving_packing_revisions, receiving_difference_resolutions, rework_orders, rework_wage_items IN SHARE MODE');
-   await db.query('SELECT production_order_id FROM digital_production_orders WHERE production_order_id=$1 FOR UPDATE',[id]);
-   const sheet=await this.read(actor,id,db);if(!sheet.canClose)fail('尚未进入原生产、已经结案或已正常完成，无需特殊结案');if(sheet.revision!==input.expectedRevision)fail('实绩或未清事项已变化，请刷新核对后再结案');
-   const audit=randomUUID();await db.query("INSERT INTO audit_events(id,request_id,actor_id,action,entity_type,entity_id,after_state) VALUES($1,$2,$3,'digital.order.special_close','digital_production_order',$4,$5)",[audit,actor.requestId,actor.actorId,id,JSON.stringify({reason:input.reason,outstanding:sheet.outstanding,revision:sheet.revision})]);
-   const closedAt=(await new ContextBusinessClock(this.database,db).read({kind:'order',id})).now;
-   await db.query('INSERT INTO digital_order_closures(production_order_id,reason,outstanding,source_revision,closed_by,audit_event_id,closed_at) VALUES($1,$2,$3,$4,$5,$6,$7)',[id,input.reason,JSON.stringify(sheet.outstanding),sheet.revision,actor.actorId,audit,closedAt]);
-   const source=(await db.query('SELECT source_id FROM digital_production_orders WHERE production_order_id=$1',[id])).rows[0]?.source_id;
-   if(source)await releaseSourceStock(db,actor.actorId,source,'特殊结案');
-   await new DigitalProductionTaskService(this.database).cancelForSpecialClosureWithClient(db,actor,id,input.reason);
-   const response=await this.read(actor,id,db);await db.query('INSERT INTO digital_production_commands(actor_id,command,key,payload_hash,response) VALUES($1,$2,$3,$4,$5)',[actor.actorId,command,key,payloadHash,JSON.stringify(response)]);await db.query('COMMIT');return response;
-  }catch(e){await db.query('ROLLBACK');throw e;}finally{db.release();}
+  return {canVerifyQualityTime:Boolean(actor&&roles.includes('root_superuser')),factoryDeliveries,receivingForecast:await receivingForecast(db,id,collection.expected,collection.received,now),quality:names?quality.map(q=>({...q,supplierName:names.get(q.receiptId)??null})):quality,canRecordQuality,orderId:id,revision,productionId:native?.child_id??null,stage:closed?'特殊结案':lines.length>0&&lines.every(l=>l.packingRevisionId&&l.packingQuantity!==null&&l.packingQuantity>=l.orderedQuantity)&&outstanding.length===0?'本期装箱完成':'等待回货与装箱',lines,outstanding,canOpenReceiving:canOpenOrderReceiving(roles),canOpenRework:roles.some(r=>['root_superuser','owner_group','production_management','pmc','quality_control','order_merchandiser'].includes(r)),canOpenWages:Boolean(actor&&(roles.includes('root_superuser')||hasFinanceWageRole(roles)&&(actor.authorizationCapabilities??[]).includes('wage:view'))),closed:closed?{reason:closed.reason,outstanding:closed.outstanding,closedBy:closed.display_name,closedAt:new Date(closed.closed_at).toISOString()}:null,collection,receivingSpan:span,shipmentStatus:collection.shipmentStatus,customerReceiptStatus:'未知'};
  }
 }
