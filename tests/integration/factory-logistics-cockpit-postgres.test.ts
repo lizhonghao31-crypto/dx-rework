@@ -409,7 +409,11 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    const summary=(await closure.receiptSummary(f.root,productionId)).shipment!;
    expect(summary).toMatchObject({shippedOn:null,expectedQuantity:null});
    expect(summary.receipts.map(row=>row.actualQuantity).sort()).toEqual([220,280]);
-   expect((await closure.expected(warehouse,{cuttingOrderId:cut})).items).toEqual([]);
+   // A real supplement must still identify the original factory. The old unversioned submission below stays blocked.
+   expect((await closure.expected(warehouse,{cuttingOrderId:cut})).items).toMatchObject([
+    {productionOrderId:productionId,factoryDecisionId:null,cuttingOrderIds:[cut],expectedQuantity:500,remainingQuantity:0,shippedOn:null}
+   ]);
+   expect((await service.pending(warehouse,{page:1,search:'',status:'open'})).items.some(item=>item.identity.orderId===r.id)).toBe(false);
    await expect(service.createRepeated(warehouse,{...update,productionOrderId:productionId,factoryDecisionId:null},randomUUID())).rejects.toMatchObject({statusCode:409});
    expect(await counts()).toEqual({receipts:2,links:2});
    expect((await garmentQuality(f.db,r.id)).map(row=>row.receiptId).sort()).toEqual([receipt.value.receiptId,last.value.receiptId].sort());
@@ -576,16 +580,20 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   await ctx.run(()=>ship(r));
   const before=await warehouse();
   expect(before.items).toMatchObject([{factoryShippedOn:'2026-11-24',expectedFactoryReturnDate:'2026-11-26',expectedFactoryReturnThrough:'2026-11-26',estimateExpired:false}]);
-  await ctx.run(async()=>{
+  const currentNumber=await ctx.run(async()=>{
    const manager=f.people['production-management']!,old=(await f.contracts.getCurrent(manager,r.caseId)).item!;
    const dates=(await f.contracts.schedule.state(manager,r.caseId,old.sourcingContractDocumentId))!.poDates!;
    const {lineId,expectedVersion}=dates[0]!;
    await f.contracts.schedule.request(manager,r.caseId,{expectedContractDocumentId:old.sourcingContractDocumentId,
     expectedFingerprint:old.snapshotFingerprint!,poDates:[{lineId,expectedVersion,date:'2026-12-09'}],reason:'TEST factory date only'},randomUUID());
-   expect((await f.contracts.getCurrent(manager,r.caseId)).item).toMatchObject({contractVersion:old.contractVersion+1,status:'ready'});
+   const current=(await f.contracts.getCurrent(manager,r.caseId)).item!;
+   expect(current).toMatchObject({contractVersion:old.contractVersion+1,status:'ready'});
+   expect(before.items[0]!.contractNumber).toBe(old.contractNumber);
+   expect(current.contractNumber).not.toBe(old.contractNumber);
+   return current.contractNumber;
   });
   await f.advance(ctx.scene!,'2026-11-26T15:59:59.999Z');
-  expect(await warehouse()).toEqual(before);
+  expect(await warehouse()).toEqual({...before,items:[{...before.items[0]!,contractNumber:currentNumber}]});
   await f.advance(ctx.scene!,'2026-11-26T16:00:00.000Z');
   expect((await warehouse()).items).toMatchObject([{estimateExpired:true,expectedFactoryReturnDate:'2026-11-26',balance:{remaining:10}}]);
   // A warehouse page can show orders from two different acceptance clocks.
