@@ -29,7 +29,7 @@ type OriginalFact={id:string;kind:Kind;label:string;at:string|null;dateOnly?:boo
 type OriginalFile=z.infer<typeof historySchema>['documents'][number];
 const quantities=(row:z.infer<z.ZodObject<typeof amounts>>)=>[
  ['原送货单',row.deliveryNoteReceiptId?'沿用原单':`${row.documentQuantity} 件`],['实收',`${row.actualQuantity} 件`],['次品',`${row.defectiveQuantity} 件`],
- ...(row.wasteQuantity!=null?[['废布',`${row.wasteQuantity} 件`] as const]:[]),
+ ...(row.wasteQuantity!=null?[['废片',`${row.wasteQuantity} 片`] as const]:[]),
  ...(row.deliveryNoteBasis?[['送货单包含',deliveryNoteBasisLabels[row.deliveryNoteBasis]] as const]:[]),
 ] as const;
 

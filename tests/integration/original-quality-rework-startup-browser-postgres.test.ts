@@ -185,7 +185,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   await order.cutting.record(cutter,cut,{pieceCount:1,actualCutCount:quantity,attachmentIds:[await f.image(cutter)]},randomUUID());
   const flow=new FactoryFlowService(f.db,readQualityWarehouseCraftOccupation),initial=await flow.read(f.root,order.id),step=initial.craftSteps![0]!,lineId=initial.lines[0]!.lineId;
   const logistics=initial.tasks.find(task=>task.taskKind==='process_logistics'&&task.stepRef===step.stepId)!;
-  const motion={preparationId:order.preparationId,taskId:logistics.taskId,stepRef:step.stepId,factoryId:craftSupplierId,lines:[{lineId,quantity}],occurredAt:businessNow().toISOString(),note:'TEST original returned craft pieces'};
+  const motion={preparationId:order.preparationId,taskId:logistics.taskId,stepRef:step.stepId,factoryId:craftSupplierId,lines:[{lineId,quantity}],note:'TEST original returned craft pieces'};
   const sent=await flow.warehouseCraftMotion(warehouse,order.id,{...motion,kind:'send',sourceFactId:null,expectedRevision:initial.revision},randomUUID());
   const sendFact=sent.facts.find(fact=>fact.kind==='工艺发出')!;
   const moved=async(amount:number,revision:number)=>flow.warehouseCraftMotion(warehouse,order.id,{...motion,lines:[{lineId,quantity:amount}],

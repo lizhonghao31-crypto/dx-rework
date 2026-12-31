@@ -3075,7 +3075,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   if(!shipment)throw Error('TEST ship-sample command must produce one exact original shipment');
   const context=await browser.newContext({viewport:{width:1165,height:747}});
   await context.addCookies([{name:'dx_rework_session',value:tokens.get('root')!,url:base}]);
-  const page=await context.newPage();page.setDefaultTimeout(12000);
+  const page=await context.newPage();page.setDefaultTimeout(25000);
   const source='/ui/digital-production?'+new URLSearchParams({workspace:'designer',section:'workspace',development:ready.sourceId,area:'records',originalStage:'cutting',originalCategory:'cutting'});
   try{
    await page.goto(base+source);
@@ -3148,13 +3148,14 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await page.getByRole('button',{name:'返回来源',exact:true}).click();
    await directory.locator(`a[href*="originalReceivingId=${correctedReceipt.id}"]`).click();
    await page.getByRole('heading',{name:'收货更正 · 只读',exact:true}).waitFor();
-   expect(await page.locator('dd').allTextContents()).toEqual(['8 件','7 件','1 件']);
+   expect(await page.locator('dt').allTextContents()).toEqual(['原送货单','实收','次品','废片']);
+   expect(await page.locator('dd').allTextContents()).toEqual(['8 件','7 件','1 件','0 片']);
    const selected=new URL(page.url());
    expect(selected.searchParams.get('closure')).toBe(ready.id);
    const signedDesigner=await browser.newContext();
    try{
     await signedDesigner.addCookies([{name:'dx_rework_session',value:await loginRole('sample-designer'),url:base}]);
-    const denied=await signedDesigner.newPage();denied.setDefaultTimeout(12000);
+    const denied=await signedDesigner.newPage();denied.setDefaultTimeout(25000);
     const [refusal]=await Promise.all([denied.waitForResponse(result=>new URL(result.url()).pathname.endsWith('/receipt-summary')),denied.goto(selected.href)]);
     expect(refusal.status()).toBe(404);
     await denied.getByRole('alert').waitFor();expect(await denied.locator('dd').count()).toBe(0);

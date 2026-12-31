@@ -1,4 +1,3 @@
-import {receiptSourceQuantity} from './receipt-source-quantity.js';
 import { accessibleReworkOriginalNode, canReadReworkHistoryNode, readReworkNodeHistory, reworkHistoryNode } from "./rework-node-history.js";
 import type { FinanceNodeKey } from "@dx-rework/contracts/reporting";
 import { canReadFinanceOrders, isScopedFinanceReader } from "./finance-order-access.js";
@@ -237,6 +236,25 @@ const canViewWagePeriods = (actor: TrustedActorContext): boolean =>
   actor.actorRoles.some((role) => ["root_superuser", "owner_group"].includes(role))
   || actorCapabilities(actor).includes("wage:view");
 
+// Both detail and correction read the source in the original query. A
+// receipt-linked job uses that receipt's effective counts; legacy whole-batch
+// jobs retain their existing adjustments, including an empty batch.
+const receiptSourceQuantity = `SELECT
+  CASE WHEN source.id IS NOT NULL THEN max(coalesce(c.actual_quantity,receipt.actual_quantity))
+       ELSE coalesce(sum(receipt.actual_quantity)+batch.actual_quantity_adjustment,batch.actual_quantity_adjustment)
+  END AS actual_quantity,
+  CASE WHEN source.id IS NOT NULL THEN max(coalesce(c.defective_quantity,receipt.defective_quantity))
+       ELSE coalesce(sum(receipt.defective_quantity)+batch.defective_quantity_adjustment,batch.defective_quantity_adjustment)
+  END AS defective_quantity
+  FROM receiving_batches batch
+  CROSS JOIN LATERAL (SELECT rework_receipt_identity(orders) AS id) source
+  LEFT JOIN receiving_receipts receipt ON receipt.receiving_batch_id=batch.receiving_batch_id
+    AND (source.id IS NULL OR receipt.receipt_id=source.id)
+  LEFT JOIN LATERAL (SELECT actual_quantity,defective_quantity FROM receiving_receipt_corrections
+    WHERE source.id IS NOT NULL AND receipt_id=receipt.receipt_id ORDER BY created_at DESC,correction_id DESC LIMIT 1)c ON true
+  WHERE batch.receiving_batch_id=orders.source_receiving_batch_id
+  GROUP BY batch.receiving_batch_id,source.id`;
+
 export class ReworkBusinessDetailService {
   constructor(
     private readonly database: Pool,
@@ -358,7 +376,7 @@ export class ReworkBusinessDetailService {
                   ) recent
                 ),'[]'::jsonb) entries
        ) ie_precounts ON true
-       LEFT JOIN LATERAL (${await receiptSourceQuantity(this.database)}) receiving ON true
+       LEFT JOIN LATERAL (${receiptSourceQuantity}) receiving ON true
        LEFT JOIN LATERAL (
          SELECT COALESCE(sum(entry.quantity),0)::bigint defective_quantity,
                 COALESCE(jsonb_agg(jsonb_build_object(
@@ -761,7 +779,7 @@ export class ReworkBusinessDetailService {
       const receiving = await client.query<{ actual_quantity: string; defective_quantity: string }>(
         `SELECT source.actual_quantity::text,source.defective_quantity::text
          FROM rework_orders orders
-         CROSS JOIN LATERAL (${await receiptSourceQuantity(client)}) source
+         CROSS JOIN LATERAL (${receiptSourceQuantity}) source
          WHERE orders.rework_order_id=$1`,
         [reworkOrderId],
       );

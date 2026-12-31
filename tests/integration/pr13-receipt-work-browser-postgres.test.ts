@@ -185,6 +185,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
      await page.locator('[data-system-dialog-kind="confirm"] button').last().click();
     }
     await expect.poll(async()=> (await f.db.query('SELECT status FROM rework_orders WHERE source_receipt_id=$1 AND rework_order_id=$2',[receipt,reworkOrderId])).rows[0]?.status).toBe('pending_process_configuration');
+    await page.waitForURL(url=>url.pathname==='/ui/tasks/'+reworkOrderId);
     const detail=await tab.context.request.get(h.base+'/api/rework-orders/'+reworkOrderId+'/business-detail');
     expect(detail.status(),await detail.text()).toBe(200);
     expect(await detail.json()).toMatchObject({sourceReceivingActualQuantity:[60,40,20][i],defectiveQuantity:{receiving:[2,0,0][i]}});
