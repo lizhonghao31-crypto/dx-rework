@@ -42,7 +42,8 @@ export function registerFactoryFlowRoutes(app: FastifyInstance, dependencies: Di
     const trusted=await actor(request);await service.authorizeProductionQcPhoto(trusted,id(request,'orderId'),factoryRef(request));
     const input=parse(CreateUploadIntentSchema,request.body);
     if(!['image/jpeg','image/png','image/webp'].includes(input.mimeType))throw new ApplicationError('VALIDATION_ERROR','QC图片仅支持 JPG、PNG、WebP',400);
-    return attachments.createUploadIntent(trusted,input);
+    return attachments.createUploadIntent(trusted,input,undefined,
+      (db,attachmentId)=>service.recordInspectionUpload(db,trusted,attachmentId,{orderId:id(request,'orderId'),...factoryRef(request)}));
   });
   app.post(`${factoryPhoto}/attachments/:attachmentId/finalize`,async request=>{
     const trusted=await actor(request);await service.authorizeProductionQcPhoto(trusted,id(request,'orderId'),factoryRef(request));

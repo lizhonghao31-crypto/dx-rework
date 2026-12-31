@@ -5,7 +5,8 @@ const actionSelector = [
   'button[type="submit"]:enabled', 'input[type="submit"]:enabled', 'form button:not([type]):enabled',
   'button.dx-button--primary:enabled', '.mobile-actions button:enabled',
   '.responsibility-actions button:enabled', '.process-worker-actions button:enabled',
-  '.qc11-work button.qc11-transition:enabled', '.cr-review .cr-action', '.mobile-primary-navigation',
+  '.qc11-work button.qc11-transition:enabled',
+  '.qc-visit .qc-visit-end > summary', '.qc-visit .qc-visit-actions', '.qc-visit .qc-visit-pair button:enabled', '.cr-review .cr-action', '.mobile-primary-navigation',
 ].join(', ');
 
 export function notificationActions(notice: HTMLElement): HTMLElement[] {

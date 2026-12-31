@@ -202,9 +202,11 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
    await page.getByRole('region',{name:'站内提醒'}).getByText(notice.title).waitFor();
    await editor.waitFor();
    await routeIsolatedQualityPhotos(tab.context,f.storage);
-   await editor.getByLabel('本次记录这项PO').first().check();
+   await page.screenshot({path:join(h.evidence,'qc-form-entry.png'),fullPage:true});
+   expect(await editor.getByRole('button',{name:'需处理',exact:true}).count()).toBe(1);
    await editor.getByLabel('本次新增成品量（选填）').fill('6');
    expect(await editor.locator('input[max="100"]').count()).toBe(0);
+   await editor.getByText('现场说明与关键事件',{exact:true}).click();
    await editor.getByRole('checkbox',{name:/首件事件/}).check();
    const files=await Promise.all(Array.from({length:31},async(_,i)=>({name:'TEST-'+i+'.png',mimeType:'image/png',buffer:await sharp({create:{width:35,height:35,channels:3,background:{r:i*7,g:24,b:122}}}).png().toBuffer()})));
    const upload=editor.getByLabel('本次现场照片',{exact:true});
@@ -212,7 +214,8 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
    await upload.setInputFiles(files.slice(0,30));
    await expect.poll(()=>editor.locator('.qc-progress-photos figure').count(),{timeout:50000}).toBe(30);
    await page.screenshot({path:join(h.evidence,'assigned-qc.png'),fullPage:true});
-   const save=editor.getByRole('button',{name:'保存本次进度与照片'});
+   const save=editor.getByRole('button',{name:'提交',exact:true});
+   await expect.poll(()=>save.isEnabled(),{timeout:50000}).toBe(true);
    for (const width of [1363,1024,390]) {
     await page.setViewportSize({width,height:width===390?844:850});
     await save.evaluate(b=>b.scrollIntoView({block:'end',behavior:'instant'}));
@@ -231,7 +234,11 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
    const record=(await h.db.query('SELECT collected_at FROM digital_qc_progress_records WHERE record_id=$1',[(await res.json()).recordId])).rows[0];
    expect(record.collected_at.getTime()).toBeGreaterThanOrEqual(progressStart);
    expect((await reports.detail(f.root,id)).order.completedQuantity).toBe(6);
-   await editor.getByText('15%',{exact:true}).waitFor();
+   await editor.getByText(/已报 6 \/ 40 · 15%/).waitFor();
+   const originalProgress=async()=>await (await tab.context.request.get(h.base+'/api/digital-production/orders/'+original.id+'/qc-progress')).json();
+   const afterProduction=(await originalProgress()).executions[0];
+   expect((await flow.read(qc,original.id)).productionChecks![0]!.inspected).toBe(false);
+   expect(afterProduction.records[0].observations[0].outboundOpinion).toBeUndefined();
    expect(await page.getByRole('region',{name:'站内提醒'}).isVisible()).toBe(true);
    await page.setViewportSize({width:1363,height:850});
    await editor.getByLabel('办理内容').selectOption('photos');
@@ -241,39 +248,45 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
    await save.click();expect((await done).ok()).toBe(true);
    expect((await reports.detail(f.root,id)).order.completedQuantity).toBe(6);
    await expect.poll(()=>editor.getByLabel('办理内容').inputValue()).toBe('progress');
-   const nav=page.getByRole('navigation',{name:'生产填报'});
+   expect((await originalProgress()).executions[0].lineClocks).toEqual(afterProduction.lineClocks);
+   const plant=editor;
+   const opinion=editor.getByRole('button',{name:'是',exact:true});
+   await opinion.click();await opinion.click();expect(await opinion.getAttribute('aria-pressed')).toBe('false');
    await page.setViewportSize({width:390,height:844});
    await page.screenshot({path:join(h.evidence,'assigned-mobile.png'),fullPage:true});
    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
-   await nav.getByText('成衣检查').click();
-   await page.locator('.factory-production-qc').waitFor();
-   const plant=page.getByRole('group',{name:'本次检查',exact:true});
    expect(await plant.locator('input[name="at"]').count()).toBe(0);
-   await plant.getByLabel('本次结论').first().selectOption('合格');
+   await plant.getByRole('button',{name:'合格',exact:true}).click();await editor.getByRole('button',{name:'否',exact:true}).click();
    let activeOrder:string|null=id;
    const changedOrder=async()=>{activeOrder=null;return true;};
    expect(await canLeaveProductionPanel(new Set([changedOrder]),()=>activeOrder===id)).toBe(false);
    await page.getByRole('button',{name:'刷新',exact:true}).first().click();
    await page.locator('[data-system-dialog-kind="confirm"]').getByRole('button',{name:'取消',exact:true}).click();
-   await nav.getByText('历史记录').click();
-   const unsaved=page.locator('[data-system-dialog-kind="confirm"]');
-   await unsaved.getByText(/成衣检查尚未保存/).waitFor({timeout:6000});
-   await unsaved.getByRole('button',{name:'取消',exact:true}).click();
-   expect(await plant.getByLabel('本次结论').first().inputValue()).toBe('合格');
+   await editor.getByText('历史记录',{exact:true}).click();
+   await editor.getByText('暂无检查记录。').waitFor();
+   await editor.getByText('历史记录',{exact:true}).click();
+   expect(await plant.getByRole('button',{name:'合格',exact:true}).getAttribute('aria-pressed')).toBe('true');
    const submittedAt=businessNow().getTime();
    await page.screenshot({path:join(h.evidence,'assigned-inspection.png'),fullPage:true});
    const [outcome]=await Promise.all([page.waitForResponse(r=>r.url().endsWith('/production-qc')&&r.request().method()==='POST'),
-    plant.getByRole('button',{name:'保存工厂检查'}).click()]);
+    save.click()]);
    expect(outcome.status(),(await outcome.text()).slice(0,200)).toBeLessThan(300);
    expect(outcome.request().postDataJSON()).not.toHaveProperty('occurredAt');
    const check=(await flow.read(qc,original.id)).productionChecks![0]!;
    expect(check).toMatchObject({result:'合格',completedQuality:'现场登记'});
    expect(Date.parse(check.completedAt!)).toBeGreaterThanOrEqual(submittedAt);
-   await nav.getByText('完工与发货').click();
+   await editor.getByText('质检已保存。',{exact:true}).waitFor();
+   expect((await originalProgress()).executions[0].lineClocks).toEqual(afterProduction.lineClocks);
+   expect((await reports.detail(f.root,id)).order.completedQuantity).toBe(6);
+   expect((await flow.read(qc,original.id)).productionInspectionHistory![0]!.checks[0]!.outboundOpinion).toBe(false);
+   await editor.getByText('完工与发货',{exact:true}).click();
    await page.screenshot({path:join(h.evidence,'assigned-completion.png'),fullPage:true});
    for(const [name,confirm,status] of [['生产完成','确认生产完成','production_completed'],['登记发货','确认已发货','shipped']] as const){
     expect(await page.getByRole('region',{name:'站内提醒'}).isVisible()).toBe(true);
-    await page.getByRole('button',{name,exact:true}).click();
+    const action=page.getByRole('button',{name,exact:true});
+    await action.waitFor({state:'attached'});
+    if(!await action.isVisible())await editor.getByText('完工与发货',{exact:true}).click();
+    await action.click();
     await page.getByRole('button',{name:confirm,exact:true}).click();
     await expect.poll(async()=>(await reports.detail(f.root,id)).order.status).toBe(status);
    }
@@ -283,7 +296,7 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
    expect(pending.items.find(row=>row.identity.orderId===original.id)).toMatchObject({factoryShippedOn:logistics.shippedOn,
     expectedFactoryReturnDate:beijingCalendarDate(new Date(logistics.arrivalRange!.fromInclusive)),balance:{remaining:40}});
    await page.unroute('**/digital-production/notifications/**');
-   await nav.getByText('历史记录').click();
+   await editor.getByText('历史记录',{exact:true}).click();
    await page.getByText(/生产历史（1 条）/).waitFor();
    await page.setViewportSize({width:390,height:844});
    await page.goto(new URL('/ui/production-dashboard',page.url()).href);
@@ -292,9 +305,224 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
    await page.screenshot({path:join(h.evidence,'assigned-board.png'),fullPage:true});
   }catch(e){
-   throw new Error(String(e)+' '+(await page.locator('body').innerText()).slice(-850)+' '+JSON.stringify(h.requests.filter(r=>r.status>=400).slice(-3)));
+   await page.screenshot({path:join(h.evidence,'qc-error.png'),fullPage:true});
+   throw new Error(String(e)+' '+(await page.locator('body').innerText()).slice(-1600)+' '+JSON.stringify(h.requests.filter(r=>r.status>=400).slice(-3)));
   }finally{await tab.close();}
  });
+ it('pairs factory visits by exact PO and retries only the unconfirmed part after a rejection or lost response',async()=>{
+  const f=h.f,original=await f.bulkReady('无',undefined,2,f.sourcing,{quantity:100}),qc=f.people.qc!,flow=new FactoryFlowService(f.db);
+  const cutter={...f.people['cutting-worker']!,authorizationCapability:'cutting:records:create',authorizationCapabilities:['cutting:records:create']};
+  for(const cut of (await f.db.query('SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1',[original.caseId])).rows)
+   await original.cutting.record(cutter,cut.cutting_order_id,{pieceCount:1,actualCutCount:100,attachmentIds:[await f.image(cutter)]},randomUUID());
+  const before=await flow.read(f.root,original.id),occurredAt=businessNow().toISOString();
+  await flow.dispatch(f.people.warehouse!,original.id,{expectedRevision:before.revision,supplierId:f.supplierId,occurredAt,note:'TEST original workshop dispatch'},randomUUID());
+  const current=await flow.read(f.root,original.id),task=current.tasks.find(row=>row.taskKind==='factory_production_qc')!;
+  await new DigitalProductionTaskService(f.db).reassign(f.root,task.taskId,qc.actorId,randomUUID());
+  const reports=new ProductionReportingService(f.db),id=current.productionId!;
+  await reports.report(f.root,id,{position:1,businessDate:beijingCalendarDate(new Date(occurredAt)),quantity:84},randomUUID());
+  const tab=await h.open(qc.actorId,1363,{},'/ui/my-tasks?q='+encodeURIComponent(task.identity!.designStyleNo)),page=tab.page;
+  const progress:string[]=[],quality:string[]=[],uploads:string[]=[];
+  try{
+   page.setDefaultTimeout(12500);
+   const editor=page.locator('.qc-visit-editor'),button=(name:string)=>editor.getByRole('button',{name,exact:true});
+   await page.locator('a.my-todo-row[href*="'+task.taskId+'"]').first().click();
+   await editor.getByText(/已报 84 \/ 100/).waitFor();
+   expect(new URL(page.url()).pathname).toBe('/ui/production-reporting/'+id);
+   const photo=await routeIsolatedQualityPhotos(tab.context,f.storage);
+   page.on('request',r=>{if(r.url().endsWith('/upload-intents'))uploads.push(r.url());});
+   await page.route('**/factory-flow/production-qc',async route=>{
+    quality.push(route.request().headers()['idempotency-key']!);
+    if(quality.length===1){
+     // Same order and factory, different PO. The scoped image must make
+     // the real inspection write roll back without consuming the key.
+     const other=route.request().postDataJSON();
+     other.checks[0].lineId=current.lines[1]!.lineId;
+     const rejected=await route.fetch({postData:other});
+     expect(rejected.status(),await rejected.text()).toBe(409);
+     expect(await rejected.text()).toContain('检查图片不属于本厂本次 PO');
+     return route.fulfill({response:rejected});
+    }
+    await route.continue();
+   });
+   await page.route('**/qc-progress',async route=>{
+    if(route.request().method()!=='POST')return route.continue();
+    progress.push(route.request().headers()['idempotency-key']!);
+    if(progress.length!==2)return route.continue();
+    // Lose the second PO's acknowledgement after the actual transaction commits.
+    const saved=await route.fetch();expect(saved.status(),await saved.text()).toBe(200);
+    await route.abort('failed');
+   });
+   const capture=async(stage:string)=>{
+    for(const width of [1363,390]){
+     await page.setViewportSize({width,height:844});await page.evaluate(()=>window.scrollTo(0,0));
+     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+     if(stage!=='report'){
+      const main=button(stage==='both'?'提交':'重新保存');
+      await main.click({trial:true});
+      expect(await main.evaluate(button=>{
+       const nav=document.querySelector('.mobile-primary-navigation')?.getBoundingClientRect();
+       return !nav?.height||button.getBoundingClientRect().bottom<=nav.top;
+      })).toBe(true);
+      expect(await button('是').evaluate(el=>el.getBoundingClientRect().top===el.nextElementSibling?.getBoundingClientRect().top)).toBe(true);
+      // Capture the complete long page at original width, keeping the live
+      // fixed footer and mobile navigation below the last content row.
+      const height=await page.evaluate(()=>Math.max(innerHeight,document.documentElement.scrollHeight));
+      await page.setViewportSize({width,height});
+     }
+     await page.screenshot({path:join(h.evidence,'visit-'+stage+'-'+width+'.png'),fullPage:true});
+    }
+    await page.setViewportSize({width:390,height:844});
+   };
+   await editor.getByLabel('本次新增成品量（选填）').fill('16');
+   await button('需处理').click();await editor.getByLabel('问题说明').fill('右袖口跳线，已通知车间。');await button('否').click();
+   await editor.getByLabel('本次现场照片',{exact:true}).setInputFiles([photo,{...photo,name:'TEST work.png',
+    buffer:await sharp({create:{width:25,height:25,channels:3,background:'green'}}).png().toBuffer()}]);
+   await expect.poll(()=>button('提交').isEnabled()).toBe(true);
+   await editor.getByLabel('质检报告图片（选填）',{exact:true}).setInputFiles({...photo,name:'TEST detail.png'});
+   await expect.poll(()=>button('提交').isEnabled()).toBe(true);
+   await capture('both');await button('提交').click();
+   await editor.getByText('进度已保存，质检未保存。',{exact:true}).waitFor();
+   await editor.getByText(/累计 100 件/).waitFor();
+   expect((await reports.detail(f.root,id)).order.completedQuantity).toBe(100);
+   expect((await flow.read(qc,original.id)).productionInspectionHistory).toHaveLength(0);
+   await capture('retry');await button('重新保存').click();
+   await editor.getByText('进度已保存，质检已保存。',{exact:true}).waitFor();
+   expect(progress).toHaveLength(1);expect(quality).toEqual([progress[0],progress[0]]);expect(uploads).toHaveLength(3);
+   const history=(await flow.read(qc,original.id)).productionInspectionHistory!;
+   expect(history).toHaveLength(1);
+   expect(history[0]).toMatchObject({submissionId:progress[0],productionId:id,factoryDecisionId:null,
+    checks:[{lineId:current.lines[0]!.lineId,outboundOpinion:false,result:'需处理',problem:'右袖口跳线，已通知车间。'}]});
+   expect(history[0]!.checks[0]!.attachmentIds).toHaveLength(1);
+   await editor.getByText('历史记录',{exact:true}).click();
+   await editor.getByText('是否同意出厂？否',{exact:true}).waitFor();
+   expect(await editor.getByRole('link',{name:/查看现场照片/}).count()).toBe(2);
+   expect(await editor.getByRole('link',{name:/查看原质检图片/}).count()).toBe(1);
+   await page.getByRole('navigation',{name:'选择 PO'}).getByRole('button').nth(1).click();
+   await editor.getByText(/已报 0 \/ 100/).waitFor();
+   await editor.getByLabel('本次新增成品量（选填）').fill('5');await button('合格').click();await button('是').click();
+   await button('提交').click();
+   await editor.getByText('进度结果待核对，质检已保存。',{exact:true}).waitFor();
+   expect((await reports.detail(f.root,id)).order.completedQuantity).toBe(105);
+   await button('重新保存').click();
+   await editor.getByText('进度已保存，质检已保存。',{exact:true}).waitFor();
+   expect(progress).toHaveLength(3);expect(progress[2]).toBe(progress[1]);expect(quality).toHaveLength(3);
+   expect(quality[2]).toBe(progress[1]);expect(progress[1]).not.toBe(progress[0]);
+   expect((await reports.detail(f.root,id)).order.completedQuantity).toBe(105);
+   const saved=(await flow.read(qc,original.id)).productionInspectionHistory!;
+   expect(saved).toHaveLength(2);
+   expect(saved.find(record=>record.submissionId===progress[1])!.checks[0]!.outboundOpinion).toBe(true);
+   const records=await h.db.query('SELECT observations,cardinality(attachment_ids) AS photos FROM digital_qc_progress_records WHERE observations @> $1::jsonb',
+    [JSON.stringify([{submissionId:progress[0]}])]);
+   expect(records.rows).toMatchObject([{observations:[{lineId:current.lines[0]!.lineId,additionalFinishedQuantity:16}],photos:2}]);
+   await page.goto(h.base+'/ui/digital-production?workspace=quality&kind=factory&status=completed&search='+encodeURIComponent(current.lines[0]!.poNumber!));
+   await page.getByRole('button',{name:'查看报告',exact:true}).click();
+   const report=page.locator('.qc-visit-history');await report.getByText('是否同意出厂？否',{exact:true}).waitFor();
+   expect(await report.innerText()).toContain('右袖口跳线，已通知车间。');
+   expect(await report.getByRole('link').count()).toBe(3);expect(await report.getByRole('button').count()).toBe(0);
+   for(const link of await report.getByRole('link').all()){
+    const url=new URL((await link.getAttribute('href'))!,h.base);
+    const image=await tab.context.request.get(url.href,{maxRedirects:0});
+    expect(image.status()).toBe(302);expect(image.headers()['location']).toMatch(/^https:\/\/private\.example\.test\//);
+    if(url.pathname.includes('/production-qc/')){
+     const wrong=url.href.replace(current.lines[0]!.lineId,current.lines[1]!.lineId);
+     expect((await tab.context.request.get(wrong,{maxRedirects:0})).status()).toBe(404);
+    }
+   }
+   await capture('report');
+   // Keep the original multi-PO forms on this plant, with their original
+   // save actions. A joint observation alone does not create production.
+   const white=current.lines[1]!.lineId;
+   await page.goto(h.base+'/ui/production-reporting/'+id+'?qcLine='+white);
+   const selector=page.getByRole('navigation',{name:'选择 PO'});
+   await selector.getByRole('button',{name:'同厂多 PO 合报'}).click();
+   const group=page.locator('.qc-production-progress');
+   await page.getByRole('button',{name:'保存工厂检查',exact:true}).waitFor();
+   const chosen=group.getByRole('checkbox',{name:'本次记录这项PO'});
+   await chosen.nth(0).check();await chosen.nth(1).check();
+   await group.getByLabel('本次说明',{exact:true}).fill('TEST 同一厂单两项 PO 一次记录');
+   const joint=page.waitForResponse(r=>r.url().endsWith('/qc-progress')&&r.request().method()==='POST');
+   await group.getByRole('button',{name:'保存本次进度与照片',exact:true}).click();
+   expect((await joint).ok()).toBe(true);
+   expect((await joint).request().postDataJSON().observations).toHaveLength(2);
+   await group.getByText('本次记录已保存。',{exact:true}).waitFor();
+   await expect.poll(()=>chosen.nth(0).isEnabled()).toBe(true);
+   await selector.getByRole('button').nth(1).click();
+   await editor.getByText(/已报 5 \/ 100/).waitFor();
+   expect((await reports.detail(f.root,id)).order.completedQuantity).toBe(105);
+
+   // Lose both responses on the original plant before a partial transfer.
+   const lost=new Map<string,{key:string;body:string}>();
+   for(const path of ['/qc-progress','/factory-flow/production-qc']){
+    await page.route('**'+path,async route=>{
+     if(route.request().method()!=='POST')return route.fallback();
+     const response=await route.fetch();
+     expect(response.ok(),await response.text()).toBe(true);
+     lost.set(path,{key:route.request().headers()['idempotency-key']!,body:route.request().postData()!});
+     await route.abort('failed');
+    },{times:1});
+   }
+   await editor.getByLabel('现场状态').selectOption('working');
+   await button('合格').click();
+   await button('提交').click();
+   await editor.getByText('进度结果待核对，质检结果待核对。',{exact:true}).waitFor();
+   expect(lost.size).toBe(2);
+   // Transfer only the unfinished 95 white garments to another plant. The
+   // original QC's draft and saved photos must not leak to that plant.
+   const root={...f.root,authorizationCapability:'sourcing:view',authorizationCapabilities:[...(f.root.authorizationCapabilities??[]),'sourcing:view','sourcing:factory_change:request','sourcing:factory_change:verify','sourcing:owner:approve']};
+   const name='TEST新厂'+randomUUID().slice(0,6);
+   const supplier=await f.access.createSupplier(f.root,CreateSupplierSchema.parse({supplierCode:'TEST-QC-'+randomUUID().slice(0,6).toUpperCase(),supplierType:'factory',supplierName:name,address:'TEST',contractEntityName:'TEST factory',partyBRepresentative:'TEST',payeeName:'TEST',bankAccount:'TEST0001',bankName:'TEST',changeReason:'TEST真实余量转厂范围'}));
+   await f.sourcing.requestFactoryChange({...root,authorizationCapability:'sourcing:factory_change:request'},original.caseId,{supplierId:supplier.supplierId,unitPrice:'12',changeReason:'TEST原厂白色5件保留，余95件转厂'},randomUUID());
+   let transfer=(await f.sourcing.getCurrentFactoryChange(root,original.caseId)).item!;
+   if(transfer.status==='pending_management'){
+    await f.sourcing.decideFactoryChange({...root,authorizationCapability:'sourcing:factory_change:verify'},original.caseId,transfer.factoryChangeRequestId,{decision:'approved',verificationReason:'TEST总监核实余量及新厂排期'},randomUUID());
+    transfer=(await f.sourcing.getCurrentFactoryChange(root,original.caseId)).item!;
+   }
+   if(transfer.status==='pending_owner')await f.sourcing.decideFactoryChange({...root,authorizationCapability:'sourcing:owner:approve'},original.caseId,transfer.factoryChangeRequestId,{decision:'approved',verificationReason:'TEST老板批准真实余量和合同价格'},randomUUID());
+   await page.getByRole('button',{name:'刷新',exact:true}).first().click();
+   await page.locator('[data-system-dialog-kind="confirm"]').getByRole('button',{name:'确认',exact:true}).click();
+   await editor.getByText(/已报 5 \/ 5/).waitFor();
+   const sent=new Map<string,{key:string;body:string}>();
+   page.on('request',r=>{
+    if(r.method()==='POST')for(const path of lost.keys())if(r.url().endsWith(path)){
+     sent.set(path,{key:r.headers()['idempotency-key']!,body:r.postData()!});
+    }
+   });
+   await button('重新保存').click();
+   await editor.getByText('进度已保存，质检已保存。',{exact:true}).waitFor();
+   expect(sent).toEqual(lost);
+   expect((await reports.detail(f.root,id)).order.completedQuantity).toBe(105);
+   const savedId=lost.get('/qc-progress')!.key;
+   expect((await flow.read(qc,original.id)).productionInspectionHistory!.filter(r=>r.submissionId===savedId)).toHaveLength(1);
+   const once=await h.db.query('SELECT 1 FROM digital_qc_progress_records WHERE observations @> $1::jsonb',[JSON.stringify([{submissionId:savedId}])]);
+   expect(once.rowCount).toBe(1);
+   await page.reload();await editor.getByText(/已报 5 \/ 5/).waitFor();
+   const origin=page.waitForResponse(r=>r.url().endsWith('/qc-progress/upload-intents'));
+   await editor.getByLabel('本次现场照片',{exact:true}).setInputFiles({...photo,name:'TEST old plant.png'});
+   const imageId=(await (await origin).json()).attachmentId;
+   await expect.poll(()=>button('提交').isEnabled()).toBe(true);
+   const reuse=await tab.context.request.post(h.base+'/api/digital-production/orders/'+original.id+'/factory-flow/production-qc',{
+    headers:{'idempotency-key':randomUUID()},data:{expectedRevision:(await flow.read(qc,original.id)).revision,
+     factoryDecisionId:null,note:'',checks:[{lineId:white,result:'合格',problem:'',attachmentIds:[imageId]}]},
+   });
+   expect(reuse.status(),await reuse.text()).toBe(409);
+   expect(await reuse.text()).toContain('进度照不能作为质检照');
+   await page.getByRole('button',{name:'切换工厂'}).click();
+   await page.getByRole('searchbox',{name:'搜索负责的生产单'}).fill(name);
+   const incoming=page.locator('.qc11-aside>a').filter({hasText:name});
+   await incoming.waitFor();expect(await incoming.getAttribute('href')).toContain('factoryDecisionId=');
+   await incoming.click();await page.locator('[data-system-dialog-kind="confirm"]').getByRole('button',{name:'确认',exact:true}).click();
+   await editor.getByText(/已报 0 \/ 95/).waitFor();
+   expect(new URL(page.url()).searchParams.get('factoryDecisionId')).toBeTruthy();
+   expect(await selector.innerText()).toContain(current.lines[1]!.poNumber!);
+   expect(await editor.locator('figure').count()).toBe(0);
+   expect(await button('是').getAttribute('aria-pressed')).toBe('false');
+   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+   await page.screenshot({path:join(h.evidence,'visit-split-390.png'),fullPage:true});
+  }catch(cause){
+   await page.screenshot({path:join(h.evidence,'visit-error.png'),fullPage:true});
+   throw new Error(String(cause)+' '+(await page.locator('body').innerText()).slice(-1350)+' '+JSON.stringify(h.requests.filter(r=>r.status>=400).slice(-3)));
+  }finally{await tab.close();}
+ },testExecutionConfig.correctnessTimeoutMs*2);
  it('uses the original assigned quality form for an exact plant and receipt, and refuses a superseded receipt quantity',async()=>{
   const f=h.f,original=await f.bulkReady('无',undefined,1,f.sourcing,{quantity:500}),qc=f.people.qc!,warehouse=f.people.warehouse!,flow=new FactoryFlowService(f.db);
   const cut=(await f.db.query('SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1',[original.caseId])).rows[0].cutting_order_id;
@@ -332,35 +560,39 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
   const pagePath=`/ui/digital-production?workspace=quality&kind=factory&search=${encodeURIComponent(style)}`;
   const tab=await h.open(qc.actorId,1165,{},pagePath);
   try{
-   const plant=tab.page.getByRole('region',{name:'在厂加工检查清单',exact:true}),plantLink=plant.getByRole('link',{name:'办理本批检查',exact:true});
+   const plant=tab.page.getByRole('region',{name:'驻厂 QC 报告清单',exact:true}),plantLink=plant.getByRole('button',{name:'查看报告',exact:true});
    await plantLink.click();
-   expect(new URL(tab.page.url()).searchParams.get('qualityProduction')).toBe(production);
-   expect(new URL(tab.page.url()).searchParams.get('qualityDecision')).toBe('original');
-   expect(new URL(tab.page.url()).searchParams.get('line')).toBe(line.lineId);
-   const plantForm=tab.page.getByRole('group',{name:'本次检查',exact:true});await plantForm.waitFor();
-   expect(await plantForm.getByLabel('本次结论').count()).toBe(1);
+   await tab.page.getByText('暂无检查记录。',{exact:true}).waitFor();
+   expect(await tab.page.getByRole('button',{name:'提交',exact:true}).count()).toBe(0);
+   const oldHref=h.base+'/ui/digital-production?'+new URLSearchParams({factory:original.id,factoryAction:'productionQc',qualityProduction:production,qualityDecision:'original',line:line.lineId,returnTo:pagePath});
+   await tab.page.goto(oldHref);
+   const plantForm=tab.page.locator('.qc-visit-editor');await plantForm.waitFor();
+   expect(new URL(tab.page.url()).pathname).toBe('/ui/production-reporting/'+production);
+   expect(new URL(tab.page.url()).searchParams.get('factoryDecisionId')).toBe(null);
+   expect(new URL(tab.page.url()).searchParams.get('qcLine')).toBe(line.lineId);
+   expect(await plantForm.getByRole('button',{name:'合格',exact:true}).count()).toBe(1);
    expect(await tab.page.getByRole('heading',{name:'大货洗水',exact:true}).count()).toBe(0);
    const beforePlant=(await f.db.query('SELECT count(*)::int AS count FROM rework_orders')).rows[0].count;
    const uploadStarted=Promise.withResolvers<void>(),uploadProceed=Promise.withResolvers<void>();
    const plantPhoto=await routeIsolatedQualityPhotos(tab.context,f.storage,()=>{uploadStarted.resolve();return uploadProceed.promise;});
-   const plantBack=tab.page.getByRole('button',{name:'返回来源',exact:true});
+   const plantBack=tab.page.getByRole('link',{name:'返回来源',exact:true});
    try{
     await plantForm.getByLabel('质检报告图片（选填）',{exact:true}).setInputFiles(plantPhoto);
     await uploadStarted.promise;
     await plantBack.click();
-    expect(new URL(tab.page.url()).searchParams.get('qualityProduction')).toBe(production);
+    expect(new URL(tab.page.url()).pathname).toBe('/ui/production-reporting/'+production);
     expect(await tab.page.locator('[data-system-dialog-kind="confirm"]').count()).toBe(0);
    }finally{uploadProceed.resolve();}
-   await plantForm.getByText(/文件已就绪，尚未登记检查/).waitFor();
+   await expect.poll(()=>plantForm.getByRole('button',{name:'提交',exact:true}).isEnabled()).toBe(true);
    await plantBack.click();
    const leave=tab.page.locator('[data-system-dialog-kind="confirm"]');
-   await leave.getByText('加工检查报告图片尚未保存，仍要离开？',{exact:true}).waitFor();
+   await leave.getByText('本次生产进度、质量检查或照片尚未保存，离开会丢弃输入。是否离开？',{exact:true}).waitFor();
    await leave.getByRole('button',{name:'取消',exact:true}).click();
    await plantForm.getByRole('img',{name:plantPhoto.name,exact:true}).waitFor();
    await plantBack.click();
    await leave.getByRole('button',{name:'确认',exact:true}).click();
    await plantLink.waitFor();
-   await plantLink.click();
+   await tab.page.goto(oldHref);
    await plantForm.waitFor();
    expect(await plantForm.getByRole('img',{name:plantPhoto.name,exact:true}).count()).toBe(0);
    await tab.context.unroute('https://private.example.test/');
@@ -375,8 +607,9 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
     result:'需处理',problem:'TEST actual issue, fault quantity not established'})]);
    expect(savedHistory).toMatchObject({productionId:production,factoryDecisionId:null,checks:[{lineId:line.lineId}]});
    expect(savedHistory.checks[0]).not.toHaveProperty('attachmentIds');
+   expect(savedHistory.checks[0]).not.toHaveProperty('outboundOpinion');
    await tab.page.reload();
-   await tab.page.getByText('TEST actual issue, fault quantity not established',{exact:true}).waitFor();
+   await plantForm.getByText('历史记录',{exact:true}).click();
    const historyEntry=tab.page.getByText('工厂检查历史',{exact:true});
    await historyEntry.click();
    const history=historyEntry.locator('..');
@@ -385,8 +618,11 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
    expect(await history.innerText()).toContain(new Date(savedHistory.occurredAt).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'}));
    expect(await tab.page.getByRole('button',{name:/返工/}).count()).toBe(0);
    expect((await f.db.query('SELECT count(*)::int AS count FROM rework_orders')).rows[0].count).toBe(beforePlant);
-   await tab.page.getByRole('button',{name:'返回来源',exact:true}).click();
+   await plantBack.click();
    await plant.getByText('没有符合条件的检查记录。',{exact:true}).waitFor();
+   await tab.page.goto(h.base+pagePath+'&status=completed');
+   await plantLink.click();
+   await tab.page.getByText('TEST actual issue, fault quantity not established',{exact:true}).waitFor();
    expect(new URL(tab.page.url()).searchParams.get('search')).toBe(style);
    await tab.page.goto(h.base+pagePath.replace('kind=factory','kind=garment'));
    const queue=tab.page.getByRole('region',{name:'成衣到仓检查清单',exact:true}),row=queue.getByRole('row').filter({hasText:'280 件'});
@@ -463,6 +699,7 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
    await tab.page.getByRole('alert').filter({hasText:'本批实收或数量版本已变化'}).waitFor();
    expect(await tab.page.getByRole('button',{name:'保存到仓质检',exact:true}).count()).toBe(0);
    await tab.page.getByRole('button',{name:'返回来源',exact:true}).click();
+   await remaining.first().waitFor();
    await expect.poll(()=>remaining.count()).toBe(2);
    const refreshed=new URL((await remaining.filter({hasText:'去检查'}).first().getAttribute('href'))!,tab.page.url());
    const entries=await remaining.evaluateAll(links=>links.map(link=>(link as HTMLAnchorElement).href));
@@ -479,6 +716,7 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
    const myTasks=h.base+'/ui/my-tasks?module=digital_production&q='+encodeURIComponent(style);
    await tab.page.goto(myTasks);
    const arrivals=tab.page.locator('a.my-todo-row[href*="closure="]');
+   await arrivals.first().waitFor();
    await expect.poll(()=>arrivals.count()).toBe(2);
    const correctedTask=arrivals.filter({hasText:'本批实收270件'}),secondTask=arrivals.filter({hasText:'本批实收2件'});
    expect(await correctedTask.innerText()).toContain(line.color+' · 本批实收270件 · 到仓 '+new Date(intake.value.receivedAt).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false}));
@@ -833,9 +1071,18 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
   await expect(taskService.qualityDirectory(warehouse,'craft',qualityQuery)).rejects.toMatchObject({statusCode:403});
   const qualityTab=await h.open(qc.actorId,1165,{},`/ui/digital-production?workspace=quality&kind=craft&search=${encodeURIComponent(qualityStyle)}`);
   try{
-   await qualityTab.page.getByRole('heading',{name:'质量中心',exact:true}).waitFor();
+   await qualityTab.page.getByRole('heading',{name:'二次工艺回仓检查',exact:true}).waitFor();
    const queue=qualityTab.page.getByRole('region',{name:'工艺回仓质检原任务',exact:true});
    const open=queue.getByRole('link',{name:'办理本批检查',exact:true});
+   await open.waitFor();
+   for(const width of [1165,390]){
+    await qualityTab.page.setViewportSize({width,height:900});
+    await qualityTab.page.screenshot({path:join(h.evidence,'craft-'+width+'.png'),fullPage:true});
+    const box=await open.boundingBox();
+    expect(box!.width).toBeGreaterThan(70);
+    expect(box!.height).toBeGreaterThanOrEqual(40);
+    expect(box!.x+box!.width).toBeLessThanOrEqual(width);
+   }
    const entry=new URL((await open.getAttribute('href'))!,qualityTab.page.url());
    expect(entry.searchParams.get('qualityTask')).toBe(qcTask.task_id);
    expect(entry.searchParams.get('qualityReturn')).toBe(in4.factId);

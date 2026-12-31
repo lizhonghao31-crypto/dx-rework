@@ -1,3 +1,4 @@
+import type {ReceiptWorkStage} from '@dx-rework/contracts/production-readiness';
 import type {DeliveryNoteBasis} from '@dx-rework/contracts';
 import type {PackingActualTime,PackingAllocation} from '@dx-rework/contracts';
 export type ReworkStatus = "draft" | "active" | "completed" | null;
@@ -7,7 +8,7 @@ export type ReceivingHistoryItem = Readonly<{
   factoryName?: string;
   poNumber?: string;
   color?: string;
-  work?:{orderId:string;status:ReworkStatus;finishing:boolean};
+  work?:{orderId:string;status:ReworkStatus;finishing:boolean;stage?:ReceiptWorkStage|null};
   receiptId: string;
   quantityVersion?:string;
   receivingBatchId: string;

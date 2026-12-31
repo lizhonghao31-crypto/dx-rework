@@ -1,3 +1,4 @@
+import {receiptWorkStage} from '../rework/receipt-work-stage.js';
 import {hasReceiptBinding} from '../rework/receipt-source-quantity.js';
 import {receiptQuantityVersionSql} from '../receiving/receiving-delivery-note.js';
 import type {Pool} from 'pg';
@@ -13,7 +14,7 @@ import {receiptTime} from './receiving-summary.js';
 import {readNativeReceiptExceptions} from '../receiving/native-receipt-qualification.js';
 
 type ReceiptState={order_id:string;receipt_id:string;quantity:string;quantity_version:string;received_at:Date;after_state:Record<string,unknown>;
- inspected:boolean;has_work:boolean;qualified_quantity:unknown;snapshot_id:string|null;rule_version:string;parameters_json:unknown};
+ inspected:boolean;work_count:number;work_kind:string;work_status:string;qualified_quantity:unknown;snapshot_id:string|null;rule_version:string;parameters_json:unknown};
 
 export async function qualityCenterGarmentDirectory(pool:Pool,actor:TrustedActorContext,input:ReceiptDirectoryQuery){
  const db=await pool.connect();
@@ -50,11 +51,15 @@ export async function qualityCenterGarmentDirectory(pool:Pool,actor:TrustedActor
      SELECT DISTINCT * FROM unnest($1::uuid[],$2::uuid[]) AS scope(order_id,receipt_id)
    ) SELECT scope.order_id,r.receipt_id,r.received_at,op.after_state,
       COALESCE(q.payload->>'quantityVersion'=quantity.version AND q.payload->'quantity'=to_jsonb(quantity.value),false) AS inspected,
-      EXISTS(SELECT 1 FROM rework_orders w WHERE w.source_receiving_batch_id=r.receiving_batch_id
-       AND w.status NOT IN ('cancelled','deleted') ${await hasReceiptBinding(db)?'AND (rework_receipt_identity(w) IS NULL OR rework_receipt_identity(w)=r.receipt_id)':''}) AS has_work,
+      work.work_count,work.work_kind,work.work_status,
       quantity.value AS quantity,quantity.version AS quantity_version,q.payload->'qualifiedQuantity' AS qualified_quantity,
       snapshot.snapshot_id,snapshot.rule_version,snapshot.parameters_json
    FROM candidates scope JOIN receiving_receipts r USING(receipt_id)
+   CROSS JOIN LATERAL (
+     SELECT count(*)::int AS work_count,min(w.status::text) AS work_status,min(w.rework_kind::text) AS work_kind
+     FROM rework_orders w WHERE w.source_receiving_batch_id=r.receiving_batch_id
+       AND w.status NOT IN ('cancelled','deleted') ${await hasReceiptBinding(db)?'AND (rework_receipt_identity(w) IS NULL OR rework_receipt_identity(w)=r.receipt_id)':''}
+   ) work
    JOIN operation_events op ON op.event_id=r.operation_event_id
    LEFT JOIN LATERAL (SELECT correction_id,actual_quantity FROM receiving_receipt_corrections
      WHERE receipt_id=r.receipt_id ORDER BY created_at DESC,correction_id DESC LIMIT 1) c ON true
@@ -78,7 +83,9 @@ export async function qualityCenterGarmentDirectory(pool:Pool,actor:TrustedActor
    const snapshot=actual.snapshot_id?{snapshot_id:actual.snapshot_id,rule_version:actual.rule_version,parameters_json:actual.parameters_json}:undefined;
    const timing=garmentInspectionTiming(row.receipt_id,receiptTime(actual.received_at,actual.after_state).receivedAt,snapshot,applications.get(row.order_id)??[]);
    return [{id:row.receipt_id,orderId:row.order_id,designStyleNo:row.design_style_no,customerCode:row.customer_code,poNumber:row.po_number,
-    color:row.color,hasWork:actual.has_work,...receiptTime(actual.received_at,actual.after_state),supplierName:row.supplier_name,quantity,qualifiedQuantity,dueAt:timing.deadline,inspected:completed,
+    color:row.color,hasWork:actual.work_count>0,
+    workStage:actual.work_count===1?receiptWorkStage(actual.work_kind,actual.work_status):null,
+    ...receiptTime(actual.received_at,actual.after_state),supplierName:row.supplier_name,quantity,qualifiedQuantity,dueAt:timing.deadline,inspected:completed,
     result:completed?(qualifiedQuantity===quantity?'passed':'problem'):null,source:{kind:'garment',receiptId:row.receipt_id,quantityVersion:actual.quantity_version}}];
   });
   items.sort((a,b)=>(a.dueAt??'9999').localeCompare(b.dueAt??'9999')||a.id.localeCompare(b.id));

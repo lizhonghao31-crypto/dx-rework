@@ -1,5 +1,5 @@
-import {QcProductionProgressPanel} from './qc-production-progress-panel.js';
-import {FactoryFlowPanel} from './factory-flow-panel.js';
+import {FactoryVisit} from './factory-visit.js';
+import {TodoReadBoundary} from './todo-content-read.js';
 import {DocumentGuardContext} from './use-digital-detail-navigation-guard.js';
 import './factory-reports.css';
 import {beginForegroundWait} from "./foreground-loading.js";
@@ -57,7 +57,9 @@ export async function canLeaveProductionPanel(guards:ReadonlySet<()=>Promise<boo
 export function ProductionReportingPage({productionOrderId}:{productionOrderId?:string|undefined}) {
   if(productionOrderId&&new URLSearchParams(location.search).has('originalReport'))
    return <Shell active="生产数据填报"><main className="sourcing-workspace production-reporting"><ProductionReportOriginal productionOrderId={productionOrderId}/></main></Shell>;
-  return <CurrentProductionReportingPage productionOrderId={productionOrderId}/>;
+  const current=<CurrentProductionReportingPage productionOrderId={productionOrderId}/>;
+  const params=new URLSearchParams(location.search);
+  return productionOrderId&&params.has('todo')&&params.has('qcLine')?<TodoReadBoundary>{current}</TodoReadBoundary>:current;
 }
 function AssignedFactoryList({current}:{current:ProductionReportingDetail['order']}){
   const [query,setQuery]=useState(''),[rows,setRows]=useState<ProductionReportingDetail['order'][]>([]);
@@ -184,11 +186,11 @@ function CurrentProductionReportingPage({productionOrderId}:{productionOrderId?:
     const attempt=retry.current;attempt.inFlight=true;changedAttempts();
     try {const result=await request(path,ProductionReportingDetailSchema,{method:"POST",body:JSON.stringify(body),headers:{"idempotency-key":attempt.key}});
       if(!sameOrder(result))throw new Error('提交回执与原订单或工厂版本不一致，结果尚未确认，请核对原记录');
-      retry.current=null;if(context.current!==startedContext)return;setDetail({key:startedContext,value:result});setMessage(success);setQuantities({});setCorrecting(null);
+      retry.current=null;if(context.current!==startedContext)return;setDetail({key:startedContext,value:result});setQcEpoch(n=>n+1);setMessage(success);setQuantities({});setCorrecting(null);
     }catch(e){if(retry.current?.uncertain||unknownWriteResult(e)){if(retry.current)retry.current.uncertain=true;}else retry.current=null;if(context.current===startedContext)setError((e instanceof Error?e.message:"提交结果尚未确认，请核对原订单")+(retry.current?.uncertain?"；原提交结果仍未确认，请核对原订单。":""));}finally{attempt.inFlight=false;changedAttempts();mutation.current=false;setBusy(false);}
   };
   const execute=async(kind:"complete"|"ship")=>{
-    if(!detail||busy||selectedLine.lineId||!businessToday||!date)return;
+    if(!detail||busy||selectedLine.lineId||!businessToday||!date||qcOrder&&!await canLeavePanel())return;
     const text=kind==="complete"?`确认生产完成？已上报 ${formatBusinessDecimal(detail.order.completedQuantity)} / ${formatBusinessDecimal(detail.order.quantity)} 件。请按实际完成情况确认。`:
       `确认已发货？款号 ${detail.order.firstStyleNo}，已登记产量 ${formatBusinessDecimal(detail.order.completedQuantity)} 件。此操作不会确认仓库收货。`;
     if(await confirmInApp(text,{confirmLabel:kind==="complete"?"确认生产完成":"确认已发货"}))await write(`/${productionOrderId}/${kind}`,{businessDate:date,confirmed:true},kind==="complete"?"已登记生产完成":"已登记发货，等待仓库实际收货");
@@ -208,56 +210,15 @@ function CurrentProductionReportingPage({productionOrderId}:{productionOrderId?:
   const pendingProduction=retry.current&&(retry.current.uncertain||retry.current.inFlight)?JSON.parse(retry.current.payload) as {path:string;body:{factoryDecisionId?:string|null}}:null;
   const canRecoverProduction=Boolean(pendingProduction&&pendingProduction.path.startsWith(`/${productionOrderId}/`)&&(pendingProduction.body.factoryDecisionId??null)===factoryDecisionId);
   const recoverProduction=async()=>{if(!canRecoverProduction||!pendingProduction||busy)return;await write(pendingProduction.path,pendingProduction.body,"原生产提交已确认，最新办理状态已读取。",true);};
-  const [tab,setTab]=useState({key:'',index:0});
+  const [qcEpoch,setQcEpoch]=useState(0);
   const guards=useRef(new Set<()=>Promise<boolean>>());
   const canLeavePanel=()=>canLeaveProductionPanel(guards.current,()=>context.current===readKey&&!mutation.current);
-  const switchTab=async(index:number)=>{
-    if(tab.key===readKey&&tab.index===index)return;
-    if(await canLeavePanel())setTab({key:readKey,index});
-  };
   const selectedLine=productionLineTarget(window.location.search,detail?.order.poDeliveryDates);
   const qcOrder=detail?.qcProgressOrderId&&!detail.canCorrect&&!selectedLine.lineId?detail.qcProgressOrderId:null;
-  const section=qcOrder?(tab.key===readKey?tab.index:0):null;
+
   const transition=moduleCanWrite(user,"sourcing")&&(detail?.canReport||detail?.canExecute);
   const orderReturn=digitalDetailReturnUrl(new URLSearchParams(window.location.search).get("returnTo"),import.meta.env.BASE_URL);
-  return <Shell active="生产数据填报"><main className="sourcing-workspace production-reporting">
-    <Header iconRoute="/ui/production-reporting" title="生产数据填报" subtitle="按实际生产情况上报，系统自动累计。" badge="实时生产看板" />
-    <a href={pageUrl("ui/production-dashboard")}><NavigationIcon route="/ui/production-dashboard" />实时看板</a>
-    {error?<p role="alert" className="sourcing-delete-error">{error}</p>:null}
-    {scopeError?<p role="alert" className="sourcing-delete-error">{scopeError}</p>:null}
-    {canRecoverProduction?<section aria-label="原生产提交恢复"><p>原生产提交结果仍未确认。刷新后的业务阶段不会撤销原请求；请先用原内容核对结果，再办理下一步。</p><Button disabled={busy||loading||!detail||retry.current?.inFlight} onClick={()=>void recoverProduction()}>使用原内容核对生产提交</Button></section>:null}
-    {message?<p role="status">{message}</p>:null}
-    {productionOrderId?<a href={orderReturn??productionDisplayReturnUrl(new URLSearchParams(window.location.search).get("returnTo"))??pageUrl("ui/production-reporting")}>{orderReturn?"返回这张订单":productionDisplayReturnUrl(new URLSearchParams(window.location.search).get("returnTo"))?"返回实时生产展示":"返回生产订单"}</a>:null}
-    <Button disabled={busy||loading} variant="secondary" onClick={async()=>{if(await canLeavePanel())await load();}}>刷新</Button>
-    {loading&&!list&&!detail?<p role="status">正在加载…</p>:null}
-    {!productionOrderId?<>
-      <Surface className="sourcing-list-card"><div className="sourcing-form-grid">
-        <label>关键词<input aria-label="搜索生产订单" value={q} onChange={e=>{setQ(e.target.value);setPage(1);}} placeholder="款号或供应商" maxLength={100}/></label>
-        <label>供应商<SearchableSelect value={supplier} onChange={e=>{setSupplier(e.target.value);setPage(1);}}><option value="">全部负责供应商</option>{list?.suppliers.map(s=><option key={`${s.supplierId}:${s.supplierName}`} value={s.supplierId}>{s.supplierName}</option>)}</SearchableSelect></label>
-        <label>生产状态<select value={status} onChange={e=>{setStatus(e.target.value);setPage(1);}}><option value="">全部状态</option>{Object.entries(labels).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
-      </div><div className="sourcing-order-list">
-        {list?.items.map(order=><Surface className="sourcing-order-card" key={`${order.productionOrderId}:${order.factoryDecisionId??"original"}`}><a className="sourcing-order-card__main" href={pageUrl(`ui/production-reporting/${order.productionOrderId}${order.factoryDecisionId?"?"+new URLSearchParams({factoryDecisionId:order.factoryDecisionId}):""}`)}>
-          <div className="sourcing-order-card__heading"><div><strong>{order.firstStyleNo}</strong><span>{order.supplierName}</span></div><StatusBadge tone={order.status==="in_production"?"info":"success"}>{labels[order.status]}</StatusBadge></div>
-          <dl><div><dt>累计生产</dt><dd>{formatBusinessDecimal(order.completedQuantity)} / {formatBusinessDecimal(order.quantity)} 件</dd></div><div><dt>交货日期</dt><dd>{order.deliveryDate??"未记录"}</dd></div><div><dt>合同编号</dt><dd>{order.contractNumber}</dd></div></dl>
-          {order.reportingState?<span>待首次上报</span>:null}{order.sourceCaseArchived?<span>原外发单已删除 · 生产记录保留</span>:null}
-        </a></Surface>)}
-        {!loading&&list?.items.length===0?<p>暂无负责范围内的生产订单</p>:null}
-      </div>{list?<ListPagination page={page} totalPages={Math.max(1,Math.ceil(list.totalCount/15))} onPageChange={setPage} ariaLabel="生产订单分页"/>:null}</Surface>
-    </>:null}
-    {detail&&selectedLine.error?<p role="alert">{selectedLine.error}</p>:detail?<>
-      <DocumentGuardContext.Provider value={guards.current}>
-      <div className={qcOrder?'qc11-layout':''}>
-      {qcOrder&&<AssignedFactoryList key={readKey} current={detail.order}/>}
-      <div className={qcOrder?'qc11-work':''}>
-      {qcOrder?<div className="qc11-card">
-       <header><h2>{detail.order.firstStyleNo} · {detail.order.supplierName}</h2><span>{labels[detail.order.status]}</span></header>
-       <small><a href={productionDisplayDomainHref(pageUrl(`ui/digital-production?factory=${qcOrder}&factoryAction=productionProgress${detail.order.factoryDecisionId?`&factoryDecisionId=${detail.order.factoryDecisionId}`:''}`),window.location.search)}>原厂单记录</a> · {detail.order.contractNumber} · {detail.order.processes.join('、')}{detail.order.sourceCaseArchived?' · 原外发单已删除':''}</small>
-       <nav aria-label="生产填报">{['进度填报','成衣检查','完工与发货','历史记录'].map((name,i)=><button type="button" key={name} aria-pressed={section===i} disabled={busy||Boolean(pendingProduction)} onClick={()=>void switchTab(i)}>{name}</button>)}</nav>
-       <div className="qc11-metrics">{[['本厂分配',detail.order.quantity],['已报成品',detail.order.completedQuantity],['尚余',detail.order.quantity-detail.order.completedQuantity],['工厂交货',detail.order.deliveryDate??'未登记']].map(([name,value])=><div key={name}><span>{name}</span><b>{value}{typeof value==='number'?' 件':''}</b></div>)}</div>
-       {section===0&&<QcProductionProgressPanel key={readKey} scope={{productionId:detail.order.productionOrderId,factoryDecisionId:detail.order.factoryDecisionId??null,afterSave:load}} orderId={qcOrder} people={[]}/>}
-       {section===1&&<FactoryFlowPanel key={readKey} embedded orderId={qcOrder} inspection={{productionId:detail.order.productionOrderId,factoryDecisionId:detail.order.factoryDecisionId??null}} onClose={()=>void switchTab(0)}/>}
-      </div>:null}
-      {(section===null||section===2)&&<Surface className="sourcing-list-card">
+  const transitions=detail&&<Surface className="sourcing-list-card">
        {!qcOrder&&<><h2>{detail.order.firstStyleNo} · {detail.order.supplierName}</h2>
         <p>{labels[detail.order.status]} · 合同 {detail.order.contractNumber} · 交货日期 {detail.order.deliveryDate??"未记录"}</p>
         <p>累计生产 {formatBusinessDecimal(detail.order.completedQuantity)} / {formatBusinessDecimal(detail.order.quantity)} 件{detail.order.reportingState?" · 待首次上报":""}</p>
@@ -279,14 +240,51 @@ function CurrentProductionReportingPage({productionOrderId}:{productionOrderId?:
         {transition&&!selectedLine.lineId&&detail.order.status==="production_completed"?<Button className="qc11-transition" disabled={busy||loading||Boolean(pendingProduction)||!businessToday||!date} onClick={()=>{void execute("ship");}}>登记发货</Button>:null}
         {selectedLine.lineId?<p>当前仅办理这个PO的日报。生产完成和发货涉及整单，请先<a href={(()=>{const query=new URLSearchParams(window.location.search);query.delete("line");return `${window.location.pathname}${query.size?`?${query}`:""}`;})()}>查看全部PO</a>再确认。</p>:null}
         {detail.shipment?<p>发货款号 {detail.shipment.firstStyleNo} · {detail.shipment.shippedOn} · 发货时登记产量 {formatBusinessDecimal(detail.shipment.recordedQuantity)} 件（仓库收货另行记录）</p>:null}
-      </Surface>}
-      {(section===null||section===3)&&<Surface className="sourcing-list-card"><details open={section===3}><summary>生产历史（{detail.history.length} 条）</summary>
+      </Surface>;
+  const productionHistory=detail&&<Surface className="sourcing-list-card"><details open={Boolean(qcOrder)}><summary>生产历史（{detail.history.length} 条）</summary>
         {detail.history.map(h=><div className="production-reporting__history" key={h.reportId}><strong>{detail.order.lines.find(l=>l.position===h.position)?.styleNo} · {h.businessDate} · {formatBusinessDecimal(h.quantity)} 件</strong>
           <p>{h.actorName} · {shanghaiBusinessTime(h.createdAt)} · {h.revision===1?"原始上报":"Root修正"}{h.effective?" · 当前有效":" · 已被修正"}</p>{h.reason?<p>原因：{h.reason}</p>:null}
           {detail.canCorrect&&h.effective?<Button variant="secondary" disabled={busy} onClick={()=>{setCorrecting(h);setCorrectionQuantity(String(h.quantity));setCorrectionDate(h.businessDate);setReason("");}}>Root 修正</Button>:null}
         </div>)}
         {detail.transitions.map((t,i)=><p key={i}>{labels[t.status as keyof typeof labels]??t.status} · {t.businessDate} · {t.actorName} · 记录于 {shanghaiBusinessTime(t.createdAt)}</p>)}
-      </details></Surface>}
+      </details></Surface>;
+  return <Shell active="生产数据填报"><main className={qcOrder?"sourcing-workspace production-reporting qc-visit-page":"sourcing-workspace production-reporting"}>
+    {qcOrder?<header className="qc-visit-heading"><h2><NavigationIcon route="/ui/production-reporting"/> 生产进度</h2><small>驻厂 QC</small></header>:
+     <Header iconRoute="/ui/production-reporting" title="生产数据填报" subtitle="按实际生产情况上报，系统自动累计。" badge="实时生产看板" />}
+
+    {error?<p role="alert" className="sourcing-delete-error">{error}</p>:null}
+    {scopeError?<p role="alert" className="sourcing-delete-error">{scopeError}</p>:null}
+    {canRecoverProduction?<section aria-label="原生产提交恢复"><p>原生产提交结果仍未确认。刷新后的业务阶段不会撤销原请求；请先用原内容核对结果，再办理下一步。</p><Button disabled={busy||loading||!detail||retry.current?.inFlight} onClick={()=>void recoverProduction()}>使用原内容核对生产提交</Button></section>:null}
+    {message?<p role="status">{message}</p>:null}
+    <div className={qcOrder?"qc-visit-links":undefined} style={qcOrder?undefined:{display:"contents"}}>
+    <a href={pageUrl("ui/production-dashboard")}><NavigationIcon route="/ui/production-dashboard" />实时看板</a>
+    {productionOrderId?<a href={orderReturn??productionDisplayReturnUrl(new URLSearchParams(window.location.search).get("returnTo"))??pageUrl("ui/production-reporting")}>{orderReturn&&(new URL(orderReturn,location.href).searchParams.get('workspace')==='quality'||new URL(orderReturn,location.href).pathname===pageUrl("ui/my-tasks"))?"返回来源":orderReturn?"返回这张订单":productionDisplayReturnUrl(new URLSearchParams(window.location.search).get("returnTo"))?"返回实时生产展示":"返回生产订单"}</a>:null}
+    <Button disabled={busy||loading} variant="secondary" onClick={async()=>{if(await canLeavePanel()){await load();setQcEpoch(n=>n+1);}}}>刷新</Button>
+    </div>
+    {loading&&!list&&!detail?<p role="status">正在加载…</p>:null}
+    {!productionOrderId?<>
+      <Surface className="sourcing-list-card"><div className="sourcing-form-grid">
+        <label>关键词<input aria-label="搜索生产订单" value={q} onChange={e=>{setQ(e.target.value);setPage(1);}} placeholder="款号或供应商" maxLength={100}/></label>
+        <label>供应商<SearchableSelect value={supplier} onChange={e=>{setSupplier(e.target.value);setPage(1);}}><option value="">全部负责供应商</option>{list?.suppliers.map(s=><option key={`${s.supplierId}:${s.supplierName}`} value={s.supplierId}>{s.supplierName}</option>)}</SearchableSelect></label>
+        <label>生产状态<select value={status} onChange={e=>{setStatus(e.target.value);setPage(1);}}><option value="">全部状态</option>{Object.entries(labels).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
+      </div><div className="sourcing-order-list">
+        {list?.items.map(order=><Surface className="sourcing-order-card" key={`${order.productionOrderId}:${order.factoryDecisionId??"original"}`}><a className="sourcing-order-card__main" href={pageUrl(`ui/production-reporting/${order.productionOrderId}${order.factoryDecisionId?"?"+new URLSearchParams({factoryDecisionId:order.factoryDecisionId}):""}`)}>
+          <div className="sourcing-order-card__heading"><div><strong>{order.firstStyleNo}</strong><span>{order.supplierName}</span></div><StatusBadge tone={order.status==="in_production"?"info":"success"}>{labels[order.status]}</StatusBadge></div>
+          <dl><div><dt>累计生产</dt><dd>{formatBusinessDecimal(order.completedQuantity)} / {formatBusinessDecimal(order.quantity)} 件</dd></div><div><dt>交货日期</dt><dd>{order.deliveryDate??"未记录"}</dd></div><div><dt>合同编号</dt><dd>{order.contractNumber}</dd></div></dl>
+          {order.reportingState?<span>待首次上报</span>:null}{order.sourceCaseArchived?<span>原外发单已删除 · 生产记录保留</span>:null}
+        </a></Surface>)}
+        {!loading&&list?.items.length===0?<p>暂无负责范围内的生产订单</p>:null}
+      </div>{list?<ListPagination page={page} totalPages={Math.max(1,Math.ceil(list.totalCount/15))} onPageChange={setPage} ariaLabel="生产订单分页"/>:null}</Surface>
+    </>:null}
+    {detail&&selectedLine.error?<p role="alert">{selectedLine.error}</p>:detail?<>
+      <DocumentGuardContext.Provider value={guards.current}>
+      {qcOrder?<div className="qc11-work">
+       <FactoryVisit key={readKey+':'+qcEpoch} orderId={qcOrder} order={detail.order} refresh={load} busy={busy||loading||Boolean(pendingProduction)} leave={canLeavePanel}
+         choose={<AssignedFactoryList current={detail.order}/>} transitions={transitions} history={productionHistory}
+         details={<><p><a href={productionDisplayDomainHref(pageUrl(`ui/digital-production?factory=${qcOrder}&factoryAction=overview`),window.location.search)}>原厂单记录</a>
+          {' · '}{detail.order.contractNumber} · {detail.order.processes.join('、')}{detail.order.sourceCaseArchived?' · 原外发单已删除':''}</p>
+          <p>本厂分配 {detail.order.quantity} 件 · 已报 {detail.order.completedQuantity} 件 · 尚余 {detail.order.quantity-detail.order.completedQuantity} 件 · 工厂交货 {detail.order.deliveryDate??'未登记'} · {labels[detail.order.status]}</p></>}/>
+      </div>:<>{transitions}{productionHistory}</>}
       {detail.canCorrect&&correcting?<Surface className="sourcing-list-card"><h2>Root 修正原始上报</h2><p>原记录保留；以下数量替换该条记录的有效数量。</p>
         <form className="sourcing-form-grid" onSubmit={e=>{e.preventDefault();void write(`/${productionOrderId}/reports/${correcting.rootReportId}/corrections`,{expectedReportId:correcting.reportId,businessDate:correctionDate,quantity:Number(correctionQuantity),reason},"修正已保存，原记录保留");}}>
           <label>修正后数量 *<input required type="number" min={0} step={1} value={correctionQuantity} onChange={e=>setCorrectionQuantity(e.target.value)} disabled={busy}/></label>
@@ -294,7 +292,7 @@ function CurrentProductionReportingPage({productionOrderId}:{productionOrderId?:
           <label>修正原因 *<input required maxLength={500} value={reason} onChange={e=>setReason(e.target.value)} disabled={busy}/></label>
           <div className="production-reporting__actions"><Button type="submit" disabled={busy||Boolean(pendingProduction)||!businessToday||!reason.trim()}>保存修正</Button><Button variant="secondary" disabled={busy} onClick={()=>setCorrecting(null)}>取消</Button></div>
         </form></Surface>:null}
-      </div></div></DocumentGuardContext.Provider>
+      </DocumentGuardContext.Provider>
     </>:null}
     {user?.isRoot?<Surface className="sourcing-list-card"><details onToggle={e=>{if(e.currentTarget.open&&!directory)void loadScopes();}}><summary>驻厂人员负责范围</summary><Button disabled={busy} onClick={()=>{void loadScopes();}}>重新读取负责范围</Button>
       <p>先在“人员与权限”分配驻厂生产填报角色，再配置负责范围。</p>

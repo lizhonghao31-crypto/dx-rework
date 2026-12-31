@@ -1,3 +1,4 @@
+import {qualityDestination,qualityKinds,qualityLabels} from './quality-access.js';
 import {canManageAuxiliaryCatalog} from "./auxiliary-catalog-access.js";
 import { DigitalNotificationToast } from "./digital-notification-toast.js";
 import { canAccessPatternRoom, canAccessPatternRoomPrices, canAccessPatternRoomOrders, canCreatePatternRoomOrders } from "./pattern-room-access.js";
@@ -162,7 +163,7 @@ function PrimaryNavigation({
 export function NavigationGroupMenu({ group, active, basePath }: { group: NavigationGroup; active: string; basePath: string }) {
   if (!group.entries.length) return null;
   const groupIsActive = group.entries.some(entry => (entry.activeKey ?? entry.name) === active);
-  return <details className="desktop-navigation__group" open={groupIsActive || undefined}>
+  return <details className={group.name==="质量中心"?"desktop-navigation__group quality-group":"desktop-navigation__group"} open={groupIsActive || undefined}>
     <summary><span><strong className="dx-navigation-group-label"><NavigationIcon group={group.name} size="primary" />{group.name}</strong><small>{group.description}</small></span><b aria-hidden="true">⌄</b></summary>
     <PrimaryNavigation navigation={group.entries} active={active} basePath={basePath} />
   </details>;
@@ -247,12 +248,14 @@ function MobileNavigationLink({
 function MobilePrimaryNavigation({
   navigation,
   financeGroup,
+  qualityGroup,
   active,
   basePath,
   pendingTodoCount,
 }: {
   navigation: readonly NavigationEntry[];
   financeGroup: NavigationGroup;
+  qualityGroup: NavigationGroup;
   active: string;
   basePath: string;
   pendingTodoCount: number;
@@ -264,7 +267,7 @@ function MobilePrimaryNavigation({
     ...navigation.filter((entry) => !isMobilePrimaryNavigation(entry)),
     ...primaryNavigation.flatMap((entry) => entry.children ?? []),
   ];
-  const moreIsActive = moreNavigation.some((entry) => (entry.activeKey ?? entry.name) === active) || financeGroup.entries.some(entry => entry.name === active);
+  const moreIsActive = moreNavigation.some((entry) => (entry.activeKey ?? entry.name) === active) || qualityGroup.entries.some(entry => entry.activeKey === active) || financeGroup.entries.some(entry => entry.name === active);
 
   return (
     <nav className="mobile-primary-navigation" aria-label="移动端主导航">
@@ -289,6 +292,7 @@ function MobilePrimaryNavigation({
           </summary>
           <div className="mobile-primary-navigation__drawer">
             <PrimaryNavigation navigation={moreNavigation} active={active} basePath={basePath} />
+            <NavigationGroupMenu group={qualityGroup} active={active} basePath={basePath} />
             <NavigationGroupMenu group={financeGroup} active={active} basePath={basePath} />
             <LogoutButton mobile />
           </div>
@@ -576,14 +580,19 @@ export function Shell({
   const factoryNavigation: NavigationEntry[] = digital ? [{ name: "裁后工艺与发厂", description: "工艺、QC与实际发厂", href: "/ui/digital-cockpit?stage=post_cutting&workspace=factory", activeKey: "digital-factory" }] : [];
   const warehouseNavigation:NavigationEntry[]=digital&&['warehouse_receiver','warehouse_supervisor'].some(hasRole)?
    [{name:'仓库中心',description:'收料、寄料、验布、预缩和库存',href:'/ui/digital-production?workspace=warehouse',activeKey:'digital-warehouse'}]:[];
-  const qualityNavigation:NavigationEntry[]=isRoot||hasRole('owner_group')||hasRole('tail_supervisor')&&hasCapability('process:configure')||digital&&hasRole('quality_control')?
-   [{name:'质量中心',description:'查看本人质检或做尾任务',href:'/ui/digital-production?workspace=quality',activeKey:'digital-quality'}]:[];
+  const availableQuality = qualityKinds(currentUser);
+  const qualityGroup: NavigationGroup = {
+    name: "质量中心", description: "质量检查与本厂做尾",
+    entries: availableQuality.map(kind => ({
+      name: qualityLabels[kind], description: "", activeKey: "digital-quality-" + kind,
+      href: "/ui/digital-production?workspace=quality&kind=" + kind,
+    })),
+  };
   const navigation: NavigationEntry[] = [
     ...designerNavigation,
     ...developmentNavigation.filter(entry => !patternRoomNavigation.includes(entry)),
     ...factoryNavigation,
     ...warehouseNavigation,
-    ...qualityNavigation,
     ...globalNavigation,
     ...reworkNavigation,
     ...mobileSourcingNavigation,
@@ -597,7 +606,7 @@ export function Shell({
     { name: "产品开发打板", description: "开发、打板与分析", entries: developmentNavigation },
     { name: "外发定价&选厂", description: "询价、审批与执行", entries: sourcingNavigation },
     { name: "订单开裁", description: "裁床实裁", entries: cuttingNavigation },
-    { name: "裁后工艺与发厂", description: "裁后办理", entries: [...factoryNavigation,...qualityNavigation] },
+    { name: "裁后工艺与发厂", description: "裁后办理", entries: factoryNavigation },
     {
       name: "订单返工",
       description: "订单返工业务",
@@ -609,6 +618,7 @@ export function Shell({
       entries: supplierNavigation,
     },
     { name: "样衣管理", description: "样衣资料与实物保管", entries: sampleNavigation },
+    qualityGroup,
     financeGroup,
     {
       name: "平台管理",
@@ -617,7 +627,8 @@ export function Shell({
     },
   ];
 
-  const navigationActive = digitalWorkspaceActive(active, window.location.search);
+  const qualityKind = active === 'digital-quality' && qualityDestination(new URLSearchParams(window.location.search),availableQuality);
+  const navigationActive = qualityKind ? 'digital-quality-' + qualityKind : digitalWorkspaceActive(active, window.location.search);
   const roleLabels = currentUser?.businessRoles?.map(roleLabel) ?? [];
   const roleText = roleLabels.length ? roleLabels.join(" · ") : "已登录";
   const activeEntry = navigation.find((entry) => entry.name === active);
@@ -665,6 +676,7 @@ export function Shell({
       {mobileNavigation === "primary" ? (
         <MobilePrimaryNavigation
           navigation={navigation}
+          qualityGroup={qualityGroup}
           financeGroup={financeGroup}
           active={mobileActive}
           basePath={basePath}
