@@ -319,7 +319,9 @@ function routeContent(navigation:InternalLocation){
   const {path:requestedPath,search}=navigation;
   const path=patternPagePath(requestedPath,search);
   const hasReworkContext=new URLSearchParams(search).has("rework");
+  const query = new URLSearchParams(search);
   const receivingEntryBatchId=new URLSearchParams(search).get("receivingBatchId")?.trim()??"";
+  const draftId=query.get("draftId")??"";
   if (path === "/") return <HomeLanding />;
   if (path === "/auth/login") return <LoginPage />;
   if (path === "/auth/denied") return <DeniedPage />;
@@ -403,8 +405,10 @@ function routeContent(navigation:InternalLocation){
   else if (path === "/ui/tasks") page = <ReworkQueryPage />;
   else if (path === "/ui/reports") page = <ReportCenterPage />;
   else if (path.startsWith("/ui/tasks/")) page = <ReworkDetailPage />;
-  else if (path === "/ui/qc/new") page = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(receivingEntryBatchId)
-    ? <Shell active="订单回货" mobileNavigation="transaction"><ReworkInitiationV2Form /></Shell>
+  else if (path === "/ui/qc/new") page = (draftId ?
+    query.getAll("draftId").length===1 && !query.has("receivingBatchId") && !query.has("kind") && !query.has("receiptId")
+    : !query.has("draftId") && query.getAll("receivingBatchId").length===1) && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(draftId||receivingEntryBatchId)
+    ? <Shell active={draftId||query.has("kind")?"digital-quality":"订单回货"} mobileNavigation="transaction" key={search}>{draftId?<ReworkInitiationV2Form reworkOrderId={draftId}/>:<ReworkInitiationV2Form />}</Shell>
     : <ReceivingReworkEntryRedirect />;
   else if (path === "/ui/process-configuration") page = hasReworkContext
     ? <Shell active="返工单看板" mobileNavigation="transaction">{new URLSearchParams(search).has('ieReturn')&&<IeReworkReturn/>}<ProcessConfigurationForm /></Shell>

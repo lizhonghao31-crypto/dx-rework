@@ -113,7 +113,7 @@ describe("order detail information architecture", () => {
     expect(detail).toContain('const defaultSelectedNode = activeNode ?? "settlement_followup";');
     expect(detail).toContain("const selectedNode = selectedFromUrl ?? (focusedNode === activeNode ? focusedNode : defaultSelectedNode);");
     expect(detail).not.toContain('detail.status === "pending_process_configuration" ? "initiation"');
-    expect(detail).toContain('embedded onOrderChanged={() => { void syncAfterNodeAction(); }}');
+    expect(detail).toContain('embedded imageRevision={supplement?.orderId===detail.reworkOrderId?supplement.version:0} onOrderChanged={() => { void syncAfterNodeAction(); }}');
   });
 
   it("keeps real workflow numbering and existing node workspaces instead of copying mock data", async () => {

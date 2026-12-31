@@ -1455,6 +1455,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   expect((await run(()=>forms.publishedVersion(p.designer,p.sourceId,1,initial.version))).printTiming).toEqual({...initial.printTiming,returnedOn:'2026-11-17'});
  });
  it.each([{confirmFirst:true,amount:'7',total:'17.00',reasonLength:2000},{confirmFirst:false,amount:'0',total:'10.00',reasonLength:2001},{confirmFirst:true,amount:'7',total:'17.00',reasonLength:4000}])('R5 creates a separate native whole remake and uses only its explicitly approved amount ($amount, revision $reasonLength)',async({confirmFirst,amount,total,reasonLength})=>{
+  const from=beijingCalendarDate(businessNow());
   const p=await sampleToTail();if(confirmFirst)await confirmSample(p);
   const orderId=(await f.db.query('SELECT order_id FROM digital_development_pattern_links WHERE source_id=$1',[p.sourceId])).rows[0].order_id;
   const initial=(await native.get(f.root,orderId)).currentRoundId;
@@ -1501,7 +1502,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   expect(first?.returnedOn).toBe(beijingCalendarDate());
   const facts=(await f.db.query("SELECT route_version,kind,payload->>'nativeRoundId' native_id FROM digital_development_route_facts WHERE source_id=$1 AND route_version=2 AND kind IN ('车板完成','最终设计确认')",[p.sourceId])).rows;
   expect(facts).toHaveLength(2);expect(facts.every(row=>row.native_id===remake)).toBe(true);
-  const reporting=new ManagementReportingService(f.db),query=ReportQuerySchema.parse({from:'2026-01-01',to:'2026-12-31',q:old.designStyleNo,limit:100});
+  const reporting=new ManagementReportingService(f.db),query=ReportQuerySchema.parse({from,to:beijingCalendarDate(businessNow()),q:old.designStyleNo,limit:100});
   const page=await reporting.report(f.root,'wages',query,1),exported=await reporting.exportData(f.root,'wages',query);
   expect(page.rows).toHaveLength(amount==='0'?1:2);expect(exported.data.rows).toHaveLength(page.rows.length);
   expect(page.totals).toEqual(exported.data.totals);expect(page.totals.wageAmount).toBe(total);

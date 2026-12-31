@@ -4,7 +4,9 @@ import {designerAstryxCss} from './designer-astryx.js';
 import {qualityDestination,qualityKinds,qualityLabels,type QualityKind} from './quality-access.js';
 import {QualityDirectoryTable} from './quality-directory-table.js';
 import {ReceiptDirectory} from './receipt-directory.js';
-import {qualityWorkbenchPath,readQualityWorkbenchRoute,type QualityWorkbenchRoute} from './quality-workbench-route.js';
+import {GarmentQualityForm} from './garment-quality-form.js';
+import {digitalDetailReturnUrl} from './digital-detail-route.js';
+import {readGarmentReceiptTarget,qualityWorkbenchPath,readQualityWorkbenchRoute,type QualityWorkbenchRoute} from './quality-workbench-route.js';
 import './quality-center.css';
 
 export function QualityCenter({search}:{search:string}){
@@ -17,8 +19,16 @@ export function QualityCenter({search}:{search:string}){
   }).catch(()=>{if(live)setAllowed([]);});
   return ()=>{live=false;};
  },[]);
- if(!route)return <p role="alert">质量中心筛选不正确，请从原入口重新进入。</p>;
- if(!allowed)return <p role="status">正在读取质量中心…</p>;
+ const target=readGarmentReceiptTarget(new URLSearchParams(search));
+ if(target&&allowed){
+  if(!allowed.includes('garment'))return <p role="alert">无权查看此模块。</p>;
+  const base=import.meta.env.BASE_URL;
+  const back=digitalDetailReturnUrl(target.returnTo??null,base)??qualityWorkbenchPath({workspace:'quality',kind:'garment',page:1,status:'all',search:''},base);
+  return <GarmentQualityForm key={target.qualityReceipt+target.qualityQuantityVersion} receiptId={target.qualityReceipt}
+    quantityVersion={target.qualityQuantityVersion} orderId={target.orderId} back={back}/>;
+ }
+ if(!target&&!route)return <p role="alert">质量中心筛选不正确，请从原入口重新进入。</p>;
+ if(!allowed||!route)return <p role="status">正在读取质量中心…</p>;
  const kind=qualityDestination(new URLSearchParams(search),allowed);
  if(!kind)return <p role="alert">无权查看此模块。</p>;
  const current=route.kind===kind?route:{...route,kind,status:'all' as const};

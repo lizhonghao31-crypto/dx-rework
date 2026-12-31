@@ -24,6 +24,7 @@ import {ProductionReportingService} from '../../apps/api/src/sourcing/production
 import {DigitalAnalysisQuery} from '../../apps/api/src/production-platform/reporting-query.js';
 import {AnalysisResultStore} from '../../apps/api/src/production-platform/analysis-result-store.js';
 import {DigitalProductionTaskService} from '../../apps/api/src/production-platform/task-service.js';
+import {registerDigitalTaskRoutes} from '../../apps/api/src/production-platform/task-routes.js';
 import {registerDigitalAnalysisRoutes} from '../../apps/api/src/production-platform/reporting-routes.js';
 import {DigitalProductionIdentityService} from '../../apps/api/src/production-platform/identity-service.js';
 import {DigitalAnalysisFilterSchema} from '@dx-rework/contracts/digital-production-analysis';
@@ -59,6 +60,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   auth=new AuthService(new AcceptanceDingTalkProvider(f.db,'anchor-test',secret),new PostgresAuthStore(f.db,'anchor-test','uat-root'),'anchor-test',3600000,secret);
   registerAuthRoutes(app,auth,{secureCookie:false,ttlSeconds:3600,appBasePath:'/',corpId:'anchor-test',mobileClientId:'TEST',webClientId:'TEST',qrRedirectUri:'https://acceptance.invalid/auth/qr/callback',isRootUser:id=>root.isRootUser(id)});
   app.setErrorHandler((error,_request,reply)=>{const value=error as ApplicationError;void reply.code(error instanceof AuthDeniedError?401:value.statusCode??500).send({error:{code:value.code,message:value.message}});});
+  registerDigitalTaskRoutes(app,{service:identity,creationEnabled:true,root,authenticate:token=>auth.authenticate(token),workbenchNumberedCreation:false,developmentAttachments:f.attachments},new DigitalProductionTaskService(f.db));
   registerDigitalAnalysisRoutes(app,{service:identity,creationEnabled:true,root,authenticate:token=>auth.authenticate(token)},query);await app.ready();
  });
  afterAll(async()=>{await app.close();await f?.dispose();});
@@ -178,9 +180,18 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   // would correctly make its original one-piece QC obsolete.
   const additional=(await receiving.createRepeated(receiver,{receivingBatchId:receipt.receivingBatchId,cuttingOrderId:cut.cutting_order_id,source:'jiashun',actualQuantity:1,defectiveQuantity:0},randomUUID())).value;
   expect(additional.receiptId).not.toBe(receipt.receiptId);
+  // Numbered creation is off. Existing receipt links and their upload handlers still work.
+  const checkUrl='/digital-production/quality/garment/receipts/'+additional.receiptId;
+  const check=await app.inject({url:checkUrl,headers:{cookie:await login(f.root.actorId)}});
+  expect(check.statusCode).toBe(200);
+  expect(check.json()).toMatchObject({receiptId:additional.receiptId,quantity:1,orderId:ready.id});
+  expect(app.hasRoute({method:'POST',url:'/digital-production/quality/garment/receipts/:receiptId'})).toBe(true);
+  expect(app.hasRoute({method:'POST',url:'/digital-production/quality/garment/receipts/:receiptId/:quantityVersion/upload-intents'})).toBe(true);
+  expect(app.hasRoute({method:'GET',url:'/digital-production/quality/directory/:kind'})).toBe(false);
+  expect((await app.inject({url:checkUrl,headers:{cookie:await login(f.people['cutting-worker']!.actorId)}})).statusCode).toBe(403);
   const current=(await receiving.board(today(),today(),'', 'all',1,15,receipt.receivingBatchId)).rows.find(row=>row.receivingBatchId===receipt.receivingBatchId)!;
   await receiving.recordPacking({...f.root,authorizationCapability:'receiving:packing_manage',authorizationCapabilities:['receiving:packing_manage']},{receivingBatchId:receipt.receivingBatchId,expectedVersion:current.version,expectedPackingRevisionId:current.packingRevisionId,packingQuantity:2},randomUUID());
-  const before=await closure.read(f.root,ready.id);await closure.close(f.root,ready.id,{expectedRevision:before.revision,reason:'TEST original special closure keeps actual QC coverage gap'},randomUUID());const lineId=(await identity.read(f.root,ready.id)).lines[0]!.lineId,result=await query.production(f.root,{...filters(),lineId});expect(['received','qualityCovered','qualityMissing','packed','remaining','completedOrders','specialClosureOrders'].map(key=>result.result.metrics[key as keyof typeof result.result.metrics].value)).toEqual([2,1,1,null,null,0,1]);expect(result.result.rows[0]!.line).toMatchObject({packing:2,effectivePacking:null});expect(result.result.problems.some(problem=>problem.kind==='已装齐的到仓检查仍有缺口')).toBe(true);expect(result.result.workload.some(item=>item.active)).toBe(false);expect(Number((await f.db.query('SELECT actual_quantity FROM receiving_receipts WHERE receipt_id=$1',[receipt.receiptId])).rows[0].actual_quantity)).toBe(1);
+  const before=await closure.read(f.root,ready.id);await closure.close(f.root,ready.id,{expectedRevision:before.revision,reason:'TEST original special closure keeps actual QC coverage gap'},randomUUID());const lineId=(await identity.read(f.root,ready.id)).lines[0]!.lineId,result=await query.production(f.root,{...filters(),lineId});expect(['received','qualityCovered','qualityMissing','packed','remaining','completedOrders','specialClosureOrders'].map(key=>result.result.metrics[key as keyof typeof result.result.metrics].value)).toEqual([2,1,1,2,0,0,1]);expect(result.result.rows[0]!.line).toMatchObject({packing:2,effectivePacking:2});expect(result.result.problems.some(problem=>problem.kind==='已装齐的到仓检查仍有缺口')).toBe(true);expect(result.result.workload.some(item=>item.active)).toBe(false);expect(Number((await f.db.query('SELECT actual_quantity FROM receiving_receipts WHERE receipt_id=$1',[receipt.receiptId])).rows[0].actual_quantity)).toBe(1);
  });
  it('retains the original zero-share factory as history after a real full transfer while current consumers keep only the new one-piece execution',async()=>{
   const ready=await f.bulkReady('无',undefined,1,f.sourcing,{quantity:1}),cut=(await f.db.query('SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1',[ready.caseId])).rows[0],cutter={...f.people['cutting-worker']!,authorizationCapability:'cutting:records:create',authorizationCapabilities:['cutting:records:create']};await ready.cutting.record(cutter,cut.cutting_order_id,{pieceCount:1,actualCutCount:1,attachmentIds:[await f.image(cutter)]},randomUUID());await f.contracts.generateIfReady(f.root,ready.caseId);const flow=new FactoryFlowService(f.db),state=await flow.read(f.root,ready.id);await flow.dispatch(f.root,ready.id,{expectedRevision:state.revision,supplierId:f.supplierId,note:'TEST original C one-piece execution'},randomUUID());

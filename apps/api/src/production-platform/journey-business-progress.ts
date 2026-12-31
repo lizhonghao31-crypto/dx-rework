@@ -98,8 +98,11 @@ export function journeyBusinessProgress(order: OrderJourney, asOf: string,
 export function journeyBusinessQuantities(closure: OrderClosureSheet, attributedReceiptIds: ReadonlySet<string> = new Set()): JourneyBusinessQuantities {
   const lines:JourneyBusinessQuantities['lines'] = closure.lines.map(line => {
     const checks = [...new Map((closure.quality ?? []).filter(check => check.lineId === line.lineId).map(check => [check.receiptId, check])).values()];
-    const inspected = checks.filter(check => check.inspected).reduce((sum, check) => sum + check.quantity, 0);
-    const qualified = checks.filter(check => check.inspected).reduce((sum, check) => sum + check.qualifiedQuantity, 0);
+    const completed = checks.filter(check => check.inspected);
+    const inspected = completed.reduce((sum, check) => sum + check.quantity, 0);
+    // A conclusion covers its receipt but supplies no numeric qualification evidence.
+    const qualified = completed.reduce<number|null>((sum, check) =>
+      sum === null || check.qualifiedQuantity === null ? null : sum + check.qualifiedQuantity, 0);
     const available = closure.quality !== undefined;
     const receipts = line.receipts ?? [];
     const attributionKnown = receipts.length > 0 && receipts.every(receipt => attributedReceiptIds.has(receipt.receiptId))
@@ -110,7 +113,7 @@ export function journeyBusinessQuantities(closure: OrderClosureSheet, attributed
       packed:line.packingQuantity, effectivePacked, remainingReceipt: Math.max(0, line.orderedQuantity - line.actualQuantity),
       factoryAttribution: attributionKnown ? 'known' : 'unknown',
       remainingShipment: effectivePacked === null ? null : Math.max(0, line.orderedQuantity - effectivePacked),
-      qualityConflict: available && (inspected > line.actualQuantity || qualified > inspected),
+      qualityConflict: available && (inspected > line.actualQuantity || (qualified !== null && qualified > inspected)),
       qualityGap: available ? Math.max(0, line.actualQuantity - inspected) : null, reasons: available ? [] : ['尚未取得到仓质检覆盖记录']};
   });
   return {revision: closure.revision, factoryAttribution: lines.length > 0 && lines.every(line => line.factoryAttribution === 'known') ? 'known' : 'unknown', lines};

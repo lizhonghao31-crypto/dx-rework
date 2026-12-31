@@ -1,3 +1,4 @@
+import {GarmentInspectionService} from '../../apps/api/src/production-platform/garment-inspection-service.js';
 import {randomUUID} from 'node:crypto';
 import {afterAll,beforeAll,describe,expect,it,vi} from 'vitest';
 import {businessAnchorFixture} from '../helpers/business-anchor-fixture.js';
@@ -75,6 +76,32 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const last=await run(()=>row(first.receivingBatchId));await run(()=>receiving.deleteBatch(corrector(),first.receivingBatchId,last.version));
   expect((await run(day)).daySummary).toMatchObject({packedQty:null,pendingQty:null,unknownQuantityPoCount:1});
 
+ });
+ it('records actual packing both before and after a receipt inspection without inferring any passed-piece count',async()=>{
+  const scene=await f.scene('2026-11-11T08:00:00+08:00'),run=<T>(work:()=>Promise<T>)=>f.runtime.run(scene,f.root,work);
+  await run(async()=>{
+   const made=await ready(24),intake=(await receiving.create(receiver(),{cuttingOrderId:made.cut,documentQuantity:24,actualQuantity:24,attachmentIds:[await f.image(receiver())]},randomUUID())).value;
+   const check=async()=>{
+    const sheet=await closure.read(f.root,made.id);
+    const line=sheet.lines[0]!;
+    expect(line).toMatchObject({actualQuantity:24,packingQuantity:24,effectivePackingQuantity:24});
+    expect(sheet.collection?.shipmentQuantity).toBe(24);
+    const limits=await readPackingQualityCoverage(f.db,[made.id]);
+    expect(effectivePackingQuantity(24,24,limits.get(line.lineId)??null)).toBe(24);
+    return sheet.quality![0]!;
+   };
+   await pack(intake.receivingBatchId,24,{mode:'now'});
+   const receipt=await check();
+   expect(receipt.inspected).toBe(false);
+   const service=new GarmentInspectionService(f.db);
+   const body={quantityVersion:receipt.quantityVersion,expectedEventId:null,result:'unqualified' as const,attachmentIds:[await f.image(f.root)]};
+   const key=randomUUID(),saved=await service.record(f.root,receipt.receiptId,body,key);
+   expect(await service.record(f.root,receipt.receiptId,body,key)).toEqual(saved);
+   expect(await check()).toMatchObject({result:'unqualified',inspected:true,qualifiedQuantity:null});
+   await expect(service.record(f.root,receipt.receiptId,body,randomUUID())).rejects.toMatchObject({statusCode:409});
+   await service.record(f.root,receipt.receiptId,{...body,expectedEventId:saved.eventId,result:'qualified',attachmentIds:[await f.image(f.root)]},randomUUID());
+   expect(await check()).toMatchObject({result:'qualified',inspected:true,qualifiedQuantity:null});
+  });
  });
  it('keeps actual instant/date distinct from recording and does not turn pre-QC packing into a later actual completion',async()=>{
   const scene=await f.scene('2026-11-10T08:00:00+08:00'),run=<T>(work:()=>Promise<T>)=>f.runtime.run(scene,f.root,work),made=await run(ready);

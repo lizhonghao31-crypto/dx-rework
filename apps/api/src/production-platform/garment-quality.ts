@@ -1,3 +1,5 @@
+import {readGarmentReceipts} from './garment-receipt-source.js';
+import {backfillDateSql} from '../receiving/receiving-date.js';
 import {receiptQuantityVersionSql} from '../receiving/receiving-delivery-note.js';
 import {slaApplications,appliedSlaWindow} from './sla-applied-window.js';
 import {businessNow} from '../acceptance-clock/business-time.js';
@@ -16,30 +18,30 @@ const fail=(message:string):never=>{throw new ApplicationError('GARMENT_QUALITY_
 async function ensureCurrentQualityOrder(db:DB,orderId:string){
  if((await db.query("SELECT 1 FROM digital_order_closures WHERE production_order_id=$1 UNION ALL SELECT 1 FROM digital_production_resource_lifecycle WHERE (resource_kind='order' AND resource_id=$1 OR resource_kind='source' AND resource_id=(SELECT source_id FROM digital_production_orders WHERE production_order_id=$1)) AND state<>'active'",[orderId])).rowCount)fail('订单或开发来源已暂停、取消或结案，原质检历史保留');
 }
-async function assertGarmentReworkAuthority(db:DB,actor:TrustedActorContext,orderId:string,lockRole:boolean){
+async function assertGarmentReworkAuthority(db:DB,actor:TrustedActorContext,orderId:string|null,lockRole:boolean){
  const policy=new DigitalProductionAccessPolicy(db);
- await policy.assert(actor,'order',orderId,'technical');
- if(!actor.actorRoles.includes('root_superuser')&&(!actor.actorRoles.includes('quality_control')||
-  !await (lockRole?policy.lockActiveRole(actor.actorId,'quality_control'):policy.activeRole(actor.actorId,'quality_control'))))return digitalForbidden();
+ if(orderId)await policy.assert(actor,'order',orderId,'technical');
+ if(actor.actorRoles.includes('root_superuser'))return;
+ const role=actor.actorRoles.includes('owner_group')?'owner_group':'quality_control';
+ if(!actor.actorRoles.includes(role)||role==='quality_control'&&!(actor.authorizationCapabilities??[actor.authorizationCapability]).includes('rework:initiate')||
+   !await (lockRole?policy.lockActiveRole(actor.actorId,role):policy.activeRole(actor.actorId,role)))return digitalForbidden();
 }
-export async function lockGarmentReworkAuthority(db:PoolClient,actor:TrustedActorContext,orderId:string){
+export async function lockGarmentReworkAuthority(db:PoolClient,actor:TrustedActorContext,orderId:string|null){
  await db.query("SELECT pg_advisory_xact_lock(hashtextextended('digital-production-task-lifecycle-v1',0))");
  await assertGarmentReworkAuthority(db,actor,orderId,true);
 }
 /** Resolve only the selected receipt, effective quantity revision and current original QC event. */
 export async function readGarmentReworkSource(db:DB,actor:TrustedActorContext,source:GarmentReworkSource){
  await assertGarmentReworkAuthority(db,actor,source.orderId,false);
- await ensureCurrentQualityOrder(db,source.orderId);
- const receipt=(await garmentQuality(db,source.orderId)).find(row=>row.receiptId===source.receiptId);
- if(!receipt?.inspected||receipt.quantityVersion!==source.quantityVersion||receipt.eventId!==source.eventId||receipt.qualifiedQuantity>=receipt.quantity||!receipt.problem.trim())
-  return fail('原检查或本批实收数量版本已变化，或没有可计量的实际质量问题');
- const metadata=(await db.query<{merchandiser_id:string|null;factory_supplier_id:string|null}>(`SELECT o.primary_merchandiser_id AS merchandiser_id,
-    f.supplier_id AS factory_supplier_id FROM digital_production_orders o
-    LEFT JOIN sourcing_effective_receipt_links r ON r.receipt_id=$2
-    LEFT JOIN sourcing_production_factory_orders f ON f.production_order_id=r.production_order_id AND f.factory_decision_id IS NOT DISTINCT FROM r.factory_decision_id
-    WHERE o.production_order_id=$1`,[source.orderId,source.receiptId])).rows;
- return {receivingBatchId:receipt.batchId,lineId:receipt.lineId,sourceEventId:source.eventId,quantity:receipt.quantity-receipt.qualifiedQuantity,
-  problem:receipt.problem,merchandiserId:metadata[0]?.merchandiser_id??null,factorySupplierId:metadata.length===1?metadata[0]?.factory_supplier_id??null:null};
+ const [receipt]=await readGarmentReceipts(db,actor,{receiptId:source.receiptId});
+ if(!receipt?.eligible||receipt.orderId!==source.orderId||receipt.quantityVersion!==source.quantityVersion
+    ||receipt.eventId!==source.eventId||receipt.result!=='unqualified')
+  return fail('原检查或本批实收数量版本已变化，或本次检查不是不合格');
+ const qualified=receipt.qualifiedQuantity;
+ const problem=qualified===null?null:(await db.query<{problem:string}>("SELECT payload->>'problem' AS problem FROM digital_production_task_events WHERE event_id=$1",[source.eventId])).rows[0]?.problem;
+ if(qualified!==null&&(!problem?.trim()||qualified>=receipt.quantity))return fail('原检查没有可计量的实际质量问题');
+ return {receivingBatchId:receipt.batchId,lineId:receipt.lineId,sourceEventId:source.eventId,quantity:qualified===null?null:receipt.quantity-qualified,
+  problem:problem??null,merchandiserId:receipt.merchandiserId,factorySupplierId:receipt.factoryId};
 }
 export async function lockOriginalGarmentReworkOrder(db:PoolClient,actor:TrustedActorContext,reworkId:string){
  const binding=(await db.query<{check_id:string|null}>(`SELECT to_jsonb(orders)->>'source_garment_qc_event_id' AS check_id
@@ -48,7 +50,8 @@ export async function lockOriginalGarmentReworkOrder(db:PoolClient,actor:Trusted
  if(!binding)return null;
  const original=(await db.query<GarmentReworkSource>(`SELECT resource_id AS "orderId",event_id AS "eventId",
   payload->>'receiptId' AS "receiptId",payload->>'quantityVersion' AS "quantityVersion" FROM digital_production_task_events
-  WHERE event_id=$1 AND resource_kind='order' AND event_kind='garment_receipt_qc'`,[binding])).rows[0];
+  WHERE event_id=$1 AND event_kind='garment_receipt_qc'
+   AND (resource_kind='order' OR (resource_kind IS NULL AND resource_id IS NULL AND payload->>'result'='unqualified'))`,[binding])).rows[0];
  if(!original)fail('无法核对这张原返工单的成衣质检来源');
  await lockGarmentReworkAuthority(db,actor,original!.orderId);
  return original!;
@@ -56,7 +59,7 @@ export async function lockOriginalGarmentReworkOrder(db:PoolClient,actor:Trusted
 /** Each native receipt is a batch. Current quantity correction invalidates coverage, never deletes inspection history. */
 export async function garmentQuality(db:DB,orderId:string,except?:readonly string[]){
  const excluded=except??(await readNativeReceiptExceptions(db,{orderIds:[orderId]})).map(row=>row.receiptId);
- const rows=(await db.query(`SELECT l.line_id,r.receipt_id,r.receiving_batch_id,r.cutting_order_id,r.received_at,e.after_state,
+ const rows=(await db.query(`SELECT l.line_id,r.receipt_id,r.receiving_batch_id,r.cutting_order_id,r.received_at,e.after_state,${backfillDateSql('r','e')} AS backfill_date,
   coalesce(c.actual_quantity,r.actual_quantity)::bigint AS quantity,${receiptQuantityVersionSql('r')} AS quantity_version,
   q.event_id,q.occurred_at,q.time_quality,q.payload,q.actor_id,u.display_name,verification.event_id AS verification_event_id,availability.event_id AS availability_event_id,availability.occurred_at AS availability_at,snapshot.snapshot_id,snapshot.rule_version,snapshot.parameters_json
   FROM digital_production_child_lines l JOIN receiving_receipts r ON r.receipt_id=l.child_id JOIN receiving_batches b USING(receiving_batch_id)
@@ -72,14 +75,14 @@ export async function garmentQuality(db:DB,orderId:string,except?:readonly strin
    WHERE old.resource_kind='order' AND old.resource_id=l.production_order_id AND old.event_kind='garment_receipt_qc'
     AND old.payload->>'receiptId'=r.receipt_id::text AND old.payload->>'quantityVersion'=${receiptQuantityVersionSql('r')}
     AND old.payload->'quantity'=to_jsonb(coalesce(c.actual_quantity,r.actual_quantity)::bigint)
-    AND old.payload->'qualifiedQuantity'=old.payload->'quantity' AND old.occurred_at IS NOT NULL
+    AND (old.payload->'qualifiedQuantity'=old.payload->'quantity' OR old.payload->>'result' IN ('qualified','unqualified')) AND old.occurred_at IS NOT NULL
     AND (old.time_quality IN ('现场登记','已核实') OR EXISTS(SELECT 1 FROM digital_production_task_events v WHERE v.event_kind='garment_receipt_qc_time_verified'
      AND v.resource_kind='order' AND v.resource_id=l.production_order_id AND v.corrects_event_id=old.event_id AND v.occurred_at=old.occurred_at AND v.time_quality='已核实'
      AND v.payload->>'quantityVersion'=${receiptQuantityVersionSql('r')}))
     AND NOT EXISTS(SELECT 1 FROM digital_production_task_events later WHERE later.resource_kind='order' AND later.resource_id=l.production_order_id
      AND later.event_kind='garment_receipt_qc' AND later.payload->>'receiptId'=r.receipt_id::text
      AND later.payload->>'quantityVersion'=${receiptQuantityVersionSql('r')} AND (later.recorded_at,later.event_id)>(old.recorded_at,old.event_id)
-     AND later.payload->'qualifiedQuantity' IS DISTINCT FROM later.payload->'quantity')
+     AND NOT (later.payload ? 'result') AND later.payload->'qualifiedQuantity' IS DISTINCT FROM later.payload->'quantity')
    ORDER BY old.occurred_at,old.recorded_at,old.event_id LIMIT 1)availability ON true
   LEFT JOIN app_users u ON u.id=q.actor_id
   LEFT JOIN digital_sla_order_snapshots snapshot ON snapshot.snapshot_id::text=q.payload->>'snapshotId' AND snapshot.production_order_id=l.production_order_id
@@ -90,9 +93,10 @@ export async function garmentQuality(db:DB,orderId:string,except?:readonly strin
   const base=r.snapshot_id?validateDigitalSlaSnapshot({ruleVersion:r.rule_version,parameters:r.parameters_json}):null,applied=base?appliedSlaWindow(base,'garment_packing',`packing:${r.line_id}`,applications):null,frozen=applied?.snapshot.parameters;
   const packing=frozen?.garment_packing?.value,warning=frozen?.warning_ratio?.value;
   const valid=Boolean(r.event_id&&r.payload.quantityVersion===r.quantity_version&&r.payload.quantity===Number(r.quantity));
-  return {packingReadyAt:valid&&r.payload.qualifiedQuantity===Number(r.quantity)&&r.availability_at?new Date(r.availability_at).toISOString():null,packingReadyRef:valid?r.availability_event_id??null:null,timeQuality:(valid?(r.verification_event_id?'已核实':r.time_quality):'缺失') as NonNullable<ReceiptQualityFact['timeQuality']>,verificationEventId:r.verification_event_id??null,receiptId:r.receipt_id as string,lineId:r.line_id as string,batchId:r.receiving_batch_id as string,cuttingId:r.cutting_order_id as string|null,
-   packingMinutes:packing?.kind==='duration'?packing.minutes:null,warningPercent:warning?.kind==='ratio'?warning.percent:null,snapshotId:applied?.snapshotId??r.snapshot_id??null,quantity:Number(r.quantity),quantityVersion:r.quantity_version as string,...receiptTime(r.received_at,r.after_state),
-   inspected:valid,qualifiedQuantity:valid?Number(r.payload.qualifiedQuantity):0,problem:valid?r.payload.problem as string:'',
+  const result:ReceiptQualityFact['result']=valid?r.payload.result:undefined;
+  return {packingReadyAt:valid&&(result||r.payload.qualifiedQuantity===Number(r.quantity))&&r.availability_at?new Date(r.availability_at).toISOString():null,packingReadyRef:valid?r.availability_event_id??null:null,timeQuality:(valid?(r.verification_event_id?'已核实':r.time_quality):'缺失') as NonNullable<ReceiptQualityFact['timeQuality']>,verificationEventId:r.verification_event_id??null,receiptId:r.receipt_id as string,lineId:r.line_id as string,batchId:r.receiving_batch_id as string,cuttingId:r.cutting_order_id as string|null,
+   packingMinutes:packing?.kind==='duration'?packing.minutes:null,warningPercent:warning?.kind==='ratio'?warning.percent:null,snapshotId:applied?.snapshotId??r.snapshot_id??null,quantity:Number(r.quantity),quantityVersion:r.quantity_version as string,...receiptTime(r.received_at,r.backfill_date?{backfilled:true,receivedDate:r.backfill_date}:r.after_state),
+   inspected:valid,...(result?{result}:{}),qualifiedQuantity:result?null:valid?Number(r.payload.qualifiedQuantity):0,problem:valid?r.payload.problem??'':'',
    completedAt:valid&&r.occurred_at?new Date(r.occurred_at).toISOString():null,eventId:r.event_id as string|null,operator:r.display_name as string|null,
    priorInspection:Boolean(r.event_id)&&!valid,...(valid&&Array.isArray(r.payload.attachmentIds)&&r.payload.attachmentIds.length?{attachmentIds:r.payload.attachmentIds as string[]}:{})};
  });
@@ -108,7 +112,7 @@ export class GarmentQualityService{
    if(!actor.actorRoles.includes('root_superuser')&&!await policy.activeRole(actor.actorId,'quality_control'))digitalForbidden();
    await ensureCurrentQualityOrder(db,orderId);
    const receipt=(await garmentQuality(db,orderId)).find(row=>row.receiptId===receiptId);
-   if(!receipt||receipt.quantityVersion!==quantityVersion)fail('收货范围或数量版本已变化，请刷新后核对本批次');
+   if(!receipt||receipt.result||receipt.quantityVersion!==quantityVersion)fail('收货范围或数量版本已变化，请刷新后核对本批次');
    await db.query('COMMIT');
   }catch(error){await db.query('ROLLBACK');throw error;}finally{db.release();}
  }
@@ -127,7 +131,7 @@ export class GarmentQualityService{
    if(prior){if(prior.payload_hash!==payloadHash)fail('该操作标识已用于不同内容');await db.query('COMMIT');return prior.response;}
    await ensureCurrentQualityOrder(db,orderId);
    const receipt=(await garmentQuality(db,orderId)).find(r=>r.receiptId===input.receiptId)!;
-   if(receipt.quantityVersion!==input.quantityVersion)fail('收货数量已经更正，请刷新后核对本批次');
+   if(!receipt||receipt.result||receipt.quantityVersion!==input.quantityVersion)fail('收货或原检查已经变化，请刷新后核对本批次');
    if(input.qualifiedQuantity>receipt.quantity||input.qualifiedQuantity<0||!Number.isSafeInteger(input.qualifiedQuantity))fail('合格数量必须在本批有效实收范围内');
    if(input.qualifiedQuantity<receipt.quantity&&!input.problem.trim())fail('存在不合格成衣时请保留具体质量问题');
    const now=businessNow(),occurredAt=input.timeMode==='now'?now.toISOString():input.occurredAt;

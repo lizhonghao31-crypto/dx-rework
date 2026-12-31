@@ -22,6 +22,44 @@ describe('M01 current production quantity, scope and verified time contracts',()
   const white=po({demand:2,received:2,packing:2,specialClosure:true,quality:[{scopeId:'r1',quantityVersion:'receipt-v1',quantity:1,qualified:1,inspected:true,sourceRefs:['TEST actual receipt inspection']}]});
   const r=calculate([white,po({lineId:'black',color:'TEST黑',demand:1,received:1,packing:1,specialClosure:true})]);expect([r.metrics.received.value,r.metrics.packed.value,r.metrics.remaining.value]).toEqual([3,3,0]);expect([r.rows[0]!.qualityCovered,r.rows[0]!.qualityMissing,r.rows[0]!.quantityComplete,r.rows[0]!.qualityComplete]).toEqual([1,1,true,false]);expect(r.metrics.completedOrders.value).toBe(0);expect(r.metrics.specialClosureOrders.value).toBe(1);
  });
+ it('counts a result-only inspection as covered without inventing a qualified count or altering packing',()=>{
+  const row=po({demand:24,received:24,packing:24,effectivePacking:24,allocations:[allocation('a',24)],
+   quality:[{scopeId:'r1',quantityVersion:'r1',quantity:24,qualified:null,inspected:true,sourceRefs:['TEST inspection result only']}],
+   attributions:[{scopeId:'r1',quantityVersion:'r1',quantity:24,factoryId:'a',kind:'received',current:true,sourceRefs:['TEST receipt']}]});
+  const r=calculate([row,structuredClone(row)]);
+  expect(r.rows[0]).toMatchObject({qualityCovered:24,qualityMissing:0,qualified:null,qualityComplete:null,quantityComplete:true,remaining:0});
+  expect([r.metrics.qualityCovered.value,r.metrics.qualityMissing.value,r.metrics.qualified.value,r.metrics.packed.value]).toEqual([24,0,null,24]);
+  expect(r.metrics.qualified.unknown[0]!.reason).toContain('仅记录结论');
+  expect(r.factories[0]!.actual).toMatchObject({received:24,qualified:null});
+  expect(r.problems.some(problem=>problem.id.startsWith('packed-qualified-gap:'))).toBe(false);
+ });
+ it('keeps numeric inspections, including zero, separate from result-only and unchecked receipts',()=>{
+  const legacy={scopeId:'old',quantityVersion:'v1',quantity:16,inspected:true,qualified:14,sourceRefs:['TEST numeric receipt']};
+  const newer={...legacy,scopeId:'new',quantity:24,qualified:null};
+  const row=po({demand:40,received:40,packing:24,quality:[legacy,newer]});
+  const zero=po({lineId:'zero',received:16,quality:[{...legacy,scopeId:'zero',qualified:0}]});
+  const r=calculate([row,zero,po({lineId:'legacy',received:16,quality:[legacy]})]);
+  expect(r.rows[0]).toMatchObject({qualityCovered:40,qualityMissing:0,qualified:null});
+  expect(r.rows[1]).toMatchObject({qualityCovered:16,qualified:0,qualityComplete:false});
+  expect(r.rows[2]).toMatchObject({qualityCovered:16,qualified:14});
+  expect(r.metrics.qualified.value).toBeNull();
+  const pending=calculate([{...row,quality:[legacy,{...newer,inspected:false}]}]);
+  expect(pending.rows[0]).toMatchObject({qualityCovered:16,qualityMissing:24,qualified:14,qualityComplete:false});
+ });
+ it('keeps a proven numeric factory quantity when another factory on this PO supplies only a conclusion',()=>{
+  const old={scopeId:'old',quantityVersion:'v1',quantity:16,inspected:true,qualified:14,sourceRefs:[]};
+  const newer={...old,scopeId:'new',quantity:24,qualified:null};
+  const original={scopeId:'old',quantityVersion:'v1',factoryId:'a',current:true,kind:'received' as const,quantity:16,sourceRefs:[]};
+  const row=po({demand:40,received:40,packing:24,quality:[old,newer],allocations:[allocation('a',16),allocation('b',24)],
+   attributions:[original,{...original,kind:'qualified',quantity:14},{...original,scopeId:'new',factoryId:'b',quantity:24}]});
+  const r=calculate([row]);
+  expect(r.factories.map(factory=>factory.actual.qualified)).toEqual([14,null]);
+  expect(r.metrics.qualified.value).toBeNull();
+  row.attributions[2]!.quantityVersion='stale';
+  expect(calculate([row]).factories.map(factory=>factory.actual.qualified)).toEqual([null,null]);
+  row.attributions[2]!.quantityVersion='v1';row.attributions[2]!.factoryId='a';
+  expect(calculate([row]).factories[0]!.actual.qualified).toBeNull();
+ });
  it('P08-05 distinguishes complete empty zero, quantity unknown and conflicting duplicates without last-row wins',()=>{
   expect(calculate([]).metrics.demand.value).toBe(0);const unknown=calculate([po({received:null})]);expect(unknown.metrics.received.value).toBeNull();expect(unknown.metrics.received.unknown[0]!.reason).toContain('累计收货');expect(unknown.metrics.qualified.unknown.length).toBeGreaterThan(0);
   const conflict=calculate([po(),po({demand:101,quantityVersion:'q2'})]);expect(conflict.metrics.demand.value).toBeNull();expect(conflict.metrics.demand.knownValue).toBe(0);

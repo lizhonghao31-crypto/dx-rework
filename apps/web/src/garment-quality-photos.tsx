@@ -20,10 +20,16 @@ export function OriginalGarmentQualityPhotos({orderId,receipt}:{orderId:string;r
 
 /** Original upload recovery reuses the same file and server intent on a
  * single-image retry. A ready photo is not an inspection completion. */
-export function useGarmentQualityPhotos(scope:Scope){
+export function useLegacyGarmentQualityPhotos(scope:Scope){
  return useScopedQualityPhotos(path(scope),'到仓质检报告图片');
 }
-export function useScopedQualityPhotos(origin:string,label:string){
+export function garmentPhotoUrl(scope:Omit<Scope,'orderId'>,eventId:string,id:string){
+ return apiUrl(`digital-production/quality/garment/receipts/${scope.receiptId}/${scope.quantityVersion}/history/${eventId}/attachments/${id}`);
+}
+export function useGarmentQualityPhotos(scope:Omit<Scope,'orderId'>){
+ return useScopedQualityPhotos(`quality/garment/receipts/${scope.receiptId}/${scope.quantityVersion}`,'到仓质检报告图片',true);
+}
+export function useScopedQualityPhotos(origin:string,label:string,report=false){
  const [files,setFiles]=useState<Pending[]>([]),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const inFlight=useRef(false),urls=useRef(new Set<string>());
  const release=(url:string)=>{URL.revokeObjectURL(url);urls.current.delete(url);};
@@ -48,6 +54,7 @@ export function useScopedQualityPhotos(origin:string,label:string){
  };
  const select=(images:File[])=>{
   if(!images.length||inFlight.current)return;
+  if(report&&new Set([...files.map(entry=>entry.key),...images.map(localFileScope)]).size!==files.length+images.length){setError('已选过相同的图片，请勿重复上传。');return;}
   if(files.length+images.length>10){setError('每次原检查最多上传10张图片');return;}
   if(images.some(file=>!isImageUploadCandidate(file))){setError('请选择有效的 JPG、PNG、WebP 图片');return;}
   setError('');
@@ -55,11 +62,17 @@ export function useScopedQualityPhotos(origin:string,label:string){
   setFiles(current=>[...current,...added]);void upload(added);
  };
  const controls=<section className="dx-designer-astryx" lang="zh-CN" aria-label={label}>
-  <ReceiptImagePicker label="质检报告图片（选填）" accept="image/jpeg,image/png,image/webp"
-    count={files.length} limit={10} disabled={busy} onPick={images=>select(Array.from(images))}/>
+  {report?<label className="garment-upload">
+   <input type="file" aria-label="上传质检报告" accept="image/jpeg,image/png,image/webp" multiple disabled={busy||files.length>=10}
+    onChange={event=>{select(Array.from(event.currentTarget.files??[]));event.currentTarget.value='';}}/>
+   <b>{busy?'上传中…':files.length>=10?'已达上限':files.length?'继续上传':'上传报告'}</b><span>拍照或选择图片 · {files.length}/10</span>
+  </label>:<ReceiptImagePicker label="质检报告图片（选填）"  accept="image/jpeg,image/png,image/webp"
+    count={files.length} limit={10} disabled={busy} onPick={images=>select(Array.from(images))}/>}
   {error&&<p role="alert">{error}</p>}
-  <ul>{files.map(file=><li key={file.key}><img width={84} height={64} style={{objectFit:'contain'}} src={file.preview} alt={file.file.name}/>
-   <span>{file.file.name} · {file.attachmentId?'文件已就绪，尚未登记检查':file.error??'上传中'}</span>
+  <ul>{files.map(file=><li key={file.key}>
+   {report?<a href={file.preview} target="_blank" rel="noreferrer"><img src={file.preview} alt={file.file.name}/>预览</a>:
+    <img width={84} height={64} style={{objectFit:'contain'}} src={file.preview} alt={file.file.name}/>}
+   <span>{file.file.name} · {file.attachmentId?report?'已上传':'文件已就绪，尚未登记检查':file.error??'上传中'}</span>
    {file.error&&<Button type="button" label={`重试 ${file.file.name}`} isDisabled={busy} onClick={()=>void upload([file])}/>}
    <Button type="button" label={`移除 ${file.file.name}`} isDisabled={busy} onClick={()=>{release(file.preview);setFiles(current=>current.filter(row=>row.key!==file.key));}}/>
   </li>)}</ul>

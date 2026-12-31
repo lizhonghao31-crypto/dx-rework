@@ -12,12 +12,10 @@ export function WorkStatus({stage}:{stage:ReceiptWorkStage|null|undefined}){
 }
 
 export function InspectionStatus({row}:{row:QualityDirectoryItem}){
- if(row.source.kind==='garment'&&row.hasWork&&row.workStage&&
-    (row.workStage!=='done'||row.inspected))return <WorkStatus stage={row.workStage}/>;
+ if(row.source.kind==='garment'&&row.hasWork&&row.workStage==='reworking')return <WorkStatus stage={row.workStage}/>;
  if(!row.inspected)return <StatusBadge tone="warning">待检查</StatusBadge>;
- if(row.result==='passed')return <StatusBadge tone="success">{row.source.kind==='garment'?'已检查':'本批检查合格'}</StatusBadge>;
- // The garment row already has the action for the original inspection.
- if(row.source.kind==='garment'&&row.result==='problem')return null;
+ if(row.source.kind==='garment'&&row.result)return <StatusBadge tone="success">已检查</StatusBadge>;
+ if(row.result==='passed')return <StatusBadge tone="success">本批检查合格</StatusBadge>;
  if(row.result==='problem')return <StatusBadge tone="warning">需处理</StatusBadge>;
  return <StatusBadge>已检查，结论待核</StatusBadge>;
 }

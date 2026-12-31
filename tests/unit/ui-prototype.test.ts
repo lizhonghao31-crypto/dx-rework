@@ -81,7 +81,9 @@ describe("PR-01A UI prototype contract", () => {
     expect(pages).not.toContain('href="#"');
   });
   it("turns the approved QC page into an idempotent real v2 workflow while admitting owners and root", () => {
-    expect(app).toContain('<Shell active="订单回货" mobileNavigation="transaction"><ReworkInitiationV2Form /></Shell>');
+    const transaction = app.slice(app.indexOf('path === "/ui/qc/new"'), app.indexOf('path === "/ui/process-configuration"'));
+    expect(transaction).toContain('<Shell active={draftId||query.has("kind")?"digital-quality":"订单回货"} mobileNavigation="transaction" key={search}>');
+    expect(transaction).toContain('{draftId?<ReworkInitiationV2Form reworkOrderId={draftId}/>:<ReworkInitiationV2Form />}</Shell>');
     expect(app).toContain("<ReceivingReworkEntryRedirect />");
     expect(app).toContain('{ requiredRole: "quality_control", requiredCapability: "rework:initiate" }');
     expect(app).toContain('const owner = { requiredRole: "owner_group" } as const');

@@ -38,17 +38,39 @@ function calculatePo(item:ReturnType<typeof poRows>[number]):StatisticsPoResult{
  const packed=!conflict&&integer(effectivePacking)?effectivePacking:invalid('packed','本PO装箱与有效实收/合格范围尚未一致，不能当作有效出货');
  const remaining=demand!==null&&packed!==null?Math.max(demand-packed,0):invalid('remaining','有效需求或装箱范围不可判定');
  const excess=demand!==null&&packed!==null?Math.max(packed-demand,0):invalid('excess','有效需求或装箱范围不可判定');
- const inspections=line.quality.filter(row=>row.inspected),covered=inspections.reduce((n,row)=>n+row.quantity,0),qualified=inspections.reduce((n,row)=>n+row.qualified,0);
- const qualityValid=!qualityConflict&&received!==null&&inspections.every(row=>Boolean(row.quantityVersion)&&integer(row.quantity)&&integer(row.qualified)&&row.qualified<=row.quantity)&&covered<=received;
+ const inspections=line.quality.filter(row=>row.inspected),covered=inspections.reduce((n,row)=>n+row.quantity,0);
+ // A result-only check covers the receipt. Only numeric checks can establish qualified units.
+ const qualityValid=!qualityConflict&&received!==null&&inspections.every(row=>Boolean(row.quantityVersion)&&integer(row.quantity)
+  &&(row.qualified===null||integer(row.qualified)&&row.qualified<=row.quantity))&&covered<=received;
+ const qualified=inspections.reduce<number|null>((n,row)=>n===null||row.qualified===null?null:n+row.qualified,0);
  const qualityCovered=qualityValid?covered:invalid('qualityCovered','当前到仓检查的范围/有效数量版本缺件或矛盾');
- const qualifiedQuantity=qualityValid?qualified:invalid('qualified','当前到仓检查的合格量不可判定');
+ const qualifiedQuantity=!qualityValid?invalid('qualified','当前到仓检查的合格量不可判定')
+  :qualified===null?invalid('qualified','部分到仓检查仅记录结论，未登记合格件数'):qualified;
  const qualityMissing=qualityValid?received!-covered:invalid('qualityMissing','当前到仓检查覆盖缺口不可判定');
  const physicalRemaining=demand!==null&&integer(line.packing)?Math.max(0,demand-line.packing):null;
  const allocations=line.allocations.filter(row=>row.current&&row.quantity!==0),allocated=allocations.reduce((n,row)=>n+row.quantity,0);
  const unallocated=!line.allocationComplete?invalid('unallocated','有效批准份额集合未完整读取'):demand===null||allocationConflict||allocations.some(row=>!integer(row.quantity)||!row.version)?invalid('unallocated','需求或当前有效批准份额版本冲突'):allocated>demand?invalid('unallocated','有效批准份额超配，不能截0掩盖'):line.specialClosure||physicalRemaining===0?0:physicalRemaining===null?invalid('unallocated','当前仍须生产的有效范围不可判定'):allocated===0?physicalRemaining:allocated===demand?0:line.packing===0?demand-allocated:invalid('unallocated','部分装箱与部分批准范围重叠关系未核，不能猜未覆盖生产量');
  if(line.lifecycle==='unknown')unknown.push(missing(line,'lifecycle','当前业务有效性缺件，不能认定普通数量完成'));
  for(const id of item.otherConflicts)unknown.push(missing(line,'fact-conflict','同一问题、窗口或物料范围版本存在矛盾：'+id));
- return {line:{...line,demand,received,packing:!conflict&&integer(line.packing)?line.packing:null,effectivePacking:packed},remaining,excess,qualityCovered,qualityMissing,qualified:qualifiedQuantity,quantityComplete:remaining===null||line.lifecycle==='unknown'?null:remaining===0,qualityComplete:qualityMissing===null?null:qualityMissing===0&&qualifiedQuantity===received,unallocated,unknown};
+ return {line:{...line,demand,received,packing:!conflict&&integer(line.packing)?line.packing:null,effectivePacking:packed},remaining,excess,qualityCovered,qualityMissing,qualified:qualifiedQuantity,quantityComplete:remaining===null||line.lifecycle==='unknown'?null:remaining===0,qualityComplete:qualityMissing===null||qualityMissing===0&&qualifiedQuantity===null?null:qualityMissing===0&&qualifiedQuantity===received,unallocated,unknown};
+}
+// In a mixed PO only an exactly attributed numeric factory can keep a known
+// qualified count. A result-only row in that same factory makes its sum unknown.
+function numericFactories(row:StatisticsPoResult){
+ const proofs=new Set<string>(),unmeasured=new Set<string>();
+ const received=new Map(row.line.attributions.filter(a=>a.kind==='received').map(a=>[a.scopeId,a]));
+ const measured=new Map(row.line.attributions.filter(a=>a.kind==='qualified').map(a=>[a.scopeId,a]));
+ for(const q of row.line.quality.filter(q=>q.inspected)){
+  const receipt=received.get(q.scopeId);
+  if(!receipt?.factoryId||receipt.quantityVersion!==q.quantityVersion||receipt.quantity!==q.quantity)return;
+  if(q.qualified===null){unmeasured.add(receipt.factoryId);continue;}
+  const proof=measured.get(q.scopeId);
+  if(!proof||proof.factoryId!==receipt.factoryId||proof.quantityVersion!==q.quantityVersion||proof.quantity!==q.qualified)return;
+  measured.delete(q.scopeId);proofs.add(receipt.factoryId);
+ }
+ if(measured.size)return;
+ for(const id of unmeasured)proofs.delete(id);
+ return proofs;
 }
 /** Amounts retain the requirement's own unit and approved scope version. */
 export function materialStatistics(requirement:StatisticsMaterialRequirement):StatisticsMaterialResult{
@@ -110,18 +132,27 @@ export function currentProductionStatistics(input:StatisticsPo[],asOf:string,bus
   if(!line.customerDate||!isCalendarDate(line.customerDate))add(metrics.missingCustomerDatePos,id,1);
   else{const due=line.customerDate<businessDate,next=line.customerDate>=businessDate&&line.customerDate<toExclusive;if(row.remaining===null){if(due){add(metrics.duePos,id,null,row.unknown);add(metrics.dueQuantity,id,null,row.unknown);}if(next){add(metrics.nextSevenPos,id,null,row.unknown);add(metrics.nextSevenQuantity,id,null,row.unknown);}}else if(row.remaining>0){if(due){add(metrics.duePos,id,1);add(metrics.dueQuantity,id,row.remaining);}if(next){add(metrics.nextSevenPos,id,1);add(metrics.nextSevenQuantity,id,row.remaining);}}}
  }
- const unattributed:StatisticsCurrentResult['unattributed']=[];
+ const unattributed:StatisticsCurrentResult['unattributed']=[],numericByLine=new Map<string,Set<string>>();
  for(const row of rows.filter(row=>row.line.lifecycle!=='cancelled'))for(const kind of ['received','qualified','packed'] as const){
   const total=kind==='received'?row.line.received:kind==='qualified'?row.qualified:row.line.packing,range=row.line.attributions.filter(fact=>fact.kind===kind),item=items.find(item=>item.line.lineId===row.line.lineId)!;
   const valid=!range.some(fact=>!integer(fact.quantity)||!fact.quantityVersion)&&![...item.attributionConflicts].some(key=>key.startsWith(kind+':')),known=range.filter(fact=>fact.factoryId!==null).reduce((n,fact)=>n+fact.quantity,0);
-  const quantity=valid&&total!==null&&known<=total&&range.reduce((n,fact)=>n+fact.quantity,0)<=total?total-known:null;if(quantity===null||quantity>0)unattributed.push({orderId:row.line.orderId,lineId:row.line.lineId,kind,quantity,reason:quantity===null?'归属事实、有效版本或数量矛盾，不能分摊到工厂':'该范围尚无完整可信工厂归属，保留全局一次'});
+  const quantity=valid&&total!==null&&known<=total&&range.reduce((n,fact)=>n+fact.quantity,0)<=total?total-known:null;
+  const resultOnly=kind==='qualified'&&total===null&&row.qualityCovered!==null;
+  if(resultOnly&&valid&&!unattributed.some(pool=>pool.lineId===row.line.lineId&&pool.kind==='received')){
+   const factories=numericFactories(row);if(factories)numericByLine.set(row.line.lineId,factories);
+  }
+  if(quantity===null||quantity>0)unattributed.push({orderId:row.line.orderId,lineId:row.line.lineId,kind,quantity,reason:resultOnly?'部分到仓检查仅记录结论，不能推算合格件数':quantity===null?'归属事实、有效版本或数量矛盾，不能分摊到工厂':'该范围尚无完整可信工厂归属，保留全局一次'});
  }
  const factories:StatisticsFactoryResult[]=[];
  for(const factoryId of unique(rows.flatMap(row=>row.line.allocations.map(scope=>scope.factoryId)))){
   const involved=rows.filter(row=>row.line.allocations.some(scope=>scope.factoryId===factoryId)),current=involved.filter(row=>row.line.lifecycle!=='cancelled'&&row.line.allocations.some(scope=>scope.factoryId===factoryId&&scope.current&&scope.quantity>0));
   const scopes=involved.flatMap(row=>row.line.allocations.filter(scope=>scope.factoryId===factoryId)),knownAttributed={received:0,qualified:0,packed:0},attributionUnknown:StatisticsUnknown[]=[];
   const allocationValid=current.every(row=>{const item=items.find(item=>item.line.lineId===row.line.lineId)!;return row.line.allocationComplete&&!item.allocationConflict&&integer(row.line.demand)&&row.line.allocations.filter(scope=>scope.current).every(scope=>integer(scope.quantity)&&Boolean(scope.version))&&row.line.allocations.filter(scope=>scope.current).reduce((n,scope)=>n+scope.quantity,0)<=row.line.demand;}),allocated=allocationValid?current.flatMap(row=>row.line.allocations.filter(scope=>scope.current&&scope.factoryId===factoryId)).reduce((n,scope)=>n+scope.quantity,0):null;
-  for(const row of current)for(const kind of ['received','qualified','packed'] as const){const item=items.find(item=>item.line.lineId===row.line.lineId)!;knownAttributed[kind]+=row.line.attributions.filter(fact=>fact.kind===kind&&fact.factoryId===factoryId&&integer(fact.quantity)&&fact.quantityVersion&&!item.attributionConflicts.has(kind+':'+fact.scopeId)).reduce((n,fact)=>n+fact.quantity,0);if(unattributed.some(pool=>pool.lineId===row.line.lineId&&pool.kind===kind))attributionUnknown.push(missing(row.line,'factory-'+kind,'该PO此项归厂范围不完整，已核归属量不等于本厂真实量或欠量'));}
+  for(const row of current)for(const kind of ['received','qualified','packed'] as const){const item=items.find(item=>item.line.lineId===row.line.lineId)!;knownAttributed[kind]+=row.line.attributions.filter(fact=>fact.kind===kind&&fact.factoryId===factoryId&&integer(fact.quantity)&&fact.quantityVersion&&!item.attributionConflicts.has(kind+':'+fact.scopeId)).reduce((n,fact)=>n+fact.quantity,0);
+   if(kind==='qualified'&&numericByLine.get(row.line.lineId)?.has(factoryId))continue;
+   if(unattributed.some(pool=>pool.lineId===row.line.lineId&&pool.kind===kind))attributionUnknown.push(missing(row.line,'factory-'+kind,
+    kind==='qualified'&&row.qualified===null&&row.qualityCovered!==null?'部分到仓检查仅记录结论，本厂合格件数未核实':'该PO此项归厂范围不完整，已核归属量不等于本厂真实量或欠量'));
+  }
   const actual={received:!current.length||attributionUnknown.some(row=>row.key==='factory-received')?null:knownAttributed.received,qualified:!current.length||attributionUnknown.some(row=>row.key==='factory-qualified')?null:knownAttributed.qualified,packed:!current.length||attributionUnknown.some(row=>row.key==='factory-packed')?null:knownAttributed.packed};
   if(current.length)attributionUnknown.push(missing(current[0]!.line,'factory-remaining','未核本厂责任终点及适用交货版本，不以客户待装箱量冒工厂欠交'));
   const sum=(select:(row:StatisticsPoResult)=>number|null)=>current.some(row=>select(row)===null)?null:current.reduce((n,row)=>n+select(row)!,0);

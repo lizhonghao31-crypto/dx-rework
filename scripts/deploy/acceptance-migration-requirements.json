@@ -1277,5 +1277,20 @@
       "reject_operation_event_mutation"
     ],
     "sequences": []
+  },
+  "0265_garment_receipt_inspection": {
+    "checksum": "6222cc299c266254ae011bcaab264899f4ae43500414e94dd2752b55ad8a7555",
+    "tables": [],
+    "functions": [
+      "garment_rework_has_original_report",
+      "guard_original_garment_quality_rework",
+      "rework_original_quantity_bound"
+    ],
+    "references": [],
+    "insert": [],
+    "update": [],
+    "creates": [],
+    "execute": [],
+    "sequences": []
   }
 }

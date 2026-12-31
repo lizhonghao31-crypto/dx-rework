@@ -1,3 +1,4 @@
+import {GarmentInspectionService} from './garment-inspection-service.js';
 import {releaseSourceStock} from './accessory-stock.js';
 import {craftStepLabel,type CraftStepChoice} from '@dx-rework/contracts/digital-craft';
 import {sewingReceipts} from './development-sewing-receipt.js';
@@ -97,6 +98,7 @@ const REQUIRED_ACTIVATION: Partial<Record<DigitalTaskKind, readonly typeof DIGIT
   bulk_cutting: ["owner_approved", "pattern_ready", "preshrink_ready"], bulk_cutting_external: ["owner_approved", "pattern_ready", "preshrink_ready"], warehouse_dispatch: ["qc_approved", "all_po_complete"], factory_material_count: ["factory_arrived"],
 };
 export class DigitalProductionTaskService {
+  get garmentInspections(){return new GarmentInspectionService(this.database);}
   constructor(private readonly database: Pool,private readonly previewSecret?:string,private readonly orderTimeEnabled=ORDER_TIME_MODEL_ENABLED) {}
   async syncSourcingAssignee(client: PoolClient, actor: TrustedActorContext, orderId: string, assigneeId: string) {
     const tasks = (await client.query(`SELECT a.task_id FROM digital_production_task_access a JOIN digital_production_tasks t USING(task_id)

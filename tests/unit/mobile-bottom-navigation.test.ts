@@ -38,7 +38,9 @@ describe("mobile primary navigation", () => {
     expect(css).toContain("position: fixed;");
     expect(css).toContain("env(safe-area-inset-bottom, 0px)");
     expect(css).toContain(".mobile-primary-navigation__more[open] .mobile-primary-navigation__drawer");
-    expect(app).toContain('<Shell active="订单回货" mobileNavigation="transaction"><ReworkInitiationV2Form /></Shell>');
+    const transaction = app.slice(app.indexOf('path === "/ui/qc/new"'), app.indexOf('path === "/ui/process-configuration"'));
+    expect(transaction).toContain('<Shell active={draftId||query.has("kind")?"digital-quality":"订单回货"} mobileNavigation="transaction" key={search}>');
+    expect(transaction).toContain('{draftId?<ReworkInitiationV2Form reworkOrderId={draftId}/>:<ReworkInitiationV2Form />}</Shell>');
     expect(app).toContain("<ReceivingReworkEntryRedirect />");
     expect(app).toMatch(/<Shell active="返工单看板" mobileNavigation="transaction">[^\n<]*<IeReworkReturn\/>\}<ProcessConfigurationForm \/><\/Shell>/);
     expect(app).toMatch(/<Shell active="返工单看板" mobileNavigation="transaction">[^\n<]*<IeReworkReturn\/>\}<WorkReportingForm \/><\/Shell>/);

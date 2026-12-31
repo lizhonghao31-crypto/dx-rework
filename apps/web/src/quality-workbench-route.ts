@@ -43,3 +43,19 @@ export function qualityWorkbenchPath(value:QualityWorkbenchRoute,base:string){
   workspace:'quality',kind:value.kind,page:String(value.page),search:value.search,status:value.status,
  });
 }
+
+const garmentRoute=z.object({
+ workspace:z.literal('quality'),kind:z.literal('garment'),qualityReceipt:z.uuid(),
+ qualityQuantityVersion:z.uuid(),todo:z.uuid().optional(),orderId:z.uuid().optional(),returnTo:z.string().optional(),
+}).strict();
+export function readGarmentReceiptTarget(parameters:URLSearchParams){
+ if(new Set(parameters.keys()).size!==parameters.size)return null;
+ const parsed=garmentRoute.safeParse(Object.fromEntries(parameters));
+ return parsed.success?parsed.data:null;
+}
+export function garmentReceiptPath(receiptId:string,quantityVersion:string,base:string,returnTo?:string,orderId?:string){
+ return createWebUrls(base).pageUrl('ui/digital-production')+'?'+new URLSearchParams({
+  workspace:'quality',kind:'garment',qualityReceipt:receiptId,qualityQuantityVersion:quantityVersion,
+  ...(returnTo?{returnTo}:{}),...(orderId?{orderId}:{}),
+ });
+}

@@ -1,3 +1,5 @@
+import {garmentStyleImages} from '../production-platform/garment-receipt-source.js';
+import {syncDraftAttachments} from './draft-attachments.js';
 import type {ReceiptDirectoryQuery} from '@dx-rework/contracts/production-readiness';
 import {finishingReceipts,finishingSource} from './finishing-receipts.js';
 import {activeReworkFactory,originalCraftSupplierId} from "./original-craft-supplier.js";
@@ -255,7 +257,7 @@ export class ReworkInitiationService {
       styleNo: row.style_no.trim().toUpperCase(),
       processingFactorySupplierId: receipt ? receipt.supplier_id : row.processing_factory_supplier_id,
       merchandiserUserId: row.merchandiser_user_id,
-      sourceImageAttachmentId: row.source_image_attachment_id,
+      sourceImageAttachmentId: receiptId ? (await garmentStyleImages(this.database,[receiptId])).get(receiptId)??null : row.source_image_attachment_id,
     };
   }
 
@@ -418,10 +420,10 @@ export class ReworkInitiationService {
           ...(garment?[garment.sourceEventId]:[]),...(receiptId?[receiptId]:[]),
         ],
       );
-      if(garment&&originalGarment)await linkNewDigitalChild(client,{module:'rework',childId:reworkOrderId,
+      if(garment?.lineId&&originalGarment?.orderId)await linkNewDigitalChild(client,{module:'rework',childId:reworkOrderId,
         productionOrderId:originalGarment.orderId,lines:[{childLineKey:'record',lineId:garment.lineId}]});
       else if(!craft)await linkDigitalRework(client,reworkOrderId,sourceReceivingBatch.receivingBatchId);
-      await this.syncAttachments(client, actor.actorId, reworkOrderId, attachmentIds);
+      await syncDraftAttachments(client, actor.actorId, reworkOrderId, attachmentIds);
       return this.getOwnedWithClient(client, actor.actorId, reworkOrderId);
     }, originalCraft ? async client=>{authority=await lockCraftProblemAuthority(client,actor,originalCraft.scope);} :
       originalGarment?client=>lockGarmentReworkAuthority(client,actor,originalGarment.orderId):undefined);
@@ -643,7 +645,7 @@ export class ReworkInitiationService {
         ],
       );
       if (input.attachmentIds !== undefined) {
-        await this.syncAttachments(client, actor.actorId, reworkOrderId, attachmentIds);
+        await syncDraftAttachments(client, actor.actorId, reworkOrderId, attachmentIds);
       }
       return this.getOwnedWithClient(client, actor.actorId, reworkOrderId);
     });
@@ -1774,57 +1776,6 @@ export class ReworkInitiationService {
     );
     if (result.rowCount !== attachmentIds.length) {
       throw new ApplicationError("CONFLICT", "补充图片状态已变化，请刷新后重试", 409);
-    }
-  }
-
-  private async syncAttachments(
-    client: PoolClient,
-    actorId: string,
-    reworkOrderId: string,
-    attachmentIds: readonly string[],
-  ): Promise<void> {
-    const uniqueIds = [...new Set(attachmentIds)];
-    if (uniqueIds.length !== attachmentIds.length) {
-      throw new ApplicationError("VALIDATION_ERROR", "附件不能重复", 400);
-    }
-    if (uniqueIds.length > 0) {
-      const candidates = await client.query(
-        `SELECT attachment_id
-         FROM attachments
-         WHERE attachment_id=ANY($1::uuid[])
-           AND uploaded_by=$2
-           AND status='ready'
-           AND (
-             (entity_type IS NULL AND entity_id IS NULL)
-             OR
-             (entity_type='rework_order' AND entity_id=$3)
-           )
-         FOR UPDATE`,
-        [uniqueIds, actorId, reworkOrderId],
-      );
-      if (candidates.rowCount !== uniqueIds.length) {
-        throw new ApplicationError(
-          "ATTACHMENT_NOT_READY",
-          "附件未完成上传、并非本人上传或已绑定其他业务",
-          409,
-        );
-      }
-    }
-    await client.query(
-      `UPDATE attachments
-       SET entity_type=NULL,entity_id=NULL,updated_at=CURRENT_TIMESTAMP
-       WHERE entity_type='rework_order' AND entity_id=$1
-         AND NOT (attachment_id=ANY($2::uuid[]))`,
-      [reworkOrderId, uniqueIds],
-    );
-    if (uniqueIds.length > 0) {
-      await client.query(
-        `UPDATE attachments
-         SET entity_type='rework_order',entity_id=$2,updated_at=CURRENT_TIMESTAMP
-         WHERE attachment_id=ANY($1::uuid[])
-           AND entity_type IS NULL AND entity_id IS NULL`,
-        [uniqueIds, reworkOrderId],
-      );
     }
   }
 
