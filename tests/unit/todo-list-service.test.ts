@@ -83,7 +83,9 @@ describe("todo list query", () => {
     expect(searchSql).toContain("LIMIT 15 OFFSET");
     expect(searchSql).not.toContain("todo_module=$2");
     expect(query.mock.calls).toHaveLength(3);
-    expect(query.mock.calls[2]![1]).toEqual(["00000000-0000-4000-8000-000000000016","嘉顺","[]",2,expect.any(String)]);
+    expect(query.mock.calls[2]![1]).toEqual(["00000000-0000-4000-8000-000000000016","嘉顺","[]",2,
+      expect.stringContaining('"rework":"订单返工"'),expect.stringContaining('"rework":"本厂做尾 做尾单"'),
+    ]);
     expect(result.searchScope).toBe("all");
   });
 });

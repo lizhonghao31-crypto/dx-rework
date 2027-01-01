@@ -59,6 +59,7 @@ type TodoRow = Readonly<{
   reminder_count: number;
   status: TodoResponse["status"];
   blocked_reason: string | null;
+  rework_kind?: "inhouse_finishing" | "qc_rework" | null;
   rework_no?: string | null;
   order_no?: string | null;
   style_no?: string | null;
@@ -111,7 +112,7 @@ const TODO_WITH_CONTEXT_SQL = `SELECT
   todos.required_capability,todos.delegation_scope_id,todos.route_descriptor,todos.policy_key,
   todos.due_at,todos.reminder_count,todos.status,todos.blocked_reason,todos.version,
   todos.created_at,todos.updated_at,
-  orders.rework_no,orders.order_no,orders.style_no,orders.status rework_status,
+  to_jsonb(orders)->>'rework_kind' rework_kind,orders.rework_no,orders.order_no,orders.style_no,orders.status rework_status,
   orders.updated_at rework_updated_at,
   COALESCE(rework_merchandiser.display_name,sourcing_merchandiser.display_name) merchandiser_name,
   supplier_request.status supplier_request_status,supplier_request.updated_at supplier_request_updated_at,
@@ -259,6 +260,7 @@ const todoResponse = (row: TodoRow): TodoResponse => {
   blockedReason: row.blocked_reason,
   orderContext: contextStatus && contextUpdatedAt
     ? {
+        ...(row.rework_kind ? { reworkKind: row.rework_kind } : {}),
         reworkNo: row.rework_no ?? null,
         orderNo: row.order_no ?? row.sourcing_order_no ?? row.sample_code ?? row.pattern_order_no ?? null,
         styleNo: row.style_no ?? row.sourcing_style_no ?? row.sample_style_no ?? row.pattern_style_no ?? null,

@@ -92,7 +92,7 @@ import {normalFixtureApi} from '../helpers/normal-fixture-api.js';
 export type SettingsBrowserFault={losePath?:string;lost?:boolean;failRead?:boolean;afterPublishRead?:boolean;readPath?:string;afterWriteRead?:string};
 /** Original full App, original auth routes/store/membership and actual native
  * services. Only DingTalk and named transport faults are TEST adapters. */
-export async function supplychainSettingsBrowser(url:string,evidence:string,options?:{productionStatistics?:boolean;factoryReporting?:boolean;cutting?:boolean;fullApp?:boolean;developmentPdf?:boolean;orderTimeModel?:boolean;orderTimeFlow?:boolean;patternRoomMaterials?:boolean;auxiliaryCatalog?:boolean;accessCatalog?:boolean;workbenchNumberedCreation?:boolean;throughVersion?:string;unifiedIeDirectory?:boolean;sourcingFullDetail?:boolean;sourcingTodos?:boolean;originalCraftRework?:boolean;merchandiserWorkbench?:boolean;indexedJourneys?:true;strictFactoryQcPhotos?:boolean;sampleHandoffUrl?:(url:string)=>void}){
+export async function supplychainSettingsBrowser(url:string,evidence:string,options?:{productionStatistics?:boolean;factoryReporting?:boolean;cutting?:boolean;fullApp?:boolean;developmentPdf?:boolean;orderTimeModel?:boolean;orderTimeFlow?:boolean;patternRoomMaterials?:boolean;auxiliaryCatalog?:boolean;accessCatalog?:boolean;reworkTodos?:boolean;workbenchNumberedCreation?:boolean;throughVersion?:string;unifiedIeDirectory?:boolean;sourcingFullDetail?:boolean;sourcingTodos?:boolean;originalCraftRework?:boolean;merchandiserWorkbench?:boolean;indexedJourneys?:true;strictFactoryQcPhotos?:boolean;sampleHandoffUrl?:(url:string)=>void}){
  const out=await mkdtemp(join(tmpdir(),'dx-settings-set-')),app=Fastify(),f=await businessAnchorFixture(url,options?.throughVersion?{throughVersion:options.throughVersion}:undefined),db=f.db,secret='TEST paired settings native auth only '.repeat(4),root=new RootAuthority(db,'anchor-test','uat-root');
  const auth=new AuthService(new AcceptanceDingTalkProvider(db,'anchor-test',secret),new PostgresAuthStore(db,'anchor-test','uat-root'),'anchor-test',3600000,secret),errors:string[]=[],faults=new Map<string,SettingsBrowserFault>();
  const requests:Array<{session:string;path:string;method:string;key:string|null;bodyHash:string|null;status:number}>=[];
@@ -121,8 +121,9 @@ export async function supplychainSettingsBrowser(url:string,evidence:string,opti
   }
   if(options?.originalCraftRework){
    const authenticate=(token:string|undefined)=>auth.authenticate(token);
+   const workTodos=options.reworkTodos?new TodoProjectionService(new TodoService(db)):undefined;
    registerReworkRoutes(app,{authenticate,root,service:new ReworkInitiationService(db,'anchor-test'),v2DraftService:new ReworkV2DraftService(db,'anchor-test'),
-    v2SubmissionService:new ReworkV2SubmissionService(db,'anchor-test'),supplyContextService:new ReworkSupplyContextService(db,'anchor-test'),
+    v2SubmissionService:new ReworkV2SubmissionService(db,'anchor-test',undefined,undefined,undefined,workTodos),supplyContextService:new ReworkSupplyContextService(db,'anchor-test'),
     businessDetailService:new ReworkBusinessDetailService(db),originalCraftQuality:true});
    registerWorkReportingRoutes(app,{authenticate,root,service:new WorkReportingService(db)});
    registerWholeOrderReviewRoutes(app,{authenticate,root,service:new WholeOrderReviewService(db)});

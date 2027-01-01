@@ -1,4 +1,4 @@
-import type { TodoResponse } from "./todos.js";
+import type { TodoOrderContext, TodoResponse } from "./todos.js";
 
 /** The actual primary card headings; shared with search so visible text remains searchable. */
 export const todoRouteTaskLabels: Readonly<Record<TodoResponse["route"]["routeName"], string>> = {
@@ -38,10 +38,14 @@ export const todoTaskHeadingOverrides: Readonly<Record<string, string>> = {
   external_supplier_selection: "历史供应商选择",
 };
 
-export const todoTaskTitle = (todo: Pick<TodoResponse, "route" | "category" | "taskTitle">): string =>
+/** Only apply to fixed captions, never to a style, a number or other user content. */
+export const workTodoCaption = (caption: string, kind?: TodoOrderContext["reworkKind"]): string =>
+  kind === "inhouse_finishing" ? caption.replace("返工", "做尾") : caption;
+
+export const todoTaskTitle = (todo: Pick<TodoResponse, "route" | "category" | "taskTitle"> & { orderContext?: TodoResponse["orderContext"] }): string =>
   ["cost_review","digital_production_task","digital_short_lead","digital_order_time","digital_bulk_washing"].includes(todo.route.routeName) && todo.taskTitle
     ? todo.taskTitle
-    : todoTaskHeadingOverrides[todo.category] ?? todoRouteTaskLabels[todo.route.routeName];
+    : workTodoCaption(todoTaskHeadingOverrides[todo.category] ?? todoRouteTaskLabels[todo.route.routeName], todo.orderContext?.reworkKind);
 
 export type TodoPresentationDeliveryKind =
   | "create"
@@ -51,6 +55,7 @@ export type TodoPresentationDeliveryKind =
   | "escalation";
 
 export type TodoPresentationOrderContext = Readonly<{
+  reworkKind?: TodoOrderContext["reworkKind"];
   reworkNo: string | null;
   orderNo: string | null;
   styleNo: string | null;
@@ -137,7 +142,7 @@ const value = (input: string | null): string => input?.trim() || "未填写";
 
 const orderSubject = (input: TodoPresentationOrderContext | null | undefined): string =>
   input
-    ? `【款号:${value(input.styleNo)}｜返工单:${value(input.reworkNo)}】`
+    ? `【款号:${value(input.styleNo)}｜${workTodoCaption("返工单", input.reworkKind)}:${value(input.reworkNo)}】`
     : "";
 
 export const buildTodoPresentation = (input: Readonly<{
@@ -147,19 +152,20 @@ export const buildTodoPresentation = (input: Readonly<{
   wagePeriodMonth?: string | null;
 }>): Readonly<{ subject: string; description: string }> => {
   const presentation = todoPresentationForCategory(input.category);
+  const caption = (label: string) => workTodoCaption(label, input.orderContext?.reworkKind);
   const isSourcingReturn = input.category === "sourcing_contract_return";
   const contextLines = input.orderContext
     ? isSourcingReturn
       ? [`款号：${value(input.orderContext.styleNo)}`]
       : [
           `款号：${value(input.orderContext.styleNo)}`,
-          `返工单：${value(input.orderContext.reworkNo)}`,
+          `${caption("返工单")}：${value(input.orderContext.reworkNo)}`,
         ]
     : input.wagePeriodMonth
       ? [`工资月份：${input.wagePeriodMonth.slice(0, 7)}`]
       : [];
   return {
-    subject: `${deliveryPrefix(input.deliveryKind, input.category)}${isSourcingReturn && input.orderContext ? `【款号:${value(input.orderContext.styleNo)}】` : orderSubject(input.orderContext)}${presentation.title}`,
-    description: [...contextLines, `事项：${presentation.action}`].join("\n"),
+    subject: `${deliveryPrefix(input.deliveryKind, input.category)}${isSourcingReturn && input.orderContext ? `【款号:${value(input.orderContext.styleNo)}】` : orderSubject(input.orderContext)}${caption(presentation.title)}`,
+    description: [...contextLines, `事项：${caption(presentation.action)}`].join("\n"),
   };
 };

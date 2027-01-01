@@ -44,14 +44,16 @@ export function QualityDirectoryTable({route,update}:{route:QualityWorkbenchRout
   {error&&<p role="alert">{error} <Button label="重试读取" variant="secondary" onClick={()=>setRetry(value=>value+1)}/></p>}
   {exact&&(exact.items.length===0?<p>没有符合条件的检查记录。</p>:route.kind==='factory'?<FactoryQcReports rows={exact.items}/>:<div className="quality-receipts" role="table" aria-label="检查批次">
    <div role="row" className="quality-row quality-head">
-    {['订单ID / 客户','PO / 加工厂','本批数量 / 有效合格','原期限','结果','办理'].map(label=><div role="columnheader" key={label}>{label}</div>)}
+    {['订单ID / 客户','PO / 加工厂',route.kind==='craft'?(exact.items.some(row=>row.qualifiedQuantity!==null)?'本批 / 合格':'本批数量'):'本批数量 / 有效合格','原期限','结果','办理'].map(label=><div role="columnheader" key={label}>{label}</div>)}
    </div>
    {exact.items.map(row=>{
     const unit=row.source.kind==='craft'?'片':'件';
     return <div role="row" className="quality-row" key={row.id}>
      <div role="cell" className="quality-style">{row.designStyleNo??'待核'}<small>{row.customerCode??'客户待核'}</small></div>
      <div role="cell" className="quality-po">{row.poNumber??'待核'}<small>{row.supplierName??'加工厂待核'}</small></div>
-     <div role="cell" className="quality-count"><b><span>本批 / 合格 </span>{row.quantity} {unit} / {row.qualifiedQuantity===null?'待核':row.qualifiedQuantity+' '+unit}</b></div>
+     <div role="cell" className="quality-count">{row.source.kind==='craft' && row.qualifiedQuantity===null
+      ? <b><span>本批 </span>{row.quantity} 片</b>
+      : <b><span>本批 / 合格 </span>{row.quantity} {unit} / {row.qualifiedQuantity===null?'待核':row.qualifiedQuantity+' '+unit}</b>}</div>
      <div role="cell" className="quality-time">原期限 {row.dueAt?new Date(row.dueAt).toLocaleDateString('zh-CN',{timeZone:'Asia/Shanghai'}):'待核'}</div>
      <div role="cell" className="quality-supplier"><InspectionStatus row={row}/></div>
      <div role="cell" className="quality-act"><a data-primary={!row.inspected} href={qualityEntry(row,route)}>{row.inspected?'查看原检查':'办理本批检查'}</a></div>

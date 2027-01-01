@@ -43,7 +43,6 @@
 }
 .quality-sub {margin:12px 0;}
 .quality-state {margin-top:5px;}
-.quality-state:empty {display:none;}
 .quality-center .dx-badge {display:inline-flex;align-items:center;gap:5px;white-space:nowrap;line-height:1.5;padding:3px 8px;border-radius:6px;font-size:13px;font-weight:600;}
 .quality-center .dx-badge::before {content:"";width:6px;height:6px;border-radius:50%;background:currentColor;}
 .quality-center .dx-badge--warning {background:#fff3d9;color:#884805;}
