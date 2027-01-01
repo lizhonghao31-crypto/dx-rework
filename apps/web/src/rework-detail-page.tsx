@@ -343,8 +343,8 @@ export const buildWorkflow = (
       title: "发起、配置与核价",
       nodes: [
         node("initiation", "01", detail.reworkKind === "inhouse_finishing" ? "本厂做尾" : "发起返工", detail.reworkKind === "inhouse_finishing" ? "尾部主管" : "质检", detail.createdBy.displayName, detail.reworkKind === "inhouse_finishing" ? "沿用来源款图、加工厂与跟单资料发起做尾。" : "登记数字化验货单和纸质报告附件后提交返工单。"),
-        node("process_configuration", "02", "分配工序 &工人", "尾部主管", detail.processConfigurationCreatedBy?.displayName ?? "待提交后分配", detail.tailInspectionRequired ? `一次完成返工工序、候选单价、返工人员与${specialProcessLabel(detail)}分配；不再设置独立人员分配节点。` : `一次完成返工工序、候选单价与返工人员分配；本单无需${specialProcessLabel(detail)}。`),
-        node("ie_review", "03", "IE 核价", "IE", "待尾部提交", "IE 只核准工序单价；通过后预分配工人自动生效并进入返工执行。"),
+        node("process_configuration", "02", "分配工序 &工人", "尾部主管", detail.processConfigurationCreatedBy?.displayName ?? "待提交后分配", detail.reworkKind === "inhouse_finishing" ? "配置做尾工序、候选单价并分配做尾人员。" : detail.tailInspectionRequired ? `一次完成返工工序、候选单价、返工人员与${specialProcessLabel(detail)}分配；不再设置独立人员分配节点。` : `一次完成返工工序、候选单价与返工人员分配；本单无需${specialProcessLabel(detail)}。`),
+        node("ie_review", "03", "IE 核价", "IE", "待尾部提交", detail.reworkKind === "inhouse_finishing" ? "IE 核价通过后开始做尾。" : "IE 只核准工序单价；通过后预分配工人自动生效并进入返工执行。"),
       ],
     },
     {
@@ -550,6 +550,7 @@ function CurrentReworkDetailPage({
   }
 
   const detail = state.value;
+  const finishing = detail.reworkKind === "inhouse_finishing";
   const addTailDefectiveQuantity = async (): Promise<void> => {
     const quantity = Number(tailDefectQuantity);
     if (!Number.isInteger(quantity) || quantity < 1) {
@@ -604,7 +605,7 @@ function CurrentReworkDetailPage({
   ].filter((fact): fact is { label: string; value: string } => Boolean(fact.value));
   const visibleImageAttachments = imageAttachments;
   const baseMeta = detail.reworkKind==="inhouse_finishing"&&detail.status==="completed"?{label:"已完成",next:"本厂做尾已完成 IE 最终数量复核，工资沿原规则登记"}:detail.reworkKind==="inhouse_finishing"&&detail.status==="pending_final_quantity_ie_review"?{label:"最终数量待 IE 复核",next:"IE 核对最终数量；通过后按原规则登记工资并完成本厂做尾"}:statusMeta[detail.status];
-  const meta = { ...baseMeta, next: baseMeta.next.replaceAll("整查", specialProcessLabel(detail)) };
+  const meta = { ...baseMeta, label: finishing && detail.status === "in_progress" ? "正在做尾" : baseMeta.label, next: baseMeta.next.replaceAll("整查", specialProcessLabel(detail)) };
   const stages = buildWorkflow(detail, currentUser, returnToTodos ? focusedNode : undefined);
   const workflowNodes = stages.flatMap((stage) => stage.nodes);
   const activeNode = workflowNodes.find((node) => node.state === "current" || node.state === "followup")?.key
@@ -776,10 +777,10 @@ function CurrentReworkDetailPage({
         {canSeeResponsibility && ["pending_responsibility_determination","pending_owner_signature","pending_responsibility_action","completed"].includes(detail.status) && <OrderResponsibilityRevisionPanel readOnly={!moduleWritable} orderId={detail.reworkOrderId} orderVersion={detail.version} onChanged={syncAfterNodeAction} />}
         <Surface className="rework-detail-order-information">
           <div className="section-title rework-detail-panel-title"><h2>订单详情</h2></div>
-          <dl className="rework-detail-core-facts" aria-label="返工单核心信息">
-          <div className="rework-detail-core-fact"><dt>返工类型</dt><dd>{detail.reworkKind === "inhouse_finishing" ? "本厂做尾" : "QC返工"}</dd></div>
+          <dl className="rework-detail-core-facts" aria-label={finishing ? "做尾单核心信息" : "返工单核心信息"}>
+          <div className="rework-detail-core-fact"><dt>{finishing ? "类型" : "返工类型"}</dt><dd>{finishing ? "本厂做尾" : "QC返工"}</dd></div>
           <div className="rework-detail-core-fact"><dt>加工厂</dt><dd>{detail.processingFactory?.displayName ?? "—"}</dd></div>
-          <div className="rework-detail-core-fact"><dt>返工工序</dt><dd title={detail.reworkProcess ?? undefined}>{detail.reworkProcess ?? "—"}</dd></div>
+          <div className="rework-detail-core-fact"><dt>{finishing ? "做尾工序" : "返工工序"}</dt><dd title={detail.reworkProcess ?? undefined}>{detail.reworkProcess ?? "—"}</dd></div>
           <div className="rework-detail-core-fact"><dt>发起时间</dt><dd>{formatTime(detail.createdAt)}</dd></div>
           <div className="rework-detail-core-fact"><dt>发起人</dt><dd>{detail.createdBy.displayName}</dd></div>
           <div className="rework-detail-core-fact rework-detail-core-fact--merchandiser"><dt>订单跟单</dt><dd>{detail.merchandiser?.displayName ?? "—"}</dd></div>
@@ -858,7 +859,7 @@ function CurrentReworkDetailPage({
             </div></div><div className="order-layout-main">
             {detail.inspectionReport ? <InspectionReportReadonly report={detail.inspectionReport} /> : null}
             <section id="node-workspace" className="rework-detail-task rework-detail-workspace" aria-label="节点任务">
-              <div className="rework-detail-task__heading"><h2>办理区<span className="rework-mobile-current-node"> · {selected?.number} {selected?.label}</span></h2>{detail.canReadBusinessDetails !== false && <span className="rework-detail-single-piece-total">单件返工总价：{detail.singlePieceReworkTotal === null ? "待核价" : formatBusinessCurrency(detail.singlePieceReworkTotal)}</span>}</div>
+              <div className="rework-detail-task__heading"><h2>办理区<span className="rework-mobile-current-node"> · {selected?.number} {selected?.label}</span></h2>{detail.canReadBusinessDetails !== false && <span className="rework-detail-single-piece-total">{finishing ? "单件做尾总价：" : "单件返工总价："}{detail.singlePieceReworkTotal === null ? "待核价" : formatBusinessCurrency(detail.singlePieceReworkTotal)}</span>}</div>
               {selected?.key==='whole_order_review'&&<div aria-label="最终数量确认责任"><p>前置条件：{selected.prerequisite}</p><p>负责角色：{selected.ownerRole} · {selected.state==='completed'?'已记录办理人':'实际负责人'}：{selected.ownerName}</p></div>}
               {detail.status === "pending_process_configuration" && canHandleInitiation ? <InitiationFollowUpActions detail={detail} statusLabel={statusMeta[detail.status].label} canHandleInitiation={initiationAccess.canWithdraw} ownershipNotice={initiationOwnershipNotice} onChanged={syncAfterNodeAction} /> : null}
               {canWaiveTailInspection ? <TailInspectionWaiverAction detail={detail} onChanged={syncAfterNodeAction} /> : null}

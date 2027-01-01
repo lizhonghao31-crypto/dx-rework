@@ -7,7 +7,7 @@ describe("N02 mobile personnel assignment", () => {
       readFile("apps/web/src/process-worker-assignment-form.tsx", "utf8"),
       readFile("apps/web/src/process-worker-assignment-form.css", "utf8"),
     ]);
-    expect(source).toContain('<div className="process-worker-picker__heading"><b>返工人员 *</b>');
+    expect(source).toContain('<div className="process-worker-picker__heading"><b>{workName}人员 *</b>');
     expect(source).toContain('className="process-worker-add-default" variant="primary"');
     expect(source).toContain('onClick={() => openMobileWorkerAssignment(index)}>选择本单工人</Button>');
     expect(source).toContain('className="process-worker-save-default"');

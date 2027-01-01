@@ -49,7 +49,7 @@ import { GarmentReceiptCard } from "./garment-receipt-card.js";
 import { garmentPhotoUrl } from "./garment-quality-photos.js";
 import { digitalDetailReturnUrl } from "./digital-detail-route.js";
 
-const { apiUrl, pageUrl } = createWebUrls(import.meta.env.BASE_URL);
+const { apiUrl, pageUrl, base: appBase } = createWebUrls(import.meta.env.BASE_URL);
 const LOCAL_N01_DRAFT_KEY = "dx-rework:n01-local-draft:v1";
 
 type ApiSchema<T> = Readonly<{ parse(value: unknown): T }>;
@@ -278,6 +278,7 @@ export function ReworkInitiationV2Form({
 }: ReworkInitiationV2FormProps = {}) {
   const isFinishing = !reworkOrderId && !embedded
     && new URLSearchParams(window.location.search).get("kind") === "inhouse_finishing";
+  const back=embedded?null:digitalDetailReturnUrl(new URLSearchParams(window.location.search).get('returnTo'),import.meta.env.BASE_URL);
   const receiptId=isFinishing?new URLSearchParams(window.location.search).get("receiptId"):null;
   const [fixedFactory,setFixedFactory]=useState(false);
   const [receipt,setReceipt]=useState<ReceivingReworkEntry['receipt']>();
@@ -618,13 +619,13 @@ export function ReworkInitiationV2Form({
     if (busy || uploading || imageRetry || submitted || submitting.current) return;
     if (submissionIssue) {
       setMessage(submissionIssue);
-      await alertInApp(submissionIssue, { title: "返工单暂不能提交", confirmLabel: "知道了" });
+      await alertInApp(submissionIssue, { title: isFinishing ? "做尾单暂不能提交" : "返工单暂不能提交", confirmLabel: "知道了" });
       return;
     }
     submitting.current=true;
     if (!(await confirmInApp(isFinishing ? "确认提交本厂做尾？" : "确认提交返工单？"))) {submitting.current=false;return;}
     setBusy(true);
-    setMessage("正在提交返工…");
+    setMessage(isFinishing ? "正在提交做尾…" : "正在提交返工…");
     try {
       const submitted = await executeReworkSubmit(
         order,
@@ -657,17 +658,18 @@ export function ReworkInitiationV2Form({
         setMessage(`已提交 ${submitted.reworkNo ?? "返工单"}`);
         await onOrderChanged?.();
       } else {
-        const back=order?.garmentEntry?digitalDetailReturnUrl(new URLSearchParams(window.location.search).get('returnTo'),import.meta.env.BASE_URL):null;
-        if(back){
+        if(order?.garmentEntry && back){
           try{sessionStorage.setItem('garment-result:'+back,'已提交返工单 '+(submitted.reworkNo??''));}catch{/* 保存不依赖浏览器缓存 */}
           await navigateInternalPage(back,{replace:true});
           return;
         }
-        setMessage(`已提交 ${submitted.reworkNo ?? "返工单"}，正在进入订单详情…`);
-        window.setTimeout(() => window.location.assign(pageUrl(`ui/tasks/${submitted.reworkOrderId}`)), 250);
+        setMessage(`已提交 ${submitted.reworkNo ?? (isFinishing ? "做尾单" : "返工单")}，正在进入订单详情…`);
+        // Task return paths are app-relative, including on /acceptance/.
+        const source = isFinishing && back ? "?" + new URLSearchParams({ returnTo: "/" + back.slice(appBase.length) }) : "";
+        window.setTimeout(() => window.location.assign(pageUrl(`ui/tasks/${submitted.reworkOrderId}`) + source), 250);
       }
     } catch (error: unknown) {
-      setMessage(error instanceof Error ? error.message : "提交返工失败");
+      setMessage(error instanceof Error ? error.message : isFinishing ? "提交做尾失败" : "提交返工失败");
     } finally {
       submitting.current=false;
       setBusy(false);
@@ -842,7 +844,6 @@ export function ReworkInitiationV2Form({
   }:null);
   const sourceId=entry?.receiptId??receiptId;
   const sourceImage=sourceImageAttachmentId&&sourceId?apiUrl(`digital-production/quality/garment/receipts/${sourceId}/style/${sourceImageAttachmentId}`):null;
-  const back=embedded?null:digitalDetailReturnUrl(new URLSearchParams(window.location.search).get('returnTo'),import.meta.env.BASE_URL);
   if (!history && moduleWritable !== true) return <Surface><p>{moduleWritable === null ? "正在读取操作权限…" : "当前账号仅可查看返工订单。"}</p>{reworkOrderId ? <a href={pageUrl(`ui/tasks/${reworkOrderId}`)}>查看订单详情</a> : null}</Surface>;
   return <div data-dx-ui="governed" className={`rework-v2-page rework-governed${card?" garment-linked":""}${embedded ? " is-embedded" : ""}`}>
     {!embedded ? <div className="rework-v2-heading">
