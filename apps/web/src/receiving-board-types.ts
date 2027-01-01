@@ -2,7 +2,8 @@ import type {ReceiptWorkStage} from '@dx-rework/contracts/production-readiness';
 import type {DeliveryNoteBasis} from '@dx-rework/contracts';
 import type {PackingActualTime,PackingAllocation} from '@dx-rework/contracts';
 export type ReworkStatus = "draft" | "active" | "completed" | null;
-export type BoardStatus = "all" | "normal" | "extra" | "short" | "multiple" | "receiving_difference" | "packing_difference" | "missing_packing" | "pending" | "handled" | "stale";
+export const boardStatuses = ["all", "normal", "extra", "short", "multiple", "receiving_difference", "packing_difference", "missing_packing", "pending", "handled", "stale"] as const;
+export type BoardStatus = typeof boardStatuses[number];
 
 export type ReceivingHistoryItem = Readonly<{
   factoryName?: string;
@@ -51,6 +52,7 @@ export type BoardRow = Readonly<{
   comparisonProven: boolean;
   wasteQuantity: number | null;
   nativeQualification?:{effectiveQuantity:number|null;pendingReceiptCount:number};
+  cumulativeDefectiveQuantity: number;
   currentDefectiveQuantity: number;
   cumulativeActualQuantity: number;
   differenceQuantity: number;

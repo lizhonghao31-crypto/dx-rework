@@ -1,94 +1,183 @@
 {
   "version": 1,
-  "base": "d5c4853affca0988f4458c2c862aaf7fa9ddd54e",
-  "sourceFingerprint": "ac833d338b01e6ba022e984b1065c32d711f3718f6fa2bb3f73b87a395a33ed8",
+  "base": "798f09aa8d50a2ede76d3f9ee58d931320379604",
+  "sourceFingerprint": "80d918a61f544a17230aa80ee0205cd108fbfbd1641b5e6479bfe7d0e6158657",
   "risk": "full",
   "checks": [
     {
-      "id": "a05report",
+      "id": "board",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/pr13-receipt-work-browser-postgres.test.ts -t opens\\ the\\ exact\\ receipt\\ report --reporter=verbose --reporter=json --outputFile.json=/tmp/r13/a05/final/a05report.json",
-      "testedHead": "ab69510f478f9c7cc07bd67b8d37f3b24e4df687",
-      "sourceFingerprint": "ac833d338b01e6ba022e984b1065c32d711f3718f6fa2bb3f73b87a395a33ed8",
-      "cwd": "/tmp/r13/a05/src",
-      "startedAt": "2027-01-01T11:49:22.579Z",
-      "endedAt": "2027-01-01T11:50:19.924Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/receiving-board-native-browser-postgres.test.ts tests/integration/receiving-postgres.test.ts -t keeps\\ cumulative\\ defects\\|agrees\\ on\\ five\\ receipts\\|replaces\\ the\\ base\\ delivery\\|assigns\\ Root\\ quantity\\|exports\\ the\\ effective\\ comparison\\|keeps\\ a\\ post-dispatch\\ split\\|records\\ explicit\\ receipt\\ allocations\\|retains\\ the\\ real\\ warehouse\\ role\\|consolidates\\ repeated\\ style\\ batches\\|reads\\ exact\\ receipt\\ and\\ packing\\|keeps\\ an\\ open\\ rework\\ action\\|preserves\\ a\\ merged\\ target --reporter=verbose --reporter=json --outputFile.json=/tmp/r13/a08/board.json",
+      "testedHead": "798f09aa8d50a2ede76d3f9ee58d931320379604",
+      "sourceFingerprint": "8af8af07ef5dccdc233f660d9e655c61289cf69847a6cc7609b65db47c6e29bb",
+      "cwd": "/tmp/r13/a08/src",
+      "startedAt": "2027-01-01T12:40:27.582Z",
+      "endedAt": "2027-01-01T12:41:53.084Z",
+      "exitCode": 0,
+      "passed": 12,
+      "failed": 0,
+      "skipped": 55,
+      "log": "/tmp/r13/a08/board.log",
+      "logSha256": "f808031ba04ccf756dfb41430cd4a406149dd897d667e23047d421069be0aaea",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "5312d16d59f094d5f6358b6536ac6798df4fca8ac97b44b7f90de3f1c72f225f"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。跟单从回货看板按日期和款号核 016 累计实收 22、次品 2。027 角色从原入口更正后查 34 件、次品 4 件、废片 5 片，核 Excel 订单汇总和收货明细以及旧截止日。对照原期间统计、分厂、装箱及仓库直达。",
+      "inputPaths": [
+        "apps",
+        "packages",
+        "tests/integration",
+        "tests/acceptance",
+        "tests/fixtures",
+        "tests/helpers",
+        "scripts",
+        "package.json",
+        "package-lock.json",
+        "vitest.business-chain.config.ts"
+      ],
+      "inputFingerprint": "c2a06e235d32a28f3179c7ebe54f2cd4c267966fd7965e247d00917b1067c314"
+    },
+    {
+      "id": "back",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/pr13-receipt-work-browser-postgres.test.ts -t tail\\ supervisor\\ opens\\ the\\ exact\\ receipt\\|opens\\ the\\ exact\\ receipt\\ report.\\*replacement\\ false --reporter=verbose --reporter=json --outputFile.json=/tmp/r13/a08/back.json",
+      "testedHead": "798f09aa8d50a2ede76d3f9ee58d931320379604",
+      "sourceFingerprint": "8af8af07ef5dccdc233f660d9e655c61289cf69847a6cc7609b65db47c6e29bb",
+      "cwd": "/tmp/r13/a08/src",
+      "startedAt": "2027-01-01T12:40:25.693Z",
+      "endedAt": "2027-01-01T12:42:31.697Z",
       "exitCode": 0,
       "passed": 2,
       "failed": 0,
       "skipped": 3,
-      "log": "/tmp/r13/a05/final/a05report.log",
-      "logSha256": "4c8ad5ed58077d1a2f1fed831147a7e24f2bcbaa86a5934a793cde4d5440eaae",
+      "log": "/tmp/r13/a08/back.log",
+      "logSha256": "b576cfd36e1c15dbb4cf19f2e2ff35752fa76dac1dfa36c6190d9160ddc8c4e3",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "5e8646d0dce6e607dd10c0a6294c6c92295f5f5b6f39474d1d98b67f273105ec"
+          "sha256": "bbfce301c0e611f110f5b58f600a72565827c594554dcfc0b9f84b8f9c241d2f"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。真实浏览器操作成衣到仓检查，尾部主管从返工详情和发起历史打开原图和换图，逐字节比对下载，对其他笔、另一厂和被替换原图核对访问拒绝。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。尾部主管在真实在办返工和已完成做尾的三笔分厂收货间，使用返回来源列表与浏览器后退，检查日期和原款号。保留原单和原报告。",
+      "inputPaths": [
+        "apps",
+        "packages",
+        "tests/integration",
+        "tests/acceptance",
+        "tests/fixtures",
+        "tests/helpers",
+        "scripts",
+        "package.json",
+        "package-lock.json",
+        "vitest.business-chain.config.ts"
+      ],
+      "inputFingerprint": "c2a06e235d32a28f3179c7ebe54f2cd4c267966fd7965e247d00917b1067c314"
     },
     {
-      "id": "contract",
+      "id": "oldunit",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/unit/v1-prelaunch-receiving-rework-contract.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/r13/a05/final/contract.json",
-      "testedHead": "ab69510f478f9c7cc07bd67b8d37f3b24e4df687",
-      "sourceFingerprint": "ac833d338b01e6ba022e984b1065c32d711f3718f6fa2bb3f73b87a395a33ed8",
-      "cwd": "/tmp/r13/a05/src",
-      "startedAt": "2027-01-01T11:49:21.789Z",
-      "endedAt": "2027-01-01T11:49:22.573Z",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/unit/full-gate-risk-map.test.ts tests/unit/journey-snapshot-batches.test.ts tests/unit/list-pagination.test.ts tests/unit/n01-paper-report-entry.test.ts tests/unit/order-board-cutting-facts.test.ts tests/unit/order-board-global-style-search.test.ts tests/unit/order-board-receiving-attachments.test.ts tests/unit/order-board-root-actions-layout.test.ts tests/unit/receiving-board-operations-contract.test.ts tests/unit/receiving-board-session.test.ts tests/unit/receiving-defective-quantity.test.ts tests/unit/receiving-pr01-contract.test.ts tests/unit/rework-return-path.test.ts tests/unit/rework-v2-pr08-information-display.test.ts tests/unit/role-filter-layout-safety.test.ts tests/unit/root-ui-entry-contract.test.ts tests/unit/system-business-number-presentation.test.ts tests/unit/todo-query-state.test.ts tests/unit/v1-prelaunch-performance-pr10.test.ts tests/unit/v1-prelaunch-receiving-rework-contract.test.ts tests/unit/v1-root-uat-receiving-backfill.test.ts tests/unit/wage-basis-return.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/r13/a08/oldunit.json",
+      "testedHead": "798f09aa8d50a2ede76d3f9ee58d931320379604",
+      "sourceFingerprint": "80d918a61f544a17230aa80ee0205cd108fbfbd1641b5e6479bfe7d0e6158657",
+      "cwd": "/tmp/r13/a08/src",
+      "startedAt": "2027-01-01T12:41:06.153Z",
+      "endedAt": "2027-01-01T12:41:34.388Z",
       "exitCode": 0,
-      "passed": 12,
+      "passed": 233,
       "failed": 0,
       "skipped": 0,
-      "log": "/tmp/r13/a05/final/contract.log",
-      "logSha256": "bf456a1c5307befd32d1371b290dfe35c86edfd4c8f5c690fdc4457d0c3c84f8",
+      "log": "/tmp/r13/a08/oldunit.log",
+      "logSha256": "c0299e15e25924d65fd5fe417a8bbb7cfd4409039b7f554d922b58d5d4062755",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "ba3c83d359ee0327b64aae3dbab97f40460454b11e4dd4e503c660df5d19e21a"
+          "sha256": "0f287bff563ac368720152ca557b484ab3e12475481e73945da3f783c0a9b255"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原收货关联返工的旧测试完整执行，确认保留收货凭证、原附件及原读取限制。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。受影响的原看板筛选、分页、导出、数量计算、收货权限和返回路径检查。"
     }
   ],
   "rules": [
     {
-      "source": "Eric 要求 PR13 现场反馈逐项验收。本次仅 A05，主管能看见并打开原返工实际使用的报告。",
-      "rule": "提交未另传报告时，沿本单关联的确切收货和原质检事件读取当时的有效报告。已有替换图时沿用原返工单的附件。",
-      "initialization": "0266 无迁移，不补写历史附件。使用原已提交事件、原收货及检查关联，保留原送货凭证和工序。",
-      "dateAndPermission": "主管沿用该单业务详情权限，下载核对原附件。只认原返工提交时已可用的图片，不读同款其他收货、分厂或后续检查图片。",
-      "expectation": "质检发起后，原主管从原单和发起历史可打开实际报告，跨批和未采用照片不能借这笔返工查看。",
+      "source": "Eric 要求 PR13 现场整改逐项开 PR、合并、实办验收，上一项 A05 现场已通过。本次只处理 A08 看板及汇总导出累计次品和从任务返回保留筛选。",
+      "rule": "日期查询按上海营业日截止的实收、次品和废片累计。款号查询沿用全时间范围。保留原期间次品、当前数量和更正记录。任务返回原筛选，不改变单笔直达范围。",
+      "initialization": "在 #1381 合并后的 0266 上复现。沿用现有收货、更正事件和返工做尾单。历史单按当时已生效记录读取，新增查询列，无数据库迁移和历史回写。",
+      "dateAndPermission": "保留订单跟单看板、Root 导出及更正权限，尾部主管按原权限打开任务。期间增量与截至当日的数分别返回；搜索模式不按日期截断。原催办、工资权限和数量写入均不变。",
+      "expectation": "016 跨日三笔显示 22 件实收、2 件次品。027 五笔更正后实收 34、次品 4、废片 5，历史截止日不读后续调整。原导出同口径。正在返工和做尾结束进入原任务后两种返回保留筛选。",
       "reads": [
-        "apps/api/src/rework/v2-submission-service.ts",
-        "apps/api/src/rework/garment-draft-entry.ts",
-        "apps/api/src/rework/rework-business-detail-service.ts",
-        "apps/api/src/rework/rework-node-history.ts",
-        "apps/api/src/server.ts",
-        "apps/web/src/rework-v2-form.tsx",
-        "apps/web/src/rework-detail-page.tsx",
-        "apps/web/src/rework-node-history-page.tsx"
+        "apps/api/src/receiving/receiving-board-query.ts",
+        "apps/api/src/receiving/receiving-quantity-query.ts",
+        "apps/api/src/receiving/receiving-routes.ts",
+        "apps/api/src/receiving/receiving-service.ts",
+        "apps/api/src/receiving/receiving-board-filters.ts",
+        "apps/web/src/receiving-board-read.ts",
+        "apps/web/src/order-board-page.tsx",
+        "apps/web/src/receiving-board-types.ts",
+        "apps/web/src/rework-return-path.ts",
+        "apps/web/src/App.tsx"
       ],
       "oldTests": [
+        "tests/integration/receiving-board-native-browser-postgres.test.ts",
+        "tests/integration/receiving-postgres.test.ts",
         "tests/integration/pr13-receipt-work-browser-postgres.test.ts",
-        "tests/unit/v1-prelaunch-receiving-rework-contract.test.ts"
+        "tests/unit/order-board-global-style-search.test.ts"
       ],
       "writes": [
-        "apps/api/src/rework/rework-business-detail-service.ts",
-        "apps/api/src/rework/rework-node-history.ts",
-        "apps/web/src/rework-detail-page.tsx",
-        "tests/acceptance/supplychain-settings-browser.ts",
-        "tests/integration/pr13-receipt-work-browser-postgres.test.ts"
+        "apps/api/src/receiving/receiving-board-query.ts",
+        "apps/api/src/receiving/receiving-quantity-query.ts",
+        "apps/api/src/receiving/receiving-routes.ts",
+        "apps/web/src/order-board-page.tsx",
+        "apps/web/src/receiving-board-read.ts",
+        "apps/web/src/receiving-board-types.ts",
+        "tests/integration/pr13-receipt-work-browser-postgres.test.ts",
+        "tests/integration/receiving-board-native-browser-postgres.test.ts",
+        "tests/integration/receiving-postgres.test.ts",
+        "tests/unit/receiving-board-operations-contract.test.ts",
+        "tests/unit/receiving-board-session.test.ts",
+        "tests/unit/receiving-defective-quantity.test.ts"
       ],
       "checks": [
-        "a05report",
-        "contract"
+        "board",
+        "back",
+        "oldunit"
       ],
       "newTests": [
-        "tests/acceptance/supplychain-settings-browser.ts",
-        "tests/integration/pr13-receipt-work-browser-postgres.test.ts"
+        "tests/integration/pr13-receipt-work-browser-postgres.test.ts",
+        "tests/integration/receiving-board-native-browser-postgres.test.ts",
+        "tests/integration/receiving-postgres.test.ts",
+        "tests/unit/receiving-board-operations-contract.test.ts",
+        "tests/unit/receiving-board-session.test.ts",
+        "tests/unit/receiving-defective-quantity.test.ts"
       ]
+    }
+  ],
+  "authorizationScope": [
+    {
+      "path": "apps/api/src/receiving/receiving-board-query.ts",
+      "kind": "read-only",
+      "action": "modified",
+      "symbols": [],
+      "behavior": "回货看板把累计次品随原数量汇总一起查询和返回，未改收货或更正写入。"
+    },
+    {
+      "path": "apps/api/src/receiving/receiving-quantity-query.ts",
+      "kind": "read-only",
+      "action": "modified",
+      "symbols": [],
+      "behavior": "在原日期和款号范围内按更正记录汇总累计次品，保留当期数量与当前账面数量。"
+    },
+    {
+      "path": "apps/api/src/receiving/receiving-routes.ts",
+      "kind": "read-only",
+      "action": "modified",
+      "symbols": [],
+      "behavior": "只调整订单汇总导出次品列，改与累计实收同范围，明细原值和操作权限不动。"
     }
   ]
 }

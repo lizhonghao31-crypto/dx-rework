@@ -336,7 +336,7 @@ function OrderBoardOriginal() {
             <div className="order-board-row__actual"><span>{row.nativeQualification?'原账登记':'实收'}</span><strong>{quantity(row.cumulativeActualQuantity)}件</strong>
              {row.nativeQualification&&<small>正式有效实收 {row.nativeQualification.effectiveQuantity===null?'暂无可计数量':`${quantity(row.nativeQualification.effectiveQuantity)}件`} · {row.nativeQualification.pendingReceiptCount} 笔待核</small>}</div>
             <div className="order-board-row__defective"><span>次品/废片</span>
-              <strong>{quantity(row.defectiveQuantity)} 件 / {row.wasteQuantity==null?"—":quantity(row.wasteQuantity)+" 片"}</strong></div>
+              <strong>{quantity(row.cumulativeDefectiveQuantity)} 件 / {row.wasteQuantity==null?"—":quantity(row.wasteQuantity)+" 片"}</strong></div>
             <div className="order-board-operation order-board-row__difference">
               <span>收货差异</span>
               <small>核对 {quantity(row.comparisonQuantity)}件{!row.comparisonProven&&" · 含历史未记录项"}</small>

@@ -285,6 +285,15 @@ const receivingBoardBaseSql = (scope: string, except?:'$5'|'$13') => {
                   +COALESCE(adjustments.through_end_actual_adjustment,0)
                   +(${actualAdjustment})-COALESCE(adjustments.all_actual_adjustment,0)
                 END::bigint AS cumulative_actual_quantity,
+                CASE WHEN $3::text<>'' THEN
+                  sum(r.defective_quantity)+(${defectiveAdjustment})
+                ELSE
+                  COALESCE(sum(r.defective_quantity) FILTER (
+                    WHERE r.received_at<(($2::date+1)::timestamp AT TIME ZONE 'Asia/Shanghai')
+                  ),0)
+                  +COALESCE(adjustments.through_end_defective_adjustment,0)
+                  +(${defectiveAdjustment})-COALESCE(adjustments.all_defective_adjustment,0)
+                END::bigint AS cumulative_defective_quantity,
                 (count(*) FILTER (
                   WHERE $3::text<>''
                      OR r.received_at<(($2::date+1)::timestamp AT TIME ZONE 'Asia/Shanghai')
@@ -312,7 +321,7 @@ const receivingBoardBaseSql = (scope: string, except?:'$5'|'$13') => {
                   adjustments.prior_actual_adjustment,adjustments.period_actual_adjustment,
                   adjustments.through_end_actual_adjustment,adjustments.all_actual_adjustment,
                   adjustments.through_end_document_adjustment,adjustments.all_document_adjustment,
-                  adjustments.period_defective_adjustment,adjustments.all_defective_adjustment
+                  adjustments.period_defective_adjustment,adjustments.through_end_defective_adjustment,adjustments.all_defective_adjustment
                   ${except?',mixed.receiving_batch_id':''}
        ), batch_totals AS (
          SELECT amounts.*,CASE WHEN amounts.last_through_end_received_at IS NOT NULL AND
@@ -371,6 +380,7 @@ const receivingBoardBaseSql = (scope: string, except?:'$5'|'$13') => {
                 sum(totals.prior_actual_quantity)::bigint AS prior_actual_quantity,
                 sum(totals.actual_quantity)::bigint AS actual_quantity,
                 sum(totals.defective_quantity)::bigint AS defective_quantity,
+                sum(totals.cumulative_defective_quantity)::bigint AS cumulative_defective_quantity,
                 sum(totals.current_actual_quantity)::bigint AS current_actual_quantity,
                 sum(totals.current_defective_quantity)::bigint AS current_defective_quantity,
                 sum(totals.cumulative_actual_quantity)::bigint AS cumulative_actual_quantity,

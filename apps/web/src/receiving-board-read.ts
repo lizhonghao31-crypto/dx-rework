@@ -8,19 +8,27 @@ import {verifySession} from "./auth.js";
 import {shanghaiBusinessDate} from "./business-date.js";
 import {receivingBoardRead} from "./receiving-board-request.js";
 import {useDebouncedValue} from "./use-debounced-value.js";
-import type {BoardStatus,BoardResult} from "./receiving-board-types.js";
+import {boardStatuses,type BoardStatus,type BoardResult} from "./receiving-board-types.js";
 const {apiUrl}=createWebUrls(import.meta.env.BASE_URL);
 export const localDate=():string=>shanghaiBusinessDate();
 
 /** Original page filters, current authorization and read-only response lifecycle. */
 export function useReceivingBoardRead(targetBatchId:string|undefined,invalidTarget:boolean){
-  const [startDate, setStartDate] = useState(localDate);
-
-  const [endDate, setEndDate] = useState(localDate);
-
-  const [query, setQuery] = useState("");
-
-  const [status, setStatus] = useState<BoardStatus>("all");
+  const [initial]=useState(()=>{
+    const query=new URLSearchParams(targetBatchId||invalidTarget?'':window.location.search);
+    const day=(key:string)=>{
+      const raw=query.get(key)??'';
+      return /^\d{4}-\d{2}-\d{2}$/.test(raw)&&Number.isFinite(Date.parse(raw))&&new Date(raw).toISOString().startsWith(raw)?raw:localDate();
+    };
+    const page=Number(query.get('page'));
+    return {start:day('startDate'),end:day('endDate'),q:query.get('q')??'',
+      status:boardStatuses.find(value=>value===query.get('status'))??'all',
+      page:Number.isSafeInteger(page)&&page>0?page:1};
+  });
+  const [startDate, setStartDate] = useState(initial.start);
+  const [endDate, setEndDate] = useState(initial.end);
+  const [query, setQuery] = useState(initial.q);
+  const [status, setStatus] = useState<BoardStatus>(initial.status);
 
   const debouncedQuery = useDebouncedValue(query, 180);
 
@@ -55,7 +63,22 @@ export function useReceivingBoardRead(targetBatchId:string|undefined,invalidTarg
     setRefreshToken(value=>value+1);
   };
 
-  const [page, setPage] = useState(1);
+  const [page, setPage] = useState(initial.page);
+  // The task's return link and browser Back both read the list's current URL.
+  useEffect(()=>{
+    if(targetBatchId||invalidTarget)return;
+    const url=new URL(window.location.href);
+    const filters={startDate,endDate,q:query,status,page:String(page)};
+    // Preserve both dates across midnight when returning to a filtered list.
+    const today=localDate();
+    const unfiltered=startDate===today&&endDate===today&&!query&&status==='all'&&page===1;
+    const defaults={startDate:unfiltered?today:'',endDate:unfiltered?today:'',q:'',status:'all',page:'1'};
+    for(const key of Object.keys(filters) as (keyof typeof filters)[]){
+      if(filters[key]===defaults[key])url.searchParams.delete(key);
+      else url.searchParams.set(key,filters[key]);
+    }
+    if(url.href!==window.location.href)window.history.replaceState(window.history.state,'',url);
+  },[targetBatchId,invalidTarget,startDate,endDate,query,status,page]);
 
   const [expandedRows, setExpandedRows] = useState<ReadonlySet<string>>(() => new Set());
 
