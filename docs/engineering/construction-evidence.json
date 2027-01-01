@@ -1,32 +1,56 @@
 {
   "version": 1,
   "base": "d5c4853affca0988f4458c2c862aaf7fa9ddd54e",
-  "sourceFingerprint": "4555b53ddc6e12be2fceeec02f092c346a67f571bc5cc8e0b96be56cb13195f1",
+  "sourceFingerprint": "ac833d338b01e6ba022e984b1065c32d711f3718f6fa2bb3f73b87a395a33ed8",
   "risk": "full",
   "checks": [
     {
       "id": "a05report",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/pr13-receipt-work-browser-postgres.test.ts -t opens\\ the\\ exact\\ receipt\\ report\\|opens\\ both\\ inspected\\ receipts\\ independently --reporter=verbose --reporter=json --outputFile.json=/tmp/r13/a05/a05report.json",
-      "testedHead": "d5c4853affca0988f4458c2c862aaf7fa9ddd54e",
-      "sourceFingerprint": "4555b53ddc6e12be2fceeec02f092c346a67f571bc5cc8e0b96be56cb13195f1",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/pr13-receipt-work-browser-postgres.test.ts -t opens\\ the\\ exact\\ receipt\\ report --reporter=verbose --reporter=json --outputFile.json=/tmp/r13/a05/final/a05report.json",
+      "testedHead": "ab69510f478f9c7cc07bd67b8d37f3b24e4df687",
+      "sourceFingerprint": "ac833d338b01e6ba022e984b1065c32d711f3718f6fa2bb3f73b87a395a33ed8",
       "cwd": "/tmp/r13/a05/src",
-      "startedAt": "2027-01-01T09:49:29.680Z",
-      "endedAt": "2027-01-01T09:51:13.906Z",
+      "startedAt": "2027-01-01T11:49:22.579Z",
+      "endedAt": "2027-01-01T11:50:19.924Z",
       "exitCode": 0,
-      "passed": 3,
+      "passed": 2,
       "failed": 0,
-      "skipped": 2,
-      "log": "/tmp/r13/a05/a05report.log",
-      "logSha256": "ed968cca8da04b5160deb16f97db0d02f85824cdae5147106d653606bc30f1da",
+      "skipped": 3,
+      "log": "/tmp/r13/a05/final/a05report.log",
+      "logSha256": "4c8ad5ed58077d1a2f1fed831147a7e24f2bcbaa86a5934a793cde4d5440eaae",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "0c08d94b03272c10b452d4670337f26db9e3cbfd805945c5e45b81ad85b8faee"
+          "sha256": "5e8646d0dce6e607dd10c0a6294c6c92295f5f5b6f39474d1d98b67f273105ec"
         }
       ],
-      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。真实浏览器操作成衣到仓检查，尾部主管从返工详情和发起历史打开原图和换图，逐字节比对下载，对其他笔、另一厂和被替换原图核对访问拒绝。覆盖两笔检查的独立发起、重放和复检保护。"
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。真实浏览器操作成衣到仓检查，尾部主管从返工详情和发起历史打开原图和换图，逐字节比对下载，对其他笔、另一厂和被替换原图核对访问拒绝。"
+    },
+    {
+      "id": "contract",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/unit/v1-prelaunch-receiving-rework-contract.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/r13/a05/final/contract.json",
+      "testedHead": "ab69510f478f9c7cc07bd67b8d37f3b24e4df687",
+      "sourceFingerprint": "ac833d338b01e6ba022e984b1065c32d711f3718f6fa2bb3f73b87a395a33ed8",
+      "cwd": "/tmp/r13/a05/src",
+      "startedAt": "2027-01-01T11:49:21.789Z",
+      "endedAt": "2027-01-01T11:49:22.573Z",
+      "exitCode": 0,
+      "passed": 12,
+      "failed": 0,
+      "skipped": 0,
+      "log": "/tmp/r13/a05/final/contract.log",
+      "logSha256": "bf456a1c5307befd32d1371b290dfe35c86edfd4c8f5c690fdc4457d0c3c84f8",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "ba3c83d359ee0327b64aae3dbab97f40460454b11e4dd4e503c660df5d19e21a"
+        }
+      ],
+      "context": "Node 22.22.2，数据库用例使用隔离 PostgreSQL 16.14 和合成样本。原收货关联返工的旧测试完整执行，确认保留收货凭证、原附件及原读取限制。"
     }
   ],
   "rules": [
@@ -47,7 +71,8 @@
         "apps/web/src/rework-node-history-page.tsx"
       ],
       "oldTests": [
-        "tests/integration/pr13-receipt-work-browser-postgres.test.ts"
+        "tests/integration/pr13-receipt-work-browser-postgres.test.ts",
+        "tests/unit/v1-prelaunch-receiving-rework-contract.test.ts"
       ],
       "writes": [
         "apps/api/src/rework/rework-business-detail-service.ts",
@@ -57,7 +82,8 @@
         "tests/integration/pr13-receipt-work-browser-postgres.test.ts"
       ],
       "checks": [
-        "a05report"
+        "a05report",
+        "contract"
       ],
       "newTests": [
         "tests/acceptance/supplychain-settings-browser.ts",

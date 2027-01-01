@@ -584,7 +584,8 @@ function CurrentReworkDetailPage({
     }
   };
   const orderAttachments = detail.attachments.filter((attachment) =>
-    attachment.entityType === "rework_order" || attachment.entityType === "digital_garment_receipt_qc" || attachment.entityType === "receiving_batch" || attachment.entityType === "sourcing_case");
+    attachment.entityType === "rework_order" || attachment.entityType === "receiving_batch" || attachment.entityType === "sourcing_case"
+    || attachment.entityType === "digital_garment_receipt_qc");
   const imageAttachments = orderAttachments.filter((attachment) => attachment.mimeType.startsWith("image/"));
   const dynamicFacts = [
     { label: "客供款号", value: detail.customerSupplyCode },
