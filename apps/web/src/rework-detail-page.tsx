@@ -476,7 +476,7 @@ function CurrentReworkDetailPage({
 
   const load = useCallback(async (signal?: AbortSignal, selectCurrentNode = false): Promise<ReworkBusinessDetail | null> => {
     if (!reworkOrderId) {
-      setState({ kind: "error", message: "返工单链接无效" });
+      setState({ kind: "error", message: "单据链接无效" });
       return null;
     }
     const response = await fetch(apiUrl(`rework-orders/${reworkOrderId}/business-detail`), {
@@ -484,7 +484,7 @@ function CurrentReworkDetailPage({
     });
     if (!response.ok) {
       const body = await response.json().catch(() => null) as { error?: { message?: string } } | null;
-      throw new Error(body?.error?.message ?? `返工单加载失败（${response.status}）`);
+      throw new Error(body?.error?.message ?? `单据加载失败（${response.status}）`);
     }
     const latest = await response.json() as ReworkBusinessDetail;
     if(signal?.aborted)return null;
@@ -528,14 +528,14 @@ function CurrentReworkDetailPage({
 
   useEffect(() => {
     if (!reworkOrderId) {
-      setState({ kind: "error", message: "返工单链接无效" });
+      setState({ kind: "error", message: "单据链接无效" });
       return;
     }
     const controller = new AbortController();
     const finish=beginForegroundWait();
     void load(controller.signal).catch((error: unknown) => {
       if (!controller.signal.aborted) {
-        setState({ kind: "error", message: error instanceof Error ? error.message : "返工单加载失败" });
+        setState({ kind: "error", message: error instanceof Error ? error.message : "单据加载失败" });
       }
     }).finally(finish);
     return ()=>{controller.abort();finish();};
@@ -543,10 +543,10 @@ function CurrentReworkDetailPage({
 
   const backAction = { backHref: reworkReturnPath(window.location.search, window.history.state?.dxReworkReturnTo, returnToTodos) };
   if (state.kind === "loading") {
-    return <Shell active="全部订单"><Header title="返工单详情" badge="实时读取" {...backAction} /><Surface>正在加载返工单…</Surface></Shell>;
+    return <Shell active="全部订单"><Header title="单据详情" badge="实时读取" {...backAction} /><Surface>正在加载单据…</Surface></Shell>;
   }
   if (state.kind === "error") {
-    return <Shell active="全部订单"><Header title="返工单详情" badge="无法读取" {...backAction} /><Surface>{state.message}</Surface></Shell>;
+    return <Shell active="全部订单"><Header title="单据详情" badge="无法读取" {...backAction} /><Surface>{state.message}</Surface></Shell>;
   }
 
   const detail = state.value;

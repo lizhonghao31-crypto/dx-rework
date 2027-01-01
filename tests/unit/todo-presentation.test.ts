@@ -6,6 +6,17 @@ import {
 } from "@dx-rework/contracts";
 
 describe("todo business presentation", () => {
+  it("names the linked finishing order for both roles without rewriting styles, numbers or other orders", () => {
+    const orderContext = { reworkNo: "RW-5", orderNo: "PO-8", styleNo: "返工样-05", reworkKind: "inhouse_finishing" as const };
+    for (const [category, title] of [["process_configuration", "配置做尾工序"], ["ie_review", "审核做尾方案"], ["work_reporting", "登记做尾完成数量"]] as const) {
+      const note = buildTodoPresentation({category, deliveryKind: "reminder", orderContext});
+      expect(note.subject).toBe("提醒：【款号:返工样-05｜做尾单:RW-5】" + title);
+      expect(note.description).toContain("款号：返工样-05\n做尾单：RW-5");
+    }
+    const other = buildTodoPresentation({category:"ie_review",deliveryKind:"create",orderContext:{...orderContext,reworkKind:"qc_rework"}});
+    expect(other.subject).toBe("【款号:返工样-05｜返工单:RW-5】审核返工方案");
+  });
+
   it("turns the work-report return category into a Chinese order summary", () => {
     expect(buildTodoPresentation({
       category: "work_report_return",

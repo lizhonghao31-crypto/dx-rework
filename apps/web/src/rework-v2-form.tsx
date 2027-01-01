@@ -304,7 +304,7 @@ export function ReworkInitiationV2Form({
   const [uploading, setUploading] = useState(false);
   const [message, setMessage] = useState(
     reworkOrderId
-      ? "正在读取返工草稿…"
+      ? "正在读取草稿…"
       : localDraftSeed
         ? "已恢复本机保存资料；尚未创建返工单"
         : receivingBatchId
@@ -372,7 +372,7 @@ export function ReworkInitiationV2Form({
         setMessage(draft.originalQualityReportAvailable ? '草稿已读取 · 可沿用原质检报告' : `草稿已读取 · 当前已有 ${formatBusinessDecimal(draft.attachmentIds.length)} 份报告`);
       }).catch((error: unknown) => {
         if (!active || (error instanceof DOMException && error.name === "AbortError")) return;
-        setMessage(error instanceof Error ? error.message : "返工草稿加载失败");
+        setMessage(error instanceof Error ? error.message : "草稿加载失败");
       }).finally(finish);
     } else if (receivingBatchId) {
       void Promise.all([
@@ -844,7 +844,7 @@ export function ReworkInitiationV2Form({
   }:null);
   const sourceId=entry?.receiptId??receiptId;
   const sourceImage=sourceImageAttachmentId&&sourceId?apiUrl(`digital-production/quality/garment/receipts/${sourceId}/style/${sourceImageAttachmentId}`):null;
-  if (!history && moduleWritable !== true) return <Surface><p>{moduleWritable === null ? "正在读取操作权限…" : "当前账号仅可查看返工订单。"}</p>{reworkOrderId ? <a href={pageUrl(`ui/tasks/${reworkOrderId}`)}>查看订单详情</a> : null}</Surface>;
+  if (!history && moduleWritable !== true) return <Surface><p>{moduleWritable === null ? "正在读取操作权限…" : "当前账号仅可查看单据。"}</p>{reworkOrderId ? <a href={pageUrl(`ui/tasks/${reworkOrderId}`)}>查看订单详情</a> : null}</Surface>;
   return <div data-dx-ui="governed" className={`rework-v2-page rework-governed${card?" garment-linked":""}${embedded ? " is-embedded" : ""}`}>
     {!embedded ? <div className="rework-v2-heading">
       <div>

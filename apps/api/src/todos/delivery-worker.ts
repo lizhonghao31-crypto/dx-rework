@@ -37,6 +37,7 @@ type TodoDeliveryRow = Readonly<{
   status: "pending" | "blocked_recipient" | "completed" | "cancelled";
   completed_operation_event_id: string | null;
   cancelled_operation_event_id: string | null;
+  rework_kind: "inhouse_finishing" | "qc_rework" | null;
   rework_no: string | null;
   order_no: string | null;
   style_no: string | null;
@@ -696,7 +697,7 @@ export class TodoDeliveryWorker {
     const result = await this.database.query<TodoDeliveryRow>(
       `SELECT todo.todo_id,todo.todo_type,todo.category,todo.recipient_user_id,
               todo.route_descriptor,todo.status,todo.completed_operation_event_id,
-              todo.cancelled_operation_event_id,orders.rework_no,orders.order_no,
+              todo.cancelled_operation_event_id,to_jsonb(orders)->>'rework_kind' rework_kind,orders.rework_no,orders.order_no,
               COALESCE(orders.style_no,sourcing_line.style_no) AS style_no,
               period.period_month::text wage_period_month
        FROM rework_todos todo
@@ -727,12 +728,14 @@ export class TodoDeliveryWorker {
   }
 
   private orderContext(todo: TodoDeliveryRow): Readonly<{
+    reworkKind?: "inhouse_finishing" | "qc_rework";
     reworkNo: string | null;
     orderNo: string | null;
     styleNo: string | null;
   }> | null {
     return todo.rework_no || todo.order_no || todo.style_no
       ? {
+          ...(todo.rework_kind ? { reworkKind: todo.rework_kind } : {}),
           reworkNo: todo.rework_no,
           orderNo: todo.order_no,
           styleNo: todo.style_no,

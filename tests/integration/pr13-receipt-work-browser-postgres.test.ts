@@ -1,3 +1,5 @@
+import {TodoProjectionService} from '../../apps/api/src/todos/projection-service.js';
+import {TodoService} from '../../apps/api/src/todos/service.js';
 import {CreateWorkReportSchema,SaveProcessConfigurationSchema} from '@dx-rework/contracts';
 import {ProcessConfigurationService} from '../../apps/api/src/rework/process-configuration-service.js';
 import {ProcessWorkerPlanService} from '../../apps/api/src/rework/process-worker-plan-service.js';
@@ -34,7 +36,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
  beforeAll(async()=>{
   evidence=process.env.M01_SETTINGS_NATIVE_EVIDENCE??await mkdtemp(join(tmpdir(),'dx-receipt-work-'));
   await mkdir(evidence,{recursive:true});
-  h=await supplychainSettingsBrowser(url!,await mkdtemp(join(evidence,'dx-receipt-app-')),{fullApp:true,strictFactoryQcPhotos:true,workbenchNumberedCreation:true,cutting:true,originalCraftRework:true,merchandiserWorkbench:true});
+  h=await supplychainSettingsBrowser(url!,await mkdtemp(join(evidence,'dx-receipt-app-')),{fullApp:true,strictFactoryQcPhotos:true,reworkTodos:true,workbenchNumberedCreation:true,cutting:true,originalCraftRework:true,merchandiserWorkbench:true});
   configureTimelineAdoption(h.db,'fixed_v2');
  });
  afterAll(async()=>{if(h){try{await h.writeEvidence();}finally{await h.dispose();}}});
@@ -221,6 +223,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect(sheet.lines[0]!.reworks.map(r=>r.receiptId)).toEqual([receiptId]);
    const persisted=await h.db.query('SELECT status,tail_inspection_required,rework_quantity FROM rework_orders WHERE rework_order_id=$1',[draft.reworkOrderId]);
    expect(persisted.rows).toEqual([{status:'pending_process_configuration',tail_inspection_required:false,rework_quantity:null}]);
+   if(!replace)await checkWorkTodo(draft.reworkOrderId,'tail-supervisor','返工');
   }finally{
    try{await tab.context.unrouteAll({behavior:'wait'});}
    finally{
@@ -336,9 +339,16 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await search.fill(style);
    const response=await loaded;
    expect(response.status(),response.ok()?'':await response.text()).toBe(200);
-   await page.getByRole('button',{name:/第3次收货/}).click();
-   const link=page.locator('.order-board-history__entry').getByRole('link',{name:label,exact:true});
+   // Response headers can arrive while the previous, unfiltered board is still mounted.
+   await page.waitForFunction(expected=>{
+    const styles=document.querySelectorAll('.order-board-row__style-line > strong');
+    return styles.length===1&&styles[0]?.textContent===expected;
+   },style);
+   const order=page.locator('.order-board-item').filter({has:page.getByText(style,{exact:true})});
+   await order.getByRole('button',{name:/第3次收货/}).click();
+   const link=order.locator('.order-board-history__entry').getByRole('link',{name:label,exact:true});
    expect(await link.getAttribute('href')).toContain(id);
+   await link.evaluate(el=>el.scrollIntoView({block:'center'}));
    await link.click();
    const back=page.getByRole('link',{name:'返回来源列表',exact:true}).first();
    await back.waitFor();
@@ -375,9 +385,32 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
   }
  }
+ async function checkWorkTodo(id:string,role:'tail-supervisor'|'ie',kind:'做尾'|'返工'){
+  const {rework_no:no,style_no:style}=(await h.db.query('SELECT rework_no,style_no FROM rework_orders WHERE rework_order_id=$1',[id])).rows[0];
+  const tab=await h.open(h.f.people[role]!.actorId,1165,{},'/ui/my-tasks?q='+encodeURIComponent(style),true);
+  try{
+   const p=tab.page;
+   const link=p.locator('a.my-todo-row').filter({hasText:no});
+   await link.waitFor({timeout:15000});
+   const title=await link.locator('h2').innerText();
+   expect.soft(title).toContain(kind);
+   expect.soft(await link.innerText()).toContain(kind+'单');
+   if(role==='tail-supervisor')expect.soft(await link.locator('.my-todo-metrics').innerText()).toContain('配置'+kind+'工序');
+   if(kind==='做尾')expect.soft(await link.innerText()).not.toContain('返工');
+   await capture(p,'todo-'+role+'-'+kind);
+   for(const word of ['做尾','返工']){
+    const result=await tab.context.request.get(h.base+'/api/todos/mine?q='+encodeURIComponent('配置或审核'+word+'工序'));
+    expect(result.ok()).toBe(true);
+    expect.soft((await result.json()).todos.some((t:{orderContext?:{reworkNo:string}})=>t.orderContext?.reworkNo===no)).toBe(word===kind);
+   }
+   await link.click();
+   await p.locator('.rework-detail-core-facts').waitFor({timeout:16000});
+   expect(await p.locator('.rework-detail-core-facts').innerText()).toContain(kind==='做尾'?'本厂做尾':'QC返工');
+  }finally{await tab.close();}
+ }
  // Advance only the split factory's 20. The two other receipts must stay unstarted.
  async function exerciseTail(id:string,check:(stage:string|null)=>Promise<void>){
-  const {db,f}=h,config=new ProcessConfigurationService(db),plan=new ProcessWorkerPlanService(db);
+  const {db,f}=h,config=new ProcessConfigurationService(db,undefined,undefined,undefined,new TodoProjectionService(new TodoService(db))),plan=new ProcessWorkerPlanService(db);
   const tail={...f.people['tail-supervisor']!,authorizationCapability:'process:configure',authorizationCapabilities:['process:configure','work:assign']};
   const ie={...f.people.ie!,authorizationCapability:'process:review',authorizationCapabilities:['process:review']};
   const worker={...f.people['worker-a']!,authorizationCapability:'work:report',authorizationCapabilities:['work:report']};
@@ -392,6 +425,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   await plan.save(assign,id,{...expected,configurationId:active.configurationId,assignments:[{configurationItemId,memberIds:[person]}]},randomUUID());
   const queued=await config.submit(tail,id,expected,randomUUID());
   await check(null);
+  await checkWorkTodo(id,'ie','做尾');
   // Inspect the real IE confirmation without changing the staged activation checks below.
   const reviewer=await h.open(ie.actorId,1165,{},'/ui/tasks/'+id,true);
   try{
@@ -510,7 +544,12 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     if(i===0){
      const post=(body:object)=>tab.context.request.post(h.base+'/api/rework-orders/finishing/drafts',{headers:{'idempotency-key':randomUUID()},data:body});
      const body=draft.request().postDataJSON();
-     expect((await post(body)).status()).toBe(409);
+     const duplicate=await post(body);
+     expect(duplicate.status()).toBe(409);
+     expect.soft(await duplicate.text()).toContain('已有做尾单');
+     const reopen=await tab.context.request.get(entry.url());
+     expect(reopen.status()).toBe(409);
+     expect.soft(await reopen.text()).toContain('已有做尾单');
      expect((await post({...body,receiptId:receipts[2]})).status()).toBe(409);
     }
    }
@@ -547,12 +586,25 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await page.getByRole('link',{name:'返回来源列表',exact:true}).first().click();
    await list.getByRole('link',{name:'查看原单'}).first().waitFor();
    expect(new URL(page.url()).searchParams.get('search')).toBe(po);
+   await checkWorkTodo(id,'tail-supervisor','做尾');
+   let pricing=true;
    await exerciseTail(id,async stage=>{
     await page.goto(h.base+directory);
     const item=list.getByRole('row').filter({has:page.locator('a[href*="/ui/tasks/'+id+'"]')});
     await item.waitFor();
     expect(await list.getByText('待配置工序',{exact:true}).count()).toBe(2);
-    if(!stage){expect(await item.locator('.dx-badge').count()).toBe(0);return;}
+    if(!stage){
+     expect(await item.locator('.dx-badge').count()).toBe(0);
+     if(pricing){
+      pricing=false;
+      await page.setViewportSize({width:1165,height:980});
+      const act=item.getByRole('link',{name:'查看原单'});
+      const header=list.getByRole('columnheader',{name:'操作'});
+      expect.soft(await act.evaluate(el=>el.getBoundingClientRect().left)).toBeGreaterThanOrEqual(await header.evaluate(el=>el.getBoundingClientRect().left)-1);
+      await capture(page,'pending-ie');
+     }
+     return;
+    }
     await item.getByText(stage,{exact:true}).waitFor();
     expect(await item.locator('.dx-badge--'+(stage==='已完成'?'success':'danger')).count()).toBe(1);
     await capture(page,stage==='已完成'?'tail-done':'tail-active');

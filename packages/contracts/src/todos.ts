@@ -94,6 +94,7 @@ export const TodoPolicySchema = z.object({
 }).strict();
 
 export const TodoOrderContextSchema = z.object({
+  reworkKind: z.enum(["qc_rework", "inhouse_finishing"]).optional(),
   reworkNo: z.string().nullable(),
   orderNo: z.string().nullable(),
   styleNo: z.string().nullable(),

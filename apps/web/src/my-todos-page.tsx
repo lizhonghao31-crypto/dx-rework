@@ -6,7 +6,7 @@ import {cachedVerifiedSession,refreshSession} from './auth-session.js';
 import {subscribeTodoRead} from './todo-indicator-refresh.js';
 import {TodoRoutingTransfer} from './todo-routing-transfer.js';
 import {OrderRushBadge} from './order-rush-badge.js';
-import { todoTaskTitle } from "@dx-rework/contracts";
+import { todoTaskTitle, workTodoCaption } from "@dx-rework/contracts";
 import { todoRouteHref } from "./todo-route-link.js";
 import { NavigationIcon } from "./navigation-icons.js";
 import { formatBusinessDecimal } from "@dx-rework/contracts/business-display";
@@ -96,7 +96,7 @@ const categoryLabel = (todo: TodoResponse): string => {
     sourcing_owner_approval: "老板最终审批",
     sourcing_contract_return: "回传合同",
   };
-  return labels[todo.category] ?? taskTitle(todo);
+  return workTodoCaption(labels[todo.category] ?? taskTitle(todo), todo.orderContext?.reworkKind);
 };
 
 const todoHref = (todo: TodoResponse): string => todoRouteHref(todo.route);
@@ -358,10 +358,10 @@ export function MyTodosPage() {
               : todo.entityType === "digital_task" ? `款号：${order?.styleNo ?? "未记录"}${todo.route.developmentRound?` · 第${todo.route.developmentRound}轮`:""}${order?.poNumbers?.length?` · PO：${order.poNumbers.join("、")}`:""}` : todo.entityType === "supplier_onboarding" ? `供应商：${order?.supplierName ?? ""}` : todo.entityType === "pattern_room_order" ? `板房订单：${order?.orderNo ?? ""} · ${order?.styleNo ?? ""}` : todo.entityType === "sample" ? `样衣：${order?.orderNo ?? ""} · ${order?.styleNo ?? ""}` : (todo.entityType === "sourcing_case" || todo.entityType === "production_order")
               ? `款号：${order?.styleNo ?? "未填写"} · 供应商：${order?.supplierName ?? "待选厂"}`
               : order
-                ? `款号：${order.styleNo ?? "未填写"} · 返工单：${order.reworkNo ?? "待生成"}`
+                ? `款号：${order.styleNo ?? "未填写"} · ${order.reworkKind === "inhouse_finishing" ? "做尾单：" : "返工单："}${order.reworkNo ?? "待生成"}`
                 : todo.route.routeName === "wage_period_detail"
                   ? "工资期间核对任务"
-                  : "返工单关联信息待读取";
+                  : "单据关联信息待读取";
             return (
               <div className="my-todo-card" key={todo.todoId}>
                 {todo.todoType==='recipient_routing_exception'&&todo.category==='recipient_routing_exception'&&todo.sourceAction==='todo.recipient_blocked' ? <div className="my-todo-row"><b className="my-todo-index">{String((page-1)*pageSize+index+1).padStart(2,'0')}</b><div className="my-todo-primary"><div className="my-todo-title"><h2>待办接手安排</h2><StatusBadge tone="warning">需要转交</StatusBadge></div><p>{orderSummary}</p><TodoRoutingTransfer key={`${queryOwner}:${todo.todoId}`} todo={todo} canManage={routingAccess.manage} onChanged={()=>setRefresh(value=>value+1)}/></div></div> : blocked ? (

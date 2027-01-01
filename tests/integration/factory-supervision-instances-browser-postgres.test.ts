@@ -858,8 +858,20 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
      await panel.getByRole('group',{name:'本批检查与放行',exact:true}).waitFor();
      expect(await panel.getByRole('textbox',{name:'本次实际检查片数',exact:true}).count()).toBe(0);
      await panel.getByRole('combobox',{name:/^检查结论/}).selectOption('合格');
-     await panel.getByLabel('检查照片（可选）',{exact:true}).setInputFiles(await routeIsolatedQualityPhotos(legacy.context,f.storage));
-     await panel.getByRole('img',{name:'待提交的检查照片',exact:true}).waitFor();
+     const picker=panel.getByLabel('检查照片（可选）',{exact:true});
+     await legacy.page.screenshot({path:join(h.evidence,'craft-choose.png'),fullPage:true});
+     expect.soft(await picker.evaluate(el=>el.getBoundingClientRect().width)).toBeLessThan(2);
+     expect.soft(await panel.getByText('选择照片',{exact:true}).count()).toBe(1);
+     const image=await routeIsolatedQualityPhotos(legacy.context,f.storage);
+     const preview=panel.getByRole('img',{name:'待提交的检查照片',exact:true});
+     await picker.setInputFiles(image);
+     await preview.waitFor();
+     await panel.getByRole('button',{name:'移除本次图片 1',exact:true}).click();
+     await preview.waitFor({state:'detached'});
+     const choose=panel.getByRole('button',{name:'选择照片',exact:true});
+     const [dialog]=await Promise.all([legacy.page.waitForEvent('filechooser'),choose.click()]);
+     await dialog.setFiles(image);
+     await preview.waitFor();
      const response=legacy.page.waitForResponse(result=>result.request().method()==='POST'&&new URL(result.url()).pathname.endsWith(`/orders/${ready.id}/factory-flow/qc`));
      await panel.getByRole('button',{name:'保存本批检查',exact:true}).click();
      const saved=await response;expect(saved.status(),await saved.text()).toBe(200);
@@ -867,6 +879,16 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
      expect(body).toMatchObject({stepRef:step.stepId,returnFactId:prior,checks:[{lineId,result:'合格'}]});
      expect(body.checks[0]).not.toHaveProperty('quantityScope');
      qcPhotos.push({stepRef:step.stepId,returnFactId:prior,attachmentId:body.checks[0].attachmentIds[0]});
+     await legacy.page.goto(h.base+'/ui/digital-production?workspace=quality&kind=craft&status=completed');
+     const original=legacy.page.locator('.quality-row').filter({has:legacy.page.locator('a[href*="qualityReturn='+prior+'"]')});
+     await original.getByText('本批检查合格',{exact:true}).waitFor();
+     for(const width of [1363,390]){
+      await legacy.page.setViewportSize({width,height:930});
+      await legacy.page.screenshot({path:join(h.evidence,'craft-checked-'+width+'.png'),fullPage:true});
+      const count=await original.locator('.quality-count').innerText();
+      expect.soft(count).toContain('100 片');
+      expect.soft(count).not.toMatch(/待核|合格/);
+     }
     }finally{await legacy.close();}
    }
    state=await flow.read(f.root,ready.id);await verify();

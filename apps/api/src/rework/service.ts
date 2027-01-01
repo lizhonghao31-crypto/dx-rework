@@ -109,6 +109,20 @@ type ReworkOrderRow = Readonly<{
 }>;
 type MutationResult<T> = Readonly<{ value: T; reused: boolean }>;
 
+// Both opening and submitting use the same receipt scope, including legacy whole batches.
+const existingReceiptWorkSql = (byReceipt: boolean) => `ARRAY(
+  SELECT DISTINCT COALESCE(to_jsonb(existing_order)->>'rework_kind', 'qc_rework')
+  FROM rework_orders existing_order
+  WHERE existing_order.source_receiving_batch_id=batch.receiving_batch_id
+    ${byReceipt ? "AND (rework_receipt_identity(existing_order) IS NULL OR rework_receipt_identity(existing_order)=$2)" : ""}
+    AND existing_order.status NOT IN ('cancelled','deleted')
+)`;
+
+const duplicateReceiptWork = (kinds: readonly string[]) => new ApplicationError("CONFLICT",
+  kinds.length !== 1 ? "该收货批次已有单据，不能重复发起"
+    : kinds[0] === "inhouse_finishing" ? "该收货批次已有做尾单，不能重复发起"
+    : "该收货批次已有返工单，不能重复发起", 409);
+
 const ORDER_SELECT = `SELECT orders.*,
   EXISTS (
     SELECT 1
@@ -200,19 +214,13 @@ export class ReworkInitiationService {
          ON digital_order.production_order_id=digital_sourcing.production_order_id` : "";
     const result = await this.database.query<{
       style_no: string;
-      has_existing_rework: boolean;
+      existing_kinds: string[];
       processing_factory_supplier_id: string | null;
       merchandiser_user_id: string | null;
       source_image_attachment_id: string | null;
     }>(
       `SELECT batch.style_no,
-              EXISTS(
-                SELECT 1
-                FROM rework_orders existing_order
-                WHERE existing_order.source_receiving_batch_id=batch.receiving_batch_id
-                  ${receiptId?'AND (rework_receipt_identity(existing_order) IS NULL OR rework_receipt_identity(existing_order)=$2)':''}
-                  AND existing_order.status NOT IN ('cancelled','deleted')
-              ) AS has_existing_rework,
+              ${existingReceiptWorkSql(Boolean(receiptId))} AS existing_kinds,
               snapshot.supplier_id AS processing_factory_supplier_id,
               ${merchandiserSource},
               source_line.image_attachment_id AS source_image_attachment_id
@@ -235,7 +243,7 @@ export class ReworkInitiationService {
     const row = result.rows[0];
     if (!row) throw new ApplicationError("NOT_FOUND", "收货批次不存在", 404);
     let existingReworkOrderId: string | null = null;
-    if (row.has_existing_rework && finishingActor) {
+    if (row.existing_kinds.length > 0 && finishingActor) {
       const existing = await this.database.query<{ rework_order_id: string }>(
         `SELECT rework_order_id FROM rework_orders
          WHERE source_receiving_batch_id=$1 AND status='draft'
@@ -246,8 +254,8 @@ export class ReworkInitiationService {
       );
       existingReworkOrderId = existing.rows[0]?.rework_order_id ?? null;
     }
-    if (row.has_existing_rework && !existingReworkOrderId) {
-      throw new ApplicationError("CONFLICT", "该收货批次已有返工单，不能重复发起", 409);
+    if (row.existing_kinds.length > 0 && !existingReworkOrderId) {
+      throw duplicateReceiptWork(row.existing_kinds);
     }
     const receipt=finishingActor&&receiptId?await finishingSource(this.database,receivingBatchId,receiptId,Boolean(existingReworkOrderId)):null;
     return {
@@ -313,12 +321,12 @@ export class ReworkInitiationService {
       const receiptId=originalGarment?.receiptId??(kind==='inhouse_finishing'?input.receiptId:undefined);
       const garment=originalGarment?await this.lockGarmentDraftSource(client,actor,originalGarment):null;
       if(garment){
-        const active=(await client.query<{rework_order_id:string;source_garment_qc_event_id:string|null;created_by:string}>(`SELECT rework_order_id,source_garment_qc_event_id,created_by FROM rework_orders
+        const active=(await client.query<{rework_order_id:string;source_garment_qc_event_id:string|null;created_by:string;rework_kind:string}>(`SELECT rework_order_id,source_garment_qc_event_id,created_by,rework_kind FROM rework_orders
           WHERE source_receiving_batch_id=$1 AND status NOT IN ('cancelled','deleted')
             AND (rework_receipt_identity(rework_orders) IS NULL OR rework_receipt_identity(rework_orders)=$2)`,[garment.receivingBatchId,receiptId])).rows;
         if(active.length===1&&active[0]?.source_garment_qc_event_id===garment.sourceEventId&&active[0].created_by===actor.actorId)
           return this.getOwnedWithClient(client,actor.actorId,active[0].rework_order_id);
-        if(active.length)throw new ApplicationError('CONFLICT','该收货批次已有返工，请查看原单，不能重复发起',409);
+        if(active.length)throw duplicateReceiptWork([...new Set(active.map(row=>row.rework_kind))]);
       }
       const specialProcess = resolveSpecialProcess(input, undefined, kind === "inhouse_finishing");
       const sourceReceivingBatch = craft?{receivingBatchId:null,styleNo:craft.source.styleNo}:await this.resolveSourceReceivingBatch(
@@ -479,14 +487,9 @@ export class ReworkInitiationService {
     if (!sourceRow) throw new ApplicationError("NOT_FOUND", "收货批次不存在", 404);
     const normalizedStyleNo = sourceRow.style_no.trim().toUpperCase();
     await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [normalizedStyleNo]);
-    const batch = await client.query<{ style_no: string; has_existing_rework: boolean }>(
+    const batch = await client.query<{ style_no: string; existing_kinds: string[] }>(
       `SELECT batch.style_no,
-              EXISTS(
-                SELECT 1 FROM rework_orders existing_order
-                WHERE existing_order.source_receiving_batch_id=batch.receiving_batch_id
-                  ${receiptId?'AND (rework_receipt_identity(existing_order) IS NULL OR rework_receipt_identity(existing_order)=$2)':''}
-                  AND existing_order.status NOT IN ('cancelled','deleted')
-              ) AS has_existing_rework
+              ${existingReceiptWorkSql(Boolean(receiptId))} AS existing_kinds
        FROM receiving_batches batch
        WHERE batch.receiving_batch_id=$1
          AND batch.deleted_at IS NULL
@@ -495,8 +498,8 @@ export class ReworkInitiationService {
     );
     const row = batch.rows[0];
     if (!row) throw new ApplicationError("NOT_FOUND", "收货批次不存在", 404);
-    if (row.has_existing_rework) {
-      throw new ApplicationError("CONFLICT", "该收货批次已有返工单，不能重复发起", 409);
+    if (row.existing_kinds.length > 0) {
+      throw duplicateReceiptWork(row.existing_kinds);
     }
     return { receivingBatchId, styleNo: normalizedStyleNo };
   }
