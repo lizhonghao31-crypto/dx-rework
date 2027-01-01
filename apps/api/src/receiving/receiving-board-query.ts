@@ -69,6 +69,7 @@ type BoardRow = Readonly<{
   comparisonProven: boolean;
   wasteQuantity: number | null;
   nativeQualification?:{effectiveQuantity:number|null;pendingReceiptCount:number};
+  cumulativeDefectiveQuantity: number;
   currentDefectiveQuantity: number;
   cumulativeActualQuantity: number;
   differenceQuantity: number;
@@ -225,6 +226,7 @@ export async function readReceivingBoard(
       comparison_quantity: string;
       comparison_proven: boolean;
       waste_quantity: string | null;
+      cumulative_defective_quantity: string;
       current_defective_quantity: string;
       cumulative_actual_quantity: string;
       difference_quantity: string;
@@ -279,7 +281,7 @@ export async function readReceivingBoard(
               action.receiving_batch_id,totals.group_key,totals.style_key AS style_no,totals.document_quantity,
               totals.prior_actual_quantity,totals.actual_quantity,totals.defective_quantity,
               totals.current_actual_quantity,totals.current_defective_quantity,
-              totals.cumulative_actual_quantity,
+              totals.cumulative_actual_quantity,totals.cumulative_defective_quantity,
               totals.comparison_quantity,totals.comparison_proven,totals.waste_quantity,
               totals.comparison_quantity-totals.document_quantity AS difference_quantity,
               packing.packing_revision_id,packing.packing_quantity,packing.packing_actual_time,packing.packing_allocations,${RECEIVING_PACKING_SCOPE_UNRESOLVED_SQL} AS packing_scope_unresolved,
@@ -539,6 +541,7 @@ export async function readReceivingBoard(
       ...(pendingReceiptCount?{nativeQualification:{effectiveQuantity:effective.get(row.group_key)??null,pendingReceiptCount}}:{}),
       currentDefectiveQuantity: Number(row.current_defective_quantity),
       cumulativeActualQuantity: Number(row.cumulative_actual_quantity),
+      cumulativeDefectiveQuantity: Number(row.cumulative_defective_quantity),
       differenceQuantity: Number(row.difference_quantity),
       packingRevisionId: row.packing_revision_id,packingScopeUnresolved:Boolean(row.packing_scope_unresolved),
       packingQuantity: row.packing_quantity === null ? null : Number(row.packing_quantity),

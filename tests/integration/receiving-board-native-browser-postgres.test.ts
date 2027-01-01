@@ -295,6 +295,99 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect((await garmentQuality(f.db,o.id)).map(r=>r.quantity).sort((a,b)=>a-b)).toEqual([1,rest,initial].sort((a,b)=>a-b));
   }finally{await context.close();}
  },120000);
+ it('keeps cumulative defects with actuals at the selected date in the board and Excel, including split days',async()=>{
+  const receiving=new ReceivingService(f.db,undefined,undefined,new ProductionClosureService(f.db),{allowLegacyStyleInput:true});
+  const warehouse={...f.people.warehouse!,authorizationCapability:"receiving:create",authorizationCapabilities:["receiving:create"]};
+  const styleNo='TEST-016-'+randomUUID().slice(0,8).toUpperCase();
+  const today=beijingCalendarDate(new Date()),yesterday=beijingCalendarDate(new Date(Date.now()-86400000));
+  for(const day of [yesterday,yesterday,today]){
+   const old=day===yesterday;
+   await receiving.create(warehouse,{styleNo,documentQuantity:old?10:2,actualQuantity:old?10:2,defectiveQuantity:old?1:0,
+    wasteQuantity:old?1:0,deliveryNoteBasis:'including_defects',...(old?{receivedDate:day}:{}),attachmentIds:[await f.image(warehouse)]},randomUUID());
+  }
+  const {context,page}=await open(0,'merchandiser');
+  try{
+   await page.goto(base+'/ui/orders');
+   const row=page.locator('.order-board-row').filter({has:page.getByText(styleNo,{exact:true})});
+   await row.waitFor();
+   await page.screenshot({path:join(evidence,'016-date.png'),fullPage:true});
+   expect.soft(await row.locator('.order-board-row__defective strong').innerText()).toBe('2 件 / 2 片');
+   expect(await row.locator('.order-board-row__actual strong').innerText()).toContain('22');
+   const file=join(evidence,'016-date.xlsx');
+   const exporting=await open(0,'root');
+   try{
+    await exporting.page.goto(base+'/ui/orders');
+    await exporting.page.getByText(styleNo,{exact:true}).waitFor();
+    const download=exporting.page.waitForEvent('download');
+    await exporting.page.locator('.order-board-export-button').click();
+    await (await download).saveAs(file);
+   }finally{await exporting.context.close();}
+   const {readSheet}=await import('read-excel-file/node');
+   const data=await readSheet(file,'订单汇总');
+   expect.soft(data.find(v=>v[0]===styleNo)?.slice(5,7)).toEqual([22,2]);
+   const historical=await receiving.board(yesterday,yesterday),current=await receiving.board(today,today);
+   expect(historical.rows.find(r=>r.styleNo===styleNo)).toMatchObject({cumulativeActualQuantity:20,cumulativeDefectiveQuantity:2,defectiveQuantity:2,wasteQuantity:2});
+   expect(current.rows.find(r=>r.styleNo===styleNo)).toMatchObject({actualQuantity:2,cumulativeActualQuantity:22,defectiveQuantity:0,wasteQuantity:2});
+   const reading=page.waitForResponse(r=>new URL(r.url()).searchParams.get('q')===styleNo);
+   await page.getByPlaceholder('快速搜索款号').fill(styleNo);
+   expect((await reading).ok()).toBe(true);
+   await expect.poll(()=>row.locator('.order-board-row__defective strong').innerText()).toBe('2 件 / 2 片');
+   await row.getByRole('button',{name:/第3次收货/}).click();
+   expect(await page.locator('.order-board-history__entry').count()).toBe(3);
+  }finally{await context.close();}
+ });
+ it('agrees on five receipts across the correction date, style search, board and Excel',async()=>{
+  const receiving=new ReceivingService(f.db,undefined,undefined,new ProductionClosureService(f.db),{allowLegacyStyleInput:true});
+  const warehouse={...f.people.warehouse!,authorizationCapability:"receiving:create",authorizationCapabilities:["receiving:create"]};
+  const styleNo='TEST-027-'+randomUUID().slice(0,8).toUpperCase();
+  const today=beijingCalendarDate(new Date()),yesterday=beijingCalendarDate(new Date(Date.now()-86400000));
+  let receivingBatchId='';
+  for(const [index,actual] of [10,10,6,4,4].entries()){
+   const facts={actualQuantity:actual,documentQuantity:actual,defectiveQuantity:index<3?1:0,
+    wasteQuantity:1,deliveryNoteBasis:'including_defects' as const,attachmentIds:[await f.image(warehouse)]};
+   if(index<3){
+    const result=await receiving.create(warehouse,{styleNo,...facts,...(index<2?{receivedDate:yesterday}:{})},randomUUID());
+    receivingBatchId=result.value.receivingBatchId;
+   }else await receiving.createRepeated(warehouse,{...facts,receivingBatchId,source:'other_factory'},randomUUID());
+  }
+  const {context,page}=await open(0);
+  try{
+   await page.goto(base+'/ui/orders');
+   const row=page.locator('.order-board-row').filter({has:page.getByText(styleNo,{exact:true})});
+   await row.getByRole('button',{name:/第5次收货/}).click();
+   await page.locator('.order-board-history__entry').filter({hasText:'第1次收货'}).getByRole('button',{name:'修正本次'}).click();
+   const dialog=page.getByRole('dialog');
+   await dialog.getByLabel('本次次品数量').fill('2');
+   const saved=page.waitForResponse(r=>new URL(r.url()).pathname.endsWith('/corrections')&&r.request().method()==='POST');
+   await dialog.getByRole('button',{name:'保存修正',exact:true}).click();
+   expect((await saved).status()).toBe(200);
+   const {readSheet}=await import('read-excel-file/node');
+   for(const [tag,query] of [['date',''],['style',styleNo]] as const){
+    await page.goto(base+'/ui/orders');
+    if(query){
+     const loaded=page.waitForResponse(r=>new URL(r.url()).searchParams.get('q')===query);
+     await page.getByPlaceholder('快速搜索款号').fill(query);
+     expect((await loaded).ok()).toBe(true);
+    }
+    await row.waitFor();
+    expect.soft(await row.locator('.order-board-row__defective strong').innerText()).toBe('4 件 / 5 片');
+    expect(await row.locator('.order-board-row__actual strong').innerText()).toContain('34');
+    await page.screenshot({path:join(evidence,'027-'+tag+'.png'),fullPage:true});
+    const file=join(evidence,'027-'+tag+'.xlsx'),download=page.waitForEvent('download');
+    await page.locator('.order-board-export-button').click();
+    await (await download).saveAs(file);
+    const summary=(await readSheet(file,'订单汇总')).find(r=>r[0]===styleNo)!;
+    expect.soft([summary[5],summary[6],summary[21]]).toEqual([34,4,5]);
+    const details=(await readSheet(file,'收货明细')).filter(r=>r[0]===styleNo);
+    expect(details).toHaveLength(5);
+    expect([4,5,12].map(k=>details.reduce((total,r)=>total+Number(r[k]),0))).toEqual([34,4,5]);
+   }
+   const old=(await receiving.board(yesterday,yesterday)).rows.find(r=>r.styleNo===styleNo);
+   expect(old).toMatchObject({cumulativeActualQuantity:20,cumulativeDefectiveQuantity:2,defectiveQuantity:2,wasteQuantity:2});
+   const current=(await receiving.board(today,today)).rows.find(r=>r.styleNo===styleNo);
+   expect(current).toMatchObject({actualQuantity:14,defectiveQuantity:2,cumulativeActualQuantity:34,cumulativeDefectiveQuantity:4,wasteQuantity:5});
+  }finally{await context.close();}
+ });
  it('exports the effective comparison and real receipts separately for excluded defects and mixed notes',async()=>{
   const receiving=new ReceivingService(f.db,undefined,undefined,new ProductionClosureService(f.db),{allowLegacyStyleInput:true});
   const warehouse={...f.people.warehouse!,authorizationCapability:"receiving:create",authorizationCapabilities:["receiving:create"]};

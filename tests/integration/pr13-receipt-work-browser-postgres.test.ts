@@ -206,6 +206,11 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
      expect([403,404]).toContain(blocked.status());
     }
    }finally{await tail.close();}
+   if(!replace){
+    const board=await h.open(h.f.people['tail-supervisor']!.actorId,1165,{},'/ui/orders',true);
+    try{await checkBoardReturn(board.page,receiptId,draft.reworkOrderId,'正在返工');}
+    finally{await board.close();}
+   }
    const sheet=await new OrderClosureService(h.db).read(h.f.root,orderId);
    expect(sheet.lines[0]!.reworks.map(r=>r.receiptId)).toEqual([receiptId]);
    const persisted=await h.db.query('SELECT status,tail_inspection_required,rework_quantity FROM rework_orders WHERE rework_order_id=$1',[draft.reworkOrderId]);
@@ -313,6 +318,32 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   }finally{await tab.close();}
  });
 
+ async function checkBoardReturn(page:Page,receiptId:string,id:string,label:'正在返工'|'做尾结束'){
+  const style=(await h.db.query('SELECT style_no FROM receiving_receipts WHERE receipt_id=$1',[receiptId])).rows[0].style_no;
+  const day=beijingCalendarDate(new Date(Date.now()-86400000));
+  const search=page.getByPlaceholder('快速搜索款号'),start=page.getByLabel('开始日期');
+  for(const browserBack of [false,true]){
+   await page.setViewportSize({width:browserBack?390:1165,height:1050});
+   await page.goto(h.base+'/ui/orders');
+   await start.fill(day);
+   const loaded=page.waitForResponse(r=>new URL(r.url()).pathname.endsWith('/receiving/board')&&new URL(r.url()).searchParams.get('q')===style);
+   await search.fill(style);
+   const response=await loaded;
+   expect(response.status(),response.ok()?'':await response.text()).toBe(200);
+   await page.getByRole('button',{name:/第3次收货/}).click();
+   const link=page.locator('.order-board-history__entry').getByRole('link',{name:label,exact:true});
+   expect(await link.getAttribute('href')).toContain(id);
+   await link.click();
+   const back=page.getByRole('link',{name:'返回来源列表',exact:true}).first();
+   await back.waitFor();
+   if(browserBack)await page.goBack();else await back.click();
+   await search.waitFor();
+   await page.getByText(style,{exact:true}).first().waitFor();
+   await page.screenshot({path:join(evidence,'board-'+label+'-'+(browserBack?'back':'link')+'.png'),fullPage:true});
+   expect.soft(await search.inputValue()).toBe(style);
+   expect.soft(await start.inputValue()).toBe(day);
+  }
+ }
  async function capture(page:Page,tag:string){
   const dismiss=page.getByRole('button',{name:'我知道了',exact:true});
   // Acknowledging one receipt immediately claims the next. Its button has the
@@ -482,6 +513,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     await capture(page,stage==='已完成'?'tail-done':'tail-active');
    });
    expect(await page.locator('.desktop-navigation a[href*="workspace=quality"]').count()).toBe(1);
+   await checkBoardReturn(page,receipts[2]!,id,'做尾结束');
    await page.goto(h.base+'/ui/digital-production?workspace=quality&kind=garment');
    await page.getByText('无权查看此模块。',{exact:true}).waitFor();
    expect(await list.count()).toBe(0);

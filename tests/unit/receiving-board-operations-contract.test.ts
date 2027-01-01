@@ -19,7 +19,7 @@ describe("receiving board operations", () => {
     expect(service).toContain("导出订单超过50000条");
     expect(page.indexOf("order-board-export")).toBeLessThan(page.indexOf("开始日期"));
     expect(page).toContain("URL.createObjectURL(await response.blob())");
-    expect(routes).toContain("row.defectiveQuantity,row.differenceQuantity");
+    expect(routes).toContain("row.cumulativeActualQuantity,row.cumulativeDefectiveQuantity,row.differenceQuantity");
   });
 
   it("keeps packing and both difference resolutions audited and immutable", async () => {
