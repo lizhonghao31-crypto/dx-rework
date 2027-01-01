@@ -71,7 +71,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const {orderId,receivingBatchId,receipts,supplier}=await fixture(true);
   await verifyReceipt027(h,orderId,receivingBatchId,receipts[0]!,receipts[2]!,supplier);
  });
- it('opens the exact receipt report and submits the existing rework form without counting qualified pieces',async()=>{
+ it.each([false,true])('opens the exact receipt report and submits the existing rework form without counting qualified pieces (replacement %s)',async(replace)=>{
   const {orderId,receipts,style}=await fixture(),qc=h.f.people.qc!,receiptId=receipts[0]!;
   const directory='/ui/digital-production?workspace=quality&kind=garment&status=all&search='+encodeURIComponent(style);
   const tab=await h.open(qc.actorId,1363,{},'/ui/my-tasks'),page=tab.page;
@@ -133,6 +133,10 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    const granted=h.requests.filter(r=>r.session===tab.session&&r.method==='GET'&&r.status===302&&r.path.includes('/quality/garment/receipts/'+receiptId+'/'));
    expect(granted.some(r=>r.path.includes('/style/'))).toBe(true);
    expect(granted.some(r=>r.path.includes('/history/')&&r.path.includes('/attachments/'))).toBe(true);
+   if(replace){
+    await page.locator('.rework-v2-upload input').setInputFiles({...file,name:'replacement.png'});
+    await page.locator('.rework-v2-image-grid img').first().waitFor();
+   }
    await page.getByRole('radio',{name:'否',exact:true}).check();
    await capture(page,'rework-reported');
    const submitted=page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/'+draft.reworkOrderId+'/submit-v2'));
@@ -151,6 +155,44 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    const proof=await h.db.query("SELECT payload->>'receiptId' receipt,payload->>'result' result,payload ? 'qualifiedQuantity' numeric_check FROM digital_production_task_events WHERE resource_id=$1 AND event_kind='garment_receipt_qc'",[orderId]);
    expect(proof.rows).toHaveLength(3);
    expect(proof.rows).toEqual(expect.arrayContaining(receipts.map((receipt,i)=>({receipt,result:i===1?'qualified':'unqualified',numeric_check:false}))));
+   const tail=await h.open(h.f.people['tail-supervisor']!.actorId,1165,{},'/ui/tasks/'+draft.reworkOrderId);
+   try{
+    const supervisor=tail.page;
+    const expected=await h.db.query("SELECT source_garment_qc_event_id AS event, q.payload->'attachmentIds'->>0 AS photo FROM rework_orders w JOIN digital_production_task_events q ON q.event_id=w.source_garment_qc_event_id WHERE w.rework_order_id=$1",[draft.reworkOrderId]);
+    const originalId=expected.rows[0]!.photo;
+    const own=await h.db.query("SELECT attachment_id FROM attachments WHERE entity_type='rework_order' AND entity_id=$1 AND status='ready'",[draft.reworkOrderId]);
+    expect(own.rows).toHaveLength(replace?1:0);
+    const photo=replace?own.rows[0]!.attachment_id:originalId;
+    expect(photo).toBeTruthy();
+    const checkReport=async(tag:string)=>{
+     await supervisor.locator('.rework-detail-images').first().waitFor();
+     if(replace)tag+='-replacement';
+     await capture(supervisor,tag);
+     const card=supervisor.getByRole('button',{name:replace?'放大查看 replacement.png':'放大查看 report.png',exact:true});
+     if(replace)expect(await supervisor.locator('.rework-detail-image-card img[src*="'+originalId+'"]').count()).toBe(0);
+     expect(await card.count()).toBe(1);
+     expect(await card.locator('img').getAttribute('src')).toContain(photo);
+     const download=await tail.context.request.get(h.base+'/api/tools/attachments/'+photo+'/download?mode=preview');
+     expect(download.status(),download.ok()?undefined:await download.text()).toBe(200);
+     if(!replace)expect((await download.body()).equals(file.buffer)).toBe(true);
+     await card.click();
+     const image=supervisor.locator('.rework-image-modal img').first();
+     await expect.poll(()=>image.evaluate(img=>(img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+     await supervisor.screenshot({path:join(evidence,tag+'-open.png')});
+     await supervisor.locator('.rework-image-modal').getByRole('button',{name:'关闭',exact:true}).click();
+    };
+    await checkReport('tail-original');
+    await supervisor.setViewportSize({width:1363,height:960});
+    await supervisor.locator('a[href*="node=initiation"][href*="view=node-history"]:visible').first().click();
+    await checkReport('tail-history');
+    expect(await supervisor.getByText('1 份报告',{exact:true}).count()).toBe(1);
+    const other=await h.db.query("SELECT payload->'attachmentIds'->>0 AS photo FROM digital_production_task_events WHERE resource_id=$1 AND event_kind='garment_receipt_qc' AND event_id<>$2",[orderId,expected.rows[0]!.event]);
+    expect(other.rows).toHaveLength(2);
+    for(const row of [...other.rows,...(replace?[{photo:originalId}]:[])]){
+     const blocked=await tail.context.request.get(h.base+'/api/tools/attachments/'+row.photo+'/download?mode=preview',{maxRedirects:0});
+     expect([403,404]).toContain(blocked.status());
+    }
+   }finally{await tail.close();}
    const sheet=await new OrderClosureService(h.db).read(h.f.root,orderId);
    expect(sheet.lines[0]!.reworks.map(r=>r.receiptId)).toEqual([receiptId]);
    const persisted=await h.db.query('SELECT status,tail_inspection_required,rework_quantity FROM rework_orders WHERE rework_order_id=$1',[draft.reworkOrderId]);
@@ -300,6 +342,15 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   await plan.save(assign,id,{...expected,configurationId:active.configurationId,assignments:[{configurationItemId,memberIds:[person]}]},randomUUID());
   const queued=await config.submit(tail,id,expected,randomUUID());
   await check(null);
+  const reviewer=await h.open(ie.actorId,1165,{},'/ui/tasks/'+id,true);
+  try{
+   await reviewer.page.getByRole('button',{name:'核价通过',exact:true}).click();
+   const dialog=reviewer.page.locator('[data-system-dialog-kind="confirm"]');
+   await dialog.waitFor();
+   expect.soft(await dialog.innerText()).toContain('立即开始做尾');
+   await reviewer.page.screenshot({path:join(evidence,'ie-finishing.png'),fullPage:true});
+   await dialog.locator('button').first().click();
+  }finally{await reviewer.context.close();}
   const approved=await config.review(ie,id,{expectedOrderVersion:queued.value.orderVersion,expectedConfigurationVersion:queued.value.configuration!.configurationVersion,decision:'approved'},randomUUID());
   await check(null);
   await plan.activateAfterIeApproval(id,approved.value.configuration!.configurationVersion,randomUUID());
@@ -373,6 +424,13 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     const detail=await tab.context.request.get(h.base+'/api/rework-orders/'+reworkOrderId+'/business-detail');
     expect(detail.status(),await detail.text()).toBe(200);
     expect(await detail.json()).toMatchObject({sourceReceivingActualQuantity:[60,40,20][i],defectiveQuantity:{receiving:[2,0,0][i]}});
+    const back=page.getByRole('link',{name:'返回来源列表',exact:true}).first();
+    await back.waitFor();
+    const origin=new URL((await back.getAttribute('href'))!,h.base);
+    expect(origin.searchParams.get('kind')).toBe('finishing');
+    expect(origin.searchParams.get('search')).toBe(po);
+    await back.click();
+    await list.getByRole('link',{name:'查看原单'}).first().waitFor();
     const actual=[60,40,20][i]!;
     const bounds=await f.db.query('SELECT rework_source_receiving_actual_quantity($1)::int AS source,quantity::int AS maximum FROM rework_original_quantity_bound($1)',[reworkOrderId]);
     expect(bounds.rows).toEqual([{source:actual,maximum:actual}]);
@@ -410,6 +468,25 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect(await entries.getByRole('link',{name:'待配置工序'}).count()).toBe(3);
    expect(await entries.getByText('正在做尾').count()).toBe(0);
    await capture(page,'board');
+   const search=page.getByPlaceholder('快速搜索款号');
+   const start=page.getByLabel('开始日期');
+   const day=beijingCalendarDate(new Date(Date.now()-86400000));
+   const style=(await f.db.query('SELECT style_no FROM receiving_receipts WHERE receipt_id=$1',[receipts[0]])).rows[0].style_no;
+   for(const browserBack of [false,true]){
+    await page.goto(h.base+'/ui/orders');
+    await start.fill(day);
+    const loaded=page.waitForResponse(r=>new URL(r.url()).searchParams.get('q')===style);
+    await search.fill(style);
+    expect((await loaded).ok()).toBe(true);
+    await page.getByRole('button',{name:/第3次收货/}).click();
+    await entries.getByRole('link',{name:'待配置工序'}).first().click();
+    const back=page.getByRole('link',{name:'返回来源列表',exact:true}).first();
+    await back.waitFor();
+    if(browserBack)await page.goBack();else await back.click();
+    await search.waitFor();
+    expect.soft(await search.inputValue()).toBe(style);
+    expect.soft(await start.inputValue()).toBe(day);
+   }
    await page.goto(h.base+directory);
    await list.getByRole('link',{name:'查看原单'}).first().waitFor();
    expect(await list.getByRole('link',{name:'查看原单'}).count()).toBe(3);

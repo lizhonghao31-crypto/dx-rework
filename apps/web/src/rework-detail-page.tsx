@@ -149,7 +149,7 @@ export type ReworkBusinessDetail = Readonly<{
     attachmentId: string;
     filename: string;
     mimeType: string;
-    entityType: "rework_order" | "external_responsibility_case" | "receiving_batch" | "sourcing_case";
+    entityType: "rework_order" | "external_responsibility_case" | "receiving_batch" | "sourcing_case" | "digital_garment_receipt_qc";
   }>[];
   workflowHistory: readonly Readonly<{
     action: string;
@@ -584,7 +584,7 @@ function CurrentReworkDetailPage({
     }
   };
   const orderAttachments = detail.attachments.filter((attachment) =>
-    attachment.entityType === "rework_order" || attachment.entityType === "receiving_batch" || attachment.entityType === "sourcing_case");
+    attachment.entityType === "rework_order" || attachment.entityType === "digital_garment_receipt_qc" || attachment.entityType === "receiving_batch" || attachment.entityType === "sourcing_case");
   const imageAttachments = orderAttachments.filter((attachment) => attachment.mimeType.startsWith("image/"));
   const dynamicFacts = [
     { label: "客供款号", value: detail.customerSupplyCode },

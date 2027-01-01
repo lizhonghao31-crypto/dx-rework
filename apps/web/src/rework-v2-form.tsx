@@ -657,14 +657,14 @@ export function ReworkInitiationV2Form({
         setMessage(`已提交 ${submitted.reworkNo ?? "返工单"}`);
         await onOrderChanged?.();
       } else {
-        const back=order?.garmentEntry?digitalDetailReturnUrl(new URLSearchParams(window.location.search).get('returnTo'),import.meta.env.BASE_URL):null;
-        if(back){
+        if(order?.garmentEntry && back){
           try{sessionStorage.setItem('garment-result:'+back,'已提交返工单 '+(submitted.reworkNo??''));}catch{/* 保存不依赖浏览器缓存 */}
           await navigateInternalPage(back,{replace:true});
           return;
         }
         setMessage(`已提交 ${submitted.reworkNo ?? "返工单"}，正在进入订单详情…`);
-        window.setTimeout(() => window.location.assign(pageUrl(`ui/tasks/${submitted.reworkOrderId}`)), 250);
+        const source=isFinishing && back ? '?'+new URLSearchParams({returnTo:back.slice(pageUrl().length-1)}) : '';
+        window.setTimeout(() => window.location.assign(pageUrl(`ui/tasks/${submitted.reworkOrderId}`)+source), 250);
       }
     } catch (error: unknown) {
       setMessage(error instanceof Error ? error.message : "提交返工失败");

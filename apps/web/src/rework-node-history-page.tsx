@@ -69,7 +69,7 @@ export function ReworkNodeHistoryView({data,currentHref,onVersion,onImage}:{data
   ? data.reworkKind==='inhouse_finishing'?<section><h2>本厂做尾来源资料</h2><dl>{data.fields.filter(field=>field.value!==null).map(field=><div key={field.label}><dt>{field.label}</dt><dd>{display(field.value)}</dd></div>)}</dl></section>
    : <><ReworkInitiationV2Form reworkOrderId={orderId} embedded existingAttachmentCount={data.attachments.length} history={data.fields}/>{data.inspectionReport?<InspectionReportReadonly report={data.inspectionReport}/>:null}</>
   : (data.node==='process_configuration'||data.node==='ie_review') && configuration && workerPlan
-   ? <ProcessWorkerAssignmentForm reworkOrderId={orderId} embedded workspaceNode={data.node} history={{configuration,plan:workerPlan}} />
+   ? <ProcessWorkerAssignmentForm reworkOrderId={orderId} embedded workspaceNode={data.node} history={{configuration,plan:workerPlan,reworkKind:data.reworkKind}} />
    : (data.node==='whole_order_review'||data.node==='final_quantity_ie_review') && page?.wholeOrderReview
     ? <WholeOrderReviewPanel reworkOrderId={orderId} embedded iePrecounts={page.iePrecounts} onChanged={async()=>{}} history={{data:page.wholeOrderReview,tail:page.tailInspection,node:data.node}} />
     : (data.node==='responsibility'||data.node==='owner_signature') && page?.responsibility
