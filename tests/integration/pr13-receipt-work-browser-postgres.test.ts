@@ -339,9 +339,16 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await search.fill(style);
    const response=await loaded;
    expect(response.status(),response.ok()?'':await response.text()).toBe(200);
-   await page.getByRole('button',{name:/第3次收货/}).click();
-   const link=page.locator('.order-board-history__entry').getByRole('link',{name:label,exact:true});
+   // Response headers can arrive while the previous, unfiltered board is still mounted.
+   await page.waitForFunction(expected=>{
+    const styles=document.querySelectorAll('.order-board-row__style-line > strong');
+    return styles.length===1&&styles[0]?.textContent===expected;
+   },style);
+   const order=page.locator('.order-board-item').filter({has:page.getByText(style,{exact:true})});
+   await order.getByRole('button',{name:/第3次收货/}).click();
+   const link=order.locator('.order-board-history__entry').getByRole('link',{name:label,exact:true});
    expect(await link.getAttribute('href')).toContain(id);
+   await link.evaluate(el=>el.scrollIntoView({block:'center'}));
    await link.click();
    const back=page.getByRole('link',{name:'返回来源列表',exact:true}).first();
    await back.waitFor();
