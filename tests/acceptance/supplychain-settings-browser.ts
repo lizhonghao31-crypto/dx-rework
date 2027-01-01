@@ -135,7 +135,14 @@ export async function supplychainSettingsBrowser(url:string,evidence:string,opti
   let controlToken:string|undefined;
   if(options?.orderTimeFlow){registerAcceptanceClockRoutes(app,f.runtime,auth,root);controlToken=await auth.beginAcceptanceControl(mintAcceptanceControlCode(secret));registerPatternRoomPriceRoutes(app,{authenticate:token=>auth.authenticate(token),root,service:new PatternRoomPriceService(db)});}
   if(todos)registerTodoRoutes(app,{authenticate:token=>auth.authenticate(token),root,service:todos,merchandiserWorkbench:options?.merchandiserWorkbench});
-  if(options?.cutting&&!options.sampleHandoffUrl)registerToolsRoutes(app,{authenticate:token=>auth.authenticate(token),attachments:f.attachments,exports:new ExportJobService(db)});
+  if(options?.cutting&&!options.sampleHandoffUrl)registerToolsRoutes(app,{
+   authenticate:token=>auth.authenticate(token),attachments:f.attachments,exports:new ExportJobService(db),
+   canDownloadBoundAttachment:async(actor,binding)=>Boolean(options.originalCraftRework) &&
+    new ReworkBusinessDetailService(db).canDownloadBoundAttachment({
+     actorId:actor.actorId,actorRoles:actor.actorRoles,authorizationCapability:'tools:user',
+     authorizationCapabilities:actor.capabilities,requestId:'attachment-download',
+    },binding),
+  });
   if(options?.sampleHandoffUrl){
    const authenticate=(token:string|undefined)=>auth.authenticate(token),files=new SampleAttachmentService(db);
    registerSampleReadRoutes(app,{authenticate,root,service:new SampleReadService(db)});

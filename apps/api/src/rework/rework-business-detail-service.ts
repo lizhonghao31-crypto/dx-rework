@@ -125,7 +125,7 @@ export type ReworkBusinessDetail = Readonly<{
     attachmentId: string;
     filename: string;
     mimeType: string;
-    entityType: "rework_order" | "external_responsibility_case" | "receiving_batch" | "sourcing_case";
+    entityType: "rework_order" | "external_responsibility_case" | "receiving_batch" | "sourcing_case" | "digital_garment_receipt_qc";
   }>[];
   workflowHistory: readonly Readonly<{
     action: string;
@@ -140,7 +140,7 @@ type AttachmentRow = Readonly<{
   attachment_id: string;
   original_filename: string;
   mime_type: string;
-  entity_type: "rework_order" | "external_responsibility_case" | "receiving_batch" | "sourcing_case";
+  entity_type: "rework_order" | "external_responsibility_case" | "receiving_batch" | "sourcing_case" | "digital_garment_receipt_qc";
 }>;
 
 type WorkflowHistoryRow = Readonly<{
@@ -414,6 +414,25 @@ export class ReworkBusinessDetailService {
          )
          AND (
            (attachment.entity_type='rework_order' AND attachment.entity_id=$1::text)
+           OR (
+             $3::boolean AND attachment.entity_type='digital_garment_receipt_qc'
+             AND attachment.mime_type IN ('image/jpeg','image/png','image/webp')
+             AND EXISTS (
+               SELECT 1 FROM rework_orders w
+               JOIN digital_production_task_events qc ON qc.event_id=w.source_garment_qc_event_id
+                 AND qc.event_kind='garment_receipt_qc'
+               JOIN receiving_receipts receipt ON receipt.receipt_id::text=qc.payload->>'receiptId'
+                 AND receipt.receiving_batch_id=w.source_receiving_batch_id
+                 AND (w.source_receipt_id IS NULL OR receipt.receipt_id=w.source_receipt_id)
+               JOIN operation_events submitted ON submitted.entity_type='rework_order'
+                 AND submitted.entity_id=w.rework_order_id::text AND submitted.action='rework.submit'
+               WHERE w.rework_order_id=$1::uuid AND w.rework_kind='qc_rework'
+                 -- Only a submission without its own report uses the original inspection.
+                 AND submitted.after_state->'attachmentIds'='[]'::jsonb
+                 AND attachment.entity_id=qc.event_id::text AND attachment.ready_at<=submitted.created_at
+                 AND qc.payload->'attachmentIds' ? attachment.attachment_id::text
+             )
+           )
            OR (
              attachment.entity_type='receiving_batch'
              AND EXISTS (
@@ -844,6 +863,13 @@ export class ReworkBusinessDetailService {
     let reworkOrderIds: readonly string[] = [];
     if (binding.entityType === "rework_order") {
       reworkOrderIds = [binding.entityId];
+    } else if (binding.entityType === "digital_garment_receipt_qc" && binding.attachmentId) {
+      const linked = await this.database.query<{rework_order_id:string}>(
+        `SELECT rework_order_id FROM rework_orders
+         WHERE source_garment_qc_event_id::text=$1 AND submitted_at IS NOT NULL AND status<>'deleted'`,
+        [binding.entityId],
+      );
+      reworkOrderIds = linked.rows.map(row=>row.rework_order_id);
     } else if (binding.entityType === "sourcing_case" && binding.attachmentId) {
       const source = await this.database.query<{ rework_order_id: string; history_action: string | null }>(
         `SELECT source_order.rework_order_id,NULL::text AS history_action FROM rework_orders source_order
@@ -898,6 +924,9 @@ export class ReworkBusinessDetailService {
     for (const reworkOrderId of reworkOrderIds) {
       try {
         const detail=await this.get(actor, reworkOrderId);
+        if(binding.entityType==="digital_garment_receipt_qc" && !detail.attachments.some(
+          item=>item.entityType===binding.entityType && item.attachmentId===binding.attachmentId,
+        )) continue;
         if(!detail.canReadBusinessDetails && binding.mimeType?.startsWith("image/")!==true) continue;
         return true;
       } catch (error) {
