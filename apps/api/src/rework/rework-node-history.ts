@@ -177,7 +177,8 @@ export async function readReworkNodeHistory(db: Pool, actor: TrustedActorContext
   }
   if (sections.some(section=>section.rows.length===0)) notices.push('部分早期节点未留存对应明细快照；空白处未使用当前数据补齐。');
   const ids=latest('attachmentIds');
-  const permitted=new Set(detail.attachments.map(item=>item.attachmentId));
+  const usedOriginal=past.some(event=>event.action==='rework.submit' &&
+    Array.isArray(event.after.attachmentIds) && event.after.attachmentIds.length===0);
   const attachments=finishing ? (await client.query(`SELECT attachment.attachment_id AS "attachmentId",attachment.original_filename AS filename,attachment.mime_type AS "mimeType"
     FROM attachments attachment WHERE attachment.status='ready' AND attachment.ready_at<=$3::timestamptz AND (
       (attachment.entity_type='rework_order' AND attachment.entity_id=$1::text AND attachment.attachment_id=ANY($4::uuid[]))
@@ -192,7 +193,8 @@ export async function readReworkNodeHistory(db: Pool, actor: TrustedActorContext
         WHERE batch.receiving_batch_id=$2::uuid AND line.position=cutting.sourcing_line_position
           AND cutting.sourcing_case_id::text=attachment.entity_id AND line.image_attachment_id=attachment.attachment_id)))
     ORDER BY attachment.created_at,attachment.attachment_id`,[detail.reworkOrderId,source.receivingBatchId??null,selected.at,Array.isArray(ids)?ids:[]])).rows
-    : Array.isArray(ids)?detail.attachments.filter(item=>ids.includes(item.attachmentId)&&permitted.has(item.attachmentId)).map(({attachmentId,filename,mimeType})=>({attachmentId,filename,mimeType})):[];
+    : Array.isArray(ids)?detail.attachments.filter(item=>item.entityType==='digital_garment_receipt_qc'
+       ? usedOriginal : ids.includes(item.attachmentId)).map(({attachmentId,filename,mimeType})=>({attachmentId,filename,mimeType})):[];
   if(!Array.isArray(ids)) notices.push('该历史版本未记录图片清单，当前图片不会混入。');
   const report=InspectionReportDraftSchema.safeParse(source.inspectionReport);
   await client.query('COMMIT');
