@@ -35,6 +35,7 @@ const { apiUrl } = createWebUrls(import.meta.env.BASE_URL);
 
 type User = Readonly<{ id: string; businessRoles?: readonly string[]; capabilities: readonly string[]; isRoot?: boolean; readOnlyModules?: readonly ("rework" | "sourcing")[] }>;
 export type ProcessWorkerAssignmentDetail = Readonly<{
+  reworkKind?: "qc_rework" | "inhouse_finishing";
   reworkOrderId: string;
   createdBy: { userId: string; displayName: string };
   processConfigurationCreatedBy: { userId: string; displayName: string } | null;
@@ -86,7 +87,7 @@ const validateItems = (items: readonly ItemForm[]): string | null => {
 
 export function ProcessWorkerAssignmentForm({ reworkOrderId, initialDetail, onOrderChanged, embedded = false, workspaceNode = "process_configuration", history }: {
   reworkOrderId: string;
-  history?: { configuration: ProcessConfigurationResponse; plan: ProcessWorkerPlanResponse };
+  history?: { configuration: ProcessConfigurationResponse; plan: ProcessWorkerPlanResponse; reworkKind?: ProcessWorkerAssignmentDetail["reworkKind"] };
   initialDetail?: ProcessWorkerAssignmentDetail;
   onOrderChanged?: () => Promise<void> | void;
   embedded?: boolean;
@@ -96,6 +97,7 @@ export function ProcessWorkerAssignmentForm({ reworkOrderId, initialDetail, onOr
   const historicalTail=history?.configuration.configuration?.unifiedExecutionRequired ? history.configuration.configuration.items.find(item=>item.executionKind==='tail_inspection') : undefined;
   const [user, setUser] = useState<User | null>(null);
   const [detail, setDetail] = useState<ProcessWorkerAssignmentDetail | null>(initialDetail ?? null);
+  const workName = (history?.reworkKind ?? detail?.reworkKind) === "inhouse_finishing" ? "做尾" : "返工";
   const [response, setResponse] = useState<ProcessConfigurationResponse | null>(history?.configuration ?? null);
   const [plan, setPlan] = useState<ProcessWorkerPlanResponse | null>(history?.plan ?? null);
   const [processOptions, setProcessOptions] = useState<ProcessConfigurationOptionsResponse["processes"]>([]);
@@ -374,7 +376,7 @@ export function ProcessWorkerAssignmentForm({ reworkOrderId, initialDetail, onOr
 
   const persistMergedDraft = async (): Promise<ProcessConfigurationResponse> => {
     if (!response || !editable || itemIssue || workerIssue >= 0) {
-      throw new Error("请先补完整返工工序和人员分配");
+      throw new Error(`请先补完整${workName}工序和人员分配`);
     }
     if (tailInspectionRequired && (tailPriceIssue || tailPersonIds.length === 0)) {
       throw new Error(`请先补完整${specialLabel}计件信息`);
@@ -445,7 +447,7 @@ export function ProcessWorkerAssignmentForm({ reworkOrderId, initialDetail, onOr
         pendingSubmit.current = attempt;
       }
       const submitted = await request(`rework-orders/${reworkOrderId}/process-configuration/submit`, ProcessConfigurationResponseSchema.parse, { method: "POST", headers: { "idempotency-key": attempt.key }, body: JSON.stringify(attempt.body) });
-      pendingSubmit.current = null; setResponse(submitted); setMessage(tailInspectionRequired ? `已提交 IE 核价；返工人员与${specialLabel}方案已锁定，IE 通过后统一开始执行。` : "已提交 IE 核价；返工人员方案已锁定，IE 通过后开始执行。"); await onOrderChanged?.();
+      pendingSubmit.current = null; setResponse(submitted); setMessage(tailInspectionRequired ? `已提交 IE 核价；返工人员与${specialLabel}方案已锁定，IE 通过后统一开始执行。` : `已提交 IE 核价；${workName}人员方案已锁定，IE 通过后开始执行。`); await onOrderChanged?.();
     } catch (error: unknown) {
       const failure = error instanceof Error ? error.message : "提交 IE 核价失败";
       setMessage(failure);
@@ -460,7 +462,7 @@ export function ProcessWorkerAssignmentForm({ reworkOrderId, initialDetail, onOr
       await alertInApp(issue, { title: "核价暂不能驳回", confirmLabel: "知道了" });
       return;
     }
-    if (!(await confirmInApp(decision === "approved" ? (tailInspectionRequired ? `确认核价通过？通过后返工人员与${specialLabel}任务会统一生效并开始执行。` : "核价通过后立即开始返工，确认通过？") : "退回尾部主管修改？"))) return;
+    if (!(await confirmInApp(decision === "approved" ? (tailInspectionRequired ? `确认核价通过？通过后返工人员与${specialLabel}任务会统一生效并开始执行。` : `核价通过后立即开始${workName}，确认通过？`) : "退回尾部主管修改？"))) return;
     setBusy(true);
     try {
       const reviewBody = { expectedOrderVersion: response.orderVersion, expectedConfigurationVersion: configuration.configurationVersion, decision, reason: reviewReason.trim() || undefined };
@@ -468,7 +470,7 @@ export function ProcessWorkerAssignmentForm({ reworkOrderId, initialDetail, onOr
       const reviewed = await request(`rework-orders/${reworkOrderId}/process-configuration/review`, ProcessConfigurationResponseSchema.parse, { method: "POST", headers: { "idempotency-key": mutationKey(reviewSignature) }, body: JSON.stringify(reviewBody) });
       delete pendingKeys.current[reviewSignature];
       const latestPlan = await request(`rework-orders/${reworkOrderId}/process-worker-plan`, ProcessWorkerPlanResponseSchema.parse); hydrate(reviewed, latestPlan);
-      setMessage(decision === "approved" ? reviewed.reworkStatus === "in_progress" ? (tailInspectionRequired ? `IE 已通过；返工人员与${specialLabel}任务已统一生效，返工开始。` : "IE 已通过；返工任务已生效，返工开始。") : "IE 已通过；自动启动未完成，尾部主管可在本节点重试启动。" : "IE 已驳回，等待尾部主管重新配置工序与工人。");
+      setMessage(decision === "approved" ? reviewed.reworkStatus === "in_progress" ? (tailInspectionRequired ? `IE 已通过；返工人员与${specialLabel}任务已统一生效，返工开始。` : `IE 已通过；${workName}任务已生效，${workName}开始。`) : "IE 已通过；自动启动未完成，尾部主管可在本节点重试启动。" : "IE 已驳回，等待尾部主管重新配置工序与工人。");
       await onOrderChanged?.();
     } catch (error: unknown) { setMessage(error instanceof Error ? error.message : "IE 核价提交失败"); } finally { setBusy(false); }
   };
@@ -477,8 +479,8 @@ export function ProcessWorkerAssignmentForm({ reworkOrderId, initialDetail, onOr
     setBusy(true);
     try {
       await request(`rework-orders/${reworkOrderId}/process-worker-plan/activate`, ProcessWorkerPlanActivationResponseSchema.parse, { method: "POST", headers: { "idempotency-key": createClientRequestId() }, body: JSON.stringify({ expectedOrderVersion: response.orderVersion, expectedConfigurationVersion: plan.configurationVersion }) });
-      setMessage(tailInspectionRequired ? `返工人员与${specialLabel}任务已生效，返工开始。` : "返工任务已生效，返工开始。"); await onOrderChanged?.();
-    } catch (error: unknown) { setMessage(error instanceof Error ? error.message : "返工启动失败"); } finally { setBusy(false); }
+      setMessage(tailInspectionRequired ? `返工人员与${specialLabel}任务已生效，返工开始。` : `${workName}任务已生效，${workName}开始。`); await onOrderChanged?.();
+    } catch (error: unknown) { setMessage(error instanceof Error ? error.message : `${workName}启动失败`); } finally { setBusy(false); }
   };
   const reloadPeople = async () => {
     const workers = await request("work-task-options", parseWorkTaskOptions);
@@ -618,11 +620,11 @@ export function ProcessWorkerAssignmentForm({ reworkOrderId, initialDetail, onOr
     return <LegacyProcessConfigurationForm reworkOrderId={reworkOrderId} embedded={embedded} {...changedProps} />;
   }
   if (!history && response.reworkStatus === "pending_task_assignment") {
-    return <Surface className="process-worker-recovery"><StatusBadge tone="warning">IE 已通过</StatusBadge><h2>预分配人员等待启动</h2><p>返工未自动开始。请尾部主管重试，无需重新选人。</p><PlanReadonly plan={plan} />{canConfigure ? <Button variant="primary" disabled={Boolean(history) || busy} onClick={() => void recoverActivation()}>{busy ? "启动中…" : "重试开始返工"}</Button> : null}{message ? <p role="status">{message}</p> : null}</Surface>;
+    return <Surface className="process-worker-recovery"><StatusBadge tone="warning">IE 已通过</StatusBadge><h2>预分配人员等待启动</h2><p>{workName}未自动开始。请尾部主管重试，无需重新选人。</p><PlanReadonly plan={plan} />{canConfigure ? <Button variant="primary" disabled={Boolean(history) || busy} onClick={() => void recoverActivation()}>{busy ? "启动中…" : `重试开始${workName}`}</Button> : null}{message ? <p role="status">{message}</p> : null}</Surface>;
   }
   if (editable || history && workspaceNode === "process_configuration") {
     return <div className={`process-worker-page${embedded ? " is-embedded" : ""}`}>
-      {!embedded && <div className="mobile-hero"><div className="mobile-title"><h1>分配工序 &工人</h1><StatusBadge tone="info">N02</StatusBadge></div><p>{tailInspectionRequired ? `返工工序与${specialLabel}一次分配；IE 只核价，通过后全部执行任务统一生效。` : "本单无需整查；只需分配返工工序与人员，IE 核价通过后开始执行。"}</p></div>}
+      {!embedded && <div className="mobile-hero"><div className="mobile-title"><h1>分配工序 &工人</h1><StatusBadge tone="info">N02</StatusBadge></div><p>{tailInspectionRequired ? `返工工序与${specialLabel}一次分配；IE 只核价，通过后全部执行任务统一生效。` : `本单无需整查；只需分配${workName}工序与人员，IE 核价通过后开始执行。`}</p></div>}
       <Surface>
         <div className="section-title"><div><h2>工序与人员</h2><p>左侧设置工序与价格，右侧快速分配正式工或临时工；每道工序至少 1 人。</p></div><Button disabled={Boolean(history) || busy} onClick={() => { setItems((current) => [...current, emptyItem()]); setWorkerIds((current) => ({ ...current, [String(items.length)]: [] })); }}>增加工序</Button></div>
         {optionLoadIssue ? <p className="process-worker-option-alert" role="alert">{optionLoadIssue}</p> : null}
@@ -637,12 +639,12 @@ export function ProcessWorkerAssignmentForm({ reworkOrderId, initialDetail, onOr
             <div className="process-worker-line__body">
               <div className="process-worker-fields">
                 <div className="process-worker-source"><label><input type="radio" checked={item.source === "catalog"} disabled={Boolean(history) || busy} onChange={() => setItem(index, { source: "catalog", customProcessName: "" })} /> 公共工序</label><label><input type="radio" checked={item.source === "custom"} disabled={Boolean(history) || busy} onChange={() => setItem(index, { source: "custom", processId: "", defaultCandidateCount: 0 })} /> 自定义工序</label></div>
-                {history ? <InsetField label="返工工序" value={configuration?.items.filter(item => !configuration.unifiedExecutionRequired || item.executionKind !== "tail_inspection")[index]?.processName ?? ""} readOnly /> : item.source === "catalog" ? <label className="dx-field"><span>返工工序</span><span className="dx-field__control search-select-control"><SearchSelect options={processOptions.map((process) => ({ value: process.processId, label: process.processName }))} value={item.processId} placeholder="搜索工序" emptyText="没有匹配工序" disabled={Boolean(history) || busy} onChange={(processId) => selectCatalogProcess(index, processId)} /></span>{item.defaultCandidateCount > 0 ? <small className="process-worker-default-candidates">已自动带入 {item.defaultCandidateCount} 名默认候选人</small> : null}</label> : <InsetField label="自定义工序" value={item.customProcessName} disabled={Boolean(history) || busy} onChange={(event) => setItem(index, { customProcessName: event.target.value })} />}
+                {history ? <InsetField label={`${workName}工序`} value={configuration?.items.filter(item => !configuration.unifiedExecutionRequired || item.executionKind !== "tail_inspection")[index]?.processName ?? ""} readOnly /> : item.source === "catalog" ? <label className="dx-field"><span>{workName}工序</span><span className="dx-field__control search-select-control"><SearchSelect options={processOptions.map((process) => ({ value: process.processId, label: process.processName }))} value={item.processId} placeholder="搜索工序" emptyText="没有匹配工序" disabled={Boolean(history) || busy} onChange={(processId) => selectCatalogProcess(index, processId)} /></span>{item.defaultCandidateCount > 0 ? <small className="process-worker-default-candidates">已自动带入 {item.defaultCandidateCount} 名默认候选人</small> : null}</label> : <InsetField label="自定义工序" value={item.customProcessName} disabled={Boolean(history) || busy} onChange={(event) => setItem(index, { customProcessName: event.target.value })} />}
                 <InsetField label="候选单价（元/件）" type="number" min="0.001" step="0.001" inputMode="decimal" value={history ? formatBusinessDecimal(item.unitPrice, 2) : item.unitPrice} disabled={Boolean(history) || busy} onChange={(event) => setItem(index, { unitPrice: event.target.value })} />
               </div>
               <div className="process-worker-picker">
-                <div className="process-worker-picker__heading"><b>返工人员 *</b><div className="process-worker-roster-actions"><Button className="process-worker-add-default" variant="primary" disabled={Boolean(history) || busy || (!item.processId && item.source === "catalog")} onClick={() => openMobileWorkerAssignment(index)}>选择本单工人</Button>{publicProcessSelected ? <Button className="process-worker-save-default" {...(rosterDirty ? { variant: "primary" as const } : {})} disabled={Boolean(history) || busy || !rosterDirty || selectedIds.length === 0} onClick={() => void saveDefaultWorkers(index)}>{savingDefaultIndex === index ? "保存中…" : "保存为默认名单"}</Button> : null}</div></div>
-                <div className="process-worker-default-list" aria-label="已分配人员">{selectedIds.length ? selectedIds.map((personId) => { const person = peopleById.get(personId); const name = person?.displayName ?? "返工人员"; const temporary = person?.personType === "temporary"; return <span key={personId}><button type="button" aria-label={`移除 ${name}`} disabled={Boolean(history) || busy} onClick={() => removeWorker(index, personId)}>−</button><small>{temporary && canCreateTemporary ? <button type="button" className="process-worker-temporary-name" aria-label={`补录或修改 ${name} 的临时工资料`} disabled={Boolean(history) || busy} onClick={() => void openTemporaryWorkerProfile(personId)}>{name}</button> : name}{temporary ? " · 临时工" : ""}</small></span>; }) : <small>至少选择 1 名返工人员</small>}</div>
+                <div className="process-worker-picker__heading"><b>{workName}人员 *</b><div className="process-worker-roster-actions"><Button className="process-worker-add-default" variant="primary" disabled={Boolean(history) || busy || (!item.processId && item.source === "catalog")} onClick={() => openMobileWorkerAssignment(index)}>选择本单工人</Button>{publicProcessSelected ? <Button className="process-worker-save-default" {...(rosterDirty ? { variant: "primary" as const } : {})} disabled={Boolean(history) || busy || !rosterDirty || selectedIds.length === 0} onClick={() => void saveDefaultWorkers(index)}>{savingDefaultIndex === index ? "保存中…" : "保存为默认名单"}</Button> : null}</div></div>
+                <div className="process-worker-default-list" aria-label="已分配人员">{selectedIds.length ? selectedIds.map((personId) => { const person = peopleById.get(personId); const name = person?.displayName ?? `${workName}人员`; const temporary = person?.personType === "temporary"; return <span key={personId}><button type="button" aria-label={`移除 ${name}`} disabled={Boolean(history) || busy} onClick={() => removeWorker(index, personId)}>−</button><small>{temporary && canCreateTemporary ? <button type="button" className="process-worker-temporary-name" aria-label={`补录或修改 ${name} 的临时工资料`} disabled={Boolean(history) || busy} onClick={() => void openTemporaryWorkerProfile(personId)}>{name}</button> : name}{temporary ? " · 临时工" : ""}</small></span>; }) : <small>至少选择 1 名{workName}人员</small>}</div>
               </div>
             </div>
           </section>;

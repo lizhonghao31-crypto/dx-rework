@@ -171,6 +171,12 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    const tail=await h.open(h.f.people['tail-supervisor']!.actorId,1165,{},'/ui/tasks/'+draft.reworkOrderId);
    try{
     const supervisor=tail.page;
+    if(!replace){
+     const line=supervisor.locator('.process-worker-line').first();
+     await line.waitFor();
+     expect(await line.innerText()).toContain('返工人员');
+     expect(await supervisor.locator('.rework-detail-single-piece-total').innerText()).toContain('单件返工总价');
+    }
     const expected=await h.db.query("SELECT source_garment_qc_event_id AS event, q.payload->'attachmentIds'->>0 AS photo FROM rework_orders w JOIN digital_production_task_events q ON q.event_id=w.source_garment_qc_event_id WHERE w.rework_order_id=$1",[draft.reworkOrderId]);
     const originalId=expected.rows[0]!.photo;
     const own=await h.db.query("SELECT attachment_id FROM attachments WHERE entity_type='rework_order' AND entity_id=$1 AND status='ready'",[draft.reworkOrderId]);
@@ -386,6 +392,21 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   await plan.save(assign,id,{...expected,configurationId:active.configurationId,assignments:[{configurationItemId,memberIds:[person]}]},randomUUID());
   const queued=await config.submit(tail,id,expected,randomUUID());
   await check(null);
+  // Inspect the real IE confirmation without changing the staged activation checks below.
+  const reviewer=await h.open(ie.actorId,1165,{},'/ui/tasks/'+id,true);
+  try{
+   const price=reviewer.page;
+   await price.getByRole('button',{name:'核价通过',exact:true}).click();
+   const dialog=price.locator('[data-system-dialog-kind="confirm"]');
+   await dialog.waitFor();
+   expect(await dialog.innerText()).toContain('立即开始做尾');
+   expect(await price.locator('.rework-detail-single-piece-total').innerText()).toContain('单件做尾总价');
+   for(const width of [1165,390]){
+    await price.setViewportSize({width,height:980});
+    await price.screenshot({path:join(evidence,'ie-finishing-'+width+'.png'),fullPage:true});
+   }
+   await dialog.locator('button').first().click();
+  }finally{await reviewer.close();}
   const approved=await config.review(ie,id,{expectedOrderVersion:queued.value.orderVersion,expectedConfigurationVersion:queued.value.configuration!.configurationVersion,decision:'approved'},randomUUID());
   await check(null);
   await plan.activateAfterIeApproval(id,approved.value.configuration!.configurationVersion,randomUUID());
@@ -413,7 +434,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   try{
    const list=page.getByRole('region',{name:'本厂做尾清单',exact:true});
    for(const [i,receipt] of receipts.entries()){
-    if(i>0)await page.goto(h.base+directory);
+    if(i>0)await page.goto(h.base+directory+(i===2?'&status=open':''));
     const link=list.locator('a[href*="receiptId='+receipt+'"]');
     await link.waitFor();
     expect(await link.innerText()).toBe('本厂做尾');
@@ -456,6 +477,26 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     }
     await page.waitForURL(url=>url.pathname==='/ui/tasks/'+reworkOrderId,{waitUntil:'domcontentloaded'});
     await expect.poll(async()=> (await f.db.query('SELECT status FROM rework_orders WHERE source_receipt_id=$1 AND rework_order_id=$2',[receipt,reworkOrderId])).rows[0]?.status).toBe('pending_process_configuration');
+    const back=page.getByRole('link',{name:'返回来源列表',exact:true}).first();
+    await back.waitFor();
+    const form=page.locator('.process-worker-line').first();
+    await form.waitFor();
+    expect(await form.innerText()).toContain('做尾人员');
+    expect(await form.innerText()).not.toContain('返工');
+    expect(await page.locator('.rework-detail-core-facts').innerText()).toContain('做尾工序');
+    expect(await page.locator('.rework-detail-single-piece-total').innerText()).toContain('单件做尾总价');
+    if(i===1)await capture(page,'tail-after-create');
+    await back.click();
+    await page.waitForURL(url=>!url.pathname.startsWith('/ui/tasks/'));
+    const origin=new URL(page.url());
+    expect(origin.searchParams.get('kind')).toBe('finishing');
+    expect(origin.searchParams.get('search')).toBe(po);
+    expect(await list.getByRole('searchbox').inputValue()).toBe(po);
+    expect(await list.getByRole('combobox').inputValue()).toBe(i===2?'open':'all');
+    if(i===1){
+     await list.locator('a[href*="/ui/tasks/'+reworkOrderId+'"]').waitFor();
+     await capture(page,'tail-new-return');
+    }
     const detail=await tab.context.request.get(h.base+'/api/rework-orders/'+reworkOrderId+'/business-detail');
     expect(detail.status(),await detail.text()).toBe(200);
     expect(await detail.json()).toMatchObject({sourceReceivingActualQuantity:[60,40,20][i],defectiveQuantity:{receiving:[2,0,0][i]}});
@@ -502,6 +543,10 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect(await list.getByText('待配置工序',{exact:true}).count()).toBe(3);
    await capture(page,'tail-config');
    const id=(await f.db.query('SELECT rework_order_id FROM rework_orders WHERE source_receipt_id=$1',[receipts[2]])).rows[0].rework_order_id;
+   await list.locator('a[href*="/ui/tasks/'+id+'"]').click();
+   await page.getByRole('link',{name:'返回来源列表',exact:true}).first().click();
+   await list.getByRole('link',{name:'查看原单'}).first().waitFor();
+   expect(new URL(page.url()).searchParams.get('search')).toBe(po);
    await exerciseTail(id,async stage=>{
     await page.goto(h.base+directory);
     const item=list.getByRole('row').filter({has:page.locator('a[href*="/ui/tasks/'+id+'"]')});

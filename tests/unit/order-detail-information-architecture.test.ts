@@ -17,8 +17,8 @@ describe("order detail information architecture", () => {
       readFile("apps/web/src/rework-governed.css", "utf8"),
     ]);
     expect(detail).toContain('className="rework-detail-core-facts"');
-    expect(detail).toContain("<dt>返工类型</dt>");
-    expect(detail).toContain("<dt>返工工序</dt>");
+    expect(detail).toContain('<dt>{finishing ? "类型" : "返工类型"}</dt>');
+    expect(detail).toContain('<dt>{finishing ? "做尾工序" : "返工工序"}</dt>');
     expect(detail).toContain("<dt>加工厂</dt>");
     expect(detail).toContain("<dt>发起时间</dt>");
     expect(detail).toContain("<dt>发起人</dt>");
@@ -144,7 +144,7 @@ describe("order detail information architecture", () => {
     ]);
     expect(service).toContain("SELECT SUM(item.unit_price)::text");
     expect(service).toContain("singlePieceReworkTotal");
-    expect(detail).toContain("单件返工总价：");
+    expect(detail).toContain('finishing ? "单件做尾总价：" : "单件返工总价："');
     expect(detail).toContain("detail.singlePieceReworkTotal");
     expect(styles).toContain(".rework-detail-single-piece-total");
     expect(styles).toContain("var(--dx-v2-color-primary)");
