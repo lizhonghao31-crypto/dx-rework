@@ -1,3 +1,4 @@
+import type {Page} from 'playwright-core';
 import {OrderClosureService} from '../../apps/api/src/production-platform/order-closure-service.js';
 import {archivedSpecialClosure} from '../helpers/archived-special-closure.js';
 import {r5RoleFixture} from '../helpers/r5-role-fixture.js';
@@ -225,7 +226,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
  });
  it('assigned logistics records30 sent and20 returned, then QC releases only20 in the same existing page',async()=>{
   const path='/ui/my-tasks?module=digital_production';
-  const enter=async(page:import('playwright').Page,title:string)=>{
+  const enter=async(page:Page,title:string)=>{
    const row=page.locator('a.my-todo-row[href*="factory='+orderId+'"][href*="factoryAction=washing"]').filter({hasText:title}).first();
    await row.waitFor({timeout:15000}).catch(async e=>{throw new Error((await page.locator("main").innerText()).slice(0,600),{cause:e});});
    const text=await row.innerText();
