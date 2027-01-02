@@ -9,7 +9,7 @@ import type {FactoryBatchView,FactoryFlowSheet,FactoryReturnQcPhotoScope} from '
 type Props={shipping?:boolean;fixedStepRef?:string|undefined;qcSource?:{stepRef:string|null;returnFactId:string;lineId:string};sheet:FactoryFlowSheet;busy:boolean;paused:boolean;action:string;save:(path:string,body:Record<string,unknown>)=>Promise<void>;photos:FactoryQcPhotoControls};
 const released=(row:FactoryBatchView['rows'][number])=>row.releasedAvailable??(row.allowDispatch?row.available:0);
 export function FactoryBatchPanel({sheet,busy,paused,shipping,action,save,photos,qcSource,fixedStepRef}:Props){
- const [kind,setKind]=useState('工艺发出'),[sendId,setSendId]=useState(''),[returnId,setReturnId]=useState(''),[fromReturnId,setFromReturnId]=useState('');
+ const [kind,setKind]=useState('工艺发出'),[returnId,setReturnId]=useState(''),[fromReturnId,setFromReturnId]=useState('');
  const [selectedStep,setSelectedStep]=useState(''),[dispatchReturnId,setDispatchReturnId]=useState('');
  const [dispatchDraft,setDispatchDraft]=useState<{key:string;valid:boolean}|null>(null);
  const [qcMessage,setQcMessage]=useState<{key:string;text:string}|null>(null);
@@ -19,11 +19,23 @@ export function FactoryBatchPanel({sheet,busy,paused,shipping,action,save,photos
  const canStart=choices?choices.some(item=>item.id===null):!previous;
  const sources=step?allBatches.filter(batch=>batch.stepRef===step.stepId||(choices?choices.some(row=>row.id===batch.factId):batch.stepRef===previous?.stepId)):allBatches;
  const sends=(sheet.pendingSends??[]).filter(send=>!step||send.stepRef===step.stepId);
- const batch=qcSource?batches.find(b=>b.factId===qcSource.returnFactId):batches.find(b=>b.factId===returnId)??batches.at(-1),send=sends.find(b=>b.factId===sendId)??sends.find(b=>b.rows.some(l=>l.remaining>0)),from=sources.find(b=>b.factId===fromReturnId);
+ // Each open send owns its quantities and submission, including when another send closes.
+ const returns=sends.flatMap(send=>{
+  const rows=send.rows.filter(row=>row.remaining>0);
+  if(!rows.length)return [];
+  const original=sheet.facts.find(f=>f.factId===send.factId)?.payload;
+  return [{...send,rows,supplier:typeof original?.supplier==='string'?original.supplier:'',warehouse:!!original?.warehouseMotion}];
+ });
+ const batch=qcSource?batches.find(b=>b.factId===qcSource.returnFactId):batches.find(b=>b.factId===returnId)??batches.at(-1),from=sources.find(b=>b.factId===fromReturnId);
  const terminal=sheet.craftSteps?.at(-1),dispatchBatches=terminal?allBatches.filter(batch=>sheet.craftSources?sheet.dispatchAvailability?.batches.some(b=>b.returnFactId===batch.factId):batch.stepRef===terminal.stepId):allBatches;
  const dispatchBatch=terminal?dispatchBatches.find(batch=>batch.factId===dispatchReturnId)??dispatchBatches.at(-1):batch;
  const label=(id:string)=>{const l=sheet.lines.find(l=>l.lineId===id);return `${l?.poNumber??'待补PO'} · ${l?.color??''}`;};
- const scope=(rows:Array<{lineId:string;remaining:number}>)=><div className="factory-batch-scope">{rows.map(l=><label key={l.lineId}>{label(l.lineId)} · 可办 {l.remaining}<input name={`quantity:${l.lineId}`} type="number" min="0" max={l.remaining} step="1" defaultValue="0"/></label>)}</div>;
+ const scope=(rows:Array<{lineId:string;remaining:number}>,caption:'可办'|'可发'|'未回'='可办')=>
+  <div className="factory-batch-scope">{rows.map(l=><label key={l.lineId}>
+   {label(l.lineId)} · {caption} {l.remaining}{caption!=='可办'&&' 片'}
+   <input name={`quantity:${l.lineId}`} type="number" inputMode="numeric" min="0" max={l.remaining} step="1"
+    {...(caption==='未回'?{placeholder:'填写本次回仓片数'}:{defaultValue:'0'})}/>
+  </label>)}</div>;
  const pieceInputs=()=> <div className="shipping-pieces">
   <div className="shipping-head"><strong>面料</strong><span>适用范围</span><span>批次</span><span>本次寄出</span></div>
   {dispatchRows.map(row=>{
@@ -51,7 +63,10 @@ export function FactoryBatchPanel({sheet,busy,paused,shipping,action,save,photos
  const pickBatch=<label>回仓批次<select value={batch?.factId??''} onChange={e=>setReturnId(e.target.value)}>{batches.map((b,i)=><option key={b.factId} value={b.factId}>第 {i+1} 批 · {b.occurredAt?new Date(b.occurredAt).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'}):'实际时间未知'}</option>)}</select></label>;
  const sendable=step?sheet.craftSendable?.find(row=>row.stepRef===step.stepId)?.lines??[]:null;
  const chosen=choices?.find(item=>item.id===(fromReturnId||null));
- const movementRows=kind==='工艺回仓'?(send?.rows??[]):choices&&(!from||from.stepRef!==step?.stepId)?chosen?.rows??[]:from?from.rows.map(l=>({lineId:l.lineId,remaining:previous&&from.stepRef===previous.stepId?Math.min(released(l),sendable?.find(row=>row.lineId===l.lineId)?.remaining??0):l.available})):sendable??(sheet.batchTotals??[]).map(l=>({lineId:l.lineId,remaining:l.craftRemaining}));
+ const outgoing=choices&&(!from||from.stepRef!==step?.stepId)?chosen?.rows??[]:from?from.rows.map(l=>({lineId:l.lineId,remaining:previous&&from.stepRef===previous.stepId?Math.min(released(l),sendable?.find(row=>row.lineId===l.lineId)?.remaining??0):l.available})):sendable??(sheet.batchTotals??[]).map(l=>({lineId:l.lineId,remaining:l.craftRemaining}));
+ const movementRows=kind==='工艺回仓'
+  ?returns.filter(r=>!r.warehouse).flatMap(r=>r.rows.map(row=>({...row,sendId:r.factId,supplier:r.supplier})))
+  :outgoing.map(row=>({...row,sendId:undefined,supplier:''}));
  const [nonCraft,setNonCraft]=useState(false),direct=Boolean(nonCraft&&sheet.directLimits?.length);
  const dispatchChoice=sheet.dispatchAvailability?.batches.find(candidate=>candidate.returnFactId===dispatchBatch?.factId);
  const dispatchRows=direct?sheet.directLimits!:sheet.secondaryCraft==='无'?sheet.batchTotals??[]:dispatchChoice?.lines??[];
@@ -99,34 +114,53 @@ export function FactoryBatchPanel({sheet,busy,paused,shipping,action,save,photos
  const next=(sheet.batchWindows??[]).filter(w=>!w.complete&&w.dueAt&&(!relevant||w.kind===relevant)&&(!step||!w.stepRef||w.stepRef===step.stepId)).sort((a,b)=>Date.parse(a.dueAt!)-Date.parse(b.dueAt!))[0];
  const [poFilter,setPoFilter]=useState('');
  const editPanel=useRef<HTMLDivElement>(null);
+ const modes=action==='logistics'?<div className="handoff11-modes" role="group" aria-label="操作">
+  {['工艺发出','工艺回仓','工艺沟通'].map(label=><button key={label} type="button" aria-pressed={label===kind} onClick={()=>setKind(label)}>{label}</button>)}
+ </div>:<label>操作<select value={kind} onChange={e=>setKind(e.target.value)}><option>工艺发出</option><option>工艺回仓</option><option>工艺沟通</option></select></label>;
  const rail=action==='logistics'&&canLogistics&&!sheet.dispatched&&kind!=='工艺沟通'&&movementRows.length>0;
  return <div className={rail?'handoff11-layout':undefined}>
  {rail&&<section className="handoff11-rail"><h2>本次工艺款色</h2>
    <input aria-label="查找本次工艺款色" placeholder="搜索 PO 或颜色" type="search" value={poFilter} onChange={e=>setPoFilter(e.target.value)}/>
    {movementRows.filter(r=>label(r.lineId).toLowerCase().includes(poFilter.trim().toLowerCase())).map(r=>
-    <button key={r.lineId} type="button" disabled={busy||paused} onClick={()=>{
-     const control=Array.from(editPanel.current?.querySelectorAll<HTMLInputElement>('.factory-batch-scope input')??[]).find(input=>input.name==='quantity:'+r.lineId);
+    <button key={(r.sendId??"")+r.lineId} type="button" disabled={busy||paused} onClick={()=>{
+     const control=Array.from(editPanel.current?.querySelectorAll<HTMLInputElement>('.factory-batch-scope input')??[]).find(input=>input.name==='quantity:'+r.lineId&&input.form?.dataset.sendId===r.sendId);
      control?.focus();control?.select();
-    }}><b>{label(r.lineId)}</b><small>{kind} · 可办 {r.remaining} 件</small></button>)}
+    }}><b>{label(r.lineId)}</b><small>{r.supplier||kind} · {r.sendId?'未回':'可发'} {r.remaining} 片</small></button>)}
  </section>}
  <div ref={editPanel} className="factory-batch-panel">
- {step&&!qcSource&&!fixedStepRef&&['overview','logistics','qc'].includes(action)&&<label>办理工艺<select aria-label="办理工艺" disabled={busy||paused} value={step.stepId} onChange={event=>{setSelectedStep(event.target.value);setReturnId('');setSendId('');setFromReturnId('');}}>{sheet.craftSteps!.map(step=><option key={step.stepId} value={step.stepId}>{step.sequence}. {craftStepLabel(step)}</option>)}</select></label>}
+ {step&&!qcSource&&!fixedStepRef&&['overview','logistics','qc'].includes(action)&&<label>办理工艺<select aria-label="办理工艺" disabled={busy||paused} value={step.stepId} onChange={event=>{setSelectedStep(event.target.value);setReturnId('');setFromReturnId('');}}>{sheet.craftSteps!.map(step=><option key={step.stepId} value={step.stepId}>{step.sequence}. {craftStepLabel(step)}</option>)}</select></label>}
  {step?.specialCraft&&<p>工艺报价人：{sheet.craftOwners?.find(owner=>owner.stepRef===step.stepId)?.name??'暂未报价'}</p>}
  {next&&<p>当前最早截止：{new Date(next.dueAt!).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'})} · {{process_logistics:'工艺回仓',bulk_qc:'回仓检查',warehouse_dispatch:'仓库发厂'}[next.kind as 'bulk_qc']}</p>}
  {(!shipping||sheet.dispatched||!sheet.canWarehouse||!dispatchRows.length)&&<p>裁片已发 {(sheet.batchTotals??[]).reduce((n,l)=>n+l.sent,0)} / 应发 {(sheet.batchTotals??[]).reduce((n,l)=>n+l.quantity,0)}</p>}<details><summary>各 PO 数量</summary>{sheet.batchTotals?.map(l=><p key={l.lineId}>{label(l.lineId)}：已发 {l.sent} / 应发 {l.quantity}</p>)}</details>
  {step&&!canLogistics&&['overview','logistics'].includes(action)&&<p role="status">当前派工不允许办理本道工艺收发，可查看原记录。</p>}
  {step&&!canQc&&['overview','qc'].includes(action)&&<p role="status">当前派工不允许办理本道工艺检查，可查看原记录。</p>}
- {canLogistics&&!sheet.dispatched&&['overview','logistics'].includes(action)&&<form key={`movement:${step?.stepId??"legacy"}:${kind}:${send?.factId}:${fromReturnId}:${sheet.revision}`} onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void save('/logistics',{...(step?{stepRef:step.stepId}:{}),kind,supplier:String(f.get('supplier')??''),note:String(f.get('note')??''),...(kind!=='工艺沟通'?{lines:quantities(f)}:{}),...(kind==='工艺回仓'?{sendFactId:send?.factId}:{}),...(kind==='工艺发出'&&fromReturnId?{fromReturnId}:{})});}}><fieldset disabled={busy||paused}><legend id="factory-logistics">工艺收发</legend>
- {action==='logistics'?<div className="handoff11-modes" role="group" aria-label="操作">
-  {['工艺发出','工艺回仓','工艺沟通'].map(label=><button key={label} type="button" aria-pressed={label===kind} onClick={()=>setKind(label)}>{label}</button>)}
- </div>:<label>操作<select value={kind} onChange={e=>setKind(e.target.value)}><option>工艺发出</option><option>工艺回仓</option><option>工艺沟通</option></select></label>}
- {action==='logistics'&&kind!=='工艺沟通'&&<div className="handoff11-metrics">
-  <div>{kind==='工艺回仓'?'原批次':'办理范围'}<b>{kind==='工艺回仓'?(send?'已选择':'暂无批次'):movementRows.length+' 个款色'}</b></div>
-  <div>本次可{kind==='工艺回仓'?'回仓':'发出'}<b>{movementRows.reduce((sum,row)=>sum+row.remaining,0)} 件</b></div>
+ {canLogistics&&!sheet.dispatched&&['overview','logistics'].includes(action)&&(kind==='工艺回仓'?
+ <fieldset disabled={busy||paused}><legend id="factory-logistics">工艺收发</legend>
+  {modes}
+  {!returns.length&&<p>暂无未回的裁片</p>}
+  {returns.map(send=><section key={send.factId}>
+   <strong>{send.supplier||'原工艺厂未记录'}{returns.length>1&&send.occurredAt?' · '+new Date(send.occurredAt).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'})+' 发出':''}</strong>
+   {send.warehouse?<p>请从原仓库任务登记回仓</p>:
+    <form className="factory-craft-return" data-send-id={send.factId} key={send.rows.map(row=>row.lineId+':'+row.remaining).join(',')} onSubmit={e=>{
+     e.preventDefault();
+     const f=new FormData(e.currentTarget);
+     void save('/logistics',{...(step?{stepRef:step.stepId}:{}),kind,sendFactId:send.factId,supplier:send.supplier||String(f.get('supplier')??''),note:String(f.get('note')??''),lines:quantities(f)});
+    }}>
+     {scope(send.rows,'未回')}
+     {!send.supplier&&<label>工艺供应厂<input name="supplier" maxLength={200}/></label>}
+     <label>说明<textarea name="note" maxLength={2000} rows={2}/></label>
+     <Button type="submit" variant="primary" disabled={busy||paused}>保存工艺记录</Button>
+    </form>}
+  </section>)}
+ </fieldset>:
+ <form key={`movement:${step?.stepId??"legacy"}:${kind}:${fromReturnId}:${sheet.revision}`} onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void save('/logistics',{...(step?{stepRef:step.stepId}:{}),kind,supplier:String(f.get('supplier')??''),note:String(f.get('note')??''),...(kind!=='工艺沟通'?{lines:quantities(f)}:{}),...(kind==='工艺发出'&&fromReturnId?{fromReturnId}:{})});}}><fieldset disabled={busy||paused}><legend id="factory-logistics">工艺收发</legend>
+ {modes}
+ {action==='logistics'&&kind==='工艺发出'&&<div className="handoff11-metrics">
+  <div>办理范围<b>{movementRows.length} 个款色</b></div>
+  <div>本次可发出<b>{movementRows.reduce((sum,row)=>sum+row.remaining,0)} 片</b></div>
  </div>}
- {kind==='工艺回仓'&&<label>原发出批次<select value={send?.factId??''} onChange={e=>setSendId(e.target.value)}>{sends.filter(b=>b.rows.some(l=>l.remaining>0)).map((b,i)=><option key={b.factId} value={b.factId}>第 {i+1} 批 · 未回 {b.rows.reduce((n,l)=>n+l.remaining,0)}</option>)}</select></label>}
  {kind==='工艺发出'&&<label>来源<select value={fromReturnId} onChange={e=>setFromReturnId(e.target.value)}><option value="" disabled={!canStart}>{!canStart?"请选择前道回仓批次":"未发工艺裁片"}</option>{sources.filter(b=>b.rows.some(l=>l.available>0)).map((b,i)=><option key={b.factId} value={b.factId}>{b.stepRef!==step?.stepId?"前道回仓转入":"本工艺回仓返修"} · 第 {i+1} 批</option>)}</select></label>}
- {kind!=='工艺沟通'&&scope(movementRows)}<label>工艺供应厂<input name="supplier" maxLength={200} required={kind==='工艺发出'}/></label><label>说明<textarea name="note" maxLength={2000} rows={2}/></label><Button type="submit" variant="primary" disabled={kind!=="工艺沟通"&&(!movementRows.some(row=>row.remaining>0)||kind==="工艺发出"&&!canStart&&!from)}>保存工艺记录</Button></fieldset></form>}
+ {kind!=='工艺沟通'&&scope(movementRows,'可发')}<label>工艺供应厂<input name="supplier" maxLength={200} required={kind==='工艺发出'}/></label><label>说明<textarea name="note" maxLength={2000} rows={2}/></label><Button type="submit" variant="primary" disabled={kind!=="工艺沟通"&&(!movementRows.some(row=>row.remaining>0)||kind==="工艺发出"&&!canStart&&!from)}>保存工艺记录</Button></fieldset></form>)}
  {canQc&&!sheet.dispatched&&['overview','qc'].includes(action)&&<section id="factory-qc">{!qcSource&&pickBatch}
   <form key={qcKey} onSubmit={submitQc}><fieldset disabled={busy||paused||!batch}><legend>本批检查与放行</legend>
    {inspectionRows.filter(row=>row.available>0||row.uninspectedQuantity!==undefined).map(row=>{

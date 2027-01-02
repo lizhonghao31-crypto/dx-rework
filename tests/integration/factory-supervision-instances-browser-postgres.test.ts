@@ -1699,7 +1699,7 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
   const sheet=await flow.read(user,ready.id);
   const markup=renderToStaticMarkup(createElement(FactoryBatchPanel,{sheet,busy:false,paused:false,action:'logistics',fixedStepRef:last.stepId,
    save:async()=>{},photos:{upload:async()=>{},images:{},previews:{},failedUploads:{},uploading:{},uploadErrors:{},invalidPhotos:{},removePendingPhoto:()=>{},clearFailed:()=>{}}}));
-  expect(markup).toContain('可办 60');
+  expect(markup).toContain('可发 60');
   const tab=await h.open(user.actorId,1165,{},'/ui/digital-production?factory='+ready.id+'&factoryAction=logistics');
   try{
    const {page}=tab;
@@ -1754,7 +1754,8 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
    await region.getByRole('button',{name:kind,exact:true}).click();
    if(prior)await region.locator('select').filter({has:tab.page.locator(`option[value="${prior}"]`)}).selectOption(prior);
    await region.locator(`input[name="quantity:${lineId}"]`).fill('12');
-   await region.getByLabel('工艺供应厂',{exact:true}).fill('TEST original craft factory');
+   if(kind==='工艺发出')await region.getByLabel('工艺供应厂',{exact:true}).fill('TEST original craft factory');
+   else expect(await region.innerText()).toContain('TEST original craft factory');
    expect(await region.getByLabel('实际时间（北京时间）',{exact:true}).count()).toBe(0);
    if(kind==='工艺发出'){
     for(const width of [1165,390]){

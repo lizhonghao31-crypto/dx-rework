@@ -1,3 +1,4 @@
+import type {Page} from 'playwright-core';
 import {OrderClosureService} from '../../apps/api/src/production-platform/order-closure-service.js';
 import {archivedSpecialClosure} from '../helpers/archived-special-closure.js';
 import {r5RoleFixture} from '../helpers/r5-role-fixture.js';
@@ -19,12 +20,12 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
 (url?describe:describe.skip)('normal bulk washing in original App',()=>{
  let h:Awaited<ReturnType<typeof supplychainSettingsBrowser>>,orderId:string,inspector:Awaited<ReturnType<typeof r5RoleFixture>>;
  beforeAll(async()=>{
-  h=await supplychainSettingsBrowser(url!,join(process.env.RUNNER_TEMP??tmpdir(),'bulk-washing-ui-'+randomUUID()),{fullApp:true});
+  h=await supplychainSettingsBrowser(url!,join(process.env.RUNNER_TEMP??tmpdir(),'bulk-washing-ui-'+randomUUID()),{fullApp:true,merchandiserWorkbench:true});
   inspector=await r5RoleFixture(h.db,h.f.access,{...h.f.root,requestId:randomUUID()},'quality_control');
   const f=h.f,{id,line}=await receivedOrder();orderId=id;
   const time={minutes:60,calendar:'continuous' as const,reminder:{enabled:true,percent:70}},db=await f.db.connect();
   try{await db.query('BEGIN');await adoptBulkWashingWithClient(db,f.root,orderId,line,0,{arrangement:{mode:'after_receipt',reference:'TEST',revision:1,accounting:'additional',washing:time,inspection:time},staff:{logisticsId:f.people['embroidery-washing-merchandiser']!.actorId,inspectorId:inspector.actor.actorId},fee:{kind:'pending'},sourceRef:'TEST approved washing'});await db.query('COMMIT');}finally{db.release();}
- });
+ },180000);
  async function receivedOrder(){
   const f=h.f,ready=await f.bulkReady('无',undefined,1,undefined,{quantity:100});const orderId=ready.id;
   const line=(await f.db.query('SELECT line_id FROM digital_production_po_lines WHERE production_order_id=$1',[orderId])).rows[0].line_id;
@@ -224,9 +225,20 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   }finally{await tab.context.close();}
  });
  it('assigned logistics records30 sent and20 returned, then QC releases only20 in the same existing page',async()=>{
-  const path=`/ui/digital-production?factory=${orderId}&factoryAction=washing`;
+  const path='/ui/my-tasks?module=digital_production';
+  const enter=async(page:Page,title:string)=>{
+   const row=page.locator('a.my-todo-row[href*="factory='+orderId+'"][href*="factoryAction=washing"]').filter({hasText:title}).first();
+   await row.waitFor({timeout:15000}).catch(async e=>{throw new Error((await page.locator("main").innerText()).slice(0,600),{cause:e});});
+   const text=await row.innerText();
+   expect.soft(text).toContain('款号');
+   expect.soft(text).not.toMatch(/返工单|做尾单|待生成|相关金额/);
+   expect.soft(text).toContain('收货批次');
+   await row.screenshot({path:join(h.evidence,title+'.png')});
+   await row.click();
+  };
   const {page,context}=await h.open(h.f.people['embroidery-washing-merchandiser']!.actorId,1165,{},path);
   try{
+   await enter(page,'办理大货洗水发收');
    await page.getByText(/收货批次.*合格 0 \/ 30/).click();
    for(const width of [1165,390]){
     await page.setViewportSize({width,height:850});
@@ -245,6 +257,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   }catch(error){await page.screenshot({path:join(h.evidence,'washing-logistics-failure.png'),fullPage:true});throw error;}finally{await context.close();}
   const qc=await h.open(inspector.actor.actorId,1165,{},path);
   try{
+   await enter(qc.page,'办理大货洗后检查');
    await qc.page.getByText(/收货批次.*合格 0 \/ 30/).click();
    await qc.page.getByLabel('对应记录',{exact:true}).selectOption({index:1});await qc.page.getByLabel('本次数量',{exact:true}).fill('20');await qc.page.getByLabel('合格数量',{exact:true}).fill('20');
    await qc.page.getByRole('button',{name:'保存',exact:true}).click();await qc.page.getByText('送洗 30 · 洗回／洗好 20 · 合格 20 · 剩余 10',{exact:true}).waitFor();
