@@ -2226,6 +2226,70 @@ async function routeIsolatedQualityPhotos(context:BrowserContext,storage:FakeObj
    await priorBalance(200).waitFor();
   }finally{await tab.close();}
  });
+ it('009 主布独立预缩，配布验布后续办同一任务，整单齐备才放开裁',async()=>{
+  const f=h.f;
+  const x=await warehouseOriginalIssueFixture(f,{fabricPurchase:true,secondFabric:true,roleOnly:true,waitingLining:true});
+  const {bulk,warehouse,id,scene,resource,preparation,ready}=x;
+  const order=await bulk.read(warehouse,id),style=order.reference!.designStyleNo!;
+  const link='/ui/digital-production?workspace=warehouse&search='+encodeURIComponent(style);
+  const visit=async(width:number)=>{
+   const tab=await h.open(warehouse.actorId,width,{},link);
+   const p=tab.page;p.setDefaultTimeout(16000);
+   await p.locator('article .wh-order strong').filter({hasText:style}).click();
+   await p.getByRole('link',{name:'预缩',exact:true}).click();
+   await p.getByRole('region',{name:'本单面料'}).waitFor();
+   return tab;
+  };
+  const evidence=await mkdtemp(join(tmpdir(),'dx-009-shrink-'));
+  console.log('009 evidence',evidence);
+  const shrink=async(width:number,other:boolean)=>{
+   const tab=await visit(width),p=tab.page;
+   try{
+    const panel=p.getByRole('region',{name:'本单面料'});
+    const submit=p.getByRole('button',{name:'预缩完成',exact:true});
+    console.log('仓管预缩',await panel.innerText(),await submit.count());
+    await p.screenshot({path:join(evidence,width+'.png'),fullPage:true});
+    expect(await submit.count()).toBe(1);
+    if(other)expect(await panel.innerText()).toContain('已预缩');
+    expect(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+    const [response]=await Promise.all([p.waitForResponse(r=>r.url().endsWith('/bulk-preparation/complete')&&r.request().method()==='POST'),submit.click()]);
+    expect(response.status(),await response.text()).toBe(200);
+    const result=await response.json();
+    expect(result.facts.some((r:{kind:string})=>r.kind==='预缩完成')).toBe(other);
+    await expect.poll(()=>submit.count()).toBe(0);
+    console.log('预缩后',await panel.innerText(),result.tasks.map((task:{state:string})=>task.state));
+    return response.request().postDataJSON();
+   }finally{await tab.close();}
+  };
+  expect(order.fabric!.usable).toBe(false);
+  const sent=await shrink(1363,false);
+  await f.runtime.run(scene,f.root,async()=>{
+   const work=(await preparation.warehouseReceiptWork(warehouse,resource)).find(r=>r.name.includes('配布'))!;
+   await expect(bulk.complete(warehouse,id,{...sent,shrink:{...sent.shrink,materialId:work.materialId}},randomUUID())).rejects.toMatchObject({statusCode:409});
+   await expect(bulk.complete(warehouse,id,sent,randomUUID())).rejects.toMatchObject({statusCode:409});
+   const main=(await preparation.warehouseReceiptWork(warehouse,resource)).find(r=>r.materialId===sent.shrink.materialId)!;
+   await preparation.recordWarehouseReceiptBatch(warehouse,resource,{...x.originalBatch(main),quantity:'5',expectedReceiptVersion:1,evidenceIds:[]},randomUUID());
+   const snapshot=await bulk.read(f.root,id);
+   expect(snapshot.shrinkLines).toMatchObject([{materialId:main.materialId,done:true}]);
+   expect(snapshot.tasks.some(t=>t.taskKind==='bulk_cutting')).toBe(false);
+   const received=await preparation.recordWarehouseReceiptBatch(warehouse,resource,{...x.originalBatch(work),quantity:'8'},randomUUID());
+   const lot=received.history.find(m=>m.warehouseReceipt?.materialId===work.materialId)!;
+   const current=await bulk.read(warehouse,id);
+   expect(current.fabric!.usable).toBe(false);
+   await bulk.reportFabric(warehouse,id,{expectedReportId:current.fabric!.report!.reportId,expectedReceiptVersion:0,material:work.name,
+    arrivedAt:lot.occurredAt,inspectedAt:businessNow().toISOString(),result:'合格',note:'TEST 配布独立验布',
+    receiptBatches:[{materialId:work.materialId,receipt:{recordId:lot.recordId,version:lot.version}}]},randomUUID());
+   await expect(bulk.complete(warehouse,id,{...sent,shrink:undefined,expectedReadinessRevision:(await bulk.read(warehouse,id)).readiness!.revision},randomUUID())).rejects.toMatchObject({statusCode:409});
+   await preparation.recordWarehouseReceiptBatch(warehouse,resource,x.batch,randomUUID());
+   for(const kind of ['纸样完成','唛架完成'] as const)await completeBulkRangeFixture(f.db,f.people['pattern-room-worker']!,id,ready.preparationId,kind);
+   expect((await bulk.read(f.root,id)).tasks.some(t=>t.taskKind==='bulk_cutting')).toBe(false);
+  });
+  await shrink(390,true);
+  const after=await bulk.read(f.root,id);
+  expect(after.tasks.filter(t=>t.taskKind==='warehouse_preshrink'&&t.state==='completed')).toHaveLength(1);
+  expect(after.tasks.filter(t=>t.taskKind==='bulk_cutting')).toHaveLength(1);
+  console.log('预缩完成，开裁任务',after.tasks.map(t=>[t.taskKind,t.state]));
+ },270000);
  it('10-F saves an actual sampled roll sheet, prints the signed A4 and isolates the second fabric',async()=>{
   const scene=await h.f.scene('2026-11-19T04:20:00Z');
   const f={...h.f,scene:async()=>scene};

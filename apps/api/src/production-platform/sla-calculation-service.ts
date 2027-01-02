@@ -250,7 +250,7 @@ export class SlaCalculationService{
   if(facts.bulk_cutting?.completedAt)anchors.whole_cutting_completed=instant(facts.bulk_cutting.completedAt,facts.bulk_cutting.evidence);
   if(selection.range==='contract'||selection.range==='bulk_craft'){const contract=await firstContractBusinessReady(db,selection.id);if(contract.at)anchors.contract_pdf_ready=instant(contract.at,contract.evidence);context.bindings.contract=contract;}
   const native=Object.fromEntries(Object.entries(facts).map(([key,f])=>[key,nativeFact(f)]));
-  if(readiness&&!readiness.fabric.usable)native.warehouse_preshrink={...native.warehouse_preshrink,evidence:native.warehouse_preshrink?.evidence??`order:${selection.id}:fabric`,waitingFor:'本单验布尚未合格或合法获准使用；预缩仍等待原质量放行'};
+  if(readiness&&!readiness.fabric.usable)native.warehouse_preshrink={...native.warehouse_preshrink,evidence:native.warehouse_preshrink?.evidence??`order:${selection.id}:fabric`,waitingFor:'整单预缩还需等其余面料通过验布或获准使用'};
   const make=(references:Record<string,CalculationAnchor>,overrides:Partial<CalculationRouteInput>={})=>buildSlaCalculationRoute({observationMode:'instance',range:selection.range,conditions,anchors:references,values,unifiedSource:source,development:context.development.values,developmentSource:`开发独立标准 v${context.development.version}`,native,requireContractReady:selection.range==='bulk_craft',...(adoption?{preparationMinutes:{draft:adoption.standards.draftMinutes,final:adoption.standards.finalMinutes,source:`产前采用 ${adoption.adoption_id} · ${adoption.rule_version}`}}:{}),...overrides});
   context.graph=make(anchors);
   if(selection.range==='contract'){

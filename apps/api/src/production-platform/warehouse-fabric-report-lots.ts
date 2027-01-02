@@ -40,7 +40,7 @@ export async function preorderFabricArrivals(db:PreparationDB,sourceId:string,as
  return fabricArrivals(inspection.evidence,lines.map(line=>({line_id:line.lineId})),inspection.applicableLines);
 }
 
-async function fabricInspection(db:PreparationDB,resource:PreparationResource,inspectionAt:string,asOf:string,proposed?:{lineId:string;color:string}[]):Promise<{evidence:NonNullable<NonNullable<BulkPreparationSheet['fabric']>['warehouseInspection']>;applicableLines:Record<string,string[]>;scopes:Set<string>;cutover:WarehouseCutover|null;coverage:(ref:BulkFabricBatchRef,at:string)=>BulkFabricBatchRef[]}|null>{
+async function fabricInspection(db:PreparationDB,resource:PreparationResource,inspectionAt:string,asOf:string,proposed?:{lineId:string;color:string}[]):Promise<{evidence:NonNullable<NonNullable<BulkPreparationSheet['fabric']>['warehouseInspection']>;applicableLines:Record<string,string[]>;scopes:Set<string>;byScope:Map<string,string>;cutover:WarehouseCutover|null;coverage:(ref:BulkFabricBatchRef,at:string)=>BulkFabricBatchRef[]}|null>{
  const cutoff=Date.parse(inspectionAt),now=Date.parse(asOf);
  const point=Number.isFinite(cutoff)&&Number.isFinite(now)?new Date(Math.min(cutoff,now)).toISOString():asOf;
  const basis=await readWarehouseFabricReceiptBasis(db,resource,asOf,false,point);
@@ -101,7 +101,7 @@ async function fabricInspection(db:PreparationDB,resource:PreparationResource,in
   return lots.filter(lot=>byScope.get(JSON.stringify([lot.materialId,lot.lineId]))===key)
    .map(({materialId,lineId,receipt,quantityRowKey})=>({materialId,lineId,receipt,...(quantityRowKey?{quantityRowKey}:{})}));
  };
- return {evidence,scopes,cutover,coverage,applicableLines:Object.fromEntries(required.map(row=>[row.materialId,row.poLineIds]))};
+ return {evidence,scopes,byScope,cutover,coverage,applicableLines:Object.fromEntries(required.map(row=>[row.materialId,row.poLineIds]))};
 }
 
 type Lot=NonNullable<NonNullable<NonNullable<BulkPreparationSheet['fabric']>['warehouseInspection']>['lots']>[number];
