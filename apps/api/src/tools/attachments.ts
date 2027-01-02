@@ -589,6 +589,41 @@ export class AttachmentService {
     return this.issueDownloadGrant(latest,current,same&&preview?preview:current.object_key,'inline',undefined,Boolean(same&&preview));
   }
 
+  // Cache only immutable derivatives, never a URL, user or access decision.
+  // At most 16 x 512 KiB per service. Recheck scope even on a cache hit.
+  private readonly recentPreviews = new Map<string, Buffer>();
+
+  async readBoundImagePreview(
+    readActor: () => Promise<TrustedActorContext>, attachmentId: string,
+    visible: (actor: TrustedActorContext) => Promise<boolean>,
+  ): Promise<Buffer> {
+    const actor = await readActor();
+    const row = await this.ownedOrBound(attachmentId, actor.actorId, () => visible(actor), true);
+    if (row.status !== "ready" || !row.mime_type.startsWith("image/") || !row.sha256)
+      throw new ApplicationError("NOT_FOUND", "图片不可用", 404);
+    const cacheKey = this.imagePreviews.key({ attachmentId, sha256: row.sha256 });
+    let image = this.recentPreviews.get(cacheKey);
+    let latest = actor;
+    if (!image) {
+      const key = await this.prepareImagePreview(row);
+      if (!key || key !== cacheKey) throw new ApplicationError("NOT_FOUND", "暂无小图", 404);
+      image = Buffer.from(await this.storageCall(() => this.storage.readBytes(key, 512 * 1024)));
+      // Storage, queueing and decoding may outlive the session or binding.
+      latest = await readActor();
+      const current = await this.ownedOrBound(attachmentId, latest.actorId, () => visible(latest), true);
+      if (latest.actorId !== actor.actorId || current.status !== "ready" || row.object_key !== current.object_key
+        || row.sha256 !== current.sha256 || row.entity_type !== current.entity_type || row.entity_id !== current.entity_id)
+        throw new ApplicationError("FORBIDDEN", "图片已变更，请刷新", 403);
+      if (this.recentPreviews.size >= 16) this.recentPreviews.delete(this.recentPreviews.keys().next().value!);
+      this.recentPreviews.set(key, image);
+    }
+    await this.events.append(this.pool, latest, {
+      action: "attachment.preview_read", entityType: "attachment", entityId: attachmentId,
+      after: { boundEntityType: row.entity_type, boundEntityId: row.entity_id },
+    });
+    return image;
+  }
+
   private prepareImagePreview(row:AttachmentRow){
     const source:PreviewSource={attachmentId:row.attachment_id,objectKey:row.object_key,mimeType:row.mime_type,sizeBytes:Number(row.size_bytes),sha256:row.sha256};
     return this.imagePreviews.prepare(source,async()=>Boolean((await this.pool.query(`SELECT 1 FROM attachments WHERE attachment_id=$1 AND status='ready' AND object_key=$2 AND sha256=$3`,[source.attachmentId,source.objectKey,source.sha256])).rowCount));

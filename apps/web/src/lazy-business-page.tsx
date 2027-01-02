@@ -45,7 +45,7 @@ export function preloadBusinessRoute(route:ReactNode,allow:(element:RouteElement
 }
 
 type PageProps<Page> = Page extends (props:infer Props)=>ReactNode?NonNullable<Props> extends object?NonNullable<Props>:Record<never,never>:never;
-export function lazyBusinessPage<PageType extends (props:never)=>ReactNode>(load:()=>Promise<{default:PageType}>,options:{shellOnError?:boolean}={}):ComponentType<PageProps<PageType>>{
+export function lazyBusinessPage<PageType extends (props:never)=>ReactNode>(load:()=>Promise<{default:PageType}>,options:{shellOnError?:boolean;shellWhileLoading?:boolean}={}):ComponentType<PageProps<PageType>>{
  type Props=PageProps<PageType>;
  // Keep React component identity stable across parent renders. The local cast
  // only adapts LazyExoticComponent's ref type, never required caller props.
@@ -59,7 +59,7 @@ export function lazyBusinessPage<PageType extends (props:never)=>ReactNode>(load
  function DeferredBusinessPage(props:Props){
   const insideShell=useContext(ShellPresenceContext);
   const recoveryShell=!insideShell&&options.shellOnError!==false,loading=<PendingBusinessModule/>;
-  return <ModuleLoadBoundary recoveryShell={recoveryShell}><Suspense fallback={recoveryShell?<Shell active="正在打开页面">{loading}</Shell>:loading}><Page {...props}/></Suspense></ModuleLoadBoundary>;
+  return <ModuleLoadBoundary recoveryShell={recoveryShell}><Suspense fallback={recoveryShell&&options.shellWhileLoading!==false?<Shell active="正在打开页面">{loading}</Shell>:loading}><Page {...props}/></Suspense></ModuleLoadBoundary>;
  }
  // A failed import still opens the original recovery UI at its own URL.
  preloaders.set(DeferredBusinessPage,()=>settled?undefined:loadOnce().then(()=>undefined,()=>undefined));

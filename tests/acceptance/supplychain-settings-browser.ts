@@ -124,7 +124,7 @@ export async function supplychainSettingsBrowser(url:string,evidence:string,opti
    const workTodos=options.reworkTodos?new TodoProjectionService(new TodoService(db)):undefined;
    registerReworkRoutes(app,{authenticate,root,service:new ReworkInitiationService(db,'anchor-test'),v2DraftService:new ReworkV2DraftService(db,'anchor-test'),
     v2SubmissionService:new ReworkV2SubmissionService(db,'anchor-test',undefined,undefined,undefined,workTodos),supplyContextService:new ReworkSupplyContextService(db,'anchor-test'),
-    businessDetailService:new ReworkBusinessDetailService(db),originalCraftQuality:true});
+    businessDetailService:new ReworkBusinessDetailService(db),attachments:f.attachments,originalCraftQuality:true});
    registerWorkReportingRoutes(app,{authenticate,root,service:new WorkReportingService(db)});
    registerWholeOrderReviewRoutes(app,{authenticate,root,service:new WholeOrderReviewService(db)});
   }

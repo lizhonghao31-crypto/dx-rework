@@ -58,6 +58,15 @@ const request = async <T,>(path: string, parse: (value: unknown) => T, init?: Re
   return feedbackJson(response,init?.method??'GET',parse);
 };
 
+const readTasks = (orderId: string, signal?: AbortSignal) =>
+  request(`rework-orders/${orderId}/work-tasks`, ReworkWorkTasksResponseSchema.parse, signal ? { signal } : {});
+
+// Page-local only. Never reuse an earlier order, user or revision after a change.
+export function startProgressRead(orderId: string, actorId: string, signal: AbortSignal) {
+  const result = readTasks(orderId, signal).then(tasks => ({ tasks }), (error: unknown) => ({ error }));
+  return { orderId, actorId, result };
+}
+
 const requestNoContent = async (path: string, init?: RequestInit): Promise<void> => {
   const response = await feedbackFetch(apiUrl(path), {
     credentials: "include", ...init,
@@ -167,6 +176,9 @@ function ManagerProcessProgressGroup({
   writable: boolean;
   expanded: boolean;
   iePrecounts?: IePrecountOverview;
+  initialProgress?: { read: ReturnType<typeof startProgressRead>; version: number };
+  quantityOnly?: { stage: string; processes: readonly {configurationItemId:string;processName:string}[] };
+  finishing?: boolean;
   history?: ReworkWorkTasksResponse;
   removableTaskIds: ReadonlySet<string>;
   onToggle: () => void;
@@ -224,6 +236,9 @@ export function WorkReportingForm({
   frontlineContext,
   onFrontlineExit,
   iePrecounts,
+  initialProgress,
+  quantityOnly,
+  finishing = false,
   history,
 }: {
   reworkOrderId?: string;
@@ -233,6 +248,9 @@ export function WorkReportingForm({
   frontlineContext?: FrontlineWorkContext;
   onFrontlineExit?: () => void;
   iePrecounts?: IePrecountOverview;
+  initialProgress?: { read: ReturnType<typeof startProgressRead>; version: number };
+  quantityOnly?: { stage: string; processes: readonly {configurationItemId:string;processName:string}[] };
+  finishing?: boolean;
   history?: ReworkWorkTasksResponse;
 } = {}) {
   const reworkOrderId = providedReworkOrderId ?? new URLSearchParams(window.location.search).get("rework");
@@ -311,11 +329,15 @@ export function WorkReportingForm({
     return typedPeople.filter((person) => person.displayName.toLocaleLowerCase("zh-CN").includes(needle));
   }, [adjustmentConfigurationItemId, adjustmentDialogOpen, configItems, data?.tasks, people, peopleQuery, peopleType]);
 
-  const reload = async (): Promise<ReworkWorkTasksResponse | null> => {
+  const reload = async (initial?: typeof initialProgress): Promise<ReworkWorkTasksResponse | null> => {
     if (history) return history;
     if (!reworkOrderId) return null;
     const requestNumber = ++factsRequest.current;
-    const loaded = await request(`rework-orders/${reworkOrderId}/work-tasks`, ReworkWorkTasksResponseSchema.parse);
+    const early = initial && initial.read.orderId === reworkOrderId ? await initial.read.result : null;
+    if (early && "error" in early) throw early.error;
+    const loaded = early && early.tasks.reworkOrderId === reworkOrderId && early.tasks.orderVersion === initial?.version
+      ? early.tasks : await readTasks(reworkOrderId);
+    if (loaded.reworkOrderId !== reworkOrderId) throw new Error("任务与当前单据不符，请刷新");
     if (currentOrder.current !== reworkOrderId || factsRequest.current !== requestNumber) return null;
     setData(loaded);
     return loaded;
@@ -343,7 +365,7 @@ export function WorkReportingForm({
       const assignable = writable && canAssignWork(session.user);
       const activeAdjustable = writable && canAdjustActiveWorkforce(session.user);
       const root = session.user.isRoot === true;
-      const taskReadable = canReadWorkFacts(session.user) || iePrecounts !== undefined;
+      const taskReadable = !quantityOnly && (canReadWorkFacts(session.user) || iePrecounts !== undefined);
       const orderReviewable = canReviewOrder(session.user);
       setCanReadCorrections(writable && !frontlineContext && (root ||
         (session.user.businessRoles?.includes("tail_supervisor") === true && session.user.capabilities.includes("submission:audit"))));
@@ -352,7 +374,8 @@ export function WorkReportingForm({
         && session.user.capabilities.includes("process:review"));
       const temporaryManageable = writable && (root || session.user.capabilities.includes("temporary_worker:manage"));
       setCanAssign(assignable); setCanAdjustActive(activeAdjustable); setCanCreateTemporary(temporaryManageable); setIsRoot(root); setReviewEligible(orderReviewable);
-      const loaded = taskReadable ? await reload() : null;
+      if (quantityOnly) return;
+      const loaded = taskReadable ? await reload(initialProgress?.read.actorId === session.user.id ? initialProgress : undefined) : null;
       if (!live) return;
       if (!taskReadable) setMessage(orderReviewable ? "当前岗位只处理尾部确认，不展示工人的个人上数。" : "当前岗位没有这个节点的处理权限。");
       const assignmentView = loaded?.reworkStatus === "pending_task_assignment"
@@ -733,6 +756,18 @@ export function WorkReportingForm({
     return /^\d+$/.test(text) && Number(text) > 0;
   }));
 
+  if (quantityOnly && iePrecounts && reworkOrderId &&
+      (effectiveTaskMode === "work_reporting" || (quantityOnly.stage === "pending_order_review"
+        && canUseIeExecutionFacts && reviewReadDeniedForOrder === reworkOrderId))) {
+    return <div className="work-reporting-page is-embedded" role="region" aria-label="IE 工序核量">
+      {quantityOnly.processes.map(item => <Surface key={item.configurationItemId}>
+        <strong>{item.processName}</strong>
+        <IePrecountCell reworkOrderId={reworkOrderId} {...item} overview={iePrecounts}
+          onChanged={async()=>{await onOrderChanged?.();}} />
+      </Surface>)}
+      {!quantityOnly.processes.length && <p>暂无需要预核的工序。</p>}
+    </div>;
+  }
   if (effectiveTaskMode === "whole_order_review" && !ieN05FactsView) return <div className="mobile-page work-reporting-page">
     {!reviewEligible && <Surface>{message}</Surface>}
     {reviewEligible && reviewReadDeniedForOrder === reworkOrderId && canUseIeExecutionFacts && iePrecounts && data?.reworkOrderId !== reworkOrderId
@@ -769,7 +804,8 @@ export function WorkReportingForm({
       </Surface>}
     </>}
     {ieN05FactsView && <p>核对返工执行事实，按返工工序记录 IE 预核数量。</p>}
-    {(effectiveTaskMode === "work_reporting" || ieN05FactsView) && <>
+    {(effectiveTaskMode === "work_reporting" || ieN05FactsView) && (data?.reworkOrderId !== reworkOrderId
+      ? (message ? null : <p role="status">正在读取任务…</p>) : <>
       {managerProgressView && data?.externalRepair !== undefined ? <Surface>
         <h2>原外厂返修回仓进度</h2>
         <p>{data.externalRepair ? `已回仓 ${data.externalRepair.returnedQuantity} / ${data.externalRepair.requiredQuantity} 片` : "本轮回仓依据待核。"}</p>
@@ -803,7 +839,7 @@ export function WorkReportingForm({
               onIePrecountChanged: async () => { await reload(); await onOrderChanged?.(); },
             } : {})}
           />)}
-          {progressProcessGroups.length === 0 ? <p className="n04-progress-empty">暂无返工任务。</p> : null}
+          {progressProcessGroups.length === 0 ? <p className="n04-progress-empty">{finishing ? "暂无做尾任务。" : "暂无返工任务。"}</p> : null}
         </div>
         {workReportingWritable && canAssign && incompleteTasks.length === 0 && completedTasks.length > 0 ? <div className="n04-completion-action">
           <Button variant="primary" onClick={() => void completeExecution()} disabled={busy}>{busy ? "核验中…" : "全部完成，进入节点05"}</Button>
@@ -831,7 +867,7 @@ export function WorkReportingForm({
       </Surface>)}
       {reportableTasks.length > 0 && (isRoot || canAssign) && <Surface className="work-reporting-primary-action"><h2>{isRoot ? "代报数" : "临时工代报数"}</h2><p>{isRoot ? "为执行人员代录最终数量。" : "为临时工填写最终返工数量。正式工由本人逐工序确认上数。"}</p><Button variant="primary" onClick={() => openReporting(reportableTasks)} disabled={busy}>{isRoot ? "代为报数" : "临时工完工上数"}</Button></Surface>}
       {visibleTasks.length === 0 && <Surface>当前暂无需要本人处理的任务。</Surface>}
-    </>}
+    </>)}
     {removalTask && (assignmentWritable || activeAdjustmentWritable) && <div className="work-reporting-dialog-backdrop" role="presentation"><Surface className="work-reporting-dialog"><div role="dialog" aria-modal="true" aria-label="移除返工人员"><h2>移除返工人员</h2><p>确认从当前订单移除“{removalTask.members[0]?.displayName ?? "该人员"}”的“{removalTask.processName}”任务？</p><div className="mobile-actions work-reporting-actions"><Button onClick={() => setRemovalTask(null)} disabled={busy}>取消</Button><Button variant="primary" onClick={() => void confirmRemoval()} disabled={busy}>{busy ? "处理中…" : "确认移除"}</Button></div>{message ? <p role="status">{message}</p> : null}</div></Surface></div>}
     {adjustmentDialogOpen && activeAdjustmentWritable && <div className="work-reporting-dialog-backdrop" role="presentation"><Surface className="work-reporting-dialog"><div role="dialog" aria-modal="true" aria-label="新增返工员工"><h2>新增员工</h2><p>新增人员只加入当前订单，不修改默认人员名单。</p><div className="workforce-adjustment-processes" role="group" aria-label="选择工序">{configItems.map((item) => <Button key={item.configurationItemId} {...(adjustmentConfigurationItemId === item.configurationItemId ? { variant: "primary" as const } : {})} onClick={() => { setAdjustmentConfigurationItemId(item.configurationItemId); setSelected({}); }} disabled={busy}>{item.processName}</Button>)}</div><div className="workforce-type-tabs" role="tablist" aria-label="员工类别"><button type="button" role="tab" aria-selected={peopleType === "internal"} className={peopleType === "internal" ? "is-active" : ""} onClick={() => choosePeopleType("internal")} disabled={busy}>正式工</button><button type="button" role="tab" aria-selected={peopleType === "temporary"} className={peopleType === "temporary" ? "is-active" : ""} onClick={() => choosePeopleType("temporary")} disabled={busy}>临时工</button></div><InsetField label="搜索员工" type="search" value={peopleQuery} placeholder="输入姓名搜索" disabled={busy} onChange={(event) => setPeopleQuery(event.target.value)} /><div className="workforce-person-list">{filteredPeople.map((person) => <label className="process-source" key={person.personId}><input type="checkbox" checked={Boolean(selected[person.personId])} disabled={busy} onChange={(event) => setSelected((current) => ({ ...current, [person.personId]: event.target.checked }))} />{person.displayName}</label>)}</div>{filteredPeople.length === 0 ? <p>当前工序没有其他可新增员工。</p> : null}<div className="mobile-actions work-reporting-actions"><Button onClick={() => setAdjustmentDialogOpen(false)} disabled={busy}>取消</Button><Button variant="primary" data-ready={adjustmentSelectedCount > 0 ? "true" : "false"} onClick={() => void addActiveMembers()} disabled={busy}>{busy ? "新增中…" : `确认新增（${adjustmentSelectedCount}）`}</Button></div>{message ? <p role="status">{message}</p> : null}</div></Surface></div>}
     {temporaryDialogOpen && assignmentWritable && <div className="work-reporting-dialog-backdrop" role="presentation"><Surface className="work-reporting-dialog"><div role="dialog" aria-modal="true" aria-label="添加临时工"><h2>添加临时工</h2><InsetField label="姓名（必填）" value={temporaryName} maxLength={100} disabled={busy} onChange={(event) => setTemporaryName(event.target.value)} /><InsetField label="手机号（选填）" value={temporaryPhoneNumber} maxLength={30} inputMode="tel" disabled={busy} onChange={(event) => setTemporaryPhoneNumber(event.target.value)} /><InsetField label="身份证号（选填）" value={temporaryIdentityNumber} maxLength={18} disabled={busy} onChange={(event) => setTemporaryIdentityNumber(event.target.value)} /><InsetField label="区分备注（选填）" value={temporaryRemark} maxLength={100} disabled={busy} onChange={(event) => setTemporaryRemark(event.target.value)} /><div className="mobile-actions work-reporting-actions"><Button onClick={() => setTemporaryDialogOpen(false)} disabled={busy}>取消</Button><Button variant="primary" data-ready={temporaryName.trim() ? "true" : "false"} onClick={() => void createTemporaryWorker()} disabled={busy}>{busy ? "添加中…" : "添加临时工"}</Button></div>{message ? <p role="status">{message}</p> : null}</div></Surface></div>}

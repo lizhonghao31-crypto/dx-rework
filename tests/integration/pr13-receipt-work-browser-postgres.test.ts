@@ -16,7 +16,7 @@ import type {Page} from 'playwright-core';
 import {afterAll,beforeAll,describe,expect,it,vi} from 'vitest';
 import {beijingCalendarDate} from '@dx-rework/contracts/digital-production';
 import {CreateSupplierSchema} from '@dx-rework/contracts';
-import {verifyReceipt027} from '../acceptance/garment-rework-report-browser.js';
+import {start,verifyReceipt027} from '../acceptance/garment-rework-report-browser.js';
 import {supplychainSettingsBrowser} from '../acceptance/supplychain-settings-browser.js';
 import {configureTimelineAdoption} from '../../apps/api/src/production-platform/fixed-timeline-mode.js';
 import {FactoryFlowService} from '../../apps/api/src/production-platform/factory-flow-service.js';
@@ -69,6 +69,51 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     ...(verify027?{deliveryNoteBasis:'including_defects' as const,defectiveQuantity:1}:{})},randomUUID())).value;
   return {orderId:o.id,po:sent.lines[0]!.poNumber,style:task.identity!.designStyleNo,receivingBatchId,receipts:[a,b,c].map(r=>r.receiptId),supplier:supplier.supplierId};
  }
+ it('loads supervisor progress alongside the order, distinguishes loading, failure and no tasks, and keeps IE pre-count independent',async()=>{
+  const id=await start(h,false), url='/ui/tasks/'+id;
+  const tab=await h.open(h.f.people['tail-supervisor']!.actorId,1165,{},'/ui/my-tasks',true),{page}=tab;
+  page.setDefaultTimeout(15000);
+  let release!:()=>void;
+  const held=new Promise<void>(resolve=>{release=resolve;});
+  let requests=0,indicator=0;
+  try{
+   page.on('request',r=>{if(r.url().includes('/todos/mine/indicator'))indicator++;});
+   await page.route('**/'+id+'/work-tasks',async route=>{
+    requests++;
+    const data=await route.fetch();
+    if(requests===1){await held;await route.fulfill({response:data});}
+    else if(requests===2)await route.fulfill({status:503,json:{error:{message:'TEST 进度暂不可读'}}});
+    else await route.fulfill({json:{...await data.json(),tasks:[]}});
+   });
+   await page.goto(h.base+url);
+   await page.locator('.rework-detail-core-facts').waitFor();
+   await expect.poll(()=>requests).toBe(1);
+   expect.soft(await page.locator('body').innerText()).not.toMatch(/暂无返工任务|未完成 0|已完成 0/);
+   release();
+   await page.locator('.n04-progress-summary').waitFor();
+   await page.getByText('2人',{exact:true}).first().waitFor();
+   expect.soft(requests).toBe(1);
+   expect.soft(indicator).toBe(1);
+   await page.reload();
+   await page.getByText(/TEST 进度暂不可读|任务进度读取失败/).first().waitFor();
+   expect.soft(await page.locator('body').innerText()).not.toMatch(/暂无返工任务|未完成 0|已完成 0/);
+   await page.reload();
+   await page.getByText('暂无返工任务。',{exact:true}).waitFor();
+  }finally{release();await tab.close();}
+  const ie=await h.open(h.f.people.ie!.actorId,390,{},'/ui/my-tasks',true);
+  try{
+   const calls:string[]=[];
+   ie.page.on('request',r=>{if(r.url().endsWith('/work-tasks'))calls.push(r.url());});
+   await ie.page.goto(h.base+url);
+   await ie.page.getByRole('button',{name:'IE预核',exact:true}).first().waitFor({timeout:15000});
+   await ie.page.getByRole('button',{name:'IE预核',exact:true}).first().click();
+   await ie.page.getByRole('spinbutton',{name:/预核数量/}).fill('2');
+   await ie.page.locator('.n04-ie-precount-confirm').click();
+   await ie.page.locator('.n04-ie-precount-latest').filter({hasText:'2件'}).waitFor({timeout:15000});
+   expect.soft(calls).toEqual([]);
+   expect.soft(await ie.page.locator('.n04-progress-summary').count()).toBe(0);
+  }finally{await ie.close();}
+ });
  it('027 keeps old numeric QC and new conclusion-only reports separate in one PO and pays each original piece once',async()=>{
   const {orderId,receivingBatchId,receipts,supplier}=await fixture(true);
   await verifyReceipt027(h,orderId,receivingBatchId,receipts[0]!,receipts[2]!,supplier);
@@ -193,6 +238,19 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
      if(replace)expect(await supervisor.locator('.rework-detail-image-card img[src*="'+originalId+'"]').count()).toBe(0);
      expect(await card.count()).toBe(1);
      expect(await card.locator('img').getAttribute('src')).toContain(photo);
+     if(!tag.startsWith('tail-history')){
+      const preview=card.locator('img');
+      await expect.poll(()=>preview.evaluate(el=>(el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+      expect.soft(await preview.evaluate(el=>(el as HTMLImageElement).naturalWidth)).toBe(320);
+      const small=await tail.context.request.get(await preview.evaluate(el=>(el as HTMLImageElement).src),{maxRedirects:0});
+      expect.soft(small.status()).toBe(200);
+      expect.soft(small.headers()['content-type']).toContain('image/webp');
+      const unrelated=await h.open(h.f.people['worker-b']!.actorId,390,{},'/ui/my-tasks',true);
+      try{
+       const forbidden=await unrelated.context.request.get(small.url(),{maxRedirects:0});
+       expect([403,404]).toContain(forbidden.status());
+      }finally{await unrelated.close();}
+     }
      const download=await tail.context.request.get(h.base+'/api/tools/attachments/'+photo+'/download?mode=preview');
      expect(download.status(),download.ok()?undefined:await download.text()).toBe(200);
      expect((await download.body()).equals(selected.buffer)).toBe(true);
@@ -212,6 +270,8 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     for(const row of [...other.rows,...(replace?[{photo:originalId}]:[])]){
      const blocked=await tail.context.request.get(h.base+'/api/tools/attachments/'+row.photo+'/download?mode=preview',{maxRedirects:0});
      expect([403,404]).toContain(blocked.status());
+     const small=await tail.context.request.get(h.base+'/api/tools/attachments/'+row.photo+'/rework/'+draft.reworkOrderId+'/preview',{maxRedirects:0});
+     expect([403,404]).toContain(small.status());
     }
    }finally{await tail.close();}
    if(!replace){

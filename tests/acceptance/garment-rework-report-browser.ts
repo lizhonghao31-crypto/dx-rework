@@ -23,7 +23,7 @@ type Tab = Awaited<ReturnType<Browser["open"]>>;
 
 // Prepare a real warehouse receipt and an original quality issue. Neither the 60 on the
 // delivery note nor the two (or 20) QC issues define the 55-piece reporting ceiling.
-export async function start(h: Browser, other: boolean) {
+export async function start(h: Browser, other: boolean, reviewInBrowser = false) {
   const { f, db } = h;
   const order = await f.bulkReady("无", undefined, 1, f.sourcing, { quantity: 60 });
   const cut = (await db.query("SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1", [order.caseId])).rows[0].cutting_order_id;
@@ -55,11 +55,11 @@ export async function start(h: Browser, other: boolean) {
     ...(other ? { specialProcessType: "other_craft", otherCraftDescription: "包边", tailInspectionRequired: true, tailInspectionCostBearer: "own_factory" }
       : { tailInspectionRequired: false }) }, randomUUID());
   const submitted = await new ReworkV2SubmissionService(db, "anchor-test").submit(qc, id, { expectedVersion: configured.value.version }, randomUUID());
-  await configure(h, id, submitted.value.version, other);
+  await configure(h, id, submitted.value.version, other, false, reviewInBrowser);
   return id;
 }
 
-async function configure(h: Browser, id: string, orderVersion: number, other: boolean, split = false) {
+async function configure(h: Browser, id: string, orderVersion: number, other: boolean, split = false, reviewInBrowser = false) {
   const { f, db } = h;
   const config = new ProcessConfigurationService(db), plan = new ProcessWorkerPlanService(db);
   const tail = { ...f.people["tail-supervisor"]!, authorizationCapability: "process:configure", authorizationCapabilities: ["process:configure", "work:assign"] };
@@ -79,6 +79,19 @@ async function configure(h: Browser, id: string, orderVersion: number, other: bo
   await plan.save({ ...tail, authorizationCapability: "work:assign" }, id, { ...version, configurationId: active.configurationId,
     assignments: active.items.map((item, i) => ({ configurationItemId: item.configurationItemId, memberIds: other ? [workers[i % 2]!] : split && i === 1 ? [workers[0]!] : workers })) }, randomUUID());
   const queue = await config.submit(tail, id, version, randomUUID());
+  if (reviewInBrowser) {
+    const tab = await h.open(ie.actorId, 1165, {}, "/ui/tasks/" + id, true);
+    try {
+      const { page } = tab;
+      await page.getByRole("button", { name: "核价通过", exact: true }).click();
+      const posted = page.waitForResponse(r => r.request().method() === "POST" && r.url().endsWith("/process-configuration/review"));
+      await page.locator('[data-system-dialog-kind="confirm"] button').last().click();
+      const result = await posted;
+      expect(result.status(), await result.text()).toBe(200);
+      expect((await result.json()).reworkStatus).toBe("in_progress");
+    } finally { await tab.close(); }
+    return;
+  }
   const approved = await config.review(ie, id, { expectedOrderVersion: queue.value.orderVersion,
     expectedConfigurationVersion: queue.value.configuration!.configurationVersion, decision: "approved" }, randomUUID());
   await plan.activateAfterIeApproval(id, approved.value.configuration!.configurationVersion, randomUUID());
@@ -106,7 +119,7 @@ function reportingScreen(h: Browser, id: string) {
 }
 
 export async function reportGarmentRework(h: Browser, other: boolean) {
-  const id = await start(h, other);
+  const id = await start(h, other, !other);
   const { open, worker, enter, submit } = reportingScreen(h, id);
   const shots = join(process.env.M01_SETTINGS_NATIVE_EVIDENCE ?? h.evidence, "reporting");
   await mkdir(shots, { recursive: true });

@@ -27,7 +27,8 @@ import { ProcessConfigurationForm } from "./process-configuration-form.js";
 import { ReworkInitiationForm } from "./rework-form.js";
 import { ResponsibilityDeterminationPanel } from "./responsibility-determination-panel.js";
 import { promptInApp } from "./system-dialog.js";
-import { WorkReportingForm } from "./work-reporting-form.js";
+import { canAssignWork } from "./work-reporting-permissions.js";
+import { startProgressRead, WorkReportingForm } from "./work-reporting-form.js";
 import "./rework-detail.css";
 import "./rework-detail-compact.css";
 import "./rework-mobile.css";
@@ -440,7 +441,7 @@ export function ReworkDetailPage(props: { reworkOrderId?: string; focusedNode?: 
   const focusedCase = props.focusedExternalCaseId ?? (
     caseId && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(caseId) ? caseId : undefined
   );
-  return <CurrentReworkDetailPage {...props} {...(focusedCase ? {
+  return <CurrentReworkDetailPage key={orderId} {...props} {...(focusedCase ? {
     focusedExternalCaseId: focusedCase,
     focusedNode: props.focusedNode ?? "settlement_followup",
   } : {})} />;
@@ -458,6 +459,7 @@ function CurrentReworkDetailPage({
   returnToTodos?: boolean;
 } = {}) {
   const reworkOrderId = providedReworkOrderId ?? orderIdFromLocation();
+  const progress = useRef<ReturnType<typeof startProgressRead> | null>(null);
   const [state, setState] = useState<LoadState>({ kind: "loading" });
   const [currentUser, setCurrentUser] = useState<AuthorizedUser | null>(null);
   const [supplement,setSupplement]=useState<{orderId:string;version:number}|null>(null);
@@ -479,6 +481,7 @@ function CurrentReworkDetailPage({
       setState({ kind: "error", message: "单据链接无效" });
       return null;
     }
+    if(!signal)progress.current=null;
     const response = await fetch(apiUrl(`rework-orders/${reworkOrderId}/business-detail`), {
       credentials: "include", headers: { accept: "application/json" }, ...(signal ? { signal } : {}),
     });
@@ -505,12 +508,18 @@ function CurrentReworkDetailPage({
   }, [load]);
 
   useEffect(() => {
-    let mounted = true;
+    const controller = new AbortController();
     void verifySession().then((session) => {
-      if (mounted && session !== "denied" && session.status === "authorized") setCurrentUser(session.user);
+      if(controller.signal.aborted || session === "denied" || session.status !== "authorized")return;
+      const user=session.user;
+      const node=focusedNode ?? new URLSearchParams(window.location.search).get("node");
+      if(reworkOrderId && (!node || node === "work_reporting") && canAssignWork(user)){
+        progress.current = startProgressRead(reworkOrderId,user.id,controller.signal);
+      }
+      setCurrentUser(user);
     });
-    return () => { mounted = false; };
-  }, []);
+    return () => controller.abort();
+  }, [reworkOrderId,focusedNode]);
 
   useEffect(() => {
     if (!selectedImage) return;
@@ -636,6 +645,10 @@ function CurrentReworkDetailPage({
   const canSeeExternal = elevated(currentUser) || hasCapability(currentUser, "external_responsibility:view") || hasCapability(currentUser,"rework:finance_orders:read");
   const canSeeWholeOrderReview = elevated(currentUser) || WHOLE_ORDER_REVIEW_CAPABILITIES.some((capability) => hasCapability(currentUser, capability));
   const moduleWritable = moduleCanWrite(currentUser, "rework");
+  const ieOnly = !elevated(currentUser) && hasRole(currentUser,"ie_reviewer") && hasCapability(currentUser,"process:review")
+    && !["tail_supervisor","worker","tail_inspector"].some(role=>hasRole(currentUser,role))
+    && !hasCapability(currentUser,"work:report_for_worker");
+  const quantityProps = ieOnly ? {quantityOnly:{stage:detail.status,processes:detail.iePrecounts.processes}} : {};
   const canSupplementOrderImages = moduleWritable && detail.status !== "cancelled"
     && canSupplementImagesByRole(currentUser);
   const canHandleInitiation = moduleWritable && (elevated(currentUser)
@@ -725,6 +738,9 @@ function CurrentReworkDetailPage({
       if (canUseWorkWorkspace(currentUser)) return <WorkReportingForm
         reworkOrderId={detail.reworkOrderId}
         taskMode={selected.key}
+        finishing={finishing}
+        {...(selected.key==="work_reporting"?quantityProps:{})}
+        {...(progress.current && selected.key==="work_reporting" ? {initialProgress:{read:progress.current,version:detail.version}} : {})}
         embedded
         onOrderChanged={syncAfterNodeAction}
         {...(selected.key === "work_reporting"
@@ -738,6 +754,7 @@ function CurrentReworkDetailPage({
       if (canSeeWholeOrderReview) return <WorkReportingForm
         reworkOrderId={detail.reworkOrderId}
         taskMode="whole_order_review"
+        {...quantityProps}
         embedded
         onOrderChanged={syncAfterNodeAction}
         {...((selected.key === "whole_order_review" || selected.key === "final_quantity_ie_review") ? { iePrecounts: { ...detail.iePrecounts, canRecord: moduleWritable && detail.iePrecounts.canRecord } } : {})}
@@ -820,7 +837,11 @@ function CurrentReworkDetailPage({
                       onClick={() => setSelectedImage(attachment)} title={attachment.filename} onMouseEnter={() => setReadingFilename(attachment.filename)} onMouseLeave={() => setReadingFilename(null)} onFocus={() => setReadingFilename(attachment.filename)} onBlur={() => setReadingFilename(null)}
                       aria-label={`放大查看 ${attachment.filename}`}
                     >
-                      <img src={attachmentUrl(attachment.attachmentId, "preview")} alt={attachment.filename} loading="lazy" />
+                      <img src={apiUrl(`tools/attachments/${attachment.attachmentId}/rework/${detail.reworkOrderId}/preview`)}
+                        alt={attachment.filename} loading="lazy" onError={({currentTarget})=>{
+                          const original=attachmentUrl(attachment.attachmentId,"preview");
+                          if(currentTarget.getAttribute("src")!==original)currentTarget.src=original;
+                        }} />
                       <span className="rework-detail-image-card__filename">{attachment.filename}</span>
                     </button>
                   ))}

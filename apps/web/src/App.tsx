@@ -69,7 +69,7 @@ const SampleCreatePage=lazyBusinessPage(()=>import('./sample-create-page.js').th
 const ProductionReportingPage=lazyBusinessPage(()=>import('./production-reporting-page.js').then(module=>({default:module.ProductionReportingPage})));
 const Foundation=lazyBusinessPage(()=>import('./pages.js').then(module=>({default:module.Foundation})));
 const ReworkInitiationV2Form=lazyBusinessPage(()=>import('./rework-v2-form.js').then(module=>({default:module.ReworkInitiationV2Form})));
-const ReworkDetailPage=lazyBusinessPage(()=>import('./rework-detail-page.js').then(module=>({default:module.ReworkDetailPage})));
+const ReworkDetailPage=lazyBusinessPage(()=>import('./rework-detail-page.js').then(module=>({default:module.ReworkDetailPage})),{shellWhileLoading:false});
 const ProcessConfigurationForm=lazyBusinessPage(()=>import('./process-configuration-form.js').then(module=>({default:module.ProcessConfigurationForm})));
 const ResponsibilityQueuePage=lazyBusinessPage(()=>import('./responsibility-queue-page.js').then(module=>({default:module.ResponsibilityQueuePage})));
 const OwnFactoryApprovalQueuePage=lazyBusinessPage(()=>import('./own-factory-approval-queue-page.js').then(module=>({default:module.OwnFactoryApprovalQueuePage})));

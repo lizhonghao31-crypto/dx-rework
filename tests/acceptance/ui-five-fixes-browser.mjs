@@ -140,7 +140,7 @@ try {
     {
       const { page, errors } = await createPage(width, 'mode=detail&stage=N05&role=ie&tail=1&picture=1');
       await page.locator('.rework-governed').waitFor();
-      await page.getByLabel('返工任务进度汇总').waitFor();
+      await page.getByLabel('IE 工序核量').waitFor();
       await page.locator('.rework-detail-image-card img').first().waitFor();
       const metrics = await page.evaluate(() => {
         const main = document.querySelector('main'), detail = document.querySelector('.rework-governed'), style = getComputedStyle(main), img = detail.querySelector('img');
