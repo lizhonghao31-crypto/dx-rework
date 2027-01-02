@@ -192,7 +192,7 @@ describe.skipIf(!url)('B5-B 库存跨单原入口',()=>{
    expect(ok.status(),await ok.text()).toBe(200);
    const row=(await orders[loser]!.state()).purchasePlan!.rows[1]!;
    expect(row).toMatchObject({remaining:'60',stock:{free:'0',held:'20'}});
-   await page.getByRole('button',{name:'填入全部缺口'}).click();
+   await page.getByRole('button',{name:'一键填入余量'}).click();
    expect(await page.getByLabel('TEST 滑扣 · 本次采购量').inputValue()).toBe('60');
    await page.getByRole('region',{name:'采购清单'}).screenshot({path:join(evidence,'after.png')});
    console.log('06-01/02/03/07',results,row.stock);

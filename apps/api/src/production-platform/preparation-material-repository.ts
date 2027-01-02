@@ -515,7 +515,10 @@ export function validateInvestmentRows(rows:Quantity[],submitted:Quantity[],hand
   }
   // Source materials have an explicit applicable colour range. Instruction-
   // only legacy records have no such allocation and keep their original scope.
-  if(material?.garmentColor!==undefined&&(material.category!=='辅料'||material.productionLineIds)&&!shared&&eligible.some(line=>!group.some(row=>row.lineId===line)))covered=false;
+  // Advance approvals cover a material total. Eligible POs restrict purchases,
+  // but do not imply a separate minimum for every PO before formal costing.
+  if(plan?.mode!=='advance'&&material?.garmentColor!==undefined&&(material.category!=='辅料'||material.productionLineIds)&&
+     !shared&&eligible.some(line=>!group.some(row=>row.lineId===line)))covered=false;
  }
  if(rows.length>400)investmentConflict('明细数量超过可登记范围');
  return covered;

@@ -1176,7 +1176,7 @@ async function wizardNext(page:Page,{fillRequirements=true}={}){
     const pp=buyer.page;pp.setDefaultTimeout(12000);
     try{
      await pp.getByRole('button',{name:'办理本单投面辅料',exact:true}).click();
-     await pp.getByRole('button',{name:'填入全部缺口'}).click();
+     await pp.getByRole('button',{name:'一键填入余量'}).click();
      expect(await pp.getByLabel(material.name+' · 本次采购量').inputValue()).toBe('54');
      await pp.getByLabel('本次情况 / 订正原因').fill('TEST 原预购抵扣后补投54米');
      await pp.screenshot({path:join(evidence,'purchase.png'),fullPage:true});

@@ -67,6 +67,9 @@ it('S08 binds procurement to the selected PO even when two orders have the same 
  const row=(lineId:string|null)=>({lineId,materialId:id,name:'扣',unit:'粒',quantity:40});
  for(const invalid of [null,second])expect(()=>validateInvestmentRows([row(invalid)],[row(invalid)],handover,lines)).toThrow();
  expect(validateInvestmentRows([row(first)],[row(first)],handover,lines)).toBe(false);
+ const advance={mode:'advance'} as PurchasePlan;
+ expect(validateInvestmentRows([row(first)],[row(first)],handover,lines,advance)).toBe(true);
+ expect(()=>validateInvestmentRows([row(second)],[row(second)],handover,lines,advance)).toThrow(/颜色/);
  expect(validateInvestmentRows([row(first),row(third)],[row(third)],handover,lines)).toBe(true);
 });
 
