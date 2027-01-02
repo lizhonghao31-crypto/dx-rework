@@ -71,7 +71,7 @@ function linkedOrderSummary(todo: TodoResponse) {
     "rework_detail", "process_configuration", "whole_order_review", "responsibility_detail",
     "own_factory_approval", "external_responsibility_detail",
   ].includes(todo.route.routeName)) {
-    return style + " · " + workTodoCaption("返工单", order.reworkKind) + "：" + (order.reworkNo ?? "待生成");
+    return style + " · " + workTodoCaption("返工单：", order.reworkKind) + (order.reworkNo ?? "待生成");
   }
   return order.poNumbers?.length ? style + " · PO：" + order.poNumbers.join("、") : style;
 }
