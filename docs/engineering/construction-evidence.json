@@ -18,15 +18,15 @@
       "passed": 4,
       "failed": 0,
       "skipped": 25,
-      "log": "/tmp/measure1384.FmrCvWm8/shrink/native.log",
-      "logSha256": "1b586067d3c68d0227a1628be29c67b55dd43389198c611d83a13ee3d3cc4293",
+      "log": "/tmp/measure1384.FmrCvWm8/shrink/native.json",
+      "logSha256": "dba441e4cbcfb5a9bd002170ae7f39a10d1580bca96eeb175e4fb7a5450685e3",
       "resultReports": [
         {
           "format": "vitest-json",
           "sha256": "dba441e4cbcfb5a9bd002170ae7f39a10d1580bca96eeb175e4fb7a5450685e3"
         }
       ],
-      "context": "隔离 PostgreSQL 16 与 Chromium，普通仓管从仓库中心打开预缩，核对原来未到齐时无法办理的场景、补收、重复提交、原任务及开裁。"
+      "context": "隔离 PostgreSQL 16 与 Chromium，普通仓管从仓库中心打开预缩，核对原来未到齐时无法办理的场景、补收、重复提交、原任务及开裁。 同次原始控制台日志 /tmp/measure1384.FmrCvWm8/shrink/native.log SHA256 1b586067d3c68d0227a1628be29c67b55dd43389198c611d83a13ee3d3cc4293，使用同次 Vitest 原生 JSON 供机器校验。"
     },
     {
       "id": "unit",
