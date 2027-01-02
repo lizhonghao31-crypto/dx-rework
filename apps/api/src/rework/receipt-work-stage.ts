@@ -7,6 +7,7 @@ export function receiptWorkStage(kind:string,status:string):ReceiptWorkStage|nul
  if(status==='draft'||status==='cancelled'||status==='deleted')return null;
  if(kind==='qc_rework')return 'reworking';
  if(kind!=='inhouse_finishing')return null;
+ if(status==='pending_final_quantity_ie_review')return 'quantity_review';
  if(status==='pending_process_configuration')return 'configure';
  return status==='in_progress'?'finishing':null;
 }

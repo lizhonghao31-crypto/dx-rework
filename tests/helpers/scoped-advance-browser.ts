@@ -82,13 +82,16 @@ export async function scopedAdvanceBrowser(h:Awaited<ReturnType<typeof supplycha
   await queue.getByRole('button',{name:'搜索',exact:true}).click();
   await queue.getByRole('row').filter({hasText:'TEST 里布'}).getByRole('link',{name:'实际收料'}).click();
   const form=wp.getByRole('region',{name:'仓库实际收料',exact:true});
+  await form.getByRole('textbox',{name:'本次数量（米）',exact:true}).waitFor();
+  expect.soft(await form.innerText()).toMatch(/已实收：0 米\s*·\s*采购待收：15 米/);
+  await wp.screenshot({path:join(h.evidence,'before-receipt.png'),fullPage:true});
   await form.getByRole('textbox',{name:'本次数量（米）',exact:true}).fill('15');
   await selectReceiptImage(wp,h);
   const [r]=await Promise.all([wp.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/warehouse-receipts')),
    form.getByRole('button',{name:'保存实际收料',exact:true}).click()]);
   expect(r.status(),await r.text()).toBe(200);
   expect(r.request().postDataJSON()).toMatchObject({quantity:'15',lineId:blue});
-  await form.getByText(/已实收：15 米/).waitFor();
+  await form.getByText(/已实收：15 米\s*·\s*采购待收：0 米/).waitFor();
  }catch(e){console.log('009 warehouse',(await wp.locator('body').innerText()).slice(-600));throw e;}
  finally{await tab.close();}
 }

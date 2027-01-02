@@ -7,7 +7,7 @@ import {DigitalProductionAccessPolicy,digitalForbidden} from './access-policy.js
 import {factoryBatchLedger,type BatchCheck} from './factory-batch-ledger.js';
 import {readTaskAccessForPage} from './journey-selection-access.js';
 
-type NativeReturn={fact_id:string;order_id:string;task_id:string;step_ref:string|null;send_fact_id:string|null;line_id:string;
+type NativeReturn={fact_id:string;received_at:Date|null;receipt_number:number;order_id:string;task_id:string;step_ref:string|null;send_fact_id:string|null;line_id:string;
  design_style_no:string|null;customer_code:string|null;po_number:string|null;supplier_name:string|null;quantity:unknown;due_at:Date|null};
 
 /** Read only the original scoped facts used by the catalog, never a full
@@ -36,6 +36,8 @@ export async function qualityCenterCraftDirectory(pool:Pool,actor:TrustedActorCo
     WHERE t.task_id=ANY($1::uuid[]) AND (route.workflow_version=2 OR route.route_schema_version=2)
     ORDER BY route.preparation_id,CASE WHEN route.route_schema_version=2 THEN position.step_id END,t.created_at,t.task_id
   ) SELECT f.fact_id,authorized.order_id,authorized.task_id,authorized.step_id::text AS step_ref,
+    f.occurred_at AS received_at,
+    (row_number() OVER (PARTITION BY f.preparation_id,authorized.step_id,p.line_id,supplier.name ORDER BY f.sequence))::integer AS receipt_number,
     f.payload->>'sendFactId' AS send_fact_id,p.line_id,p.po_number,o.design_style_no,o.customer_code,
     supplier.name AS supplier_name,scope.value->'quantity' AS quantity,deadline.due_at
   FROM authorized JOIN digital_production_orders o ON o.production_order_id=authorized.order_id
@@ -68,6 +70,7 @@ export async function qualityCenterCraftDirectory(pool:Pool,actor:TrustedActorCo
    const inspected=row.result!==null;
    if(input.status==='completed'?!inspected:inspected&&!(row.uninspectedQuantity&&row.uninspectedQuantity>0))continue;
    items.push({id:original.fact_id+':'+original.line_id,orderId:original.order_id,designStyleNo:original.design_style_no,customerCode:original.customer_code,
+    receiptNumber:original.receipt_number,receivedAt:original.received_at?.toISOString()??null,
     poNumber:original.po_number,supplierName:original.supplier_name,quantity,qualifiedQuantity:row.qualifiedQuantity??null,
     dueAt:original.due_at?.toISOString()??null,inspected:input.status==='completed'&&inspected,
     result:row.result==='合格'?'passed':row.result==='需处理'?'problem':null,

@@ -742,6 +742,7 @@ export function WorkReportingForm({
   const visibleTasks = groupTasksByProcess(data?.tasks.filter((task) => !frontlineContext || task.executionKind === frontlineContext.kind) ?? []);
   const incompleteTasks = visibleTasks.filter((task) => task.remainingQuantity !== 0);
   const completedTasks = visibleTasks.filter((task) => task.remainingQuantity === 0);
+  const hasFrontlineTasks = loadedReworkOrderId === reworkOrderId && visibleTasks.length > 0;
   const progressProcessGroups = buildProgressProcessGroups(visibleTasks);
   const managerProgressView = !frontlineContext && (Boolean(history) || canAssign || canAdjustActive || iePrecounts !== undefined);
   const ieN05FactsAvailable = !history && canUseIeExecutionFacts && iePrecounts !== undefined
@@ -794,7 +795,9 @@ export function WorkReportingForm({
     {frontlineContext ? <header className="frontline-work-context">
       <button type="button" disabled={busy} onClick={() => onFrontlineExit?.()}>← 返回任务</button>
       <div><strong>{frontlineContext.styleNo ?? "款号未填写"}</strong><small>{frontlineContext.reworkNo ?? "单号待生成"}</small><span>{frontlineContext.processNames.join("、")}</span></div>
-      <StatusBadge tone="warning">{frontlineContext.kind === "tail_inspection" ? `待${specialLabel}报数` : "待完工上数"}</StatusBadge>
+      {hasFrontlineTasks && (incompleteTasks.length === 0
+        ? <StatusBadge tone="success">已完成</StatusBadge>
+        : <StatusBadge tone="warning">{frontlineContext.kind === "tail_inspection" ? `待${specialLabel}报数` : "待完工上数"}</StatusBadge>)}
     </header> : null}
     {message && <p className="work-reporting-feedback" role="status">{message}</p>}
     {removalRefresh&&<Button disabled={busy} onClick={()=>{if(busy)return;setBusy(true);void reload().then(result=>{if(result){setRemovalRefresh(false);setMessage("移除已保存，办理资料已重新读取");}}).catch(()=>setMessage("移除已保存，办理资料仍未读取成功，请仅重试读取。")).finally(()=>setBusy(false));}}>仅重新读取办理资料</Button>}

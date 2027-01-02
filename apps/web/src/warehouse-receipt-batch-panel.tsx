@@ -5,7 +5,7 @@ import {Selector} from '@astryxdesign/core/Selector';
 import {TextArea} from '@astryxdesign/core/TextArea';
 import {TextInput} from '@astryxdesign/core/TextInput';
 import {useCallback,useEffect,useRef,useState} from 'react';
-import {needsFirstDeliveryNote,WarehouseReceiptSubmissionSchema,type PreparationResource,type WarehouseReceiptWorkItem,type WarehouseReceiptOrderView,type WarehouseReceiptContinuation} from '@dx-rework/contracts/production-readiness';
+import {receiptDisplay,needsFirstDeliveryNote,WarehouseReceiptSubmissionSchema,type PreparationResource,type WarehouseReceiptWorkItem,type WarehouseReceiptOrderView,type WarehouseReceiptContinuation} from '@dx-rework/contracts/production-readiness';
 import {createWebUrls} from '../url-contract.js';
 import './warehouse-receipt-batch.css';
 import {fromWarehouseOrders,WarehouseFormHeader} from './warehouse-form.js';
@@ -138,6 +138,7 @@ export function WarehouseReceiptBatchPanel({resource,onClose}:{resource:Preparat
   setNote(request.note);setEvidence(request.evidenceIds);
  };
  const noteField=<TextArea rows={prior?3:1} label={prior?'订正原因':'收料说明（选填）'} value={note} maxLength={1000} isDisabled={disabled} onChange={setNote}/>;
+ const totals=current&&receiptDisplay(current,current.purchase.invested,current.balance.procurementRemaining);
  return <section className={`dx-production-panel dx-designer-astryx wh-actual-receipt${simple?' wh-form-sheet':''}`} aria-label="仓库实际收料">
   <style>{designerAstryxCss}</style>
   {simple?<WarehouseFormHeader title="收料" heading="仓库实际收料" onClose={onClose}/>:<header><Button type="button" label="返回来源" variant="secondary" onClick={onClose}/><h1>仓库实际收料</h1></header>}
@@ -160,7 +161,7 @@ export function WarehouseReceiptBatchPanel({resource,onClose}:{resource:Preparat
    <div className="wh-receipt-summary">
    {simple&&<strong>{current.name} · {lineText(current)}</strong>}
    <p>供应方：{current.supplier||'原资料未登记'} · 原投料 {current.purchase.invested.quantity} {current.basis.unit}</p>
-   <p>已实收：{current.received?`${current.received.quantity} ${current.basis.unit}`:'实际数量待核'} · 采购待收：{current.balance.procurementRemaining??'待核'}</p>
+   {totals&&<p>已实收：{totals.received===null?'实际数量待核':totals.received+' '+current.basis.unit} · 采购待收：{totals.pending===null?'待核':totals.pending+' '+current.basis.unit}</p>}
    </div>
    <WarehouseReceiptReconciliationPanel key={itemKey(current)} item={current} resource={resource}
     base={base} reload={reload} disabled={readOrWriteDisabled||dirty} onPendingChange={setReconciliationPending}/>

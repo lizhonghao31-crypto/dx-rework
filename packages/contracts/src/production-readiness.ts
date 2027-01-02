@@ -129,6 +129,8 @@ export type WarehouseReceiptContinuationQuery=z.infer<typeof WarehouseReceiptCon
 export type WarehouseReceiptContinuationPage={items:WarehouseReceiptContinuation[];nextCursor:string|null};
 export type WarehouseReceiptMode={generation:number;mode:'active'|'safe_read'};
 export type WarehouseReceiptWorkItem={
+ // An empty, fully attributable stream is distinct from a missing quantity.
+ noReceiptYet?:true;
  poNumber?:string|null;poColor?:string;
  cutover?:WarehouseReceiptMode;
  kind:WarehouseReceiptBatch['kind'];materialId:string;name:string;scopeRef:string;lineId:string|null;supplier:string|null;
@@ -153,7 +155,7 @@ export type WarehouseReceiptOrderView={
  items:WarehouseReceiptWorkItem[];
  history:Array<{ref:WarehouseReceiptRef;name:string;scope:string;quantity:WarehouseQuantity;occurredAt:string;evidenceIds:string[]}>;
 };
-export type WarehouseReceiptListItem=Pick<WarehouseReceiptWorkItem,'cutover'|'kind'|'materialId'|'name'|'lineId'|'scopeRef'|'supplier'|'received'|'productionRequired'|'balance'> & {
+export type WarehouseReceiptListItem=Pick<WarehouseReceiptWorkItem,'noReceiptYet'|'cutover'|'kind'|'materialId'|'name'|'lineId'|'scopeRef'|'supplier'|'received'|'productionRequired'|'balance'> & {
  reconciliation?:Pick<WarehouseReceiptReconciliationProjection,'basisRevision'|'verified'|'received'|'procurementRemaining'|'nativeNeedsReview'> & {pendingCount:number};
  id:string;resource:PreparationResource;orderNumber:string|null;issuedOrderNumber?:string|null;customerCode:string|null;orderRush?:true;
  poNumber:string|null; assigneeName:string|null; invested:WarehouseQuantity; investedAt:string;
@@ -167,6 +169,10 @@ export type WarehouseOrderItem={
 };
 export type WarehouseOrderPage={items:WarehouseOrderItem[];page:number;total:number};
 export type WarehouseFabricStock={order:string;material:string;po:string|null;supplier:string|null;remaining:string;unit:string};
+// Display only. Never introduce a synthetic receipt into stock, inspection or readiness.
+export function receiptDisplay(item:Pick<WarehouseReceiptWorkItem,'noReceiptYet'|'received'>,invested:WarehouseQuantity,pending:string|null){
+ return item.noReceiptYet&&!item.received?{received:'0',pending:invested.quantity}:{received:item.received?.quantity??null,pending};
+}
 export type WarehouseReceiptPage={items:WarehouseReceiptListItem[];page:number;total:number};
 export type PreparationMaterialRecord=z.infer<typeof PreparationMaterialRecordSchema>;
 export const preparationInvestmentRowKey=(row:PreparationMaterialRecord['quantities'][number])=>
@@ -236,7 +242,7 @@ export type PurchasePlan={basis:string;priorStock?:{materialId:string;name:strin
 export type ProductionReadinessState={
  requiresColorMatching?:boolean|null;
  purchasePlan?:PurchasePlan;
- purchaseProgress?:Array<Pick<WarehouseReceiptWorkItem,'kind'|'materialId'|'lineId'|'name'|'received'>&
+ purchaseProgress?:Array<Pick<WarehouseReceiptWorkItem,'noReceiptYet'|'kind'|'materialId'|'lineId'|'name'|'received'>&
   {invested:WarehouseQuantity;pending:string|null}>;
  priorPurchases?:PriorPurchase[];
  warehouseReceiptCutover?:WarehouseReceiptMode;
@@ -260,7 +266,7 @@ export const QualityNativeTaskQuerySchema=z.object({
 export type QualityNativeTaskQuery=z.infer<typeof QualityNativeTaskQuerySchema>;
 export const QualityDirectoryQuerySchema=QualityNativeTaskQuerySchema.omit({kind:true});
 export type QualityDirectoryQuery=z.infer<typeof QualityDirectoryQuerySchema>;
-export type ReceiptWorkStage='configure'|'finishing'|'reworking'|'done';
+export type ReceiptWorkStage='configure'|'quantity_review'|'finishing'|'reworking'|'done';
 export type QualityDirectoryItem={
  styleImageUrl?:string|null;work?:FinishingReceipt['work'];receiptNumber?:number|null;
  canInitiate?:boolean;canRecord?:boolean;eventId?:string|null;merchandiserName?:string|null;styleNo?:string;

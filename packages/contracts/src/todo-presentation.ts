@@ -32,6 +32,7 @@ export const todoRouteTaskLabels: Readonly<Record<TodoResponse["route"]["routeNa
 };
 
 export const todoTaskHeadingOverrides: Readonly<Record<string, string>> = {
+  final_quantity_ie_review: "复核返工数量",
   sourcing_contract_return: "回传合同",
   owner_signature: "老板确认签字",
   tail_inspection: "历史整查报数",

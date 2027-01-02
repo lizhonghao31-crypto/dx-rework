@@ -4,7 +4,7 @@ import {businessNow} from '../acceptance-clock/business-time.js';
 import {demandForWarehouseReceipt} from './warehouse-instruction-demand.js';
 import {productionReceiptGap,scopedWarehouseReceiptQuantity,warehouseMaterialBalance,warehouseReceiptTaskBasis,
  type WarehouseReceiptBasis,type WarehouseReceiptMovement} from './warehouse-material-balance.js';
-import {projectWarehouseReceiptReconciliation,warehouseLegacyQuantityIdentity,type ReconciliationBinding} from './warehouse-receipt-reconciliation-projection.js';
+import {warehouseLegacyReceiptHeads,projectWarehouseReceiptReconciliation,warehouseLegacyQuantityIdentity,type ReconciliationBinding} from './warehouse-receipt-reconciliation-projection.js';
 export const warehouseReceiptScopePrefix='warehouse-receipt/';
 export const warehouseReceiptScope=(materialId:string,lineId:string|null)=>warehouseReceiptScopePrefix+materialId+'/'+(lineId??'shared');
 const receiptKey=(ref:WarehouseReceiptMovement['original'])=>JSON.stringify([ref.recordId,ref.version]);
@@ -70,14 +70,17 @@ function receivedAtBasis(fact:PreparationMaterialFact){
  return typeof (fact as PreparationMaterialFact&{materialBasis?:unknown}).materialBasis==='string';
 }
 
+function matchingOriginalQuantity(fact:PreparationMaterialFact,basis:WarehouseReceiptBasis){
+ return fact.quantities.some(row=>row.quantity>0&&(!row.materialId||row.materialId===basis.materialId)&&
+  (!row.lineId||!basis.lineId||row.lineId===basis.lineId));
+}
 function mayOverlapOriginalReceipt(fact:PreparationMaterialFact|undefined,basis:WarehouseReceiptBasis,asOf:string){
  if(!fact?.valid||!fact.occurredAt||!Number.isFinite(Date.parse(fact.occurredAt))||Date.parse(fact.occurredAt)>Date.parse(asOf)||
    !['ready','partial'].includes(fact.state))return false;
  // A positive original amount with unknown material, shared/unknown PO, or
  // mismatched units can still refer to the same pieces. Never silently add it
  // or presume a conversion. A different exact material or PO cannot overlap.
- return fact.quantities.some(row=>row.quantity>0&&(!row.materialId||row.materialId===basis.materialId)&&
-  (!row.lineId||!basis.lineId||row.lineId===basis.lineId));
+ return matchingOriginalQuantity(fact,basis);
 }
 
 export function deriveWarehouseReceiptWork(original:Pick<ProductionReadinessState,'history'|'facts'|'lines'>,asOf=businessNow().toISOString(),demand?:Parameters<typeof demandForWarehouseReceipt>[0],bindings?:readonly ReconciliationBinding[]):WarehouseReceiptWorkItem[]{
@@ -164,6 +167,12 @@ export function deriveWarehouseReceiptWork(original:Pick<ProductionReadinessStat
     projections.set(item,input);
     item.reconciliation=projectWarehouseReceiptReconciliation(input);
    }
+   // The version is a concurrency token, including older suppliers. Only
+   // current-scope movements and possibly overlapping legacy receipts count here.
+   if(!raw.length&&!item.reconciliation?.pending.length&&!item.reconciliation?.nativeNeedsReview&&
+    !warehouseLegacyReceiptHeads(original.history,basis).some(f=>
+     (f.state==='ready'||f.state==='partial')&&matchingOriginalQuantity(f,basis)))
+    item.noReceiptYet=true;
    return [item];
   });
  });
@@ -186,6 +195,8 @@ export function deriveWarehouseReceiptWork(original:Pick<ProductionReadinessStat
  * Current consumers can read the common totals separately from those actions. */
 export function warehouseReceiptCommonView(item:WarehouseReceiptWorkItem,scopesCurrent:boolean):WarehouseReceiptWorkItem{
  const received=scopesCurrent?item.reconciliation?.received??null:null;
- return {...item,received,balance:warehouseMaterialBalance({unit:item.basis.unit,invested:item.purchase.invested,
+ const result={...item};
+ if(!scopesCurrent)delete result.noReceiptYet;
+ return {...result,received,balance:warehouseMaterialBalance({unit:item.basis.unit,invested:item.purchase.invested,
   received,productionRequired:item.productionRequired,usableAfterOccupancy:null,dispatchRequired:null,dispatched:null})};
 }

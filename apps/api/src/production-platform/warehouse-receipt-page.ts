@@ -159,6 +159,7 @@ export async function warehouseReceiptPage(pool:Pool,actor:TrustedActorContext,i
       resource:{kind:scope.kind,id:scope.id},orderNumber:scope.order_number,issuedOrderNumber:orderNumber,customerCode:scope.customer_code,poNumber:line?.poNumber??null,
       assigneeName:scope.assignee_name,kind:item.kind,materialId:item.materialId,name:item.name,lineId:item.lineId,scopeRef:item.scopeRef,supplier:item.supplier,
       received:item.received,productionRequired:item.productionRequired,balance:item.balance,invested:item.purchase.invested,investedAt:item.purchase.investedAt,
+      ...(item.noReceiptYet?{noReceiptYet:true as const}:{}),
       ...(item.cutover?{cutover:item.cutover}:{}),
       ...(item.reconciliation?{reconciliation:{
        basisRevision:item.reconciliation.basisRevision,verified:item.reconciliation.verified,received:item.reconciliation.received,

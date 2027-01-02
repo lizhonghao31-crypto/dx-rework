@@ -1,95 +1,214 @@
 {
   "version": 1,
-  "base": "0adda31b2651e0cec5b3ba0b2bb1c5e7d0847005",
-  "sourceFingerprint": "9dc8e9e4419285cddfd323ff0ff8f8fa02171e6bcc278c259a382f149151bd22",
+  "base": "fbfb95897f62906a985f5d85a416427df160bf3c",
+  "sourceFingerprint": "b861c96cb1a2e80c258877d74f8f503a2f92255dd93138f9add4ee1e07ac83d0",
   "risk": "full",
   "checks": [
     {
-      "id": "native",
+      "id": "work",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/factory-supervision-instances-browser-postgres.test.ts -t 009\\ 主布独立\\|仓管从原待预缩办理\\|counts\\ appended\\ preshrink --reporter=verbose --reporter=json --outputFile.json=/tmp/measure1384.FmrCvWm8/shrink/native.json",
-      "testedHead": "0adda31b2651e0cec5b3ba0b2bb1c5e7d0847005",
-      "sourceFingerprint": "9dc8e9e4419285cddfd323ff0ff8f8fa02171e6bcc278c259a382f149151bd22",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/pr13-receipt-work-browser-postgres.test.ts -t refreshes\\ remaining\\ frontline\\|tail\\ supervisor\\ opens\\ the\\ exact\\ receipt --reporter=verbose --reporter=json --outputFile.json=/tmp/measure1384.FmrCvWm8/finish/work.json",
+      "testedHead": "4d5e4adc821386f916e1d628f6260121b6e174f9",
+      "sourceFingerprint": "b861c96cb1a2e80c258877d74f8f503a2f92255dd93138f9add4ee1e07ac83d0",
       "cwd": "/tmp/measure1384.FmrCvWm8/src",
-      "startedAt": "2027-01-02T16:08:30.118Z",
-      "endedAt": "2027-01-02T16:12:23.220Z",
+      "startedAt": "2027-01-02T16:34:40.826Z",
+      "endedAt": "2027-01-02T16:37:49.128Z",
       "exitCode": 0,
-      "passed": 4,
+      "passed": 2,
       "failed": 0,
-      "skipped": 25,
-      "log": "/tmp/measure1384.FmrCvWm8/shrink/native.json",
-      "logSha256": "dba441e4cbcfb5a9bd002170ae7f39a10d1580bca96eeb175e4fb7a5450685e3",
+      "skipped": 5,
+      "log": "/tmp/measure1384.FmrCvWm8/finish/work.json",
+      "logSha256": "411bb0df04cbe1d743eaf8920e7d0ccef2168695bacb9602c433f78070473379",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "dba441e4cbcfb5a9bd002170ae7f39a10d1580bca96eeb175e4fb7a5450685e3"
+          "sha256": "411bb0df04cbe1d743eaf8920e7d0ccef2168695bacb9602c433f78070473379"
         }
       ],
-      "context": "隔离 PostgreSQL 16 与 Chromium，普通仓管从仓库中心打开预缩，核对原来未到齐时无法办理的场景、补收、重复提交、原任务及开裁。 同次原始控制台日志 /tmp/measure1384.FmrCvWm8/shrink/native.log SHA256 1b586067d3c68d0227a1628be29c67b55dd43389198c611d83a13ee3d3cc4293，使用同次 Vitest 原生 JSON 供机器校验。"
+      "context": "PostgreSQL 16 与 Chromium，从本厂做尾、我的待办、工人任务办理到核量及工资，核对原入口和只读状态。 原始控制台 /tmp/measure1384.FmrCvWm8/finish/work.log SHA256 4cb5cdd574e283219b01a2240ee53668af05dd50172c5d08d13a6519bdf2f272"
+    },
+    {
+      "id": "craft",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/craft-return-logistics-browser-postgres.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/measure1384.FmrCvWm8/finish/craft.json",
+      "testedHead": "4d5e4adc821386f916e1d628f6260121b6e174f9",
+      "sourceFingerprint": "b861c96cb1a2e80c258877d74f8f503a2f92255dd93138f9add4ee1e07ac83d0",
+      "cwd": "/tmp/measure1384.FmrCvWm8/src",
+      "startedAt": "2027-01-02T16:37:49.137Z",
+      "endedAt": "2027-01-02T16:39:13.530Z",
+      "exitCode": 0,
+      "passed": 3,
+      "failed": 0,
+      "skipped": 0,
+      "log": "/tmp/measure1384.FmrCvWm8/finish/craft.json",
+      "logSha256": "145e7a8eadcec1ffd752152514389ed95b5211a36085c29e880bd9474f8fa67b",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "145e7a8eadcec1ffd752152514389ed95b5211a36085c29e880bd9474f8fa67b"
+        }
+      ],
+      "context": "印花、绣花两种角色场景，原收发做两笔同量回仓，切换质检处理检查原笔记录和另一笔。 原始控制台 /tmp/measure1384.FmrCvWm8/finish/craft.log SHA256 e0fcf22ce4100fc36b5fbe763b44d865b9f5851dbcfe6e578c11954bac7d3489"
+    },
+    {
+      "id": "buyer",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/cost-fee-native-browser-postgres.test.ts -t 009\\ 蓝色 --reporter=verbose --reporter=json --outputFile.json=/tmp/measure1384.FmrCvWm8/finish/buyer.json",
+      "testedHead": "4d5e4adc821386f916e1d628f6260121b6e174f9",
+      "sourceFingerprint": "b861c96cb1a2e80c258877d74f8f503a2f92255dd93138f9add4ee1e07ac83d0",
+      "cwd": "/tmp/measure1384.FmrCvWm8/src",
+      "startedAt": "2027-01-02T16:35:01.856Z",
+      "endedAt": "2027-01-02T16:35:48.399Z",
+      "exitCode": 0,
+      "passed": 1,
+      "failed": 0,
+      "skipped": 13,
+      "log": "/tmp/measure1384.FmrCvWm8/finish/buyer.json",
+      "logSha256": "87247060e5fa11ff45f992fa22bf0823f48bf43b84648368d7ae70c03a5d2c6c",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "87247060e5fa11ff45f992fa22bf0823f48bf43b84648368d7ae70c03a5d2c6c"
+        }
+      ],
+      "context": "按原 PO 实投、仓库首次未收与实际收完，检查仓库读回及既有采购余量。 原始控制台 /tmp/measure1384.FmrCvWm8/finish/buyer.log SHA256 06e3f8f33847efdf83f4c0014a2084a623ae31948957f1ae11e921d18c3a13e4"
+    },
+    {
+      "id": "old",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts -t keeps\\ the\\ two\\ H1\\ receipts\\ distinct\\|S05\\ counts\\ 26.9 --reporter=verbose --reporter=json --outputFile.json=/tmp/measure1384.FmrCvWm8/finish/old.json",
+      "testedHead": "4d5e4adc821386f916e1d628f6260121b6e174f9",
+      "sourceFingerprint": "b861c96cb1a2e80c258877d74f8f503a2f92255dd93138f9add4ee1e07ac83d0",
+      "cwd": "/tmp/measure1384.FmrCvWm8/src",
+      "startedAt": "2027-01-02T16:33:55.380Z",
+      "endedAt": "2027-01-02T16:35:01.850Z",
+      "exitCode": 0,
+      "passed": 2,
+      "failed": 0,
+      "skipped": 64,
+      "log": "/tmp/measure1384.FmrCvWm8/finish/old.json",
+      "logSha256": "d84c499e8535c61a7a3116efdb04d40c855e23992427e88bb5e635d6b380ac99",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "d84c499e8535c61a7a3116efdb04d40c855e23992427e88bb5e635d6b380ac99"
+        }
+      ],
+      "context": "原仓管查历史跨批收料、补收 26.9 和 0.1、替代料及旧记录。 原始控制台 /tmp/measure1384.FmrCvWm8/finish/old.log SHA256 fc3a1e949fd3575a35beb8ab264f932cb0994906bc61eab12f81a0cad22ee4ed"
     },
     {
       "id": "unit",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/unit/bulk-preshrink-correction-read.test.ts tests/unit/bulk-preshrink-requirement.test.ts tests/unit/warehouse-fabric-inspection-threshold.test.ts tests/unit/task-blocker-guidance.test.ts tests/unit/warehouse-receipt-status.test.ts tests/unit/fabric-roll-report.test.ts tests/unit/material-bulk-checks.test.ts tests/unit/business-chain-ui-contract.test.ts tests/unit/business-copy-noise-contract.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/measure1384.FmrCvWm8/shrink/unit.json",
-      "testedHead": "0adda31b2651e0cec5b3ba0b2bb1c5e7d0847005",
-      "sourceFingerprint": "9dc8e9e4419285cddfd323ff0ff8f8fa02171e6bcc278c259a382f149151bd22",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/unit/preparation-prior-purchases.test.ts tests/unit/warehouse-receipt-status.test.ts tests/unit/warehouse-material-balance.test.ts tests/unit/work-reporting.test.ts tests/unit/todo-presentation.test.ts tests/unit/whole-order-review.test.ts tests/unit/whole-order-review-live-refresh.test.ts tests/unit/whole-order-review-read-access-contract.test.ts tests/unit/business-copy-noise-contract.test.ts tests/unit/business-chain-ui-contract.test.ts tests/unit/production-readiness-contract.test.ts tests/unit/action-readiness-contract.test.ts tests/unit/quality-craft-problem-scope.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/measure1384.FmrCvWm8/finish/unit.json",
+      "testedHead": "4d5e4adc821386f916e1d628f6260121b6e174f9",
+      "sourceFingerprint": "b861c96cb1a2e80c258877d74f8f503a2f92255dd93138f9add4ee1e07ac83d0",
       "cwd": "/tmp/measure1384.FmrCvWm8/src",
-      "startedAt": "2027-01-02T16:08:35.857Z",
-      "endedAt": "2027-01-02T16:08:59.089Z",
+      "startedAt": "2027-01-02T16:31:43.985Z",
+      "endedAt": "2027-01-02T16:32:02.175Z",
       "exitCode": 0,
-      "passed": 75,
+      "passed": 112,
       "failed": 0,
       "skipped": 0,
-      "log": "/tmp/measure1384.FmrCvWm8/shrink/unit.log",
-      "logSha256": "5b709c9bc07cdcb92a2e0414b2a3b28811c928d954a6716c9f7b07a0c6e68900",
+      "log": "/tmp/measure1384.FmrCvWm8/finish/unit.json",
+      "logSha256": "aab8f2fd833e430351c4903a11a12ae9542b09332127848a4d7a51f714f102d8",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "b5e54dbb5051d34eca53091be5bef413c0d4bb9f174c16be0f13d7153a65efc3"
+          "sha256": "aab8f2fd833e430351c4903a11a12ae9542b09332127848a4d7a51f714f102d8"
         }
       ],
-      "context": "验布有效范围、合格和历史放行、旧预缩例外、补收到仓与材料数量、入口和业务提示。"
+      "context": "独立验证不同供应商、历史待核、工人及主管入口和只读提示。 原始控制台 /tmp/measure1384.FmrCvWm8/finish/unit.log SHA256 2010df4aa166ab8f340c0e602812a2293b2d4f6421e580e38982af25fd764c32"
     }
   ],
   "rules": [
     {
-      "source": "Eric 已批准本轮第二张独立预缩。009 主布验布已合格，配布没到不能阻止主布先做。",
-      "rule": "按已采用面料和对应 PO 的实际验布放行范围独立登记预缩。同料补收保留登记，整单验布有效、所需预缩全部完成才完成原任务。",
-      "initialization": "原准备任务按技术轮次读取。已有整单完成记录和旧免预缩沿用原事实。新局部记录挂同一任务，不反写原验布、到仓或制单版本。",
-      "dateAndPermission": "沿用原任务执行权限、仓管岗位、原订单与任务锁、当前资料版本，按实际办理时间记录，不提前启动整单责任时钟。",
-      "expectation": "主布单独可办，未验配布和重复提交拒绝。补收后主布仍然有效，配布验布后只办配布。纸样及唛架完成后原开裁任务只出现一次。",
+      "source": "Eric 确认第三张保留五处原显示及可确认未收时的仓库数量。预投联系单与采购待办调整另议。",
+      "rule": "按同单同角色实际未办数显示工人详情。做尾核量阶段列表、IE 待办与只读历史使用原状态和权限。",
+      "initialization": "任务未加载不报完成，历史记录沿用原阶段和实际核量，不写入新的节点。",
+      "dateAndPermission": "只看已获授权的工序与该张单，沿用实际报数、核量时间和工资审核权限。",
+      "expectation": "两笔都能从工人报完、主管提交、IE 复核走到工资。只读不提示可改，待办与正在办的事情相符。",
       "reads": [
-        "apps/api/src/production-platform/production-readiness-repository.ts",
-        "apps/api/src/production-platform/warehouse-fabric-inspection-eligibility.ts",
-        "apps/api/src/production-platform/warehouse-role.ts",
-        "apps/api/src/production-platform/task-service.ts",
-        "apps/api/src/production-platform/bulk-preshrink-requirement.ts"
+        "apps/web/src/work-reporting-form.tsx",
+        "apps/web/src/whole-order-review-panel.tsx",
+        "packages/contracts/src/todo-presentation.ts"
       ],
       "oldTests": [
-        "tests/integration/factory-supervision-instances-browser-postgres.test.ts",
-        "tests/unit/warehouse-fabric-inspection-threshold.test.ts",
-        "tests/unit/bulk-preshrink-requirement.test.ts"
+        "tests/integration/pr13-receipt-work-browser-postgres.test.ts",
+        "tests/unit/todo-presentation.test.ts"
       ],
       "writes": [
-        "apps/api/src/production-platform/bulk-fabric-facts.ts",
-        "apps/api/src/production-platform/bulk-material-preshrink.ts",
-        "apps/api/src/production-platform/bulk-preparation-service.ts",
-        "apps/api/src/production-platform/bulk-sla-evidence.ts",
-        "apps/api/src/production-platform/sla-calculation-service.ts",
-        "apps/api/src/production-platform/warehouse-fabric-report-lots.ts",
-        "apps/web/src/bulk-preparation-panel.tsx",
-        "apps/web/src/bulk-task-workbench.tsx",
-        "apps/web/src/warehouse-fabric-lines.tsx",
-        "packages/contracts/src/bulk-preparation.ts",
-        "packages/contracts/src/digital-production-tasks.ts",
-        "tests/helpers/business-anchor-fixture.ts",
-        "tests/helpers/warehouse-original-issue-fixture.ts",
-        "tests/integration/factory-supervision-instances-browser-postgres.test.ts"
+        "apps/api/src/rework/receipt-work-stage.ts",
+        "apps/web/src/quality-status.tsx",
+        "apps/web/src/whole-order-review-panel.tsx",
+        "apps/web/src/work-reporting-form.tsx",
+        "packages/contracts/src/production-readiness.ts",
+        "packages/contracts/src/todo-presentation.ts",
+        "tests/integration/pr13-receipt-work-browser-postgres.test.ts"
       ],
       "checks": [
-        "native",
+        "work",
+        "unit"
+      ]
+    },
+    {
+      "source": "Eric 确认第三张保留五处原显示及可确认未收时的仓库数量。预投联系单与采购待办调整另议。",
+      "rule": "同厂同款同量工艺回仓按该 PO 和工艺的实际先后及原到仓时间区分，不改变核验依据。",
+      "initialization": "先确定原发回事实顺序再区分已检和待检，缺时间不补造。",
+      "dateAndPermission": "按原业务时间展示，保留质检岗位访问范围和原始事件标识。",
+      "expectation": "两笔 4 片可分辨，检查第一笔之后仍能按原第二笔继续，不串批或重复。",
+      "reads": [
+        "apps/api/src/production-platform/factory-batch-ledger.ts",
+        "apps/web/src/garment-receipt-card.tsx"
+      ],
+      "oldTests": [
+        "tests/integration/craft-return-logistics-browser-postgres.test.ts"
+      ],
+      "writes": [
+        "apps/api/src/production-platform/quality-center-craft-directory.ts",
+        "apps/web/src/quality-directory-table.tsx",
+        "packages/contracts/src/production-readiness.ts",
+        "packages/contracts/src/todo-presentation.ts",
+        "tests/integration/craft-return-logistics-browser-postgres.test.ts"
+      ],
+      "checks": [
+        "craft",
+        "unit"
+      ]
+    },
+    {
+      "source": "Eric 确认第三张保留五处原显示及可确认未收时的仓库数量。预投联系单与采购待办调整另议。",
+      "rule": "确认当前物料及供应商、适用范围从未实收时展示零和实际在途数量。旧批有疑问时继续待核。",
+      "initialization": "没有实收不新增事实。采购待收取已投数量，独立于生产需用量，停用、歧义和订正场景沿用原核验。",
+      "dateAndPermission": "保留原收料权限和存量业务时间，沿用原采购、仓管、验布、预缩及历史取数。",
+      "expectation": "仓库未收显示 0 和待收 15 米，原岗收后 15 和 0，旧批无虚增，未核实的继续待核。",
+      "reads": [
+        "apps/api/src/production-platform/warehouse-receipt-reconciliation-projection.ts",
+        "apps/api/src/production-platform/warehouse-material-balance.ts"
+      ],
+      "oldTests": [
+        "tests/integration/cost-fee-native-browser-postgres.test.ts",
+        "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
+        "tests/unit/preparation-prior-purchases.test.ts"
+      ],
+      "writes": [
+        "apps/api/src/production-platform/production-readiness-service.ts",
+        "apps/api/src/production-platform/warehouse-receipt-page.ts",
+        "apps/api/src/production-platform/warehouse-receipt-projection.ts",
+        "apps/web/src/production-readiness-panel.tsx",
+        "apps/web/src/warehouse-center.tsx",
+        "apps/web/src/warehouse-receipt-batch-panel.tsx",
+        "packages/contracts/src/production-readiness.ts",
+        "tests/helpers/scoped-advance-browser.ts",
+        "tests/unit/preparation-prior-purchases.test.ts"
+      ],
+      "checks": [
+        "buyer",
+        "old",
         "unit"
       ]
     }
