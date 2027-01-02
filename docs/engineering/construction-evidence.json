@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "a239a912bc011187be5131e8f6d4f2755ced5edd",
-  "sourceFingerprint": "4d67042c120bd2ea381ea65d4232c5333b51a30e2e2afc3f09c4935f58e719be",
+  "sourceFingerprint": "fc663c61a707dc7830795a0df723504a8f8660968f49bff6950cec71c90c214b",
   "risk": "full",
   "checks": [
     {
@@ -9,21 +9,21 @@
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/craft-return-logistics-browser-postgres.test.ts tests/unit/factory-batch-ledger.test.ts tests/unit/factory-flow-navigation.test.ts tests/unit/task-completion-display.test.ts tests/unit/my-todos-navigation.test.ts tests/unit/todo-presentation.test.ts tests/unit/todo-destination-parity.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/measure1384.FmrCvWm8/phase2/craft.json",
-      "testedHead": "8f8bb95faae73172cd081f64a7b869d68002a434",
-      "sourceFingerprint": "4d67042c120bd2ea381ea65d4232c5333b51a30e2e2afc3f09c4935f58e719be",
+      "testedHead": "b1a065cc2cd1162a73be9785bd243810ccaee3c9",
+      "sourceFingerprint": "fc663c61a707dc7830795a0df723504a8f8660968f49bff6950cec71c90c214b",
       "cwd": "/tmp/measure1384.FmrCvWm8/src",
-      "startedAt": "2027-01-02T05:03:11.614Z",
-      "endedAt": "2027-01-02T05:04:25.027Z",
+      "startedAt": "2027-01-02T05:24:57.770Z",
+      "endedAt": "2027-01-02T05:26:31.498Z",
       "exitCode": 0,
       "passed": 47,
       "failed": 0,
       "skipped": 0,
       "log": "/tmp/measure1384.FmrCvWm8/phase2/craft.log",
-      "logSha256": "fb91b096d8b19fffd21a581a28df3b9180c4d1b64b9107d8732617d2f2cfa5a3",
+      "logSha256": "798f3d5fd556f5dc6930177d9302712133b11929644de7fa7d20a48bbf3ed7db",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "31b13c086ce0b356ad120dbe3f9334fd7a52464fac8b5b357be7c5085e039d01"
+          "sha256": "d2a96feebec01d2c4623168d987c82d58fa04c0fba43a571872a86546e33a9df"
         }
       ],
       "context": "隔离 PostgreSQL 16、Chromium 使用原工艺跟单及质检任务。手机印花发 10 回 6 接着回 4，桌面绣花再穿插另一厂发回 2。核对请求、原记录、剩余数量、照片和分次检查。图片上传目的地用测试存储。一起复核原批次、待办和路由单测。"
@@ -33,21 +33,21 @@
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/bulk-washing-browser-postgres.test.ts -t assigned\\ logistics\\ records30\\|preserves\\ both\\ module\\ and\\ object\\ denial --reporter=verbose --reporter=json --outputFile.json=/tmp/measure1384.FmrCvWm8/phase2/washing.json",
-      "testedHead": "8f8bb95faae73172cd081f64a7b869d68002a434",
-      "sourceFingerprint": "4d67042c120bd2ea381ea65d4232c5333b51a30e2e2afc3f09c4935f58e719be",
+      "testedHead": "b1a065cc2cd1162a73be9785bd243810ccaee3c9",
+      "sourceFingerprint": "fc663c61a707dc7830795a0df723504a8f8660968f49bff6950cec71c90c214b",
       "cwd": "/tmp/measure1384.FmrCvWm8/src",
-      "startedAt": "2027-01-02T05:04:56.495Z",
-      "endedAt": "2027-01-02T05:05:49.043Z",
+      "startedAt": "2027-01-02T05:26:31.509Z",
+      "endedAt": "2027-01-02T05:27:32.168Z",
       "exitCode": 0,
       "passed": 2,
       "failed": 0,
       "skipped": 7,
       "log": "/tmp/measure1384.FmrCvWm8/phase2/washing.log",
-      "logSha256": "08c8bc944e9aa49c2ab40e67279e06848289c14a4817654db117a978e24a2b87",
+      "logSha256": "e3c6bd64a71a52ec80c5e349dcb730da7f2066246486918caa35875a564ad936",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "c9c8db0ecff12685a6b55e8fa6ab4b8edaacd1bd71efee3d36ae39478b76c50f"
+          "sha256": "a0384857f8d3e3bb17856f8b373709839f92ddbe9a54808b474d7755433c1a0f"
         }
       ],
       "context": "隔离 PostgreSQL 16、Chromium 使用普通洗水跟单与质检的我的待办，原入口发 30 回 20 并检查 20。复核无关岗位不能办理。"
@@ -56,30 +56,54 @@
       "id": "rework",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/pr13-receipt-work-browser-postgres.test.ts -t opens\\ the\\ exact\\ receipt\\ report.\\*replacement\\ false --reporter=verbose --reporter=json --outputFile.json=/tmp/measure1384.FmrCvWm8/phase2/rework.json",
-      "testedHead": "8f8bb95faae73172cd081f64a7b869d68002a434",
-      "sourceFingerprint": "4d67042c120bd2ea381ea65d4232c5333b51a30e2e2afc3f09c4935f58e719be",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/pr13-receipt-work-browser-postgres.test.ts -t opens\\ the\\ exact\\ receipt\\ report.\\*replacement\\ false\\|tail\\ supervisor\\ opens\\ the\\ exact\\ receipt --reporter=verbose --reporter=json --outputFile.json=/tmp/measure1384.FmrCvWm8/phase2/rework.json",
+      "testedHead": "b1a065cc2cd1162a73be9785bd243810ccaee3c9",
+      "sourceFingerprint": "fc663c61a707dc7830795a0df723504a8f8660968f49bff6950cec71c90c214b",
       "cwd": "/tmp/measure1384.FmrCvWm8/src",
-      "startedAt": "2027-01-02T05:04:30.640Z",
-      "endedAt": "2027-01-02T05:05:47.434Z",
+      "startedAt": "2027-01-02T05:28:42.348Z",
+      "endedAt": "2027-01-02T05:30:57.805Z",
       "exitCode": 0,
-      "passed": 1,
+      "passed": 2,
       "failed": 0,
-      "skipped": 5,
+      "skipped": 4,
       "log": "/tmp/measure1384.FmrCvWm8/phase2/rework.log",
-      "logSha256": "1c3771adc025f596b7ddfbfc95c82f10c0ecfb46dff61ee0fadff5d5e68a4ba7",
+      "logSha256": "cf49fe900e56fa90520a1ae2893e0e10f9edc7137df56334f2860e5cb408da96",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "7d49ab194fd5a062a0c5d02ee778fc0ebed0862e32d23ee63593adbdea33f8a6"
+          "sha256": "87443d368266ba2d926ee63562908701d6462c00afbc183ff22a3b86caec4260"
         }
       ],
-      "context": "同一隔离库 Chromium 测试，成衣到仓质检发起真返工，经原表提交后由主管从我的待办按原单号打开，核对单据名称、节点和授权照片。"
+      "context": "隔离 PostgreSQL 16 与 Chromium。主管从待办核对真返工、报告、单号和节点，另由主管及 IE 办做尾。第一次在做尾完成后旧回货看板链接被站内通知遮挡，保留失败日志。相同版本未改断言复跑，两条完整通过。未变更通知。"
+    },
+    {
+      "id": "checks",
+      "kind": "tests",
+      "status": "passed",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/unit/full-gate-risk-map.test.ts tests/unit/order-centered-workflow-ui.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/measure1384.FmrCvWm8/phase2/checks.json",
+      "testedHead": "b1a065cc2cd1162a73be9785bd243810ccaee3c9",
+      "sourceFingerprint": "fc663c61a707dc7830795a0df723504a8f8660968f49bff6950cec71c90c214b",
+      "cwd": "/tmp/measure1384.FmrCvWm8/src",
+      "startedAt": "2027-01-02T05:25:07.320Z",
+      "endedAt": "2027-01-02T05:25:09.489Z",
+      "exitCode": 0,
+      "passed": 146,
+      "failed": 0,
+      "skipped": 0,
+      "log": "/tmp/measure1384.FmrCvWm8/phase2/checks.log",
+      "logSha256": "d1f38cfc5006114933742539a025361d3a4240425c0b0c99b7bb0baf4717115b",
+      "resultReports": [
+        {
+          "format": "vitest-json",
+          "sha256": "883f150d105c9e63075f02a5562c2274d681fd3397bb76c3c4ce95a1b356dbc0"
+        }
+      ],
+      "context": "原两份单测先检出新浏览器用例未登记正确测试配置，以及返工前缀末尾冒号被拆开。登记本次测试到原有浏览器套件配置，固定文案整体交给原做尾替换逻辑，保留原断言复验。"
     }
   ],
   "rules": [
     {
-      "source": "Eric 批准在做尾和返工现场验收后单独处理工艺回仓和共用待办。保持原工艺、质检和成衣收货规则，不改权限和业务记录。",
+      "source": "Eric 批准在做尾和返工现场验收后单独处理工艺回仓和共用待办。保持原工艺、质检和成衣收货规则，不改权限和业务记录。新浏览器用例沿用同类原入口测试配置。",
       "rule": "工艺发出记录直接带入本厂款色、未回片数和发出标识。收完一笔不影响另一笔。质检仍按对应回仓记录和明细分别保存照片。",
       "initialization": "旧页中另厂发回 2 后，首笔未回 4 却显示可办 0。改用本工艺当前未回的各行，没有原厂记录时可沿用旧供应厂输入。仓库任务仍归原入口。",
       "dateAndPermission": "沿用服务器记时、原派工、回仓数量、工艺顺序和版本检查。工艺跟单按分配操作，检查仍交原质检，照片保留原检查范围。",
@@ -91,12 +115,14 @@
         "packages/contracts/src/factory-flow.ts"
       ],
       "oldTests": [
+        "tests/unit/full-gate-risk-map.test.ts",
         "tests/unit/factory-batch-ledger.test.ts",
         "tests/integration/factory-supervision-instances-browser-postgres.test.ts"
       ],
       "writes": [
         "apps/web/src/factory-batch-panel.tsx",
         "apps/web/src/factory-flow-panel.css",
+        "scripts/test-suite-plan.mjs",
         "tests/integration/craft-return-logistics-browser-postgres.test.ts",
         "tests/integration/factory-supervision-instances-browser-postgres.test.ts"
       ],
@@ -105,11 +131,12 @@
         "tests/integration/factory-supervision-instances-browser-postgres.test.ts"
       ],
       "checks": [
-        "craft"
+        "craft",
+        "checks"
       ]
     },
     {
-      "source": "Eric 批准在做尾和返工现场验收后单独处理工艺回仓和共用待办。保持原工艺、质检和成衣收货规则，不改权限和业务记录。",
+      "source": "Eric 批准在做尾和返工现场验收后单独处理工艺回仓和共用待办。保持原工艺、质检和成衣收货规则，不改权限和业务记录。新浏览器用例沿用同类原入口测试配置。",
       "rule": "待办按实际目标显示来源。洗水发收与洗后检查显示对应款号和原范围，只有实际返工和本厂做尾使用各自单据名称和号码。",
       "initialization": "旧页对带订单信息但没有专用文案的任务使用返工单兜底。沿用既有任务、订单和路由，无须重建待办或历史。",
       "dateAndPermission": "待办的可见条件、提醒与截止时间均保持。保留原洗水跟单、质检、做尾及返工岗位权限和处理入口。",
@@ -121,6 +148,7 @@
         "apps/api/src/production-platform/bulk-washing-service.ts"
       ],
       "oldTests": [
+        "tests/unit/order-centered-workflow-ui.test.ts",
         "tests/integration/pr13-receipt-work-browser-postgres.test.ts",
         "tests/unit/todo-presentation.test.ts",
         "tests/unit/todo-destination-parity.test.ts"
@@ -135,7 +163,8 @@
       "checks": [
         "washing",
         "craft",
-        "rework"
+        "rework",
+        "checks"
       ]
     }
   ]
