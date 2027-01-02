@@ -955,8 +955,13 @@ export class ReworkBusinessDetailService {
         if(binding.attachmentId && await this.canPreviewImage(actor,reworkOrderId,binding.attachmentId))return true;
         continue;
       }
-      const access=await this.attachmentAccess(actor,reworkOrderId);
-      if(access && (access.full || binding.mimeType?.startsWith("image/")))return true;
+      try {
+        const detail=await this.get(actor, reworkOrderId);
+        if(!detail.canReadBusinessDetails && binding.mimeType?.startsWith("image/")!==true) continue;
+        return true;
+      } catch (error) {
+        if (!(error instanceof ApplicationError) || ![403, 404].includes(error.statusCode)) throw error;
+      }
     }
     return false;
   }
