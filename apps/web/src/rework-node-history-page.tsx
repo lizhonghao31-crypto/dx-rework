@@ -64,19 +64,20 @@ export function ReworkNodeHistoryView({data,currentHref,onVersion,onImage}:{data
  const page=data.page;
  const configuration=page?.configuration;
  const workerPlan=page?.workerPlan;
- const fieldLabel=(label:string)=>data.reworkKind==='inhouse_finishing'&&label==='返工工序'?'做尾工序':label;
- const nodes=data.reworkKind==='inhouse_finishing'?finishingHistoryNodes:historyNodes;
+ const finishing=data.reworkKind==='inhouse_finishing';
+ const fieldLabel=(label:string)=>!finishing?label:label==='返工工序'?'做尾工序':label==='返工数量'?'做尾数量':label;
+ const nodes=finishing?finishingHistoryNodes:historyNodes;
  const content=data.node==='initiation'
   ? data.reworkKind==='inhouse_finishing'?<section><h2>本厂做尾来源资料</h2><dl>{data.fields.filter(field=>field.value!==null).map(field=><div key={field.label}><dt>{fieldLabel(field.label)}</dt><dd>{display(field.value)}</dd></div>)}</dl></section>
    : <><ReworkInitiationV2Form reworkOrderId={orderId} embedded existingAttachmentCount={data.attachments.length} history={data.fields}/>{data.inspectionReport?<InspectionReportReadonly report={data.inspectionReport}/>:null}</>
   : (data.node==='process_configuration'||data.node==='ie_review') && configuration && workerPlan
    ? <ProcessWorkerAssignmentForm reworkOrderId={orderId} embedded workspaceNode={data.node} history={{configuration,plan:workerPlan,reworkKind:data.reworkKind}} />
    : (data.node==='whole_order_review'||data.node==='final_quantity_ie_review') && page?.wholeOrderReview
-    ? <WholeOrderReviewPanel reworkOrderId={orderId} embedded iePrecounts={page.iePrecounts} onChanged={async()=>{}} history={{data:page.wholeOrderReview,tail:page.tailInspection,node:data.node}} />
+    ? <WholeOrderReviewPanel reworkOrderId={orderId} finishing={finishing} embedded iePrecounts={page.iePrecounts} onChanged={async()=>{}} history={{data:page.wholeOrderReview,tail:page.tailInspection,node:data.node}} />
     : (data.node==='responsibility'||data.node==='owner_signature') && page?.responsibility
      ? <ResponsibilityDeterminationPanel reworkOrderId={orderId} embedded history={page.responsibility}/>
      : (data.node==='work_reporting'||data.node==='task_assignment') && page?.workTasks
-      ? <WorkReportingForm reworkOrderId={orderId} embedded taskMode={data.node==='task_assignment'?'task_assignment':'work_reporting'} history={page.workTasks}/>
+      ? <WorkReportingForm reworkOrderId={orderId} finishing={finishing} embedded taskMode={data.node==='task_assignment'?'task_assignment':'work_reporting'} history={page.workTasks}/>
       : <p role="status">该次提交未保存足够资料，无法完整还原原页面。</p>;
  const renderNode=(item:typeof nodes[number],index:number)=>{
   const record=data.navigation?.find(n=>n.node===item[0]);
@@ -86,7 +87,7 @@ export function ReworkNodeHistoryView({data,currentHref,onVersion,onImage}:{data
   return record?.available||item[0]==='settlement_followup'?<a key={item[0]} className={`rework-workflow-step is-${state}`} aria-current={selected?'page':undefined} href={typeof window==='undefined'||item[0]==='settlement_followup'?currentHref:reworkHistoryHref(orderId,item[0])}>{inner}</a>:<div className={`rework-workflow-step is-${state}`} key={item[0]}>{inner}</div>;
  };
  return <>
-  <Header title={data.fields.find(field=>field.label==='款号')?.value??'返工历史'} subtitle={data.entry.label} badge="历史节点 · 只读" badgePlacement="subtitle" />
+  <Header title={data.fields.find(field=>field.label==='款号')?.value??(finishing?'做尾历史':'返工历史')} subtitle={data.entry.label} badge="历史节点 · 只读" badgePlacement="subtitle" />
   <div className="rework-history-navigation"><span>{display(data.entry.at)} · {data.entry.actor}</span>{data.versions.length>1?<label>历史版本<select value={data.entry.id} onChange={event=>onVersion(event.target.value)}>{data.versions.map((entry,index)=><option key={entry.id} value={entry.id}>第 {index+1} 次 · {display(entry.at)}</option>)}</select></label>:null}{data.currentStatus==='completed'&&data.reworkKind==='inhouse_finishing'?<span role="status">本单已完成，当前为历史资料</span>:<a className="dx-button" href={currentHref}>{data.currentStatus==='completed'?'查看业务完成资料':'返回当前节点'}</a>}</div>
   <Surface className="rework-detail-target-layout">
     <dl className="rework-detail-core-facts" aria-label="历史订单信息">{data.fields.filter(field=>['加工厂','返工工序','发起时间','发起人','订单跟单','订单数量','返工数量'].includes(field.label)&&field.value!==null).map(field=><div className="rework-detail-core-fact" key={field.label}><dt>{fieldLabel(field.label)}</dt><dd>{display(field.value)}</dd></div>)}</dl>

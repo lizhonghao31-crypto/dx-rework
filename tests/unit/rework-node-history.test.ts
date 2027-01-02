@@ -70,8 +70,12 @@ describe('rework historical node boundary',()=>{
    processes:[{configurationItemId:id,processName:'修线',pricingUnit:'piece',plannedQuantity:100,originalCompletedQuantity:100,completedQuantity:100,originalTailCheckedQuantity:0,tailCheckedQuantity:0,countGap:0,complete:true,finalUnitPrice:12}],reports:[],temporaryWorkers:[],adjustments:[],reviewId:null,
    finalConfirmation:{confirmationId:id,confirmationVersion:1,status:'approved',confirmedBy:id,confirmedAt:'2026-09-21T01:00:00Z',reviewedBy:id,reviewedAt:'2026-09-21T02:00:00Z',reviewReason:null,prices:[{configurationItemId:id,originalUnitPrice:12,proposedUnitPrice:12,changed:false}],quantities:[{configurationItemId:id,workerReportedQuantity:100,tailReportedQuantity:0,finalConfirmedQuantity:100,changed:false}]}};
   const render=()=>renderToStaticMarkup(createElement(WholeOrderReviewPanel,{reworkOrderId:id,onChanged:async()=>{},embedded:true,history:{data,node:'final_quantity_ie_review'}}));
+  expect(render()).toContain('全部可确认');
+  expect(render()).not.toContain('存在异常');
   expect(render()).not.toContain('价格复核');expect(render()).not.toContain('IE 复核通过');
   data.finalConfirmation!.prices[0]={configurationItemId:id,originalUnitPrice:12,proposedUnitPrice:12.345,changed:true};
   const changed=render();expect(changed).toContain('价格复核');expect(changed).toContain('¥12.35');expect(changed).not.toContain('12.345');
+  data.processes[0]!.complete=false;
+  expect(render()).toContain('存在异常');
  });
 });

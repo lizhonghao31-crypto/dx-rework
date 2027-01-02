@@ -18,8 +18,8 @@ describe("mobile role layout and rework image consistency", () => {
       read("packages/contracts/src/index.ts"),
     ]);
     expect(page).toContain('className="frontline-task-images"');
-    expect(page).toContain('item.reworkNo ?? "返工单号待生成"');
-    expect(form).toContain('frontlineContext.reworkNo ?? "返工单号待生成"');
+    expect(page).toContain('item.reworkNo ?? "单号待生成"');
+    expect(form).toContain('frontlineContext.reworkNo ?? "单号待生成"');
     expect(page).not.toContain("订单号未填写");
     expect(form).not.toContain("订单号未填写");
     expect(service).toContain("attachment.mime_type LIKE 'image/%'");

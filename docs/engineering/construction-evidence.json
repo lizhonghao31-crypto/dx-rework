@@ -1,170 +1,260 @@
 {
   "version": 1,
-  "base": "a239a912bc011187be5131e8f6d4f2755ced5edd",
-  "sourceFingerprint": "fc663c61a707dc7830795a0df723504a8f8660968f49bff6950cec71c90c214b",
+  "base": "c4ea35f2dbd815da2a7d29fc9e257a8f0a7f1988",
+  "sourceFingerprint": "35d3dee2e82ac440ab7aa5a1cb01d04d65418ecd383bea987dad8140de8d1d83",
   "risk": "full",
   "checks": [
     {
-      "id": "craft",
+      "id": "work",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/craft-return-logistics-browser-postgres.test.ts tests/unit/factory-batch-ledger.test.ts tests/unit/factory-flow-navigation.test.ts tests/unit/task-completion-display.test.ts tests/unit/my-todos-navigation.test.ts tests/unit/todo-presentation.test.ts tests/unit/todo-destination-parity.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/measure1384.FmrCvWm8/phase2/craft.json",
-      "testedHead": "b1a065cc2cd1162a73be9785bd243810ccaee3c9",
-      "sourceFingerprint": "fc663c61a707dc7830795a0df723504a8f8660968f49bff6950cec71c90c214b",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/pr13-receipt-work-browser-postgres.test.ts -t loads\\ supervisor\\ progress\\|tail\\ supervisor\\ opens\\ the\\ exact\\ receipt\\|refreshes\\ remaining\\ frontline --reporter=verbose --reporter=json --outputFile.json=/tmp/measure1384.FmrCvWm8/labels/work.json",
+      "testedHead": "c4ea35f2dbd815da2a7d29fc9e257a8f0a7f1988",
+      "sourceFingerprint": "35d3dee2e82ac440ab7aa5a1cb01d04d65418ecd383bea987dad8140de8d1d83",
       "cwd": "/tmp/measure1384.FmrCvWm8/src",
-      "startedAt": "2027-01-02T05:24:57.770Z",
-      "endedAt": "2027-01-02T05:26:31.498Z",
+      "startedAt": "2027-01-02T07:07:54.226Z",
+      "endedAt": "2027-01-02T07:10:39.579Z",
       "exitCode": 0,
-      "passed": 47,
+      "passed": 3,
       "failed": 0,
-      "skipped": 0,
-      "log": "/tmp/measure1384.FmrCvWm8/phase2/craft.log",
-      "logSha256": "798f3d5fd556f5dc6930177d9302712133b11929644de7fa7d20a48bbf3ed7db",
+      "skipped": 4,
+      "log": "/tmp/measure1384.FmrCvWm8/labels/work.log",
+      "logSha256": "9fcb306f70e3d0cfbc23746770abd8dc382c337ea5a8572aa9b35f6239e370e9",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "d2a96feebec01d2c4623168d987c82d58fa04c0fba43a571872a86546e33a9df"
+          "sha256": "a192ef75c9604ba6f03e9c7088d7ec2d38d0bcb5c55c9d1dbca27b3432dbfcab"
         }
       ],
-      "context": "隔离 PostgreSQL 16、Chromium 使用原工艺跟单及质检任务。手机印花发 10 回 6 接着回 4，桌面绣花再穿插另一厂发回 2。核对请求、原记录、剩余数量、照片和分次检查。图片上传目的地用测试存储。一起复核原批次、待办和路由单测。"
-    },
-    {
-      "id": "washing",
-      "kind": "tests",
-      "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/bulk-washing-browser-postgres.test.ts -t assigned\\ logistics\\ records30\\|preserves\\ both\\ module\\ and\\ object\\ denial --reporter=verbose --reporter=json --outputFile.json=/tmp/measure1384.FmrCvWm8/phase2/washing.json",
-      "testedHead": "b1a065cc2cd1162a73be9785bd243810ccaee3c9",
-      "sourceFingerprint": "fc663c61a707dc7830795a0df723504a8f8660968f49bff6950cec71c90c214b",
-      "cwd": "/tmp/measure1384.FmrCvWm8/src",
-      "startedAt": "2027-01-02T05:26:31.509Z",
-      "endedAt": "2027-01-02T05:27:32.168Z",
-      "exitCode": 0,
-      "passed": 2,
-      "failed": 0,
-      "skipped": 7,
-      "log": "/tmp/measure1384.FmrCvWm8/phase2/washing.log",
-      "logSha256": "e3c6bd64a71a52ec80c5e349dcb730da7f2066246486918caa35875a564ad936",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "a0384857f8d3e3bb17856f8b373709839f92ddbe9a54808b474d7755433c1a0f"
-        }
-      ],
-      "context": "隔离 PostgreSQL 16、Chromium 使用普通洗水跟单与质检的我的待办，原入口发 30 回 20 并检查 20。复核无关岗位不能办理。"
+      "context": "隔离 PostgreSQL 16 和 Chromium。主管查看真返工及做尾进度，工人手机实际报数，主管和 IE 核量后回看历史。工人乙从三单中报两单各一件，逐次返回，再由主管核量、IE 复核，核对历史页首次展示和原工资明细。交叉检查无效单价、在途单、已完成单、浏览器后退和原链接。"
     },
     {
       "id": "rework",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/pr13-receipt-work-browser-postgres.test.ts -t opens\\ the\\ exact\\ receipt\\ report.\\*replacement\\ false\\|tail\\ supervisor\\ opens\\ the\\ exact\\ receipt --reporter=verbose --reporter=json --outputFile.json=/tmp/measure1384.FmrCvWm8/phase2/rework.json",
-      "testedHead": "b1a065cc2cd1162a73be9785bd243810ccaee3c9",
-      "sourceFingerprint": "fc663c61a707dc7830795a0df723504a8f8660968f49bff6950cec71c90c214b",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/original-quality-rework-startup-browser-postgres.test.ts -t checks\\ garment\\ reporting\\ through\\ correction --reporter=verbose --reporter=json --outputFile.json=/tmp/measure1384.FmrCvWm8/labels/rework.json",
+      "testedHead": "c4ea35f2dbd815da2a7d29fc9e257a8f0a7f1988",
+      "sourceFingerprint": "7a06ab15910f6feb346fff826ab909fbb7b982aa14141445252f7d9508ece139",
+      "inputPaths": [
+        ".env.example",
+        ".gitattributes",
+        ".github",
+        ".gitignore",
+        ".node-version",
+        ".nvmrc",
+        "AGENTS.md",
+        "README.md",
+        "apps",
+        "eslint.config.js",
+        "infra",
+        "package-lock.json",
+        "package.json",
+        "packages",
+        "scripts",
+        "tests/acceptance",
+        "tests/fixtures",
+        "tests/helpers",
+        "tests/inspection-report-fixture.ts",
+        "tests/integration/acceptance-active-slot-chain.test.py",
+        "tests/integration/acceptance-capacity-permissions.test.py",
+        "tests/integration/acceptance-capacity.test.py",
+        "tests/integration/development-creation-browser-steps.ts",
+        "tests/integration/helpers",
+        "tests/integration/member-module-policy-postgres.cases.ts",
+        "tests/integration/original-quality-rework-startup-browser-postgres.test.ts",
+        "tests/integration/own-tail-responsibility-history.cases.ts",
+        "tests/integration/production-analysis-postgres.cases.ts",
+        "tests/integration/receiving-analysis-postgres.cases.ts",
+        "tests/integration/sample-analysis-postgres.cases.ts",
+        "tests/integration/work-analysis-postgres.cases.ts",
+        "tsconfig.base.json",
+        "vitest.business-chain.config.ts",
+        "vitest.config.ts",
+        "vitest.postgres-immediate.config.ts"
+      ],
+      "inputFingerprint": "12555bc3fa073310c4ae8726ebdd4d1b81963f941d2196c70384ed47a8c7ac0f",
       "cwd": "/tmp/measure1384.FmrCvWm8/src",
-      "startedAt": "2027-01-02T05:28:42.348Z",
-      "endedAt": "2027-01-02T05:30:57.805Z",
+      "startedAt": "2027-01-02T07:00:47.594Z",
+      "endedAt": "2027-01-02T07:02:58.630Z",
       "exitCode": 0,
       "passed": 2,
       "failed": 0,
-      "skipped": 4,
-      "log": "/tmp/measure1384.FmrCvWm8/phase2/rework.log",
-      "logSha256": "cf49fe900e56fa90520a1ae2893e0e10f9edc7137df56334f2860e5cb408da96",
+      "skipped": 5,
+      "log": "/tmp/measure1384.FmrCvWm8/labels/rework.log",
+      "logSha256": "fdbd32e2cd61e74dc5be92ec9f307e7c7dfe059057c888d2f7664edaa5592e05",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "87443d368266ba2d926ee63562908701d6462c00afbc183ff22a3b86caec4260"
+          "sha256": "328eaab4b4725990df819b95fedafa3b6c5f021219042c17c95c3177534e834c"
         }
       ],
-      "context": "隔离 PostgreSQL 16 与 Chromium。主管从待办核对真返工、报告、单号和节点，另由主管及 IE 办做尾。第一次在做尾完成后旧回货看板链接被站内通知遮挡，保留失败日志。相同版本未改断言复跑，两条完整通过。未变更通知。"
+      "context": "Chromium 与独立 PostgreSQL 测试库。原成衣返工按工人报数、纠错、尾部与 IE 复核到实付依据，对照普通和其他工艺。选跑两条已有关联用例，未执行套件中无关项目。随后仅调整独立做尾套件的页面准备及旧文案单测，当前应用、服务、契约和本组实办用例输入均保持原样。"
     },
     {
-      "id": "checks",
+      "id": "checked",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/unit/full-gate-risk-map.test.ts tests/unit/order-centered-workflow-ui.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/measure1384.FmrCvWm8/phase2/checks.json",
-      "testedHead": "b1a065cc2cd1162a73be9785bd243810ccaee3c9",
-      "sourceFingerprint": "fc663c61a707dc7830795a0df723504a8f8660968f49bff6950cec71c90c214b",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/unit/acceptance-navigation-state.test.ts tests/unit/action-readiness-contract.test.ts tests/unit/business-chain-ui-contract.test.ts tests/unit/business-copy-noise-contract.test.ts tests/unit/business-facing-workflow-ui.test.ts tests/unit/existing-order-tail-inspection-waiver.test.ts tests/unit/full-gate-risk-map.test.ts tests/unit/garment-report-correction.test.ts tests/unit/historical-node-write-boundary.test.ts tests/unit/ie-precount.test.ts tests/unit/list-pagination.test.ts tests/unit/merchandiser-responsibility-deduction-access.test.ts tests/unit/mobile-image-consistency.test.ts tests/unit/mobile-operation-controls-responsive.test.ts tests/unit/n04-assignment-workforce-ux.test.ts tests/unit/optional-tail-inspection.test.ts tests/unit/order-centered-workflow-ui.test.ts tests/unit/order-detail-information-architecture.test.ts tests/unit/own-factory-approval-web.test.ts tests/unit/pmc-release-readonly-api.test.ts tests/unit/pr04-new-flow-boundary.test.ts tests/unit/quantity-information-hierarchy.test.ts tests/unit/receiving-quantity-ceiling.test.ts tests/unit/request-response-feedback.test.ts tests/unit/responsibility-task-page.test.ts tests/unit/rework-contracts.test.ts tests/unit/rework-detail-permission-ux.test.ts tests/unit/rework-initiation-access.test.ts tests/unit/rework-initiation-workbench.test.ts tests/unit/rework-node-history.test.ts tests/unit/rework-v2-pr05-tail-ie-review.test.ts tests/unit/rework-v2-unified-execution.test.ts tests/unit/rework-web-behavior.test.ts tests/unit/root-global-business-bypass.test.ts tests/unit/root-ui-entry-contract.test.ts tests/unit/system-business-number-presentation.test.ts tests/unit/system-dialog.test.ts tests/unit/tail-defective-quantity.test.ts tests/unit/tail-inspection-cost-bearer.test.ts tests/unit/tail-inspection-parallel-flow.test.ts tests/unit/tail-inspection-rejection-contract.test.ts tests/unit/uat-16-closure.test.ts tests/unit/uat-worker-role-review-ui.test.ts tests/unit/ui-prototype.test.ts tests/unit/v1-prelaunch-default-candidates-frontline.test.ts tests/unit/v1-prelaunch-effective-quantity.test.ts tests/unit/v1-prelaunch-frontline-minimal.test.ts tests/unit/v1-prelaunch-information-uniqueness.test.ts tests/unit/v1-prelaunch-performance-pr11.test.ts tests/unit/v1-prelaunch-performance-pr12.test.ts tests/unit/v1-prelaunch-pr-06-ui-workspace.test.ts tests/unit/v1-prelaunch-pr-09-mobile-density.test.ts tests/unit/v1-prelaunch-receiving-rework-contract.test.ts tests/unit/v1-tail-assignment-parity.test.ts tests/unit/wage-basis-return.test.ts tests/unit/whole-inspection-quantity-ceiling.test.ts tests/unit/whole-order-review-live-refresh.test.ts tests/unit/whole-order-review.test.ts tests/unit/work-assignment-usability.test.ts tests/unit/work-reporting-assignees.test.ts tests/unit/work-reporting-batch-performance.test.ts tests/unit/work-reporting.test.ts tests/unit/workflow-navigation-access-contract.test.ts tests/unit/workflow-task-page.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/measure1384.FmrCvWm8/labels/checked.json",
+      "testedHead": "c4ea35f2dbd815da2a7d29fc9e257a8f0a7f1988",
+      "sourceFingerprint": "9c077c938af2aece5e7c7aa5352caef7aae05d60678101be9c42bc466ed625ce",
+      "inputPaths": [
+        ".env.example",
+        ".gitattributes",
+        ".github",
+        ".gitignore",
+        ".node-version",
+        ".nvmrc",
+        "AGENTS.md",
+        "README.md",
+        "apps",
+        "eslint.config.js",
+        "infra",
+        "package-lock.json",
+        "package.json",
+        "packages",
+        "scripts",
+        "tests/acceptance",
+        "tests/fixtures",
+        "tests/helpers",
+        "tests/inspection-report-fixture.ts",
+        "tests/integration/acceptance-active-slot-chain.test.py",
+        "tests/integration/acceptance-capacity-permissions.test.py",
+        "tests/integration/acceptance-capacity.test.py",
+        "tests/integration/development-creation-browser-steps.ts",
+        "tests/integration/helpers",
+        "tests/integration/member-module-policy-postgres.cases.ts",
+        "tests/integration/own-tail-responsibility-history.cases.ts",
+        "tests/integration/production-analysis-postgres.cases.ts",
+        "tests/integration/receiving-analysis-postgres.cases.ts",
+        "tests/integration/sample-analysis-postgres.cases.ts",
+        "tests/integration/work-analysis-postgres.cases.ts",
+        "tests/unit",
+        "tsconfig.base.json",
+        "vitest.business-chain.config.ts",
+        "vitest.config.ts",
+        "vitest.postgres-immediate.config.ts"
+      ],
+      "inputFingerprint": "b9a07f3419dd8fb2ec42c6e138057f0452644a2e9c386be5c7c9d6c833cb8c16",
       "cwd": "/tmp/measure1384.FmrCvWm8/src",
-      "startedAt": "2027-01-02T05:25:07.320Z",
-      "endedAt": "2027-01-02T05:25:09.489Z",
+      "startedAt": "2027-01-02T07:04:41.899Z",
+      "endedAt": "2027-01-02T07:05:19.612Z",
       "exitCode": 0,
-      "passed": 146,
+      "passed": 487,
       "failed": 0,
       "skipped": 0,
-      "log": "/tmp/measure1384.FmrCvWm8/phase2/checks.log",
-      "logSha256": "d1f38cfc5006114933742539a025361d3a4240425c0b0c99b7bb0baf4717115b",
+      "log": "/tmp/measure1384.FmrCvWm8/labels/checked.log",
+      "logSha256": "eb9eb4a8155f8bb0b0b889ff1e6774fda31202749f899c1bbcb96ae8e2cdc901",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "883f150d105c9e63075f02a5562c2274d681fd3397bb76c3c4ce95a1b356dbc0"
+          "sha256": "fe042c5c4f1fff9547bd39dbd5d934139c4cde7d472bc4d8f1629a02f6eb6fe3"
         }
       ],
-      "context": "原两份单测先检出新浏览器用例未登记正确测试配置，以及返工前缀末尾冒号被拆开。登记本次测试到原有浏览器套件配置，固定文案整体交给原做尾替换逻辑，保留原断言复验。"
+      "context": "原单测覆盖工人入口、可操作条件、界面提示、历史只读和真实计件约束。原四项写死单一返工文字的断言按两种业务名分别检查。附历史首帧正常和工序未完成的反例。"
     }
   ],
   "rules": [
     {
-      "source": "Eric 批准在做尾和返工现场验收后单独处理工艺回仓和共用待办。保持原工艺、质检和成衣收货规则，不改权限和业务记录。新浏览器用例沿用同类原入口测试配置。",
-      "rule": "工艺发出记录直接带入本厂款色、未回片数和发出标识。收完一笔不影响另一笔。质检仍按对应回仓记录和明细分别保存照片。",
-      "initialization": "旧页中另厂发回 2 后，首笔未回 4 却显示可办 0。改用本工艺当前未回的各行，没有原厂记录时可沿用旧供应厂输入。仓库任务仍归原入口。",
-      "dateAndPermission": "沿用服务器记时、原派工、回仓数量、工艺顺序和版本检查。工艺跟单按分配操作，检查仍交原质检，照片保留原检查范围。",
-      "expectation": "印花、绣花发 10 回 6 后原页余 4 可保存，无须重开。另一厂的 2 片收完即退出填报区。先回的 6 片有独立检查和照片，其他批次不被放行。",
+      "source": "Eric 批准本轮一张修复工人返回后的任务列表、做尾与返工文案以及已复核记录初次误报异常。不改报数、核价、核量和计薪规则。",
+      "rule": "从本人上数页返回原列表时，按原岗位重新读取仍待办理的工序。只余一单也留在列表。原本单条直入和工作台返回路径保留。",
+      "initialization": "首次进入保留原链接、单任务直入和任务分页。返回先进入读取态，再用本人任务接口的结果展示。读取失败不沿用旧清单。",
+      "dateAndPermission": "原工人本人任务和整查人员范围沿用原授权。只重新读一次，不重提报数，不改事件时间。",
+      "expectation": "三张可办单先后提交两单，第一次回列表还剩两单，第二次剩一单且可继续选择。同笔数量与工资不重复。",
       "reads": [
-        "apps/web/src/factory-flow-panel.tsx",
-        "apps/api/src/production-platform/factory-flow-service.ts",
-        "apps/web/src/factory-qc-photo-fields.tsx",
-        "packages/contracts/src/factory-flow.ts"
+        "apps/api/src/rework/work-reporting-routes.ts",
+        "apps/api/src/rework/work-reporting-service.ts",
+        "apps/web/src/list-pagination.tsx"
       ],
       "oldTests": [
-        "tests/unit/full-gate-risk-map.test.ts",
-        "tests/unit/factory-batch-ledger.test.ts",
-        "tests/integration/factory-supervision-instances-browser-postgres.test.ts"
+        "tests/unit/v1-prelaunch-frontline-minimal.test.ts",
+        "tests/unit/mobile-image-consistency.test.ts"
       ],
       "writes": [
-        "apps/web/src/factory-batch-panel.tsx",
-        "apps/web/src/factory-flow-panel.css",
-        "scripts/test-suite-plan.mjs",
-        "tests/integration/craft-return-logistics-browser-postgres.test.ts",
-        "tests/integration/factory-supervision-instances-browser-postgres.test.ts"
+        "apps/web/src/frontline-landing-page.tsx",
+        "apps/web/src/frontline-task-page.tsx",
+        "tests/integration/pr13-receipt-work-browser-postgres.test.ts",
+        "tests/unit/mobile-image-consistency.test.ts",
+        "tests/unit/v1-prelaunch-frontline-minimal.test.ts"
       ],
       "newTests": [
-        "tests/integration/craft-return-logistics-browser-postgres.test.ts",
-        "tests/integration/factory-supervision-instances-browser-postgres.test.ts"
+        "tests/integration/pr13-receipt-work-browser-postgres.test.ts"
       ],
       "checks": [
-        "craft",
-        "checks"
+        "work",
+        "checked"
       ]
     },
     {
-      "source": "Eric 批准在做尾和返工现场验收后单独处理工艺回仓和共用待办。保持原工艺、质检和成衣收货规则，不改权限和业务记录。新浏览器用例沿用同类原入口测试配置。",
-      "rule": "待办按实际目标显示来源。洗水发收与洗后检查显示对应款号和原范围，只有实际返工和本厂做尾使用各自单据名称和号码。",
-      "initialization": "旧页对带订单信息但没有专用文案的任务使用返工单兜底。沿用既有任务、订单和路由，无须重建待办或历史。",
-      "dateAndPermission": "待办的可见条件、提醒与截止时间均保持。保留原洗水跟单、质检、做尾及返工岗位权限和处理入口。",
-      "expectation": "普通洗水跟单及质检从待办打开原单，发 30 回 20 后合格 20，余 10。两种待办均无返工占位。无权限人员不得办理，真返工和做尾继续走原路径。",
+      "source": "Eric 批准本轮一张修复工人返回后的任务列表、做尾与返工文案以及已复核记录初次误报异常。不改报数、核价、核量和计薪规则。",
+      "rule": "按当前单据原类型展示进度人员、报数、历史、核量和原有操作提示。真实返工、整查以及特殊工艺保留原义。",
+      "initialization": "读已有 rework_kind，工人仅随授权任务读类型。原历史沿用历史单据类型，旧响应可缺类型。只改显示，旧任务和历史资料原样读取。",
+      "dateAndPermission": "不改工人、主管、 IE 的权限、工序或任务截止时间。已完成的历史记录只读，真返工的流程不变。",
+      "expectation": "做尾主管展开看到做尾人员，工人上数弹窗显示返回做尾，历史显示做尾执行。真返工人员、真返工报数和特殊工艺仍按对应角色办理。",
       "reads": [
-        "apps/api/src/production-platform/bulk-washing-todos.ts",
-        "packages/contracts/src/todo-presentation.ts",
-        "packages/contracts/src/todo-destination.ts",
-        "apps/api/src/production-platform/bulk-washing-service.ts"
+        "apps/api/src/rework/rework-business-detail-service.ts",
+        "apps/api/src/rework/work-reporting-routes.ts",
+        "apps/web/src/frontline-task-page.tsx",
+        "packages/contracts/src/reporting.ts"
       ],
       "oldTests": [
-        "tests/unit/order-centered-workflow-ui.test.ts",
-        "tests/integration/pr13-receipt-work-browser-postgres.test.ts",
-        "tests/unit/todo-presentation.test.ts",
-        "tests/unit/todo-destination-parity.test.ts"
+        "tests/integration/original-quality-rework-startup-browser-postgres.test.ts",
+        "tests/unit/work-reporting.test.ts",
+        "tests/unit/rework-node-history.test.ts"
       ],
       "writes": [
-        "apps/web/src/my-todos-page.tsx",
-        "tests/integration/bulk-washing-browser-postgres.test.ts"
+        "apps/api/src/rework/rework-node-history.ts",
+        "apps/api/src/rework/work-reporting-service.ts",
+        "apps/web/src/rework-detail-page.tsx",
+        "apps/web/src/rework-node-history-page.tsx",
+        "apps/web/src/whole-order-review-panel.tsx",
+        "apps/web/src/work-reporting-form.tsx",
+        "packages/contracts/src/index.ts",
+        "tests/integration/pr13-receipt-work-browser-postgres.test.ts",
+        "tests/unit/action-readiness-contract.test.ts",
+        "tests/unit/business-facing-workflow-ui.test.ts",
+        "tests/unit/order-detail-information-architecture.test.ts",
+        "tests/unit/receiving-quantity-ceiling.test.ts",
+        "tests/unit/rework-node-history.test.ts",
+        "tests/unit/v1-prelaunch-default-candidates-frontline.test.ts"
       ],
       "newTests": [
-        "tests/integration/bulk-washing-browser-postgres.test.ts"
+        "tests/integration/pr13-receipt-work-browser-postgres.test.ts"
       ],
       "checks": [
-        "washing",
-        "craft",
+        "work",
         "rework",
-        "checks"
+        "checked"
+      ]
+    },
+    {
+      "source": "Eric 批准本轮一张修复工人返回后的任务列表、做尾与返工文案以及已复核记录初次误报异常。不改报数、核价、核量和计薪规则。",
+      "rule": "已复核记录首次呈现时，用历史单价及临时工系数计算提示，后续核对仍用相同规则。真实无效价格或工序不完整继续提示。",
+      "initialization": "历史记录的首帧和刷新都从同份原快照初始化。可编辑单据保留原输入和校验，不替业务填价格或修改工资。",
+      "dateAndPermission": "沿用原历史版本、原复核人与实际完成时间。主管可核量，IE 可复核，历史不开放编辑。",
+      "expectation": "各一件的两单复核后各计 1.50 元，真实单价填零仍提示异常，历史尾部确认和 IE 复核首次无错误闪现，原工序未完仍提示。",
+      "reads": [
+        "apps/api/src/rework/rework-history-review.ts",
+        "apps/api/src/rework/rework-node-history.ts",
+        "apps/web/src/rework-node-history-page.tsx"
+      ],
+      "oldTests": [
+        "tests/unit/whole-order-review.test.ts",
+        "tests/unit/rework-node-history.test.ts"
+      ],
+      "writes": [
+        "apps/api/src/rework/rework-node-history.ts",
+        "apps/web/src/rework-node-history-page.tsx",
+        "apps/web/src/whole-order-review-panel.tsx",
+        "tests/integration/pr13-receipt-work-browser-postgres.test.ts",
+        "tests/unit/rework-node-history.test.ts"
+      ],
+      "newTests": [
+        "tests/integration/pr13-receipt-work-browser-postgres.test.ts",
+        "tests/unit/rework-node-history.test.ts"
+      ],
+      "checks": [
+        "work",
+        "checked"
       ]
     }
   ]

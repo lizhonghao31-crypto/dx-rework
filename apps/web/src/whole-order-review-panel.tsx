@@ -84,10 +84,28 @@ const reworkStatusLabel = (status: WholeOrderReviewResponse["reworkStatus"]): st
 type ReviewReport = WholeOrderReviewResponse["reports"][number];
 type PriceReviewDecision = "approved" | "rejected";
 
+// History already has the snapshot on first render. Seed the editable
+// fields from the same values before evaluating any readiness conditions.
+type Inputs = Record<string, string>;
+function priceValues(overview?: WholeOrderReviewResponse, current: Inputs = {}): Inputs {
+  return Object.fromEntries((overview?.processes ?? []).map(process => [
+    process.configurationItemId,
+    current[process.configurationItemId] ?? (process.finalUnitPrice === null ? "" : String(process.finalUnitPrice)),
+  ]));
+}
+
+function coefficientValues(overview: WholeOrderReviewResponse | undefined, current: Inputs, field: "multiplier" | "reason"): Inputs {
+  return Object.fromEntries((overview?.temporaryWorkers ?? []).map(worker => {
+    const id = `${worker.configurationItemId}:${worker.personId}`;
+    return [id, current[id] ?? String(worker[field] ?? "")];
+  }));
+}
+
 export function WholeOrderReviewPanel({
   reworkOrderId,
   onChanged,
   embedded = false,
+  finishing = false,
   iePrecounts,
   history,
   onReviewReadForbidden,
@@ -95,10 +113,15 @@ export function WholeOrderReviewPanel({
   reworkOrderId: string;
   onChanged: () => Promise<void>;
   embedded?: boolean;
+  finishing?: boolean;
   iePrecounts?: IePrecountOverview;
   history?: { data: WholeOrderReviewResponse; tail?: TailInspectionResponse | null; node: "whole_order_review" | "final_quantity_ie_review" };
   onReviewReadForbidden?: () => void;
 }) {
+  const workName = finishing ? "做尾" : "返工";
+  const approvedMessage = finishing
+    ? "IE 已复核通过，本厂做尾已完成。"
+    : "IE 已复核通过，工资已按批准的有效数量和最终价格锁定并进入责任判定。";
   const historyMessage = history?.node === 'final_quantity_ie_review' && history.data.finalConfirmation
     ? `复核结果：${history.data.finalConfirmation.status==='approved'?'已通过':history.data.finalConfirmation.status==='rejected'?'已退回':'待复核'}${history.data.finalConfirmation.reviewReason ? ` · ${history.data.finalConfirmation.reviewReason}` : ''}` : '';
   const formatUnitPrice = (value:number|null) => value === null ? "—" : `¥${formatBusinessDecimal(value, history ? 2 : 3)}`;
@@ -116,9 +139,9 @@ export function WholeOrderReviewPanel({
   const [coefficientSectionExpanded, setCoefficientSectionExpanded] = useState(false);
   const [coefficientExpanded, setCoefficientExpanded] = useState<Record<string, boolean>>({});
   const [correctionInputs, setCorrectionInputs] = useState<Record<string, string>>({});
-  const [priceInputs, setPriceInputs] = useState<Record<string, string>>({});
-  const [multipliers, setMultipliers] = useState<Record<string, string>>({});
-  const [multiplierReasons, setMultiplierReasons] = useState<Record<string, string>>({});
+  const [priceInputs, setPriceInputs] = useState(() => priceValues(history?.data));
+  const [multipliers, setMultipliers] = useState(() => coefficientValues(history?.data, {}, "multiplier"));
+  const [multiplierReasons, setMultiplierReasons] = useState(() => coefficientValues(history?.data, {}, "reason"));
   const [priceReviewDecisions, setPriceReviewDecisions] = useState<Record<string, PriceReviewDecision>>({});
   const attempts = useRef<Record<string, string>>({});
   const currentOrder = useRef(reworkOrderId);
@@ -137,18 +160,9 @@ export function WholeOrderReviewPanel({
         ? current[report.workReportId] ?? String(report.effectiveQuantity)
         : String(report.effectiveQuantity),
     ])));
-    setPriceInputs((current) => Object.fromEntries(overview.processes.map((process) => [
-      process.configurationItemId,
-      current[process.configurationItemId] ?? (process.finalUnitPrice === null ? "" : String(process.finalUnitPrice)),
-    ])));
-    setMultipliers((current) => Object.fromEntries(overview.temporaryWorkers.map((worker) => {
-      const id = `${worker.configurationItemId}:${worker.personId}`;
-      return [id, current[id] ?? String(worker.multiplier)];
-    })));
-    setMultiplierReasons((current) => Object.fromEntries(overview.temporaryWorkers.map((worker) => {
-      const id = `${worker.configurationItemId}:${worker.personId}`;
-      return [id, current[id] ?? worker.reason ?? ""];
-    })));
+    setPriceInputs(current => priceValues(overview, current));
+    setMultipliers(current => coefficientValues(overview, current, "multiplier"));
+    setMultiplierReasons(current => coefficientValues(overview, current, "reason"));
   };
 
   const load = async () => {
@@ -188,7 +202,7 @@ export function WholeOrderReviewPanel({
       if (currentOrder.current !== reworkOrderId) return;
       applyOverview(overview);
       setTailData(tail);
-      if (overview.reviewId) setMessage("IE 已复核通过，工资已按批准的有效数量和最终价格锁定并进入责任判定。");
+      if (overview.reviewId) setMessage(approvedMessage);
       else if (overview.reworkStatus === "pending_final_quantity_ie_review") setMessage("请 IE 核对工序数量和拟定价格，只能通过或退回。");
       else if (overview.reworkStatus === "pending_order_review") {
         const rejected = overview.finalConfirmation?.status === "rejected"
@@ -199,7 +213,7 @@ export function WholeOrderReviewPanel({
           : overview.specialProcessType === "other_craft" ? "逐道核对工人有效数量，其他工艺独立核量。"
           : overview.tailInspectionRequired ? "逐工序核对工序与整查有效数量；工序数量不超过整查即可提交。" : `本单无需${specialProcessLabel(overview)}；逐工序核对工人有效数量后提交。`);
       } else if (overview.reworkStatus === "in_progress") {
-        setMessage(overview.tailInspectionRequired ? `返工人员与${specialProcessLabel(overview)}全部完成报数后进入尾部确认。` : "返工人员全部完成报数后进入尾部确认。");
+        setMessage(overview.tailInspectionRequired ? `返工人员与${specialProcessLabel(overview)}全部完成报数后进入尾部确认。` : `${workName}人员全部完成报数后进入尾部确认。`);
       } else setMessage("");
     } finally {
       if (requestInFlight.current === reworkOrderId) requestInFlight.current = null;
@@ -259,7 +273,7 @@ export function WholeOrderReviewPanel({
         rejectedPersonId: personId,
         reason: reason.trim(),
       }, applyOverview);
-      setMessage("已驳回该报数；原记录保留，执行人可在 N04 重新报数。");
+      setMessage("已驳回该报数；原记录保留，执行人可重新报数。");
     } catch (cause) {
       setMessage(cause instanceof Error ? cause.message : "报数驳回失败");
     }
@@ -345,7 +359,7 @@ export function WholeOrderReviewPanel({
     if (!allComplete) {
       const issue = externalMode ? "等待原外厂返修范围全部实际回仓。" : inspectionCeiling
         ? "请先补齐有效报数并处理工序超数。"
-        : "请等待全部返工报数完成。";
+        : `请等待全部${workName}报数完成。`;
       setMessage(issue);
       await alertInApp(issue, { title: "数量暂不能提交 IE", confirmLabel: "知道了" });
       return;
@@ -441,7 +455,7 @@ export function WholeOrderReviewPanel({
         applyOverview,
       );
       setMessage(decision === "approved"
-        ? externalMode ? "IE 已复核本版实回数量，进入原责任判定。" : "IE 复核已通过，工资已按批准的有效数量和最终价格锁定并进入责任判定。"
+        ? externalMode ? "IE 已复核本版实回数量，进入原责任判定。" : approvedMessage
         : "已退回尾部最终数量确认。");
     } catch (cause) {
       const failure = describeRequestFailure(cause, "IE 复核失败");
@@ -482,7 +496,7 @@ export function WholeOrderReviewPanel({
   const readinessIssues = [
     ...(!allComplete ? [externalMode ? "等待原外厂返修实际回仓" : inspectionCeiling
       ? "补齐有效报数并处理工序超数"
-      : "等待全部返工报数"] : []),
+      : `等待全部${workName}报数`] : []),
     ...(priceIssue ? ["填写每个工序有效的最终单价"] : []),
     ...(coefficientIssue ? ["检查临时工工资调整"] : []),
   ];
@@ -542,11 +556,11 @@ export function WholeOrderReviewPanel({
     {!embedded && <Surface>
       <div className="section-title">
         <div>
-          <h2>{tailStage ? "N05 · 尾部最终数量确认" : ieStage ? "N06 · IE复核" : "返工完成进度"}</h2>
+          <h2>{tailStage ? "尾部最终数量确认" : ieStage ? "IE 复核" : `${workName}完成进度`}</h2>
           {message && <p role="status">{message}</p>}
         </div>
         <StatusBadge tone={tailStage || ieStage ? "warning" : allComplete ? "success" : "info"}>
-          {reworkStatusLabel(data.reworkStatus)}
+          {finishing && data.reworkStatus === "in_progress" ? "正在做尾" : reworkStatusLabel(data.reworkStatus)}
         </StatusBadge>
       </div>
     </Surface>}
@@ -618,7 +632,7 @@ export function WholeOrderReviewPanel({
             {tailStage && <div className="quantity-process-price">
               <div className="quantity-process-price__copy">
                 <b>最终价格</b>
-                <small>{`N03 已审 ${formatUnitPrice(process.finalUnitPrice)}；不调整可保留原价`}</small>
+                <small>IE 核准单价 {formatUnitPrice(process.finalUnitPrice)}</small>
               </div>
               {(history || moduleWritable && data.canReview) && <InsetField
                 label={`拟提交单价（元/${process.pricingUnit === "piece" ? "件" : "小时"}）`}

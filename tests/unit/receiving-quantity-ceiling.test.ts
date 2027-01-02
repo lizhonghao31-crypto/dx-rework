@@ -70,7 +70,7 @@ describe("receiving-linked rework quantity ceiling", () => {
       readFile("apps/web/src/process-worker-assignment-form.tsx", "utf8"),
       readFile("apps/web/src/legacy-process-configuration-form.tsx", "utf8"),
     ]);
-    expect(work).toContain('title: "返工报数提交失败"');
+    expect(work).toContain('title: `${workName}报数提交失败`');
     expect(work).toContain('title: "流程提交失败"');
     expect(tail).toContain('title: "整查报数提交失败"');
     expect(whole).toContain('title: "数量提交失败"');

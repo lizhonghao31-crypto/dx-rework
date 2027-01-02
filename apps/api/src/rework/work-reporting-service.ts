@@ -41,6 +41,7 @@ type ReturnedReportRow = Readonly<{
 }>;
 type OrderRow = Readonly<{
   rework_order_id: string; rework_no: string | null; status: string; version: number;
+  rework_kind?: ReworkWorkTasksResponse["reworkKind"];
   craft_rework_execution?: "factory" | "internal" | null;
   special_process_type?: "none" | "inspection" | "other_craft" | null; other_craft_description?: string | null;
   style_no: string | null; order_no: string | null; merchandiser_user_id: string | null;
@@ -136,6 +137,7 @@ export class WorkReportingService {
     const externalRepair = order.craft_rework_execution === "factory" && this.canReadOrderWideExecution(actor)
       ? await readExternalCraftRepairProof(this.database, reworkOrderId) : undefined;
     return { reworkOrderId, reworkStatus: order.status as ReworkWorkTasksResponse["reworkStatus"], orderVersion: order.version, specialProcessType: order.special_process_type ?? null, otherCraftDescription: order.other_craft_description ?? null, tasks,
+      ...(tasks.length && order.rework_kind ? { reworkKind: order.rework_kind } : {}),
       ...(externalRepair === undefined ? {} : { externalRepair: externalRepair ? this.physicalProgress(externalRepair) : null }),
     };
   }
@@ -1087,7 +1089,7 @@ export class WorkReportingService {
   }
 
   private async order(client: Pick<Pool, "query"> | PoolClient, id: string, locked: boolean): Promise<OrderRow> {
-    const result = await client.query<OrderRow>(`SELECT rework_order_id,rework_no,status,version,style_no,order_no,merchandiser_user_id,processing_factory_type,processing_factory_supplier_id,processing_factory_supplier_version,problem_part,problem_description,rework_quantity,special_process_type,other_craft_description,to_jsonb(rework_orders)->>'craft_rework_execution' AS craft_rework_execution FROM rework_orders WHERE rework_order_id=$1 AND status<>'deleted'${locked ? " FOR UPDATE" : ""}`, [id]);
+    const result = await client.query<OrderRow>(`SELECT rework_order_id,rework_no,status,version,style_no,order_no,merchandiser_user_id,processing_factory_type,processing_factory_supplier_id,processing_factory_supplier_version,problem_part,problem_description,rework_quantity,special_process_type,other_craft_description,to_jsonb(rework_orders)->>'rework_kind' AS rework_kind,to_jsonb(rework_orders)->>'craft_rework_execution' AS craft_rework_execution FROM rework_orders WHERE rework_order_id=$1 AND status<>'deleted'${locked ? " FOR UPDATE" : ""}`, [id]);
     return result.rows[0] ?? error("返工单不存在", 404, "NOT_FOUND");
   }
 
