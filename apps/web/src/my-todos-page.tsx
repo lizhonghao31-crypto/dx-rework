@@ -56,6 +56,26 @@ const todoModules: readonly Readonly<{ id: TodoModule; label: string }>[] = [
 
 const taskTitle = todoTaskTitle;
 
+function linkedOrderSummary(todo: TodoResponse) {
+  const order = todo.orderContext;
+  if (todo.route.routeName === "wage_period_detail") return "工资期间核对任务";
+  if (!order) return "单据关联信息待读取";
+  const style = "款号：" + (order.styleNo ?? "未填写");
+  if (todo.route.routeName === "digital_bulk_washing") {
+    // The washing task already names the action in its title. Keep its scope here.
+    const suffix = " · " + taskTitle(todo);
+    const scope = order.status.endsWith(suffix) ? order.status.slice(0, -suffix.length) : "";
+    return scope ? style + " · " + scope : style;
+  }
+  if (todo.route.reworkOrderId || [
+    "rework_detail", "process_configuration", "whole_order_review", "responsibility_detail",
+    "own_factory_approval", "external_responsibility_detail",
+  ].includes(todo.route.routeName)) {
+    return style + " · " + workTodoCaption("返工单", order.reworkKind) + "：" + (order.reworkNo ?? "待生成");
+  }
+  return order.poNumbers?.length ? style + " · PO：" + order.poNumbers.join("、") : style;
+}
+
 const categoryLabel = (todo: TodoResponse): string => {
   const labels: Record<string, string> = {
     digital_garment_quality: todo.taskTitle ?? "成衣到仓质检",
@@ -357,11 +377,7 @@ export function MyTodosPage() {
               ? `款号：${order?.styleNo ?? "未填写"} · 新加工厂：${todo.route.transferContract.supplierName} · 合同 V${todo.route.transferContract.version}`
               : todo.entityType === "digital_task" ? `款号：${order?.styleNo ?? "未记录"}${todo.route.developmentRound?` · 第${todo.route.developmentRound}轮`:""}${order?.poNumbers?.length?` · PO：${order.poNumbers.join("、")}`:""}` : todo.entityType === "supplier_onboarding" ? `供应商：${order?.supplierName ?? ""}` : todo.entityType === "pattern_room_order" ? `板房订单：${order?.orderNo ?? ""} · ${order?.styleNo ?? ""}` : todo.entityType === "sample" ? `样衣：${order?.orderNo ?? ""} · ${order?.styleNo ?? ""}` : (todo.entityType === "sourcing_case" || todo.entityType === "production_order")
               ? `款号：${order?.styleNo ?? "未填写"} · 供应商：${order?.supplierName ?? "待选厂"}`
-              : order
-                ? `款号：${order.styleNo ?? "未填写"} · ${order.reworkKind === "inhouse_finishing" ? "做尾单：" : "返工单："}${order.reworkNo ?? "待生成"}`
-                : todo.route.routeName === "wage_period_detail"
-                  ? "工资期间核对任务"
-                  : "单据关联信息待读取";
+              : linkedOrderSummary(todo);
             return (
               <div className="my-todo-card" key={todo.todoId}>
                 {todo.todoType==='recipient_routing_exception'&&todo.category==='recipient_routing_exception'&&todo.sourceAction==='todo.recipient_blocked' ? <div className="my-todo-row"><b className="my-todo-index">{String((page-1)*pageSize+index+1).padStart(2,'0')}</b><div className="my-todo-primary"><div className="my-todo-title"><h2>待办接手安排</h2><StatusBadge tone="warning">需要转交</StatusBadge></div><p>{orderSummary}</p><TodoRoutingTransfer key={`${queryOwner}:${todo.todoId}`} todo={todo} canManage={routingAccess.manage} onChanged={()=>setRefresh(value=>value+1)}/></div></div> : blocked ? (
@@ -389,7 +405,7 @@ export function MyTodosPage() {
                     <div className="my-todo-metrics" aria-label="待办业务信息">
                       <span><small>当前节点</small>{categoryLabel(todo)}</span>
                       <span><small>{todo.entityType === "production_order" ? "风险持续" : "节点停留"}</small>{formatNodeDuration(todo.createdAt,todo.timing)}</span>
-                      {todo.entityType === "production_order" ? <span><small>生产进度</small>{formatBusinessDecimal(todo.productionProgress ?? 0)}%</span> : ["sample", "pattern_room_order", "supplier_onboarding", "digital_task"].includes(todo.entityType) ? null : <span><small>相关金额</small>待核定</span>}
+                      {todo.entityType === "production_order" ? <span><small>生产进度</small>{formatBusinessDecimal(todo.productionProgress ?? 0)}%</span> : todo.route.routeName === "digital_bulk_washing" || ["sample", "pattern_room_order", "supplier_onboarding", "digital_task"].includes(todo.entityType) ? null : <span><small>相关金额</small>待核定</span>}
                       <span><small>截止</small>{["sourcing_contract_return","sourcing_transfer_contract_return","sourcing_price_contract_return","sourcing_schedule_contract_return"].includes(todo.category) ? "见订单回签状态" : todo.entityType==="digital_task"&&!todo.dueAt&&todo.timing?todo.timing.status==="unlimited"?"无独立时限":todo.timing.reason??"截止待核实":formatDueAt(todo.dueAt,todo.timing?.exclusive)}</span>
                     </div>
                   </a>
