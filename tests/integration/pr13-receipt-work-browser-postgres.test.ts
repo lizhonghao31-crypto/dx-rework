@@ -82,7 +82,8 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     requests++;
     const data=await route.fetch();
     if(requests===1){await held;await route.fulfill({response:data});}
-    else if(requests===2)await route.fulfill({status:503,json:{error:{message:'TEST 进度暂不可读'}}});
+    else if(requests===2)await route.fulfill({response:data});
+    else if(requests===3)await route.fulfill({status:503,json:{error:{message:'TEST 进度暂不可读'}}});
     else await route.fulfill({json:{...await data.json(),tasks:[]}});
    });
    await page.goto(h.base+url);
@@ -94,6 +95,14 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await page.getByText('2人',{exact:true}).first().waitFor();
    expect.soft(requests).toBe(1);
    expect.soft(indicator).toBe(1);
+   // Returning to the same order after a partial report must read live progress again,
+   // even when the version of the order did not change.
+   const steps=page.locator('.rework-workflow__desktop-grid');
+   await steps.locator('a.is-future').first().click();
+   await page.locator('.n04-progress-summary').waitFor({state:'detached'});
+   await steps.locator('a.is-current').first().click();
+   await page.locator('.n04-progress-summary').waitFor();
+   expect(requests).toBe(2);
    await page.reload();
    await page.getByText(/TEST 进度暂不可读|任务进度读取失败/).first().waitFor();
    expect.soft(await page.locator('body').innerText()).not.toMatch(/暂无返工任务|未完成 0|已完成 0/);

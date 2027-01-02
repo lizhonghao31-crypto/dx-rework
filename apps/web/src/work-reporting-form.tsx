@@ -64,7 +64,13 @@ const readTasks = (orderId: string, signal?: AbortSignal) =>
 // Page-local only. Never reuse an earlier order, user or revision after a change.
 export function startProgressRead(orderId: string, actorId: string, signal: AbortSignal) {
   const result = readTasks(orderId, signal).then(tasks => ({ tasks }), (error: unknown) => ({ error }));
-  return { orderId, actorId, result };
+  // Partial reports do not change the order version. A returning form needs fresh tasks.
+  let consumed = false;
+  return { orderId, actorId, take() {
+    if (consumed) return null;
+    consumed = true;
+    return result;
+  }};
 }
 
 const requestNoContent = async (path: string, init?: RequestInit): Promise<void> => {
@@ -333,7 +339,7 @@ export function WorkReportingForm({
     if (history) return history;
     if (!reworkOrderId) return null;
     const requestNumber = ++factsRequest.current;
-    const early = initial && initial.read.orderId === reworkOrderId ? await initial.read.result : null;
+    const early = initial && initial.read.orderId === reworkOrderId ? await initial.read.take() : null;
     if (early && "error" in early) throw early.error;
     const loaded = early && early.tasks.reworkOrderId === reworkOrderId && early.tasks.orderVersion === initial?.version
       ? early.tasks : await readTasks(reworkOrderId);
