@@ -569,7 +569,7 @@ export function WholeOrderReviewPanel({
       <div className="quantity-review-heading">
         <div>
           <h2>{externalMode ? "核对原外厂实回数量" : "按工序核对"}</h2>
-          <p>{externalMode ? externalRepair ? `实际回仓 ${formatBusinessDecimal(externalRepair.returnedQuantity)} / ${formatBusinessDecimal(externalRepair.requiredQuantity)} 片，无本厂计件工资。` : "本轮回仓依据待核。" : tailStage ? "主管可改个人有效数量和最终单价。原报数和 IE 初次核价保留。" : "IE 只读核对系统锁定的数量事实与价格提案。"}</p>
+          <p>{externalMode ? externalRepair ? `实际回仓 ${formatBusinessDecimal(externalRepair.returnedQuantity)} / ${formatBusinessDecimal(externalRepair.requiredQuantity)} 片，无本厂计件工资。` : "本轮回仓依据待核。" : history ? "历史核量记录，仅供查看。" : tailStage ? moduleWritable && data.canReview ? "主管可改个人有效数量和最终单价。原报数和 IE 初次核价保留。" : "个人有效数量和最终单价仅供查看。" : "IE 只读核对系统锁定的数量事实与价格提案。"}</p>
         </div>
         <StatusBadge tone={ready ? "success" : "warning"}>
           {ready ? "全部可确认" : "存在异常"}

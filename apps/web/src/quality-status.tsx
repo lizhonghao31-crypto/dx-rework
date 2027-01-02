@@ -4,6 +4,7 @@ import type {QualityDirectoryItem,ReceiptWorkStage} from '@dx-rework/contracts/p
 export function WorkStatus({stage}:{stage:ReceiptWorkStage|null|undefined}){
  switch(stage){
   case 'configure': return <StatusBadge tone="warning">待配置工序</StatusBadge>;
+  case 'quantity_review': return <StatusBadge tone="warning">待 IE 核量</StatusBadge>;
   case 'finishing': return <StatusBadge tone="danger">正在做尾</StatusBadge>;
   case 'reworking': return <StatusBadge tone="danger">正在返工</StatusBadge>;
   case 'done': return <StatusBadge tone="success">已完成</StatusBadge>;

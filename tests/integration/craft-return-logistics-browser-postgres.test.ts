@@ -13,13 +13,13 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
 (url?describe.sequential:describe.skip)('craft return in the assigned factory task',()=>{
  let h:Awaited<ReturnType<typeof supplychainSettingsBrowser>>;
  beforeAll(async()=>{
-  h=await supplychainSettingsBrowser(url!,await mkdtemp(join(tmpdir(),'dx-craft-returns-')),{fullApp:true,strictFactoryQcPhotos:true});
+  h=await supplychainSettingsBrowser(url!,await mkdtemp(join(tmpdir(),'dx-craft-returns-')),{fullApp:true,strictFactoryQcPhotos:true,workbenchNumberedCreation:true});
   configureTimelineAdoption(h.db,'fixed_v2');
  },180000);
  afterAll(async()=>{if(h){try{await h.writeEvidence();}finally{await h.dispose();}}});
- it.each(['印花','绣花'] as const)('%s keeps the remaining four and binds each return and inspection to its own send',async craft=>{
-  const f=h.f,multi=craft==='绣花',quantity=multi?12:10;
-  const ready=await f.bulkReady(craft,undefined,1,f.sourcing,{quantity,craftSteps:[{craftKind:multi?'embroidery':'printing',sequence:1}]});
+ it.each(['印花','绣花','绣花同量'] as const)('%s keeps the remaining four and binds each return and inspection to its own send',async craft=>{
+  const f=h.f,multi=craft==='绣花',equal=craft==='绣花同量',quantity=multi?12:equal?8:10;
+  const ready=await f.bulkReady(craft==='绣花同量'?'绣花':craft,undefined,1,f.sourcing,{quantity,craftSteps:[{craftKind:multi||equal?'embroidery':'printing',sequence:1}]});
   const cutter={...f.people['cutting-worker']!,authorizationCapability:'cutting:records:create',authorizationCapabilities:['cutting:records:create']};
   const cut=(await f.db.query('SELECT cutting_order_id FROM cutting_orders WHERE sourcing_case_id=$1',[ready.caseId])).rows[0]!;
   await ready.cutting.record(cutter,cut.cutting_order_id,{pieceCount:1,actualCutCount:quantity,attachmentIds:[await f.image(cutter)]},randomUUID());
@@ -54,12 +54,12 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   try{
    page.setDefaultTimeout(15000);
    await page.getByRole('link',{name:'打开裁后工艺、QC与发厂办理'}).click();
-   const first=await submit(10,'甲厂');
+   const first=await submit(equal?8:10,'甲厂');
    await mode('工艺回仓');
    await picture('首批');
    expect.soft(await region.innerText()).not.toMatch(/可办|原发出批次/);
    expect.soft(await region.innerText()).toContain('甲厂');
-   firstReturn=await submit(6,'甲厂',first);
+   firstReturn=await submit(equal?4:6,'甲厂',first);
    if(multi){
     await mode('工艺发出');
     const next=await submit(2,'乙厂');
@@ -83,9 +83,28 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    finalReturn=await submit(4,'甲厂',first);
    await expect.poll(()=>remaining.count()).toBe(0);
    const saved=await flow.read(f.root,ready.id);
-   expect(saved.batches!.map(b=>[b.sendFactId,b.rows[0]!.returned])).toEqual(multi?[[first,6],[saved.pendingSends![1]!.factId,2],[first,4]]:[[first,6],[first,4]]);
+   expect(saved.batches!.map(b=>[b.sendFactId,b.rows[0]!.returned])).toEqual(multi?[[first,6],[saved.pendingSends![1]!.factId,2],[first,4]]:[[first,equal?4:6],[first,4]]);
    expect(saved.inTransit).toBe(false);
   }finally{await tab.close();}
+  if(equal){
+   const directory=await h.open(f.people.qc!.actorId,1165,{},'/ui/digital-production?workspace=quality&kind=craft');
+   try{
+    const p=directory.page;
+    for(const [index,id] of [firstReturn,finalReturn].entries()){
+     const row=p.getByRole('row').filter({has:p.locator('a[href*="qualityReturn='+id+'"]')});
+     await row.waitFor({timeout:6000}).catch(async e=>{throw new Error((await p.locator('body').innerText()).slice(-500),{cause:e});});
+     expect.soft(await row.innerText()).toContain('第 '+(index+1)+' 批');
+     expect.soft(await row.innerText()).toMatch(/回仓.*\d{2}:\d{2}/);
+    }
+    for(const width of [1165,390]){
+     await p.setViewportSize({width,height:850});
+     await p.screenshot({path:join(h.evidence,'待检两批-'+width+'.png'),fullPage:true});
+    }
+    await p.locator('a[href*="qualityReturn='+finalReturn+'"]').click();
+    await p.waitForURL(url=>url.searchParams.get('qualityReturn')===finalReturn);
+    console.log('同量工艺回仓',h.evidence);
+   }finally{await directory.close();}
+  }
   const inspector=await h.open(f.people.qc!.actorId,1165,{},'/ui/digital-production?factory='+ready.id+'&factoryAction=qc');
   try{
    const p=inspector.page,group=p.getByRole('group',{name:'本批检查与放行'});

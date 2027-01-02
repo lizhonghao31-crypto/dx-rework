@@ -1,4 +1,4 @@
-import type {StockUse} from '@dx-rework/contracts/production-readiness';
+import {receiptDisplay,type StockUse} from '@dx-rework/contracts/production-readiness';
 import {PurchaseSheet} from './purchase-plan.js';
 import {Link as WarehouseReceiptLink} from '@astryxdesign/core/Link';
 import {Selector} from '@astryxdesign/core/Selector';
@@ -255,9 +255,10 @@ export function ProductionReadinessPanel({resource,sourceDocumentVersion,product
   const fromWarehouse=!!batches.length||k==='fabric_receipt'&&!!sheet.warehouseReceiptCutover;
   return <div key={k} data-preparation-kind={k} ref={k==='material_investment'?readMaterialTodo:undefined} tabIndex={-1}><strong>{preparationMaterialLabels[k]}</strong>{batches.length?batches.map(row=>{
    const line=sheet.lines.find(item=>item.lineId===row.lineId);
+   const {received,pending}=receiptDisplay(row,row.invested,row.pending);
    return <small key={[row.materialId,row.lineId].join('/')}>{row.name} · {row.lineId?line?.poNumber||line?.color||'原 PO':'共享'}
-    {' · '}投 {row.invested.quantity} {row.invested.unit} · 实收 {row.received?row.received.quantity+' '+row.received.unit:'待核'}
-    {' · '}待收 {row.pending===null?'待核':row.pending+' '+row.invested.unit}</small>;
+    {' · '}投 {row.invested.quantity} {row.invested.unit} · 实收 {received===null?'待核':received+' '+row.invested.unit}
+    {' · '}待收 {pending===null?'待核':pending+' '+row.invested.unit}</small>;
   }):<span>{!fact?'未登记':!fact.valid?'凭证已失效':fact.state==='ready'?'已记录':fact.state==='partial'?'部分完成':fact.state==='withdrawn'?'已撤回':'实际情况未知'}{fact&&` · 第${fact.version}版`}</span>}{fact&&!batches.length&&<small>{fact.note}</small>}{fact?.handoverMaterials?.map((m,i)=><small key={i}>{m.name} · {m.quantity||"数量未定"} · {m.color} · {m.specification}{m.supplier&&` · 供应商：${m.supplier}`}</small>)}{!readonly&&sheet.canRecord.includes(k)&&(fromWarehouse?
   <><WarehouseReceiptLink href={urls.pageUrl('/ui/digital-production?'+new URLSearchParams({
    [sheet.orderId?'materialOrder':'materialSource']:sheet.orderId??resource.id,warehouseReceipt:'1',

@@ -315,7 +315,7 @@ export class ProductionReadinessService{
   const warehouseFacts=orderId&&a.warehouse&&cutover&&!a.preorderRecipient?
    (await readWarehouseFabricReceiptBasis(db,{kind:'order',id:orderId},asOf))?.work:undefined;
   const receipts=!a.preorderRecipient&&investment?.investmentScopeBasis?await readPurchaseReceipts(db,a.context,a.facts,a.history,asOf):[];
-  const progress=receipts.map(row=>({kind:row.kind,materialId:row.materialId,lineId:row.lineId,name:row.name,received:row.received,
+  const progress=receipts.map(row=>({...(row.noReceiptYet?{noReceiptYet:true as const}:{}),kind:row.kind,materialId:row.materialId,lineId:row.lineId,name:row.name,received:row.received,
    invested:row.purchase.invested,pending:row.balance.procurementRemaining}));
   const prior=orderId&&handover&&(a.merch||a.designer||a.leader||a.warehouse)
    ?await readPriorPurchases(db,orderId,a.history,handover,asOf):[];

@@ -7,7 +7,7 @@ import {Table} from '@astryxdesign/core/Table';
 import {TextInput} from '@astryxdesign/core/TextInput';
 import {type ReactNode,useEffect,useState} from 'react';
 import {navigateInternalPage} from './internal-navigation.js';
-import type {WarehouseReceiptListItem,WarehouseReceiptPage} from '@dx-rework/contracts/production-readiness';
+import {receiptDisplay,type WarehouseReceiptListItem,type WarehouseReceiptPage} from '@dx-rework/contracts/production-readiness';
 import {createWebUrls} from '../url-contract.js';
 import {DigitalRequestError,digitalRequest} from './digital-production-api.js';
 import {designerAstryxCss} from './designer-astryx.js';
@@ -25,7 +25,8 @@ function receiptQuantitySign(value:string|null|undefined){
  if(typeof value!=='string'||!/^\d+(?:\.\d+)?$/.test(value))return null;
  return /[1-9]/.test(value)?1:0;
 }
-export function warehouseReceiptStatus({invested,received,balance}:Pick<WarehouseReceiptListItem,'invested'|'received'|'balance'>){
+export function warehouseReceiptStatus({invested,received,balance,noReceiptYet}:Pick<WarehouseReceiptListItem,'invested'|'received'|'balance'|'noReceiptYet'>){
+ if(noReceiptYet&&!received)return '未收料';
  const actual=received?.unit===invested.unit?receiptQuantitySign(received.quantity):null;
  if(actual===null)return '实收待核';
  if(actual===0)return '实收为零';
@@ -70,7 +71,10 @@ function Receipts({route,change,back}:{route:WarehouseWorkbenchRoute;change:(nex
     {key:'orderNumber',header:'订单ID / 款号 / 客户',renderCell:row=><>{row.issuedOrderNumber??(row.orderNumber?`款号 ${row.orderNumber}`:'订单ID待核')} <OrderRushBadge value={row.orderRush}/><small>{row.customerCode??'客户待核'}</small></>},
     {key:'poNumber',header:'PO',renderCell:row=>row.poNumber??(row.lineId?'PO待核':'共享物料')},
     {key:'name',header:'原收料任务',renderCell:row=><>{row.name}<small>{row.supplier??'供应方待核'}</small></>},
-    {key:'invested',header:'投料 / 实收 / 待收',renderCell:row=><>{digit(row.invested.quantity,row.invested.unit)} / {digit(row.received?.quantity??null,row.invested.unit)} / {digit(row.balance.procurementRemaining,row.invested.unit)}</>},
+    {key:'invested',header:'投料 / 实收 / 待收',renderCell:row=>{
+     const {received,pending}=receiptDisplay(row,row.invested,row.balance.procurementRemaining);
+     return <>{digit(row.invested.quantity,row.invested.unit)} / {digit(received,row.invested.unit)} / {digit(pending,row.invested.unit)}</>;
+    }},
     {key:'assigneeName',header:'负责人',renderCell:row=>row.assigneeName??'待安排'},
     {key:'balance',header:'状态',renderCell:warehouseReceiptStatus},
     {key:'id',header:'办理',renderCell:row=><div className="pattern-actions">

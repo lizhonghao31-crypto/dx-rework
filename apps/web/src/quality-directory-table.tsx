@@ -5,6 +5,7 @@ import {Selector} from '@astryxdesign/core/Selector';
 import {TextInput} from '@astryxdesign/core/TextInput';
 import type {QualityDirectoryItem} from '@dx-rework/contracts/production-readiness';
 import {FactoryQcReports} from './factory-qc-report.js';
+import {receiptTime} from './garment-receipt-card.js';
 import {digitalRequest} from './digital-production-api.js';
 import {digitalChildDetailHref} from './digital-detail-route.js';
 import {useForegroundWait} from './foreground-loading.js';
@@ -54,7 +55,9 @@ export function QualityDirectoryTable({route,update}:{route:QualityWorkbenchRout
      <div role="cell" className="quality-count">{row.source.kind==='craft' && row.qualifiedQuantity===null
       ? <b><span>本批 </span>{row.quantity} 片</b>
       : <b><span>本批 / 合格 </span>{row.quantity} {unit} / {row.qualifiedQuantity===null?'待核':row.qualifiedQuantity+' '+unit}</b>}</div>
-     <div role="cell" className="quality-time">原期限 {row.dueAt?new Date(row.dueAt).toLocaleDateString('zh-CN',{timeZone:'Asia/Shanghai'}):'待核'}</div>
+     <div role="cell" className="quality-time">
+      {row.source.kind==='craft'&&<div>第 {row.receiptNumber} 批 · 回仓 {receiptTime(row)}</div>}
+      原期限 {row.dueAt?new Date(row.dueAt).toLocaleDateString('zh-CN',{timeZone:'Asia/Shanghai'}):'待核'}</div>
      <div role="cell" className="quality-supplier"><InspectionStatus row={row}/></div>
      <div role="cell" className="quality-act"><a data-primary={!row.inspected} href={qualityEntry(row,route)}>{row.inspected?'查看原检查':'办理本批检查'}</a></div>
     </div>;

@@ -556,7 +556,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   expect(pending.reworkStatus).toBe('pending_order_review');
   const confirm=await review.approve(auditor,id,{expectedOrderVersion:pending.orderVersion,
    finalQuantities:[{configurationItemId,finalConfirmedQuantity:20}],processPrices:[{configurationItemId,unitPrice:1}],temporaryCoefficients:[]},randomUUID());
-  await check(null);
+  await check('待 IE 核量');
   const finish=await review.reviewFinalQuantity(ie,id,{expectedOrderVersion:confirm.value.orderVersion,decision:'approved'},randomUUID());
   expect(finish.value.reworkStatus).toBe('completed');
   await check('已完成');
@@ -716,8 +716,8 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
      return;
     }
     await item.getByText(stage,{exact:true}).waitFor();
-    expect(await item.locator('.dx-badge--'+(stage==='已完成'?'success':'danger')).count()).toBe(1);
-    await capture(page,stage==='已完成'?'tail-done':'tail-active');
+    expect(await item.locator('.dx-badge--'+(stage==='已完成'?'success':stage==='待 IE 核量'?'warning':'danger')).count()).toBe(1);
+    await capture(page,stage==='已完成'?'tail-done':stage==='待 IE 核量'?'tail-check':'tail-active');
    });
    expect(await page.locator('.desktop-navigation a[href*="workspace=quality"]').count()).toBe(1);
    await checkBoardReturn(page,receipts[2]!,id,'做尾结束');
@@ -761,6 +761,9 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
      const response=await post;
      expect(response.status(),await response.text()).toBe(201);
      await worker.getByText(/项已全部报完/).waitFor();
+     await worker.locator('.frontline-work-task').getByText('已完成',{exact:true}).first().waitFor();
+     expect.soft(await worker.locator('.frontline-work-context').innerText()).toContain('已完成');
+     await worker.screenshot({path:join(evidence,'reported-'+index+'.png'),fullPage:true});
      await worker.getByRole('button',{name:/返回任务/}).click();
      await list.getByText(jobs[2]!.no,{exact:true}).waitFor();
      for(const done of jobs.slice(0,index+1))expect.soft(await list.innerText()).not.toContain(done.no);
@@ -769,9 +772,21 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    }finally{await mobile.close();}
    const ie=await h.open(f.people.ie!.actorId,1165,{},'/ui/my-tasks',true);
    try{
-    for(const {id} of jobs.slice(0,2)){
+    for(const {id,no} of jobs.slice(0,2)){
      for(const isIe of [false,true]){
       const view=isIe?ie.page:page;
+      if(isIe){
+       await page.goto(h.base+directory);
+       const row=page.getByRole('row').filter({hasText:no});
+       await row.getByRole('link',{name:'查看原单'}).waitFor();
+       expect.soft(await row.innerText()).toContain('待 IE 核量');
+       await page.screenshot({path:join(evidence,no+'-list.png'),fullPage:true});
+       await view.goto(h.base+'/ui/my-tasks');
+       const todo=view.locator('.my-todo-row').filter({hasText:no}).first();
+       await todo.waitFor();
+       expect.soft(await todo.locator('h2').innerText()).toContain('复核做尾数量');
+       await view.screenshot({path:join(evidence,no+'-todo.png'),fullPage:true});
+      }
       await view.goto(h.base+'/ui/tasks/'+id+'?node='+(isIe?'final_quantity_ie_review':'whole_order_review'));
       const submit=view.getByRole('button',{name:isIe?'通过':'确认数量并提交 IE',exact:true});
       await submit.waitFor();
@@ -801,6 +816,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
     await page.goto(h.base+'/ui/tasks/'+jobs[0]!.id+'?view=node-history&node='+node);
     await page.locator('.quantity-review-heading').getByText('全部可确认').waitFor();
     expect.soft(await page.locator('html').getAttribute('data-false-alarm')).toBeNull();
+    expect.soft(await page.locator('.quantity-review-heading').innerText()).not.toContain('可改');
     if(node==='whole_order_review')expect(await page.locator('.quantity-process-price__copy').innerText()).toContain('IE 核准单价 ¥1.5');
     expect.soft(await page.locator('.whole-order-review-flow').innerText()).not.toMatch(/N0[3-6]|返工/);
     await page.screenshot({path:join(evidence,node+'.png'),fullPage:true});

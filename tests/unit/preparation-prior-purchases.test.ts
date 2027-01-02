@@ -1,8 +1,8 @@
 import {randomUUID} from 'node:crypto';
 import {expect,it} from 'vitest';
-import type {PreparationMaterialFact,PurchasePlan} from '@dx-rework/contracts/production-readiness';
+import {receiptDisplay,type PreparationMaterialFact,type PurchasePlan} from '@dx-rework/contracts/production-readiness';
 import {validateInvestmentRows,materialBasisChanged,sourceHandoverChanged,currentPreparationMaterials} from '../../apps/api/src/production-platform/preparation-material-repository.js';
-import {deriveWarehouseReceiptWork,warehouseReceiptScope} from '../../apps/api/src/production-platform/warehouse-receipt-projection.js';
+import {deriveWarehouseReceiptWork,warehouseReceiptScope,warehouseReceiptCommonView} from '../../apps/api/src/production-platform/warehouse-receipt-projection.js';
 import {freezeMaterialIssueBasis} from '../../apps/api/src/production-platform/warehouse-material-issue.js';
 import {projectWarehouseIssueAllocation} from '../../apps/api/src/production-platform/warehouse-issue-allocation.js';
 import {priorPurchaseBalance,priorPurchases,purchaseIssues,historicalFabricReceipts} from '../../apps/api/src/production-platform/preparation-prior-purchases.js';
@@ -25,6 +25,18 @@ const receipt:PreparationMaterialFact={...base,...ref,kind:'fabric_receipt',scop
  warehouseReceipt:{materialId,materialFingerprint:'cotton',kind:'fabric_receipt',unit:'米',quantity:'500',lineId:null,supplierId,scopeRef:'whole',
  investment:{recordId:purchase.recordId,version:1}}};
 const work=(history:PreparationMaterialFact[])=>deriveWarehouseReceiptWork({history,facts:currentPreparationMaterials(history,null),lines:[]},at);
+it('shows zero only before first delivery, never invents a stock movement or clears an ambiguous balance',()=>{
+ const other={...receipt,warehouseReceipt:{...receipt.warehouseReceipt!,supplierId:randomUUID(),quantity:'18'}};
+ const empty=work([original,purchase,other])[0]!;
+ expect(empty).toMatchObject({noReceiptYet:true,receiptVersion:1,received:null,activeBatches:[]});
+ const display=(item:typeof empty)=>receiptDisplay(item,item.purchase.invested,item.balance.procurementRemaining);
+ expect(display(empty)).toEqual({received:'0',pending:'520'});
+ expect(display(warehouseReceiptCommonView(empty,false))).toEqual({received:null,pending:null});
+ expect(display(work([original,purchase,{...receipt,occurredAt:null}])[0]!)).toEqual({received:null,pending:null});
+ const ambiguous={...base,recordId:randomUUID(),kind:'fabric_receipt' as const,quantities:purchase.quantities};
+ expect(display(work([original,purchase,ambiguous])[0]!)).toEqual({received:null,pending:null});
+ expect(display(work([original,purchase,receipt])[0]!)).toEqual({received:'500',pending:'20'});
+});
 it('retains an unchanged purchase and its receipt when one sibling is added, never revives invalid evidence',()=>{
  const history=[current,previous,purchase,receipt];
  expect(work(history)).toMatchObject([{materialId,received:{quantity:'500'},balance:{procurementRemaining:'20'}}]);
