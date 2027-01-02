@@ -698,7 +698,7 @@ it.skipIf(!url)('采购缺口：原跟单旧页、仓库超收与订正、跨单
     expect.objectContaining({key:'accessories_ready',scopeRef:'whole',completed:true,occurredAt:null,precision:'unknown'}));
    expect(stale.purchasePlan!.rows.find(r=>r.stock)).toMatchObject({remaining:'0',invested:'1',stock:{held:'160',transit:'0',free:'0'}});
    expect(stale.purchasePlan!.remainingCost).toBe('255.04');
-   await pg.getByRole('button',{name:'填入全部缺口'}).click();
+   await pg.getByRole('button',{name:'一键填入余量'}).click();
    expect(await pg.getByLabel('TEST 棉 · 本次采购量').inputValue()).toBe('16.8');
    await pg.getByLabel('本次情况 / 订正原因').fill('TEST 采购与实收同时办理');
    await pg.getByRole('region',{name:'采购清单'}).screenshot({path:join(evidence,'before.png')});
@@ -730,7 +730,7 @@ it.skipIf(!url)('采购缺口：原跟单旧页、仓库超收与订正、跨单
    await checkGate(false);
    const current=await openPurchase();
    try{
-    await current.page.getByRole('button',{name:'填入全部缺口'}).click();
+    await current.page.getByRole('button',{name:'一键填入余量'}).click();
     expect(await current.page.getByLabel('TEST 棉 · 本次采购量').inputValue()).toBe('');
     expect(await current.page.getByLabel('TEST 配布 · 本次采购量').inputValue()).toBe('8');
     await current.page.getByRole('region',{name:'采购清单'}).screenshot({path:join(evidence,'current.png')});

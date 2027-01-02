@@ -159,7 +159,7 @@ export function ProductionReadinessPanel({resource,sourceDocumentVersion,product
  const selectedFact=sheet.facts.find(f=>f.kind===(investmentOnly?'material_investment':kind)&&f.scopeRef==='whole');
  const handover=sheet.facts.find(row=>row.kind==='design_handover'&&row.scopeRef==='whole'&&row.state==='ready'&&row.valid);
  const handedMaterials=(handover?.handoverMaterials??[]).filter(row=>row.materialId&&handover?.investmentScopeBasis?.materialIds.includes(row.materialId));
- const purchaseRows=handover?investmentRows(handover,selectedFact,sheet.lines,purchases):[];
+ const purchaseRows=handover?investmentRows(handover,selectedFact,sheet.lines,purchases,sheet.purchasePlan):[];
  const plan=kind==='material_investment'?sheet.purchasePlan:undefined;
  const batch=!!plan&&quantityIndex===null||kind==='material_investment'&&investmentOnly&&quantityIndex===null&&purchaseRows.length>1&&['ready','partial'].includes(state);
  const applicability=sheet.preorderApplicabilityCandidates??[],chosenProof=proofCandidate;

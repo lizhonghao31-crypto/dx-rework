@@ -1,7 +1,7 @@
 import {describe,expect,it} from 'vitest';
 import type {DevelopmentMaterial} from '@dx-rework/contracts/digital-development';
 import {AdvanceApplicationSchema,type PurchasePlan} from '@dx-rework/contracts/production-readiness';
-import {materialDemand,moneyTotal,purchaseAmount,purchaseItem,verifyPurchase} from '../../apps/api/src/production-platform/purchase-plan.js';
+import {advanceScope,materialDemand,moneyTotal,purchaseAmount,purchaseItem,verifyPurchase} from '../../apps/api/src/production-platform/purchase-plan.js';
 
 const lines=[{lineId:'black',quantity:40,color:'黑'},{lineId:'blue',quantity:60,color:'蓝'}];
 const fabric={unit:'米',unitPrice:'12.80',consumption:'0.84'};
@@ -13,6 +13,25 @@ const approval:PurchasePlan={basis:'test',mode:'advance',review:null,total:'384'
  rows:[{...item,requested:'30',remaining:'30',invested:'0',amount:'384',lines:[]}]};
 
 describe('B5-A 预投料和正式采购共用原采购事实',()=>{
+ it('009 预投只允许交接指定的 PO，多个适用 PO 也不重复分配财务额度',()=>{
+  const blue=advanceScope({garmentColor:'蓝'},lines,[]);
+  expect(blue).toEqual({advanceLineIds:['blue']});
+  const plan:PurchasePlan={...approval,rows:[{...approval.rows[0]!,...blue}]};
+  expect(verifyPurchase(plan,[row(6,'blue')],[row(6,'blue')])).toBe(false);
+  expect(verifyPurchase(plan,[row(24,'blue')],[row(30,'blue')])).toBe(true);
+  for(const id of [null,'black'])expect(()=>verifyPurchase(plan,[row(6,id)],[row(6,id)])).toThrow(/PO/);
+  const other={lineId:'other',quantity:20,color:'蓝'};
+  const range=advanceScope({productionLineIds:['blue','other']},[...lines,other],[]);
+  expect(range.advanceLineIds).toEqual(['blue','other']);
+  const split={...approval,rows:[{...approval.rows[0]!,...range}]};
+  expect(verifyPurchase(split,[row(6,'other')],[row(24,'blue'),row(6,'other')])).toBe(true);
+  expect(()=>verifyPurchase(split,[row(7,'other')],[row(24,'blue'),row(7,'other')])).toThrow(/超出/);
+  expect(advanceScope({productionLineIds:['gone']},lines,[]).issue).toBeTruthy();
+  expect(advanceScope({garmentColor:'绿'},lines,[]).issue).toBeTruthy();
+  expect(advanceScope({garmentColor:'蓝'},[],[])).toEqual({});
+  expect(advanceScope({},lines,[row(6)])).toEqual({});
+  expect(()=>verifyPurchase(approval,[row(1,'blue')],[row(1,'blue')])).toThrow(/PO/);
+ });
  it('05-08 价格、规格、供应商编号和版本属于审批依据，不能串用',()=>{
   for(const change of [{unitPrice:'12.81'},{specification:'60支'},{supplierReference:{supplierId:'s2',version:1}},
     {supplierReference:{supplierId:'s1',version:2}}]){

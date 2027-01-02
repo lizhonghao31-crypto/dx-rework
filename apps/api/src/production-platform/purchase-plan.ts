@@ -56,6 +56,18 @@ export function purchaseItem(m:DevelopmentMaterial,valid:boolean):PurchaseItem{
 }
 
 type Line={lineId:string;quantity:number;color:string};
+// An advance has no per-PO quotas. An unrestricted purchase stays shared,
+// but a restricted material must be recorded against an applicable PO.
+export function advanceScope(material:Pick<NonNullable<PreparationMaterialFact['handoverMaterials']>[number],'productionLineIds'|'garmentColor'>,
+ lines:Line[],bought:Actual[]):Pick<PurchaseLine,'advanceLineIds'|'issue'>{
+ const ids=material.productionLineIds;
+ const eligible=lines.filter(l=>ids?ids.includes(l.lineId):!material.garmentColor||l.color===material.garmentColor).map(l=>l.lineId);
+ const restricted=eligible.length<lines.length||(!ids&&!!material.garmentColor&&eligible.length===1);
+ if((ids&&ids.length!==eligible.length)||(lines.length&&!eligible.length)||
+    bought.some(b=>b.lineId!==null&&!eligible.includes(b.lineId)))return {issue:'请核对交接物料适用的 PO'};
+ if(bought.some(b=>b.lineId===null))return ids&&restricted?{issue:'请核对原共享投料范围'}:{};
+ return restricted||bought.length?{advanceLineIds:eligible}:{};
+}
 type ReviewRow=CostSnapshot['rows'][number];
 // The gross amount already received belongs to the order, including fabric
 // since dispatched. Only the unreceived part of a real purchase is in transit.
@@ -208,7 +220,7 @@ export async function purchasePlan(db:PurchaseDB,context:PurchaseContext,facts:P
    const allowed=requests.filter(r=>r.status==='approved'&&r.orderId===orderId&&r.merchant===(context.order?.primary_merchandiser_id??handover.recipientId))
     .flatMap(r=>r.rows.filter(x=>x.identity===info.identity));
    const requested=sum(allowed.map(r=>r.quantity)),invested=sum(bought.map(r=>String(r.quantity)));
-   rows.push({...info,requested:qty(requested),invested:qty(invested),remaining:qty(positive(requested-invested)),
+   rows.push({...info,...(held&&!info.issue?advanceScope(held,lines,bought):{}),requested:qty(requested),invested:qty(invested),remaining:qty(positive(requested-invested)),
     amount:moneyTotal(allowed.map(r=>r.amount)),lines:[]});
   }
  }
@@ -220,7 +232,7 @@ export async function purchasePlan(db:PurchaseDB,context:PurchaseContext,facts:P
  const movements=lots.flatMap(l=>l.events.filter(e=>e.position.sourceId===sourceId&&allocated.has(e.position.materialId)).map(e=>e.id));
  const basis=hash([sourceId,orderId,scope.handoverRecordId,scope.handoverVersion,handover.recipientId,source.version,
   purchases?.version,requests.map(r=>[r.id,r.status]),review?.review_id,formal,receiptVersions,movements,
-  rows.map(r=>[r.identity,r.requested,r.remaining,r.issue,r.lines,...(r.stock?[r.stock.lines,r.stock.transit]:[])])]);
+  rows.map(r=>[r.identity,r.requested,r.remaining,r.issue,r.lines,...(r.advanceLineIds?[r.advanceLineIds]:[]),...(r.stock?[r.stock.lines,r.stock.transit]:[])])]);
  const retired=stockUsage(lots,sourceId).filter(x=>!rows.some(r=>r.materialId===x.materialId&&r.stock));
  return {basis,...(retired.length?{priorStock:retired}:{}),mode:warning?'blocked':formal?'formal':'advance',...(warning?{warning}:{}),review:formal?review!.revision:null,rows,
   requests,total:moneyTotal(rows.map(r=>r.amount)),remainingCost:moneyTotal(rows.map(r=>r.issue?'0':purchaseAmount(r.remaining,r.price)))};
@@ -239,9 +251,13 @@ export function verifyPurchase(plan:PurchasePlan,entries:Quantities,totals:Quant
  for(const entry of entries){
   const item=plan.rows.find(x=>x.materialId===entry.materialId);
   if(!/^\d+(?:\.\d{1,6})?$/.test(String(entry.quantity)))purchaseError('实际采购数量最多保留六位小数');
-  if(!item||item.issue||entry.unit!==item.unit||entry.lineId&&(!item.lines.some(l=>l.lineId===entry.lineId)))
+  if(!item||item.issue||entry.unit!==item.unit||
+     (plan.mode==='formal'&&entry.lineId&&!item.lines.some(l=>l.lineId===entry.lineId)))
    return purchaseError(item?.issue??'本次物料、单位或 PO 与核准范围不一致');
   if(plan.mode==='advance'){
+   const allowed=item.advanceLineIds;
+   if(allowed?(!entry.lineId||!allowed.includes(entry.lineId)):entry.lineId!==null)
+    return purchaseError('本次预投料与物料适用的 PO 不一致');
    const total=totals.filter(x=>x.materialId===entry.materialId).reduce((a,x)=>a+quotationExact(String(x.quantity)),0n);
    if(total>quotationExact(item.requested))purchaseError('投料超出财务已批准的预投料数量，请核对剩余额度');
   }
@@ -259,6 +275,7 @@ export function verifyPurchase(plan:PurchasePlan,entries:Quantities,totals:Quant
    return true;
   }
   if(quotationExact(r.requested)<=0n)return false;
+  if(plan.mode==='advance')return sum(actual)>=quotationExact(r.requested);
   if(!actual.some(x=>x.lineId))return fabricCoverage(actual,r.fabricReceipts,null)>=quotationExact(r.requested);
   return r.lines.length>0&&r.lines.every(l=>fabricCoverage(actual,r.fabricReceipts,l.lineId)>=quotationExact(l.quantity));
  });

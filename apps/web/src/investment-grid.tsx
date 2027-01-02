@@ -9,7 +9,7 @@ export const poText=(line:{color:string;poNumber?:string|null})=>[line.poNumber,
 // Only preorders explicitly identify the requested purchase amount. A garment
 // sample quantity cannot become a bulk order merely because it is numeric.
 export function investmentRows(handover:PreparationMaterialFact,prior:PreparationMaterialFact|undefined,
- lines:ProductionReadinessState['lines'],values:PurchaseInputs){
+ lines:ProductionReadinessState['lines'],values:PurchaseInputs,plan?:ProductionReadinessState['purchasePlan']){
  return (handover.handoverMaterials??[]).flatMap((m:Material)=>{
   const id=m.materialId;
   if(!id||!handover.investmentScopeBasis?.materialIds.includes(id))return [];
@@ -23,8 +23,25 @@ export function investmentRows(handover:PreparationMaterialFact,prior:Preparatio
    Math.round(q.quantity*1e6)/1e6===q.quantity)&&Number.isSafeInteger(total);
   const remaining=reliable&&/^\d+(?:\.\d{1,6})?$/.test(known)&&Number(known)>0&&Number(known)<=10000000?
    Math.max(0,Math.round(Number(known)*1e6)-total)/1e6:null;
-  const value=values[id]??{quantity:'',unit,lineId:existing.length===1?existing[0]!.lineId??'':
-   existing.length>1?'choose':m.productionLineIds&&eligible.length<lines.length?eligible.length===1?eligible[0]!.lineId:'choose':m.garmentColor&&eligible.length===1?eligible[0]!.lineId:''};
+  const item=plan?.rows.find(r=>r.materialId===id);
+  function defaultScope(){
+   if(plan?.mode==='advance'&&item){
+    const ids=item.advanceLineIds;
+    return ids?ids.length===1?ids[0]!:'choose':'';
+   }
+   if(plan?.mode==='formal'&&item){
+    if(item.purchaseScope==='shared')return '';
+    if(item.purchaseScope==='po'){
+     const open=item.lines.filter(l=>l.remaining!=='0');
+     return open.length===1?open[0]!.lineId:item.lines.length===1?item.lines[0]!.lineId:'choose';
+    }
+    if(item.lines.length===lines.length)return '';
+    return item.lines.length===1?item.lines[0]!.lineId:'choose';
+   }
+   return existing.length===1?existing[0]!.lineId??'':
+    existing.length>1?'choose':m.productionLineIds&&eligible.length<lines.length?eligible.length===1?eligible[0]!.lineId:'choose':m.garmentColor&&eligible.length===1?eligible[0]!.lineId:'';
+  }
+  const value=values[id]??{quantity:'',unit,lineId:defaultScope()};
   return [{id,m,allLines:lines.length,eligible,value,remaining,unit,total:reliable?String(total/1e6)+unit:existing.map(q=>q.quantity+q.unit).join('、')||'—'}];
  });
 }
