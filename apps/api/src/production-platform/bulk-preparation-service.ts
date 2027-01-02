@@ -1,3 +1,4 @@
+import {hasShrinkBasis,recordShrink,readShrinkLines} from './bulk-material-preshrink.js';
 import {legacyPreshrinkReady,warehouseRoles} from './warehouse-role.js';
 import {limitFactoryIssues} from './warehouse-factory-shares.js';
 import {warehouseFactories} from './warehouse-shipping.js';
@@ -72,7 +73,7 @@ export class BulkPreparationService {
   const snapshot=(await db.query("SELECT to_regclass('digital_sla_order_snapshots') AS relation")).rows[0]?.relation?(await db.query('SELECT snapshot_id FROM digital_sla_order_snapshots WHERE production_order_id=$1 ORDER BY revision DESC LIMIT 1',[id])).rows[0]:null;
   const enrolled=Boolean(snapshot);
   const parallel=existing?existing.workflow_version===2:enrolled;
-  const fabric=parallel?await bulkFabricFacts(db,id):null;
+  const fabric=parallel?await bulkFabricFacts(db,id,false,true):null;
   const reasons:string[]=[],commercialReasons:string[]=[];
   const closed=Boolean((await db.query("SELECT to_regclass('digital_order_closures') AS relation")).rows[0]?.relation&&(await db.query('SELECT 1 FROM digital_order_closures WHERE production_order_id=$1',[id])).rowCount);
   if(closed)reasons.push('母单已特殊结案，原实绩及历史继续保留');
@@ -81,7 +82,7 @@ export class BulkPreparationService {
   if(!ownerApproved)commercialReasons.push('当前选厂方案尚无有效老板批准：请主跟单在本单原外发选厂页核对当前方案，由老板按原审批流程办理');
   if(!instructionValid)reasons.push('请主跟单核对本轮大货制单并发布');
   if(lifecycle.some(r=>r.state!=='active'))reasons.push('母单或开发来源已暂停/取消');
-  return {order,source,instruction,approval,customerConfirmed,customerSampleFact,technical,ownerApproved,instructionValid,parallel,snapshotId:snapshot?.snapshot_id??null,technicalReasons:[...reasons,...(parallel?[]:commercialReasons)],reasons:[...reasons,...commercialReasons,...(parallel&&!fabric?.usable?['验布尚未合格或获准使用，请仓管在仓库中心办理验布，质量决定由原岗位办理']:[])],fabric,terminal:closed||lifecycle.some(r=>r.state!=='active')};
+  return {order,source,instruction,approval,customerConfirmed,customerSampleFact,technical,ownerApproved,instructionValid,parallel,snapshotId:snapshot?.snapshot_id??null,technicalReasons:[...reasons,...(parallel?[]:commercialReasons)],reasons:[...reasons,...commercialReasons,...(parallel&&!fabric?.usable?['整单开裁还需等其余面料通过验布或获准使用']:[])],fabric,terminal:closed||lifecycle.some(r=>r.state!=='active')};
  }
  private async current(db:DB,id:string,g:Awaited<ReturnType<BulkPreparationService['gates']>>){
   if(g.technicalReasons.length)return null;
@@ -242,7 +243,11 @@ export class BulkPreparationService {
    ...(readiness?{issueOptions:displayOptions(m.id)}:{}),
   }))],history:materialHistory.map(e=>({eventId:e.event_id,occurredAt:new Date(e.occurred_at).toISOString(),operatorName:e.display_name,...materialIssueSummary(e.payload)}))};
   const physicalCuttingReasons=cuttingRows.some(r=>r.actualCutCount===null)&&g.fabric?.warehouseInspection?.writePaused?[g.fabric.warehouseInspection.writePaused]:[];
-  return {...(shipping?{shipping}:{}),publishedBasis,physicalCuttingReasons,...(readiness?{readiness}:{}),materials,...(g.fabric?{fabric:g.fabric}:{}),canReportFabric,canDecideFabric,reference,cutting:{mode:g.approval?.cutting_process??null,completed:cutComplete,lines:cuttingRows.map(r=>({...r,actualCutCount:r.actualCutCount===null?null:Number(r.actualCutCount),pieceCount:r.pieceCount===null?null:Number(r.pieceCount)})) as BulkPreparationSheet['cutting']['lines']},orderId:id,instructionVersion:g.instruction?.version??null,sourceRound:g.source?.round_number??null,adoptedRound:g.instruction?.source_round??null,customerConfirmed:g.customerConfirmed,ownerApproved:g.ownerApproved,instructionValid:g.instructionValid,reasons:g.reasons,preparationId:prep?.preparation_id??null,preshrink:(await readBulkPreshrinkRequirement(db,prep,g.instruction?.document)).requirement,
+  const shrinkTask=tasks.find(t=>t.taskKind==='warehouse_preshrink');
+  const publicFabric=g.fabric&&hasShrinkBasis(g.fabric)?{...g.fabric,shrinkBasis:undefined}:g.fabric;
+  const shrinkLines=adoption&&prep&&shrinkTask&&hasShrinkBasis(g.fabric)?
+   await readShrinkLines(db,shrinkTask.taskId,g.fabric):undefined;
+  return {...(shrinkLines?{shrinkLines:shrinkLines.map(({materialId,lineId,reportId,done})=>({materialId,lineId,reportId,done}))}:{}),...(shipping?{shipping}:{}),publishedBasis,physicalCuttingReasons,...(readiness?{readiness}:{}),materials,...(publicFabric?{fabric:publicFabric}:{}),canReportFabric,canDecideFabric,reference,cutting:{mode:g.approval?.cutting_process??null,completed:cutComplete,lines:cuttingRows.map(r=>({...r,actualCutCount:r.actualCutCount===null?null:Number(r.actualCutCount),pieceCount:r.pieceCount===null?null:Number(r.pieceCount)})) as BulkPreparationSheet['cutting']['lines']},orderId:id,instructionVersion:g.instruction?.version??null,sourceRound:g.source?.round_number??null,adoptedRound:g.instruction?.source_round??null,customerConfirmed:g.customerConfirmed,ownerApproved:g.ownerApproved,instructionValid:g.instructionValid,reasons:g.reasons,preparationId:prep?.preparation_id??null,preshrink:(await readBulkPreshrinkRequirement(db,prep,g.instruction?.document)).requirement,
    dispatch:{version:row?.version??0,patternWorkerId:dispatchPerson(row?.pattern_worker_id),warehouseWorkerId:dispatchPerson(row?.warehouse_worker_id),cuttingWorkerId:dispatchPerson(row?.cutting_worker_id)},canDispatchPattern,canDispatchWarehouse,
    facts:prep?(await db.query('SELECT kind,recorded_at AS "recordedAt" FROM digital_bulk_preparation_facts WHERE preparation_id=$1 ORDER BY recorded_at',[prep.preparation_id])).rows:[],tasks};
  }
@@ -552,9 +557,19 @@ export class BulkPreparationService {
   if(input.kind==='预缩完成'&&(await readBulkPreshrinkRequirement(db,prep)).requirement!=='需要预缩')fail('本制单未要求预缩，不能补造预缩完成事实');
   if((await db.query('SELECT 1 FROM digital_bulk_preparation_facts WHERE preparation_id=$1 AND kind=$2',[prep.preparation_id,input.kind])).rowCount)return;
   const readiness=await productionReadiness(db,id);
+  if(input.shrink&&(input.kind!=='预缩完成'||!readiness.adoption))fail('请在当前预缩任务核对面料');
   if(readiness.adoption){
-   if(input.kind==='预缩完成'){if(readiness.fabric.warehouseInspection?.writePaused)fail(readiness.fabric.warehouseInspection.writePaused);if(!readiness.fabric.usable)fail('当前主料尚未通过有效验布或获准使用，请重新核对到仓及验布依据');}
+   if(input.kind==='预缩完成'){
+    if(readiness.fabric.warehouseInspection?.writePaused)fail(readiness.fabric.warehouseInspection.writePaused);
+    if(!input.shrink&&!readiness.fabric.usable)fail('当前主料尚未通过有效验布或获准使用，请重新核对到仓及验布依据');
+    if(!input.shrink&&hasShrinkBasis(g.fabric)&&
+     (await readShrinkLines(db,task.task_id,g.fabric)).some(line=>line.done))fail('已有面料单独预缩，请刷新后按面料办理');
+   }
    if(input.expectedReadinessRevision!==readiness.revision)fail('实际物料或技术依据已变化，请刷新当前任务');
+   if(input.shrink){
+    if(!hasShrinkBasis(g.fabric))return fail('当前面料尚无有效验布记录');
+    if(!await recordShrink(db,actor,id,task,g.fabric,input.shrink))return;
+   }
    if(input.kind!=='预缩完成'){
     const range=input.range;if(!range)return fail('请明确本次已做范围及仍欠物料，不能把局部准备记为整单完成');
     const prior=(await db.query('SELECT version FROM digital_bulk_work_ranges WHERE preparation_id=$1 AND kind=$2 ORDER BY version DESC LIMIT 1',[prep.preparation_id,input.kind])).rows[0];

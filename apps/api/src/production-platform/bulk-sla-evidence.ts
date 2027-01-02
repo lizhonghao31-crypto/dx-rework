@@ -49,7 +49,7 @@ export async function bulkSlaEvidence(db:Pick<PoolClient,'query'>,orderId:string
   result[planNode]={evidence:`task:${task.task_id}`,businessCompleted:task.state==='completed',
    ...(timing.enteredAt?{startedAt:timing.enteredAt}:{}),...(task.completed_at?{completedAt:new Date(task.completed_at).toISOString()}:{}),
    standardWarningPercent:timing.warningRatio*100,standardMinutes:timing.seconds!==null?timing.seconds/60:null,
-   ...(task.task_kind==='warehouse_preshrink'&&!fabric.usable&&task.state!=='completed'?{waitingFor:{reason:'验布尚未合格或获准使用，预缩仍等待',source:`order:${orderId}:fabric`}}:{})};
+   ...(task.task_kind==='warehouse_preshrink'&&!fabric.usable&&task.state!=='completed'?{waitingFor:{reason:'整单预缩还需等其余面料通过验布或获准使用',source:`order:${orderId}:fabric`}}:{})};
  }
  return {facts:result,preshrink,preshrinkCorrection};
 }

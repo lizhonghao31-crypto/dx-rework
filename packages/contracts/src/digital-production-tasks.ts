@@ -55,6 +55,8 @@ export type DigitalTaskDocuments = {development:DigitalTaskDocumentReference & {
 
 /** Explanations of existing gates, never additional prerequisites or approvals. */
 export function digitalConditionGuidance(condition:string,requiredRole:string,taskKind?:string):Pick<DigitalTaskBlocker,'name'|'missing'|'responsibleRole'|'action'> {
+ if(taskKind==='warehouse_preshrink'&&condition==='materials_ready')return {
+  name:'面料预缩',missing:'整单面料尚未全部就绪',responsibleRole:requiredRole,action:'已验布合格或获准使用的面料可以先预缩'};
  const known:Record<string,[string,string,string,string]>={
   business_recorded:['办理结果','本次业务结果尚未提交',requiredRole,'在本任务「当前办理」填写实际结果并提交'],
   handover_received:['实际交接','尚无本任务的实际接收记录',requiredRole,taskKind==='development_sewing'?'收到裁片后，由当前车板师傅在本任务确认接收':'实际收到实物或资料后，在本任务「确认实际接收」登记；提前安排不能代替接收'],

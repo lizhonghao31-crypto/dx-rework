@@ -7,7 +7,7 @@ import {receiptId,readWarehouseFabricInspection,warehouseFabricReportLots} from 
 export function fabricOrderArrival(report:{orderFirstReceiptAt?:string|null;arrivedAt:string|null}){
  return report.orderFirstReceiptAt??report.arrivedAt;
 }
-export async function bulkFabricFacts(db:Pick<PoolClient,'query'>,orderId:string,includeArrivalScopes=false){
+export async function bulkFabricFacts(db:Pick<PoolClient,'query'>,orderId:string,includeArrivalScopes=false,includeShrink=false){
  const reports=(await db.query(`SELECT event_id,payload,occurred_at,actor_id,recorded_at,time_quality FROM digital_production_task_events
    WHERE resource_kind='order' AND resource_id=$1 AND event_kind='bulk_fabric_report'
    ORDER BY recorded_at DESC,event_id DESC`,[orderId])).rows;
@@ -61,7 +61,7 @@ export async function bulkFabricFacts(db:Pick<PoolClient,'query'>,orderId:string
   const inspectionComplete=inspection.scopes.size>0&&[...inspection.scopes].every(key=>inspected.has(key));
   const usable=inspection.scopes.size>0&&[...inspection.scopes].every(key=>release.has(key));
   const last=usable?[...release.values()].sort((a,b)=>b.at-a.at)[0]:null;
-  return {...view,materialReports,inspectionComplete,usable,usableAt:last?new Date(last.at).toISOString():null,usableQuality:last?.quality??'缺失',
+  return {...view,shrinkBasis:includeShrink?inspection.byScope:undefined,materialReports,inspectionComplete,usable,usableAt:last?new Date(last.at).toISOString():null,usableQuality:last?.quality??'缺失',
    warehouseCoverageCurrent:Boolean(warehouseCoverageCurrent),...inspectionBasis};
  }
  if(prepared){

@@ -1,144 +1,96 @@
 {
   "version": 1,
-  "base": "f200ac70ada060473f7ea864902827e4e66003ce",
-  "sourceFingerprint": "c4565431dd1badf6e1431d7bce299fd7b120888ab5fa94800f108517ddb0ec83",
+  "base": "0adda31b2651e0cec5b3ba0b2bb1c5e7d0847005",
+  "sourceFingerprint": "9dc8e9e4419285cddfd323ff0ff8f8fa02171e6bcc278c259a382f149151bd22",
   "risk": "full",
   "checks": [
     {
-      "id": "original",
+      "id": "native",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts -t resumes\\ an\\ unnumbered\\ draft\\,\\ recovers\\ preorder\\ publication\\ and\\ formally\\ confirms\\ the\\ same\\ numbered\\ source --reporter=verbose --reporter=json --outputFile.json=/tmp/measure1384.FmrCvWm8/purchase/original.json",
-      "testedHead": "f200ac70ada060473f7ea864902827e4e66003ce",
-      "sourceFingerprint": "c4565431dd1badf6e1431d7bce299fd7b120888ab5fa94800f108517ddb0ec83",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/factory-supervision-instances-browser-postgres.test.ts -t 009\\ 主布独立\\|仓管从原待预缩办理\\|counts\\ appended\\ preshrink --reporter=verbose --reporter=json --outputFile.json=/tmp/measure1384.FmrCvWm8/shrink/native.json",
+      "testedHead": "0adda31b2651e0cec5b3ba0b2bb1c5e7d0847005",
+      "sourceFingerprint": "9dc8e9e4419285cddfd323ff0ff8f8fa02171e6bcc278c259a382f149151bd22",
       "cwd": "/tmp/measure1384.FmrCvWm8/src",
-      "startedAt": "2027-01-02T14:53:25.012Z",
-      "endedAt": "2027-01-02T14:54:57.129Z",
+      "startedAt": "2027-01-02T16:08:30.118Z",
+      "endedAt": "2027-01-02T16:12:23.220Z",
       "exitCode": 0,
-      "passed": 1,
+      "passed": 4,
       "failed": 0,
-      "skipped": 65,
-      "log": "/tmp/measure1384.FmrCvWm8/purchase/original.log",
-      "logSha256": "7f7d3f6e92a5846f518865fd77e74f224f88b7ee432720e2f931e07d4da8a4a6",
+      "skipped": 25,
+      "log": "/tmp/measure1384.FmrCvWm8/shrink/native.json",
+      "logSha256": "dba441e4cbcfb5a9bd002170ae7f39a10d1580bca96eeb175e4fb7a5450685e3",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "afc5d386c624fed8ed604768771b924b1b17731d6c2cf4ce16a830393003571a"
+          "sha256": "dba441e4cbcfb5a9bd002170ae7f39a10d1580bca96eeb175e4fb7a5450685e3"
         }
       ],
-      "context": "本次更新预投转正式的浏览器按钮断言，依受影响入口映射，在独立 dx_probe_test PostgreSQL 16 用 Chromium 续办原草稿、预下单发布和正式确认，核同一编号。"
-    },
-    {
-      "id": "flows",
-      "kind": "tests",
-      "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/cost-fee-native-browser-postgres.test.ts tests/integration/preorder-material-investment-native-browser-postgres.test.ts tests/integration/accessory-stock-native-browser-postgres.test.ts tests/integration/cost-handoff-native-browser-postgres.test.ts tests/integration/development-creation-draft-native-browser-postgres.test.ts -t 009\\ 蓝色\\|B5-A\\ 05-05\\|B5-A\\ 05-01\\|B5-A\\ 采购换算\\|B5-A\\ 033\\ 原开发色\\|B5-A\\ 033\\ 分\\ PO\\|034\\ publishes\\ directly\\|跟单两窗抢同一实收\\|采购缺口：原跟单 --reporter=verbose --reporter=json --outputFile.json=/tmp/measure1384.FmrCvWm8/purchase/flows.json",
-      "testedHead": "f200ac70ada060473f7ea864902827e4e66003ce",
-      "sourceFingerprint": "c4565431dd1badf6e1431d7bce299fd7b120888ab5fa94800f108517ddb0ec83",
-      "cwd": "/tmp/measure1384.FmrCvWm8/src",
-      "startedAt": "2027-01-02T14:50:12.948Z",
-      "endedAt": "2027-01-02T14:57:46.051Z",
-      "exitCode": 0,
-      "passed": 10,
-      "failed": 0,
-      "skipped": 92,
-      "log": "/tmp/measure1384.FmrCvWm8/purchase/flows.json",
-      "logSha256": "6da5eb59a4b71f6c70d524898ea3f1220283d469c25efe7bc6465a48af5edfce",
-      "resultReports": [
-        {
-          "format": "vitest-json",
-          "sha256": "6da5eb59a4b71f6c70d524898ea3f1220283d469c25efe7bc6465a48af5edfce"
-        }
-      ],
-      "context": "隔离 PostgreSQL 16 与 Chromium。使用真实跟单工作区、财务待办及仓库收料，核对主布 120 米、蓝色配布 15 米分两次预投的申请、投料及收料记录。旧流程包括预转正按原账抵扣、正式核价、米码换算、留料及过期页面。 同一次命令的 Vitest JSON 原始日志包含完整结果，直接用于核验。同步的控制台日志含多行调试对象，保留原件 /tmp/measure1384.FmrCvWm8/purchase/flows.log，SHA256 5f72ac4cfe31c8d459f68c61a2797184fa26d8173feabb7002675f57aa5c215b。"
+      "context": "隔离 PostgreSQL 16 与 Chromium，普通仓管从仓库中心打开预缩，核对原来未到齐时无法办理的场景、补收、重复提交、原任务及开裁。 同次原始控制台日志 /tmp/measure1384.FmrCvWm8/shrink/native.log SHA256 1b586067d3c68d0227a1628be29c67b55dd43389198c611d83a13ee3d3cc4293，使用同次 Vitest 原生 JSON 供机器校验。"
     },
     {
       "id": "unit",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/unit/advance-purchases.test.ts tests/unit/preparation-prior-purchases.test.ts tests/unit/preorder-investment-applicability.test.ts tests/unit/warehouse-material-balance.test.ts tests/unit/warehouse-adopted-demand.test.ts tests/unit/warehouse-cost-demand.test.ts tests/unit/warehouse-receipt-status.test.ts tests/unit/quotation-material-unit.test.ts tests/unit/material-bulk-checks.test.ts tests/unit/production-material-issues.test.ts tests/unit/development-formal-handover-evidence.test.ts tests/unit/business-chain-ui-contract.test.ts tests/unit/business-copy-noise-contract.test.ts tests/unit/business-facing-workflow-ui.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/measure1384.FmrCvWm8/purchase/unit.json",
-      "testedHead": "f200ac70ada060473f7ea864902827e4e66003ce",
-      "sourceFingerprint": "c4565431dd1badf6e1431d7bce299fd7b120888ab5fa94800f108517ddb0ec83",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/unit/bulk-preshrink-correction-read.test.ts tests/unit/bulk-preshrink-requirement.test.ts tests/unit/warehouse-fabric-inspection-threshold.test.ts tests/unit/task-blocker-guidance.test.ts tests/unit/warehouse-receipt-status.test.ts tests/unit/fabric-roll-report.test.ts tests/unit/material-bulk-checks.test.ts tests/unit/business-chain-ui-contract.test.ts tests/unit/business-copy-noise-contract.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/measure1384.FmrCvWm8/shrink/unit.json",
+      "testedHead": "0adda31b2651e0cec5b3ba0b2bb1c5e7d0847005",
+      "sourceFingerprint": "9dc8e9e4419285cddfd323ff0ff8f8fa02171e6bcc278c259a382f149151bd22",
       "cwd": "/tmp/measure1384.FmrCvWm8/src",
-      "startedAt": "2027-01-02T14:50:18.178Z",
-      "endedAt": "2027-01-02T14:50:37.386Z",
+      "startedAt": "2027-01-02T16:08:35.857Z",
+      "endedAt": "2027-01-02T16:08:59.089Z",
       "exitCode": 0,
-      "passed": 109,
+      "passed": 75,
       "failed": 0,
       "skipped": 0,
-      "log": "/tmp/measure1384.FmrCvWm8/purchase/unit.log",
-      "logSha256": "d365efa5be51a0a951c1c7e81075eeb1bc0baaceea0048b1a34013e24f7f0908",
+      "log": "/tmp/measure1384.FmrCvWm8/shrink/unit.log",
+      "logSha256": "5b709c9bc07cdcb92a2e0414b2a3b28811c928d954a6716c9f7b07a0c6e68900",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "52e26e1b465242923f94826398b2e03e43aea760c18338790cfce622ac318856"
+          "sha256": "b5e54dbb5051d34eca53091be5bef413c0d4bb9f174c16be0f13d7153a65efc3"
         }
       ],
-      "context": "财务批准按物料累计、指定 PO 和共享范围、旧交接、收料、库存、计量与原界面文案。"
+      "context": "验布有效范围、合格和历史放行、旧预缩例外、补收到仓与材料数量、入口和业务提示。"
     }
   ],
   "rules": [
     {
-      "source": "Eric 批准第一张独立修复预投料与采购。验收反馈 009 蓝色专用配布已批 15 米但不能填写。两处填入动作统一叫一键填入余量，登记动作保持独立。",
-      "rule": "财务按物料审批，交接确定适用 PO。跟单按批准余额购买，专用配布必须记在适用 PO，多个适用 PO 不能各领一份额度。",
-      "initialization": "原预下单没有 PO 时保留共享。原共享实投不自动重分。用现有交接范围、采购版本和物料身份过滤有效实投。历史行和收料凭据保持原样。",
-      "dateAndPermission": "财务审批、受派跟单本人投料和仓管收料沿用原有权限和业务时间。保留原采购版本校验、单位、供应商、单价及按累计限额校验。",
-      "expectation": "本地修前配布输入为空且禁用。修后主布 120 米和蓝色配布 15 米合计 1575 元。蓝色分 6、9 两笔，余量 9、0，按原 PO 收 15 米。跨 PO、超额不通过。",
+      "source": "Eric 已批准本轮第二张独立预缩。009 主布验布已合格，配布没到不能阻止主布先做。",
+      "rule": "按已采用面料和对应 PO 的实际验布放行范围独立登记预缩。同料补收保留登记，整单验布有效、所需预缩全部完成才完成原任务。",
+      "initialization": "原准备任务按技术轮次读取。已有整单完成记录和旧免预缩沿用原事实。新局部记录挂同一任务，不反写原验布、到仓或制单版本。",
+      "dateAndPermission": "沿用原任务执行权限、仓管岗位、原订单与任务锁、当前资料版本，按实际办理时间记录，不提前启动整单责任时钟。",
+      "expectation": "主布单独可办，未验配布和重复提交拒绝。补收后主布仍然有效，配布验布后只办配布。纸样及唛架完成后原开裁任务只出现一次。",
       "reads": [
-        "apps/api/src/production-platform/advance-purchases.ts",
-        "apps/api/src/production-platform/production-readiness-service.ts",
-        "apps/api/src/production-platform/warehouse-receipt-projection.ts",
-        "apps/api/src/production-platform/warehouse-fabric-report-lots.ts"
+        "apps/api/src/production-platform/production-readiness-repository.ts",
+        "apps/api/src/production-platform/warehouse-fabric-inspection-eligibility.ts",
+        "apps/api/src/production-platform/warehouse-role.ts",
+        "apps/api/src/production-platform/task-service.ts",
+        "apps/api/src/production-platform/bulk-preshrink-requirement.ts"
       ],
       "oldTests": [
-        "tests/unit/advance-purchases.test.ts",
-        "tests/unit/preparation-prior-purchases.test.ts",
-        "tests/integration/preorder-material-investment-native-browser-postgres.test.ts"
+        "tests/integration/factory-supervision-instances-browser-postgres.test.ts",
+        "tests/unit/warehouse-fabric-inspection-threshold.test.ts",
+        "tests/unit/bulk-preshrink-requirement.test.ts"
       ],
       "writes": [
-        "apps/api/src/production-platform/preparation-material-repository.ts",
-        "apps/api/src/production-platform/purchase-plan.ts",
-        "packages/contracts/src/production-readiness.ts",
-        "tests/helpers/scoped-advance-browser.ts",
-        "tests/integration/cost-fee-native-browser-postgres.test.ts",
-        "tests/unit/advance-purchases.test.ts",
-        "tests/unit/preparation-prior-purchases.test.ts"
+        "apps/api/src/production-platform/bulk-fabric-facts.ts",
+        "apps/api/src/production-platform/bulk-material-preshrink.ts",
+        "apps/api/src/production-platform/bulk-preparation-service.ts",
+        "apps/api/src/production-platform/bulk-sla-evidence.ts",
+        "apps/api/src/production-platform/sla-calculation-service.ts",
+        "apps/api/src/production-platform/warehouse-fabric-report-lots.ts",
+        "apps/web/src/bulk-preparation-panel.tsx",
+        "apps/web/src/bulk-task-workbench.tsx",
+        "apps/web/src/warehouse-fabric-lines.tsx",
+        "packages/contracts/src/bulk-preparation.ts",
+        "packages/contracts/src/digital-production-tasks.ts",
+        "tests/helpers/business-anchor-fixture.ts",
+        "tests/helpers/warehouse-original-issue-fixture.ts",
+        "tests/integration/factory-supervision-instances-browser-postgres.test.ts"
       ],
       "checks": [
-        "flows",
+        "native",
         "unit"
-      ]
-    },
-    {
-      "source": "Eric 批准第一张独立修复预投料与采购。验收反馈 009 蓝色专用配布已批 15 米但不能填写。两处填入动作统一叫一键填入余量，登记动作保持独立。",
-      "rule": "一键填入余量只填空白的可用采购量。预投按财务余额，正式按核价范围、共享或分 PO 的真实缺口及现有库存抵扣。",
-      "initialization": "正式采购使用后端核价分配，原全单共享保留，指定范围不转共享。未采用采购清单的旧交接仍按原方式办理。",
-      "dateAndPermission": "沿用原跟单工作区、核准范围与时点。填入不提交，登记后由原仓管按原投料记录收料。正式主动多买与预投不得超额继续分别处理。",
-      "expectation": "手改数量保留，填入不会自动登记。正式需求 84 米且已投 30 米只补 54 米，共享不重复；分 PO 各自收料，按码购买无尾差，旧页面不重复购买。",
-      "reads": [
-        "apps/api/src/production-platform/purchase-plan.ts",
-        "apps/api/src/production-platform/accessory-stock-plan.ts",
-        "apps/api/src/production-platform/preparation-material-repository.ts"
-      ],
-      "oldTests": [
-        "tests/integration/cost-fee-native-browser-postgres.test.ts",
-        "tests/integration/cost-handoff-native-browser-postgres.test.ts",
-        "tests/integration/development-creation-draft-native-browser-postgres.test.ts",
-        "tests/integration/accessory-stock-native-browser-postgres.test.ts"
-      ],
-      "writes": [
-        "apps/web/src/investment-grid.tsx",
-        "apps/web/src/production-readiness-panel.tsx",
-        "apps/web/src/purchase-plan.tsx",
-        "tests/integration/accessory-stock-native-browser-postgres.test.ts",
-        "tests/integration/cost-fee-native-browser-postgres.test.ts",
-        "tests/integration/cost-handoff-native-browser-postgres.test.ts",
-        "tests/integration/development-creation-draft-native-browser-postgres.test.ts"
-      ],
-      "checks": [
-        "flows",
-        "unit",
-        "original"
       ]
     }
   ]
