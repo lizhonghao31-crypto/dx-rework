@@ -267,7 +267,7 @@ export class ReworkBusinessDetailService {
     return readReworkNodeHistory(this.database, actor, detail, node, entryId);
   }
 
-  async get(actor: TrustedActorContext, reworkOrderId: string, includeOriginalNodes=false): Promise<ReworkBusinessDetail> {
+  private async readDetailRow(actor: TrustedActorContext, reworkOrderId: string) {
     const result = await this.database.query<DetailRow>(
       `SELECT
          orders.rework_order_id,orders.rework_no,orders.status,orders.version,orders.style_no,
@@ -400,10 +400,16 @@ export class ReworkBusinessDetailService {
     }
 
     const fullBusinessAccess=await this.canView(actor,row,false);
-    const attachments = await this.database.query<AttachmentRow>(
+    return { row, fullBusinessAccess };
+  }
+
+  // All image reads use the same batch, retirement and original-vs-replaced
+  // inspection rules as the detail. No workflow or pay history is needed.
+  private visibleAttachments(actor: TrustedActorContext, reworkOrderId: string, fullBusinessAccess: boolean, imageId?: string) {
+    return this.database.query<AttachmentRow>(
       `SELECT attachment.attachment_id,attachment.original_filename,attachment.mime_type,attachment.entity_type
        FROM attachments attachment
-       WHERE attachment.status='ready'
+       WHERE attachment.status='ready' AND ($4::uuid IS NULL OR attachment.attachment_id=$4)
          AND ($3::boolean OR attachment.entity_type='external_responsibility_case' OR attachment.mime_type LIKE 'image/%')
          AND NOT (
            attachment.entity_type='receiving_batch'
@@ -468,8 +474,31 @@ export class ReworkBusinessDetailService {
            )
          )
        ORDER BY attachment.created_at,attachment.attachment_id`,
-      [reworkOrderId, actor.actorId, fullBusinessAccess],
+      [reworkOrderId, actor.actorId, fullBusinessAccess, imageId ?? null],
     );
+  }
+
+  private async attachmentAccess(actor: TrustedActorContext, reworkOrderId: string) {
+    const result = await this.database.query<ReworkReadSubject>(
+      `SELECT orders.rework_order_id,orders.created_by,orders.merchandiser_user_id,supply_context.embroidery_merchandiser_user_id
+         FROM rework_orders orders LEFT JOIN rework_order_supply_context supply_context USING (rework_order_id)
+         WHERE orders.rework_order_id=$1 AND orders.status<>'deleted'`, [reworkOrderId]);
+    const row=result.rows[0];
+    if (!row || !(await this.canView(actor,row))) return null;
+    return {full:await this.canView(actor,row,false)};
+  }
+
+  async canPreviewImage(actor: TrustedActorContext, orderId: string, attachmentId: string) {
+    const access=await this.attachmentAccess(actor,orderId);
+    if(!access)return false;
+    const result=await this.visibleAttachments(actor,orderId,access.full,attachmentId);
+    return result.rows.some(row=>row.mime_type.startsWith("image/") &&
+      ["rework_order","receiving_batch","digital_garment_receipt_qc","sourcing_case"].includes(row.entity_type));
+  }
+
+  async get(actor: TrustedActorContext, reworkOrderId: string, includeOriginalNodes=false): Promise<ReworkBusinessDetail> {
+    const {row, fullBusinessAccess} = await this.readDetailRow(actor, reworkOrderId);
+    const attachments = await this.visibleAttachments(actor, reworkOrderId, fullBusinessAccess);
 
     const canReadOriginalNodes=includeOriginalNodes&&(fullBusinessAccess||
       (actor.authorizationCapabilities??[]).includes('rework:finance_nodes:read'));
@@ -922,11 +951,12 @@ export class ReworkBusinessDetailService {
       return externalCase.rows[0]?.permitted === true;
     }
     for (const reworkOrderId of reworkOrderIds) {
+      if(binding.entityType==="digital_garment_receipt_qc"){
+        if(binding.attachmentId && await this.canPreviewImage(actor,reworkOrderId,binding.attachmentId))return true;
+        continue;
+      }
       try {
         const detail=await this.get(actor, reworkOrderId);
-        if(binding.entityType==="digital_garment_receipt_qc" && !detail.attachments.some(
-          item=>item.entityType===binding.entityType && item.attachmentId===binding.attachmentId,
-        )) continue;
         if(!detail.canReadBusinessDetails && binding.mimeType?.startsWith("image/")!==true) continue;
         return true;
       } catch (error) {

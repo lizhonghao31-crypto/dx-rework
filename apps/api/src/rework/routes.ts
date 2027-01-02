@@ -425,6 +425,23 @@ export function registerReworkRoutes(app: FastifyInstance, dependencies: ReworkH
       const params = parse(FinanceNodeParamsSchema, request.params);
       return dependencies.businessDetailService!.history(await authenticatedActor(request), params.reworkOrderId, params.node, request.query.entryId);
     });
+    if(dependencies.attachments) {
+      const attachments=dependencies.attachments,detail=dependencies.businessDetailService;
+      app.get<{Params:{reworkOrderId:string;attachmentId:string}}>("/tools/attachments/:attachmentId/rework/:reworkOrderId/preview",async(request,reply)=>{
+        const {reworkOrderId,attachmentId}=request.params;
+        if(!UUID_PATTERN.test(reworkOrderId)||!UUID_PATTERN.test(attachmentId))throw new ApplicationError("NOT_FOUND","图片不存在",404);
+        const readActor=async()=>{
+          const actor=await authenticatedActor(request);
+          if(!actor.authorizationCapabilities?.some(c=>c==="tools:user" || c==="tools:read"))
+            throw new ApplicationError("FORBIDDEN","无权查看图片",403);
+          return actor;
+        };
+        const image=await attachments.readBoundImagePreview(readActor,attachmentId,
+          actor=>detail.canPreviewImage(actor,reworkOrderId,attachmentId));
+        return reply.header("Cache-Control","private, no-store").header("X-Content-Type-Options","nosniff")
+          .header("Content-Security-Policy","default-src 'none'; sandbox").type("image/webp").send(image);
+      });
+    }
     app.get<{ Params: { reworkOrderId: string }; Querystring:{originalNodes?:string} }>("/rework-orders/:reworkOrderId/business-detail", async (request) => {
       const actor=await authenticatedActor(request),{reworkOrderId}=parse(ReworkOrderParamsSchema, request.params);
       const service=dependencies.businessDetailService!;

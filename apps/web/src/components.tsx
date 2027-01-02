@@ -304,11 +304,13 @@ function MobilePrimaryNavigation({
 
 export function Shell({
   active,
+  deferTodoIndicator = false,
   children,
   mobileNavigation = "primary",
   appearance = "standard",
 }: {
   active: string;
+  deferTodoIndicator?: boolean;
   children: ReactNode;
   mobileNavigation?: "primary" | "transaction";
   appearance?: "standard" | "digital";
@@ -334,7 +336,7 @@ export function Shell({
   }, []);
 
   useEffect(() => {
-    if (!currentUser?.capabilities.includes("todo:view")) {
+    if (deferTodoIndicator || !currentUser?.capabilities.includes("todo:view")) {
       setPendingTodoCount(0);
       return;
     }
@@ -361,7 +363,7 @@ export function Shell({
       stopRefreshing();
       unsubscribe();
     };
-  }, [currentUser]);
+  }, [currentUser, deferTodoIndicator]);
 
   useEffect(() => {
     const mobile = window.matchMedia("(max-width: 800px)");

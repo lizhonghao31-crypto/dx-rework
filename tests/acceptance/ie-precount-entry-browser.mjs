@@ -25,7 +25,11 @@ try {
     page.on("pageerror", error => errors.push(String(error)));
     await page.goto(`http://127.0.0.1:${server.address().port}/?stage=${stage}&role=${role === "readonly-ie" ? "ie" : role}&readonly=${role === "readonly-ie" ? 1 : 0}&tail=${tailRequired ? 1 : 0}`);
     try {
-      if (stage === "N04" || ["ie", "readonly-ie"].includes(role)) await page.getByLabel("返工任务进度汇总").waitFor({ timeout: 5000 });
+      if (["ie", "readonly-ie"].includes(role) || (stage === "N04" && role === "delegated-ie")) {
+        await page.getByLabel("IE 工序核量").waitFor({timeout:5000});
+        assert.equal(await page.getByLabel("返工任务进度汇总").count(),0);
+        assert.equal(await page.evaluate(()=>window.iePrecountRequests.filter(r=>r.path.endsWith("/work-tasks")).length),0);
+      } else if (stage === "N04") await page.getByLabel("返工任务进度汇总").waitFor({ timeout: 5000 });
       else await page.getByRole("heading", { name: "按工序核对", exact: true }).waitFor({ timeout: 5000 });
     } catch (error) {
       console.log(await page.locator("body").innerText(), await page.evaluate(() => window.iePrecountRequests), errors);
@@ -87,7 +91,7 @@ try {
   }
   for (const fault of ["overview", "tail", "missing", "facts"]) {
     const page = await browser.newPage({viewport:{width:1440,height:900}});
-    await page.goto(`http://127.0.0.1:${server.address().port}/?stage=N05&role=${fault === "tail" ? "root" : "ie"}&tail=1&fault=${fault}`);
+    await page.goto(`http://127.0.0.1:${server.address().port}/?stage=${fault === "facts" ? "N04" : "N05"}&role=${fault === "tail" ? "root" : fault === "facts" ? "tail" : "ie"}&tail=1&fault=${fault}`);
     const expected = { overview: "TEST 审核摘要读取失败", tail: "TEST 整查读取失败", missing: "TEST 订单不存在", facts: "TEST 执行事实读取失败" };
     await page.getByText(expected[fault], {exact:true}).waitFor({timeout:5000});
     assert.equal(await page.getByRole("heading", {name:"按工序核对",exact:true}).count(),0);
@@ -98,13 +102,14 @@ try {
   for (const width of [390, 1440]) for (const readOnly of [false, true]) for (const delay of ["facts", "summary", "both"]) {
     const page = await browser.newPage({ viewport: { width, height: 900 } });
     await page.goto(`http://127.0.0.1:${server.address().port}/?stage=N05&role=ie&tail=1&delay=${delay}&readonly=${readOnly ? 1 : 0}`);
-    await page.getByLabel("返工任务进度汇总").waitFor({ timeout: 5000 });
+    await page.getByLabel("IE 工序核量").waitFor({ timeout: 5000 });
     const readEvents = await page.evaluate(() => window.ieReadEvents);
-    assert.equal(readEvents.findIndex(event => event.event === "summary403") < readEvents.findIndex(event => event.event === "facts"), delay === "facts");
+    assert.deepEqual(readEvents.map(event=>event.event),["summary403"]);
+    assert.equal(await page.evaluate(()=>window.iePrecountRequests.some(r=>r.path.endsWith("/work-tasks"))),false);
     assert.equal(await page.getByText("当前用户无权读取最终数量确认信息", { exact: true }).count(), 0);
     assert.equal(await page.getByRole("button", { name: "IE预核", exact: true }).count(), readOnly ? 0 : 1);
     assert.equal((await page.evaluate(() => window.iePrecountRequests.filter(request => request.method !== "GET"))).length, 0);
-    results.push({ width, stage: "N05", readOnly, delay, summary403BeforeFacts: delay === "facts", passed: true });
+    results.push({ width, stage: "N05", readOnly, delay, managerTasksRequested: false, passed: true });
     await page.close();
   }
   for (const width of [390, 1440]) for (const role of ["ie", "root"]) for (const late of ["facts", "summary"]) {
