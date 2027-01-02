@@ -1,29 +1,29 @@
 {
   "version": 1,
   "base": "606945553d12ead1278f39c4fbd1f8a401ae6cb5",
-  "sourceFingerprint": "75062aecf24b4bdba82b10e0f965b111a52a3d62e06a99cc543f093d4c82e587",
+  "sourceFingerprint": "da90c67acc821d9a3f63b404787f18a33f8f0f00ae0de184d7b434ad1ae28aba",
   "risk": "full",
   "checks": [
     {
       "id": "finalunit",
       "kind": "tests",
       "status": "passed",
-      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/unit/ie-precount.test.ts tests/unit/attachment-image-preview.test.ts tests/unit/rework-detail-permission-ux.test.ts tests/unit/rework-business-detail-attachment-authorization.test.ts tests/unit/work-reporting.test.ts tests/unit/work-reporting-batch-performance.test.ts tests/unit/rework-node-history.test.ts tests/unit/finance-director-rework-detail-access.test.ts tests/unit/rework-detail-responsibility-access.test.ts tests/integration/attachment-image-preview-postgres.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/measure1384.FmrCvWm8/finalunit.json",
-      "testedHead": "c58d37b5b58da95f5a5807bcccc1160d10db0f71",
-      "sourceFingerprint": "75062aecf24b4bdba82b10e0f965b111a52a3d62e06a99cc543f093d4c82e587",
+      "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/unit/ie-precount.test.ts tests/unit/attachment-image-preview.test.ts tests/unit/rework-detail-permission-ux.test.ts tests/unit/rework-business-detail-attachment-authorization.test.ts tests/unit/work-reporting.test.ts tests/unit/work-reporting-batch-performance.test.ts tests/unit/rework-node-history.test.ts tests/unit/finance-director-rework-detail-access.test.ts tests/unit/rework-detail-responsibility-access.test.ts tests/integration/attachment-image-preview-postgres.test.ts --reporter=verbose --reporter=verbose --reporter=json --outputFile.json=/tmp/measure1384.FmrCvWm8/finalunit.json",
+      "testedHead": "0548a554efbfeb13f866b344552c1c6376bffbe0",
+      "sourceFingerprint": "da90c67acc821d9a3f63b404787f18a33f8f0f00ae0de184d7b434ad1ae28aba",
       "cwd": "/tmp/measure1384.FmrCvWm8/src",
-      "startedAt": "2027-01-02T02:26:55.077Z",
-      "endedAt": "2027-01-02T02:27:54.250Z",
+      "startedAt": "2027-01-02T02:36:18.493Z",
+      "endedAt": "2027-01-02T02:36:59.282Z",
       "exitCode": 0,
       "passed": 55,
       "failed": 0,
       "skipped": 0,
       "log": "/tmp/measure1384.FmrCvWm8/finalunit.log",
-      "logSha256": "376120e8dba6f1f45e9923e3a9e9305105dae99e5fc1dfda7ff3934ddb7426e2",
+      "logSha256": "c1f34863c7b4166e270e83f749bc2a2ec747c45ebc79a79614f69153a55dd0d3",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "bc00b85794a5e4369ed1fda719771bb73035a13dc4ef60cf0c3debd9f66b6938"
+          "sha256": "28912604455dc7dc5d8931cdcf530311ac4e826797707246540f4b044f359453"
         }
       ],
       "context": "隔离 PostgreSQL 16 私有图片与签名会话、缩略图生成和授权失效。另核普通凭证授权、历史、IE 预核幂等、旧核量和金额计算。缩略图只存派生字节，每次读先核当前单据和图片范围。"
@@ -33,21 +33,21 @@
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/pr13-receipt-work-browser-postgres.test.ts tests/integration/original-quality-rework-startup-browser-postgres.test.ts -t loads\\ supervisor\\ progress\\|opens\\ the\\ exact\\ receipt\\ report\\|checks\\ garment\\ reporting\\ through\\ correction\\,\\ tail\\ and\\ IE\\ \\\\\\(other\\ craft:\\ false\\\\\\) --reporter=verbose --reporter=json --outputFile.json=/tmp/measure1384.FmrCvWm8/live.json",
-      "testedHead": "c58d37b5b58da95f5a5807bcccc1160d10db0f71",
-      "sourceFingerprint": "75062aecf24b4bdba82b10e0f965b111a52a3d62e06a99cc543f093d4c82e587",
+      "testedHead": "0548a554efbfeb13f866b344552c1c6376bffbe0",
+      "sourceFingerprint": "da90c67acc821d9a3f63b404787f18a33f8f0f00ae0de184d7b434ad1ae28aba",
       "cwd": "/tmp/measure1384.FmrCvWm8/src",
-      "startedAt": "2027-01-02T02:27:19.819Z",
-      "endedAt": "2027-01-02T02:31:37.403Z",
+      "startedAt": "2027-01-02T02:36:10.546Z",
+      "endedAt": "2027-01-02T02:39:33.019Z",
       "exitCode": 0,
       "passed": 4,
       "failed": 0,
       "skipped": 9,
       "log": "/tmp/measure1384.FmrCvWm8/live.log",
-      "logSha256": "18927dbd003e2f6631be1ab6e24b31b34d90d2f7f4934da539e58b9f28e3ded1",
+      "logSha256": "436cfa37dcf69bea5ab8d58c8e9a141290be011fa6fe2e3e0fde3acdd67e0f59",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "4a441a1a608254a1f8ecd2cd7ccc881ab91d7c3e8819d16c1a6e916f568c8d96"
+          "sha256": "38b64155c91752dab20209136b4513f72ded97329eff9c18e7e0bfe8db305277"
         }
       ],
       "context": "在隔离 PostgreSQL 16、Chromium 上从返工和做尾共用详情核验主管和 IE。真实接口先做两人分工，用延迟、失败和空数组分别检查读取状态，真实主管看工人和报告，未分配工人反查同图。通过原 IE 核价、工人报数、主管核量和最终 IE 复核，读回计件金额。以名称过滤，跳过数是同文件未选的对照项。"
@@ -57,21 +57,21 @@
       "kind": "tests",
       "status": "passed",
       "command": "node_modules/.bin/vitest run --maxWorkers=1 --config vitest.business-chain.config.ts tests/integration/module-bundles-native-browser-postgres.test.ts tests/unit/todo-indicator.test.ts -t retains\\ original\\ authorized\\ navigation\\|keeps\\ original\\ navigation\\ usable\\|counts\\ every\\ current\\ actionable\\ todo\\|returns\\ zero\\ when\\ the\\ actor --reporter=verbose --reporter=json --outputFile.json=/tmp/measure1384.FmrCvWm8/nav.json",
-      "testedHead": "c58d37b5b58da95f5a5807bcccc1160d10db0f71",
-      "sourceFingerprint": "75062aecf24b4bdba82b10e0f965b111a52a3d62e06a99cc543f093d4c82e587",
+      "testedHead": "0548a554efbfeb13f866b344552c1c6376bffbe0",
+      "sourceFingerprint": "da90c67acc821d9a3f63b404787f18a33f8f0f00ae0de184d7b434ad1ae28aba",
       "cwd": "/tmp/measure1384.FmrCvWm8/src",
-      "startedAt": "2027-01-02T02:27:55.245Z",
-      "endedAt": "2027-01-02T02:29:22.787Z",
+      "startedAt": "2027-01-02T02:36:59.291Z",
+      "endedAt": "2027-01-02T02:38:19.650Z",
       "exitCode": 0,
       "passed": 4,
       "failed": 0,
       "skipped": 8,
       "log": "/tmp/measure1384.FmrCvWm8/nav.log",
-      "logSha256": "c0f02d58c580b514b1f5acb08a8d2e268d415a3243b6e705d5df0cb21907fc8c",
+      "logSha256": "64d454dfd7fd2b9bc217a66ec65e43a39c8965cc911cd06e02d195f529bb0a5d",
       "resultReports": [
         {
           "format": "vitest-json",
-          "sha256": "c59e52fc52dc76bb5782636de9cc095974eec8f2447da60df0825678aafd3756"
+          "sha256": "5621746aff30b26e515a8bcd4e3ab83f7501a13c49414c4ecaa643c057dc1c4f"
         }
       ],
       "context": "隔离 Chromium 打开原路由并模拟模块下载失败或挂起，核实原导航与恢复入口。原待办计数和身份隔离仍按原机制。"
