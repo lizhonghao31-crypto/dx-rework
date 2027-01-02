@@ -1,9 +1,8 @@
 import {TodoProjectionService} from '../../apps/api/src/todos/projection-service.js';
 import {TodoService} from '../../apps/api/src/todos/service.js';
-import {CreateWorkReportSchema,SaveProcessConfigurationSchema} from '@dx-rework/contracts';
+import {SaveProcessConfigurationSchema} from '@dx-rework/contracts';
 import {ProcessConfigurationService} from '../../apps/api/src/rework/process-configuration-service.js';
 import {ProcessWorkerPlanService} from '../../apps/api/src/rework/process-worker-plan-service.js';
-import {WorkReportingService} from '../../apps/api/src/rework/work-reporting-service.js';
 import {WholeOrderReviewService} from '../../apps/api/src/rework/whole-order-review-service.js';
 import {ensureWithinSourceReceivingActualQuantity,sourceReceivingActualQuantity} from '../../apps/api/src/rework/receiving-quantity-ceiling.js';
 import {createHash,randomUUID} from 'node:crypto';
@@ -75,9 +74,11 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   page.setDefaultTimeout(15000);
   let release!:()=>void;
   const held=new Promise<void>(resolve=>{release=resolve;});
-  let requests=0,indicator=0;
+  let requests=0;
+  const indicatorSources:string[]=[];
   try{
-   page.on('request',r=>{if(r.url().includes('/todos/mine/indicator'))indicator++;});
+   // The previous task list can finish its own indicator request during navigation.
+   page.on('request',r=>{if(r.url().includes('/todos/mine/indicator'))indicatorSources.push(new URL(r.frame().url()).pathname);});
    await page.route('**/'+id+'/work-tasks',async route=>{
     requests++;
     const data=await route.fetch();
@@ -94,7 +95,8 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await page.locator('.n04-progress-summary').waitFor();
    await page.getByText('2人',{exact:true}).first().waitFor();
    expect.soft(requests).toBe(1);
-   expect.soft(indicator).toBe(1);
+   expect.soft(indicatorSources.filter(path=>path===url),indicatorSources.join(',')).toEqual([url]);
+   await checkProgressPeople(page,'返工');
    // Returning to the same order after a partial report must read live progress again,
    // even when the version of the order did not change.
    const steps=page.locator('.rework-workflow__desktop-grid');
@@ -397,6 +399,8 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
  });
 
  async function checkBoardReturn(page:Page,receiptId:string,id:string,label:'正在返工'|'做尾结束'){
+  const notice=page.locator('body:not(:has(.system-dialog-backdrop))').getByRole('button',{name:'我知道了',exact:true});
+  await page.addLocatorHandler(notice,async()=>{await notice.click();});
   const style=(await h.db.query('SELECT style_no FROM receiving_receipts WHERE receipt_id=$1',[receiptId])).rows[0].style_no;
   const day=beijingCalendarDate(new Date(Date.now()-86400000));
   const search=page.getByPlaceholder('快速搜索款号'),start=page.getByLabel('开始日期');
@@ -417,7 +421,7 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await order.getByRole('button',{name:/第3次收货/}).click();
    const link=order.locator('.order-board-history__entry').getByRole('link',{name:label,exact:true});
    expect(await link.getAttribute('href')).toContain(id);
-   await link.evaluate(el=>el.scrollIntoView({block:'center'}));
+   await link.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
    await link.click();
    const back=page.getByRole('link',{name:'返回来源列表',exact:true}).first();
    await back.waitFor();
@@ -477,47 +481,76 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    expect(await p.locator('.rework-detail-core-facts').innerText()).toContain(kind==='做尾'?'本厂做尾':'QC返工');
   }finally{await tab.close();}
  }
- // Advance only the split factory's 20. The two other receipts must stay unstarted.
- async function exerciseTail(id:string,check:(stage:string|null)=>Promise<void>){
+ async function checkProgressPeople(page:Page,kind:'做尾'|'返工'){
+  const toggle=page.locator('.n04-process-group__expander').first();
+  if(await toggle.getAttribute('aria-expanded')!=='true')await toggle.click();
+  const people=page.locator('.n04-worker-row').first();
+  expect.soft(await people.innerText()).toContain(kind+'人员');
+ }
+ async function activateTail(id:string,workerKey:'worker-a'|'worker-b',plannedQuantity:number,unitPrice:number,check?:(stage:string|null)=>Promise<void>){
   const {db,f}=h,config=new ProcessConfigurationService(db,undefined,undefined,undefined,new TodoProjectionService(new TodoService(db))),plan=new ProcessWorkerPlanService(db);
   const tail={...f.people['tail-supervisor']!,authorizationCapability:'process:configure',authorizationCapabilities:['process:configure','work:assign']};
   const ie={...f.people.ie!,authorizationCapability:'process:review',authorizationCapabilities:['process:review']};
-  const worker={...f.people['worker-a']!,authorizationCapability:'work:report',authorizationCapabilities:['work:report']};
+  const worker=f.people[workerKey]!;
   const person=(await db.query('SELECT person_id FROM business_people WHERE app_user_id=$1',[worker.actorId])).rows[0].person_id;
   const version=(await db.query('SELECT version FROM rework_orders WHERE rework_order_id=$1',[id])).rows[0].version;
   const saved=await config.saveDraft(tail,id,SaveProcessConfigurationSchema.parse({expectedOrderVersion:version,items:[
-   {source:'custom',customProcessName:'整理',plannedQuantity:20,pricingUnit:'piece',unitPrice:1},
+   {source:'custom',customProcessName:'整理',plannedQuantity,pricingUnit:'piece',unitPrice},
   ]}),randomUUID());
   const active=saved.value.configuration!,configurationItemId=active.items[0]!.configurationItemId;
   const expected={expectedOrderVersion:saved.value.orderVersion,expectedConfigurationVersion:active.configurationVersion};
   const assign={...tail,authorizationCapability:'work:assign'};
   await plan.save(assign,id,{...expected,configurationId:active.configurationId,assignments:[{configurationItemId,memberIds:[person]}]},randomUUID());
   const queued=await config.submit(tail,id,expected,randomUUID());
-  await check(null);
-  await checkWorkTodo(id,'ie','做尾');
-  // Inspect the real IE confirmation without changing the staged activation checks below.
-  const reviewer=await h.open(ie.actorId,1165,{},'/ui/tasks/'+id,true);
-  try{
-   const price=reviewer.page;
-   await price.getByRole('button',{name:'核价通过',exact:true}).click();
-   const dialog=price.locator('[data-system-dialog-kind="confirm"]');
-   await dialog.waitFor();
-   expect(await dialog.innerText()).toContain('立即开始做尾');
-   expect(await price.locator('.rework-detail-single-piece-total').innerText()).toContain('单件做尾总价');
-   for(const width of [1165,390]){
-    await price.setViewportSize({width,height:980});
-    await price.screenshot({path:join(evidence,'ie-finishing-'+width+'.png'),fullPage:true});
-   }
-   await dialog.locator('button').first().click();
-  }finally{await reviewer.close();}
+  if(check){
+   await check(null);
+   await checkWorkTodo(id,'ie','做尾');
+   // Inspect the real IE confirmation without changing the staged activation checks below.
+   const reviewer=await h.open(ie.actorId,1165,{},'/ui/tasks/'+id,true);
+   try{
+    const price=reviewer.page;
+    await price.getByRole('button',{name:'核价通过',exact:true}).click();
+    const dialog=price.locator('[data-system-dialog-kind="confirm"]');
+    await dialog.waitFor();
+    expect(await dialog.innerText()).toContain('立即开始做尾');
+    expect(await price.locator('.rework-detail-single-piece-total').innerText()).toContain('单件做尾总价');
+    for(const width of [1165,390]){
+     await price.setViewportSize({width,height:980});
+     await price.screenshot({path:join(evidence,'ie-finishing-'+width+'.png'),fullPage:true});
+    }
+    await dialog.locator('button').first().click();
+   }finally{await reviewer.close();}
+  }
   const approved=await config.review(ie,id,{expectedOrderVersion:queued.value.orderVersion,expectedConfigurationVersion:queued.value.configuration!.configurationVersion,decision:'approved'},randomUUID());
-  await check(null);
+  await check?.(null);
   await plan.activateAfterIeApproval(id,approved.value.configuration!.configurationVersion,randomUUID());
+  return {tail,ie,worker,configurationItemId};
+ }
+ // Advance only the split factory's 20. The two other receipts must stay unstarted.
+ async function exerciseTail(id:string,check:(stage:string|null)=>Promise<void>){
+  const {db}=h;
+  const {tail,ie,worker,configurationItemId}=await activateTail(id,'worker-a',20,1,check);
   await check('正在做尾');
-  const reporting=new WorkReportingService(db),tasks=await reporting.list(assign,id);
-  await reporting.submitReport(worker,tasks.tasks[0]!.workTaskId,CreateWorkReportSchema.parse({
-   expectedOrderVersion:tasks.orderVersion,actualQuantity:20,completedAt:businessNow().toISOString(),
-  }),randomUUID());
+  const supervisor=await h.open(tail.actorId,1165,{},'/ui/tasks/'+id,true);
+  try{
+   await checkProgressPeople(supervisor.page,'做尾');
+   await supervisor.page.screenshot({path:join(evidence,'finishing-progress.png'),fullPage:true});
+  }finally{await supervisor.close();}
+  const mobile=await h.open(worker.actorId,390,{},'/ui/frontline/tasks?kind=worker&rework='+id,true);
+  try{
+   const {page}=mobile;
+   await page.getByRole('button',{name:'我已完工&上数'}).click();
+   const dialog=page.locator('.work-reporting-dialog [role="dialog"]');
+   await dialog.getByRole('spinbutton').fill('20');
+   expect.soft(await dialog.getAttribute('aria-label')).toBe('做尾执行报数');
+   expect.soft(await dialog.innerText()).toContain('返回做尾');
+   await page.screenshot({path:join(evidence,'finishing-report.png'),fullPage:true});
+   const post=page.waitForResponse(r=>r.request().method()==='POST'&&/\/work-tasks\/[^/]+\/reports$/.test(r.url()));
+   await dialog.getByRole('button',{name:'确认',exact:true}).click();
+   const result=await post;
+   expect(result.status(),await result.text()).toBe(201);
+   expect(result.request().postDataJSON().actualQuantity).toBe(20);
+  }finally{await mobile.close();}
   const review=new WholeOrderReviewService(db),auditor={...tail,authorizationCapability:'submission:audit',authorizationCapabilities:['submission:audit']};
   const pending=await review.get(auditor,id);
   expect(pending.reworkStatus).toBe('pending_order_review');
@@ -527,6 +560,14 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
   const finish=await review.reviewFinalQuantity(ie,id,{expectedOrderVersion:confirm.value.orderVersion,decision:'approved'},randomUUID());
   expect(finish.value.reworkStatus).toBe('completed');
   await check('已完成');
+  const history=await h.open(tail.actorId,1165,{},'/ui/tasks/'+id+'?view=node-history&node=work_reporting',true);
+  try{
+   await checkProgressPeople(history.page,'做尾');
+   const text=await history.page.locator('.rework-history').innerText();
+   expect.soft(await history.page.getByText('做尾执行',{exact:true}).count()).toBe(1);
+   expect.soft(text).not.toMatch(/返工执行|返工人员/);
+   await history.page.screenshot({path:join(evidence,'finishing-history.png'),fullPage:true});
+  }finally{await history.close();}
  }
  it('tail supervisor opens the exact receipt without needing QC; the other notes and factory remain independent',async()=>{
   const f=h.f,tail=f.people['tail-supervisor']!;
@@ -687,4 +728,87 @@ const url=process.env.ACCEPTANCE_CLOCK_TEST_DATABASE_URL??process.env.TEST_DATAB
    await list.waitFor();
   }finally{await tab.close();}
  });
+ it('refreshes remaining frontline orders and shows approved finishing prices from the first history render',async()=>{
+  const {f,db}=h,{po,receipts}=await fixture();
+  const directory='/ui/digital-production?workspace=quality&kind=finishing&search='+encodeURIComponent(po!);
+  const supervisor=await h.open(f.people['tail-supervisor']!.actorId,1165,{},directory,true);
+  const jobs:{id:string;no:string}[]=[];
+  try{
+   const {page}=supervisor;
+   const notice=page.locator('body:not(:has(.system-dialog-backdrop))').getByRole('button',{name:'我知道了',exact:true});
+   await page.addLocatorHandler(notice,async()=>{await notice.click();});
+   for(const receipt of receipts){
+    await page.goto(h.base+directory);
+    await page.locator('a[href*="receiptId='+receipt+'"]').click();
+    await page.getByText(/已从源订单|已从订单回货/).waitFor();
+    await page.getByRole('button',{name:'提交做尾',exact:true}).click();
+    await page.locator('[data-system-dialog-kind="confirm"] button').last().click();
+    await page.waitForURL(url=>url.pathname.includes('/ui/tasks/'));
+    const id=new URL(page.url()).pathname.split('/').pop()!;
+    await activateTail(id,'worker-b',1,1.5);
+    jobs.push({id,no:(await db.query('SELECT rework_no FROM rework_orders WHERE rework_order_id=$1',[id])).rows[0].rework_no});
+   }
+   const mobile=await h.open(f.people['worker-b']!.actorId,390,{},'/ui/frontline/tasks?kind=worker',true);
+   try{
+    const worker=mobile.page,list=worker.locator('.frontline-task-list');
+    for(const [index,job] of jobs.slice(0,2).entries()){
+     await list.getByText(job.no,{exact:true}).click();
+     await worker.getByRole('button',{name:'我已完工&上数'}).click();
+     const dialog=worker.locator('.work-reporting-dialog [role="dialog"]');
+     await dialog.getByRole('spinbutton').fill('1');
+     const post=worker.waitForResponse(r=>r.request().method()==='POST'&&/\/work-tasks\/[^/]+\/reports$/.test(r.url()));
+     await dialog.getByRole('button',{name:'确认',exact:true}).click();
+     const response=await post;
+     expect(response.status(),await response.text()).toBe(201);
+     await worker.getByText(/项已全部报完/).waitFor();
+     await worker.getByRole('button',{name:/返回任务/}).click();
+     await list.getByText(jobs[2]!.no,{exact:true}).waitFor();
+     for(const done of jobs.slice(0,index+1))expect.soft(await list.innerText()).not.toContain(done.no);
+     await worker.screenshot({path:join(evidence,'remaining-'+index+'.png'),fullPage:true});
+    }
+   }finally{await mobile.close();}
+   const ie=await h.open(f.people.ie!.actorId,1165,{},'/ui/my-tasks',true);
+   try{
+    for(const {id} of jobs.slice(0,2)){
+     for(const isIe of [false,true]){
+      const view=isIe?ie.page:page;
+      await view.goto(h.base+'/ui/tasks/'+id+'?node='+(isIe?'final_quantity_ie_review':'whole_order_review'));
+      const submit=view.getByRole('button',{name:isIe?'通过':'确认数量并提交 IE',exact:true});
+      await submit.waitFor();
+      if(!isIe){
+       const price=view.locator('.quantity-process-price input').first();
+       await price.fill('0');
+       await view.locator('.quantity-review-heading').getByText('存在异常').waitFor();
+       expect(await submit.getAttribute('data-ready')).toBe('false');
+       await price.fill('1.50');
+       await view.locator('.quantity-review-heading').getByText('全部可确认').waitFor();
+      }
+      const post=view.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/whole-order-review/'+(isIe?'ie-review':'approve')));
+      await submit.click();
+      await view.getByRole('button',{name:'确认',exact:true}).click();
+      const response=await post;
+      expect(response.status(),await response.text()).toBe(200);
+     }
+    }
+   }finally{await ie.close();}
+   await page.addInitScript(()=>{
+    new MutationObserver(changes=>{
+     if(document.querySelector('.quantity-review-heading')?.textContent?.includes('存在异常')||
+       changes.some(c=>c.oldValue==='存在异常'))document.documentElement.dataset.falseAlarm='yes';
+    }).observe(document,{childList:true,subtree:true,characterData:true,characterDataOldValue:true});
+   });
+   for(const node of ['whole_order_review','final_quantity_ie_review']){
+    await page.goto(h.base+'/ui/tasks/'+jobs[0]!.id+'?view=node-history&node='+node);
+    await page.locator('.quantity-review-heading').getByText('全部可确认').waitFor();
+    expect.soft(await page.locator('html').getAttribute('data-false-alarm')).toBeNull();
+    if(node==='whole_order_review')expect(await page.locator('.quantity-process-price__copy').innerText()).toContain('IE 核准单价 ¥1.5');
+    expect.soft(await page.locator('.whole-order-review-flow').innerText()).not.toMatch(/N0[3-6]|返工/);
+    await page.screenshot({path:join(evidence,node+'.png'),fullPage:true});
+   }
+   const wages=await db.query('SELECT rework_order_id,actual_quantity_snapshot::int quantity,payable_amount::float8 amount FROM rework_wage_items WHERE rework_order_id=ANY($1::uuid[])',[jobs.map(j=>j.id)]);
+   expect(wages.rows).toHaveLength(2);
+   for(const {id} of jobs.slice(0,2))expect(wages.rows).toContainEqual({rework_order_id:id,quantity:1,amount:1.5});
+  }finally{await supervisor.close();}
+ });
+
 });

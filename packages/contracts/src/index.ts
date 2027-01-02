@@ -927,6 +927,7 @@ const ExternalCraftPhysicalProgressSchema = z.object({
   physicalCompletedAt: z.string().datetime().nullable(),
 }).strict();
 export const ReworkWorkTasksResponseSchema = z.object({
+  reworkKind: ReworkKindSchema.optional(),
   specialProcessType: SpecialProcessTypeSchema.nullable().optional(),
   otherCraftDescription: OtherCraftDescriptionSchema,
   reworkOrderId: IdSchema,

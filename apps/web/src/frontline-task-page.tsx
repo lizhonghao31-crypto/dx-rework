@@ -31,6 +31,7 @@ export function FrontlineTaskPage() {
   const kind = useMemo(requestedKind, []);
   const [state, setState] = useState<State>({ kind: "loading" });
   useForegroundWait(kind&&state.kind==="loading"?`frontline:tasks:${kind}`:undefined);
+  const [listRevision, setListRevision] = useState(0);
   const [selectedId, setSelectedId] = useState<string | null>(
     () => new URLSearchParams(window.location.search).get("rework"),
   );
@@ -59,12 +60,14 @@ export function FrontlineTaskPage() {
       }
     });
     return () => controller.abort();
-  }, [kind]);
+  }, [kind, listRevision]);
 
   const items = state.kind === "ready" ? state.items : [];
   const page = usePaginatedItems(items, kind ?? "");
-  const selected = items.find((item) => item.reworkOrderId === selectedId)
-    ?? (items.length === 1 ? items[0] : null);
+  // A single task opens directly only on first entry. Returning to a list
+  // with one remaining order must not enter that different order.
+  const singleEntry = listRevision === 0 && items.length === 1 ? items[0] : null;
+  const selected = items.find((item) => item.reworkOrderId === selectedId) ?? singleEntry;
 
   const enter = (item: FrontlineTaskItem) => {
     setSelectedId(item.reworkOrderId);
@@ -74,11 +77,13 @@ export function FrontlineTaskPage() {
   };
 
   const exit = () => {
-    if (items.length === 1) {
+    if (singleEntry) {
       window.location.href = pageUrl("ui/frontline");
       return;
     }
     setSelectedId(null);
+    setState({ kind: "loading" });
+    setListRevision((revision) => revision + 1);
     const url = new URL(window.location.href);
     url.searchParams.delete("rework");
     window.history.replaceState({}, "", `${url.pathname}${url.search}${url.hash}`);
@@ -110,16 +115,16 @@ export function FrontlineTaskPage() {
 
   return <main className="frontline-task-page"><div className="frontline-session-exit"><LogoutButton /></div>
     <header>
-      <StatusBadge tone="info">{kind === "tail_inspection" ? "本人整查任务" : "本人返工任务"}</StatusBadge>
+      <StatusBadge tone="info">{kind === "tail_inspection" ? "本人整查任务" : "本人返工与做尾任务"}</StatusBadge>
       <h1>{kind === "tail_inspection" ? "待整查报数" : "待完工上数"}</h1>
       <p>我的待报数任务</p>
     </header>
     {state.kind === "loading" ? <Surface>正在读取本人任务…</Surface> : null}
     {state.kind === "error" ? <Surface>{state.message}</Surface> : null}
     {state.kind === "ready" && items.length === 0 ? <Surface>当前没有需要本人处理的任务。</Surface> : null}
-    {state.kind === "ready" && items.length > 1 ? <div className="frontline-task-list">
+    {state.kind === "ready" && items.length > 0 ? <div className="frontline-task-list">
       {page.items.map((item) => <button className={item.images[0] ? "has-image" : undefined} type="button" onClick={() => enter(item)} key={item.reworkOrderId}>
-        <span className="frontline-task-list__identity"><small>款号</small><strong>{item.styleNo ?? "款号未填写"}</strong><small>{item.reworkNo ?? "返工单号待生成"}</small></span>
+        <span className="frontline-task-list__identity"><small>款号</small><strong>{item.styleNo ?? "款号未填写"}</strong><small>{item.reworkNo ?? "单号待生成"}</small></span>
         {item.images[0] ? <img className="frontline-task-list__image" src={imageUrl(item.images[0].attachmentId)} alt={item.images[0].filename} loading="lazy" /> : null}
         <span><small>工序</small><strong>{item.processNames.join("、")}</strong></span>
         <StatusBadge tone="warning">{kind === "tail_inspection" ? "待整查报数" : "待完工上数"}</StatusBadge>

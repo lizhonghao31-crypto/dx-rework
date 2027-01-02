@@ -25,9 +25,9 @@ describe("v1 prelaunch default candidates and frontline entry", () => {
 
   it("shows each frontline role its own task entry and shared todos", () => {
     expect(frontlineEntries(user("warehouse_receiver", ["receiving:create", "todo:view"])).map((entry) => entry.label)).toEqual(["仓库收货", "我的待办"]);
-    expect(frontlineEntries(user("worker", ["work:report", "todo:view"])).map((entry) => entry.label)).toEqual(["本人返工任务", "我的待办"]);
+    expect(frontlineEntries(user("worker", ["work:report", "todo:view"])).map((entry) => entry.label)).toEqual(["本人返工与做尾任务", "我的待办"]);
     const workerTailEntries = frontlineEntries(user("worker", ["work:report", "tail_inspection:report", "todo:view"]));
-    expect(workerTailEntries.map((entry) => entry.label)).toEqual(["本人返工任务", "本人整查任务", "我的待办"]);
+    expect(workerTailEntries.map((entry) => entry.label)).toEqual(["本人返工与做尾任务", "本人整查任务", "我的待办"]);
     const tailEntries = frontlineEntries(user("tail_inspector", ["tail_inspection:report", "todo:view"]));
     expect(tailEntries.map((entry) => entry.label)).toEqual(["本人整查任务", "我的待办"]);
     expect(frontlineEntries(user("worker", ["work:report"]))[0]?.href).toContain("ui/frontline/tasks?kind=worker");

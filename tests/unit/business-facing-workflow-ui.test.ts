@@ -105,7 +105,8 @@ describe("business-facing workflow UI", () => {
     const source = await read("apps/web/src/work-reporting-form.tsx");
     expect(source).toContain("我已完工&上数");
     expect(source).toContain("请输入您的实际完工件数");
-    expect(source).toContain("返回返工");
+    expect(source).toContain('const workName = finishing ? "做尾" : "返工"');
+    expect(source).toContain('返回{workName}</Button>');
     expect(source).toContain("临时工完工上数");
     expect(source).toContain('const workReportingWritable = moduleWritable && data?.reworkStatus === "in_progress";');
     expect(source).toContain("项已全部报完，等尾部确认数量。");

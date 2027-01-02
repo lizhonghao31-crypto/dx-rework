@@ -198,7 +198,9 @@ export async function readReworkNodeHistory(db: Pool, actor: TrustedActorContext
   if(!Array.isArray(ids)) notices.push('该历史版本未记录图片清单，当前图片不会混入。');
   const report=InspectionReportDraftSchema.safeParse(source.inspectionReport);
   await client.query('COMMIT');
-  const entry=(event:HistoryEvent)=>({id:event.id,label:finishing&&node==='initiation'?'本厂做尾':labels[node],at:event.at,actor:event.actor});
+  const label=finishing && node==='initiation' ? '本厂做尾'
+    : finishing && node==='work_reporting' ? '做尾执行' : labels[node];
+  const entry=(event:HistoryEvent)=>({id:event.id,label,at:event.at,actor:event.actor});
   return ReworkNodeHistorySchema.parse({currentStatus:detail.status,reworkKind:detail.reworkKind,orderId:detail.reworkOrderId,navigation:(finishing?finishingNodes:Object.keys(labels) as FinanceNodeKey[]).map(key=>({node:key,completed:events.some(event=>reworkHistoryNode(event.action)===key),available:canReadReworkHistoryNode(actor,key)&&events.some(event=>reworkHistoryNode(event.action)===key)})),page,node,entry:entry(selected),versions:versions.map(entry),fields,sections,attachments,notices,inspectionReport:report.success?report.data:null});
  } catch(error) {await client.query('ROLLBACK').catch(()=>undefined);throw error;} finally {client.release();}
 }

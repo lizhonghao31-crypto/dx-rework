@@ -56,7 +56,7 @@ describe("business action readiness contract", () => {
     expect(source).toContain('title: "返工暂不能开始"');
     expect(source).toContain('title: "新增员工暂不能提交"');
     expect(source).toContain('title: "临时工暂不能添加"');
-    expect(source).toContain('title: "返工报数暂不能提交"');
+    expect(source).toContain('title: `${workName}报数暂不能提交`');
     expect(source).toContain('data-ready={reportsReady ? "true" : "false"}');
     expect(source).toContain('onClick={() => void submitReports()} disabled={busy}');
     expect(source).not.toContain('disabled={busy || !reportsReady}');

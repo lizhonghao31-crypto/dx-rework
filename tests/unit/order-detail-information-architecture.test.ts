@@ -52,7 +52,7 @@ describe("order detail information architecture", () => {
     expect(detail).toContain('{ label: "返工原因", value: detail.reworkReason }');
     expect(detail).toContain('{ label: "问题部位", value: detail.problemPart }');
     expect(detail).toContain('{ label: "订单数量", value: detail.orderQuantity');
-    expect(detail).toContain('{ label: "返工数量", value: detail.reworkQuantity');
+    expect(detail).toContain('{ label: finishing ? "做尾数量" : "返工数量", value: detail.reworkQuantity');
     expect(styles).toContain(".rework-detail-dynamic-facts");
     expect(styles).toContain("repeat(4,minmax(140px,1fr))");
   });

@@ -360,7 +360,7 @@ export const buildWorkflow = (
       title: detail.reworkKind === "inhouse_finishing" ? "最终确认与计薪" : "责任与结算",
       nodes: [
         node("whole_order_review", "05", "尾部最终数量确认", "尾部主管", "未记录具体负责人", detail.specialProcessType === "other_craft" ? "逐道核对工人有效数量，其他工艺独立核量。" : detail.tailInspectionRequired ? `逐工序对照工人原报数与${specialProcessLabel(detail)}数，提交最终确认数量并保留每版审计。` : "系统按工人有效上数生成最终数量，并保留每版审计。"),
-        node("final_quantity_ie_review", "06", "IE 最终数量复核", "IE", "待 N05 提交", detail.reworkKind === "inhouse_finishing" ? "IE 复核通过后按原上数计薪并完成本厂做尾，不进入责任判定或老板签字；退回则回到 N05。" : "只复核数量与质量事实；通过后生成正式工资，退回则回到 N05。"),
+        node("final_quantity_ie_review", "06", "IE 最终数量复核", "IE", "待尾部主管提交", detail.reworkKind === "inhouse_finishing" ? "IE 复核通过后按原上数计薪并完成本厂做尾，不进入责任判定或老板签字；退回则回到 N05。" : "只复核数量与质量事实；通过后生成正式工资，退回则回到 N05。"),
         ...(detail.reworkKind === "inhouse_finishing" ? [] : [
         node("responsibility", "07", "责任判定", "供应链总监", "待 N06 通过", "每道工序可登记多个责任方，比例合计为100%；外部扣款倍率默认且最低1.2，可按原规则上调。"),
         node("owner_signature", "08", "老板确认签字", "老板", "待 N07 提交", "按原责任分支由老板确认或驳回；首次纯外部判责可跳过老板确认，直接生成供应商扣款台账。"),
@@ -407,19 +407,20 @@ const historyNode = (action: string): WorkflowNodeKey | null => {
   return null;
 };
 
-const historyActionLabel = (action: string): string => {
+const historyActionLabel = (action: string, finishing: boolean): string => {
+  const kind = finishing ? "做尾" : "返工";
   if (action === "rework.attachments.supplement") return "补充订单图片";
   if (action === "rework.tail_inspection.waive") return "改为无需整查";
-  if (action === "rework.submit") return "提交返工单";
+  if (action === "rework.submit") return `提交${kind}单`;
   if (action === "rework.tail_completion.confirm") return "尾部确认最终数量";
   if (action.startsWith("rework.final_quantity.")) return "IE 复核最终数量";
   if (action.includes("process_configuration.review") || action.includes("ie_review")) return "IE 审核";
-  if (action.includes("process_worker_plan")) return "返工人员预分配";
+  if (action.includes("process_worker_plan")) return `${kind}人员预分配`;
   if (action.includes("process_configuration")) return "工序配置处理";
   if (action.includes("tail_defective_quantity")) return "尾部次品追加";
-  if (action.includes("tail_inspection")) return "返工执行报数";
+  if (action.includes("tail_inspection")) return `${kind}执行报数`;
   if (action.includes("ie_precount")) return "数量记录";
-  if (action.includes("work_task")) return "返工人员分配";
+  if (action.includes("work_task")) return `${kind}人员分配`;
   if (action.includes("work_report")) return "执行报数";
   if (action.includes("whole_order")) return "整单审核";
   if (action.includes("quantity.")) return "数量调整";
@@ -606,7 +607,7 @@ function CurrentReworkDetailPage({
     ...(detail.specialProcessType === "other_craft" ? [{ label: "其他工艺", value: specialProcessName(detail) }] : []),
     { label: "问题部位", value: detail.problemPart },
     { label: "问题描述", value: detail.problemDescription },
-    { label: "返工数量", value: detail.reworkQuantity === null ? null : `${formatBusinessDecimal(detail.reworkQuantity)} 件` },
+    { label: finishing ? "做尾数量" : "返工数量", value: detail.reworkQuantity === null ? null : `${formatBusinessDecimal(detail.reworkQuantity)} 件` },
     { label: "洗水厂", value: detail.supplyContext.washingSupplierName },
     { label: "印绣花厂", value: detail.supplyContext.embroiderySupplierName },
     { label: "面辅料供应商", value: detail.supplyContext.fabricSupplierName },
@@ -684,7 +685,7 @@ function CurrentReworkDetailPage({
           <summary>处理历史{nodeHistory.length ? ` · ${formatBusinessDecimal(nodeHistory.length)} 条` : ""}</summary>
           {nodeHistory.length ? nodeHistory.map((event, index) => (
             <div key={`${event.action}-${event.handledAt}-${index}`}>
-              <b>{historyActionLabel(event.action)}</b>
+              <b>{historyActionLabel(event.action, finishing)}</b>
               <span>处理人：{event.handledBy} · 处理时间：{formatTime(event.handledAt)}</span>
               <span>处理意见：{event.remark ?? "未填写备注"}</span>
             </div>
@@ -754,6 +755,7 @@ function CurrentReworkDetailPage({
       if (canSeeWholeOrderReview) return <WorkReportingForm
         reworkOrderId={detail.reworkOrderId}
         taskMode="whole_order_review"
+        finishing={finishing}
         {...quantityProps}
         embedded
         onOrderChanged={syncAfterNodeAction}
@@ -789,7 +791,7 @@ function CurrentReworkDetailPage({
 
   return (
     <Shell active="全部订单">
-      <div className="rework-governed" data-dx-ui="governed" data-legacy-ui="rework-detail"><div className="rework-detail-header"><Header title={detail.styleNo ?? "款号未填写"} subtitle={detail.reworkNo ?? "未提交返工草稿"} badge={meta.label} badgePlacement="subtitle" {...backAction} /></div>
+      <div className="rework-governed" data-dx-ui="governed" data-legacy-ui="rework-detail"><div className="rework-detail-header"><Header title={detail.styleNo ?? "款号未填写"} subtitle={detail.reworkNo ?? (finishing ? "未提交做尾草稿" : "未提交返工草稿")} badge={meta.label} badgePlacement="subtitle" {...backAction} /></div>
       <div className="rework-detail-layout rework-detail-target-layout">
         {canSeeResponsibility && ["pending_responsibility_determination","pending_owner_signature","pending_responsibility_action","completed"].includes(detail.status) && <OrderResponsibilityRevisionPanel readOnly={!moduleWritable} orderId={detail.reworkOrderId} orderVersion={detail.version} onChanged={syncAfterNodeAction} />}
         <Surface className="rework-detail-order-information">
