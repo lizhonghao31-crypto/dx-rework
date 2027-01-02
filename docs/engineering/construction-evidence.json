@@ -42,15 +42,15 @@
       "passed": 10,
       "failed": 0,
       "skipped": 92,
-      "log": "/tmp/measure1384.FmrCvWm8/purchase/flows.log",
-      "logSha256": "5f72ac4cfe31c8d459f68c61a2797184fa26d8173feabb7002675f57aa5c215b",
+      "log": "/tmp/measure1384.FmrCvWm8/purchase/flows.json",
+      "logSha256": "6da5eb59a4b71f6c70d524898ea3f1220283d469c25efe7bc6465a48af5edfce",
       "resultReports": [
         {
           "format": "vitest-json",
           "sha256": "6da5eb59a4b71f6c70d524898ea3f1220283d469c25efe7bc6465a48af5edfce"
         }
       ],
-      "context": "隔离 PostgreSQL 16 与 Chromium。使用真实跟单工作区、财务待办及仓库收料，核对主布 120 米、蓝色配布 15 米分两次预投的申请、投料及收料记录。旧流程包括预转正按原账抵扣、正式核价、米码换算、留料及过期页面。"
+      "context": "隔离 PostgreSQL 16 与 Chromium。使用真实跟单工作区、财务待办及仓库收料，核对主布 120 米、蓝色配布 15 米分两次预投的申请、投料及收料记录。旧流程包括预转正按原账抵扣、正式核价、米码换算、留料及过期页面。 同一次命令的 Vitest JSON 原始日志包含完整结果，直接用于核验。同步的控制台日志含多行调试对象，保留原件 /tmp/measure1384.FmrCvWm8/purchase/flows.log，SHA256 5f72ac4cfe31c8d459f68c61a2797184fa26d8173feabb7002675f57aa5c215b。"
     },
     {
       "id": "unit",
